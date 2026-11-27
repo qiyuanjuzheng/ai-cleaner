@@ -65,6 +65,13 @@
             "required": ["params"],
             "properties": { "params": { "$ref": "#/$defs/executeTrashParams" } }
           }
+        },
+        {
+          "if": { "properties": { "method": { "const": "settings.set" } } },
+          "then": {
+            "required": ["params"],
+            "properties": { "params": { "$ref": "#/$defs/settingsSetParams" } }
+          }
         }
       ]
     },
@@ -197,6 +204,27 @@
         "acknowledgedNotRecommendedRisk": { "type": "boolean" }
       },
       "additionalProperties": false
+    },
+    "appearanceMode": { "enum": ["light", "dark", "system"] },
+    "themeId": { "enum": ["default", "kiroween"] },
+    "settingsSetParams": {
+      "type": "object",
+      "minProperties": 1,
+      "properties": {
+        "appearanceMode": { "$ref": "#/$defs/appearanceMode" },
+        "themeId": { "$ref": "#/$defs/themeId" },
+        "seasonalPromptYear": { "type": "integer", "minimum": 2000, "maximum": 9999 }
+      },
+      "additionalProperties": false
+    },
+    "settingsDTO": {
+      "type": "object",
+      "required": ["appearanceMode"],
+      "properties": {
+        "appearanceMode": { "$ref": "#/$defs/appearanceMode" },
+        "themeId": { "$ref": "#/$defs/themeId" },
+        "seasonalPromptYear": { "type": ["integer", "null"], "minimum": 2000, "maximum": 9999 }
+      }
     },
     "item": {
       "type": "object",

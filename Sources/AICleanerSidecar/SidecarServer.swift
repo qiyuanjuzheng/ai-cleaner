@@ -220,10 +220,7 @@ actor SidecarServer {
             return try queryItems(params, scan: scan, project: scope)
         case "projects.setProtection": return try setProjectProtection(params)
         case "settings.get": return try .model(withStorage { try settings.load() })
-        case "settings.set":
-            let mode: AppearanceMode? = try optionalEnum("appearanceMode", in: params)
-            guard let mode else { throw RPCError.invalidParams }
-            return try .model(withStorage { try settings.setAppearance(mode) })
+        case "settings.set": return try setSettings(params)
         case "customDirs.list": return try .object(["directories": .model(withStorage { try directories.loadChecked() })])
         case "customDirs.validate": return try validateDirectory(params)
         case "customDirs.add": return try addDirectory(params)
@@ -237,6 +234,30 @@ actor SidecarServer {
                             "available": capacity.map { .integer($0.availableBytes) } ?? .null])
         default: throw RPCError.methodNotFound
         }
+    }
+
+    /// Partial patch: only supplied fields change. A supplied field must carry a
+    /// valid value (`null` is rejected), and at least one known field is required.
+    private func setSettings(_ params: [String: RPCValue]) throws -> RPCValue {
+        var mode: AppearanceMode?
+        var theme: ThemeID?
+        var year: Int?
+        if let value = params["appearanceMode"] {
+            guard let raw = value.string, let decoded = AppearanceMode(rawValue: raw) else { throw RPCError.invalidParams }
+            mode = decoded
+        }
+        if let value = params["themeId"] {
+            guard let raw = value.string, let decoded = ThemeID(rawValue: raw) else { throw RPCError.invalidParams }
+            theme = decoded
+        }
+        if let value = params["seasonalPromptYear"] {
+            guard let decoded = value.int, (2000...9999).contains(decoded) else { throw RPCError.invalidParams }
+            year = decoded
+        }
+        guard mode != nil || theme != nil || year != nil else { throw RPCError.invalidParams }
+        return try .model(withStorage {
+            try settings.update(appearanceMode: mode, themeId: theme, seasonalPromptYear: year)
+        })
     }
 
     private func startScan() throws -> RPCValue {

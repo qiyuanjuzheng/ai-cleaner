@@ -89,7 +89,8 @@ export const LIGHT_THEME: ThemeDefinition = {
     sidebar: '#e6eaf2',
     card: '#ffffff',
     accent: '#059669',
-    accentAlt: '#0ea5e9',
+    // 与浅色 `--chart-2` 一致（旧值 #0ea5e9 在 canvas 上只有 2.52:1）。
+    accentAlt: '#0284c7',
   },
   transitionIn: CIRCLE_TRANSITION,
   transitionOut: CIRCLE_TRANSITION,

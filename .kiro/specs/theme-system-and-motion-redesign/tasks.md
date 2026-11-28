@@ -181,38 +181,38 @@
 
 - [x] 6. Checkpoint - 控制器与启动序列完成
   - 运行 `npm run typecheck` 与 `npm test`，确保全部通过；如有疑问请询问用户。
-- [ ] 7. 主题面板与原生菜单
-  - [~] 7.1 实现 ThemePanel 与 Preview_Card
+- [x] 7. 主题面板与原生菜单
+  - [x] 7.1 实现 ThemePanel 与 Preview_Card
     - 新增 `components/ThemePanel.tsx`：弹出层 `role="radiogroup"`，遍历 `THEME_OPTIONS` 渲染 4 张 `role="radio"` 卡片；每张卡片以 CSS 绘制迷你窗口（侧边栏条、两张卡片、强调色圆点与进度条），“跟随系统”沿对角线拼接浅/深预览
     - 选中项由 `choiceOf(state)` 决定，带勾选图标与描边；Kiroween 生效时三张外观卡片都不选中
     - 悬停/聚焦在 ≤ 160 ms 内上浮并加阴影；面板暂用基础 CSS 进入动画（任务 9 迁移到统一 Presence 模式）
     - _Requirements: 1.10, 3.1, 3.2, 3.3, 3.4, 3.5, 4.3, 10.1_
 
-  - [~] 7.2 实现 ThemePanel 键盘操作与无障碍
+  - [x] 7.2 实现 ThemePanel 键盘操作与无障碍
     - roving tabindex：方向键移动、Enter/空格确认、Esc 关闭并把焦点还给工具栏按钮；每个选项带 `aria-checked` 与由 label + caption 组成的可访问名称；点击/按键立即响应，不等待预览动画
     - _Requirements: 3.7, 3.8, 10.4_
 
-  - [~] 7.3 把 ThemePanel 接入 Toolbar 并更新测试
+  - [x] 7.3 把 ThemePanel 接入 Toolbar 并更新测试
     - `Toolbar` 的 `data-testid="toolbar-appearance"` 按钮改为打开 ThemePanel（`aria-haspopup="dialog"`、`aria-expanded`，标签显示当前选择）；选择时调用 `selectTheme(choice, { origin: 卡片中心, source: 'panel' })` 并立即关闭面板；移除任务 5.4 的临时交互
     - 更新 `Toolbar.test.tsx`、`App.test.tsx` 与 `e2e/desktop.e2e.spec.ts` 第 10 步：打开面板选择“深色极光”，断言 `html[data-theme-key='dark']` 且 `data-theme='dark'`；选择 Kiroween 断言 `data-theme-key='kiroween'`；重新加载后通过真实边车验证持久化
     - _Requirements: 3.6, 3.12, 12.4_
 
-  - [~] 7.4 实现 Rust 原生菜单主题单选项与菜单状态命令
+  - [x] 7.4 实现 Rust 原生菜单主题单选项与菜单状态命令
     - `src-tauri/src/menu.rs`：用“外观”子菜单替换 `appearance.cycle`，含 4 个 `CheckMenuItem`（`theme.light`、`theme.dark`、`theme.system`、`theme.kiroween`），经现有 `menu://action` 发出；点击后处理函数立即重设唯一勾选项
     - `lib.rs` 注册命令 `set_theme_menu_state(choice)`，菜单项句柄存入 managed state；在 `capabilities/default.json` 加入权限
     - _Requirements: 3.9, 3.11_
 
-  - [~] 7.5 前端接入菜单动作与菜单状态同步
+  - [x] 7.5 前端接入菜单动作与菜单状态同步
     - `MenuActionId` 用 4 个主题 id 替换 `'appearance.cycle'`；控制器把它们映射为 `selectTheme(choice, { origin: 工具栏按钮中心, source: 'menu' })`，应用结果与面板一致
     - 每次选择应用后（含启动时）调用 `set_theme_menu_state(choice)`；非 Tauri 环境（HTTP 桥、vitest）对应 transport 方法为空操作，失败时忽略；更新受影响的现有测试
     - 对 `src-tauri` 运行 `cargo check`
     - _Requirements: 3.9, 3.10, 3.11, 12.4_
 
-  - [~] 7.6 编写 ThemePanel 单元测试
+  - [x] 7.6 编写 ThemePanel 单元测试
     - 键盘导航与 aria 属性、选中标记不依赖颜色、选择触发 `selectTheme`、Kiroween 生效时三张外观卡片均未选中
     - _Requirements: 3.5, 3.7, 3.8, 4.3_
 
-  - [~] 7.7 编写属性测试：面板由注册表驱动
+  - [x] 7.7 编写属性测试：面板由注册表驱动
     - **Property 8: 面板由注册表驱动**
     - 任意注册表内容与 ThemeState 下，面板按顺序为每个选项渲染且只渲染一个 radio，恰有一个选中且等于 `choiceOf(state)`
     - **Validates: Requirements 1.10, 3.2, 3.5, 4.3**

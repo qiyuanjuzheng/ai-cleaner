@@ -1,0 +1,302 @@
+/*
+ * 主题面板与 Preview_Card（需求 3.2–3.5、10.1）。
+ *
+ * 只引用 Semantic_Token；迷你窗口的配色来自注册表，经内联自定义属性 `--pv-*` 传入
+ * （canvas / sidebar / card / accent / accent-alt）。面板进入动画暂用基础 CSS，
+ * 任务 9 迁移到统一的 Presence 模式。
+ */
+
+.theme-panel {
+  position: fixed;
+  top: 52px;
+  right: 12px;
+  z-index: 130;
+  padding: 12px 10px 10px;
+  border-radius: 16px;
+  background: var(--elevated-bg);
+  border: 1px solid var(--border-rim);
+  box-shadow: var(--shadow-popover);
+  transform-origin: top right;
+  animation: theme-panel-enter 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.theme-panel-title {
+  padding: 0 8px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-tertiary);
+}
+
+.theme-panel-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 162px);
+  gap: 4px;
+}
+
+/* ---------------------------------------------------------------- Preview_Card */
+
+.theme-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 6px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform 140ms ease,
+    background-color 140ms ease;
+}
+
+.theme-card:hover,
+.theme-card:focus-visible {
+  transform: translateY(-2px);
+  background: var(--surface-muted);
+}
+
+.theme-card:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.theme-card.is-selected {
+  background: color-mix(in srgb, var(--fill-link) 9%, transparent);
+}
+
+.theme-card-frame {
+  position: relative;
+  display: block;
+  width: 150px;
+  height: 96px;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px var(--border-rim);
+  transition: box-shadow 140ms ease;
+}
+
+.theme-card:hover .theme-card-frame,
+.theme-card:focus-visible .theme-card-frame {
+  box-shadow:
+    0 0 0 1px var(--border-rim),
+    var(--shadow-elevated);
+}
+
+.theme-card.is-selected .theme-card-frame {
+  box-shadow: 0 0 0 2px var(--fill-link);
+}
+
+.theme-card.is-selected:hover .theme-card-frame,
+.theme-card.is-selected:focus-visible .theme-card-frame {
+  box-shadow:
+    0 0 0 2px var(--fill-link),
+    var(--shadow-elevated);
+}
+
+.theme-card-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: var(--fill-link);
+  color: var(--surface-1);
+  box-shadow: var(--shadow-pill);
+  animation: theme-check-pop 160ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.theme-card-label {
+  margin-top: 8px;
+  padding: 0 2px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.theme-card-caption {
+  width: 150px;
+  margin-top: 2px;
+  padding: 0 2px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ---------------------------------------------------------------- 迷你窗口 */
+
+.theme-preview {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: inherit;
+  overflow: hidden;
+}
+
+/* 跟随系统：沿右上—左下对角线的分割线。 */
+.theme-preview.is-split::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    to top left,
+    transparent calc(50% - 0.75px),
+    var(--border-rim) 50%,
+    transparent calc(50% + 0.75px)
+  );
+}
+
+.theme-mini {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  background: var(--pv-canvas);
+}
+
+.theme-mini-split {
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+}
+
+.theme-mini-sidebar {
+  width: 30%;
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: var(--pv-sidebar);
+  border-right: 1px solid color-mix(in srgb, var(--pv-accent-alt) 10%, transparent);
+}
+
+.theme-mini-logo {
+  width: 10px;
+  height: 10px;
+  margin-bottom: 3px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--pv-accent), var(--pv-accent-alt));
+}
+
+.theme-mini-nav {
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--pv-accent-alt) 22%, var(--pv-sidebar));
+}
+
+.theme-mini-nav.is-active {
+  background: color-mix(in srgb, var(--pv-accent) 60%, var(--pv-sidebar));
+}
+
+.theme-mini-nav.short {
+  width: 60%;
+}
+
+.theme-mini-main {
+  flex: 1;
+  min-width: 0;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.theme-mini-card {
+  flex: 1;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 5px;
+  background: var(--pv-card);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.theme-mini-card-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.theme-mini-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--pv-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pv-accent) 22%, transparent);
+}
+
+.theme-mini-line {
+  display: block;
+  width: 55%;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--pv-accent-alt) 20%, var(--pv-card));
+}
+
+.theme-mini-line.wide {
+  width: 80%;
+}
+
+.theme-mini-progress {
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--pv-accent) 18%, var(--pv-card));
+}
+
+.theme-mini-progress-fill {
+  display: block;
+  width: 64%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--pv-accent), var(--pv-accent-alt));
+}
+
+/* ---------------------------------------------------------------- 动画 */
+
+@keyframes theme-panel-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes theme-check-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-panel,
+  .theme-card-check {
+    animation: none;
+  }
+  .theme-card,
+  .theme-card-frame {
+    transition: none;
+  }
+  .theme-card:hover,
+  .theme-card:focus-visible {
+    transform: none;
+  }
+}

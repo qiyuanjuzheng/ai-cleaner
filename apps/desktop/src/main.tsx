@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles/tokens.css';
 import './styles/app.css';
+import './styles/themePanel.css';
 import { App } from './App';
 import { bootTheme, revealBootRoot } from './lib/bootTheme';
 import { CoreClient } from './rpc/client';

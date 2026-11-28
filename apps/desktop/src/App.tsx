@@ -18,10 +18,9 @@ import {
   ThemeProvider,
   useThemeController,
   type SavedThemeSettings,
-  type ThemeSelectionSource,
 } from './lib/themeController';
 import { DEFAULT_THEME_ID, type ThemeState } from './lib/themeState';
-import { THEME_OPTIONS, themeOptionLabel, type ThemeChoice } from './lib/themes';
+import { themeOptionLabel, type ThemeChoice } from './lib/themes';
 import { ITEMS_PAGE_SIZE } from './lib/virtualRows';
 import { CoreClient, CoreRpcError } from './rpc/client';
 import type {
@@ -44,6 +43,7 @@ import type {
   ScopeDTO,
   SelectionSummaryDTO,
   SidebarSelection,
+  ThemeMenuActionId,
   TrashPreviewResponse,
 } from './rpc/types';
 import { CleanupHistoryView } from './views/CleanupHistoryView';
@@ -67,14 +67,13 @@ interface AppProps {
   boot?: BootThemeResult;
 }
 
-/**
- * 外观入口的临时交互：按 `THEME_OPTIONS` 顺序选择下一项（浅色磨砂 → 深色极光 → 跟随系统 →
- * Kiroween → 浅色磨砂）。任务 7 换为 ThemePanel 与原生菜单单选项。
- */
-function nextThemeChoice(choice: ThemeChoice): ThemeChoice {
-  const index = THEME_OPTIONS.findIndex((option) => option.choice === choice);
-  return THEME_OPTIONS[(index + 1) % THEME_OPTIONS.length].choice;
-}
+/** 原生菜单“外观”子菜单的主题单选项到 `ThemeChoice` 的映射（需求 3.9、3.10）。 */
+const THEME_MENU_CHOICES: Record<ThemeMenuActionId, ThemeChoice> = {
+  'theme.light': 'light',
+  'theme.dark': 'dark',
+  'theme.system': 'system',
+  'theme.kiroween': 'kiroween',
+};
 
 function readSystemDark(): boolean {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -82,11 +81,14 @@ function readSystemDark(): boolean {
     : false;
 }
 
+/** 矩形中心（视口坐标），作为主题过渡的原点。 */
+function rectCenter(rect: DOMRect): { x: number; y: number } {
+  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+}
+
 /** 元素中心（视口坐标），作为主题过渡的原点。 */
 function elementCenter(element: Element | null): { x: number; y: number } | undefined {
-  if (!element) return undefined;
-  const rect = element.getBoundingClientRect();
-  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  return element ? rectCenter(element.getBoundingClientRect()) : undefined;
 }
 
 export function App({ client, boot }: AppProps) {
@@ -488,15 +490,26 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   }, [isCleaning]);
 
   // 持久化与失败处理由 ThemeController 负责（需求 3.6、3.13）。
-  const handleSelectNextTheme = useCallback(
-    (source: Extract<ThemeSelectionSource, 'panel' | 'menu'>) => {
-      selectTheme(nextThemeChoice(themeChoice), {
-        source,
-        origin: elementCenter(appearanceButtonRef.current),
-      });
+  // ThemePanel：以被点击卡片的中心为过渡原点，面板由 Toolbar 随即关闭。
+  const handleSelectThemeFromPanel = useCallback(
+    (choice: ThemeChoice, originRect: DOMRect) => {
+      selectTheme(choice, { source: 'panel', origin: rectCenter(originRect) });
     },
-    [selectTheme, themeChoice]
+    [selectTheme]
   );
+
+  // 原生菜单：与面板走同一条 `selectTheme` 路径，原点取工具栏外观按钮中心（需求 3.10）。
+  const handleSelectThemeFromMenu = useCallback(
+    (choice: ThemeChoice) => {
+      selectTheme(choice, { source: 'menu', origin: elementCenter(appearanceButtonRef.current) });
+    },
+    [selectTheme]
+  );
+
+  // 每次选中项变化（含挂载时的初始值）都把单选标记同步到原生菜单（需求 3.11）；失败时忽略。
+  useEffect(() => {
+    void core.syncThemeMenuState(themeChoice);
+  }, [core, themeChoice]);
 
   const handleToggleItem = useCallback(
     async (item: CleanableItemDTO) => {
@@ -828,13 +841,15 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
         case 'selection.clear':
           void handleApplySelectionOp('clearAll');
           break;
-        case 'appearance.cycle':
-          // 任务 7 换为 4 个主题单选菜单项。
-          handleSelectNextTheme('menu');
+        case 'theme.light':
+        case 'theme.dark':
+        case 'theme.system':
+        case 'theme.kiroween':
+          handleSelectThemeFromMenu(THEME_MENU_CHOICES[action]);
           break;
       }
     },
-    [handleApplySelectionOp, handleReturnToIdle, handleSelectNextTheme, handleStartScan, isListPage]
+    [handleApplySelectionOp, handleReturnToIdle, handleSelectThemeFromMenu, handleStartScan, isListPage]
   );
 
   useEffect(() => core.transport.onMenuAction(handleMenuAction), [core, handleMenuAction]);
@@ -927,7 +942,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
           <Toolbar
             themeChoice={themeChoice}
             themeLabel={themeOptionLabel(themeChoice)}
-            onSelectNextTheme={() => handleSelectNextTheme('panel')}
+            onSelectTheme={handleSelectThemeFromPanel}
             appearanceButtonRef={appearanceButtonRef}
             onOpenAddCustom={() => setShowingAddCustom(true)}
             onStartScan={() => void handleStartScan()}

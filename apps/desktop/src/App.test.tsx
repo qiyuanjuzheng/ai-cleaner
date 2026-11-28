@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { bootTheme, type BootThemeResult } from './lib/bootTheme';
+import type { SelectThemeOptions } from './lib/themeController';
+import type { ThemeChoice } from './lib/themes';
 import { CoreClient, CoreRpcError } from './rpc/client';
 import type { CoreTransport } from './rpc/client';
 import type {
@@ -11,6 +13,35 @@ import type {
   MenuActionId,
   PlatformKind,
 } from './rpc/types';
+
+/**
+ * 透传的 `selectTheme` 观察点：真实控制器照常工作，只额外记录每次调用的参数，
+ * 用于断言面板选择以来源 `panel` 与卡片中心原点进入控制器（需求 3.6）。
+ */
+const themeSpy = vi.hoisted(() => ({
+  selectTheme: vi.fn<(choice: ThemeChoice, opts: SelectThemeOptions) => void>(),
+}));
+
+vi.mock('./lib/themeController', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./lib/themeController')>();
+  const { useMemo } = await import('react');
+  return {
+    ...actual,
+    useThemeController: () => {
+      const value = actual.useThemeController();
+      return useMemo(
+        () => ({
+          ...value,
+          selectTheme: (choice: ThemeChoice, opts: SelectThemeOptions) => {
+            themeSpy.selectTheme(choice, opts);
+            value.selectTheme(choice, opts);
+          },
+        }),
+        [value],
+      );
+    },
+  };
+});
 
 interface MockTransportOptions {
   platform?: PlatformKind;
@@ -387,9 +418,15 @@ function createMockTransport(options?: MockTransportOptions) {
     revealExcludedItem: vi.fn(async () => {}),
     pickDirectory: vi.fn(async () => null),
     getHostPlatform: vi.fn(async () => platform),
+    setThemeMenuState: vi.fn(async () => {}),
   };
 
-  return { transport, request, triggerMenu: (a: MenuActionId) => menuListener?.(a) };
+  return {
+    transport,
+    request,
+    setThemeMenuState: transport.setThemeMenuState!,
+    triggerMenu: (a: MenuActionId) => menuListener?.(a),
+  };
 }
 
 describe('App integration with CoreClient', () => {
@@ -401,7 +438,7 @@ describe('App integration with CoreClient', () => {
     expect(banner).toHaveTextContent('安装不完整');
   });
 
-  it('runs scan -> select recommended -> preview -> execute -> celebration -> history & appearance toggle', async () => {
+  it('runs scan -> select recommended -> preview -> execute -> celebration -> history & theme panel', async () => {
     const { transport, request } = createMockTransport({ platform: 'windows' });
     render(<App client={new CoreClient(transport)} />);
 
@@ -442,12 +479,33 @@ describe('App integration with CoreClient', () => {
     expect(appearanceButton).toHaveTextContent('浅色磨砂');
     expect(document.documentElement).toHaveAttribute('data-theme-key', 'light');
     expect(request.mock.calls.filter(([method]) => method === 'settings.get')).toHaveLength(1);
+    expect(appearanceButton).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(appearanceButton).toHaveAttribute('aria-expanded', 'false');
+
+    // Open the theme panel and pick 深色极光: applied at once, persisted, and the panel closes
     fireEvent.click(appearanceButton);
+    expect(appearanceButton).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('theme-option-light')).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByTestId('theme-option-dark'));
+    expect(screen.queryByTestId('theme-panel')).not.toBeInTheDocument();
+    expect(appearanceButton).toHaveAttribute('aria-expanded', 'false');
     expect(appearanceButton).toHaveTextContent('深色极光');
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
     expect(document.documentElement).toHaveAttribute('data-theme-key', 'dark');
     await waitFor(() => {
       expect(request).toHaveBeenCalledWith('settings.set', { themeId: 'default', appearanceMode: 'dark' });
+    });
+
+    // Pick Kiroween: the theme id changes while the appearance mode stays dark
+    fireEvent.click(appearanceButton);
+    expect(screen.getByTestId('theme-option-dark')).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByTestId('theme-option-kiroween'));
+    expect(screen.queryByTestId('theme-panel')).not.toBeInTheDocument();
+    expect(appearanceButton).toHaveTextContent('Kiroween');
+    expect(document.documentElement).toHaveAttribute('data-theme-key', 'kiroween');
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    await waitFor(() => {
+      expect(request).toHaveBeenCalledWith('settings.set', { themeId: 'kiroween', appearanceMode: 'dark' });
     });
 
     // Open Add Custom Directory modal and verify live SafetyGuard rejection for "/"
@@ -457,6 +515,85 @@ describe('App integration with CoreClient', () => {
     const errBox = await screen.findByTestId('custom-dir-validation-error');
     expect(errBox).toHaveTextContent('不允许添加系统根目录');
     expect(screen.getByTestId('submit-custom-dir-btn')).toBeDisabled();
+  });
+
+  it('native menu theme items select like the panel and the menu check mark follows the choice', async () => {
+    const { transport, request, setThemeMenuState, triggerMenu } = createMockTransport();
+    render(<App client={new CoreClient(transport)} />);
+
+    // 挂载时同步初始选择（回退的跟随系统），已保存的浅色到达后再同步一次
+    const appearanceButton = screen.getByTestId('toolbar-appearance');
+    await waitFor(() => expect(appearanceButton).toHaveTextContent('浅色磨砂'));
+    expect(setThemeMenuState).toHaveBeenNthCalledWith(1, 'system');
+    expect(setThemeMenuState).toHaveBeenLastCalledWith('light');
+
+    act(() => triggerMenu('theme.kiroween'));
+    expect(document.documentElement).toHaveAttribute('data-theme-key', 'kiroween');
+    expect(appearanceButton).toHaveTextContent('Kiroween');
+    expect(setThemeMenuState).toHaveBeenLastCalledWith('kiroween');
+    await waitFor(() => {
+      expect(request).toHaveBeenCalledWith('settings.set', { themeId: 'kiroween', appearanceMode: 'light' });
+    });
+
+    act(() => triggerMenu('theme.dark'));
+    expect(document.documentElement).toHaveAttribute('data-theme-key', 'dark');
+    expect(appearanceButton).toHaveTextContent('深色极光');
+    expect(setThemeMenuState).toHaveBeenLastCalledWith('dark');
+    await waitFor(() => {
+      expect(request).toHaveBeenCalledWith('settings.set', { themeId: 'default', appearanceMode: 'dark' });
+    });
+  });
+
+  it('a panel card click calls selectTheme once with source panel and the card center as origin', async () => {
+    const { transport } = createMockTransport();
+    render(<App client={new CoreClient(transport)} />);
+
+    const appearanceButton = screen.getByTestId('toolbar-appearance');
+    await waitFor(() => expect(appearanceButton).toHaveTextContent('浅色磨砂'));
+    themeSpy.selectTheme.mockClear();
+
+    fireEvent.click(appearanceButton);
+    const card = screen.getByTestId('theme-option-dark');
+    // jsdom 不做布局：给卡片一个确定的矩形，中心为 (160, 80)。
+    vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 40, 120, 80));
+    fireEvent.click(card);
+
+    expect(themeSpy.selectTheme).toHaveBeenCalledOnce();
+    expect(themeSpy.selectTheme).toHaveBeenCalledWith('dark', { source: 'panel', origin: { x: 160, y: 80 } });
+    expect(document.documentElement).toHaveAttribute('data-theme-key', 'dark');
+  });
+
+  it('with Kiroween active, the toolbar panel leaves light, dark and system all unchecked', async () => {
+    const { transport } = createMockTransport({ saved: { themeId: 'kiroween', appearanceMode: 'light' } });
+    render(<App client={new CoreClient(transport)} />);
+
+    const appearanceButton = screen.getByTestId('toolbar-appearance');
+    await waitFor(() => expect(appearanceButton).toHaveTextContent('Kiroween'));
+    fireEvent.click(appearanceButton);
+
+    for (const choice of ['light', 'dark', 'system'] as const) {
+      const card = screen.getByTestId(`theme-option-${choice}`);
+      expect(card).toHaveAttribute('aria-checked', 'false');
+      expect(card.querySelector('.theme-card-check')).toBeNull();
+    }
+    expect(screen.getByTestId('theme-option-kiroween')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { checked: true })).toBe(screen.getByTestId('theme-option-kiroween'));
+  });
+
+  it('ignores a failing native menu sync', async () => {
+    const { transport, triggerMenu } = createMockTransport();
+    transport.setThemeMenuState = vi.fn(async () => {
+      throw new Error('not in Tauri');
+    });
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    render(<App client={new CoreClient(transport)} />);
+
+    const appearanceButton = screen.getByTestId('toolbar-appearance');
+    await waitFor(() => expect(appearanceButton).toHaveTextContent('浅色磨砂'));
+    act(() => triggerMenu('theme.system'));
+    expect(appearanceButton).toHaveTextContent('跟随系统');
+    await waitFor(() => expect(debug).toHaveBeenCalled());
+    debug.mockRestore();
   });
 
   it('navigates into client project sessions and toggles project protection', async () => {

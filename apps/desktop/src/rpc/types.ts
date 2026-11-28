@@ -325,7 +325,10 @@ export type MenuActionId =
   | 'selection.selectAll'
   | 'selection.invert'
   | 'selection.clear'
-  | 'appearance.cycle';
+  | ThemeMenuActionId;
+
+/** 原生菜单“外观”子菜单的主题单选项（需求 3.9），与 `ThemeChoice` 一一对应。 */
+export type ThemeMenuActionId = 'theme.light' | 'theme.dark' | 'theme.system' | 'theme.kiroween';
 
 export const PROTOCOL_VERSION = '1.0';
 export const CLIENT_VERSION = '2.0.0';

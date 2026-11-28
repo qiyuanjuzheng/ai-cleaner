@@ -113,17 +113,37 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await page.getByTestId('history-metric-daily').click();
       await page.getByTestId('history-range-allTime').click();
 
-      // 10. Theme selection persists through real sidecar settings.set.
-      // The interim toolbar entry steps through the registry order
-      // (浅色磨砂 → 深色极光 → 跟随系统 → Kiroween); from the default `system` start state
-      // 深色极光 is reached within at most four clicks.
+      // 10. Theme selection from the ThemePanel persists through real sidecar settings.set.
+      const html = page.locator('html');
       const appearance = page.getByTestId('toolbar-appearance');
-      for (let clicks = 0; clicks < 4 && !((await appearance.textContent()) ?? '').includes('深色极光'); clicks++) {
+      const themePanel = page.getByTestId('theme-panel');
+      const pickTheme = async (choice: 'light' | 'dark' | 'system' | 'kiroween') => {
         await appearance.click();
-      }
+        await expect(appearance).toHaveAttribute('aria-expanded', 'true');
+        await expect(themePanel).toBeVisible();
+        await page.getByTestId(`theme-option-${choice}`).click();
+        // The panel closes immediately on selection.
+        await expect(themePanel).toBeHidden();
+        await expect(appearance).toHaveAttribute('aria-expanded', 'false');
+      };
+      await pickTheme('dark');
       await expect(appearance).toContainText('深色极光');
-      await expect(page.locator('html')).toHaveAttribute('data-theme-key', 'dark');
-      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+      await expect(html).toHaveAttribute('data-theme-key', 'dark');
+      await expect(html).toHaveAttribute('data-theme', 'dark');
+      await pickTheme('kiroween');
+      await expect(appearance).toContainText('Kiroween');
+      await expect(html).toHaveAttribute('data-theme-key', 'kiroween');
+      await expect(html).toHaveAttribute('data-theme', 'dark');
+      // Reloading keeps the same bridge and sidecar: Kiroween comes back from the persisted settings.
+      await page.reload();
+      await expect(page.getByTestId('scan-ready-hero')).toBeVisible();
+      await expect(html).toHaveAttribute('data-theme-key', 'kiroween');
+      await expect(html).toHaveAttribute('data-theme', 'dark');
+      await expect(appearance).toContainText('Kiroween');
+      // Back to 跟随系统 so the remaining steps run with the default theme.
+      await pickTheme('system');
+      await expect(appearance).toContainText('跟随系统');
+      await expect(html).not.toHaveAttribute('data-theme-key', 'kiroween');
 
       // 11. Keyboard shortcut (Cmd+R on macOS / Ctrl+R on Windows & Linux) starts rescan
       const shortcut = process.platform === 'darwin' ? 'Meta+r' : 'Control+r';

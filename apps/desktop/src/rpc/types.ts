@@ -285,9 +285,28 @@ export interface DiskCapacityDTO {
   available: number | null;
 }
 
+export type ThemeId = 'default' | 'kiroween';
+
 export interface SettingsDTO {
   appearanceMode: AppearanceMode;
+  /** 旧版边车不返回该字段。 */
+  themeId?: ThemeId;
+  /** 旧版边车不返回该字段。 */
+  seasonalPromptYear?: number | null;
 }
+
+/** `settings.set` 的部分补丁：只更新传入的字段。 */
+export type SettingsPatch = Partial<{
+  appearanceMode: AppearanceMode;
+  themeId: ThemeId;
+  seasonalPromptYear: number;
+}>;
+
+/** 经 CoreClient 规范化后的设置：`themeId` 与 `seasonalPromptYear` 一定存在。 */
+export type NormalizedSettingsDTO = SettingsDTO & {
+  themeId: ThemeId;
+  seasonalPromptYear: number | null;
+};
 
 export type SidebarSelection =
   | { kind: 'allClients' }

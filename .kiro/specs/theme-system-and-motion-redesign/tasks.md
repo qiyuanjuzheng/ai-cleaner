@@ -6,89 +6,89 @@
 
 ## Tasks
 
-- [ ] 1. 边车设置：主题字段、部分补丁与协议
-  - [-] 1.1 扩展 SidecarSettings 模型并实现宽松解码
+- [x] 1. 边车设置：主题字段、部分补丁与协议
+  - [x] 1.1 扩展 SidecarSettings 模型并实现宽松解码
     - 在 `Sources/AICleanerSidecar` 中新增 `ThemeID`（`default` / `kiroween`），为 `SidecarSettings` 增加 `themeId`（默认 `.default`）与可选 `seasonalPromptYear`
     - 自定义 `init(from:)`：`themeId` 先按可选 `String` 解码，缺失或未知值映射为 `.default`；`seasonalPromptYear` 缺失为 `nil`；两种情况都不抛错、不报告存储损坏
     - `encode(to:)` 写出全部三个字段
     - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5_
 
-  - [~] 1.2 改造 SettingsStore：默认 `system`、部分更新、原子写入
+  - [x] 1.2 改造 SettingsStore：默认 `system`、部分更新、原子写入
     - `load()` 顺序：已保存的 Settings_File → 旧版应用外观偏好 → `.system`；前两者存在时保留其 `appearanceMode`
     - 新增 `update(appearanceMode:themeId:seasonalPromptYear:)`，参数均可选，先 `load()` 再只覆盖传入字段，沿用现有 `.atomic` 写入
     - 更新现有依赖旧默认值（非 `system`）或旧 `save` 签名的 XCTest（含 `testSettingsMigrationPersistenceAndCorruptBackup` 与旧版存储迁移测试），使其保持通过
     - _Requirements: 5.6, 5.8, 5.11, 12.5_
 
-  - [~] 1.3 改造 `settings.get` / `settings.set` 的 RPC 处理
+  - [x] 1.3 改造 `settings.get` / `settings.set` 的 RPC 处理
     - 在 `SidecarServer.swift` 中把 `settings.set` 改为部分补丁：不含已知字段、`themeId` 非法、`seasonalPromptYear` 不是 2000…9999 的整数、`appearanceMode` 非法时返回 `-32602`
     - 旧版仅发送 `{ appearanceMode }` 时接受并保留已存储的 `themeId` 与 `seasonalPromptYear`；合法补丁返回合并后的完整设置
     - `settings.get` 返回三个字段，`seasonalPromptYear` 可为 `null`；已有的损坏文件（`-32021`）行为保持不变
     - _Requirements: 5.1, 5.2, 5.9, 5.10, 12.3_
 
-  - [~] 1.4 更新协议 schema 与样例 fixtures
+  - [x] 1.4 更新协议 schema 与样例 fixtures
     - 在 `protocol/rpc-v1.schema.json` 中新增 `$defs/settingsSetParams`（`minProperties: 1`、`additionalProperties: false`、`seasonalPromptYear` 为 2000–9999 整数）与 `$defs/settingsDTO`，并在 `request.allOf` 中为 `settings.set` 增加 `if/then` 分支
     - 方法名保持不变，新字段均为可选
     - 更新 `protocol/fixtures/rpc-v1-samples.json`：加入部分补丁、旧版 `{ appearanceMode }` 调用与带新字段的 `settings.get` 响应；确保现有 schema/fixture 校验测试仍通过
     - _Requirements: 5.12, 12.3_
 
-  - [~] 1.5 补充边车自动化测试
+  - [x] 1.5 补充边车自动化测试
     - 在 `SidecarFlowTests.swift` 中新增：无文件默认 `system`；旧版外观偏好被保留；未知 `themeId` 解码为 `default`；文件缺少新字段；部分补丁保留其他字段；非法参数返回 `-32602`；`seasonalPromptYear` 范围校验；`settings.set` 后 `settings.get` 往返一致
     - _Requirements: 5.3, 5.4, 5.5, 5.6, 5.8, 5.9, 5.10, 12.5_
 
-  - [~] 1.6 编写属性测试：设置读写往返与部分补丁
+  - [x] 1.6 编写属性测试：设置读写往返与部分补丁
     - **Property 3: 设置读写往返与部分补丁**
     - 使用带种子的 `RandomNumberGenerator`，迭代 200 次；标签 `Feature: theme-system-and-motion-redesign, Property 3`
     - **Validates: Requirements 5.9, 5.10, 5.13**
 
-  - [~] 1.7 编写属性测试：宽松解码设置文件
+  - [x] 1.7 编写属性测试：宽松解码设置文件
     - **Property 4: 宽松解码设置文件**
     - 随机生成缺失/任意字符串 `themeId` 与缺失 `seasonalPromptYear` 的 JSON，断言解码成功且不报告损坏；迭代 200 次
     - **Validates: Requirements 5.3, 5.4, 5.5**
 
-- [~] 2. Checkpoint - 边车设置完成
+- [x] 2. Checkpoint - 边车设置完成
   - 运行 `swift test --filter AICleanerSidecarTests`，确保全部通过；如有疑问请询问用户。
-- [ ] 3. 前端协议类型与纯逻辑（注册表、解析、季节）
-  - [~] 3.1 更新 RPC 类型与 CoreClient 的部分补丁
+- [x] 3. 前端协议类型与纯逻辑（注册表、解析、季节）
+  - [x] 3.1 更新 RPC 类型与 CoreClient 的部分补丁
     - 在 `rpc/types.ts` 新增 `ThemeId`、`SettingsDTO`（`themeId?`、`seasonalPromptYear?`）与 `SettingsPatch`
     - `rpc/client.ts` 的 `setSettings(patch)` 发送部分补丁；读取设置时把缺失或未知的 `themeId` 规范化为 `'default'`
     - 调整 `App.tsx` 等现有调用点与测试 mock 以适配新签名，行为保持不变，vitest 保持通过
     - _Requirements: 5.4, 5.10, 12.3_
 
-  - [~] 3.2 添加 fast-check 开发依赖
+  - [x] 3.2 添加 fast-check 开发依赖
     - 在 `apps/desktop/package.json` 增加 `fast-check` devDependency 并更新锁文件，确认 vitest 可导入
     - _Requirements: 12.6_
 
-  - [~] 3.3 实现 Theme_Registry
+  - [x] 3.3 实现 Theme_Registry
     - 新增 `lib/themes.ts`：`ThemeKey`、`ThemeChoice`、`ThemeDefinition`（含 id、key、label、scheme、preview 配色、可选 decoration、transitionIn/Out、seasonal）与由注册表派生的 `THEME_OPTIONS`
     - 注册“浅色磨砂”、“深色极光”、“跟随系统”、Kiroween 四项；Kiroween 的 `scheme` 仅为 `dark`
     - _Requirements: 1.9, 1.10, 2.1, 2.2, 6.1_
 
-  - [~] 3.4 实现主题解析与选择的纯函数
+  - [x] 3.4 实现主题解析与选择的纯函数
     - 在 `lib/themeState.ts` 实现 `resolveTheme`、`choiceOf`、`transitionKindBetween` 与选择归约函数 `applyChoice`（选 Kiroween 只改 `themeId`；选其他项设置 `themeId='default'` 与 `appearanceMode`）
     - 实现未知 `themeId` 回退到默认主题的规范化函数
     - 这些函数在任务 4（`applyThemeToRoot`）与任务 5（控制器）中接入
     - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 5.4_
 
-  - [~] 3.5 实现季节判定
+  - [x] 3.5 实现季节判定
     - 新增 `lib/season.ts`：`isHalloweenSeason(date)`（本地时间，10 月 25 日至 12 月 15 日含两端）与 `shouldOfferInvitation({ date, themeId, seasonalPromptYear, suppressedThisRun })`
     - _Requirements: 7.1, 7.2, 7.3, 7.7, 7.8_
 
-  - [~] 3.6 编写纯逻辑单元测试
+  - [x] 3.6 编写纯逻辑单元测试
     - 覆盖 `resolveTheme` / `choiceOf` 真值表、`applyChoice` 的外观恢复、未知 `themeId` 回退、注册表驱动 `THEME_OPTIONS`
     - 覆盖季节边界日期 10 月 24 日、10 月 25 日、12 月 15 日、12 月 16 日，以及跨年与已显示年份
     - _Requirements: 1.10, 4.2, 4.4, 4.5, 5.4, 7.2, 12.6_
 
-  - [~] 3.7 编写属性测试：resolveTheme 全定义且 Kiroween 恒为深色
+  - [x] 3.7 编写属性测试：resolveTheme 全定义且 Kiroween 恒为深色
     - **Property 1: resolveTheme 全定义且 Kiroween 恒为深色**
     - 使用 fast-check，至少 200 次；标签 `Feature: theme-system-and-motion-redesign, Property 1`
     - **Validates: Requirements 4.2, 6.1, 1.3**
 
-  - [~] 3.8 编写属性测试：离开 Kiroween 恢复原外观
+  - [x] 3.8 编写属性测试：离开 Kiroween 恢复原外观
     - **Property 2: 离开 Kiroween 恢复原外观，Kiroween 期间忽略系统明暗**
     - 随机生成选择与系统明暗变化序列，至少 200 次
     - **Validates: Requirements 4.4, 4.5, 4.7**
 
-  - [~] 3.9 编写属性测试：季节判定与每年最多一次邀请
+  - [x] 3.9 编写属性测试：季节判定与每年最多一次邀请
     - **Property 5: 季节判定与每年最多一次邀请**
     - 随机日期与跨年启动序列，至少 200 次
     - **Validates: Requirements 7.1, 7.2, 7.3, 7.7, 7.8**

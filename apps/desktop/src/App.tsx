@@ -443,7 +443,7 @@ export function App({ client }: AppProps) {
     const next = nextAppearanceMode(appearanceMode);
     setAppearanceMode(next);
     try {
-      await core.setSettings(next);
+      await core.setSettings({ appearanceMode: next });
     } catch (err) {
       handleCoreError(err);
     }

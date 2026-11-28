@@ -1,5 +1,4 @@
 import type {
-  AppearanceMode,
   CleanableItemDTO,
   ClientSummaryDTO,
   CleanupHistoryRecordDTO,
@@ -14,6 +13,7 @@ import type {
   ItemSortOrder,
   ItemsQueryResponse,
   MenuActionId,
+  NormalizedSettingsDTO,
   PlatformKind,
   ProjectSummaryDTO,
   ReportSummaryDTO,
@@ -24,10 +24,12 @@ import type {
   SelectionOp,
   SelectionSummaryDTO,
   SettingsDTO,
+  SettingsPatch,
   TrashExecuteResponse,
   TrashPreviewResponse,
 } from './types';
 import { CLIENT_VERSION, PROTOCOL_VERSION } from './types';
+import { normalizeThemeId } from '../lib/themeState';
 
 export class CoreRpcError extends Error {
   readonly code: number;
@@ -403,11 +405,21 @@ export class CoreClient {
     return this.transport.request('disk.capacity', {});
   }
 
-  getSettings(): Promise<SettingsDTO> {
-    return this.transport.request('settings.get', {});
+  async getSettings(): Promise<NormalizedSettingsDTO> {
+    const dto = await this.transport.request<SettingsDTO>('settings.get', {});
+    return normalizeSettings(dto);
   }
 
-  setSettings(appearanceMode: AppearanceMode): Promise<SettingsDTO> {
-    return this.transport.request('settings.set', { appearanceMode });
+  async setSettings(patch: SettingsPatch): Promise<NormalizedSettingsDTO> {
+    const dto = await this.transport.request<SettingsDTO>('settings.set', { ...patch });
+    return normalizeSettings(dto);
   }
+}
+
+/** 缺失或未知的 `themeId` 规范化为 `'default'`；`seasonalPromptYear` 非数字时为 `null`。 */
+export function normalizeSettings(dto: SettingsDTO): NormalizedSettingsDTO {
+  const themeId = normalizeThemeId(dto.themeId);
+  const year = dto.seasonalPromptYear;
+  const seasonalPromptYear = typeof year === 'number' && Number.isFinite(year) ? year : null;
+  return { ...dto, themeId, seasonalPromptYear };
 }

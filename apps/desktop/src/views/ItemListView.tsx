@@ -16,7 +16,7 @@ import {
   recommendationDisplayName,
   sortOrderDisplayName,
 } from '../lib/format';
-import { RECOMMENDATION_COLORS } from '../lib/theme';
+import { RECOMMENDATION_FILL, RECOMMENDATION_TEXT } from '../lib/theme';
 import type {
   CleanableItemDTO,
   CleanupRecommendation,
@@ -263,7 +263,8 @@ export function ItemListView({
                 <div className="tier-strip">
                   {tiers.map(({ tier, bytes, count }) => {
                     const isSelected = filter.recommendation === tier;
-                    const tint = RECOMMENDATION_COLORS[tier];
+                    const tint = RECOMMENDATION_FILL[tier];
+                    const textTint = RECOMMENDATION_TEXT[tier];
                     return (
                       <button
                         key={tier}
@@ -294,7 +295,7 @@ export function ItemListView({
                             style={{
                               fontSize: 13.5,
                               fontWeight: 700,
-                              color: bytes > 0 ? (isSelected || hoveredTier === tier ? tint : 'var(--text-primary)') : 'var(--text-tertiary)',
+                              color: bytes > 0 ? (isSelected || hoveredTier === tier ? textTint : 'var(--text-primary)') : 'var(--text-tertiary)',
                             }}
                           >
                             {formatBytes(bytes)}
@@ -348,7 +349,7 @@ export function ItemListView({
             style={{
               border: 'none',
               background: 'transparent',
-              color: 'var(--accent-blue)',
+              color: 'var(--text-link)',
               fontSize: 12,
               fontWeight: 500,
             }}
@@ -414,7 +415,7 @@ export function ItemListView({
                 width: 6,
                 height: 6,
                 borderRadius: '50%',
-                background: 'var(--accent-blue)',
+                background: 'var(--fill-link)',
               }}
             />
           )}
@@ -508,7 +509,7 @@ export function ItemListView({
 
       {noticeText && (
         <div className="scope-notice-banner">
-          <ShieldCheck size={14} style={{ color: 'var(--accent-recommended)', flexShrink: 0 }} />
+          <ShieldCheck size={14} style={{ color: 'var(--fill-recommended)', flexShrink: 0 }} />
           <span>{noticeText}</span>
         </div>
       )}

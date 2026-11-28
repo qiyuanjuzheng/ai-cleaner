@@ -21,7 +21,7 @@ import {
   recommendationDisplayName,
   revealActionTitle,
 } from '../lib/format';
-import { CATEGORY_COLORS, RECOMMENDATION_COLORS } from '../lib/theme';
+import { CATEGORY_COLORS, RECOMMENDATION_FILL, RECOMMENDATION_TEXT } from '../lib/theme';
 import { buildVirtualRows, computeNeededPages, ITEMS_PAGE_SIZE } from '../lib/virtualRows';
 import type {
   CleanableItemDTO,
@@ -208,7 +208,8 @@ export function VirtualizedItemList({
 
           if (desc.kind === 'sectionHeader') {
             const rec: CleanupRecommendation = desc.recommendation;
-            const tint = RECOMMENDATION_COLORS[rec];
+            const tint = RECOMMENDATION_FILL[rec];
+            const textTint = RECOMMENDATION_TEXT[rec];
             const canBulk = rec === 'recommended' || rec === 'reviewSuggested';
 
             return (
@@ -237,9 +238,9 @@ export function VirtualizedItemList({
                         {desc.allBulkSelected && <Check size={12} strokeWidth={3} />}
                       </button>
                     ) : (
-                      <ShieldAlert size={15} style={{ color: tint }} />
+                      <ShieldAlert size={15} style={{ color: textTint }} />
                     )}
-                    <span style={{ fontWeight: 700, fontSize: 12.5, color: tint }}>
+                    <span style={{ fontWeight: 700, fontSize: 12.5, color: textTint }}>
                       {recommendationDisplayName(rec)}
                     </span>
                     <span className="mono-num" style={{ fontSize: 11.5, color: 'var(--text-tertiary)' }}>
@@ -281,7 +282,7 @@ export function VirtualizedItemList({
           }
 
           const isLocked = Boolean(item.hardProtectionReason);
-          const recColor = RECOMMENDATION_COLORS[item.recommendation];
+          const recColor = RECOMMENDATION_FILL[item.recommendation];
           const catColor = CATEGORY_COLORS[item.category];
           const abbrPath = abbreviatePath(item.path, platform);
           const subtitle = item.hardProtectionReason
@@ -376,7 +377,10 @@ export function VirtualizedItemList({
                     {item.isRecentlyModified && (
                       <span
                         className="badge-pill"
-                        style={{ background: 'rgba(250, 168, 56, 0.16)', color: 'var(--accent-review)' }}
+                        style={{
+                          background: 'color-mix(in srgb, var(--fill-review) 16%, transparent)',
+                          color: 'var(--text-review)',
+                        }}
                       >
                         近期活跃
                       </span>
@@ -385,7 +389,10 @@ export function VirtualizedItemList({
                     {isLocked && (
                       <span
                         className="badge-pill"
-                        style={{ background: 'rgba(224, 107, 122, 0.16)', color: 'var(--accent-risk)' }}
+                        style={{
+                          background: 'color-mix(in srgb, var(--fill-risk) 16%, transparent)',
+                          color: 'var(--text-risk)',
+                        }}
                       >
                         已锁定
                       </span>

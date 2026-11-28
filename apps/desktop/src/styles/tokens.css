@@ -1,0 +1,603 @@
+/*
+ * 分层主题令牌（需求 1.1、1.2、1.4–1.6）。
+ *
+ * 第一层 Base_Palette：`--p-*`，每个主题一套原始色值，只允许被本文件中的 Semantic_Token 引用。
+ * 第二层 Semantic_Token：每个主题块声明完全相同的一组名称，组件与 `lib/theme.ts` 只引用这一层。
+ * 第三层 Component_Usage：`styles/app.css` 与各组件，只引用 Semantic_Token。
+ *
+ * 主题块由根元素的 `data-theme-key` 选择（`light | dark | kiroween`）。纯色取值与对比度验证见
+ * design.md「Palettes and Contrast」；`--fill-*` 只用于圆点、进度条、图表与复选框底色，
+ * 文本一律使用 `--text-*`。客户端强调色只用于圆点与 Logo 着色（按图标阈值 3:1）。
+ * 半透明的表面、边框、滚动条与选区用 `color-mix()` 由 Base_Palette 派生；阴影直接写黑色/墨色透明度。
+ */
+
+/* ---------------------------------------------------------------- 浅色磨砂 */
+:root,
+:root[data-theme-key='light'] {
+  color-scheme: light;
+
+  /* Base_Palette */
+  --p-white: #ffffff;
+  --p-snow: #fbfcff;
+  --p-mist: #f6f8fb;
+  --p-fog: #f2f4f9;
+  --p-ink: #0f172a;
+  --p-slate-600: #4a5568;
+  --p-slate-500: #5f6d82;
+  --p-abyss: #0a0e18;
+  --p-mint-50: #ecfaf3;
+  --p-amber-50: #fdf5e8;
+  --p-rose-50: #fdeef1;
+  --p-emerald-700: #047857;
+  --p-emerald-600: #059669;
+  --p-emerald-400: #34d399;
+  --p-cyan-700: #0e7490;
+  --p-amber-700: #b05108;
+  --p-amber-600: #c26a05;
+  --p-rose-700: #c53048;
+  --p-rose-500: #e25668;
+  --p-crimson-600: #c9243f;
+  --p-crimson-700: #b91c3c;
+  --p-violet-600: #6a55e0;
+  --p-violet-500: #7c6cf0;
+  --p-violet-400: #8b7cf6;
+  --p-blue-600: #2563eb;
+  --p-sky-600: #0284c7;
+  --p-sky-400: #38bdf8;
+  --p-indigo-600: #5b54e8;
+  --p-azure-700: #1a66c9;
+  --p-purple-600: #8b3fd9;
+  --p-teal-700: #0f766e;
+  --p-raspberry-600: #be3455;
+  --p-orb-1: #2de09e;
+  --p-orb-2: #18a8ca;
+  --p-orb-3: #5c6cf5;
+  /* 客户端品牌色相，降低明度到在浅色表面上不低于 3:1 */
+  --p-accent-claude: #eb601a;
+  --p-accent-claudeDesktop: #eb601a;
+  --p-accent-cursor: #1f8bff;
+  --p-accent-codex: #1b9d73;
+  --p-accent-chatgpt: #1b9d73;
+  --p-accent-workbuddy: #178bff;
+  --p-accent-doubao: #5284ff;
+  --p-accent-workdaddy: #9075fa;
+  --p-accent-deepseek: #5786fa;
+  --p-accent-trae: #1b9d7a;
+  --p-accent-qoder: #e26506;
+  --p-accent-lingma: #8075ff;
+  --p-accent-kiro: #a56bfa;
+  --p-accent-zcode: #128bff;
+  --p-accent-windsurf: #1899a5;
+  --p-accent-opencode: #7580fa;
+  --p-accent-pi: #e7559e;
+  --p-accent-gemini: #3889ff;
+  --p-accent-multica: #7080ff;
+  --p-accent-copilot: #788cb5;
+  --p-accent-cherry: #ef5379;
+  --p-accent-anythingllm: #1f97b1;
+  --p-accent-t3: #c97705;
+  --p-accent-stepfun: #0092de;
+  --p-accent-kimi: #1f8bff;
+  --p-accent-yuanbao: #1b9d7e;
+  --p-accent-ollama: #808baa;
+  --p-accent-lmstudio: #9773fa;
+  --p-accent-chatbox: #068ff1;
+  --p-accent-jan: #f34c84;
+  --p-accent-zed: #0791e4;
+  --p-accent-tempAI: #d1730b;
+  --p-accent-tempUnattributed: #cd7619;
+  --p-accent-custom: #209d7a;
+
+  /* Semantic_Token：表面 */
+  --surface-0: var(--p-fog);
+  --surface-1: var(--p-white);
+  --surface-2: var(--p-white);
+  --surface-3: var(--p-mist);
+  --surface-sidebar: color-mix(in srgb, var(--p-mist) 88%, transparent);
+  --surface-sidebar-translucent: color-mix(in srgb, var(--p-mist) 56%, transparent);
+  --surface-hero-top: color-mix(in srgb, var(--p-white) 96%, transparent);
+  --surface-hero-bottom: color-mix(in srgb, var(--p-snow) 90%, transparent);
+  --surface-muted: color-mix(in srgb, var(--p-ink) 4.2%, transparent);
+  --surface-pill-active: var(--p-white);
+  --surface-selected-recommended: var(--p-mint-50);
+  --surface-selected-review: var(--p-amber-50);
+  --surface-selected-risk: var(--p-rose-50);
+
+  /* 文本 */
+  --text-primary: var(--p-ink);
+  --text-secondary: var(--p-slate-600);
+  --text-tertiary: var(--p-slate-500);
+  --text-recommended: var(--p-emerald-700);
+  --text-review: var(--p-amber-700);
+  --text-risk: var(--p-rose-700);
+  --text-excluded: var(--p-violet-600);
+  --text-link: var(--p-blue-600);
+
+  /* 边框与分隔 */
+  --border-subtle: color-mix(in srgb, var(--p-ink) 8%, transparent);
+  --border-rim: color-mix(in srgb, var(--p-ink) 9.5%, transparent);
+  --divider: color-mix(in srgb, var(--p-ink) 6.8%, transparent);
+
+  /* 推荐等级与强调色填充 */
+  --fill-recommended: var(--p-emerald-600);
+  --fill-review: var(--p-amber-600);
+  --fill-risk: var(--p-rose-500);
+  --fill-excluded: var(--p-violet-500);
+  --fill-link: var(--p-blue-600);
+
+  /* 扫描分类 */
+  --cat-sessions: var(--p-indigo-600);
+  --cat-cache: var(--p-azure-700);
+  --cat-temporary: var(--p-amber-700);
+  --cat-logs: var(--p-purple-600);
+  --cat-custom: var(--p-teal-700);
+  --cat-protectedData: var(--p-raspberry-600);
+
+  /* 客户端强调色（仅填充） */
+  --client-accent-claude: var(--p-accent-claude);
+  --client-accent-claudeDesktop: var(--p-accent-claudeDesktop);
+  --client-accent-cursor: var(--p-accent-cursor);
+  --client-accent-codex: var(--p-accent-codex);
+  --client-accent-chatgpt: var(--p-accent-chatgpt);
+  --client-accent-workbuddy: var(--p-accent-workbuddy);
+  --client-accent-doubao: var(--p-accent-doubao);
+  --client-accent-workdaddy: var(--p-accent-workdaddy);
+  --client-accent-deepseek: var(--p-accent-deepseek);
+  --client-accent-trae: var(--p-accent-trae);
+  --client-accent-qoder: var(--p-accent-qoder);
+  --client-accent-lingma: var(--p-accent-lingma);
+  --client-accent-kiro: var(--p-accent-kiro);
+  --client-accent-zcode: var(--p-accent-zcode);
+  --client-accent-windsurf: var(--p-accent-windsurf);
+  --client-accent-opencode: var(--p-accent-opencode);
+  --client-accent-pi: var(--p-accent-pi);
+  --client-accent-gemini: var(--p-accent-gemini);
+  --client-accent-multica: var(--p-accent-multica);
+  --client-accent-copilot: var(--p-accent-copilot);
+  --client-accent-cherry: var(--p-accent-cherry);
+  --client-accent-anythingllm: var(--p-accent-anythingllm);
+  --client-accent-t3: var(--p-accent-t3);
+  --client-accent-stepfun: var(--p-accent-stepfun);
+  --client-accent-kimi: var(--p-accent-kimi);
+  --client-accent-yuanbao: var(--p-accent-yuanbao);
+  --client-accent-ollama: var(--p-accent-ollama);
+  --client-accent-lmstudio: var(--p-accent-lmstudio);
+  --client-accent-chatbox: var(--p-accent-chatbox);
+  --client-accent-jan: var(--p-accent-jan);
+  --client-accent-zed: var(--p-accent-zed);
+  --client-accent-tempAI: var(--p-accent-tempAI);
+  --client-accent-tempUnattributed: var(--p-accent-tempUnattributed);
+  --client-accent-custom: var(--p-accent-custom);
+
+  /* 图表 */
+  --chart-1: var(--p-emerald-600);
+  --chart-2: var(--p-sky-600);
+  --chart-3: var(--p-violet-400);
+  --chart-4: var(--p-amber-600);
+
+  /* 交互 */
+  --focus-ring: var(--p-blue-600);
+  --scrollbar-thumb: color-mix(in srgb, var(--p-ink) 22%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--p-ink) 36%, transparent);
+  --selection-bg: color-mix(in srgb, var(--p-blue-600) 22%, transparent);
+
+  /* 品牌与危险操作 */
+  --brand-gradient: linear-gradient(135deg, var(--p-emerald-700), var(--p-cyan-700));
+  --brand-on: var(--p-white);
+  --brand-glow: color-mix(in srgb, var(--p-emerald-700) 30%, transparent);
+  --danger-gradient: linear-gradient(135deg, var(--p-crimson-600), var(--p-crimson-700));
+  --danger-on: var(--p-white);
+  --danger-glow: color-mix(in srgb, var(--p-crimson-600) 32%, transparent);
+
+  /* 背景氛围 */
+  --orb-gradient: radial-gradient(
+    circle at 35% 30%,
+    color-mix(in srgb, var(--p-orb-1) 92%, transparent),
+    color-mix(in srgb, var(--p-orb-2) 92%, transparent) 62%,
+    color-mix(in srgb, var(--p-orb-3) 90%, transparent)
+  );
+  --orb-border: color-mix(in srgb, var(--p-emerald-600) 35%, transparent);
+  --orb-glow: color-mix(in srgb, var(--p-emerald-600) 30%, transparent);
+  --aurora-a: var(--p-emerald-400);
+  --aurora-b: var(--p-sky-400);
+  --aurora-c: var(--p-violet-400);
+  --aurora-opacity: 0.14;
+  --backdrop: color-mix(in srgb, var(--p-abyss) 44%, transparent);
+
+  /* 阴影 */
+  --shadow-card: 0 3px 12px rgba(15, 23, 42, 0.05);
+  --shadow-elevated: 0 12px 32px rgba(15, 23, 42, 0.14);
+  --shadow-popover: 0 16px 40px rgba(15, 23, 42, 0.18);
+  --shadow-pill: 0 1px 3px rgba(15, 23, 42, 0.09);
+}
+
+/* ---------------------------------------------------------------- 深色极光 */
+:root[data-theme-key='dark'] {
+  color-scheme: dark;
+
+  /* Base_Palette */
+  --p-white: #ffffff;
+  --p-night-0: #0b0d13;
+  --p-night-sidebar: #12151e;
+  --p-night-1: #1a1e29;
+  --p-night-2: #1d212d;
+  --p-night-3: #222633;
+  --p-frost: #f1f5f9;
+  --p-slate-300: #a3afc2;
+  --p-slate-400: #8592a8;
+  --p-abyss: #0a0e18;
+  --p-pine-900: #13281f;
+  --p-umber-900: #2a2116;
+  --p-wine-900: #2b1a20;
+  --p-emerald-400: #34d399;
+  --p-amber-400: #fbbf24;
+  --p-rose-400: #f87185;
+  --p-violet-300: #a594ff;
+  --p-blue-300: #7cb6ff;
+  --p-blue-400: #60a5fa;
+  --p-sky-400: #38bdf8;
+  --p-indigo-300: #8f8bff;
+  --p-azure-300: #56b6ff;
+  --p-apricot-300: #fbb04a;
+  --p-purple-300: #c792ff;
+  --p-teal-300: #3ddbc8;
+  --p-pink-300: #f0889a;
+  --p-mint-300: #34e8a6;
+  --p-cyan-400: #22c3d6;
+  --p-forest-950: #03241a;
+  --p-crimson-600: #c9243f;
+  --p-crimson-700: #b91c3c;
+  --p-orb-1: #2de09e;
+  --p-orb-2: #18a8ca;
+  --p-orb-3: #5c6cf5;
+  /* 客户端品牌色，在深色表面上均不低于 3:1 */
+  --p-accent-claude: #f08a57;
+  --p-accent-claudeDesktop: #f08a57;
+  --p-accent-cursor: #4da3ff;
+  --p-accent-codex: #24d199;
+  --p-accent-chatgpt: #24d199;
+  --p-accent-workbuddy: #3d9eff;
+  --p-accent-doubao: #618fff;
+  --p-accent-workdaddy: #947afa;
+  --p-accent-deepseek: #5c8afa;
+  --p-accent-trae: #24d1a3;
+  --p-accent-qoder: #fa8f3d;
+  --p-accent-lingma: #8075ff;
+  --p-accent-kiro: #a870fa;
+  --p-accent-zcode: #4da8ff;
+  --p-accent-windsurf: #29d1e0;
+  --p-accent-opencode: #7a85fa;
+  --p-accent-pi: #eb70ad;
+  --p-accent-gemini: #5c9eff;
+  --p-accent-multica: #7585ff;
+  --p-accent-copilot: #99a8c7;
+  --p-accent-cherry: #f05c80;
+  --p-accent-anythingllm: #33bddb;
+  --p-accent-t3: #faad42;
+  --p-accent-stepfun: #3dbdff;
+  --p-accent-kimi: #57a8ff;
+  --p-accent-yuanbao: #24d1a8;
+  --p-accent-ollama: #c2c7d6;
+  --p-accent-lmstudio: #9975fa;
+  --p-accent-chatbox: #42adfa;
+  --p-accent-jan: #f56b99;
+  --p-accent-zed: #57bdfa;
+  --p-accent-tempAI: #f59e3d;
+  --p-accent-tempUnattributed: #e68f33;
+  --p-accent-custom: #29cc9e;
+
+  /* Semantic_Token：表面（三级以上，需求 1.6） */
+  --surface-0: var(--p-night-0);
+  --surface-1: var(--p-night-1);
+  --surface-2: var(--p-night-2);
+  --surface-3: var(--p-night-3);
+  --surface-sidebar: color-mix(in srgb, var(--p-night-sidebar) 90%, transparent);
+  --surface-sidebar-translucent: color-mix(in srgb, var(--p-night-sidebar) 52%, transparent);
+  --surface-hero-top: color-mix(in srgb, var(--p-night-2) 92%, transparent);
+  --surface-hero-bottom: color-mix(in srgb, var(--p-night-1) 88%, transparent);
+  --surface-muted: color-mix(in srgb, var(--p-white) 5.5%, transparent);
+  --surface-pill-active: color-mix(in srgb, var(--p-white) 14%, transparent);
+  --surface-selected-recommended: var(--p-pine-900);
+  --surface-selected-review: var(--p-umber-900);
+  --surface-selected-risk: var(--p-wine-900);
+
+  /* 文本 */
+  --text-primary: var(--p-frost);
+  --text-secondary: var(--p-slate-300);
+  --text-tertiary: var(--p-slate-400);
+  --text-recommended: var(--p-emerald-400);
+  --text-review: var(--p-amber-400);
+  --text-risk: var(--p-rose-400);
+  --text-excluded: var(--p-violet-300);
+  --text-link: var(--p-blue-300);
+
+  /* 边框与分隔 */
+  --border-subtle: color-mix(in srgb, var(--p-white) 8%, transparent);
+  --border-rim: color-mix(in srgb, var(--p-white) 12%, transparent);
+  --divider: color-mix(in srgb, var(--p-white) 6.8%, transparent);
+
+  /* 推荐等级与强调色填充（与文字色取值相同） */
+  --fill-recommended: var(--p-emerald-400);
+  --fill-review: var(--p-amber-400);
+  --fill-risk: var(--p-rose-400);
+  --fill-excluded: var(--p-violet-300);
+  --fill-link: var(--p-blue-300);
+
+  /* 扫描分类 */
+  --cat-sessions: var(--p-indigo-300);
+  --cat-cache: var(--p-azure-300);
+  --cat-temporary: var(--p-apricot-300);
+  --cat-logs: var(--p-purple-300);
+  --cat-custom: var(--p-teal-300);
+  --cat-protectedData: var(--p-pink-300);
+
+  /* 客户端强调色（仅填充） */
+  --client-accent-claude: var(--p-accent-claude);
+  --client-accent-claudeDesktop: var(--p-accent-claudeDesktop);
+  --client-accent-cursor: var(--p-accent-cursor);
+  --client-accent-codex: var(--p-accent-codex);
+  --client-accent-chatgpt: var(--p-accent-chatgpt);
+  --client-accent-workbuddy: var(--p-accent-workbuddy);
+  --client-accent-doubao: var(--p-accent-doubao);
+  --client-accent-workdaddy: var(--p-accent-workdaddy);
+  --client-accent-deepseek: var(--p-accent-deepseek);
+  --client-accent-trae: var(--p-accent-trae);
+  --client-accent-qoder: var(--p-accent-qoder);
+  --client-accent-lingma: var(--p-accent-lingma);
+  --client-accent-kiro: var(--p-accent-kiro);
+  --client-accent-zcode: var(--p-accent-zcode);
+  --client-accent-windsurf: var(--p-accent-windsurf);
+  --client-accent-opencode: var(--p-accent-opencode);
+  --client-accent-pi: var(--p-accent-pi);
+  --client-accent-gemini: var(--p-accent-gemini);
+  --client-accent-multica: var(--p-accent-multica);
+  --client-accent-copilot: var(--p-accent-copilot);
+  --client-accent-cherry: var(--p-accent-cherry);
+  --client-accent-anythingllm: var(--p-accent-anythingllm);
+  --client-accent-t3: var(--p-accent-t3);
+  --client-accent-stepfun: var(--p-accent-stepfun);
+  --client-accent-kimi: var(--p-accent-kimi);
+  --client-accent-yuanbao: var(--p-accent-yuanbao);
+  --client-accent-ollama: var(--p-accent-ollama);
+  --client-accent-lmstudio: var(--p-accent-lmstudio);
+  --client-accent-chatbox: var(--p-accent-chatbox);
+  --client-accent-jan: var(--p-accent-jan);
+  --client-accent-zed: var(--p-accent-zed);
+  --client-accent-tempAI: var(--p-accent-tempAI);
+  --client-accent-tempUnattributed: var(--p-accent-tempUnattributed);
+  --client-accent-custom: var(--p-accent-custom);
+
+  /* 图表 */
+  --chart-1: var(--p-emerald-400);
+  --chart-2: var(--p-sky-400);
+  --chart-3: var(--p-violet-300);
+  --chart-4: var(--p-amber-400);
+
+  /* 交互 */
+  --focus-ring: var(--p-blue-400);
+  --scrollbar-thumb: color-mix(in srgb, var(--p-white) 18%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--p-white) 30%, transparent);
+  --selection-bg: color-mix(in srgb, var(--p-blue-400) 34%, transparent);
+
+  /* 品牌与危险操作 */
+  --brand-gradient: linear-gradient(135deg, var(--p-mint-300), var(--p-cyan-400));
+  --brand-on: var(--p-forest-950);
+  --brand-glow: color-mix(in srgb, var(--p-mint-300) 34%, transparent);
+  --danger-gradient: linear-gradient(135deg, var(--p-crimson-600), var(--p-crimson-700));
+  --danger-on: var(--p-white);
+  --danger-glow: color-mix(in srgb, var(--p-crimson-600) 36%, transparent);
+
+  /* 背景氛围 */
+  --orb-gradient: radial-gradient(
+    circle at 35% 30%,
+    color-mix(in srgb, var(--p-orb-1) 92%, transparent),
+    color-mix(in srgb, var(--p-orb-2) 92%, transparent) 62%,
+    color-mix(in srgb, var(--p-orb-3) 90%, transparent)
+  );
+  --orb-border: color-mix(in srgb, var(--p-emerald-400) 35%, transparent);
+  --orb-glow: color-mix(in srgb, var(--p-mint-300) 34%, transparent);
+  --aurora-a: var(--p-emerald-400);
+  --aurora-b: var(--p-sky-400);
+  --aurora-c: var(--p-violet-300);
+  --aurora-opacity: 0.22;
+  --backdrop: color-mix(in srgb, var(--p-abyss) 44%, transparent);
+
+  /* 阴影 */
+  --shadow-card: 0 4px 14px rgba(0, 0, 0, 0.28);
+  --shadow-elevated: 0 14px 36px rgba(0, 0, 0, 0.5);
+  --shadow-popover: 0 18px 44px rgba(0, 0, 0, 0.55);
+  --shadow-pill: 0 1px 3px rgba(0, 0, 0, 0.28);
+}
+
+/* ---------------------------------------------------------------- Kiroween（仅深色） */
+:root[data-theme-key='kiroween'] {
+  color-scheme: dark;
+
+  /* Base_Palette：近黑茄紫背景，品牌紫 #9046ff 只作填充（需求 6.2） */
+  --p-white: #ffffff;
+  --p-crypt-0: #0c0814;
+  --p-crypt-sidebar: #150e22;
+  --p-crypt-1: #1f1530;
+  --p-crypt-2: #221735;
+  --p-crypt-3: #281c3d;
+  --p-ghostlight: #f1eaff;
+  --p-wisteria: #bcaedb;
+  --p-dusk: #9182b3;
+  --p-haze: #d6c2ff;
+  --p-void: #05020a;
+  --p-moss-950: #12251f;
+  --p-ember-950: #271a19;
+  --p-blood-950: #291523;
+  --p-ghost-green: #6ef2a0;
+  --p-pumpkin: #ff9a3c;
+  --p-pumpkin-300: #ffb15c;
+  --p-pumpkin-600: #ff7a1a;
+  --p-blood: #ff6f8a;
+  --p-lilac: #c3a1ff;
+  --p-orchid: #c9a6ff;
+  --p-amethyst: #b083ff;
+  --p-moonlit: #7ad7ff;
+  --p-magenta: #e08cff;
+  --p-spectral: #6ef2c0;
+  --p-brand-violet: #9046ff;
+  --p-brand-violet-deep: #7a2df5;
+  --p-rust-700: #c2410c;
+  --p-crimson-600: #c81e45;
+  /* 客户端品牌色，在 Kiroween 表面上均不低于 3:1 */
+  --p-accent-claude: #f08a57;
+  --p-accent-claudeDesktop: #f08a57;
+  --p-accent-cursor: #4da3ff;
+  --p-accent-codex: #24d199;
+  --p-accent-chatgpt: #24d199;
+  --p-accent-workbuddy: #3d9eff;
+  --p-accent-doubao: #618fff;
+  --p-accent-workdaddy: #947afa;
+  --p-accent-deepseek: #5c8afa;
+  --p-accent-trae: #24d1a3;
+  --p-accent-qoder: #fa8f3d;
+  --p-accent-lingma: #8075ff;
+  --p-accent-kiro: #a870fa;
+  --p-accent-zcode: #4da8ff;
+  --p-accent-windsurf: #29d1e0;
+  --p-accent-opencode: #7a85fa;
+  --p-accent-pi: #eb70ad;
+  --p-accent-gemini: #5c9eff;
+  --p-accent-multica: #7585ff;
+  --p-accent-copilot: #99a8c7;
+  --p-accent-cherry: #f05c80;
+  --p-accent-anythingllm: #33bddb;
+  --p-accent-t3: #faad42;
+  --p-accent-stepfun: #3dbdff;
+  --p-accent-kimi: #57a8ff;
+  --p-accent-yuanbao: #24d1a8;
+  --p-accent-ollama: #c2c7d6;
+  --p-accent-lmstudio: #9975fa;
+  --p-accent-chatbox: #42adfa;
+  --p-accent-jan: #f56b99;
+  --p-accent-zed: #57bdfa;
+  --p-accent-tempAI: #f59e3d;
+  --p-accent-tempUnattributed: #e68f33;
+  --p-accent-custom: #29cc9e;
+
+  /* Semantic_Token：表面 */
+  --surface-0: var(--p-crypt-0);
+  --surface-1: var(--p-crypt-1);
+  --surface-2: var(--p-crypt-2);
+  --surface-3: var(--p-crypt-3);
+  --surface-sidebar: color-mix(in srgb, var(--p-crypt-sidebar) 92%, transparent);
+  --surface-sidebar-translucent: color-mix(in srgb, var(--p-crypt-sidebar) 60%, transparent);
+  --surface-hero-top: color-mix(in srgb, var(--p-crypt-2) 92%, transparent);
+  --surface-hero-bottom: color-mix(in srgb, var(--p-crypt-1) 88%, transparent);
+  --surface-muted: color-mix(in srgb, var(--p-haze) 6%, transparent);
+  --surface-pill-active: color-mix(in srgb, var(--p-haze) 16%, transparent);
+  --surface-selected-recommended: var(--p-moss-950);
+  --surface-selected-review: var(--p-ember-950);
+  --surface-selected-risk: var(--p-blood-950);
+
+  /* 文本 */
+  --text-primary: var(--p-ghostlight);
+  --text-secondary: var(--p-wisteria);
+  --text-tertiary: var(--p-dusk);
+  --text-recommended: var(--p-ghost-green);
+  --text-review: var(--p-pumpkin);
+  --text-risk: var(--p-blood);
+  --text-excluded: var(--p-lilac);
+  --text-link: var(--p-orchid);
+
+  /* 边框与分隔 */
+  --border-subtle: color-mix(in srgb, var(--p-haze) 10%, transparent);
+  --border-rim: color-mix(in srgb, var(--p-haze) 14%, transparent);
+  --divider: color-mix(in srgb, var(--p-haze) 8%, transparent);
+
+  /* 推荐等级（需求 6.3：幽灵绿 / 南瓜橙 / 血红）与强调色填充 */
+  --fill-recommended: var(--p-ghost-green);
+  --fill-review: var(--p-pumpkin);
+  --fill-risk: var(--p-blood);
+  --fill-excluded: var(--p-lilac);
+  --fill-link: var(--p-orchid);
+
+  /* 扫描分类 */
+  --cat-sessions: var(--p-amethyst);
+  --cat-cache: var(--p-moonlit);
+  --cat-temporary: var(--p-pumpkin);
+  --cat-logs: var(--p-magenta);
+  --cat-custom: var(--p-spectral);
+  --cat-protectedData: var(--p-blood);
+
+  /* 客户端强调色（仅填充） */
+  --client-accent-claude: var(--p-accent-claude);
+  --client-accent-claudeDesktop: var(--p-accent-claudeDesktop);
+  --client-accent-cursor: var(--p-accent-cursor);
+  --client-accent-codex: var(--p-accent-codex);
+  --client-accent-chatgpt: var(--p-accent-chatgpt);
+  --client-accent-workbuddy: var(--p-accent-workbuddy);
+  --client-accent-doubao: var(--p-accent-doubao);
+  --client-accent-workdaddy: var(--p-accent-workdaddy);
+  --client-accent-deepseek: var(--p-accent-deepseek);
+  --client-accent-trae: var(--p-accent-trae);
+  --client-accent-qoder: var(--p-accent-qoder);
+  --client-accent-lingma: var(--p-accent-lingma);
+  --client-accent-kiro: var(--p-accent-kiro);
+  --client-accent-zcode: var(--p-accent-zcode);
+  --client-accent-windsurf: var(--p-accent-windsurf);
+  --client-accent-opencode: var(--p-accent-opencode);
+  --client-accent-pi: var(--p-accent-pi);
+  --client-accent-gemini: var(--p-accent-gemini);
+  --client-accent-multica: var(--p-accent-multica);
+  --client-accent-copilot: var(--p-accent-copilot);
+  --client-accent-cherry: var(--p-accent-cherry);
+  --client-accent-anythingllm: var(--p-accent-anythingllm);
+  --client-accent-t3: var(--p-accent-t3);
+  --client-accent-stepfun: var(--p-accent-stepfun);
+  --client-accent-kimi: var(--p-accent-kimi);
+  --client-accent-yuanbao: var(--p-accent-yuanbao);
+  --client-accent-ollama: var(--p-accent-ollama);
+  --client-accent-lmstudio: var(--p-accent-lmstudio);
+  --client-accent-chatbox: var(--p-accent-chatbox);
+  --client-accent-jan: var(--p-accent-jan);
+  --client-accent-zed: var(--p-accent-zed);
+  --client-accent-tempAI: var(--p-accent-tempAI);
+  --client-accent-tempUnattributed: var(--p-accent-tempUnattributed);
+  --client-accent-custom: var(--p-accent-custom);
+
+  /* 图表（需求 6.5：三种色相彼此区分） */
+  --chart-1: var(--p-brand-violet);
+  --chart-2: var(--p-pumpkin);
+  --chart-3: var(--p-ghost-green);
+  --chart-4: var(--p-moonlit);
+
+  /* 交互 */
+  --focus-ring: var(--p-amethyst);
+  --scrollbar-thumb: color-mix(in srgb, var(--p-haze) 22%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--p-haze) 36%, transparent);
+  --selection-bg: color-mix(in srgb, var(--p-brand-violet) 42%, transparent);
+
+  /* 品牌与危险操作 */
+  --brand-gradient: linear-gradient(135deg, var(--p-brand-violet-deep), var(--p-brand-violet));
+  --brand-on: var(--p-white);
+  --brand-glow: color-mix(in srgb, var(--p-brand-violet) 45%, transparent);
+  --danger-gradient: linear-gradient(135deg, var(--p-rust-700), var(--p-crimson-600));
+  --danger-on: var(--p-white);
+  --danger-glow: color-mix(in srgb, var(--p-crimson-600) 40%, transparent);
+
+  /* 背景氛围（南瓜灯光球：橙到紫的径向渐变） */
+  --orb-gradient: radial-gradient(
+    circle at 35% 30%,
+    var(--p-pumpkin-300),
+    var(--p-pumpkin-600) 55%,
+    var(--p-brand-violet-deep)
+  );
+  --orb-border: color-mix(in srgb, var(--p-pumpkin) 40%, transparent);
+  --orb-glow: color-mix(in srgb, var(--p-pumpkin) 36%, transparent);
+  --aurora-a: var(--p-brand-violet);
+  --aurora-b: var(--p-pumpkin);
+  --aurora-c: var(--p-ghost-green);
+  --aurora-opacity: 0.26;
+  --backdrop: color-mix(in srgb, var(--p-void) 60%, transparent);
+
+  /* 阴影 */
+  --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.36);
+  --shadow-elevated: 0 14px 38px rgba(0, 0, 0, 0.56);
+  --shadow-popover: 0 18px 46px rgba(0, 0, 0, 0.6);
+  --shadow-pill: 0 1px 3px rgba(0, 0, 0, 0.32);
+}

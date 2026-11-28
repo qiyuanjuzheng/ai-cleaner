@@ -1,68 +1,28 @@
-:root,
-:root[data-theme='light'] {
-  color-scheme: light;
-  --canvas-bg: #f3f5fa;
-  --sidebar-bg: rgba(246, 248, 252, 0.88);
-  --sidebar-bg-macos: rgba(245, 247, 252, 0.56);
-  --hero-fill-top: rgba(255, 255, 255, 0.96);
-  --hero-fill-bottom: rgba(251, 252, 255, 0.90);
-  --card-bg: rgba(255, 255, 255, 0.90);
-  --elevated-bg: rgba(255, 255, 255, 0.97);
-  --row-hover: #f6f8fb;
-  --row-selected-recommended: #f1fcf7;
-  --row-selected-review: #fef7ec;
-  --row-selected-risk: #fef1f3;
-  --border-subtle: rgba(15, 23, 42, 0.08);
-  --border-rim: rgba(15, 23, 42, 0.095);
-  --divider: rgba(15, 23, 42, 0.068);
-  --surface-muted: rgba(15, 23, 42, 0.042);
-  --surface-pill-active: #ffffff;
-  --text-primary: #0f172a;
-  --text-secondary: #526075;
-  --text-tertiary: #8492a6;
-  --shadow-card: 0 3px 12px rgba(15, 23, 42, 0.05);
-  --shadow-elevated: 0 12px 32px rgba(15, 23, 42, 0.14);
-  --shadow-pill: 0 1px 3px rgba(15, 23, 42, 0.09);
-  --accent-recommended: #29d18a;
-  --accent-review: #faa838;
-  --accent-risk: #e06b7a;
-  --accent-excluded: #8f80f5;
-  --accent-blue: #3b82f6;
-  --aurora-opacity: 0.14;
+/*
+ * 旧变量名别名：令牌定义在 styles/tokens.css（按 data-theme-key 分主题块）。
+ * 这些名字只为兼容尚未迁移的样式与组件，统一指向 Semantic_Token；
+ * 新代码直接引用 Semantic_Token。与 Semantic_Token 同名的旧变量
+ * （--text-*、--border-subtle、--border-rim、--divider、--surface-muted、
+ * --surface-pill-active、--shadow-*、--aurora-opacity）已由 tokens.css 直接提供。
+ */
+:root {
+  --canvas-bg: var(--surface-0);
+  --sidebar-bg: var(--surface-sidebar);
+  --sidebar-bg-macos: var(--surface-sidebar-translucent);
+  --hero-fill-top: var(--surface-hero-top);
+  --hero-fill-bottom: var(--surface-hero-bottom);
+  --card-bg: var(--surface-1);
+  --elevated-bg: var(--surface-2);
+  --row-hover: var(--surface-3);
+  --row-selected-recommended: var(--surface-selected-recommended);
+  --row-selected-review: var(--surface-selected-review);
+  --row-selected-risk: var(--surface-selected-risk);
+  --accent-recommended: var(--fill-recommended);
+  --accent-review: var(--fill-review);
+  --accent-risk: var(--fill-risk);
+  --accent-excluded: var(--fill-excluded);
+  --accent-blue: var(--fill-link);
 }
-
-:root[data-theme='dark'] {
-  color-scheme: dark;
-  --canvas-bg: #0e1016;
-  --sidebar-bg: rgba(18, 21, 30, 0.90);
-  --sidebar-bg-macos: rgba(20, 23, 33, 0.52);
-  --hero-fill-top: rgba(29, 33, 43, 0.92);
-  --hero-fill-bottom: rgba(22, 25, 33, 0.88);
-  --card-bg: rgba(27, 30, 39, 0.78);
-  --elevated-bg: rgba(27, 30, 40, 0.96);
-  --row-hover: rgba(35, 38, 49, 0.88);
-  --row-selected-recommended: #162a25;
-  --row-selected-review: #2d2218;
-  --row-selected-risk: #2d1b20;
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-rim: rgba(255, 255, 255, 0.12);
-  --divider: rgba(255, 255, 255, 0.068);
-  --surface-muted: rgba(255, 255, 255, 0.055);
-  --surface-pill-active: rgba(255, 255, 255, 0.14);
-  --text-primary: #f1f5f9;
-  --text-secondary: #9aa7bd;
-  --text-tertiary: #68768d;
-  --shadow-card: 0 4px 14px rgba(0, 0, 0, 0.28);
-  --shadow-elevated: 0 14px 36px rgba(0, 0, 0, 0.50);
-  --shadow-pill: 0 1px 3px rgba(0, 0, 0, 0.28);
-  --accent-recommended: #29d18a;
-  --accent-review: #faa838;
-  --accent-risk: #e06b7a;
-  --accent-excluded: #8f80f5;
-  --accent-blue: #4f94ff;
-  --aurora-opacity: 0.22;
-}
-
 *,
 *::before,
 *::after {
@@ -96,6 +56,45 @@ select {
 
 button {
   cursor: pointer;
+}
+
+/* 焦点、选区与滚动条（需求 2.7、2.8、2.11），颜色全部来自 Semantic_Token。 */
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+::selection {
+  background: var(--selection-bg);
+}
+
+* {
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
 }
 
 button:disabled {
@@ -157,12 +156,12 @@ button:disabled {
   width: 24px;
   height: 24px;
   border-radius: 7px;
-  background: linear-gradient(135deg, #1fd699, #389eff, #8a70fa);
+  background: var(--brand-gradient);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
-  box-shadow: 0 2px 8px rgba(41, 209, 138, 0.32);
+  color: var(--brand-on);
+  box-shadow: 0 2px 8px var(--brand-glow);
   flex-shrink: 0;
 }
 
@@ -221,8 +220,8 @@ button:disabled {
 }
 
 .sidebar-tile.selected {
-  background: color-mix(in srgb, var(--tile-tint, var(--accent-recommended)) 15%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tile-tint, var(--accent-recommended)) 28%, transparent);
+  background: color-mix(in srgb, var(--tile-tint, var(--fill-recommended)) 15%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tile-tint, var(--fill-recommended)) 28%, transparent);
 }
 
 .sidebar-tile-title {
@@ -300,7 +299,7 @@ button:disabled {
 .disk-bar-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #3b82f6, #29d18a);
+  background: linear-gradient(90deg, var(--fill-link), var(--fill-recommended));
   transition: width 320ms ease;
 }
 
@@ -315,12 +314,71 @@ button:disabled {
   overflow: hidden;
 }
 
+/*
+ * Aurora_Backdrop（需求 2.9、2.10）：三个柔边光斑，颜色取自 --aurora-a/b/c，
+ * 第一个光斑以 --aurora-accent（当前强调色）为主色，第二个少量混入强调色。
+ * 光斑用径向渐变自带柔边，不使用 filter: blur；漂移只动画 transform 与 opacity，
+ * 由合成器完成，不触发重绘。整体强度由容器的 --aurora-opacity 控制。
+ */
 .aurora-backdrop {
   position: absolute;
   inset: 0;
   pointer-events: none;
   z-index: 0;
-  transition: background 240ms ease;
+  overflow: hidden;
+  opacity: var(--aurora-opacity);
+}
+
+.aurora-blob {
+  position: absolute;
+  border-radius: 50%;
+  will-change: transform;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+
+.aurora-blob-a {
+  top: -260px;
+  right: -140px;
+  width: 720px;
+  height: 520px;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--aurora-a) 30%, var(--aurora-accent, var(--aurora-a))),
+    transparent
+  );
+  animation-name: aurora-drift-a;
+  animation-duration: 28s;
+}
+
+/* 光斑 B、C 避开工具栏一带：吸顶的 .page-scroll-header 是不透明画布色，顶部染色会在其上沿形成硬边。 */
+.aurora-blob-b {
+  top: 32%;
+  left: -260px;
+  width: 560px;
+  height: 440px;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--aurora-b) 75%, var(--aurora-accent, var(--aurora-b))),
+    transparent
+  );
+  opacity: 0.75;
+  animation-name: aurora-drift-b;
+  animation-duration: 34s;
+  animation-delay: -9s;
+}
+
+.aurora-blob-c {
+  bottom: -280px;
+  right: 12%;
+  width: 620px;
+  height: 460px;
+  background: radial-gradient(closest-side, var(--aurora-c), transparent);
+  opacity: 0.55;
+  animation-name: aurora-drift-c;
+  animation-duration: 40s;
+  animation-delay: -17s;
 }
 
 .detail-content {
@@ -408,11 +466,11 @@ button:disabled {
   border-radius: 999px;
   padding: 0 14px;
   height: 32px;
-  color: #ffffff;
+  color: var(--brand-on);
   font-size: 12.5px;
   font-weight: 600;
-  background: linear-gradient(135deg, #1fdb94, #1aaec7);
-  box-shadow: 0 4px 14px rgba(41, 209, 138, 0.34);
+  background: var(--brand-gradient);
+  box-shadow: 0 4px 14px var(--brand-glow);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -432,11 +490,11 @@ button:disabled {
   border-radius: 999px;
   padding: 0 15px;
   height: 34px;
-  color: #ffffff;
+  color: var(--danger-on);
   font-size: 12.5px;
   font-weight: 600;
-  background: linear-gradient(135deg, #f55766, #d62e52);
-  box-shadow: 0 4px 14px rgba(240, 71, 92, 0.36);
+  background: var(--danger-gradient);
+  box-shadow: 0 4px 14px var(--danger-glow);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -619,6 +677,12 @@ button:disabled {
   border-radius: 8.5px;
   border: 1px solid var(--border-rim);
   background: var(--card-bg);
+}
+
+/* 输入框自身不画轮廓，聚焦环画在整个搜索框上（需求 2.7）。 */
+.search-box:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .search-box input {
@@ -812,13 +876,13 @@ button:disabled {
 
 .check-btn.checked {
   border-color: transparent;
-  background: var(--check-color, var(--accent-recommended));
+  background: var(--check-color, var(--fill-recommended));
 }
 
 .check-btn.locked {
   border-color: transparent;
-  background: rgba(224, 107, 122, 0.14);
-  color: var(--accent-risk);
+  background: color-mix(in srgb, var(--fill-risk) 14%, transparent);
+  color: var(--text-risk);
   cursor: default;
 }
 
@@ -839,21 +903,21 @@ button:disabled {
   width: 164px;
   height: 164px;
   border-radius: 50%;
-  border: 1px solid rgba(41, 209, 138, 0.35);
-  background: radial-gradient(circle at 35% 30%, rgba(45, 224, 158, 0.92), rgba(24, 168, 202, 0.92) 62%, rgba(92, 108, 245, 0.90));
+  border: 1px solid var(--orb-border);
+  background: var(--orb-gradient);
   color: #ffffff;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  box-shadow: 0 14px 40px rgba(31, 214, 153, 0.34), inset 0 1px 1px rgba(255, 255, 255, 0.45);
+  box-shadow: 0 14px 40px var(--orb-glow), inset 0 1px 1px rgba(255, 255, 255, 0.45);
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
 }
 
 .ready-orb-btn:hover {
   transform: scale(1.045);
-  box-shadow: 0 18px 46px rgba(31, 214, 153, 0.44), inset 0 1px 1px rgba(255, 255, 255, 0.55);
+  box-shadow: 0 18px 46px var(--orb-glow), 0 6px 18px var(--orb-glow), inset 0 1px 1px rgba(255, 255, 255, 0.55);
 }
 
 .ready-orb-btn:active {
@@ -874,8 +938,8 @@ button:disabled {
   inset: 0;
   border-radius: 50%;
   border: 2px solid var(--border-subtle);
-  border-top-color: #29d18a;
-  border-right-color: #389eff;
+  border-top-color: var(--fill-recommended);
+  border-right-color: var(--fill-link);
   animation: spin-orbital 2.2s linear infinite;
 }
 
@@ -883,7 +947,7 @@ button:disabled {
   position: absolute;
   inset: 16px;
   border-radius: 50%;
-  border: 2px dashed rgba(138, 112, 250, 0.45);
+  border: 2px dashed color-mix(in srgb, var(--fill-excluded) 45%, transparent);
   animation: spin-orbital-reverse 5.5s linear infinite;
 }
 
@@ -908,15 +972,15 @@ button:disabled {
 }
 
 .stage-capsule.active {
-  background: rgba(59, 130, 246, 0.14);
-  color: var(--accent-blue);
+  background: color-mix(in srgb, var(--fill-link) 14%, transparent);
+  color: var(--text-link);
   font-weight: 600;
-  box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.32);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fill-link) 32%, transparent);
 }
 
 .stage-capsule.done {
-  background: rgba(41, 209, 138, 0.12);
-  color: var(--accent-recommended);
+  background: color-mix(in srgb, var(--fill-recommended) 12%, transparent);
+  color: var(--text-recommended);
   font-weight: 600;
 }
 
@@ -984,7 +1048,7 @@ button:disabled {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--accent-recommended);
+  background: var(--fill-recommended);
   animation: sparkle-pop 750ms ease-out forwards;
 }
 
@@ -993,7 +1057,7 @@ button:disabled {
   position: fixed;
   inset: 0;
   z-index: 100;
-  background: rgba(10, 14, 24, 0.44);
+  background: var(--backdrop);
   backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
@@ -1048,7 +1112,7 @@ button:disabled {
 }
 
 .popover-menu-item.danger {
-  color: var(--accent-risk);
+  color: var(--text-risk);
 }
 
 .popover-menu-sep {
@@ -1195,11 +1259,45 @@ button:disabled {
   }
 }
 
+@keyframes aurora-drift-a {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+  to {
+    transform: translate3d(-90px, 50px, 0) scale(1.12);
+    opacity: 0.8;
+  }
+}
+
+@keyframes aurora-drift-b {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.75;
+  }
+  to {
+    transform: translate3d(110px, 60px, 0) scale(0.92);
+    opacity: 0.55;
+  }
+}
+
+@keyframes aurora-drift-c {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.55;
+  }
+  to {
+    transform: translate3d(-120px, -50px, 0) scale(1.1);
+    opacity: 0.75;
+  }
+}
+
 .spin-icon {
   animation: spin-orbital 1s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .aurora-blob,
   .brand-emblem.scanning,
   .orbital-ring-outer,
   .orbital-ring-inner,

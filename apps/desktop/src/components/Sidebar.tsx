@@ -1,7 +1,7 @@
 import { EyeOff, FolderPlus, Loader2, Shield, Sparkles, TrendingUp, X } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { extractCustomDirectoryId, formatBytes } from '../lib/format';
-import { accentColorForToken, EXCLUDED_ACCENT_COLOR, RECOMMENDATION_COLORS } from '../lib/theme';
+import { accentColorForToken, EXCLUDED_ACCENT_FILL, EXCLUDED_ACCENT_TEXT, RECOMMENDATION_TEXT } from '../lib/theme';
 import type {
   ClientSummaryDTO,
   CustomScanDirectoryDTO,
@@ -81,14 +81,14 @@ export function Sidebar({
         <button
           type="button"
           className={`sidebar-tile ${selection.kind === 'allClients' ? 'selected' : ''}`}
-          style={{ '--tile-tint': '#29cc99' } as CSSProperties}
+          style={{ '--tile-tint': 'var(--fill-recommended)' } as CSSProperties}
           onClick={() => onSelect({ kind: 'allClients' })}
           data-testid="nav-all-clients"
         >
-          <Sparkles size={16} style={{ color: '#29cc99', flexShrink: 0 }} />
+          <Sparkles size={16} style={{ color: 'var(--fill-recommended)', flexShrink: 0 }} />
           <span className="sidebar-tile-title">空间总览</span>
           {overviewProtectedOnly ? (
-            <Shield size={13} style={{ color: 'var(--accent-risk)' }} aria-label="仅受保护数据" />
+            <Shield size={13} style={{ color: 'var(--fill-risk)' }} aria-label="仅受保护数据" />
           ) : (
             <span className="sidebar-tile-meta mono-num">{overviewBytesText}</span>
           )}
@@ -97,16 +97,16 @@ export function Sidebar({
         <button
           type="button"
           className={`sidebar-tile ${selection.kind === 'history' ? 'selected' : ''}`}
-          style={{ '--tile-tint': '#3db8fa' } as CSSProperties}
+          style={{ '--tile-tint': 'var(--chart-2)' } as CSSProperties}
           onClick={() => onSelect({ kind: 'history' })}
           data-testid="nav-history"
           title={`累计已清理 ${formatBytes(historicalFreedBytes)}`}
         >
-          <TrendingUp size={16} style={{ color: '#3db8fa', flexShrink: 0 }} />
+          <TrendingUp size={16} style={{ color: 'var(--chart-2)', flexShrink: 0 }} />
           <span className="sidebar-tile-title">清理记录</span>
           <span
             className="sidebar-tile-meta mono-num"
-            style={historicalFreedBytes > 0 ? { color: RECOMMENDATION_COLORS.recommended, fontWeight: 600 } : undefined}
+            style={historicalFreedBytes > 0 ? { color: RECOMMENDATION_TEXT.recommended, fontWeight: 600 } : undefined}
           >
             {historicalFreedBytes > 0 ? formatBytes(historicalFreedBytes) : '暂无'}
           </span>
@@ -115,16 +115,16 @@ export function Sidebar({
         <button
           type="button"
           className={`sidebar-tile ${selection.kind === 'excluded' ? 'selected' : ''}`}
-          style={{ '--tile-tint': EXCLUDED_ACCENT_COLOR } as CSSProperties}
+          style={{ '--tile-tint': EXCLUDED_ACCENT_FILL } as CSSProperties}
           onClick={() => onSelect({ kind: 'excluded' })}
           data-testid="nav-excluded"
           title={excludedCount > 0 ? `已排除 ${excludedCount} 项，扫描时自动跳过` : '查看已排除的清理条目'}
         >
-          <EyeOff size={16} style={{ color: EXCLUDED_ACCENT_COLOR, flexShrink: 0 }} />
+          <EyeOff size={16} style={{ color: EXCLUDED_ACCENT_TEXT, flexShrink: 0 }} />
           <span className="sidebar-tile-title">已排除</span>
           <span
             className="sidebar-tile-meta mono-num"
-            style={excludedCount > 0 ? { color: EXCLUDED_ACCENT_COLOR, fontWeight: 600 } : undefined}
+            style={excludedCount > 0 ? { color: EXCLUDED_ACCENT_TEXT, fontWeight: 600 } : undefined}
           >
             {excludedCount > 0 ? `${excludedCount} 项` : '0'}
           </span>
@@ -162,7 +162,7 @@ export function Sidebar({
                 <ClientLogo clientId={client.id} effectiveTheme={effectiveTheme} size={18} />
                 <span className="sidebar-tile-title">{client.name}</span>
                 {protectedOnly ? (
-                  <Shield size={13} style={{ color: 'var(--accent-risk)' }} aria-label="仅受保护数据" />
+                  <Shield size={13} style={{ color: 'var(--fill-risk)' }} aria-label="仅受保护数据" />
                 ) : (
                   <span className="sidebar-tile-meta mono-num">
                     {formatBytes(client.totalSizeBytes)}
@@ -213,11 +213,11 @@ export function Sidebar({
                 <button
                   type="button"
                   className={`sidebar-tile ${isSelected ? 'selected' : ''}`}
-                  style={{ '--tile-tint': '#14b8a6' } as CSSProperties}
+                  style={{ '--tile-tint': 'var(--client-accent-custom)' } as CSSProperties}
                   onClick={() => onSelect({ kind: 'client', clientId: client.id })}
                   data-testid={`nav-client-${client.id}`}
                 >
-                  <FolderPlus size={16} style={{ color: '#14b8a6', flexShrink: 0 }} />
+                  <FolderPlus size={16} style={{ color: 'var(--client-accent-custom)', flexShrink: 0 }} />
                   <span className="sidebar-tile-title">{client.name}</span>
                   <span className="sidebar-tile-meta mono-num">{formatBytes(client.totalSizeBytes)}</span>
                 </button>
@@ -239,7 +239,7 @@ export function Sidebar({
           customDirs.map((dir) => (
             <div key={dir.id} className="sidebar-tile-row">
               <div className="sidebar-tile" style={{ cursor: 'default' }}>
-                <FolderPlus size={15} style={{ color: '#14b8a6', flexShrink: 0 }} />
+                <FolderPlus size={15} style={{ color: 'var(--client-accent-custom)', flexShrink: 0 }} />
                 <span className="sidebar-tile-title">{dir.displayName}</span>
                 <span className="sidebar-tile-meta">待扫描</span>
               </div>

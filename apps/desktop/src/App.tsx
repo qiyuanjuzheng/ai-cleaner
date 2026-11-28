@@ -2,6 +2,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { AlertTriangle, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AddCustomDirectoryModal } from './components/AddCustomDirectoryModal';
+import { AuroraBackdrop } from './components/AuroraBackdrop';
 import { BottomActionBar } from './components/BottomActionBar';
 import { FullTitleModal } from './components/FullTitleModal';
 import { RiskConfirmDialog } from './components/RiskConfirmDialog';
@@ -10,7 +11,9 @@ import { Toolbar } from './components/Toolbar';
 import { TrashConfirmationModal } from './components/TrashConfirmationModal';
 import { formatTimeShort, nextAppearanceMode } from './lib/format';
 import { matchShortcutEvent } from './lib/shortcuts';
-import { accentColorForToken, EXCLUDED_ACCENT_COLOR } from './lib/theme';
+import { accentColorForToken, EXCLUDED_ACCENT_FILL } from './lib/theme';
+import { applyThemeToRoot } from './lib/themeRoot';
+import { DEFAULT_THEME_ID, resolveTheme } from './lib/themeState';
 import { ITEMS_PAGE_SIZE } from './lib/virtualRows';
 import { CoreClient, CoreRpcError } from './rpc/client';
 import type {
@@ -109,13 +112,18 @@ export function App({ client }: AppProps) {
   const [showingAddCustom, setShowingAddCustom] = useState(false);
   const [inspectedItem, setInspectedItem] = useState<CleanableItemDTO | null>(null);
 
-  const effectiveTheme: 'light' | 'dark' =
-    appearanceMode === 'system' ? (systemDark ? 'dark' : 'light') : appearanceMode;
+  // ThemeController（任务 5）接入前 themeId 固定为默认主题，保持现有浅色 / 深色 / 跟随系统行为。
+  const resolvedTheme = resolveTheme(DEFAULT_THEME_ID, appearanceMode, systemDark);
+  const effectiveTheme: 'light' | 'dark' = resolvedTheme.scheme;
+  const resolvedThemeKey = resolvedTheme.key;
 
   useEffect(() => {
-    document.documentElement.dataset.theme = effectiveTheme;
+    applyThemeToRoot({ key: resolvedThemeKey, scheme: effectiveTheme });
+  }, [resolvedThemeKey, effectiveTheme]);
+
+  useEffect(() => {
     document.documentElement.dataset.platform = platform;
-  }, [effectiveTheme, platform]);
+  }, [platform]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
@@ -839,10 +847,10 @@ export function App({ client }: AppProps) {
   );
 
   const activeAccent = useMemo(() => {
-    if (sidebarSelection.kind === 'excluded') return EXCLUDED_ACCENT_COLOR;
-    if (sidebarSelection.kind === 'history') return '#3db8fa';
+    if (sidebarSelection.kind === 'excluded') return EXCLUDED_ACCENT_FILL;
+    if (sidebarSelection.kind === 'history') return 'var(--chart-2)';
     if (activeClient) return accentColorForToken(activeClient.accentToken);
-    return '#29cc99';
+    return 'var(--fill-recommended)';
   }, [activeClient, sidebarSelection.kind]);
 
   const viewportKey = `${sidebarSelection.kind}-${'clientId' in sidebarSelection ? sidebarSelection.clientId : ''}-${filter.category ?? ''}-${filter.recommendation ?? ''}-${filter.age ?? ''}-${filter.search ?? ''}-${sortOrder}`;
@@ -871,13 +879,7 @@ export function App({ client }: AppProps) {
       />
 
       <main className="detail-pane">
-        <div
-          className="aurora-backdrop"
-          style={{
-            background: `radial-gradient(640px 320px at 85% -10%, color-mix(in srgb, ${activeAccent} calc(var(--aurora-opacity) * 100%), transparent), transparent 72%)`,
-          }}
-          aria-hidden="true"
-        />
+        <AuroraBackdrop accent={activeAccent} />
 
         <div className="detail-content">
           <Toolbar
@@ -895,7 +897,7 @@ export function App({ client }: AppProps) {
 
           {errorBanner && (
             <div className="error-banner" role="alert" data-testid="error-banner">
-              <AlertTriangle size={15} style={{ color: 'var(--accent-review)', flexShrink: 0 }} />
+              <AlertTriangle size={15} style={{ color: 'var(--fill-review)', flexShrink: 0 }} />
               <span style={{ flex: 1 }}>{errorBanner}</span>
               <button
                 type="button"

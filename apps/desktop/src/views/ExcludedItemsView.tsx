@@ -6,7 +6,7 @@ import {
   formatDateTime,
   revealActionTitle,
 } from '../lib/format';
-import { CATEGORY_COLORS, EXCLUDED_ACCENT_COLOR } from '../lib/theme';
+import { CATEGORY_COLORS, EXCLUDED_ACCENT_TEXT } from '../lib/theme';
 import type { ExcludedItemRecordDTO, PlatformKind } from '../rpc/types';
 import { ClientLogo } from '../components/ClientLogo';
 
@@ -106,9 +106,9 @@ export function ExcludedItemsView({
             type="button"
             className="btn-subtle-pill"
             style={{
-              color: EXCLUDED_ACCENT_COLOR,
-              borderColor: 'rgba(143, 128, 245, 0.36)',
-              background: 'rgba(143, 128, 245, 0.12)',
+              color: EXCLUDED_ACCENT_TEXT,
+              borderColor: 'color-mix(in srgb, var(--fill-excluded) 36%, transparent)',
+              background: 'color-mix(in srgb, var(--fill-excluded) 12%, transparent)',
             }}
             onClick={() => {
               setSearch('');
@@ -129,8 +129,8 @@ export function ExcludedItemsView({
               width: 54,
               height: 54,
               borderRadius: '50%',
-              background: 'rgba(143, 128, 245, 0.14)',
-              color: EXCLUDED_ACCENT_COLOR,
+              background: 'color-mix(in srgb, var(--fill-excluded) 14%, transparent)',
+              color: EXCLUDED_ACCENT_TEXT,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -192,7 +192,7 @@ export function ExcludedItemsView({
                       {!exists && (
                         <span
                           className="badge-pill"
-                          style={{ background: 'rgba(250, 168, 56, 0.16)', color: 'var(--accent-review)' }}
+                          style={{ background: 'color-mix(in srgb, var(--fill-review) 16%, transparent)', color: 'var(--text-review)' }}
                         >
                           路径不存在
                         </span>
@@ -232,7 +232,7 @@ export function ExcludedItemsView({
                   <button
                     type="button"
                     className="btn-subtle-pill"
-                    style={{ height: 28, color: EXCLUDED_ACCENT_COLOR }}
+                    style={{ height: 28, color: EXCLUDED_ACCENT_TEXT }}
                     onClick={() => void onRestore(rec.id)}
                     data-testid="restore-excluded-btn"
                   >

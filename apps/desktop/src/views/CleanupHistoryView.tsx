@@ -14,7 +14,7 @@ import {
   TREND_RANGE_OPTIONS,
 } from '../lib/historyAnalytics';
 import type { CleanupTrendMetricMode, CleanupTrendPoint, CleanupTrendRange } from '../lib/historyAnalytics';
-import { clientAccentById, RECOMMENDATION_COLORS } from '../lib/theme';
+import { clientAccentById, RECOMMENDATION_FILL, RECOMMENDATION_TEXT } from '../lib/theme';
 import type { CleanupHistoryRecordDTO, PlatformKind } from '../rpc/types';
 import { ClientLogo } from '../components/ClientLogo';
 
@@ -191,7 +191,7 @@ export function CleanupHistoryView({
         <div className="glass-hero-card kpi-grid">
           <div className="kpi-cell">
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-secondary)' }}>
-              <span className="tier-dot" style={{ background: RECOMMENDATION_COLORS.recommended }} />
+              <span className="tier-dot" style={{ background: RECOMMENDATION_FILL.recommended }} />
               <span>累计已清理</span>
             </div>
             <div className="mono-num" style={{ fontSize: 24, fontWeight: 700 }} data-testid="history-kpi-total">
@@ -204,7 +204,7 @@ export function CleanupHistoryView({
 
           <div className="kpi-cell">
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-secondary)' }}>
-              <span className="tier-dot" style={{ background: '#3db8fa' }} />
+              <span className="tier-dot" style={{ background: 'var(--chart-2)' }} />
               <span>{range === 'allTime' ? '全部时间已清理' : `${rangeLabel}已清理`}</span>
             </div>
             <div className="mono-num" style={{ fontSize: 24, fontWeight: 700 }}>
@@ -219,7 +219,7 @@ export function CleanupHistoryView({
 
           <div className="kpi-cell">
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-secondary)' }}>
-              <span className="tier-dot" style={{ background: '#9980fa' }} />
+              <span className="tier-dot" style={{ background: 'var(--chart-3)' }} />
               <span>单次清理最大值</span>
             </div>
             <div className="mono-num" style={{ fontSize: 24, fontWeight: 700 }}>
@@ -239,7 +239,7 @@ export function CleanupHistoryView({
             {summary.usesWeeklyBuckets && (
               <span
                 className="badge-pill"
-                style={{ background: 'rgba(59, 130, 246, 0.14)', color: 'var(--accent-blue)' }}
+                style={{ background: 'color-mix(in srgb, var(--fill-link) 14%, transparent)', color: 'var(--text-link)' }}
                 data-testid="weekly-bucket-badge"
               >
                 按周汇总（跨度超过 180 天）
@@ -283,8 +283,8 @@ export function CleanupHistoryView({
                 >
                   <defs>
                     <linearGradient id="historyAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#29d18a" stopOpacity="0.34" />
-                      <stop offset="100%" stopColor="#29d18a" stopOpacity="0.02" />
+                      <stop offset="0%" style={{ stopColor: 'var(--chart-1)', stopOpacity: 0.34 }} />
+                      <stop offset="100%" style={{ stopColor: 'var(--chart-1)', stopOpacity: 0.02 }} />
                     </linearGradient>
                   </defs>
 
@@ -317,7 +317,7 @@ export function CleanupHistoryView({
                   {metricMode === 'cumulative' ? (
                     <>
                       <path d={areaPath} fill="url(#historyAreaGrad)" />
-                      <path d={linePath} fill="none" stroke="#29d18a" strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />
+                      <path d={linePath} fill="none" style={{ stroke: 'var(--chart-1)' }} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />
                     </>
                   ) : (
                     points.map((pt, idx) => {
@@ -333,7 +333,7 @@ export function CleanupHistoryView({
                           width={barWidth}
                           height={barH}
                           rx={Math.min(4, barWidth / 2)}
-                          fill={isHovered ? '#29d18a' : '#3db8fa'}
+                          style={{ fill: isHovered ? 'var(--chart-1)' : 'var(--chart-2)' }}
                           opacity={isHovered ? 1 : 0.82}
                         />
                       );
@@ -354,8 +354,7 @@ export function CleanupHistoryView({
                         cx={xForIndex(hoveredIndex)}
                         cy={yForValue(metricMode === 'cumulative' ? hoveredPoint.cumulativeFreedBytes : hoveredPoint.dailyFreedBytes)}
                         r="4.5"
-                        fill="#29d18a"
-                        stroke="var(--elevated-bg)"
+                        style={{ fill: 'var(--chart-1)', stroke: 'var(--surface-2)' }}
                         strokeWidth="2"
                       />
                     </g>
@@ -384,7 +383,7 @@ export function CleanupHistoryView({
                       top: 8,
                       right: 12,
                       padding: '8px 12px',
-                      background: 'var(--elevated-bg)',
+                      background: 'var(--surface-2)',
                       fontSize: 11.5,
                       pointerEvents: 'none',
                     }}
@@ -505,7 +504,7 @@ export function CleanupHistoryView({
                     >
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span className="mono-num" style={{ fontWeight: 700, color: RECOMMENDATION_COLORS.recommended }}>
+                          <span className="mono-num" style={{ fontWeight: 700, color: RECOMMENDATION_TEXT.recommended }}>
                             {formatBytes(rec.freedBytes)}
                           </span>
                           <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>

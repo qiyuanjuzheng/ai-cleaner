@@ -1,5 +1,5 @@
 import { formatBytes } from '../lib/format';
-import { RECOMMENDATION_COLORS } from '../lib/theme';
+import { RECOMMENDATION_FILL } from '../lib/theme';
 import type { CleanupRecommendation } from '../rpc/types';
 
 interface StorageRingGaugeProps {
@@ -22,9 +22,9 @@ export function StorageRingGauge({
   const circumference = 2 * Math.PI * radius;
 
   const segments: Array<{ tier: CleanupRecommendation; bytes: number; color: string }> = [
-    { tier: 'recommended', bytes: Math.max(0, recommendedBytes), color: RECOMMENDATION_COLORS.recommended },
-    { tier: 'reviewSuggested', bytes: Math.max(0, reviewBytes), color: RECOMMENDATION_COLORS.reviewSuggested },
-    { tier: 'notRecommended', bytes: Math.max(0, protectedBytes), color: RECOMMENDATION_COLORS.notRecommended },
+    { tier: 'recommended', bytes: Math.max(0, recommendedBytes), color: RECOMMENDATION_FILL.recommended },
+    { tier: 'reviewSuggested', bytes: Math.max(0, reviewBytes), color: RECOMMENDATION_FILL.reviewSuggested },
+    { tier: 'notRecommended', bytes: Math.max(0, protectedBytes), color: RECOMMENDATION_FILL.notRecommended },
   ];
 
   let offsetAccumulator = 0;
@@ -117,9 +117,9 @@ export function HairlineStorageBar({
   const total =
     Math.max(0, recommendedBytes) + Math.max(0, reviewBytes) + Math.max(0, protectedBytes);
   const parts: Array<{ tier: CleanupRecommendation; bytes: number; color: string }> = [
-    { tier: 'recommended', bytes: Math.max(0, recommendedBytes), color: RECOMMENDATION_COLORS.recommended },
-    { tier: 'reviewSuggested', bytes: Math.max(0, reviewBytes), color: RECOMMENDATION_COLORS.reviewSuggested },
-    { tier: 'notRecommended', bytes: Math.max(0, protectedBytes), color: RECOMMENDATION_COLORS.notRecommended },
+    { tier: 'recommended', bytes: Math.max(0, recommendedBytes), color: RECOMMENDATION_FILL.recommended },
+    { tier: 'reviewSuggested', bytes: Math.max(0, reviewBytes), color: RECOMMENDATION_FILL.reviewSuggested },
+    { tier: 'notRecommended', bytes: Math.max(0, protectedBytes), color: RECOMMENDATION_FILL.notRecommended },
   ];
 
   return (

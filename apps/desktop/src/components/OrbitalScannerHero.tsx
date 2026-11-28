@@ -28,12 +28,13 @@ export function OrbitalScannerHero({ progress, effectiveTheme, onCancel }: Orbit
             width: 82,
             height: 82,
             borderRadius: '50%',
-            background: 'linear-gradient(135deg, rgba(41, 209, 138, 0.16), rgba(59, 130, 246, 0.18))',
+            background:
+              'linear-gradient(135deg, color-mix(in srgb, var(--brand-glow) 50%, transparent), color-mix(in srgb, var(--fill-link) 18%, transparent))',
             border: '1px solid var(--border-rim)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            color: 'var(--accent-recommended)',
+            color: 'var(--fill-recommended)',
           }}
         >
           <Sparkles size={28} />
@@ -44,7 +45,7 @@ export function OrbitalScannerHero({ progress, effectiveTheme, onCancel }: Orbit
         <h2 style={{ margin: '0 0 4px', fontSize: 19, fontWeight: 700 }}>正在扫描 AI 客户端空间…</h2>
         <div className="mono-num" style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
           已扫描 {progress?.scannedFileCount ?? 0} 个文件 · 已发现可清理{' '}
-          <strong style={{ color: 'var(--accent-recommended)' }}>
+          <strong style={{ color: 'var(--text-recommended)' }}>
             {formatBytes(progress?.cleanableBytes ?? 0)}
           </strong>
         </div>
@@ -65,13 +66,21 @@ export function OrbitalScannerHero({ progress, effectiveTheme, onCancel }: Orbit
                   justifyContent: 'center',
                   fontSize: 9,
                   fontWeight: 700,
+                  // 已完成：品牌渐变 + --brand-on（各主题均按按钮对比度验证）；
+                  // 进行中：卡片底色 + --text-link 数字 + --fill-link 描边，文本对比度在各主题均 ≥ 4.5。
                   background:
                     status === 'done'
-                      ? 'var(--accent-recommended)'
+                      ? 'var(--brand-gradient)'
                       : status === 'active'
-                        ? 'var(--accent-blue)'
+                        ? 'var(--surface-1)'
                         : 'var(--surface-muted)',
-                  color: status === 'pending' ? 'var(--text-tertiary)' : '#ffffff',
+                  boxShadow: status === 'active' ? 'inset 0 0 0 1.5px var(--fill-link)' : undefined,
+                  color:
+                    status === 'done'
+                      ? 'var(--brand-on)'
+                      : status === 'active'
+                        ? 'var(--text-link)'
+                        : 'var(--text-tertiary)',
                 }}
               >
                 {status === 'done' ? <Check size={9} strokeWidth={3} /> : idx + 1}
@@ -101,7 +110,7 @@ export function OrbitalScannerHero({ progress, effectiveTheme, onCancel }: Orbit
               </span>
               <span
                 className="mono-num"
-                style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--accent-recommended)' }}
+                style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--text-recommended)' }}
               >
                 {formatBytes(client.cleanableBytes)}
               </span>

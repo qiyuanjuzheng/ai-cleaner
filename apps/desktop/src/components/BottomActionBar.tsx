@@ -2,7 +2,7 @@ import { AlertTriangle, CheckCircle2, Loader2, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import { formatBytes, trashName } from '../lib/format';
-import { RECOMMENDATION_COLORS } from '../lib/theme';
+import { RECOMMENDATION_FILL, RECOMMENDATION_TEXT } from '../lib/theme';
 import type { CleanupResultDTO, PlatformKind, SelectionSummaryDTO } from '../rpc/types';
 
 interface BottomActionBarProps {
@@ -66,8 +66,8 @@ export function BottomActionBar({
           style={{
             paddingRight: 12,
             borderColor: isPureSuccess
-              ? 'rgba(41, 209, 138, 0.42)'
-              : 'rgba(250, 168, 56, 0.45)',
+              ? 'color-mix(in srgb, var(--fill-recommended) 42%, transparent)'
+              : 'color-mix(in srgb, var(--fill-review) 45%, transparent)',
           }}
           data-testid="cleanup-result-pill"
         >
@@ -92,9 +92,9 @@ export function BottomActionBar({
           )}
 
           {isPureSuccess ? (
-            <CheckCircle2 size={17} style={{ color: RECOMMENDATION_COLORS.recommended, flexShrink: 0 }} />
+            <CheckCircle2 size={17} style={{ color: RECOMMENDATION_TEXT.recommended, flexShrink: 0 }} />
           ) : (
-            <AlertTriangle size={17} style={{ color: RECOMMENDATION_COLORS.reviewSuggested, flexShrink: 0 }} />
+            <AlertTriangle size={17} style={{ color: RECOMMENDATION_TEXT.reviewSuggested, flexShrink: 0 }} />
           )}
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -106,8 +106,8 @@ export function BottomActionBar({
                   style={{
                     fontWeight: 700,
                     color: isPureSuccess
-                      ? RECOMMENDATION_COLORS.recommended
-                      : RECOMMENDATION_COLORS.reviewSuggested,
+                      ? RECOMMENDATION_TEXT.recommended
+                      : RECOMMENDATION_TEXT.reviewSuggested,
                   }}
                 >
                   {formatBytes(lastCleanupResult.freedBytes)}
@@ -120,7 +120,7 @@ export function BottomActionBar({
                   style={{
                     border: 'none',
                     background: 'transparent',
-                    color: 'var(--accent-blue)',
+                    color: 'var(--text-link)',
                     fontWeight: 600,
                     fontSize: 12,
                     padding: 0,
@@ -183,7 +183,7 @@ export function BottomActionBar({
                 maxHeight: 240,
                 overflowY: 'auto',
                 padding: 14,
-                background: 'var(--elevated-bg)',
+                background: 'var(--surface-2)',
                 boxShadow: 'var(--shadow-elevated)',
               }}
             >
@@ -210,12 +210,12 @@ export function BottomActionBar({
                 height: 8,
                 borderRadius: '50%',
                 background: selection.hasNotRecommended
-                  ? RECOMMENDATION_COLORS.notRecommended
-                  : RECOMMENDATION_COLORS.recommended,
+                  ? RECOMMENDATION_FILL.notRecommended
+                  : RECOMMENDATION_FILL.recommended,
                 boxShadow: `0 0 8px ${
                   selection.hasNotRecommended
-                    ? RECOMMENDATION_COLORS.notRecommended
-                    : RECOMMENDATION_COLORS.recommended
+                    ? RECOMMENDATION_FILL.notRecommended
+                    : RECOMMENDATION_FILL.recommended
                 }`,
               }}
             />
@@ -227,8 +227,8 @@ export function BottomActionBar({
               <span
                 className="badge-pill"
                 style={{
-                  background: 'rgba(224, 107, 122, 0.18)',
-                  color: RECOMMENDATION_COLORS.notRecommended,
+                  background: 'color-mix(in srgb, var(--fill-risk) 18%, transparent)',
+                  color: RECOMMENDATION_TEXT.notRecommended,
                 }}
               >
                 含高风险项
@@ -242,8 +242,8 @@ export function BottomActionBar({
               style={{
                 fontWeight: 700,
                 color: selection.hasNotRecommended
-                  ? RECOMMENDATION_COLORS.reviewSuggested
-                  : RECOMMENDATION_COLORS.recommended,
+                  ? RECOMMENDATION_TEXT.reviewSuggested
+                  : RECOMMENDATION_TEXT.recommended,
               }}
             >
               拟移入{trash} {formatBytes(selection.selectedBytes)}

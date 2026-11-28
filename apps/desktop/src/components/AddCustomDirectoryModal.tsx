@@ -118,9 +118,9 @@ export function AddCustomDirectoryModal({
               width: 42,
               height: 42,
               borderRadius: 11,
-              background: 'rgba(41, 209, 138, 0.16)',
-              border: '1px solid rgba(41, 209, 138, 0.36)',
-              color: '#29d18a',
+              background: 'color-mix(in srgb, var(--fill-recommended) 16%, transparent)',
+              border: '1px solid color-mix(in srgb, var(--fill-recommended) 36%, transparent)',
+              color: 'var(--text-recommended)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -154,7 +154,8 @@ export function AddCustomDirectoryModal({
                 padding: '0 10px',
                 borderRadius: 8,
                 border: '1px solid var(--border-rim)',
-                background: 'var(--card-bg)',
+                background: 'var(--surface-1)',
+                color: 'var(--text-primary)',
               }}
               data-testid="custom-dir-path-input"
             />
@@ -170,8 +171,8 @@ export function AddCustomDirectoryModal({
             style={{
               padding: '8px 10px',
               borderRadius: 8,
-              background: 'rgba(224, 107, 122, 0.12)',
-              color: 'var(--accent-risk)',
+              background: 'var(--surface-selected-risk)',
+              color: 'var(--text-risk)',
               display: 'flex',
               alignItems: 'flex-start',
               gap: 8,
@@ -196,7 +197,8 @@ export function AddCustomDirectoryModal({
               padding: '0 10px',
               borderRadius: 8,
               border: '1px solid var(--border-rim)',
-              background: 'var(--card-bg)',
+              background: 'var(--surface-1)',
+              color: 'var(--text-primary)',
             }}
             data-testid="custom-dir-name-input"
           />
@@ -213,7 +215,8 @@ export function AddCustomDirectoryModal({
                 padding: '0 8px',
                 borderRadius: 8,
                 border: '1px solid var(--border-rim)',
-                background: 'var(--card-bg)',
+                background: 'var(--surface-1)',
+                color: 'var(--text-primary)',
               }}
             >
               {USER_CATEGORIES.map((cat) => (
@@ -234,7 +237,8 @@ export function AddCustomDirectoryModal({
                 padding: '0 8px',
                 borderRadius: 8,
                 border: '1px solid var(--border-rim)',
-                background: 'var(--card-bg)',
+                background: 'var(--surface-1)',
+                color: 'var(--text-primary)',
               }}
             >
               <option value="children">显示文件夹中的一级条目</option>
@@ -244,7 +248,7 @@ export function AddCustomDirectoryModal({
         </div>
 
         {submitError && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--accent-risk)', fontSize: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text-risk)', fontSize: 12 }}>
             <AlertTriangle size={14} />
             <span>{submitError}</span>
           </div>

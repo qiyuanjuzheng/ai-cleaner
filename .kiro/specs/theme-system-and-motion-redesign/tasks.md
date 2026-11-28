@@ -92,59 +92,59 @@
     - **Property 5: 季节判定与每年最多一次邀请**
     - 随机日期与跨年启动序列，至少 200 次
     - **Validates: Requirements 7.1, 7.2, 7.3, 7.7, 7.8**
-- [ ] 4. 令牌系统、对比度与硬编码颜色迁移
-  - [~] 4.1 创建分层令牌样式表
+- [x] 4. 令牌系统、对比度与硬编码颜色迁移
+  - [x] 4.1 创建分层令牌样式表
     - 新增 `styles/tokens.css`：为 `:root[data-theme-key='light'|'dark'|'kiroween']` 各定义 Base_Palette（`--p-*`）与全套 Semantic_Token（表面三级以上、文本、边框、推荐等级填充/文字两套、分类色、客户端强调色、图表色、聚焦环、滚动条、选区、品牌/危险渐变与 `-on` 色、背景氛围、阴影），取值采用设计文档中已验证的调色板
     - 在入口样式中引入；保留现有 `app.css` 使用的旧变量名，作为指向新 Semantic_Token 的别名，替换原有两组 `:root[data-theme]` 变量块，使现有界面外观正常、测试保持通过
     - _Requirements: 1.1, 1.2, 1.4, 1.5, 1.6, 2.3, 2.4, 2.5, 2.6, 2.12, 6.2, 6.3, 6.4, 6.5_
 
-  - [~] 4.2 实现 applyThemeToRoot 并接入现有主题应用点
+  - [x] 4.2 实现 applyThemeToRoot 并接入现有主题应用点
     - 新增 `lib/themeRoot.ts`：在同一次同步调用内依次写入 `data-theme-key` 与 `data-theme`，其间没有 `await`
     - 把 `App.tsx` 中现有设置 `data-theme` 的逻辑改为通过 `resolveTheme` + `applyThemeToRoot`，现有 light/dark/system 行为不变
     - 在样式中加入 `:focus-visible` 聚焦环、`:focus:not(:focus-visible)`、`::selection` 与滚动条颜色，全部引用令牌
     - _Requirements: 1.3, 2.7, 2.8, 2.11_
 
-  - [~] 4.3 让 JS/SVG 颜色映射引用令牌
+  - [x] 4.3 让 JS/SVG 颜色映射引用令牌
     - 修改 `lib/theme.ts`：推荐等级、分类色返回 `var(--token)`；`clientAccentById` 返回 `var(--client-accent-<token>)`；需要文字色处使用 `--text-*` 变体
     - 同步更新依赖这些返回值（如 hex 字符串）的现有测试
     - _Requirements: 1.5, 1.7, 2.6_
 
-  - [~] 4.4 迁移 App.tsx、Sidebar.tsx、ClientLogo.tsx 的硬编码颜色
+  - [x] 4.4 迁移 App.tsx、Sidebar.tsx、ClientLogo.tsx 的硬编码颜色
     - 把 `activeAccent` 的字面量、侧边栏图块底色、`ClientLogo` 的 `#14b8a6` 换为 `--cat-*` / `--client-accent-*` / 品牌令牌
     - _Requirements: 1.7, 1.8_
 
-  - [~] 4.5 迁移 BottomActionBar、TrashConfirmationModal、AddCustomDirectoryModal
+  - [x] 4.5 迁移 BottomActionBar、TrashConfirmationModal、AddCustomDirectoryModal
     - 把 rgba 边框、徽标色及弹窗中的 hex/rgba 换为 `--surface-*`、`--border-*`、`--fill-*`、`--danger-*`、`--text-*`
     - _Requirements: 1.8, 2.5_
 
-  - [~] 4.6 迁移 OrbitalScannerHero、VirtualizedItemList、ItemListView、StorageRingGauge
+  - [x] 4.6 迁移 OrbitalScannerHero、VirtualizedItemList、ItemListView、StorageRingGauge
     - 渐变与 `#ffffff` 改用 `--brand-gradient`、`--brand-on`；列表徽标 rgba 改用 `--fill-*`、`--text-*`；环形仪表的描边与填充改用令牌
     - _Requirements: 1.7, 1.8, 2.6_
 
-  - [~] 4.7 迁移 CleanupHistoryView、ExcludedItemsView、ProjectSessionsView
+  - [x] 4.7 迁移 CleanupHistoryView、ExcludedItemsView、ProjectSessionsView
     - 图表色改为 `--chart-1..3`；已排除条目与项目会话中的 rgba 分别改为 `--fill-excluded`、`--fill-link`；使 SVG 图表随根元素令牌自动变色
     - _Requirements: 1.7, 1.8_
 
-  - [~] 4.8 迁移 app.css 并重做 Aurora_Backdrop
+  - [x] 4.8 迁移 app.css 并重做 Aurora_Backdrop
     - 将 `app.css` 中剩余的硬编码 hex/rgba（装饰性纯黑/纯白遮罩与阴影透明度除外）替换为令牌
     - Aurora_Backdrop 改为两到三个光斑，仅用 `transform` 与 `opacity` 缓慢漂移，色调取自 `--aurora-a/b/c` 并随当前强调色调整
     - _Requirements: 1.8, 2.9, 2.10_
 
-  - [~] 4.9 添加令牌完整性与硬编码颜色防回归测试
+  - [x] 4.9 添加令牌完整性与硬编码颜色防回归测试
     - 新增 `no-raw-colors.test.ts`：扫描 `src/components/**`、`src/views/**`、`src/App.tsx`，出现 `#[0-9a-fA-F]{3,8}` 或 `rgba?(` 字面量即失败，白名单仅含 `#fff`、`#000`、`transparent` 与黑色阴影 rgba
     - 新增令牌完整性单元测试：各主题块声明的 Semantic_Token 名称集合一致
     - _Requirements: 1.2, 1.4, 1.8_
 
-  - [~] 4.10 编写对比度验证测试
+  - [x] 4.10 编写对比度验证测试
     - 新增 `lib/contrast.ts`（WCAG 相对亮度与对比度计算）与 `lib/contrast.test.ts`，把设计文档中各主题的前景/背景/阈值组合写为测试数据，解析 `styles/tokens.css` 逐项断言达标（含按钮文字、`--text-*`、`--focus-ring`、Kiroween 品牌紫仅作填充）
     - _Requirements: 2.3, 2.4, 2.5, 2.6, 2.7, 2.12, 6.4, 13.1_
 
-  - [~] 4.11 编写属性测试：令牌完整性
+  - [x] 4.11 编写属性测试：令牌完整性
     - **Property 6: 令牌完整性**
     - 以主题块对为输入的 fast-check 测试，至少 200 次
     - **Validates: Requirements 1.2, 1.4**
 
-  - [~] 4.12 编写属性测试：对比度达标
+  - [x] 4.12 编写属性测试：对比度达标
     - **Property 7: 对比度达标**
     - 对每个主题中声明的 (前景, 背景, 阈值) 组合断言 WCAG 对比度 ≥ 阈值
     - **Validates: Requirements 2.3, 2.4, 2.5, 2.6, 2.12, 6.4, 13.1**

@@ -44,9 +44,9 @@ export function ScanReadyHero({
           onClick={onOpenHistory}
           data-testid="hero-open-history"
         >
-          <TrendingUp size={13} style={{ color: 'var(--accent-recommended)' }} />
+          <TrendingUp size={13} style={{ color: 'var(--fill-recommended)' }} />
           <span className="mono-num">累计已清理 {formatBytes(historicalFreedBytes)}</span>
-          <span style={{ color: 'var(--accent-blue)', fontWeight: 600 }}>查看清理记录</span>
+          <span style={{ color: 'var(--text-link)', fontWeight: 600 }}>查看清理记录</span>
         </button>
       )}
 
@@ -59,7 +59,7 @@ export function ScanReadyHero({
           color: 'var(--text-tertiary)',
         }}
       >
-        <ShieldCheck size={14} style={{ color: 'var(--accent-recommended)' }} />
+        <ShieldCheck size={14} style={{ color: 'var(--fill-recommended)' }} />
         <span>SafetyGuard 全程防护 · 绝不执行永久删除</span>
       </div>
     </section>

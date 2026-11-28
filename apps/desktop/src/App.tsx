@@ -9,15 +9,22 @@ import { RiskConfirmDialog } from './components/RiskConfirmDialog';
 import { Sidebar } from './components/Sidebar';
 import { Toolbar } from './components/Toolbar';
 import { TrashConfirmationModal } from './components/TrashConfirmationModal';
-import { formatTimeShort, nextAppearanceMode } from './lib/format';
+import { formatTimeShort } from './lib/format';
 import { matchShortcutEvent } from './lib/shortcuts';
 import { accentColorForToken, EXCLUDED_ACCENT_FILL } from './lib/theme';
-import { applyThemeToRoot } from './lib/themeRoot';
-import { DEFAULT_THEME_ID, resolveTheme } from './lib/themeState';
+import type { BootThemeResult } from './lib/bootTheme';
+import {
+  SYSTEM_DARK_QUERY,
+  ThemeProvider,
+  useThemeController,
+  type SavedThemeSettings,
+  type ThemeSelectionSource,
+} from './lib/themeController';
+import { DEFAULT_THEME_ID, type ThemeState } from './lib/themeState';
+import { THEME_OPTIONS, themeOptionLabel, type ThemeChoice } from './lib/themes';
 import { ITEMS_PAGE_SIZE } from './lib/virtualRows';
 import { CoreClient, CoreRpcError } from './rpc/client';
 import type {
-  AppearanceMode,
   CleanableItemDTO,
   CleanupHistoryRecordDTO,
   CleanupResultDTO,
@@ -53,18 +60,76 @@ const EMPTY_SELECTION: SelectionSummaryDTO = {
 
 interface AppProps {
   client?: CoreClient;
+  /**
+   * `main.tsx` 中 `bootTheme` 的结果：首帧的平台与外观以它为准。`initialState` 与 `lateSettings`
+   * 交给 ThemeProvider，首次渲染不会覆盖已应用的主题。
+   */
+  boot?: BootThemeResult;
 }
 
-export function App({ client }: AppProps) {
+/**
+ * 外观入口的临时交互：按 `THEME_OPTIONS` 顺序选择下一项（浅色磨砂 → 深色极光 → 跟随系统 →
+ * Kiroween → 浅色磨砂）。任务 7 换为 ThemePanel 与原生菜单单选项。
+ */
+function nextThemeChoice(choice: ThemeChoice): ThemeChoice {
+  const index = THEME_OPTIONS.findIndex((option) => option.choice === choice);
+  return THEME_OPTIONS[(index + 1) % THEME_OPTIONS.length].choice;
+}
+
+function readSystemDark(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia(SYSTEM_DARK_QUERY).matches
+    : false;
+}
+
+/** 元素中心（视口坐标），作为主题过渡的原点。 */
+function elementCenter(element: Element | null): { x: number; y: number } | undefined {
+  if (!element) return undefined;
+  const rect = element.getBoundingClientRect();
+  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+}
+
+export function App({ client, boot }: AppProps) {
   const core = useMemo(() => client ?? new CoreClient(), [client]);
 
-  const [platform, setPlatform] = useState<PlatformKind>('macos');
-  const [appearanceMode, setAppearanceMode] = useState<AppearanceMode>('light');
-  const [systemDark, setSystemDark] = useState<boolean>(() =>
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia('(prefers-color-scheme: dark)').matches
-      : false
+  // ThemeProvider 只在挂载时读取这两项。
+  const [initialThemeState] = useState<ThemeState>(
+    () => boot?.initialState ?? { themeId: DEFAULT_THEME_ID, appearanceMode: 'system', systemDark: readSystemDark() }
   );
+  // 未经 `bootTheme` 启动（如直接渲染 App 的测试）时，握手后读取一次已保存设置，
+  // 由 ThemeProvider 以来源 `boot` 应用，不回写。
+  const [lateSettings] = useState<Promise<SavedThemeSettings | null>>(
+    () =>
+      boot?.lateSettings ??
+      core
+        .handshake()
+        .then(() => core.getSettings())
+        .then(
+          (dto) => ({ themeId: dto.themeId, appearanceMode: dto.appearanceMode }),
+          () => null
+        )
+  );
+
+  return (
+    <ThemeProvider core={core} initialState={initialThemeState} lateSettings={lateSettings}>
+      <AppContent core={core} initialPlatform={boot?.platform ?? null} />
+    </ThemeProvider>
+  );
+}
+
+interface AppContentProps {
+  core: CoreClient;
+  initialPlatform: PlatformKind | null;
+}
+
+function AppContent({ core, initialPlatform }: AppContentProps) {
+  const theme = useThemeController();
+  const { selectTheme } = theme;
+  const effectiveTheme = theme.resolved.scheme;
+  const themeChoice = theme.choice;
+  const appearanceButtonRef = useRef<HTMLButtonElement>(null);
+
+  const [platform, setPlatform] = useState<PlatformKind>(() => initialPlatform ?? 'macos');
 
   const [sidebarSelection, setSidebarSelection] = useState<SidebarSelection>({ kind: 'allClients' });
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -112,26 +177,9 @@ export function App({ client }: AppProps) {
   const [showingAddCustom, setShowingAddCustom] = useState(false);
   const [inspectedItem, setInspectedItem] = useState<CleanableItemDTO | null>(null);
 
-  // ThemeController（任务 5）接入前 themeId 固定为默认主题，保持现有浅色 / 深色 / 跟随系统行为。
-  const resolvedTheme = resolveTheme(DEFAULT_THEME_ID, appearanceMode, systemDark);
-  const effectiveTheme: 'light' | 'dark' = resolvedTheme.scheme;
-  const resolvedThemeKey = resolvedTheme.key;
-
-  useEffect(() => {
-    applyThemeToRoot({ key: resolvedThemeKey, scheme: effectiveTheme });
-  }, [resolvedThemeKey, effectiveTheme]);
-
   useEffect(() => {
     document.documentElement.dataset.platform = platform;
   }, [platform]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const handler = (e: MediaQueryListEvent) => setSystemDark(e.matches);
-    mq.addEventListener('change', handler);
-    return () => mq.removeEventListener('change', handler);
-  }, []);
 
   const showToast = useCallback((message: string) => {
     setToastNotice(message);
@@ -215,16 +263,8 @@ export function App({ client }: AppProps) {
         if (cancelled) return;
         setPlatform(hello.platform);
 
-        const [settingsRes] = await Promise.allSettled([
-          core.getSettings(),
-          refreshHistory(),
-          refreshExcluded(),
-          refreshCustomDirs(),
-          refreshDiskCapacity(),
-        ]);
-        if (!cancelled && settingsRes.status === 'fulfilled') {
-          setAppearanceMode(settingsRes.value.appearanceMode);
-        }
+        // 已保存的主题设置由启动序列与 ThemeProvider 处理，这里不再读取。
+        await Promise.allSettled([refreshHistory(), refreshExcluded(), refreshCustomDirs(), refreshDiskCapacity()]);
       } catch (err) {
         if (!cancelled) {
           handleCoreError(err);
@@ -447,15 +487,16 @@ export function App({ client }: AppProps) {
     setSidebarSelection({ kind: 'allClients' });
   }, [isCleaning]);
 
-  const handleCycleAppearance = useCallback(async () => {
-    const next = nextAppearanceMode(appearanceMode);
-    setAppearanceMode(next);
-    try {
-      await core.setSettings({ appearanceMode: next });
-    } catch (err) {
-      handleCoreError(err);
-    }
-  }, [appearanceMode, core, handleCoreError]);
+  // 持久化与失败处理由 ThemeController 负责（需求 3.6、3.13）。
+  const handleSelectNextTheme = useCallback(
+    (source: Extract<ThemeSelectionSource, 'panel' | 'menu'>) => {
+      selectTheme(nextThemeChoice(themeChoice), {
+        source,
+        origin: elementCenter(appearanceButtonRef.current),
+      });
+    },
+    [selectTheme, themeChoice]
+  );
 
   const handleToggleItem = useCallback(
     async (item: CleanableItemDTO) => {
@@ -788,11 +829,12 @@ export function App({ client }: AppProps) {
           void handleApplySelectionOp('clearAll');
           break;
         case 'appearance.cycle':
-          void handleCycleAppearance();
+          // 任务 7 换为 4 个主题单选菜单项。
+          handleSelectNextTheme('menu');
           break;
       }
     },
-    [handleApplySelectionOp, handleCycleAppearance, handleReturnToIdle, handleStartScan, isListPage]
+    [handleApplySelectionOp, handleReturnToIdle, handleSelectNextTheme, handleStartScan, isListPage]
   );
 
   useEffect(() => core.transport.onMenuAction(handleMenuAction), [core, handleMenuAction]);
@@ -883,8 +925,10 @@ export function App({ client }: AppProps) {
 
         <div className="detail-content">
           <Toolbar
-            appearanceMode={appearanceMode}
-            onCycleAppearance={() => void handleCycleAppearance()}
+            themeChoice={themeChoice}
+            themeLabel={themeOptionLabel(themeChoice)}
+            onSelectNextTheme={() => handleSelectNextTheme('panel')}
+            appearanceButtonRef={appearanceButtonRef}
             onOpenAddCustom={() => setShowingAddCustom(true)}
             onStartScan={() => void handleStartScan()}
             onCheckUpdates={isTauri() ? () => void handleCheckUpdates() : undefined}

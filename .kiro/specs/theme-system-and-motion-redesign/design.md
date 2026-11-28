@@ -424,12 +424,14 @@ html { background: #f2f4f9 }
 
 ```ts
 async function bootTheme(core: CoreClient): Promise<{ bootFallback: boolean }> {
-  // 1. await core.handshake()
-  // 2. core.getSettings() 与 1000 ms 计时器竞速
+  // 1. 启动 1000 ms 计时器
+  // 2. core.handshake() → core.getSettings() 整条链与计时器竞速
   // 成功：applyThemeToRoot(resolveTheme(...))，不带过渡，然后渲染
   // 超时或出错：应用 default 主题 + system 模式，bootFallback = true，然后渲染
 }
 ```
+
+1 s 预算同时覆盖握手和设置读取：计时器在握手之前启动，握手挂起时同样在 1000 ms 回退并显示界面；握手之后才成功时照常读取设置，并按下文「设置迟到」处理。
 
 - 成功：用 `applyThemeToRoot` 直接应用已保存的主题，不播放过渡，然后渲染。
 - 超时或出错：应用 `default` 主题和 `system` 模式，标记 `bootFallback = true`，然后渲染。

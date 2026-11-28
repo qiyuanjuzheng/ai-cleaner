@@ -180,3 +180,8 @@ export function deriveThemeOptions(registry: readonly ThemeDefinition[]): readon
 
 /** 面板选项：浅色磨砂、深色极光、跟随系统、Kiroween。 */
 export const THEME_OPTIONS: readonly ThemeOption[] = deriveThemeOptions(THEME_REGISTRY);
+
+/** 选项的显示名称，取自注册表（替代旧的 `appearanceDisplayName`）。 */
+export function themeOptionLabel(choice: ThemeChoice, options: readonly ThemeOption[] = THEME_OPTIONS): string {
+  return options.find((option) => option.choice === choice)?.label ?? choice;
+}

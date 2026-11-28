@@ -148,38 +148,38 @@
     - **Property 7: 对比度达标**
     - 对每个主题中声明的 (前景, 背景, 阈值) 组合断言 WCAG 对比度 ≥ 阈值
     - **Validates: Requirements 2.3, 2.4, 2.5, 2.6, 2.12, 6.4, 13.1**
-- [ ] 5. ThemeController 与启动序列
-  - [~] 5.1 实现 ThemeProvider 与 useThemeController
+- [x] 5. ThemeController 与启动序列
+  - [x] 5.1 实现 ThemeProvider 与 useThemeController
     - 新增 `lib/themeController.ts`：持有 `ThemeState`（`themeId`、`appearanceMode`、`systemDark`），暴露 `selectTheme(choice, { origin?, source })`，经 `resolveTheme` 得到目标主题后，用 `flushSync` 加 `applyThemeToRoot` 同步提交（本阶段为瞬时提交，任务 8 替换为过渡引擎）
     - `source` 为 `panel | menu | invitation | system | boot`；除 `boot` 外乐观调用 `settings.set({ themeId, appearanceMode })`，持久化失败时记录日志并保留已应用主题
     - _Requirements: 3.6, 3.13, 4.1, 4.4, 4.5_
 
-  - [~] 5.2 实现系统明暗监听
+  - [x] 5.2 实现系统明暗监听
     - 订阅 `matchMedia('(prefers-color-scheme: dark)')` 的 `change`：`themeId='default'` 且 `appearanceMode='system'` 时立即重新解析并提交（来源 `system`，从不触发 Kiroween 编排）；Kiroween 或固定 light/dark 时仅更新 `systemDark`
     - 不支持 `matchMedia` 时视为浅色
     - _Requirements: 4.6, 4.7, 4.8_
 
-  - [~] 5.3 实现启动序列 bootTheme 与首帧中性背景
+  - [x] 5.3 实现启动序列 bootTheme 与首帧中性背景
     - 在 `index.html` 加入内联中性背景（跟随 `prefers-color-scheme`）与 `#root { visibility: hidden }`；`main.tsx` 渲染前执行 `bootTheme(core)`：握手后用 `core.getSettings()` 与 1000 ms 计时器竞速，成功则无过渡直接应用，超时或失败则应用默认主题与 `system` 并标记 `bootFallback`，随后渲染并取消隐藏
     - 设置在回退之后才到达时，经 `selectTheme(choice, { source: 'boot' })` 应用，且不发送 `settings.set`
     - 其余启动加载保持现有 `Promise.allSettled`，握手失败横幅路径不变
     - _Requirements: 5.6, 5.7, 5.8, 5.14, 5.15, 5.16_
 
-  - [~] 5.4 用控制器替换循环按钮并更新现有测试
+  - [x] 5.4 用控制器替换循环按钮并更新现有测试
     - 在 `App.tsx` 接入 ThemeProvider，移除 `nextAppearanceMode` 与循环切换逻辑；`appearanceDisplayName` 改用注册表 label；`Toolbar` 外观入口保留 `data-testid="toolbar-appearance"`，暂以按注册表依次选择的最小交互替代（任务 7 换为 ThemePanel）
     - 更新 `App.test.tsx`（mock transport 返回 `themeId`，断言 `settings.set` 收到 `{ themeId: 'default', appearanceMode: ... }`）与 `Toolbar.test.tsx`，使 vitest 保持通过
     - _Requirements: 3.6, 3.12, 12.4_
 
-  - [~] 5.5 编写控制器与启动序列单元测试
+  - [x] 5.5 编写控制器与启动序列单元测试
     - 使用假计时器与 mock transport：设置在 10 ms 返回、永不返回（1000 ms 回退）、1500 ms 才返回（先回退再走切换路径且不回写）、读取被拒绝；持久化失败仍应用主题；系统明暗在 Kiroween / 固定模式下不改变显示
     - _Requirements: 3.13, 4.6, 4.7, 5.14, 5.15, 5.16, 12.6_
 
-  - [~] 5.6 编写属性测试：启动时序
+  - [x] 5.6 编写属性测试：启动时序
     - **Property 12: 启动时序**
     - 对任意设置到达时间（含永不到达与读取失败）断言：t ≤ 1000 ms 时首次应用已保存主题且无过渡，否则先回退，到达后应用已保存主题且不发送 `settings.set`
     - **Validates: Requirements 5.14, 5.15, 5.16**
 
-- [~] 6. Checkpoint - 控制器与启动序列完成
+- [x] 6. Checkpoint - 控制器与启动序列完成
   - 运行 `npm run typecheck` 与 `npm test`，确保全部通过；如有疑问请询问用户。
 - [ ] 7. 主题面板与原生菜单
   - [~] 7.1 实现 ThemePanel 与 Preview_Card

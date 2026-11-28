@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { bootTheme, type BootThemeResult } from './lib/bootTheme';
 import { CoreClient, CoreRpcError } from './rpc/client';
 import type { CoreTransport } from './rpc/client';
 import type {
@@ -11,7 +12,27 @@ import type {
   PlatformKind,
 } from './rpc/types';
 
-function createMockTransport(options?: { platform?: PlatformKind; failHandshake?: boolean }) {
+interface MockTransportOptions {
+  platform?: PlatformKind;
+  failHandshake?: boolean;
+  /** 已保存的主题设置，默认 `default` + `light`。 */
+  saved?: { themeId: 'default' | 'kiroween'; appearanceMode: 'light' | 'dark' | 'system' };
+  /** 握手在多少 ms 后返回；`null` 表示永不返回。默认立即返回。 */
+  handshakeDelayMs?: number | null;
+  /** `settings.get` 在多少 ms 后返回；`null` 表示永不返回。默认立即返回。 */
+  settingsDelayMs?: number | null;
+  /** `settings.get` 在延迟后被拒绝。 */
+  failSettingsGet?: boolean;
+}
+
+/** 在 `ms` 后继续（使用调用时的全局 `setTimeout`，兼容假计时器）；`null` 表示永不继续。 */
+function wait(ms: number | null | undefined): Promise<void> {
+  if (ms === undefined || ms === 0) return Promise.resolve();
+  if (ms === null) return new Promise(() => {});
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function createMockTransport(options?: MockTransportOptions) {
   const platform: PlatformKind = options?.platform ?? 'macos';
   let notificationListener: ((n: CoreNotification) => void) | null = null;
   let menuListener: ((a: MenuActionId) => void) | null = null;
@@ -20,7 +41,8 @@ function createMockTransport(options?: { platform?: PlatformKind; failHandshake?
   let excludedIds = new Set<string>();
   let projectProtected = false;
   let history: CleanupHistoryRecordDTO[] = [];
-  let appearance: 'light' | 'dark' | 'system' = 'light';
+  let appearance: 'light' | 'dark' | 'system' = options?.saved?.appearanceMode ?? 'light';
+  let themeId: 'default' | 'kiroween' = options?.saved?.themeId ?? 'default';
 
   const items: CleanableItemDTO[] = [
     {
@@ -118,6 +140,7 @@ function createMockTransport(options?: { platform?: PlatformKind; failHandshake?
 
   const request = vi.fn(async (method: string, params: Record<string, unknown> = {}) => {
     if (method === 'core.handshake') {
+      await wait(options?.handshakeDelayMs);
       if (options?.failHandshake) {
         throw new CoreRpcError({
           code: -32000,
@@ -132,10 +155,15 @@ function createMockTransport(options?: { platform?: PlatformKind; failHandshake?
         capabilities: ['scan', 'items', 'selection', 'trash', 'history', 'excluded', 'projects', 'settings'],
       };
     }
-    if (method === 'settings.get') return { appearanceMode: appearance };
+    if (method === 'settings.get') {
+      await wait(options?.settingsDelayMs);
+      if (options?.failSettingsGet) throw new CoreRpcError({ code: -32603, message: 'settings unreadable' });
+      return { appearanceMode: appearance, themeId, seasonalPromptYear: null };
+    }
     if (method === 'settings.set') {
-      appearance = params.appearanceMode as 'light' | 'dark' | 'system';
-      return { appearanceMode: appearance };
+      if (params.appearanceMode) appearance = params.appearanceMode as 'light' | 'dark' | 'system';
+      if (params.themeId) themeId = params.themeId as 'default' | 'kiroween';
+      return { appearanceMode: appearance, themeId, seasonalPromptYear: null };
     }
     if (method === 'history.list') return { records: history };
     if (method === 'excluded.list') {
@@ -409,10 +437,17 @@ describe('App integration with CoreClient', () => {
     await screen.findByTestId('cleanup-history-view');
     expect(screen.getByTestId('history-kpi-total')).toHaveTextContent('2.05 KB');
 
-    // Cycle appearance light -> system -> dark
-    fireEvent.click(screen.getByTestId('toolbar-appearance'));
+    // Saved appearance (light) is applied once at startup, then the toolbar picks the next registry option
+    const appearanceButton = screen.getByTestId('toolbar-appearance');
+    expect(appearanceButton).toHaveTextContent('浅色磨砂');
+    expect(document.documentElement).toHaveAttribute('data-theme-key', 'light');
+    expect(request.mock.calls.filter(([method]) => method === 'settings.get')).toHaveLength(1);
+    fireEvent.click(appearanceButton);
+    expect(appearanceButton).toHaveTextContent('深色极光');
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    expect(document.documentElement).toHaveAttribute('data-theme-key', 'dark');
     await waitFor(() => {
-      expect(request).toHaveBeenCalledWith('settings.set', { appearanceMode: 'system' });
+      expect(request).toHaveBeenCalledWith('settings.set', { themeId: 'default', appearanceMode: 'dark' });
     });
 
     // Open Add Custom Directory modal and verify live SafetyGuard rejection for "/"
@@ -440,5 +475,156 @@ describe('App integration with CoreClient', () => {
     fireEvent.click(await screen.findByTestId('toggle-project-protection-btn'));
 
     await screen.findByTestId('project-protected-banner');
+  });
+});
+
+/**
+ * 与 `main.tsx` 相同的启动链：`bootTheme(core)` 完成后才渲染 `<App client={core} boot={…} />`。
+ * 使用假计时器控制握手与 `settings.get` 的返回时机（需求 5.14–5.16、3.13）。
+ */
+describe('boot chain: bootTheme → App', () => {
+  const root = document.documentElement;
+  const SAVED_KIROWEEN = { themeId: 'kiroween', appearanceMode: 'dark' } as const;
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    delete root.dataset.themeKey;
+    delete root.dataset.theme;
+    delete root.dataset.platform;
+  });
+
+  function startBoot(options: MockTransportOptions) {
+    const { transport, request } = createMockTransport({ platform: 'windows', ...options });
+    const core = new CoreClient(transport);
+    const state: { result: BootThemeResult | null } = { result: null };
+    void bootTheme(core).then((result) => (state.result = result));
+    const calls = (method: string) => request.mock.calls.filter(([m]) => m === method).length;
+    const mount = async () => {
+      expect(state.result).not.toBeNull();
+      render(<App client={core} boot={state.result!} />);
+      await act(() => vi.advanceTimersByTimeAsync(0));
+    };
+    return { state, calls, mount };
+  }
+
+  const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  it('settings at 10 ms: saved Kiroween is on the root before render, never re-applied or written back', async () => {
+    const { state, calls, mount } = startBoot({ saved: SAVED_KIROWEEN, settingsDelayMs: 10 });
+    await advance(9);
+    expect(state.result).toBeNull();
+    await advance(1);
+    expect(state.result?.bootFallback).toBe(false);
+    expect(root).toHaveAttribute('data-theme-key', 'kiroween');
+
+    // 从渲染开始记录 data-theme-key 的每次写入：旧值都应是 kiroween，即没有经过任何其他主题。
+    // 回调会在微任务中取走记录，因此在回调中累积，读取时再用 takeRecords 取走尚未投递的部分。
+    const records: MutationRecord[] = [];
+    const observer = new MutationObserver((batch) => records.push(...batch));
+    observer.observe(root, { attributes: true, attributeFilter: ['data-theme-key'], attributeOldValue: true });
+    await mount();
+    await advance(2000);
+    const oldValues = records.concat(observer.takeRecords()).map((record) => record.oldValue);
+    observer.disconnect();
+    expect(oldValues.every((value) => value === 'kiroween')).toBe(true);
+    expect(root).toHaveAttribute('data-theme-key', 'kiroween');
+    expect(screen.getByTestId('toolbar-appearance')).toHaveTextContent('Kiroween');
+    expect(calls('settings.get')).toBe(1);
+    expect(calls('settings.set')).toBe(0);
+  });
+
+  it('settings at 1500 ms: default + system at 1000 ms, then the saved theme via the controller without settings.set', async () => {
+    const { state, calls, mount } = startBoot({ saved: SAVED_KIROWEEN, settingsDelayMs: 1500 });
+    await advance(1000);
+    expect(state.result).toBeNull();
+    await advance(1);
+    expect(state.result?.bootFallback).toBe(true);
+    await mount();
+    expect(root).toHaveAttribute('data-theme-key', 'light');
+    expect(screen.getByTestId('toolbar-appearance')).toHaveTextContent('跟随系统');
+
+    await advance(500);
+    expect(root).toHaveAttribute('data-theme-key', 'kiroween');
+    expect(root).toHaveAttribute('data-theme', 'dark');
+    expect(screen.getByTestId('toolbar-appearance')).toHaveTextContent('Kiroween');
+    expect(calls('settings.get')).toBe(1);
+    expect(calls('settings.set')).toBe(0);
+  });
+
+  it('settings never return: stays on default + system', async () => {
+    const { state, calls, mount } = startBoot({ saved: SAVED_KIROWEEN, settingsDelayMs: null });
+    await advance(1001);
+    expect(state.result?.bootFallback).toBe(true);
+    await mount();
+    await advance(10_000);
+    expect(root).toHaveAttribute('data-theme-key', 'light');
+    expect(screen.getByTestId('toolbar-appearance')).toHaveTextContent('跟随系统');
+    expect(calls('settings.set')).toBe(0);
+  });
+
+  it('settings read rejected: falls back before the timeout and stays there', async () => {
+    const { state, calls, mount } = startBoot({ saved: SAVED_KIROWEEN, settingsDelayMs: 10, failSettingsGet: true });
+    await advance(10);
+    expect(state.result?.bootFallback).toBe(true);
+    await mount();
+    await advance(2000);
+    expect(root).toHaveAttribute('data-theme-key', 'light');
+    expect(calls('settings.set')).toBe(0);
+  });
+
+  it('hung handshake: the app still renders at 1000 ms on default + system', async () => {
+    const { state, mount } = startBoot({ saved: SAVED_KIROWEEN, handshakeDelayMs: null });
+    await advance(1000);
+    expect(state.result).toBeNull();
+    await advance(1);
+    expect(state.result).toMatchObject({ bootFallback: true, platform: null });
+    await mount();
+    expect(root).toHaveAttribute('data-theme-key', 'light');
+    expect(screen.getByTestId('toolbar-appearance')).toHaveTextContent('跟随系统');
+  });
+
+  it('hung handshake on Windows: App starts from the early UA platform guess, not macOS', async () => {
+    // public/boot-platform.js 在首帧前按 UA 写入的预判。
+    root.dataset.platform = 'windows';
+    // 记录每次写入前的旧值：配合最终值，可确认从未经过 macos。
+    // 回调会在微任务中取走记录，因此在回调中累积。
+    const records: MutationRecord[] = [];
+    const observer = new MutationObserver((batch) => records.push(...batch));
+    observer.observe(root, { attributes: true, attributeFilter: ['data-platform'], attributeOldValue: true });
+    const { state, mount } = startBoot({ saved: SAVED_KIROWEEN, handshakeDelayMs: null });
+    await advance(1001);
+    expect(state.result).toMatchObject({ bootFallback: true, platform: 'windows' });
+    await mount();
+    await advance(0);
+    const oldValues = records.concat(observer.takeRecords()).map((record) => record.oldValue);
+    observer.disconnect();
+    expect(root).toHaveAttribute('data-platform', 'windows');
+    expect(oldValues.every((value) => value === 'windows')).toBe(true);
+  });
+
+  it('slow handshake (1200 ms): falls back at 1000 ms, then applies saved settings and the real platform', async () => {
+    const { state, calls, mount } = startBoot({ saved: SAVED_KIROWEEN, handshakeDelayMs: 1200, settingsDelayMs: 10 });
+    await advance(1001);
+    expect(state.result?.bootFallback).toBe(true);
+    await mount();
+    expect(root).toHaveAttribute('data-theme-key', 'light');
+
+    await advance(210);
+    expect(root).toHaveAttribute('data-theme-key', 'kiroween');
+    expect(root).toHaveAttribute('data-platform', 'windows');
+    expect(calls('core.handshake')).toBe(1);
+    expect(calls('settings.get')).toBe(1);
+    expect(calls('settings.set')).toBe(0);
+  });
+
+  it('handshake failure: falls back and App still shows the reinstall banner', async () => {
+    const { state, calls, mount } = startBoot({ failHandshake: true });
+    await advance(0);
+    expect(state.result).toMatchObject({ bootFallback: true, platform: null });
+    await mount();
+    expect(screen.getByTestId('error-banner')).toHaveTextContent('安装不完整');
+    expect(calls('core.handshake')).toBe(1);
+    expect(calls('settings.get')).toBe(0);
   });
 });

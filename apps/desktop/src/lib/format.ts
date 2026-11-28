@@ -1,5 +1,4 @@
 import type {
-  AppearanceMode,
   CleanupRecommendation,
   ItemAgeFilter,
   ItemSortOrder,
@@ -196,28 +195,6 @@ export function sortOrderDisplayName(sort: ItemSortOrder): string {
       return '修改时间从旧到新';
     case 'nameAsc':
       return '名称 A–Z';
-  }
-}
-
-export function appearanceDisplayName(mode: AppearanceMode): string {
-  switch (mode) {
-    case 'light':
-      return '浅色';
-    case 'dark':
-      return '深色';
-    case 'system':
-      return '跟随系统';
-  }
-}
-
-export function nextAppearanceMode(mode: AppearanceMode): AppearanceMode {
-  switch (mode) {
-    case 'light':
-      return 'system';
-    case 'system':
-      return 'dark';
-    case 'dark':
-      return 'light';
   }
 }
 

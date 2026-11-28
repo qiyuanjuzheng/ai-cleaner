@@ -16,6 +16,15 @@ function makeClient(response: unknown) {
   return { client: new CoreClient(transport), request };
 }
 
+describe('CoreClient handshake', () => {
+  it('sends core.handshake once and shares the result between callers', async () => {
+    const { client, request } = makeClient({ protocolVersion: '1.0', platform: 'macos' });
+    const [a, b] = await Promise.all([client.handshake(), client.handshake()]);
+    expect(a).toBe(b);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('CoreClient settings', () => {
   it('defaults a missing themeId to default and year to null (legacy sidecar)', async () => {
     const { client, request } = makeClient({ appearanceMode: 'dark' });

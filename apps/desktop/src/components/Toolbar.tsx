@@ -1,11 +1,20 @@
-import { Contrast, Download, FolderPlus, Loader2, Moon, Play, RefreshCw, Sun } from 'lucide-react';
-import { appearanceDisplayName } from '../lib/format';
+import { Contrast, Download, FolderPlus, Ghost, Loader2, Moon, Play, RefreshCw, Sun } from 'lucide-react';
+import type { Ref } from 'react';
 import { formatShortcut } from '../lib/shortcuts';
-import type { AppearanceMode, PlatformKind } from '../rpc/types';
+import type { ThemeChoice } from '../lib/themes';
+import type { PlatformKind } from '../rpc/types';
+
+const THEME_CHOICE_ICONS = { light: Sun, dark: Moon, system: Contrast, kiroween: Ghost } as const;
 
 interface ToolbarProps {
-  appearanceMode: AppearanceMode;
-  onCycleAppearance: () => void;
+  /** 当前选中的主题选项（`choiceOf`）。 */
+  themeChoice: ThemeChoice;
+  /** 当前选项在注册表中的名称。 */
+  themeLabel: string;
+  /** 外观入口：暂按注册表顺序选择下一项，任务 7 换为 ThemePanel。 */
+  onSelectNextTheme: () => void;
+  /** 外观按钮，App 用其中心作为主题过渡的原点。 */
+  appearanceButtonRef?: Ref<HTMLButtonElement>;
   onOpenAddCustom: () => void;
   onStartScan: () => void;
   onCheckUpdates?: () => void;
@@ -17,8 +26,10 @@ interface ToolbarProps {
 }
 
 export function Toolbar({
-  appearanceMode,
-  onCycleAppearance,
+  themeChoice,
+  themeLabel,
+  onSelectNextTheme,
+  appearanceButtonRef,
   onOpenAddCustom,
   onStartScan,
   onCheckUpdates,
@@ -28,8 +39,7 @@ export function Toolbar({
   isUpdating,
   platform,
 }: ToolbarProps) {
-  const AppearanceIcon =
-    appearanceMode === 'light' ? Sun : appearanceMode === 'dark' ? Moon : Contrast;
+  const AppearanceIcon = THEME_CHOICE_ICONS[themeChoice];
 
   return (
     <header className="top-toolbar" data-tauri-drag-region>
@@ -49,12 +59,13 @@ export function Toolbar({
       <button
         type="button"
         className="toolbar-btn"
-        onClick={onCycleAppearance}
-        title={`切换外观（当前：${appearanceDisplayName(appearanceMode)}）`}
+        ref={appearanceButtonRef}
+        onClick={onSelectNextTheme}
+        title={`切换主题（当前：${themeLabel}）`}
         data-testid="toolbar-appearance"
       >
         <AppearanceIcon size={14} />
-        <span>{appearanceDisplayName(appearanceMode)}</span>
+        <span>{themeLabel}</span>
       </button>
 
       <button

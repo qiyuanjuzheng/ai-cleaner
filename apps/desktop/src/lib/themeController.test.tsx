@@ -1,0 +1,318 @@
+import { act, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CoreClient, type CoreTransport } from '../rpc/client';
+import {
+  SYSTEM_DARK_QUERY,
+  ThemeProvider,
+  useThemeController,
+  type SavedThemeSettings,
+  type ThemeControllerValue,
+} from './themeController';
+import type { ThemeState } from './themeState';
+
+interface PendingRequest {
+  method: string;
+  params: Record<string, unknown>;
+  resolve(value: unknown): void;
+  reject(err: unknown): void;
+}
+
+/** 每个请求都挂起，由测试决定何时、以何种顺序完成。 */
+function makeCore() {
+  const requests: PendingRequest[] = [];
+  const transport = {
+    request: (method: string, params: Record<string, unknown> = {}) =>
+      new Promise((resolve, reject) => {
+        requests.push({ method, params, resolve, reject });
+      }),
+    onNotification: () => () => {},
+    onMenuAction: () => () => {},
+    revealScanItem: async () => {},
+    revealExcludedItem: async () => {},
+    pickDirectory: async () => null,
+    getHostPlatform: async () => 'macos' as const,
+  } as unknown as CoreTransport;
+  return { core: new CoreClient(transport), requests };
+}
+
+type MqlListener = (event: MediaQueryListEvent) => void;
+
+/**
+ * 可控的 `MediaQueryList`：`change(dark)` 像 WebKit 一样更新 `matches` 并同步派发 `change`。
+ * `legacy` 模拟只支持 addListener / removeListener 的旧版 WebKit。
+ */
+function installMatchMedia(initialDark: boolean, { legacy = false }: { legacy?: boolean } = {}) {
+  const listeners = new Set<MqlListener>();
+  const queries: string[] = [];
+  const mql = {
+    matches: initialDark,
+    media: SYSTEM_DARK_QUERY,
+    onchange: null,
+    addListener: (listener: MqlListener) => listeners.add(listener),
+    removeListener: (listener: MqlListener) => listeners.delete(listener),
+    addEventListener: legacy ? undefined : (_type: string, listener: MqlListener) => listeners.add(listener),
+    removeEventListener: legacy ? undefined : (_type: string, listener: MqlListener) => listeners.delete(listener),
+    dispatchEvent: () => false,
+  };
+  window.matchMedia = ((query: string) => {
+    queries.push(query);
+    return mql as unknown as MediaQueryList;
+  }) as typeof window.matchMedia;
+  const change = (dark: boolean) => {
+    mql.matches = dark;
+    act(() => {
+      for (const listener of [...listeners]) listener({ matches: dark, media: SYSTEM_DARK_QUERY } as MediaQueryListEvent);
+    });
+  };
+  return { change, listeners, queries };
+}
+
+function setup(initialState: ThemeState, lateSettings?: Promise<SavedThemeSettings | null>) {
+  const { core, requests } = makeCore();
+  const controller: { current: ThemeControllerValue | null } = { current: null };
+  function Probe() {
+    const value = useThemeController();
+    controller.current = value;
+    return (
+      <span data-testid="probe" data-choice={value.choice} data-key={value.resolved.key}>
+        {value.state.appearanceMode}
+      </span>
+    );
+  }
+  const { unmount } = render(
+    <ThemeProvider core={core} initialState={initialState} lateSettings={lateSettings}>
+      <Probe />
+    </ThemeProvider>,
+  );
+  const ctl = () => controller.current!;
+  return { ctl, requests, unmount };
+}
+
+const root = document.documentElement;
+const flush = () => act(async () => {});
+
+const originalMatchMedia = window.matchMedia;
+
+afterEach(() => {
+  delete root.dataset.themeKey;
+  delete root.dataset.theme;
+  window.matchMedia = originalMatchMedia;
+  vi.restoreAllMocks();
+});
+
+describe('ThemeController', () => {
+  it('applies the initial state to the root on mount', () => {
+    setup({ themeId: 'kiroween', appearanceMode: 'light', systemDark: false });
+    expect(root.dataset.themeKey).toBe('kiroween');
+    expect(root.dataset.theme).toBe('dark');
+  });
+
+  it('selectTheme updates the root and rendered state synchronously', () => {
+    const { ctl } = setup({ themeId: 'default', appearanceMode: 'light', systemDark: false });
+    act(() => {
+      ctl().selectTheme('dark', { source: 'panel' });
+      // 同一调用内已完成提交，无需等待微任务。
+      expect(root.dataset.themeKey).toBe('dark');
+      expect(root.dataset.theme).toBe('dark');
+      expect(screen.getByTestId('probe')).toHaveAttribute('data-key', 'dark');
+    });
+    expect(ctl().choice).toBe('dark');
+  });
+
+  it('selecting Kiroween keeps appearanceMode, leaving restores it (4.1, 4.4, 4.5)', async () => {
+    installMatchMedia(true);
+    const { ctl, requests } = setup({ themeId: 'default', appearanceMode: 'system', systemDark: true });
+    act(() => ctl().selectTheme('kiroween', { source: 'menu' }));
+    expect(ctl().state).toEqual({ themeId: 'kiroween', appearanceMode: 'system', systemDark: true });
+    expect(ctl().choice).toBe('kiroween');
+    expect(root.dataset.themeKey).toBe('kiroween');
+    expect(requests[0].params).toEqual({ themeId: 'kiroween', appearanceMode: 'system' });
+
+    requests[0].resolve({ appearanceMode: 'system', themeId: 'kiroween' });
+    await flush();
+    act(() => ctl().selectTheme('light', { source: 'panel' }));
+    expect(ctl().state).toEqual({ themeId: 'default', appearanceMode: 'light', systemDark: true });
+    expect(root.dataset.themeKey).toBe('light');
+    expect(requests[1].params).toEqual({ themeId: 'default', appearanceMode: 'light' });
+  });
+
+  it.each(['panel', 'menu', 'invitation', 'system'] as const)('persists {themeId, appearanceMode} for source %s', (source) => {
+    const { ctl, requests } = setup({ themeId: 'default', appearanceMode: 'light', systemDark: false });
+    act(() => ctl().selectTheme('system', { source }));
+    expect(requests).toHaveLength(1);
+    expect(requests[0].method).toBe('settings.set');
+    expect(requests[0].params).toEqual({ themeId: 'default', appearanceMode: 'system' });
+  });
+
+  it('does not persist for source boot', async () => {
+    const { ctl, requests } = setup({ themeId: 'default', appearanceMode: 'system', systemDark: false });
+    act(() => ctl().selectTheme('kiroween', { source: 'boot', origin: { x: 10, y: 10 } }));
+    await flush();
+    expect(root.dataset.themeKey).toBe('kiroween');
+    expect(requests).toHaveLength(0);
+  });
+
+  it('keeps the applied theme and logs when persistence fails (3.13)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { ctl, requests } = setup({ themeId: 'default', appearanceMode: 'light', systemDark: false });
+    act(() => ctl().selectTheme('kiroween', { source: 'panel' }));
+    requests[0].reject({ code: -32603, message: 'disk full' });
+    await flush();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(root.dataset.themeKey).toBe('kiroween');
+    expect(ctl().state.themeId).toBe('kiroween');
+  });
+
+  it('persists only the latest selection when selections overlap', async () => {
+    const { ctl, requests } = setup({ themeId: 'default', appearanceMode: 'light', systemDark: false });
+    act(() => ctl().selectTheme('dark', { source: 'panel' }));
+    act(() => ctl().selectTheme('system', { source: 'panel' }));
+    act(() => ctl().selectTheme('kiroween', { source: 'menu' }));
+    // 第一次写入仍在途，中间的选择被合并，不会并发发送。
+    expect(requests).toHaveLength(1);
+    expect(root.dataset.themeKey).toBe('kiroween');
+
+    // 较早的写入晚返回，不影响已应用的主题，随后发送最新选择。
+    requests[0].resolve({ appearanceMode: 'dark', themeId: 'default' });
+    await flush();
+    expect(root.dataset.themeKey).toBe('kiroween');
+    expect(ctl().state).toEqual({ themeId: 'kiroween', appearanceMode: 'system', systemDark: false });
+    expect(requests).toHaveLength(2);
+    expect(requests[1].params).toEqual({ themeId: 'kiroween', appearanceMode: 'system' });
+
+    requests[1].resolve({ appearanceMode: 'system', themeId: 'kiroween' });
+    await flush();
+    expect(requests).toHaveLength(2);
+  });
+
+  it('sends the latest selection after an earlier write fails', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { ctl, requests } = setup({ themeId: 'default', appearanceMode: 'light', systemDark: false });
+    act(() => ctl().selectTheme('dark', { source: 'panel' }));
+    act(() => ctl().selectTheme('light', { source: 'panel' }));
+    requests[0].reject(new Error('io'));
+    await flush();
+    expect(requests).toHaveLength(2);
+    expect(requests[1].params).toEqual({ themeId: 'default', appearanceMode: 'light' });
+    expect(root.dataset.themeKey).toBe('light');
+  });
+
+  it('setSystemDark changes display only in default + system, without persisting', () => {
+    const { ctl, requests } = setup({ themeId: 'default', appearanceMode: 'system', systemDark: false });
+    act(() => ctl().setSystemDark(true));
+    expect(root.dataset.themeKey).toBe('dark');
+    act(() => ctl().selectTheme('kiroween', { source: 'boot' }));
+    act(() => ctl().setSystemDark(false));
+    expect(root.dataset.themeKey).toBe('kiroween');
+    expect(ctl().state.systemDark).toBe(false);
+    expect(requests).toHaveLength(0);
+  });
+
+  describe('system appearance subscription (4.6–4.8)', () => {
+    it('re-resolves immediately in default + system, without persisting', () => {
+      const media = installMatchMedia(false);
+      const { ctl, requests } = setup({ themeId: 'default', appearanceMode: 'system', systemDark: false });
+      expect(media.queries).toEqual([SYSTEM_DARK_QUERY]);
+      expect(root.dataset.themeKey).toBe('light');
+
+      media.change(true);
+      expect(root.dataset.themeKey).toBe('dark');
+      expect(root.dataset.theme).toBe('dark');
+      expect(screen.getByTestId('probe')).toHaveAttribute('data-key', 'dark');
+      expect(ctl().state.systemDark).toBe(true);
+
+      media.change(false);
+      expect(root.dataset.themeKey).toBe('light');
+      expect(root.dataset.theme).toBe('light');
+      expect(requests).toHaveLength(0);
+    });
+
+    it.each([
+      { themeId: 'kiroween', appearanceMode: 'system', key: 'kiroween' },
+      { themeId: 'kiroween', appearanceMode: 'light', key: 'kiroween' },
+      { themeId: 'default', appearanceMode: 'light', key: 'light' },
+      { themeId: 'default', appearanceMode: 'dark', key: 'dark' },
+    ] as const)('only updates systemDark for $themeId + $appearanceMode', ({ themeId, appearanceMode, key }) => {
+      const media = installMatchMedia(false);
+      const { ctl, requests } = setup({ themeId, appearanceMode, systemDark: false });
+      const observer = new MutationObserver(() => {});
+      observer.observe(root, { attributes: true, attributeFilter: ['data-theme-key', 'data-theme'] });
+
+      media.change(true);
+      // 根元素两个属性都没有被重写。
+      expect(observer.takeRecords()).toHaveLength(0);
+      observer.disconnect();
+      expect(root.dataset.themeKey).toBe(key);
+      expect(ctl().resolved.key).toBe(key);
+      expect(ctl().state).toEqual({ themeId, appearanceMode, systemDark: true });
+      expect(requests).toHaveLength(0);
+    });
+
+    it('uses the latest systemDark when leaving Kiroween for system', () => {
+      const media = installMatchMedia(false);
+      const { ctl } = setup({ themeId: 'kiroween', appearanceMode: 'system', systemDark: false });
+      media.change(true);
+      expect(root.dataset.themeKey).toBe('kiroween');
+      act(() => ctl().selectTheme('system', { source: 'panel' }));
+      expect(root.dataset.themeKey).toBe('dark');
+    });
+
+    it('adopts the current system appearance on mount when it differs from initialState', () => {
+      installMatchMedia(true);
+      const { ctl } = setup({ themeId: 'default', appearanceMode: 'system', systemDark: false });
+      expect(ctl().state.systemDark).toBe(true);
+      expect(root.dataset.themeKey).toBe('dark');
+    });
+
+    it('treats a missing matchMedia as light', () => {
+      // @ts-expect-error 模拟不支持 matchMedia 的环境
+      delete window.matchMedia;
+      const { ctl } = setup({ themeId: 'default', appearanceMode: 'system', systemDark: true });
+      expect(ctl().state.systemDark).toBe(false);
+      expect(root.dataset.themeKey).toBe('light');
+      expect(root.dataset.theme).toBe('light');
+    });
+
+    it.each([false, true])('removes the listener on unmount (legacy addListener: %s)', (legacy) => {
+      const media = installMatchMedia(false, { legacy });
+      const { unmount } = setup({ themeId: 'default', appearanceMode: 'system', systemDark: false });
+      expect(media.listeners.size).toBe(1);
+      media.change(true);
+      expect(root.dataset.themeKey).toBe('dark');
+      unmount();
+      expect(media.listeners.size).toBe(0);
+    });
+  });
+
+  it('throws when used outside ThemeProvider', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    function Orphan() {
+      useThemeController();
+      return null;
+    }
+    expect(() => render(<Orphan />)).toThrow(/ThemeProvider/);
+  });
+
+  it('applies late boot settings with their saved appearanceMode and never persists (4.5, 5.16)', async () => {
+    let arrive!: (saved: SavedThemeSettings | null) => void;
+    const late = new Promise<SavedThemeSettings | null>((resolve) => (arrive = resolve));
+    const { ctl, requests } = setup({ themeId: 'default', appearanceMode: 'system', systemDark: false }, late);
+    expect(root.dataset.themeKey).toBe('light');
+
+    arrive({ themeId: 'kiroween', appearanceMode: 'dark' });
+    await flush();
+    expect(ctl().state).toEqual({ themeId: 'kiroween', appearanceMode: 'dark', systemDark: false });
+    expect(root.dataset.themeKey).toBe('kiroween');
+    expect(requests).toHaveLength(0);
+  });
+
+  it('ignores late boot settings after the user already chose a theme', async () => {
+    let arrive!: (saved: SavedThemeSettings | null) => void;
+    const late = new Promise<SavedThemeSettings | null>((resolve) => (arrive = resolve));
+    const { ctl } = setup({ themeId: 'default', appearanceMode: 'system', systemDark: false }, late);
+    act(() => ctl().selectTheme('dark', { source: 'panel' }));
+    arrive({ themeId: 'kiroween', appearanceMode: 'light' });
+    await flush();
+    expect(ctl().state).toEqual({ themeId: 'default', appearanceMode: 'dark', systemDark: false });
+  });
+});

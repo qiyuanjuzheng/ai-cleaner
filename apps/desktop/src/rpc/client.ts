@@ -258,12 +258,21 @@ export class CoreClient {
     this.transport = transport;
   }
 
+  private handshakePromise: Promise<HandshakeResult> | null = null;
+
+  /**
+   * 每个 CoreClient 只握手一次：启动序列（`bootTheme`）与 App 的启动加载共用同一个结果，
+   * 失败时两者拿到同一个错误，App 仍据此显示握手失败横幅。
+   */
   handshake(): Promise<HandshakeResult> {
-    return this.transport.request<HandshakeResult>('core.handshake', {
-      protocolVersion: PROTOCOL_VERSION,
-      clientVersion: CLIENT_VERSION,
-      locale: typeof navigator !== 'undefined' ? navigator.language || 'zh-Hans' : 'zh-Hans',
-    });
+    if (!this.handshakePromise) {
+      this.handshakePromise = this.transport.request<HandshakeResult>('core.handshake', {
+        protocolVersion: PROTOCOL_VERSION,
+        clientVersion: CLIENT_VERSION,
+        locale: typeof navigator !== 'undefined' ? navigator.language || 'zh-Hans' : 'zh-Hans',
+      });
+    }
+    return this.handshakePromise;
   }
 
   ping(): Promise<Record<string, never>> {

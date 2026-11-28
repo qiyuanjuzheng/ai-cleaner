@@ -113,9 +113,16 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await page.getByTestId('history-metric-daily').click();
       await page.getByTestId('history-range-allTime').click();
 
-      // 10. Appearance cycle persists through real sidecar settings.set
-      await page.getByTestId('toolbar-appearance').click();
-      await page.getByTestId('toolbar-appearance').click();
+      // 10. Theme selection persists through real sidecar settings.set.
+      // The interim toolbar entry steps through the registry order
+      // (浅色磨砂 → 深色极光 → 跟随系统 → Kiroween); from the default `system` start state
+      // 深色极光 is reached within at most four clicks.
+      const appearance = page.getByTestId('toolbar-appearance');
+      for (let clicks = 0; clicks < 4 && !((await appearance.textContent()) ?? '').includes('深色极光'); clicks++) {
+        await appearance.click();
+      }
+      await expect(appearance).toContainText('深色极光');
+      await expect(page.locator('html')).toHaveAttribute('data-theme-key', 'dark');
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
       // 11. Keyboard shortcut (Cmd+R on macOS / Ctrl+R on Windows & Linux) starts rescan

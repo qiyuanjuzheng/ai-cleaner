@@ -7,7 +7,14 @@ import {
   GHOST_MASK_IMAGE,
   GHOST_PATH,
   GHOST_SOLID_PATH,
+  KIRO_MARK_BODY_PATH,
+  KIRO_MARK_DOME,
+  KIRO_MARK_EYES,
+  KIRO_MARK_MASK_DATA_URI,
+  KIRO_MARK_MASK_IMAGE,
+  KIRO_MARK_VIEWBOX,
   ghostSvgMarkup,
+  kiroMarkSvgMarkup,
 } from './ghost';
 
 describe('ghost path module', () => {
@@ -41,5 +48,24 @@ describe('ghost path module', () => {
 
   it('renders the bat silhouette in currentColor', () => {
     expect(batSvgMarkup()).toContain('fill="currentColor"');
+  });
+});
+
+describe('Kiro mark (theme transition sprite and mask)', () => {
+  it('draws the official body in the current colour with black eyes, and the mask is body-only', () => {
+    const sprite = kiroMarkSvgMarkup();
+    expect(sprite).toContain(`d="${KIRO_MARK_BODY_PATH}" fill="currentColor"`);
+    for (const eye of KIRO_MARK_EYES) expect(sprite).toContain(`d="${eye}" fill="#000"`);
+    const mask = decodeURIComponent(KIRO_MARK_MASK_DATA_URI.slice('data:image/svg+xml,'.length));
+    expect(mask).toContain(KIRO_MARK_BODY_PATH);
+    expect(mask).not.toContain(KIRO_MARK_EYES[0]);
+    expect(KIRO_MARK_MASK_IMAGE).toBe(`url("${KIRO_MARK_MASK_DATA_URI}")`);
+  });
+  it('keeps the inscribed circle inside the viewBox', () => {
+    const { x, y, width, height } = KIRO_MARK_VIEWBOX;
+    expect(KIRO_MARK_DOME.cx - KIRO_MARK_DOME.r).toBeGreaterThanOrEqual(x);
+    expect(KIRO_MARK_DOME.cx + KIRO_MARK_DOME.r).toBeLessThanOrEqual(x + width);
+    expect(KIRO_MARK_DOME.cy - KIRO_MARK_DOME.r).toBeGreaterThanOrEqual(y);
+    expect(KIRO_MARK_DOME.cy + KIRO_MARK_DOME.r).toBeLessThanOrEqual(y + height);
   });
 });

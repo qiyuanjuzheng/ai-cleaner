@@ -2,8 +2,8 @@
  * Kiroween 的进入（summon）与离开（dawn）过渡（需求 8.3、8.4、8.13、13.7）。
  *
  * summon（SUMMON_TRANSITION，1400 ms）：
- * - flicker：旧快照亮度闪烁后变暗；
- * - flight：FX 层中的幽灵精灵从触发按钮（origin）沿弧线飞到视口中心；
+ * - flicker：旧快照亮度短促闪烁（约 120 ms，结束时恢复）；
+ * - flight：官方 Kiro 幽灵精灵从触发按钮（origin）沿弧线飞到视口中心，新快照的同形遮罩跟随它；
  * - engulf：新快照以实心幽灵为 `mask-image`，`mask-size` 从精灵大小放大到圆顶覆盖视口对角线；
  * - bats（并行）：6–8 只小蝙蝠从屏幕边缘向外散开。
  *
@@ -16,7 +16,12 @@
  * 只动画 `transform`、`opacity`、`mask` / `-webkit-mask` 与 `filter`（仅闪烁）（需求 9.13）。
  */
 import { batSvgMarkup } from '../components/decorations/bat';
-import { GHOST_DOME, GHOST_MASK_IMAGE, GHOST_VIEWBOX, ghostSvgMarkup } from '../components/decorations/ghost';
+import {
+  KIRO_MARK_DOME,
+  KIRO_MARK_MASK_IMAGE,
+  KIRO_MARK_VIEWBOX,
+  kiroMarkSvgMarkup,
+} from '../components/decorations/ghost';
 import {
   registerTransitionAnimator,
   type TransitionAnimator,
@@ -26,7 +31,9 @@ import {
 } from './themeTransition';
 
 /** 幽灵精灵飞到中心后的宽度（px），也是 engulf 遮罩的初始宽度。 */
-export const GHOST_SPRITE_WIDTH = 96;
+export const GHOST_SPRITE_WIDTH = 112;
+/** 飞行阶段遮罩相对精灵的放大倍数：多出的一圈由精灵背后的同形暗紫光晕底填满。 */
+export const GHOST_HALO_SCALE = 1.22;
 /** 精灵从按钮起飞时的缩放。 */
 export const GHOST_LAUNCH_SCALE = 0.35;
 /** 散开的蝙蝠数量（需求 8.3：6–8 只）。 */
@@ -65,15 +72,16 @@ function viewportOf(root: HTMLElement): Viewport {
  */
 export function ghostCoverWidth(viewport: Viewport): number {
   const halfDiagonal = Math.hypot(viewport.width, viewport.height) / 2;
-  return Math.ceil((halfDiagonal * GHOST_VIEWBOX.width) / GHOST_DOME.r) + 2;
+  return Math.ceil((halfDiagonal * KIRO_MARK_VIEWBOX.width) / KIRO_MARK_DOME.r) + 2;
 }
 
 /** 让圆顶圆心落在 `center` 的遮罩尺寸与位置。 */
 export function ghostMaskGeometry(center: TransitionOrigin, width: number): { size: string; position: string } {
-  const scale = width / GHOST_VIEWBOX.width;
-  const height = GHOST_VIEWBOX.height * scale;
-  const x = center.x - GHOST_DOME.cx * scale;
-  const y = center.y - GHOST_DOME.cy * scale;
+  const scale = width / KIRO_MARK_VIEWBOX.width;
+  const height = KIRO_MARK_VIEWBOX.height * scale;
+  // 遮罩的 viewBox 原点在 (x, y)，圆心坐标需先减去它。
+  const x = center.x - (KIRO_MARK_DOME.cx - KIRO_MARK_VIEWBOX.x) * scale;
+  const y = center.y - (KIRO_MARK_DOME.cy - KIRO_MARK_VIEWBOX.y) * scale;
   return { size: `${width}px ${height}px`, position: `${x}px ${y}px` };
 }
 
@@ -92,34 +100,72 @@ function maskFrame(image: string, size: string, position: string): Keyframe {
 
 export interface SummonKeyframes {
   flicker: Keyframe[];
+  /** 精灵（FX 层，`transform-origin: 0 0`）的飞行关键帧。 */
   flight: Keyframe[];
+  /** 新快照的遮罩在飞行阶段紧跟精灵：遮罩内露出的正是新快照中实时绘制的白色精灵。 */
+  track: Keyframe[];
   engulf: Keyframe[];
 }
-
-/** summon 的关键帧；纯函数。`center` 为视口中心。 */
-export function summonKeyframes(origin: TransitionOrigin, viewport: Viewport): SummonKeyframes {
-  const center = { x: viewport.width / 2, y: viewport.height / 2 };
+/** 飞行路径上的一个点：幽灵中心位置与相对 `GHOST_SPRITE_WIDTH` 的缩放。 */
+interface FlightStop {
+  x: number;
+  y: number;
+  scale: number;
+  offset: number;
+}
+function flightStops(origin: TransitionOrigin, center: TransitionOrigin): FlightStop[] {
   const dx = origin.x - center.x;
   const dy = origin.y - center.y;
-  const start = ghostMaskGeometry(center, GHOST_SPRITE_WIDTH);
+  return [
+    { x: origin.x, y: origin.y, scale: GHOST_LAUNCH_SCALE, offset: 0 },
+    // 弧线：先向上抬起再落向中心。
+    { x: center.x + dx * 0.45, y: center.y + dy * 0.45 - 48, scale: 0.7, offset: 0.5 },
+    { x: center.x, y: center.y, scale: 1, offset: 1 },
+  ];
+}
+function parsePair(value: string): [number, number] {
+  const [a, b] = value.split(' ').map((part) => Number.parseFloat(part));
+  return [a, b];
+}
+/**
+ * summon 的关键帧；纯函数。
+ *
+ * WebKit（WKWebView）不绘制 `view-transition-name` 子元素的 new 快照，命名的 FX 层在那里整层不可见，
+ * 用户只能看到新快照的幽灵形遮罩里露出的深色 Kiroween 界面。因此 summon 的 FX 层不命名，精灵作为
+ * 普通元素绘制在新快照（实时渲染）里，新快照的遮罩在飞行阶段逐帧跟着精灵走：
+ * 精灵与遮罩用同一套几何（`ghostMaskGeometry`），线性插值下轮廓始终重合；遮罩比精灵大
+ * `GHOST_HALO_SCALE` 倍，多出的一圈由精灵背后的光晕底填满。之后遮罩从中心放大吞没视口。
+ */
+export function summonKeyframes(origin: TransitionOrigin, viewport: Viewport): SummonKeyframes {
+  const center = { x: viewport.width / 2, y: viewport.height / 2 };
+  const home = parsePair(ghostMaskGeometry(center, GHOST_SPRITE_WIDTH).position);
+  const stops = flightStops(origin, center);
   const end = ghostMaskGeometry(center, ghostCoverWidth(viewport));
+  const start = ghostMaskGeometry(center, GHOST_SPRITE_WIDTH * GHOST_HALO_SCALE);
   return {
+    // 只是一次短促的熄灯闪烁（需求 6.3，约 120 ms），结束时回到原亮度，不保持变暗。
+    // 亮度从不超过 1：浅色主题下 brightness(>1) 会把界面推成纯白，看起来就是“闪一下白”。
     flicker: [
       { filter: 'brightness(1)', offset: 0 },
-      { filter: 'brightness(0.35)', offset: 0.25 },
-      { filter: 'brightness(1.08)', offset: 0.5 },
-      { filter: 'brightness(0.3)', offset: 0.75 },
-      { filter: 'brightness(0.55)', offset: 1 },
+      { filter: 'brightness(0.45)', offset: 0.25 },
+      { filter: 'brightness(0.9)', offset: 0.5 },
+      { filter: 'brightness(0.55)', offset: 0.75 },
+      { filter: 'brightness(1)', offset: 1 },
     ],
-    flight: [
-      { transform: `translate(${dx}px, ${dy}px) scale(${GHOST_LAUNCH_SCALE}) rotate(-12deg)`, opacity: 0, offset: 0 },
-      { transform: `translate(${dx * 0.45}px, ${dy * 0.45 - 48}px) scale(0.7) rotate(6deg)`, opacity: 1, offset: 0.5 },
-      { transform: 'translate(0px, 0px) scale(1) rotate(0deg)', opacity: 1, offset: 1 },
+    flight: stops.map((stop) => {
+      const [x, y] = parsePair(ghostMaskGeometry(stop, GHOST_SPRITE_WIDTH * stop.scale).position);
+      return { transform: `translate(${x - home[0]}px, ${y - home[1]}px) scale(${stop.scale})`, offset: stop.offset };
+    }),
+    track: stops.map((stop) => {
+      const { size, position } = ghostMaskGeometry(stop, GHOST_SPRITE_WIDTH * stop.scale * GHOST_HALO_SCALE);
+      return { ...maskFrame(KIRO_MARK_MASK_IMAGE, size, position), offset: stop.offset };
+    }),
+    engulf: [
+      maskFrame(KIRO_MARK_MASK_IMAGE, start.size, start.position),
+      maskFrame(KIRO_MARK_MASK_IMAGE, end.size, end.position),
     ],
-    engulf: [maskFrame(GHOST_MASK_IMAGE, start.size, start.position), maskFrame(GHOST_MASK_IMAGE, end.size, end.position)],
   };
 }
-
 /** 从中心沿 `angle` 方向到视口边界的距离。 */
 function distanceToEdge(angle: number, viewport: Viewport): number {
   const hw = viewport.width / 2;
@@ -186,18 +232,34 @@ export function dawnKeyframes(viewport: Viewport, feather = DAWN_FEATHER): DawnK
   };
 }
 
-function createSprite(ctx: TransitionAnimatorContext, center: TransitionOrigin): HTMLElement {
+/**
+ * summon 精灵背后的光晕底：放大 `GHOST_HALO_SCALE` 倍（以幽灵中心为原点）的同形剪影，
+ * 正好填满飞行阶段的遮罩，遮罩里只露出光晕与白色幽灵，不露出下面的新主题界面。
+ */
+function haloMarkup(): string {
+  const k = GHOST_HALO_SCALE;
+  const left = ((KIRO_MARK_DOME.cx - KIRO_MARK_VIEWBOX.x) / KIRO_MARK_VIEWBOX.width) * (1 - k) * 100;
+  const top = ((KIRO_MARK_DOME.cy - KIRO_MARK_VIEWBOX.y) / KIRO_MARK_VIEWBOX.height) * (1 - k) * 100;
+  const style = `left:${left}%;top:${top}%;width:${k * 100}%;height:${k * 100}%`;
+  // 纯黑底 + 半透明 --fx-ring（currentColor）叠成不透明的暗紫剪影。
+  return (
+    `<span class="theme-fx-ghost-halo" style="${style}">` +
+    `${kiroMarkSvgMarkup({ solid: true, fill: '#000' })}${kiroMarkSvgMarkup({ solid: true })}</span>`
+  );
+}
+function createSprite(ctx: TransitionAnimatorContext, center: TransitionOrigin, halo = false): HTMLElement {
   const doc = ctx.root.ownerDocument;
   const sprite = doc.createElement('div');
   sprite.className = 'theme-fx-ghost';
-  const width = GHOST_SPRITE_WIDTH;
-  const scale = width / GHOST_VIEWBOX.width;
-  // 圆顶圆心对准中心，与 engulf 遮罩起点重合。
-  sprite.style.left = `${center.x - GHOST_DOME.cx * scale}px`;
-  sprite.style.top = `${center.y - GHOST_DOME.cy * scale}px`;
-  sprite.style.width = `${width}px`;
-  sprite.style.height = `${GHOST_VIEWBOX.height * scale}px`;
-  sprite.innerHTML = ghostSvgMarkup();
+  // 位置与尺寸和 engulf 遮罩起点同一套几何，精灵轮廓与遮罩轮廓重合。
+  const { size, position } = ghostMaskGeometry(center, GHOST_SPRITE_WIDTH);
+  const [width, height] = size.split(' ');
+  const [left, top] = position.split(' ');
+  sprite.style.left = left;
+  sprite.style.top = top;
+  sprite.style.width = width;
+  sprite.style.height = height;
+  sprite.innerHTML = (halo ? haloMarkup() : '') + kiroMarkSvgMarkup();
   ctx.fx.appendChild(sprite);
   return sprite;
 }
@@ -212,7 +274,8 @@ async function settle(ctx: TransitionAnimatorContext, animations: Animation[]): 
 }
 
 const SUMMON_EASE = 'cubic-bezier(0.65, 0, 0.35, 1)';
-const ENGULF_EASE = 'cubic-bezier(0.7, 0, 0.84, 0)';
+// 吞没一开始就明显放大（不再长时间停在精灵大小），后段加速覆盖视口。
+const ENGULF_EASE = 'cubic-bezier(0.45, 0, 0.8, 0.35)';
 
 /** summon animator：在 View Transition `ready` 之后调用。 */
 export const summonAnimator: TransitionAnimator = async (ctx) => {
@@ -225,21 +288,25 @@ export const summonAnimator: TransitionAnimator = async (ctx) => {
   const bats = phaseTiming(spec, 'bats');
   const frames = summonKeyframes(origin, viewport);
 
-  const sprite = createSprite(ctx, center);
+  const sprite = createSprite(ctx, center, true);
+  // 平移 + 缩放以左上角为原点，与遮罩的 position / size 一一对应。
+  sprite.style.transformOrigin = '0 0';
   const animations: Animation[] = [
-    track(root.animate(frames.flicker, { ...flicker, easing: 'linear', fill: 'forwards', pseudoElement: OLD_SNAPSHOT })),
+    track(root.animate(frames.flicker, { ...flicker, easing: 'linear', pseudoElement: OLD_SNAPSHOT })),
     track(sprite.animate(frames.flight, { ...flight, easing: SUMMON_EASE, fill: 'both' })),
-    // 精灵在吞没开始后迅速淡出，由放大的遮罩接替。
+    // 飞行期间新快照只在精灵（加光晕）处可见；fill: 'both' 让闪烁阶段幽灵停在按钮处。
+    track(root.animate(frames.track, { ...flight, easing: SUMMON_EASE, fill: 'both', pseudoElement: NEW_SNAPSHOT })),
+    // 遮罩开始放大后精灵才淡出，露出遮罩内的新主题界面；淡出期间遮罩已明显大于精灵，
+    // 不会出现“白色精灵褪成深色幽灵剪影”的中间态。
     track(sprite.animate([{ opacity: 1 }, { opacity: 0 }], {
-      delay: engulf.delay,
-      duration: engulf.duration * 0.3,
-      easing: 'ease-out',
+      delay: engulf.delay + engulf.duration * 0.15,
+      duration: engulf.duration * 0.35,
+      easing: 'ease-in',
       fill: 'forwards',
     })),
-    // fill: 'both' 让新快照在 engulf 之前保持为精灵大小的遮罩，旧快照可见。
-    track(root.animate(frames.engulf, { ...engulf, easing: ENGULF_EASE, fill: 'both', pseudoElement: NEW_SNAPSHOT })),
+    // 后创建的动画在合成顺序上覆盖 track；只向前填充，飞行阶段不干扰 track。
+    track(root.animate(frames.engulf, { ...engulf, easing: ENGULF_EASE, fill: 'forwards', pseudoElement: NEW_SNAPSHOT })),
   ];
-
   for (const flightOfBat of batFlights(viewport, bats)) {
     const bat = root.ownerDocument.createElement('div');
     bat.className = 'theme-fx-bat';

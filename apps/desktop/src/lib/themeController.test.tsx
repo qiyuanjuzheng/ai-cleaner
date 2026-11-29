@@ -106,26 +106,71 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** Reduced_Motion：切换瞬时完成，没有过渡。 */
+function reduceMotion() {
+  const base = window.matchMedia;
+  window.matchMedia = ((query: string) =>
+    query.includes('reduced-motion') ? ({ matches: true, media: query } as MediaQueryList) : base(query)) as typeof window.matchMedia;
+}
 describe('ThemeController window scheme sync', () => {
-  it('syncs the resolved scheme on mount and on each change', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  it('syncs the resolved scheme on mount and right away on each change without a transition', async () => {
     installMatchMedia(false);
+    reduceMotion();
     const spy = vi.fn(async () => {});
     const { ctl } = setup({ themeId: 'default', appearanceMode: 'light', systemDark: false }, undefined, spy);
     expect(spy).toHaveBeenLastCalledWith('light');
     act(() => ctl().selectTheme('kiroween', { source: 'panel' }));
+    await flush();
     expect(spy).toHaveBeenLastCalledWith('dark');
     act(() => ctl().selectTheme('dark', { source: 'panel' }));
+    await flush();
     expect(spy).toHaveBeenLastCalledWith('dark');
     act(() => ctl().selectTheme('light', { source: 'panel' }));
+    await flush();
     expect(spy).toHaveBeenLastCalledWith('light');
   });
-  it('follows system appearance changes', () => {
+  it('follows system appearance changes', async () => {
     const mm = installMatchMedia(false);
+    reduceMotion();
     const spy = vi.fn(async () => {});
     setup({ themeId: 'default', appearanceMode: 'system', systemDark: false }, undefined, spy);
     expect(spy).toHaveBeenLastCalledWith('light');
     act(() => mm.change(true));
+    await flush();
     expect(spy).toHaveBeenLastCalledWith('dark');
+  });
+  it('defers the native scheme sync until the transition has finished', async () => {
+    vi.useFakeTimers();
+    installMatchMedia(false);
+    const spy = vi.fn(async () => {});
+    const { ctl } = setup({ themeId: 'default', appearanceMode: 'light', systemDark: false }, undefined, spy);
+    spy.mockClear();
+    // 没有注册 animator：走降级淡入淡出（320 ms），原生外观在其结束后才同步。
+    act(() => ctl().selectTheme('dark', { source: 'panel' }));
+    await flush();
+    expect(root.dataset.themeKey).toBe('dark');
+    expect(spy).not.toHaveBeenCalled();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(FALLBACK_TRANSITION_MS + 10);
+    });
+    expect(spy).toHaveBeenCalledExactlyOnceWith('dark');
+  });
+  it('does not sync for an interrupted transition; only the last selection syncs', async () => {
+    vi.useFakeTimers();
+    installMatchMedia(false);
+    const spy = vi.fn(async () => {});
+    const { ctl } = setup({ themeId: 'default', appearanceMode: 'dark', systemDark: false }, undefined, spy);
+    spy.mockClear();
+    act(() => ctl().selectTheme('light', { source: 'panel' }));
+    act(() => ctl().selectTheme('kiroween', { source: 'panel' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(FALLBACK_TRANSITION_MS + 10);
+    });
+    expect(root.dataset.themeKey).toBe('kiroween');
+    expect(spy).toHaveBeenCalledExactlyOnceWith('dark');
   });
   it('ignores a failing call and still applies the theme', async () => {
     installMatchMedia(false);

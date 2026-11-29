@@ -212,11 +212,17 @@ export function ThemeProvider({
         stateRef.current = final;
         const finalResolved = resolveTheme(final.themeId, final.appearanceMode, final.systemDark);
         applyThemeToRoot(finalResolved);
-        // 不等待：失败在 syncWindowScheme 内部被忽略，不阻塞过渡。
-        void coreRef.current.syncWindowScheme?.(finalResolved.scheme);
         flushSync(() => setState(final));
       };
       const handle = runThemeTransition({ kind, origin: opts.origin, commit });
+      // 原生窗口外观（macOS vibrancy 材质）不在 View Transition 快照内，立即切换会让侧边栏区域在
+      // 过渡开始时瞬间变色（闪一下）。因此等过渡结束再同步；瞬时路径（无过渡、Reduced_Motion、
+      // 出错回退）的句柄已 resolve，等同立即同步。被打断的过渡不同步，由打断它的那次负责。
+      void handle.finished.then(() => {
+        if (generation !== generationRef.current) return;
+        const settled = stateRef.current;
+        void coreRef.current.syncWindowScheme?.(resolveTheme(settled.themeId, settled.appearanceMode, settled.systemDark).scheme);
+      });
       // 降级与瞬时路径会在 runThemeTransition 内同步提交，此时代次仍有效，句柄照常登记。
       if (generation === generationRef.current) {
         activeRef.current = handle;

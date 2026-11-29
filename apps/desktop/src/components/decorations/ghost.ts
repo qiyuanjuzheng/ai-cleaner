@@ -79,3 +79,26 @@ export const GHOST_MASK_DATA_URI = `data:image/svg+xml,${encodeURIComponent(ghos
 
 /** 可直接用于 `mask-image` / `-webkit-mask-image` 的值。 */
 export const GHOST_MASK_IMAGE = `url("${GHOST_MASK_DATA_URI}")`;
+
+/**
+ * 官方 Kiro 幽灵的最大内切圆（viewBox 坐标，由身体路径光栅化求得）：圆心在身体中部，半径 5.9。
+ * 主题过渡据此把圆心对准视口中心，并计算遮罩放大到多大才能覆盖视口；圆外的头部与尾巴只会多盖。
+ */
+export const KIRO_MARK_DOME = { cx: 12.5, cy: 12.7, r: 5.9 } as const;
+/** 眼睛颜色：装饰性纯黑，与官方图标一致。 */
+const KIRO_MARK_EYE_FILL = '#000';
+/**
+ * 官方 Kiro 幽灵的 SVG 标记：白色（`currentColor`）身体加两只黑色眼睛；`solid` 时只输出身体，
+ * 用作遮罩（黑色即不透明区域）。主题过渡的飞行精灵与遮罩都用它，保证两者轮廓一致。
+ */
+export function kiroMarkSvgMarkup({ solid = false, fill = 'currentColor' }: { solid?: boolean; fill?: string } = {}): string {
+  const eyes = solid ? '' : KIRO_MARK_EYES.map((d) => `<path d="${d}" fill="${KIRO_MARK_EYE_FILL}"/>`).join('');
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${KIRO_MARK_VIEWBOX_ATTR}" aria-hidden="true" focusable="false">` +
+    `<path d="${KIRO_MARK_BODY_PATH}" fill="${fill}"/>${eyes}</svg>`
+  );
+}
+/** 实心 Kiro 幽灵的遮罩 data URI。 */
+export const KIRO_MARK_MASK_DATA_URI = `data:image/svg+xml,${encodeURIComponent(kiroMarkSvgMarkup({ solid: true, fill: 'black' }))}`;
+/** 可直接用于 `mask-image` / `-webkit-mask-image` 的值。 */
+export const KIRO_MARK_MASK_IMAGE = `url("${KIRO_MARK_MASK_DATA_URI}")`;

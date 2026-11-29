@@ -36,6 +36,27 @@ describe('pathEllipsis', () => {
     expect(pathCandidates('/a/b/c/')).toContain(`/${ELLIPSIS}/c/`);
   });
 
+  it('returns the shortest candidate when nothing fits a very narrow budget', () => {
+    const result = ellipsizePath('/very/long/prefix/file.txt', 3, mono);
+    expect(result).toMatchObject({ text: `${ELLIPSIS}file.txt`, truncated: true });
+  });
+
+  it('prefers keeping directories near the last segment', () => {
+    const result = ellipsizePath('~/a/b/c/d/e/file.txt', 18, mono);
+    expect(result.text).toBe(`~/a/${ELLIPSIS}/d/e/file.txt`);
+  });
+
+  it('keeps Windows trailing separators and the drive head', () => {
+    const candidates = pathCandidates('C:\\Users\\alice\\cache\\');
+    expect(candidates).toContain(`C:\\${ELLIPSIS}\\cache\\`);
+    expect(candidates.every((c) => c.endsWith('cache\\'))).toBe(true);
+  });
+
+  it('leaves single-segment paths untouched', () => {
+    expect(pathCandidates('file.txt')).toEqual(['file.txt']);
+    expect(ellipsizePath('file.txt', 2, mono)).toMatchObject({ text: 'file.txt', truncated: false });
+  });
+
   it('caches results per width interval', () => {
     const cache = new PathEllipsisCache();
     let calls = 0;

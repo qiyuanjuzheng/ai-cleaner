@@ -369,12 +369,12 @@
     - Dock 用 ResizeObserver 测量自身高度并写入 `--dock-height`，虚拟列表底部内边距为 `calc(var(--dock-height, 0px) + 28px)`；在 1020×660 下可见区域至少容纳 5 行；更新依赖旧结构的现有测试
     - _Requirements: 11.7, 11.8, 11.12_
 
-  - [-] 13.6 添加侧边栏空状态提示与调整 Return_To_Scan_Control
+  - [x] 13.6 添加侧边栏空状态提示与调整 Return_To_Scan_Control
     - 首次扫描前“AI 客户端”分组以 tertiary 文本显示“扫描后将列出检测到的 AI 客户端”
     - `return-to-idle-btn` 从胶囊按钮改为低强调的文本幽灵按钮（`--text-secondary`、chevron 图标），位于主操作左侧并额外留 8 px 间距；标签、aria、`data-testid` 与行为不变；更新受影响的现有测试
     - _Requirements: 11.11, 11.16_
 
-  - [ ] 13.7 编写布局相关单元测试
+  - [-] 13.7 编写布局相关单元测试
     - 测试 `pathEllipsis` 与 `MiddleEllipsisPath`（保留末段、`title` 含完整路径）、行内操作始终保留在 DOM、空状态提示文案、`return-to-idle-btn` 的标签与可访问名称不变
     - _Requirements: 11.4, 11.5, 11.10, 11.11, 11.16_
 

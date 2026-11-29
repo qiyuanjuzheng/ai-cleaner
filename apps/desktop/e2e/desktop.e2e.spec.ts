@@ -265,6 +265,103 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
     }
   });
 
+  test('minimum window 1020×660 keeps layout intact: no h-scroll, disk bar, ≥5 rows, dock clearance, single-line controls', async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    const bridge = await startE2EBridge({ repoRoot, distDir, stressFileCount: 5200 });
+    try {
+      await page.setViewportSize({ width: 1020, height: 660 });
+      await page.goto(`${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`);
+      await page.getByTestId('start-scan-button').click();
+      await expect(page.getByTestId('item-list-view')).toBeVisible({ timeout: 60_000 });
+      // Codex view also shows the “项目会话” button, so every Control_Bar control is present.
+      await page.getByTestId('nav-client-codex').click();
+      await expect(page.getByTestId('open-project-sessions-btn')).toBeVisible();
+      await waitForEntranceAnimations(page);
+
+      // 11.15: no horizontal scrolling at the document or main list level.
+      const overflow = await page.evaluate(() => {
+        const list = document.querySelector('[data-testid="virtual-item-list"]')!;
+        return [document.documentElement, document.body, list].map((el) => el.scrollWidth - el.clientWidth);
+      });
+      for (const extra of overflow) expect(extra).toBeLessThanOrEqual(0);
+
+      // Disk usage progress bar is rendered with a real height.
+      const diskBar = page.getByTestId('disk-usage-footer').locator('.disk-bar-track');
+      expect(await diskBar.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThan(0);
+
+      // 11.12: the list viewport fully shows at least 5 item rows.
+      const viewport = page.getByTestId('virtual-item-list');
+      const fullyVisibleRows = () =>
+        viewport.evaluate((list) => {
+          const box = list.getBoundingClientRect();
+          return Array.from(list.querySelectorAll('[data-testid="scan-item-row"]')).filter((row) => {
+            const rect = row.getBoundingClientRect();
+            return rect.height > 0 && rect.top >= box.top - 0.5 && rect.bottom <= box.bottom + 0.5;
+          }).length;
+        });
+      expect(await fullyVisibleRows()).toBeGreaterThanOrEqual(5);
+
+      // 11.1 / 11.2: every Control_Bar control text stays on one line.
+      const { checked, wrappedControls } = await page.locator('.control-bar').evaluate((bar) => {
+        const wrapped: string[] = [];
+        const controls = Array.from(bar.querySelectorAll('button, [role="tab"], label, input'));
+        for (const el of controls) {
+          if (el instanceof HTMLInputElement) {
+            const rect = el.getBoundingClientRect();
+            const lineHeight = parseFloat(getComputedStyle(el).lineHeight) || parseFloat(getComputedStyle(el).fontSize) * 1.5;
+            if (rect.height > lineHeight * 2) wrapped.push(`input:${el.placeholder}`);
+            continue;
+          }
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const tops = new Set(
+            Array.from(range.getClientRects())
+              .filter((rect) => rect.width > 0 && rect.height > 0)
+              .map((rect) => Math.round(rect.top + rect.height / 2)),
+          );
+          // Text pieces on one line share a vertical centre (± 2px for icon/text baseline differences).
+          const centres = [...tops].sort((a, b) => a - b);
+          if (centres.length > 1 && centres[centres.length - 1] - centres[0] > 4) {
+            wrapped.push(el.textContent?.trim() || el.getAttribute('aria-label') || el.outerHTML.slice(0, 60));
+          }
+        }
+        return { checked: controls.length, wrappedControls: wrapped };
+      });
+      // Category tabs, 项目会话, the options button and the search input are all measured.
+      expect(checked).toBeGreaterThanOrEqual(8);
+      expect(wrappedControls).toEqual([]);
+
+      // 11.7: with the Bottom_Dock visible, the last row scrolled into view is not covered by it.
+      await page.getByTestId('item-checkbox').first().click();
+      const dock = page.getByTestId('selection-dock');
+      await expect(dock).toBeVisible();
+      await waitForEntranceAnimations(page);
+      // Virtualized row heights may settle after the first jump, so keep scrolling until pinned at the end.
+      await expect
+        .poll(() =>
+          viewport.evaluate((el) => {
+            el.scrollTop = el.scrollHeight;
+            return Math.ceil(el.scrollTop + el.clientHeight) >= el.scrollHeight;
+          }),
+        )
+        .toBe(true);
+      await waitForEntranceAnimations(page);
+      const clearance = await page.evaluate(() => {
+        const rows = Array.from(document.querySelectorAll('[data-testid="scan-item-row"]'));
+        const last = rows.reduce((a, b) =>
+          Number(b.getAttribute('data-row-index') ?? -1) > Number(a.getAttribute('data-row-index') ?? -1) ? b : a,
+        );
+        const pill = document.querySelector('[data-testid="selection-dock"]')!.getBoundingClientRect();
+        return { rowBottom: last.getBoundingClientRect().bottom, dockTop: pill.top };
+      });
+      expect(clearance.rowBottom).toBeLessThanOrEqual(clearance.dockTop);
+    } finally {
+      await bridge.close();
+    }
+  });
+
   test('reduced motion switches themes instantly and theme + appearance survive reload via the real sidecar', async ({
     page,
   }) => {

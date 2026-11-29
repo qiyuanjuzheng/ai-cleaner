@@ -388,7 +388,7 @@
     - 在 `e2e/desktop.e2e.spec.ts` 中：用 `page.emulateMedia({ reducedMotion: 'reduce' })` 断言主题属性一帧内切换且从未出现 `data-theme-transition`；通过真实边车验证主题与外观重载后保留
     - _Requirements: 12.7, 12.8, 5.9_
 
-  - [ ] 14.2 新增 1020×660 布局断言 e2e
+  - [x] 14.2 新增 1020×660 布局断言 e2e
     - 在 Minimum_Window 下断言：无水平滚动（`scrollWidth <= clientWidth`）、磁盘进度条高度 > 0、可见行数 ≥ 5、最后一行不被 Dock 遮挡、控件文字不竖向折行
     - _Requirements: 11.1, 11.2, 11.7, 11.12, 11.15_
 

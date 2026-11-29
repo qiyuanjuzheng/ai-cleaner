@@ -54,6 +54,12 @@ interface MockTransportOptions {
   settingsDelayMs?: number | null;
   /** `settings.get` 在延迟后被拒绝。 */
   failSettingsGet?: boolean;
+  /** 已保存的 `seasonalPromptYear`，默认 `null`（从未显示过季节邀请）。 */
+  seasonalPromptYear?: number | null;
+  /** 记录季节邀请已显示的 `settings.set({ seasonalPromptYear })` 被拒绝。 */
+  failPromptYearWrite?: boolean;
+  /** `scan.start` 之后多少 ms 才推送进度与完成通知，默认 0。 */
+  scanCompleteDelayMs?: number;
 }
 
 /** 在 `ms` 后继续（使用调用时的全局 `setTimeout`，兼容假计时器）；`null` 表示永不继续。 */
@@ -74,6 +80,7 @@ function createMockTransport(options?: MockTransportOptions) {
   let history: CleanupHistoryRecordDTO[] = [];
   let appearance: 'light' | 'dark' | 'system' = options?.saved?.appearanceMode ?? 'light';
   let themeId: 'default' | 'kiroween' = options?.saved?.themeId ?? 'default';
+  let promptYear: number | null = options?.seasonalPromptYear ?? null;
 
   const items: CleanableItemDTO[] = [
     {
@@ -189,12 +196,16 @@ function createMockTransport(options?: MockTransportOptions) {
     if (method === 'settings.get') {
       await wait(options?.settingsDelayMs);
       if (options?.failSettingsGet) throw new CoreRpcError({ code: -32603, message: 'settings unreadable' });
-      return { appearanceMode: appearance, themeId, seasonalPromptYear: null };
+      return { appearanceMode: appearance, themeId, seasonalPromptYear: promptYear };
     }
     if (method === 'settings.set') {
+      if ('seasonalPromptYear' in params) {
+        if (options?.failPromptYearWrite) throw new CoreRpcError({ code: -32603, message: 'settings.json not writable' });
+        promptYear = params.seasonalPromptYear as number | null;
+      }
       if (params.appearanceMode) appearance = params.appearanceMode as 'light' | 'dark' | 'system';
       if (params.themeId) themeId = params.themeId as 'default' | 'kiroween';
-      return { appearanceMode: appearance, themeId, seasonalPromptYear: null };
+      return { appearanceMode: appearance, themeId, seasonalPromptYear: promptYear };
     }
     if (method === 'history.list') return { records: history };
     if (method === 'excluded.list') {
@@ -262,7 +273,7 @@ function createMockTransport(options?: MockTransportOptions) {
             },
           },
         });
-      }, 0);
+      }, options?.scanCompleteDelayMs ?? 0);
       return { scanId: 'scan-1' };
     }
     if (method === 'report.summary') {
@@ -798,5 +809,163 @@ describe('boot chain: bootTheme → App', () => {
     expect(screen.getByTestId('error-banner')).toHaveTextContent('安装不完整');
     expect(calls('core.handshake')).toBe(1);
     expect(calls('settings.get')).toBe(0);
+  });
+});
+
+/**
+ * 季节邀请端到端（需求 7.1–7.14、12.6）：只伪造 `Date`，计时器保持真实，
+ * App 内的 ThemeProvider 用 `new Date()` 读取启动日期。
+ */
+describe('seasonal invitation through the App', () => {
+  const root = document.documentElement;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    themeSpy.selectTheme.mockClear();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    delete root.dataset.themeKey;
+    delete root.dataset.theme;
+  });
+
+  const promptYearWrites = (request: ReturnType<typeof createMockTransport>['request']) =>
+    request.mock.calls.filter(([method, params]) => method === 'settings.set' && params && 'seasonalPromptYear' in params);
+
+  /** 等到已保存设置（同一次读取也给出 seasonalPromptYear）被应用。 */
+  async function mountAt(date: Date, options?: MockTransportOptions, expectedLabel = '浅色磨砂') {
+    vi.setSystemTime(date);
+    const mock = createMockTransport(options);
+    render(<App client={new CoreClient(mock.transport)} />);
+    await waitFor(() => expect(screen.getByTestId('toolbar-appearance')).toHaveTextContent(expectedLabel));
+    await act(async () => {});
+    return mock;
+  }
+
+  it.each([
+    ['10 月 24 日', new Date(2026, 9, 24, 23, 59), false],
+    ['10 月 25 日', new Date(2026, 9, 25, 0, 0), true],
+    ['12 月 15 日', new Date(2026, 11, 15, 23, 59), true],
+    ['12 月 16 日', new Date(2026, 11, 16, 0, 0), false],
+  ])('boundary %s: dialog shown = %s, and the shown year is recorded once', async (_label, date, shown) => {
+    const { request } = await mountAt(date);
+    if (shown) {
+      expect(await screen.findByRole('dialog')).toHaveAccessibleName('Kiroween 来了');
+      expect(promptYearWrites(request)).toEqual([['settings.set', { seasonalPromptYear: 2026 }]]);
+    } else {
+      expect(screen.queryByTestId('seasonal-invitation-dialog')).not.toBeInTheDocument();
+      expect(promptYearWrites(request)).toHaveLength(0);
+    }
+  });
+
+  it('a previous year record shows the invitation again', async () => {
+    const again = await mountAt(new Date(2027, 10, 1, 12), { seasonalPromptYear: 2026 });
+    await screen.findByTestId('seasonal-invitation-dialog');
+    expect(promptYearWrites(again.request)).toEqual([['settings.set', { seasonalPromptYear: 2027 }]]);
+  });
+
+  it('this year already shown: no dialog', async () => {
+    const { request } = await mountAt(new Date(2026, 10, 1, 12), { seasonalPromptYear: 2026 });
+    expect(screen.queryByTestId('seasonal-invitation-dialog')).not.toBeInTheDocument();
+    expect(promptYearWrites(request)).toHaveLength(0);
+  });
+
+  it('defers during a scan and still shows after the scan ends past the season', async () => {
+    vi.setSystemTime(new Date(2026, 11, 15, 23, 59));
+    const { transport, request } = createMockTransport({ settingsDelayMs: 50, scanCompleteDelayMs: 200 });
+    render(<App client={new CoreClient(transport)} />);
+    fireEvent.click(await screen.findByTestId('start-scan-button'));
+
+    // 设置已到达（邀请 pending），扫描仍在进行：不显示、不记录。
+    await waitFor(() => expect(screen.getByTestId('toolbar-appearance')).toHaveTextContent('浅色磨砂'));
+    await act(async () => {});
+    expect(screen.queryByTestId('seasonal-invitation-dialog')).not.toBeInTheDocument();
+    expect(promptYearWrites(request)).toHaveLength(0);
+
+    // 扫描结束前季节已过去。
+    vi.setSystemTime(new Date(2026, 11, 16, 0, 1));
+    await screen.findByTestId('item-list-view');
+    await screen.findByTestId('seasonal-invitation-dialog');
+    expect(promptYearWrites(request)).toEqual([['settings.set', { seasonalPromptYear: 2026 }]]);
+  });
+
+  it('a failed "shown" write: after closing, the dialog does not come back this run', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { request } = await mountAt(new Date(2026, 10, 1, 12), { failPromptYearWrite: true });
+    await screen.findByTestId('seasonal-invitation-dialog');
+    expect(promptYearWrites(request)).toHaveLength(1);
+
+    fireEvent.click(screen.getByTestId('seasonal-invitation-dismiss'));
+    await waitFor(() => expect(screen.queryByTestId('seasonal-invitation-dialog')).not.toBeInTheDocument());
+
+    // 一次扫描（busy 开 → 关）不会让邀请重新出现。
+    fireEvent.click(screen.getByTestId('start-scan-button'));
+    await screen.findByTestId('item-list-view');
+    await act(async () => {});
+    expect(screen.queryByTestId('seasonal-invitation-dialog')).not.toBeInTheDocument();
+    expect(promptYearWrites(request)).toHaveLength(1);
+  });
+
+  it('Kiroween already active: no dialog in season', async () => {
+    const { request } = await mountAt(
+      new Date(2026, 10, 1, 12),
+      { saved: { themeId: 'kiroween', appearanceMode: 'light' } },
+      'Kiroween',
+    );
+    expect(screen.queryByTestId('seasonal-invitation-dialog')).not.toBeInTheDocument();
+    expect(promptYearWrites(request)).toHaveLength(0);
+  });
+
+  it('outside the season Kiroween is still selectable from the panel and the native menu', async () => {
+    const { request, triggerMenu } = await mountAt(new Date(2026, 6, 1, 12));
+    expect(screen.queryByTestId('seasonal-invitation-dialog')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('toolbar-appearance'));
+    fireEvent.click(screen.getByTestId('theme-option-kiroween'));
+    expect(root).toHaveAttribute('data-theme-key', 'kiroween');
+    await waitFor(() => {
+      expect(request).toHaveBeenCalledWith('settings.set', { themeId: 'kiroween', appearanceMode: 'light' });
+    });
+
+    act(() => triggerMenu('theme.light'));
+    expect(root).toHaveAttribute('data-theme-key', 'light');
+    act(() => triggerMenu('theme.kiroween'));
+    expect(root).toHaveAttribute('data-theme-key', 'kiroween');
+    expect(screen.getByTestId('toolbar-appearance')).toHaveTextContent('Kiroween');
+  });
+
+  it('试用 Kiroween switches to Kiroween through the invitation path and persists it', async () => {
+    const { request } = await mountAt(new Date(2026, 10, 1, 12));
+    const accept = await screen.findByTestId('seasonal-invitation-accept');
+    expect(accept).toHaveFocus();
+    fireEvent.click(accept);
+
+    expect(root).toHaveAttribute('data-theme-key', 'kiroween');
+    expect(screen.getByTestId('toolbar-appearance')).toHaveTextContent('Kiroween');
+    // 走控制器的 acceptInvitation（来源 invitation），而不是面板的 selectTheme。
+    expect(themeSpy.selectTheme).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(request).toHaveBeenCalledWith('settings.set', { themeId: 'kiroween', appearanceMode: 'light' });
+    });
+    await waitFor(() => expect(screen.queryByTestId('seasonal-invitation-dialog')).not.toBeInTheDocument());
+  });
+
+  it('Esc (same as 关闭) keeps the theme and returns focus to the previously focused element', async () => {
+    vi.setSystemTime(new Date(2026, 10, 1, 12));
+    const { transport, request } = createMockTransport();
+    render(<App client={new CoreClient(transport)} />);
+    const appearanceButton = screen.getByTestId('toolbar-appearance');
+    appearanceButton.focus();
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(screen.getByTestId('seasonal-invitation-accept')).toHaveFocus();
+
+    fireEvent.keyDown(screen.getByTestId('seasonal-invitation-accept'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('seasonal-invitation-dialog')).not.toBeInTheDocument());
+    expect(appearanceButton).toHaveFocus();
+    expect(root).toHaveAttribute('data-theme-key', 'light');
+    expect(request.mock.calls.some(([m, p]) => m === 'settings.set' && p && 'themeId' in p)).toBe(false);
   });
 });

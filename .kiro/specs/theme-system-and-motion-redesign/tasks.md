@@ -336,12 +336,12 @@
     - 显示时立即 `settings.set({ seasonalPromptYear })`；写入失败则本次运行内置 `suppressedThisRun`
     - _Requirements: 7.1, 7.3, 7.4, 7.7, 7.9, 7.10, 7.13_
 
-  - [-] 12.2 实现 SeasonalInvitationDialog 并接入 App
+  - [x] 12.2 实现 SeasonalInvitationDialog 并接入 App
     - 新增 `components/SeasonalInvitationDialog.tsx`：使用 Presence 的模态框模式，`role="dialog"`、`aria-modal`、`aria-labelledby`/`aria-describedby`，初始焦点在“试用 Kiroween”，焦点限制在对话框内，Esc 等同“关闭”，关闭后焦点还给此前元素；含 Kiro 幽灵插画、标题与说明
     - 试用时调用 `selectTheme('kiroween', { origin: 按钮中心, source: 'invitation' })` 播放召唤过渡；关闭时保持当前主题；在 `App.tsx` 接入扫描/清理状态
     - _Requirements: 7.5, 7.6, 7.11, 7.12, 7.14_
 
-  - [ ] 12.3 编写季节邀请测试
+  - [-] 12.3 编写季节邀请测试
     - 使用假日期与 mock transport：边界日期 10 月 24 日/25 日、12 月 15 日/16 日；跨年再次显示；扫描中推迟且季节结束后仍显示；写入失败后本次运行不再弹出；Kiroween 生效时不弹出；季节外 Kiroween 仍可在面板与菜单中选择；对话框键盘与焦点行为
     - _Requirements: 7.1, 7.2, 7.3, 7.7, 7.8, 7.9, 7.10, 7.12, 7.13, 7.14, 12.6_
 - [ ] 13. 布局优化

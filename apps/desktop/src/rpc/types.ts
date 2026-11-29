@@ -82,6 +82,8 @@ export interface ScanProgressClientDTO {
   state: ScanClientDetectionState;
   cleanableBytes: number;
   itemCount: number;
+  /** 首次 measured 时分配的单调完成序号；检测中或旧版 sidecar 缺省。 */
+  measuredSeq?: number;
 }
 
 export interface ScanProgressNotification {

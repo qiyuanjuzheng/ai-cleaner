@@ -110,7 +110,8 @@
             "kind": "builtInClient",
             "state": "measured",
             "cleanableBytes": 1048576,
-            "itemCount": 12
+            "itemCount": 12,
+            "measuredSeq": 0
           }
         ]
       }

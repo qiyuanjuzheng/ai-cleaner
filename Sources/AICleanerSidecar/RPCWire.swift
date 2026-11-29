@@ -62,12 +62,14 @@ enum RPCWire {
             "scanId": .string(scanID), "stage": .string(event.stage.rawValue),
             "scannedFileCount": .count(event.scannedFileCount), "cleanableBytes": .integer(event.cleanableBytes),
             "clients": .array(event.clients.map { client in
-                .object([
+                var fields: [String: RPCValue] = [
                     "id": .string(client.id), "name": .string(client.name),
                     "symbolName": .string(client.symbolName), "accentToken": .string(client.accentToken),
                     "kind": .string(client.kind.rawValue), "state": .string(client.state.rawValue),
                     "cleanableBytes": .integer(client.cleanableBytes), "itemCount": .count(client.itemCount)
-                ])
+                ]
+                if let seq = client.measuredSeq { fields["measuredSeq"] = .count(seq) }
+                return .object(fields)
             })
         ])
     }

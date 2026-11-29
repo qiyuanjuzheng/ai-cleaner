@@ -131,7 +131,10 @@
       "properties": {
         "scanId": { "type": "string" },
         "stage": { "enum": ["scanningClients", "analyzingCacheFiles", "tallyingCleanableSpace"] },
-        "clients": { "type": "array", "items": { "type": "object" } },
+        "clients": {
+          "type": "array",
+          "items": { "type": "object", "properties": { "measuredSeq": { "$ref": "#/$defs/count" } } }
+        },
         "scannedFileCount": { "$ref": "#/$defs/count" }, "cleanableBytes": { "$ref": "#/$defs/count" }
       }
     },

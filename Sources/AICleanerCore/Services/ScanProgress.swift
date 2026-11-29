@@ -51,6 +51,8 @@ public struct ScanProgressClient: Identifiable, Equatable, Sendable {
     public var cleanableBytes: Int64
     /// 已发现的条目数
     public var itemCount: Int
+    /// 首次变为 measured 时分配的单调序号（真实完成顺序）；检测中为 nil，之后的体积更新不再改写
+    public var measuredSeq: Int?
 
     public init(
         id: String,
@@ -60,7 +62,8 @@ public struct ScanProgressClient: Identifiable, Equatable, Sendable {
         kind: AIClientProfile.ProfileKind,
         state: ScanClientDetectionState,
         cleanableBytes: Int64,
-        itemCount: Int
+        itemCount: Int,
+        measuredSeq: Int? = nil
     ) {
         self.id = id
         self.name = name
@@ -70,6 +73,7 @@ public struct ScanProgressClient: Identifiable, Equatable, Sendable {
         self.state = state
         self.cleanableBytes = cleanableBytes
         self.itemCount = itemCount
+        self.measuredSeq = measuredSeq
     }
 }
 
@@ -114,6 +118,7 @@ public final class ScanProgressEmitter: @unchecked Sendable {
         var stage: ScanStage = .scanningClients
         var clients: [String: ScanProgressClient] = [:]
         var order: [String] = []
+        var nextMeasuredSeq = 0
         var scannedFileCount = 0
         var cleanableBytes: Int64 = 0
         var lastStatsEmitAt: ContinuousClock.Instant?
@@ -168,6 +173,10 @@ public final class ScanProgressEmitter: @unchecked Sendable {
         let shouldEmit = lock.withLock { state -> Bool in
             if var existing = state.clients[id] {
                 existing.state = .measured
+                if existing.measuredSeq == nil {
+                    existing.measuredSeq = state.nextMeasuredSeq
+                    state.nextMeasuredSeq += 1
+                }
                 existing.cleanableBytes = cleanableBytes
                 existing.itemCount = itemCount
                 state.clients[id] = existing
@@ -182,8 +191,10 @@ public final class ScanProgressEmitter: @unchecked Sendable {
                 kind: kind,
                 state: .measured,
                 cleanableBytes: cleanableBytes,
-                itemCount: itemCount
+                itemCount: itemCount,
+                measuredSeq: state.nextMeasuredSeq
             )
+            state.nextMeasuredSeq += 1
             state.order.append(id)
             return true
         }

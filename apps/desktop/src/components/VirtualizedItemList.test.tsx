@@ -317,4 +317,48 @@ describe('row actions (11.9, 11.10)', () => {
     const row = container.querySelector('[data-testid="scan-item-row"]');
     expect(row).toHaveClass('is-selected', 'selected-recommended');
   });
+
+  it('omits duplicated toggle/reveal actions from the row more menu and only shows full-title action when inline button is absent', () => {
+    const shortItem = makeItem(0);
+    const longItem = { ...makeItem(1), sessionTitle: 'A long session title shown via inline button' };
+    render(
+      <VirtualizedItemList
+        header={<div />}
+        groups={groupsFor(2)}
+        total={2}
+        pageItems={new Map([[0, [shortItem, longItem]]])}
+        inFlightPages={new Set()}
+        onRequestPage={noop}
+        onToggleItem={noop}
+        onToggleSection={noop}
+        onExcludeItem={noop}
+        onRevealItem={noop}
+        onCopyPath={noop}
+        onInspectFullTitle={noop}
+        isBusy={false}
+        platform="macos"
+        hasActiveFilters={false}
+        excludedCount={0}
+        onResetFilters={noop}
+        onRescan={noop}
+        onOpenExcluded={noop}
+        viewportKey="all"
+      />,
+    );
+
+    const moreButtons = screen.getAllByTestId('item-more-btn');
+    fireEvent.click(moreButtons[0]);
+    const shortMenu = screen.getByTestId('item-context-menu');
+    expect(shortMenu).toHaveTextContent('查看完整标题与详情');
+    expect(shortMenu).toHaveTextContent('排除此条目（不再显示）');
+    expect(shortMenu).toHaveTextContent('复制完整路径');
+    expect(shortMenu).not.toHaveTextContent('勾选此条目');
+    expect(shortMenu).not.toHaveTextContent('在 Finder 中显示');
+
+    fireEvent.click(moreButtons[1]);
+    const longMenu = screen.getByTestId('item-context-menu');
+    expect(longMenu).not.toHaveTextContent('查看完整标题与详情');
+    expect(longMenu).toHaveTextContent('排除此条目（不再显示）');
+    expect(longMenu).toHaveTextContent('复制完整路径');
+  });
 });

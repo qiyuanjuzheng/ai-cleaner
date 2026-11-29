@@ -34,7 +34,6 @@ import type {
 import { OrbitalScannerHero } from '../components/OrbitalScannerHero';
 import { CountUp } from '../components/CountUp';
 import { Presence, useRetainedValue } from '../components/Presence';
-import { ReturnToScanButton } from '../components/ReturnToScanButton';
 import { ScanReadyHero } from '../components/ScanReadyHero';
 import { StorageRingGauge } from '../components/StorageRingGauge';
 import { VirtualizedItemList } from '../components/VirtualizedItemList';
@@ -57,7 +56,6 @@ interface ItemListViewProps {
   isScanning: boolean;
   isCleaning: boolean;
   scanProgress: ScanProgressNotification | null;
-  historicalFreedBytes: number;
   excludedCount: number;
   filter: FilterDTO;
   searchInput: string;
@@ -73,15 +71,11 @@ interface ItemListViewProps {
   viewportKey: string;
   onStartScan: () => void;
   onCancelScan: () => void;
-  onReturnToIdle: () => void;
-  onOpenHistory: () => void;
   onOpenExcluded: () => void;
   onOpenClientProjects: (clientId: string) => void;
   onSelectRecommendedInScope: () => void;
   onSelectAllVisible: () => void;
   onInvertVisible: () => void;
-  onClearVisible: () => void;
-  onClearAllSelection: () => void;
   onChangeFilter: (patch: Partial<FilterDTO>) => void;
   onChangeSearchInput: (value: string) => void;
   onChangeSortOrder: (sort: ItemSortOrder) => void;
@@ -108,7 +102,6 @@ export function ItemListView({
   isScanning,
   isCleaning,
   scanProgress,
-  historicalFreedBytes,
   excludedCount,
   filter,
   searchInput,
@@ -123,15 +116,11 @@ export function ItemListView({
   viewportKey,
   onStartScan,
   onCancelScan,
-  onReturnToIdle,
-  onOpenHistory,
   onOpenExcluded,
   onOpenClientProjects,
   onSelectRecommendedInScope,
   onSelectAllVisible,
   onInvertVisible,
-  onClearVisible,
-  onClearAllSelection,
   onChangeFilter,
   onChangeSearchInput,
   onChangeSortOrder,
@@ -204,10 +193,8 @@ export function ItemListView({
     ) : (
       <ScanReadyHero
         themeKey={themeKey}
-        historicalFreedBytes={historicalFreedBytes}
         platform={platform}
         onStartScan={onStartScan}
-        onOpenHistory={onOpenHistory}
       />
     );
   }
@@ -271,8 +258,6 @@ export function ItemListView({
                     </h1>
                     <div className="dashboard-subtitle mono-num">{headerSubtitle}</div>
                   </div>
-
-                  <ReturnToScanButton disabled={isCleaning} onClick={onReturnToIdle} />
 
                   {scopeStats.recommendedCount > 0 && (
                     <button
@@ -529,26 +514,6 @@ export function ItemListView({
               }}
             >
               反选可批量勾选项
-            </button>
-            <button
-              type="button"
-              className="popover-menu-item"
-              onClick={() => {
-                onClearVisible();
-                setMenuOpen(false);
-              }}
-            >
-              清空当前可见选择
-            </button>
-            <button
-              type="button"
-              className="popover-menu-item"
-              onClick={() => {
-                onClearAllSelection();
-                setMenuOpen(false);
-              }}
-            >
-              清空全部选择
             </button>
           </div>
         </Presence>

@@ -1,5 +1,4 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { createRef } from 'react';
 import { expect, it, vi } from 'vitest';
 import type { ThemeChoice } from '../lib/themes';
 import { Toolbar } from './Toolbar';
@@ -27,19 +26,22 @@ function baseProps() {
   };
 }
 
-it('checks for updates from the toolbar and prevents duplicate or conflicting actions', () => {
-  const onCheckUpdates = vi.fn();
-  const props = { ...baseProps(), onCheckUpdates };
+it('hides the scan button before scan results exist and shows rescan once results exist', () => {
+  const props = baseProps();
   const { rerender } = render(<Toolbar {...props} />);
-  fireEvent.click(screen.getByRole('button', { name: '检查更新' }));
-  expect(onCheckUpdates).toHaveBeenCalledOnce();
+  expect(screen.queryByTestId('toolbar-scan')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '检查更新' })).not.toBeInTheDocument();
 
-  rerender(<Toolbar {...props} isUpdating />);
-  expect(screen.getByRole('button', { name: '检查更新' })).toBeDisabled();
-  expect(screen.getByRole('button', { name: '开始扫描' })).toBeDisabled();
+  rerender(<Toolbar {...props} hasScanResults />);
+  const rescanBtn = screen.getByRole('button', { name: '重新扫描' });
+  fireEvent.click(rescanBtn);
+  expect(props.onStartScan).toHaveBeenCalledOnce();
 
-  rerender(<Toolbar {...props} isCleaning />);
-  expect(screen.getByRole('button', { name: '检查更新' })).toBeDisabled();
+  rerender(<Toolbar {...props} hasScanResults isUpdating />);
+  expect(screen.getByRole('button', { name: '重新扫描' })).toBeDisabled();
+
+  rerender(<Toolbar {...props} hasScanResults isCleaning />);
+  expect(screen.getByRole('button', { name: '重新扫描' })).toBeDisabled();
 });
 
 it('shows the current theme label on the appearance entry and toggles the theme panel', () => {
@@ -81,9 +83,24 @@ it('reports the picked card with its rect, closes the panel at once and returns 
   expect(choice).toBe('dark');
   expect(rect).toEqual(expect.objectContaining({ left: expect.any(Number), width: expect.any(Number) }));
   expect(button).toHaveAttribute('aria-expanded', 'false');
-  // 焦点在退出动画开始时就还给按钮，不等待动画结束。
+  // 选择主题时面板同步卸载（不播放退出动画），焦点同时还给按钮。
+  expect(screen.queryByTestId('theme-panel')).not.toBeInTheDocument();
   expect(button).toHaveFocus();
-  expectPanelClosesAfterExit();
+});
+
+it('removes the panel from the DOM before the theme selection (and its transition) starts', () => {
+  const props = baseProps();
+  let panelPresentWhenSelected: boolean | null = null;
+  props.onSelectTheme.mockImplementation(() => {
+    panelPresentWhenSelected = screen.queryByTestId('theme-panel') !== null;
+  });
+  render(<Toolbar {...props} />);
+  fireEvent.click(screen.getByTestId('toolbar-appearance'));
+  fireEvent.click(screen.getByTestId('theme-option-kiroween'));
+  expect(panelPresentWhenSelected).toBe(false);
+  // 之后仍可正常再次打开。
+  fireEvent.click(screen.getByTestId('toolbar-appearance'));
+  expect(screen.getByTestId('theme-panel')).toHaveAttribute('data-state', 'open');
 });
 
 it('closes the panel on an outside pointerdown without selecting', () => {
@@ -93,10 +110,4 @@ it('closes the panel on an outside pointerdown without selecting', () => {
   fireEvent.pointerDown(screen.getByTestId('toolbar-add-custom'));
   expectPanelClosesAfterExit();
   expect(props.onSelectTheme).not.toHaveBeenCalled();
-});
-
-it('forwards the appearance button to the caller ref', () => {
-  const appearanceButtonRef = createRef<HTMLButtonElement>();
-  render(<Toolbar {...baseProps()} appearanceButtonRef={appearanceButtonRef} />);
-  expect(appearanceButtonRef.current).toBe(screen.getByTestId('toolbar-appearance'));
 });

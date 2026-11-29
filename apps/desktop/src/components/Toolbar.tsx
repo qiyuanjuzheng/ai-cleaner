@@ -1,18 +1,12 @@
-import { Contrast, Download, FolderPlus, Ghost, Loader2, Moon, Play, RefreshCw, Sun } from 'lucide-react';
+import { Contrast, FolderPlus, Ghost, Loader2, Moon, RefreshCw, Sun } from 'lucide-react';
 import { useCallback, useId, useState } from 'react';
-import type { MutableRefObject, Ref } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { formatShortcut } from '../lib/shortcuts';
 import type { ThemeChoice } from '../lib/themes';
 import type { PlatformKind } from '../rpc/types';
 import { ThemePanel } from './ThemePanel';
 
 const THEME_CHOICE_ICONS = { light: Sun, dark: Moon, system: Contrast, kiroween: Ghost } as const;
-
-function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
-  if (typeof ref === 'function') ref(value);
-  else if (ref) (ref as MutableRefObject<T | null>).current = value;
-}
 
 interface ToolbarProps {
   /** 当前选中的主题选项（`choiceOf`）。 */
@@ -24,11 +18,8 @@ interface ToolbarProps {
    * 回调返回后面板立即关闭。
    */
   onSelectTheme: (choice: ThemeChoice, originRect: DOMRect) => void;
-  /** 外观按钮，App 用其中心作为主题过渡的原点。 */
-  appearanceButtonRef?: Ref<HTMLButtonElement>;
   onOpenAddCustom: () => void;
   onStartScan: () => void;
-  onCheckUpdates?: () => void;
   hasScanResults: boolean;
   isScanning: boolean;
   isCleaning: boolean;
@@ -40,10 +31,8 @@ export function Toolbar({
   themeChoice,
   themeLabel,
   onSelectTheme,
-  appearanceButtonRef,
   onOpenAddCustom,
   onStartScan,
-  onCheckUpdates,
   hasScanResults,
   isScanning,
   isCleaning,
@@ -53,45 +42,39 @@ export function Toolbar({
   const AppearanceIcon = THEME_CHOICE_ICONS[themeChoice];
   const themePanelId = useId();
   const [themePanelOpen, setThemePanelOpen] = useState(false);
-  // ThemePanel 需要锚点元素本身（定位、外部点击判断、关闭后归还焦点），因此用回调 ref 存入 state，
-  // 同时转发给 App 的 ref（菜单触发的过渡以按钮中心为原点）。
+  // ThemePanel 需要锚点元素本身（定位、外部点击判断、关闭后归还焦点），因此用回调 ref 存入 state。
   const [appearanceButton, setAppearanceButton] = useState<HTMLButtonElement | null>(null);
-  const setAppearanceButtonRef = useCallback(
-    (node: HTMLButtonElement | null) => {
-      setAppearanceButton(node);
-      assignRef(appearanceButtonRef, node);
-    },
-    [appearanceButtonRef]
-  );
   const closeThemePanel = useCallback(() => setThemePanelOpen(false), []);
+  // 面板被整个卸载（而不是仅 open=false）时没有退出动画。
+  const [themePanelSuppressed, setThemePanelSuppressed] = useState(false);
+  /**
+   * 同步卸载面板并把焦点还给外观按钮：主题过渡的旧快照在 `startViewTransition` 之后的下一帧拍摄，
+   * 面板必须在那之前已从 DOM 中移除，否则它会被拍进旧快照，或在揭示期间播放退出动画。
+   * Esc / 点击外部仍走带退出动画的 `closeThemePanel`。
+   */
+  const dismissThemePanelNow = useCallback(() => {
+    flushSync(() => {
+      setThemePanelOpen(false);
+      setThemePanelSuppressed(true);
+    });
+    appearanceButton?.focus({ preventScroll: true });
+    // 面板已卸载；恢复挂载 ThemePanel（open=false 时它不渲染任何内容）。
+    setThemePanelSuppressed(false);
+  }, [appearanceButton]);
   const handleSelectTheme = useCallback(
     (choice: ThemeChoice, originRect: DOMRect) => {
+      // 先移除面板，再启动主题过渡（需求 3.6）：过渡在整个窗口上不被遮挡地播放。
+      dismissThemePanelNow();
       onSelectTheme(choice, originRect);
-      // 立即关闭，让主题过渡在整个窗口上不被遮挡地播放（需求 3.6）。
-      setThemePanelOpen(false);
     },
-    [onSelectTheme]
+    [dismissThemePanelNow, onSelectTheme]
   );
-
   return (
     <header className="top-toolbar" data-tauri-drag-region>
-      {onCheckUpdates && (
-        <button
-          type="button"
-          className="toolbar-btn"
-          onClick={onCheckUpdates}
-          disabled={isScanning || isCleaning || isUpdating}
-          aria-label="检查更新"
-          aria-busy={isUpdating}
-        >
-          {isUpdating ? <Loader2 size={14} className="spin-icon" /> : <Download size={14} />}
-          <span>{isUpdating ? '更新处理中' : '检查更新'}</span>
-        </button>
-      )}
       <button
         type="button"
         className="toolbar-btn"
-        ref={setAppearanceButtonRef}
+        ref={setAppearanceButton}
         onClick={() => setThemePanelOpen((open) => !open)}
         title={`选择主题（当前：${themeLabel}）`}
         aria-haspopup="dialog"
@@ -104,6 +87,7 @@ export function Toolbar({
       </button>
       {/* 渲染到 body：面板为 fixed 定位，避免受详情区层叠上下文影响。 */}
       {createPortal(
+        !themePanelSuppressed && (
         <ThemePanel
           id={themePanelId}
           open={themePanelOpen}
@@ -111,7 +95,8 @@ export function Toolbar({
           anchor={appearanceButton}
           onSelect={handleSelectTheme}
           onClose={closeThemePanel}
-        />,
+        />
+        ),
         document.body
       )}
 
@@ -126,23 +111,19 @@ export function Toolbar({
         <span>添加目录</span>
       </button>
 
-      <button
-        type="button"
-        className="toolbar-btn icon-only"
-        onClick={onStartScan}
-        disabled={isScanning || isCleaning || isUpdating}
-        aria-label={hasScanResults ? '重新扫描' : '开始扫描'}
-        title={`${hasScanResults ? '重新扫描' : '开始扫描'} (${formatShortcut(platform, 'R')})`}
-        data-testid="toolbar-scan"
-      >
-        {isScanning ? (
-          <Loader2 size={14} className="spin-icon" />
-        ) : hasScanResults ? (
-          <RefreshCw size={14} />
-        ) : (
-          <Play size={14} />
-        )}
-      </button>
+      {hasScanResults && (
+        <button
+          type="button"
+          className="toolbar-btn icon-only"
+          onClick={onStartScan}
+          disabled={isScanning || isCleaning || isUpdating}
+          aria-label="重新扫描"
+          title={`重新扫描 (${formatShortcut(platform, 'R')})`}
+          data-testid="toolbar-scan"
+        >
+          {isScanning ? <Loader2 size={14} className="spin-icon" /> : <RefreshCw size={14} />}
+        </button>
+      )}
     </header>
   );
 }

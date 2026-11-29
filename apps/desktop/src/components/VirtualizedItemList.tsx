@@ -201,6 +201,10 @@ interface ContextMenuState {
   y: number;
 }
 
+function isLongOrSessionTitle(item: CleanableItemDTO): boolean {
+  return Boolean(item.sessionTitle) || item.preferredTitle.length > 42;
+}
+
 export function VirtualizedItemList({
   header,
   groups,
@@ -547,7 +551,7 @@ export function VirtualizedItemList({
           const catColor = CATEGORY_COLORS[item.category];
           const abbrPath = abbreviatePath(item.path, platform);
           const safetyText = item.hardProtectionReason || item.safetyNote;
-          const hasLongOrSessionTitle = Boolean(item.sessionTitle) || item.preferredTitle.length > 42;
+          const hasLongOrSessionTitle = isLongOrSessionTitle(item);
 
           return (
             <div
@@ -746,34 +750,19 @@ export function VirtualizedItemList({
           onClick={(e) => e.stopPropagation()}
           data-testid="item-context-menu"
         >
-          {!shownMenu.item.hardProtectionReason && (
-            <>
-              <button
-                type="button"
-                className="popover-menu-item"
-                onClick={() => {
-                  onToggleItem(shownMenu.item);
-                  setContextMenu(null);
-                }}
-              >
-                <Check size={13} />
-                <span>{shownMenu.item.selected ? '取消勾选' : '勾选此条目'}</span>
-              </button>
-              <div className="popover-menu-sep" />
-            </>
+          {!isLongOrSessionTitle(shownMenu.item) && (
+            <button
+              type="button"
+              className="popover-menu-item"
+              onClick={() => {
+                onInspectFullTitle(shownMenu.item);
+                setContextMenu(null);
+              }}
+            >
+              <MessageSquareText size={13} />
+              <span>查看完整标题与详情</span>
+            </button>
           )}
-
-          <button
-            type="button"
-            className="popover-menu-item"
-            onClick={() => {
-              onInspectFullTitle(shownMenu.item);
-              setContextMenu(null);
-            }}
-          >
-            <MessageSquareText size={13} />
-            <span>查看完整标题与详情</span>
-          </button>
 
           <button
             type="button"
@@ -786,20 +775,6 @@ export function VirtualizedItemList({
           >
             <EyeOff size={13} />
             <span>排除此条目（不再显示）</span>
-          </button>
-
-          <div className="popover-menu-sep" />
-
-          <button
-            type="button"
-            className="popover-menu-item"
-            onClick={() => {
-              onRevealItem(shownMenu.item);
-              setContextMenu(null);
-            }}
-          >
-            <FolderOpen size={13} />
-            <span>{revealActionTitle(platform)}</span>
           </button>
 
           <button

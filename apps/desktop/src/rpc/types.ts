@@ -318,19 +318,15 @@ export type SidebarSelection =
   | { kind: 'clientProjects'; clientId: string };
 
 export type MenuActionId =
+  | 'app.checkForUpdates'
   | 'scan.start'
-  | 'scan.return'
   | 'customDirs.openAdd'
   | 'nav.history'
   | 'nav.excluded'
   | 'selection.recommended'
   | 'selection.selectAll'
   | 'selection.invert'
-  | 'selection.clear'
-  | ThemeMenuActionId;
-
-/** 原生菜单“外观”子菜单的主题单选项（需求 3.9），与 `ThemeChoice` 一一对应。 */
-export type ThemeMenuActionId = 'theme.light' | 'theme.dark' | 'theme.system' | 'theme.kiroween';
+  | 'selection.clear';
 
 export const PROTOCOL_VERSION = '1.0';
 export const CLIENT_VERSION = '2.0.0';

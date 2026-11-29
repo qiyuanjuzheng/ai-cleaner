@@ -30,7 +30,6 @@ import type {
 } from './types';
 import { CLIENT_VERSION, PROTOCOL_VERSION } from './types';
 import { normalizeThemeId } from '../lib/themeState';
-import type { ThemeChoice } from '../lib/themes';
 
 export class CoreRpcError extends Error {
   readonly code: number;
@@ -54,11 +53,6 @@ export interface CoreTransport {
   revealExcludedItem(recordId: string): Promise<void>;
   pickDirectory(): Promise<string | null>;
   getHostPlatform(): Promise<PlatformKind>;
-  /**
-   * 把原生菜单“外观”子菜单的单选标记同步到 `choice`（需求 3.11）。只有 Tauri 实现它；
-   * HTTP 桥与测试用 transport 为空操作或省略。
-   */
-  setThemeMenuState?(choice: ThemeChoice): Promise<void>;
   /** 固定原生窗口明暗，使 macOS 毛玻璃材质与应用主题一致。 */
   setWindowScheme?(scheme: 'light' | 'dark'): Promise<void>;
 }
@@ -171,10 +165,6 @@ class TauriCoreTransport implements CoreTransport {
     return invoke<PlatformKind>('host_platform');
   }
 
-  async setThemeMenuState(choice: ThemeChoice): Promise<void> {
-    const { invoke } = await import('@tauri-apps/api/core');
-    await invoke('set_theme_menu_state', { choice });
-  }
   async setWindowScheme(scheme: 'light' | 'dark'): Promise<void> {
     const { invoke } = await import('@tauri-apps/api/core');
     await invoke('set_window_scheme', { scheme });
@@ -248,8 +238,6 @@ class HttpBridgeTransport implements CoreTransport {
     }
   }
 
-  /** 浏览器中没有原生菜单，空操作。 */
-  async setThemeMenuState(_choice: ThemeChoice): Promise<void> {}
   async setWindowScheme(_scheme: 'light' | 'dark'): Promise<void> {}
 }
 
@@ -294,18 +282,6 @@ export class CoreClient {
       });
     }
     return this.handshakePromise;
-  }
-
-  /**
-   * 同步原生菜单的主题单选标记（需求 3.11）。transport 未实现时为空操作；失败时忽略，
-   * 下一次选择会重新同步（设计文档 Error Handling）。从不抛出。
-   */
-  async syncThemeMenuState(choice: ThemeChoice): Promise<void> {
-    try {
-      await this.transport.setThemeMenuState?.(choice);
-    } catch (err) {
-      console.debug('[theme] 同步原生菜单主题选中状态失败，已忽略', err);
-    }
   }
 
   /** 同步原生窗口明暗（macOS 毛玻璃）。失败时忽略，下一次应用主题会重新同步。从不抛出。 */

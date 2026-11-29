@@ -79,16 +79,6 @@ async fn reveal_excluded_item(
     reveal::reveal_in_file_manager(&safe_path)
 }
 
-#[tauri::command]
-fn set_theme_menu_state<R: tauri::Runtime>(
-    app: tauri::AppHandle<R>,
-    choice: String,
-) -> Result<(), String> {
-    app.try_state::<menu::ThemeMenuItems<R>>()
-        .ok_or_else(|| "主题菜单尚未初始化".to_string())?
-        .set_checked_choice(&choice)
-}
-
 /// Parses the scheme sent by the frontend. Only "light" and "dark" are accepted.
 fn parse_window_scheme(scheme: &str) -> Result<tauri::Theme, String> {
     match scheme {
@@ -135,8 +125,7 @@ pub fn run() {
             }));
 
             let app_menu = menu::build_app_menu(app.handle())?;
-            app.set_menu(app_menu.menu)?;
-            app.manage(app_menu.theme_items);
+            app.set_menu(app_menu)?;
             app.on_menu_event(|app_handle, event| {
                 menu::handle_menu_event(app_handle, event.id().as_ref());
             });
@@ -159,7 +148,6 @@ pub fn run() {
             reveal_scan_item,
             reveal_excluded_item,
             host_platform,
-            set_theme_menu_state,
             set_window_scheme,
             updater::check_for_updates
         ])

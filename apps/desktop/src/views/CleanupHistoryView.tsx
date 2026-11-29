@@ -1,6 +1,5 @@
-import { ChevronLeft, ChevronRight, MoreHorizontal, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import type { CSSProperties } from 'react';
 import {
   formatBytes,
   formatDateTime,
@@ -41,7 +40,6 @@ export function CleanupHistoryView({
   const [metricMode, setMetricMode] = useState<CleanupTrendMetricMode>('cumulative');
   const [recentPageNumber, setRecentPageNumber] = useState(1);
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
   const summary = useMemo(() => summarizeCleanupHistory(records, range), [records, range]);
@@ -54,13 +52,6 @@ export function CleanupHistoryView({
     setRecentPageNumber(1);
     setHoveredIndex(null);
   }, [range]);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const close = () => setMenuOpen(false);
-    window.addEventListener('click', close);
-    return () => window.removeEventListener('click', close);
-  }, [menuOpen]);
 
   const tickIndices = useMemo(() => {
     const pts = summary.points;
@@ -152,40 +143,15 @@ export function CleanupHistoryView({
         </div>
 
         {!summary.isEmpty && (
-          <div style={{ position: 'relative' }}>
-            <button
-              type="button"
-              className="toolbar-btn icon-only"
-              aria-label="清理记录选项"
-              onClick={(e) => {
-                e.stopPropagation();
-                setMenuOpen((v) => !v);
-              }}
-              data-testid="history-options-btn"
-            >
-              <MoreHorizontal size={14} />
-            </button>
-            <Presence present={menuOpen}>
-              <div
-                className="popover-menu motion-popover"
-                style={{ position: 'absolute', right: 0, top: 36, minWidth: 168, '--motion-origin': 'top right' } as CSSProperties}
-                onClick={(e) => e.stopPropagation()}
-              >
-                <button
-                  type="button"
-                  className="popover-menu-item danger"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setConfirmClearOpen(true);
-                  }}
-                  data-testid="history-clear-menu-btn"
-                >
-                  <Trash2 size={13} />
-                  <span>清空清理记录…</span>
-                </button>
-              </div>
-            </Presence>
-          </div>
+          <button
+            type="button"
+            className="toolbar-btn"
+            onClick={() => setConfirmClearOpen(true)}
+            data-testid="history-clear-btn"
+          >
+            <Trash2 size={13} />
+            <span>清空记录</span>
+          </button>
         )}
       </div>
 

@@ -1,4 +1,4 @@
-import { Copy, EyeOff, FolderOpen, RotateCcw, Search, Sparkles, X } from 'lucide-react';
+import { Copy, EyeOff, FolderOpen, RotateCcw, Search, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   abbreviatePath,
@@ -14,28 +14,24 @@ interface ExcludedItemsViewProps {
   visible: boolean;
   records: ExcludedItemRecordDTO[];
   statuses: Record<string, boolean>;
-  hasScanResults: boolean;
   platform: PlatformKind;
   effectiveTheme: 'light' | 'dark';
   onRestore: (id: string) => Promise<void>;
   onRestoreAll: () => Promise<void>;
   onReveal: (record: ExcludedItemRecordDTO) => void;
   onCopyPath: (path: string) => void;
-  onBackToOverview: () => void;
 }
 
 export function ExcludedItemsView({
   visible,
   records,
   statuses,
-  hasScanResults,
   platform,
   effectiveTheme,
   onRestore,
   onRestoreAll,
   onReveal,
   onCopyPath,
-  onBackToOverview,
 }: ExcludedItemsViewProps) {
   const [search, setSearch] = useState('');
 
@@ -142,10 +138,6 @@ export function ExcludedItemsView({
           <p style={{ margin: 0, maxWidth: 400, textAlign: 'center', color: 'var(--text-secondary)' }}>
             在待清理列表中右键点击任意条目并选择「排除此条目（不再显示）」，即可将其从扫描结果与统计中隐藏。
           </p>
-          <button type="button" className="btn-glow-primary" onClick={onBackToOverview}>
-            <Sparkles size={13} />
-            <span>{hasScanResults ? '查看扫描结果' : '返回扫描'}</span>
-          </button>
         </div>
       ) : filtered.length === 0 ? (
         <div className="hero-center-stage">

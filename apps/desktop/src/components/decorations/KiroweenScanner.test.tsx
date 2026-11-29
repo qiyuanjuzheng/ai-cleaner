@@ -101,7 +101,7 @@ describe('OrbitalScannerHero in Kiroween (需求 6.6、6.10)', () => {
 describe('ScanReadyHero in Kiroween (需求 6.9)', () => {
   const renderReady = (themeKey?: 'light' | 'dark' | 'kiroween') =>
     render(
-      <ScanReadyHero themeKey={themeKey} historicalFreedBytes={0} platform="macos" onStartScan={noop} onOpenHistory={noop} />
+      <ScanReadyHero themeKey={themeKey} platform="macos" onStartScan={noop} />
     );
   it('renders the Kiro ghost hero with a small pumpkin accent inside the start button', () => {
     renderReady('kiroween');
@@ -120,7 +120,7 @@ describe('ScanReadyHero in Kiroween (需求 6.9)', () => {
   it('still starts the scan on click', () => {
     const onStartScan = vi.fn();
     render(
-      <ScanReadyHero themeKey="kiroween" historicalFreedBytes={0} platform="macos" onStartScan={onStartScan} onOpenHistory={noop} />
+      <ScanReadyHero themeKey="kiroween" platform="macos" onStartScan={onStartScan} />
     );
     fireEvent.click(screen.getByTestId('start-scan-button'));
     expect(onStartScan).toHaveBeenCalledTimes(1);

@@ -1,4 +1,4 @@
-import { invoke, isTauri } from '@tauri-apps/api/core';
+import { invoke } from '@tauri-apps/api/core';
 import { AlertTriangle, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AddCustomDirectoryModal } from './components/AddCustomDirectoryModal';
@@ -47,7 +47,6 @@ import type {
   ScopeDTO,
   SelectionSummaryDTO,
   SidebarSelection,
-  ThemeMenuActionId,
   TrashPreviewResponse,
 } from './rpc/types';
 import { CleanupHistoryView } from './views/CleanupHistoryView';
@@ -71,14 +70,6 @@ interface AppProps {
   boot?: BootThemeResult;
 }
 
-/** 原生菜单“外观”子菜单的主题单选项到 `ThemeChoice` 的映射（需求 3.9、3.10）。 */
-const THEME_MENU_CHOICES: Record<ThemeMenuActionId, ThemeChoice> = {
-  'theme.light': 'light',
-  'theme.dark': 'dark',
-  'theme.system': 'system',
-  'theme.kiroween': 'kiroween',
-};
-
 function readSystemDark(): boolean {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
     ? window.matchMedia(SYSTEM_DARK_QUERY).matches
@@ -88,11 +79,6 @@ function readSystemDark(): boolean {
 /** 矩形中心（视口坐标），作为主题过渡的原点。 */
 function rectCenter(rect: DOMRect): { x: number; y: number } {
   return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-}
-
-/** 元素中心（视口坐标），作为主题过渡的原点。 */
-function elementCenter(element: Element | null): { x: number; y: number } | undefined {
-  return element ? rectCenter(element.getBoundingClientRect()) : undefined;
 }
 
 export function App({ client, boot }: AppProps) {
@@ -147,7 +133,6 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   const { selectTheme } = theme;
   const effectiveTheme = theme.resolved.scheme;
   const themeChoice = theme.choice;
-  const appearanceButtonRef = useRef<HTMLButtonElement>(null);
 
   const [platform, setPlatform] = useState<PlatformKind>(() => initialPlatform ?? 'macos');
 
@@ -503,19 +488,6 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
     }
   }, [activeScanId, core, handleCoreError]);
 
-  const handleReturnToIdle = useCallback(() => {
-    if (isCleaning) return;
-    setScanId(null);
-    setReportSummary(null);
-    setClients([]);
-    setGroups([]);
-    setTotalItems(0);
-    setPageItems(new Map());
-    setSelectionSummary(EMPTY_SELECTION);
-    setLastCleanupResult(null);
-    setSidebarSelection({ kind: 'allClients' });
-  }, [isCleaning]);
-
   // 持久化与失败处理由 ThemeController 负责（需求 3.6、3.13）。
   // ThemePanel：以被点击卡片的中心为过渡原点，面板由 Toolbar 随即关闭。
   const handleSelectThemeFromPanel = useCallback(
@@ -524,19 +496,6 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
     },
     [selectTheme]
   );
-
-  // 原生菜单：与面板走同一条 `selectTheme` 路径，原点取工具栏外观按钮中心（需求 3.10）。
-  const handleSelectThemeFromMenu = useCallback(
-    (choice: ThemeChoice) => {
-      selectTheme(choice, { source: 'menu', origin: elementCenter(appearanceButtonRef.current) });
-    },
-    [selectTheme]
-  );
-
-  // 每次选中项变化（含挂载时的初始值）都把单选标记同步到原生菜单（需求 3.11）；失败时忽略。
-  useEffect(() => {
-    void core.syncThemeMenuState(themeChoice);
-  }, [core, themeChoice]);
 
   const handleToggleItem = useCallback(
     async (item: CleanableItemDTO) => {
@@ -841,11 +800,11 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   const handleMenuAction = useCallback(
     (action: MenuActionId) => {
       switch (action) {
+        case 'app.checkForUpdates':
+          void handleCheckUpdates();
+          break;
         case 'scan.start':
           void handleStartScan();
-          break;
-        case 'scan.return':
-          handleReturnToIdle();
           break;
         case 'customDirs.openAdd':
           setShowingAddCustom(true);
@@ -868,15 +827,9 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
         case 'selection.clear':
           void handleApplySelectionOp('clearAll');
           break;
-        case 'theme.light':
-        case 'theme.dark':
-        case 'theme.system':
-        case 'theme.kiroween':
-          handleSelectThemeFromMenu(THEME_MENU_CHOICES[action]);
-          break;
       }
     },
-    [handleApplySelectionOp, handleReturnToIdle, handleSelectThemeFromMenu, handleStartScan, isListPage]
+    [handleApplySelectionOp, handleCheckUpdates, handleStartScan, isListPage]
   );
 
   useEffect(() => core.transport.onMenuAction(handleMenuAction), [core, handleMenuAction]);
@@ -976,10 +929,8 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
             themeChoice={themeChoice}
             themeLabel={themeOptionLabel(themeChoice)}
             onSelectTheme={handleSelectThemeFromPanel}
-            appearanceButtonRef={appearanceButtonRef}
             onOpenAddCustom={() => setShowingAddCustom(true)}
             onStartScan={() => void handleStartScan()}
-            onCheckUpdates={isTauri() ? () => void handleCheckUpdates() : undefined}
             hasScanResults={reportSummary !== null}
             isScanning={isScanning}
             isCleaning={isCleaning}
@@ -1033,7 +984,6 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
             isScanning={isScanning}
             isCleaning={isCleaning}
             scanProgress={scanProgress}
-            historicalFreedBytes={historicalFreedBytes}
             excludedCount={excludedRecords.length}
             filter={filter}
             searchInput={searchInput}
@@ -1048,8 +998,6 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
             viewportKey={viewportKey}
             onStartScan={() => void handleStartScan()}
             onCancelScan={() => void handleCancelScan()}
-            onReturnToIdle={handleReturnToIdle}
-            onOpenHistory={() => setSidebarSelection({ kind: 'history' })}
             onOpenExcluded={() => {
               setSidebarSelection({ kind: 'excluded' });
               void refreshExcluded();
@@ -1058,8 +1006,6 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
             onSelectRecommendedInScope={() => void handleApplySelectionOp('selectRecommendedInScope')}
             onSelectAllVisible={() => void handleApplySelectionOp('selectAllVisible')}
             onInvertVisible={() => void handleApplySelectionOp('invertVisible')}
-            onClearVisible={() => void handleApplySelectionOp('clearVisible')}
-            onClearAllSelection={() => void handleApplySelectionOp('clearAll')}
             onChangeFilter={(patch) => setFilter((prev) => ({ ...prev, ...patch }))}
             onChangeSearchInput={setSearchInput}
             onChangeSortOrder={setSortOrder}
@@ -1123,14 +1069,12 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
             visible={sidebarSelection.kind === 'excluded'}
             records={excludedRecords}
             statuses={excludedStatuses}
-            hasScanResults={reportSummary !== null}
             platform={platform}
             effectiveTheme={effectiveTheme}
             onRestore={handleRestoreExcluded}
             onRestoreAll={handleRestoreAllExcluded}
             onReveal={handleRevealExcluded}
             onCopyPath={handleCopyText}
-            onBackToOverview={() => setSidebarSelection({ kind: 'allClients' })}
           />
           </div>
         </div>

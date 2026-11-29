@@ -1,7 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ClientSummaryDTO, ReportSummaryDTO } from '../rpc/types';
-import { ReturnToScanButton } from './ReturnToScanButton';
 import { Sidebar } from './Sidebar';
 
 const HINT = '扫描后将列出检测到的 AI 客户端';
@@ -87,24 +86,5 @@ describe('Sidebar AI 客户端 empty state (11.11)', () => {
     renderSidebar({ isScanning: true });
     expect(screen.queryByText(HINT)).not.toBeInTheDocument();
     expect(screen.getByText('扫描中')).toBeInTheDocument();
-  });
-});
-
-describe('Return_To_Scan_Control (11.16)', () => {
-  it('keeps its label, accessible name, testid and click behaviour as a low-emphasis ghost button', () => {
-    const onClick = vi.fn();
-    render(<ReturnToScanButton onClick={onClick} />);
-    const btn = screen.getByRole('button', { name: '返回扫描' });
-    expect(btn).toHaveAttribute('data-testid', 'return-to-idle-btn');
-    expect(btn).toHaveAttribute('title', '返回扫描并清空本次结果');
-    expect(btn).toHaveClass('btn-ghost-text');
-    expect(btn).not.toHaveClass('btn-subtle-pill');
-    fireEvent.click(btn);
-    expect(onClick).toHaveBeenCalledOnce();
-  });
-
-  it('is disabled while cleaning', () => {
-    render(<ReturnToScanButton disabled onClick={vi.fn()} />);
-    expect(screen.getByTestId('return-to-idle-btn')).toBeDisabled();
   });
 });

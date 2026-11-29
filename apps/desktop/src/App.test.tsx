@@ -429,14 +429,12 @@ function createMockTransport(options?: MockTransportOptions) {
     revealExcludedItem: vi.fn(async () => {}),
     pickDirectory: vi.fn(async () => null),
     getHostPlatform: vi.fn(async () => platform),
-    setThemeMenuState: vi.fn(async () => {}),
     setWindowScheme: vi.fn(async () => {}),
   };
 
   return {
     transport,
     request,
-    setThemeMenuState: transport.setThemeMenuState!,
     triggerMenu: (a: MenuActionId) => menuListener?.(a),
   };
 }
@@ -462,9 +460,15 @@ describe('App integration with CoreClient', () => {
     // Click Start Scan
     fireEvent.click(screen.getByTestId('start-scan-button'));
 
-    // Space overview appears after scan completes
+    // Space overview appears after scan completes (no Return-to-Scan button, options menu omits clear selection items)
     await screen.findByTestId('item-list-view');
     expect(screen.getByTestId('dashboard-title')).toHaveTextContent('空间总览');
+    expect(screen.queryByTestId('return-to-idle-btn')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('control-options-btn'));
+    const optionsMenu = screen.getByTestId('control-options-menu');
+    expect(optionsMenu).not.toHaveTextContent('清空当前可见选择');
+    expect(optionsMenu).not.toHaveTextContent('清空全部选择');
+    fireEvent.keyDown(window, { key: 'Escape' });
 
     // Select recommended items via Hero button
     fireEvent.click(screen.getByTestId('select-recommended-btn'));
@@ -481,10 +485,12 @@ describe('App integration with CoreClient', () => {
     const resultPill = await screen.findByTestId('cleanup-result-pill');
     expect(resultPill).toHaveTextContent('已移入回收站');
 
-    // Navigate to History and verify KPI updated
+    // Navigate to History and verify KPI updated & direct clear button opens confirmation modal
     fireEvent.click(screen.getByTestId('nav-history'));
     await screen.findByTestId('cleanup-history-view');
     expect(screen.getByTestId('history-kpi-total')).toHaveTextContent('2.05 KB');
+    expect(screen.queryByTestId('history-options-btn')).not.toBeInTheDocument();
+    expect(screen.getByTestId('history-clear-btn')).toBeInTheDocument();
 
     // Saved appearance (light) is applied once at startup, then the toolbar picks the next registry option
     const appearanceButton = screen.getByTestId('toolbar-appearance');
@@ -499,9 +505,8 @@ describe('App integration with CoreClient', () => {
     expect(appearanceButton).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByTestId('theme-option-light')).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(screen.getByTestId('theme-option-dark'));
-    // 面板立即进入退出状态，播放完共享弹出层的退出动画后卸载。
-    expect(screen.getByTestId('theme-panel')).toHaveAttribute('data-state', 'closed');
-    await waitFor(() => expect(screen.queryByTestId('theme-panel')).not.toBeInTheDocument());
+    // 选择主题时面板同步卸载，不播放退出动画，避免被拍进过渡快照。
+    expect(screen.queryByTestId('theme-panel')).not.toBeInTheDocument();
     expect(appearanceButton).toHaveAttribute('aria-expanded', 'false');
     expect(appearanceButton).toHaveTextContent('深色极光');
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
@@ -514,8 +519,7 @@ describe('App integration with CoreClient', () => {
     fireEvent.click(appearanceButton);
     expect(screen.getByTestId('theme-option-dark')).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(screen.getByTestId('theme-option-kiroween'));
-    expect(screen.getByTestId('theme-panel')).toHaveAttribute('data-state', 'closed');
-    await waitFor(() => expect(screen.queryByTestId('theme-panel')).not.toBeInTheDocument());
+    expect(screen.queryByTestId('theme-panel')).not.toBeInTheDocument();
     expect(appearanceButton).toHaveTextContent('Kiroween');
     expect(document.documentElement).toHaveAttribute('data-theme-key', 'kiroween');
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
@@ -532,32 +536,29 @@ describe('App integration with CoreClient', () => {
     expect(screen.getByTestId('submit-custom-dir-btn')).toBeDisabled();
   });
 
-  it('native menu theme items select like the panel and the menu check mark follows the choice', async () => {
-    const { transport, request, setThemeMenuState, triggerMenu } = createMockTransport();
+  it('mounts kiroween decorations only while Kiroween is active', async () => {
+    const { transport, request } = createMockTransport();
     render(<App client={new CoreClient(transport)} />);
 
-    // 挂载时同步初始选择（回退的跟随系统），已保存的浅色到达后再同步一次
     const appearanceButton = screen.getByTestId('toolbar-appearance');
     await waitFor(() => expect(appearanceButton).toHaveTextContent('浅色磨砂'));
-    expect(setThemeMenuState).toHaveBeenNthCalledWith(1, 'system');
-    expect(setThemeMenuState).toHaveBeenLastCalledWith('light');
     expect(screen.queryByTestId('kiroween-decorations')).not.toBeInTheDocument();
 
-    act(() => triggerMenu('theme.kiroween'));
+    fireEvent.click(appearanceButton);
+    fireEvent.click(screen.getByTestId('theme-option-kiroween'));
     expect(document.documentElement).toHaveAttribute('data-theme-key', 'kiroween');
     // 装饰层只在 Kiroween 生效时挂载（需求 6.7、6.12）
     expect(screen.getByTestId('kiroween-decorations')).toHaveAttribute('aria-hidden', 'true');
     expect(appearanceButton).toHaveTextContent('Kiroween');
-    expect(setThemeMenuState).toHaveBeenLastCalledWith('kiroween');
     await waitFor(() => {
       expect(request).toHaveBeenCalledWith('settings.set', { themeId: 'kiroween', appearanceMode: 'light' });
     });
 
-    act(() => triggerMenu('theme.dark'));
+    fireEvent.click(appearanceButton);
+    fireEvent.click(screen.getByTestId('theme-option-dark'));
     expect(document.documentElement).toHaveAttribute('data-theme-key', 'dark');
     expect(screen.queryByTestId('kiroween-decorations')).not.toBeInTheDocument();
     expect(appearanceButton).toHaveTextContent('深色极光');
-    expect(setThemeMenuState).toHaveBeenLastCalledWith('dark');
     await waitFor(() => {
       expect(request).toHaveBeenCalledWith('settings.set', { themeId: 'default', appearanceMode: 'dark' });
     });
@@ -597,22 +598,6 @@ describe('App integration with CoreClient', () => {
     }
     expect(screen.getByTestId('theme-option-kiroween')).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('radio', { checked: true })).toBe(screen.getByTestId('theme-option-kiroween'));
-  });
-
-  it('ignores a failing native menu sync', async () => {
-    const { transport, triggerMenu } = createMockTransport();
-    transport.setThemeMenuState = vi.fn(async () => {
-      throw new Error('not in Tauri');
-    });
-    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
-    render(<App client={new CoreClient(transport)} />);
-
-    const appearanceButton = screen.getByTestId('toolbar-appearance');
-    await waitFor(() => expect(appearanceButton).toHaveTextContent('浅色磨砂'));
-    act(() => triggerMenu('theme.system'));
-    expect(appearanceButton).toHaveTextContent('跟随系统');
-    await waitFor(() => expect(debug).toHaveBeenCalled());
-    debug.mockRestore();
   });
 
   it('navigates into client project sessions and toggles project protection', async () => {
@@ -952,8 +937,8 @@ describe('seasonal invitation through the App', () => {
     expect(promptYearWrites(request)).toHaveLength(0);
   });
 
-  it('outside the season Kiroween is still selectable from the panel and the native menu', async () => {
-    const { request, triggerMenu } = await mountAt(new Date(2026, 6, 1, 12));
+  it('outside the season Kiroween is still selectable from the panel', async () => {
+    const { request } = await mountAt(new Date(2026, 6, 1, 12));
     expect(screen.queryByTestId('seasonal-invitation-dialog')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('toolbar-appearance'));
@@ -963,9 +948,11 @@ describe('seasonal invitation through the App', () => {
       expect(request).toHaveBeenCalledWith('settings.set', { themeId: 'kiroween', appearanceMode: 'light' });
     });
 
-    act(() => triggerMenu('theme.light'));
+    fireEvent.click(screen.getByTestId('toolbar-appearance'));
+    fireEvent.click(screen.getByTestId('theme-option-light'));
     expect(root).toHaveAttribute('data-theme-key', 'light');
-    act(() => triggerMenu('theme.kiroween'));
+    fireEvent.click(screen.getByTestId('toolbar-appearance'));
+    fireEvent.click(screen.getByTestId('theme-option-kiroween'));
     expect(root).toHaveAttribute('data-theme-key', 'kiroween');
     expect(screen.getByTestId('toolbar-appearance')).toHaveTextContent('Kiroween');
   });

@@ -60,7 +60,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await page.getByTestId('item-full-title-btn').first().click();
       await expect(page.getByTestId('full-title-modal')).toBeVisible();
       await expect(page.getByTestId('full-title-content')).toContainText(bridge.fixtureInfo.longTitle);
-      await page.getByRole('button', { name: '完成' }).click();
+      await page.getByRole('button', { name: '关闭' }).click();
       await expect(page.getByTestId('full-title-modal')).toBeHidden();
 
       // 4. Reveal path through Core-verified `items.resolvePath`

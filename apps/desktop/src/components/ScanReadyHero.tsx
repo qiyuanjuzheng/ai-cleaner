@@ -1,23 +1,19 @@
-import { ShieldCheck, Sparkles, TrendingUp } from 'lucide-react';
-import { formatBytes, trashName } from '../lib/format';
+import { ShieldCheck, Sparkles } from 'lucide-react';
+import { trashName } from '../lib/format';
 import type { PlatformKind } from '../rpc/types';
 import type { ThemeKey } from '../lib/themes';
 import { KiroGhost } from './decorations/KiroweenScanner';
 
 interface ScanReadyHeroProps {
-  historicalFreedBytes: number;
   platform: PlatformKind;
   onStartScan: () => void;
-  onOpenHistory: () => void;
   /** 当前 data-theme-key；为 kiroween 时光球换成 Kiro 幽灵主角。 */
   themeKey?: ThemeKey;
 }
 
 export function ScanReadyHero({
-  historicalFreedBytes,
   platform,
   onStartScan,
-  onOpenHistory,
   themeKey,
 }: ScanReadyHeroProps) {
   const kiroween = themeKey === 'kiroween';
@@ -59,18 +55,6 @@ export function ScanReadyHero({
           </>
         )}
       </button>
-      {historicalFreedBytes > 0 && (
-        <button
-          type="button"
-          className="btn-subtle-pill"
-          onClick={onOpenHistory}
-          data-testid="hero-open-history"
-        >
-          <TrendingUp size={13} style={{ color: 'var(--fill-recommended)' }} />
-          <span className="mono-num">累计已清理 {formatBytes(historicalFreedBytes)}</span>
-          <span style={{ color: 'var(--text-link)', fontWeight: 600 }}>查看清理记录</span>
-        </button>
-      )}
 
       <div
         style={{

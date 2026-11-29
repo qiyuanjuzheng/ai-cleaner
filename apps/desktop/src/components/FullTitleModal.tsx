@@ -47,16 +47,36 @@ export function FullTitleModal({
         <div
           className="glass-card"
           style={{
-            padding: 14,
-            userSelect: 'text',
-            fontSize: 13.5,
-            fontWeight: 600,
-            lineHeight: 1.55,
-            wordBreak: 'break-word',
+            padding: '12px 14px',
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: 10,
           }}
-          data-testid="full-title-content"
         >
-          {fullTitle}
+          <div
+            style={{
+              flex: 1,
+              minWidth: 0,
+              userSelect: 'text',
+              fontSize: 13.5,
+              fontWeight: 600,
+              lineHeight: 1.55,
+              wordBreak: 'break-word',
+            }}
+            data-testid="full-title-content"
+          >
+            {fullTitle}
+          </div>
+          <button
+            type="button"
+            className="row-action-btn"
+            style={{ flexShrink: 0 }}
+            title="复制标题"
+            aria-label="复制标题"
+            onClick={() => onCopyText(fullTitle)}
+          >
+            <Copy size={13} />
+          </button>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '8px 14px', fontSize: 12.5 }}>
@@ -84,26 +104,27 @@ export function FullTitleModal({
           <span style={{ userSelect: 'text' }}>{item.hardProtectionReason || item.safetyNote}</span>
 
           <span style={{ color: 'var(--text-secondary)' }}>完整路径</span>
-          <span className="mono-path" style={{ fontSize: 11.5, wordBreak: 'break-all', userSelect: 'text' }}>
-            {item.path}
-          </span>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6, minWidth: 0 }}>
+            <span className="mono-path" style={{ flex: 1, fontSize: 11.5, wordBreak: 'break-all', userSelect: 'text' }}>
+              {item.path}
+            </span>
+            <button
+              type="button"
+              className="row-action-btn"
+              style={{ flexShrink: 0 }}
+              title="复制路径"
+              aria-label="复制路径"
+              onClick={() => onCopyText(item.path)}
+            >
+              <Copy size={13} />
+            </button>
+          </div>
         </div>
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, paddingTop: 4 }}>
-          <button type="button" className="btn-subtle-pill" onClick={() => onCopyText(fullTitle)}>
-            <Copy size={13} />
-            <span>复制标题</span>
-          </button>
-          <button type="button" className="btn-subtle-pill" onClick={() => onCopyText(item.path)}>
-            <Copy size={13} />
-            <span>复制路径</span>
-          </button>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 4 }}>
           <button type="button" className="btn-subtle-pill" onClick={() => onReveal(item)}>
             <FolderOpen size={13} />
             <span>{revealActionTitle(platform)}</span>
-          </button>
-          <button type="button" className="btn-glow-primary" onClick={onClose}>
-            完成
           </button>
         </div>
       </div>

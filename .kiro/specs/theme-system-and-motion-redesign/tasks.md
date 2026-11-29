@@ -383,7 +383,7 @@
     - 任意 POSIX/Windows 路径与不小于“末段 + 省略号”宽度的预算，输出保留完整末段、仅在需要时含省略号、测得宽度 ≤ 预算、`title` 含完整路径
     - **Validates: Requirements 11.4, 11.5**
 
-- [ ] 14. 端到端验证、截图脚本与文档
+- [x] 14. 端到端验证、截图脚本与文档
   - [x] 14.1 新增 Reduced_Motion 与主题持久化 e2e
     - 在 `e2e/desktop.e2e.spec.ts` 中：用 `page.emulateMedia({ reducedMotion: 'reduce' })` 断言主题属性一帧内切换且从未出现 `data-theme-transition`；通过真实边车验证主题与外观重载后保留
     - _Requirements: 12.7, 12.8, 5.9_

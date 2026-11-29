@@ -400,7 +400,7 @@
     - 新增 Playwright 截图脚本，覆盖 3 个主题 × 2 种尺寸（1020×660、1200×780）× 5 个页面（ready、overview、client、history、excluded），输出到约定目录
     - _Requirements: 11.15, 13.1_
 
-  - [ ] 14.5 更新文档与变更记录
+  - [x] 14.5 更新文档与变更记录
     - 更新 `docs/tauri-parity-checklist.md`（主题面板、Kiroween、动效）与 `CHANGELOG.md`
     - _Requirements: 12.1, 12.3_
 

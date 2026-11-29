@@ -8,6 +8,7 @@ import { resolveCelebration } from './components/CelebrationBurst';
 import { FullTitleModal } from './components/FullTitleModal';
 import { Presence, useRetainedValue } from './components/Presence';
 import { RiskConfirmDialog } from './components/RiskConfirmDialog';
+import { SeasonalInvitationDialog } from './components/SeasonalInvitationDialog';
 import { Sidebar } from './components/Sidebar';
 import { Toolbar } from './components/Toolbar';
 import { TrashConfirmationModal } from './components/TrashConfirmationModal';
@@ -1199,6 +1200,14 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
             onReveal={handleRevealItem}
           />
         )}
+      </Presence>
+
+      {/* Kiroween 季节邀请：状态机在 ThemeController 中，扫描/清理期间推迟（需求 7.10、7.14）。 */}
+      <Presence present={theme.invitation === 'shown'}>
+        <SeasonalInvitationDialog
+          onAccept={(origin) => theme.acceptInvitation({ origin })}
+          onDismiss={theme.dismissInvitation}
+        />
       </Presence>
     </div>
   );

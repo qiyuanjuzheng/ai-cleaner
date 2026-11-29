@@ -331,12 +331,12 @@
     - _Requirements: 6.6, 6.12, 6.14, 6.15_
 
 - [ ] 12. 季节性邀请
-  - [-] 12.1 实现邀请状态机
+  - [x] 12.1 实现邀请状态机
     - 在 ThemeController 中增加 `InvitationState`（`none | pending | shown | suppressed`）：启动完成后用启动日期调用一次 `shouldOfferInvitation`，为 true 则记录启动年份并置 `pending`；扫描或清理进行中保持 `pending`，结束后显示（即使季节已结束）；季节外启动从不产生 pending；pending 期间进入 Kiroween 则丢弃
     - 显示时立即 `settings.set({ seasonalPromptYear })`；写入失败则本次运行内置 `suppressedThisRun`
     - _Requirements: 7.1, 7.3, 7.4, 7.7, 7.9, 7.10, 7.13_
 
-  - [ ] 12.2 实现 SeasonalInvitationDialog 并接入 App
+  - [-] 12.2 实现 SeasonalInvitationDialog 并接入 App
     - 新增 `components/SeasonalInvitationDialog.tsx`：使用 Presence 的模态框模式，`role="dialog"`、`aria-modal`、`aria-labelledby`/`aria-describedby`，初始焦点在“试用 Kiroween”，焦点限制在对话框内，Esc 等同“关闭”，关闭后焦点还给此前元素；含 Kiro 幽灵插画、标题与说明
     - 试用时调用 `selectTheme('kiroween', { origin: 按钮中心, source: 'invitation' })` 播放召唤过渡；关闭时保持当前主题；在 `App.tsx` 接入扫描/清理状态
     - _Requirements: 7.5, 7.6, 7.11, 7.12, 7.14_

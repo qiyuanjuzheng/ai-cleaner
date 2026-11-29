@@ -19,7 +19,7 @@ interface PendingRequest {
 }
 
 /** 每个请求都挂起，由测试决定何时、以何种顺序完成。 */
-function makeCore() {
+function makeCore(setWindowScheme?: (scheme: 'light' | 'dark') => Promise<void>) {
   const requests: PendingRequest[] = [];
   const transport = {
     request: (method: string, params: Record<string, unknown> = {}) =>
@@ -32,6 +32,7 @@ function makeCore() {
     revealExcludedItem: async () => {},
     pickDirectory: async () => null,
     getHostPlatform: async () => 'macos' as const,
+    setWindowScheme,
   } as unknown as CoreTransport;
   return { core: new CoreClient(transport), requests };
 }
@@ -68,8 +69,12 @@ function installMatchMedia(initialDark: boolean, { legacy = false }: { legacy?: 
   return { change, listeners, queries };
 }
 
-function setup(initialState: ThemeState, lateSettings?: Promise<SavedThemeSettings | null>) {
-  const { core, requests } = makeCore();
+function setup(
+  initialState: ThemeState,
+  lateSettings?: Promise<SavedThemeSettings | null>,
+  setWindowScheme?: (scheme: 'light' | 'dark') => Promise<void>,
+) {
+  const { core, requests } = makeCore(setWindowScheme);
   const controller: { current: ThemeControllerValue | null } = { current: null };
   function Probe() {
     const value = useThemeController();
@@ -101,6 +106,40 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('ThemeController window scheme sync', () => {
+  it('syncs the resolved scheme on mount and on each change', () => {
+    installMatchMedia(false);
+    const spy = vi.fn(async () => {});
+    const { ctl } = setup({ themeId: 'default', appearanceMode: 'light', systemDark: false }, undefined, spy);
+    expect(spy).toHaveBeenLastCalledWith('light');
+    act(() => ctl().selectTheme('kiroween', { source: 'panel' }));
+    expect(spy).toHaveBeenLastCalledWith('dark');
+    act(() => ctl().selectTheme('dark', { source: 'panel' }));
+    expect(spy).toHaveBeenLastCalledWith('dark');
+    act(() => ctl().selectTheme('light', { source: 'panel' }));
+    expect(spy).toHaveBeenLastCalledWith('light');
+  });
+  it('follows system appearance changes', () => {
+    const mm = installMatchMedia(false);
+    const spy = vi.fn(async () => {});
+    setup({ themeId: 'default', appearanceMode: 'system', systemDark: false }, undefined, spy);
+    expect(spy).toHaveBeenLastCalledWith('light');
+    act(() => mm.change(true));
+    expect(spy).toHaveBeenLastCalledWith('dark');
+  });
+  it('ignores a failing call and still applies the theme', async () => {
+    installMatchMedia(false);
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const spy = vi.fn(async () => {
+      throw new Error('boom');
+    });
+    const { ctl } = setup({ themeId: 'default', appearanceMode: 'light', systemDark: false }, undefined, spy);
+    act(() => ctl().selectTheme('kiroween', { source: 'panel' }));
+    await flush();
+    expect(root.dataset.themeKey).toBe('kiroween');
+    expect(debug).toHaveBeenCalled();
+  });
+});
 describe('ThemeController', () => {
   it('applies the initial state to the root on mount', () => {
     setup({ themeId: 'kiroween', appearanceMode: 'light', systemDark: false });

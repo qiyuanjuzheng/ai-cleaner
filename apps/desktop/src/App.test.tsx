@@ -419,6 +419,7 @@ function createMockTransport(options?: MockTransportOptions) {
     pickDirectory: vi.fn(async () => null),
     getHostPlatform: vi.fn(async () => platform),
     setThemeMenuState: vi.fn(async () => {}),
+    setWindowScheme: vi.fn(async () => {}),
   };
 
   return {

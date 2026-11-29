@@ -61,7 +61,7 @@ export interface ThemeControllerValue {
   setSystemDark(systemDark: boolean): void;
 }
 export type SavedThemeSettings = Pick<ThemeState, 'themeId' | 'appearanceMode'>;
-type PersistClient = Pick<CoreClient, 'setSettings'>;
+type PersistClient = Pick<CoreClient, 'setSettings'> & Partial<Pick<CoreClient, 'syncWindowScheme'>>;
 export const SYSTEM_DARK_QUERY = '(prefers-color-scheme: dark)';
 /** 不支持 `matchMedia` 时返回 `null`，调用方视为浅色（需求 4.6–4.8）。 */
 function systemDarkQuery(): MediaQueryList | null {
@@ -177,7 +177,10 @@ export function ThemeProvider({ core, initialState, lateSettings, children }: Th
         // 读取最新目标：过渡期间仅 systemDark 可能被更新（不改变解析出的 key）。
         const final = targetRef.current;
         stateRef.current = final;
-        applyThemeToRoot(resolveTheme(final.themeId, final.appearanceMode, final.systemDark));
+        const finalResolved = resolveTheme(final.themeId, final.appearanceMode, final.systemDark);
+        applyThemeToRoot(finalResolved);
+        // 不等待：失败在 syncWindowScheme 内部被忽略，不阻塞过渡。
+        void coreRef.current.syncWindowScheme?.(finalResolved.scheme);
         flushSync(() => setState(final));
       };
       const handle = runThemeTransition({ kind, origin: opts.origin, commit });
@@ -242,7 +245,9 @@ export function ThemeProvider({ core, initialState, lateSettings, children }: Th
     }
     // 启动序列通常已应用过，重复写入无副作用。
     const current = stateRef.current;
-    applyThemeToRoot(resolveTheme(current.themeId, current.appearanceMode, current.systemDark));
+    const currentResolved = resolveTheme(current.themeId, current.appearanceMode, current.systemDark);
+    applyThemeToRoot(currentResolved);
+    void coreRef.current.syncWindowScheme?.(currentResolved.scheme);
     if (!query) return;
     const onChange = (event: MediaQueryListEvent) => setSystemDark(event.matches);
     if (typeof query.addEventListener === 'function') {

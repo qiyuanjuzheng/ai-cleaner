@@ -59,6 +59,8 @@ export interface CoreTransport {
    * HTTP 桥与测试用 transport 为空操作或省略。
    */
   setThemeMenuState?(choice: ThemeChoice): Promise<void>;
+  /** 固定原生窗口明暗，使 macOS 毛玻璃材质与应用主题一致。 */
+  setWindowScheme?(scheme: 'light' | 'dark'): Promise<void>;
 }
 
 declare global {
@@ -173,6 +175,10 @@ class TauriCoreTransport implements CoreTransport {
     const { invoke } = await import('@tauri-apps/api/core');
     await invoke('set_theme_menu_state', { choice });
   }
+  async setWindowScheme(scheme: 'light' | 'dark'): Promise<void> {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('set_window_scheme', { scheme });
+  }
 }
 
 class HttpBridgeTransport implements CoreTransport {
@@ -244,6 +250,7 @@ class HttpBridgeTransport implements CoreTransport {
 
   /** 浏览器中没有原生菜单，空操作。 */
   async setThemeMenuState(_choice: ThemeChoice): Promise<void> {}
+  async setWindowScheme(_scheme: 'light' | 'dark'): Promise<void> {}
 }
 
 export function createDefaultTransport(): CoreTransport {
@@ -301,6 +308,14 @@ export class CoreClient {
     }
   }
 
+  /** 同步原生窗口明暗（macOS 毛玻璃）。失败时忽略，下一次应用主题会重新同步。从不抛出。 */
+  async syncWindowScheme(scheme: 'light' | 'dark'): Promise<void> {
+    try {
+      await this.transport.setWindowScheme?.(scheme);
+    } catch (err) {
+      console.debug('[theme] 同步原生窗口明暗失败，已忽略', err);
+    }
+  }
   ping(): Promise<Record<string, never>> {
     return this.transport.request('core.ping', {});
   }

@@ -89,6 +89,26 @@ fn set_theme_menu_state<R: tauri::Runtime>(
         .set_checked_choice(&choice)
 }
 
+/// Parses the scheme sent by the frontend. Only "light" and "dark" are accepted.
+fn parse_window_scheme(scheme: &str) -> Result<tauri::Theme, String> {
+    match scheme {
+        "light" => Ok(tauri::Theme::Light),
+        "dark" => Ok(tauri::Theme::Dark),
+        other => Err(format!("无效的窗口配色: {other}")),
+    }
+}
+/// Pins the native window appearance so the macOS vibrancy material matches the app theme.
+#[tauri::command]
+fn set_window_scheme<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    scheme: String,
+) -> Result<(), String> {
+    let theme = parse_window_scheme(&scheme)?;
+    for window in app.webview_windows().values() {
+        window.set_theme(Some(theme)).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
 #[tauri::command]
 fn host_platform() -> &'static str {
     host_platform_name()
@@ -140,6 +160,7 @@ pub fn run() {
             reveal_excluded_item,
             host_platform,
             set_theme_menu_state,
+            set_window_scheme,
             updater::check_for_updates
         ])
         .build(context)
@@ -150,4 +171,18 @@ pub fn run() {
             sidecar_for_exit.shutdown_blocking();
         }
     });
+}
+
+#[cfg(test)]
+mod window_scheme_tests {
+    use super::parse_window_scheme;
+
+    #[test]
+    fn accepts_only_light_and_dark() {
+        assert_eq!(parse_window_scheme("light"), Ok(tauri::Theme::Light));
+        assert_eq!(parse_window_scheme("dark"), Ok(tauri::Theme::Dark));
+        for bad in ["", "Dark", "system", "auto"] {
+            assert!(parse_window_scheme(bad).is_err(), "{bad}");
+        }
+    }
 }

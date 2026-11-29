@@ -565,7 +565,7 @@ export function VirtualizedItemList({
               }}
             >
               <div
-                className={`item-row-card ${cornerClasses} ${item.selected ? `selected-${item.recommendation}` : ''}`}
+                className={`item-row-card ${cornerClasses} ${item.selected ? `is-selected selected-${item.recommendation}` : ''}`}
                 data-testid="scan-item-row"
                 data-item-id={item.id}
                 data-row-index={desc.globalItemIndex}
@@ -680,6 +680,8 @@ export function VirtualizedItemList({
                     flexShrink: 0,
                   }}
                 >
+                  {/* 行内操作（需求 11.9、11.10）：仅以 opacity 隐藏，按钮始终在 DOM 与 Tab 顺序中。 */}
+                  <div className="row-actions" data-testid="item-row-actions">
                   {hasLongOrSessionTitle && (
                     <button
                       type="button"
@@ -718,6 +720,7 @@ export function VirtualizedItemList({
                   >
                     <MoreHorizontal size={14} />
                   </button>
+                  </div>
 
                   <div style={{ textAlign: 'right', minWidth: 74, marginLeft: 4 }}>
                     <div className="mono-num" style={{ fontWeight: 700, fontSize: 12.5 }}>

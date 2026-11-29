@@ -998,6 +998,32 @@ button:disabled {
   color: var(--text-primary);
 }
 
+/*
+ * 行内操作（需求 11.9、11.10）：默认只用 opacity 隐藏，不用 visibility/display，
+ * 按钮始终留在 DOM 与 Tab 顺序中，屏幕阅读器可读；悬停、行内聚焦或已选中时显示。
+ * 无悬停能力的设备（触控）上始终可见。
+ */
+.row-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity var(--dur-hover) var(--ease-standard);
+}
+
+.item-row-card:hover .row-actions,
+.item-row-card:focus-within .row-actions,
+.item-row-card.is-selected .row-actions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .row-actions {
+    opacity: 1;
+  }
+}
+
 /* Custom Checkbox */
 .check-btn {
   width: 19px;

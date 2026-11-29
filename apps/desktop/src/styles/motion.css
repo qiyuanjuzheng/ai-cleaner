@@ -442,7 +442,8 @@ html[data-window-hidden] *::after {
   .disk-bar-fill,
   .stage-capsule,
   .theme-card,
-  .theme-card-frame::after {
+  .theme-card-frame::after,
+  .row-actions {
     transition: none !important;
   }
   .theme-card:hover,

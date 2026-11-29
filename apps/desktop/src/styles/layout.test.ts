@@ -86,6 +86,22 @@ describe('layout CSS', () => {
     expect(ruleBody(appCss, '.control-menu-category')).toMatch(/display:\s*none/);
   });
 
+  it('hides row actions with opacity only and reveals them on hover, focus-within and selection (11.9, 11.10)', () => {
+    const actions = ruleBody(appCss, '.row-actions');
+    expect(actions).toMatch(/opacity:\s*0/);
+    expect(actions).toMatch(/transition:\s*opacity var\(--dur-hover\)/);
+    expect(actions).not.toMatch(/visibility|display:\s*none/);
+
+    const reveal = ruleBody(
+      appCss,
+      '.item-row-card:hover .row-actions,\n.item-row-card:focus-within .row-actions,\n.item-row-card.is-selected .row-actions',
+    );
+    expect(reveal).toMatch(/opacity:\s*1/);
+
+    const touch = appCss.slice(appCss.indexOf('@media (hover: none)'));
+    expect(touch).toMatch(/^@media \(hover: none\) \{\s*\.row-actions \{\s*opacity:\s*1/);
+  });
+
   it('lets the detail pane, list and rows shrink to avoid horizontal scrolling (11.15)', () => {
     for (const selector of ['.detail-pane', '.detail-content', '.virtual-list-viewport', '.virtual-list-content', '.item-row-card', '.item-row-main']) {
       expect(ruleBody(appCss, selector), selector).toMatch(/min-width:\s*0/);

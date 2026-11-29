@@ -355,12 +355,12 @@
     - 在 `.detail-content` 设置 `container-type: inline-size`：≥ 760 px 单行完整；< 760 px “项目会话”收起为仅图标（保留 aria-label 与 tooltip）；< 640 px 分类分段控件移入选项菜单的“分类”分组；不支持容器查询时依靠可收缩搜索框与可滚动分段控件
     - _Requirements: 11.2, 11.3_
 
-  - [-] 13.3 实现路径中间省略与 Item_Row 调整
+  - [x] 13.3 实现路径中间省略与 Item_Row 调整
     - 新增 `lib/pathEllipsis.ts`（按 `/` 或 `\` 切分，保留 `~` 前缀与最后一段，中间折叠为 `…`，使用 canvas `measureText` 与区间缓存）与 `components/MiddleEllipsisPath.tsx`（ResizeObserver 测宽，完整路径放入 `title` 与无障碍描述）
     - 在 Item_Row 中使用；安全说明改为路径之后可截断的独立 span，标题与锁定/风险徽标 `flex-shrink: 0`
     - _Requirements: 11.4, 11.5, 11.6_
 
-  - [ ] 13.4 实现行内操作的悬停/聚焦显示
+  - [-] 13.4 实现行内操作的悬停/聚焦显示
     - `.row-actions` 默认 `opacity: 0`，在 `.item-row-card:hover`、`:focus-within` 与已选中行上显示；按钮始终保留在 DOM 与 Tab 顺序中；`@media (hover: none)` 下始终可见
     - _Requirements: 11.9, 11.10_
 

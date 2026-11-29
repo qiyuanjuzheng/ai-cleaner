@@ -266,3 +266,55 @@ describe('VirtualizedItemList row exit overlay (需求 9.8)', () => {
     expect(screen.queryByTestId('row-exit-layer')).toBeNull();
   });
 });
+
+describe('row actions (11.9, 11.10)', () => {
+  it('keeps the reveal and more buttons in the DOM, tab order and accessibility tree', () => {
+    renderList({ count: 3 });
+    const row = screen.getAllByTestId('scan-item-row')[0];
+    const actions = row.querySelector<HTMLElement>('.row-actions');
+    expect(actions).not.toBeNull();
+
+    for (const testId of ['item-reveal-btn', 'item-more-btn']) {
+      const button = actions!.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`);
+      expect(button, testId).not.toBeNull();
+      expect(button!.tabIndex).toBe(0);
+      expect(button).not.toHaveAttribute('aria-hidden');
+      expect(button).toHaveAccessibleName();
+      button!.focus();
+      expect(document.activeElement).toBe(button);
+      expect(row.matches(':focus-within')).toBe(true);
+    }
+    expect(actions).not.toHaveAttribute('hidden');
+    expect(actions!.style.visibility).toBe('');
+    expect(actions!.style.display).toBe('');
+  });
+
+  it('marks selected rows with is-selected so their actions stay visible', () => {
+    const { container } = render(
+      <VirtualizedItemList
+        header={<div />}
+        groups={groupsFor(1)}
+        total={1}
+        pageItems={new Map([[0, [{ ...makeItem(0), selected: true }]]])}
+        inFlightPages={new Set()}
+        onRequestPage={noop}
+        onToggleItem={noop}
+        onToggleSection={noop}
+        onExcludeItem={noop}
+        onRevealItem={noop}
+        onCopyPath={noop}
+        onInspectFullTitle={noop}
+        isBusy={false}
+        platform="macos"
+        hasActiveFilters={false}
+        excludedCount={0}
+        onResetFilters={noop}
+        onRescan={noop}
+        onOpenExcluded={noop}
+        viewportKey="all"
+      />,
+    );
+    const row = container.querySelector('[data-testid="scan-item-row"]');
+    expect(row).toHaveClass('is-selected', 'selected-recommended');
+  });
+});

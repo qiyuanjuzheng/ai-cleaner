@@ -47,7 +47,6 @@ describe('deriveThemeOptions', () => {
     ...KIROWEEN_THEME,
     id: 'kiroween-midnight',
     label: '午夜幽灵',
-    caption: '额外注册的测试主题',
     preview: { canvas: '#000000', sidebar: '#111111', card: '#222222', accent: '#333333', accentAlt: '#444444' },
   };
 

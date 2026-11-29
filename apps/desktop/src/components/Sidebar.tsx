@@ -1,4 +1,4 @@
-import { EyeOff, FolderPlus, Loader2, Shield, Sparkles, TrendingUp, X } from 'lucide-react';
+import { EyeOff, FolderPlus, Shield, Sparkles, TrendingUp, X } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { extractCustomDirectoryId, formatBytes } from '../lib/format';
 import { accentColorForToken, EXCLUDED_ACCENT_FILL, EXCLUDED_ACCENT_TEXT, RECOMMENDATION_TEXT } from '../lib/theme';
@@ -20,6 +20,7 @@ interface SidebarProps {
   reportSummary: ReportSummaryDTO | null;
   clients: ClientSummaryDTO[];
   customDirs: CustomScanDirectoryDTO[];
+  onOpenAddCustom: () => void;
   onRemoveCustomDir: (id: string) => void;
   historicalFreedBytes: number;
   excludedCount: number;
@@ -37,6 +38,7 @@ export function Sidebar({
   reportSummary,
   clients,
   customDirs,
+  onOpenAddCustom,
   onRemoveCustomDir,
   historicalFreedBytes,
   excludedCount,
@@ -56,7 +58,7 @@ export function Sidebar({
       : reportSummary.protectedSizeBytes > 0
         ? ''
         : '0 B'
-    : '待扫描';
+    : '';
 
   const overviewProtectedOnly = Boolean(
     reportSummary && reportSummary.totalSizeBytes === 0 && reportSummary.protectedSizeBytes > 0
@@ -65,12 +67,10 @@ export function Sidebar({
   return (
     <aside className="sidebar" aria-label="主导航侧栏">
       <div className="sidebar-header" data-tauri-drag-region>
-        <div className={`brand-emblem ${isScanning ? 'scanning' : ''}`} aria-hidden="true">
+        <div className={`brand-emblem ${isScanning ? 'scanning' : ''}`} aria-hidden="true" style={{ pointerEvents: 'none' }}>
           <Sparkles size={13} />
         </div>
-        <span className="brand-title">AI Cleaner</span>
-        <span style={{ flex: 1 }} />
-        {isScanning && <Loader2 size={14} className="spin-icon" style={{ color: 'var(--text-secondary)' }} />}
+        <span className="brand-title" style={{ pointerEvents: 'none' }}>AI Cleaner</span>
       </div>
 
       <nav className="sidebar-scroll">
@@ -89,9 +89,9 @@ export function Sidebar({
           <span className="sidebar-tile-title">空间总览</span>
           {overviewProtectedOnly ? (
             <Shield size={13} style={{ color: 'var(--fill-risk)' }} aria-label="仅受保护数据" />
-          ) : (
+          ) : overviewBytesText ? (
             <span className="sidebar-tile-meta mono-num">{overviewBytesText}</span>
-          )}
+          ) : null}
         </button>
 
         <button
@@ -132,13 +132,11 @@ export function Sidebar({
 
         <div className="sidebar-section-header">
           <span>AI 客户端</span>
-          <span className="mono-num">
-            {isScanning
-              ? '扫描中'
-              : reportSummary
-                ? `${reportSummary.detectedBuiltInClientsCount}`
-                : '待扫描'}
-          </span>
+          {isScanning ? (
+            <span className="mono-num">扫描中</span>
+          ) : reportSummary ? (
+            <span className="mono-num">{reportSummary.detectedBuiltInClientsCount}</span>
+          ) : null}
         </div>
 
         {/* 首次扫描前的引导提示（需求 11.11）。扫描进行中不显示：分组标题已显示“扫描中”。 */}
@@ -209,59 +207,65 @@ export function Sidebar({
           {customDirs.length > 0 && <span className="mono-num">{customDirs.length}</span>}
         </div>
 
-        {customClients.length > 0 ? (
-          customClients.map((client) => {
-            const isSelected = selection.kind === 'client' && selection.clientId === client.id;
-            const customId = extractCustomDirectoryId(client.id);
-            return (
-              <div key={client.id} className="sidebar-tile-row">
-                <button
-                  type="button"
-                  className={`sidebar-tile ${isSelected ? 'selected' : ''}`}
-                  style={{ '--tile-tint': 'var(--client-accent-custom)' } as CSSProperties}
-                  onClick={() => onSelect({ kind: 'client', clientId: client.id })}
-                  data-testid={`nav-client-${client.id}`}
-                >
-                  <FolderPlus size={16} style={{ color: 'var(--client-accent-custom)', flexShrink: 0 }} />
-                  <span className="sidebar-tile-title">{client.name}</span>
-                  <span className="sidebar-tile-meta mono-num">{formatBytes(client.totalSizeBytes)}</span>
-                </button>
-                {customId && (
+        {customClients.length > 0
+          ? customClients.map((client) => {
+              const isSelected = selection.kind === 'client' && selection.clientId === client.id;
+              const customId = extractCustomDirectoryId(client.id);
+              return (
+                <div key={client.id} className="sidebar-tile-row">
                   <button
                     type="button"
-                    className="sidebar-tile-remove"
-                    title="从扫描列表移除目录（保留文件）"
-                    aria-label={`移除自定义目录 ${client.name}`}
-                    onClick={() => onRemoveCustomDir(customId)}
+                    className={`sidebar-tile ${isSelected ? 'selected' : ''}`}
+                    style={{ '--tile-tint': 'var(--client-accent-custom)' } as CSSProperties}
+                    onClick={() => onSelect({ kind: 'client', clientId: client.id })}
+                    data-testid={`nav-client-${client.id}`}
                   >
-                    <X size={12} />
+                    <FolderPlus size={16} style={{ color: 'var(--client-accent-custom)', flexShrink: 0 }} />
+                    <span className="sidebar-tile-title">{client.name}</span>
+                    <span className="sidebar-tile-meta mono-num">{formatBytes(client.totalSizeBytes)}</span>
                   </button>
-                )}
+                  {customId && (
+                    <button
+                      type="button"
+                      className="sidebar-tile-remove"
+                      title="从扫描列表移除目录（保留文件）"
+                      aria-label={`移除自定义目录 ${client.name}`}
+                      onClick={() => onRemoveCustomDir(customId)}
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </div>
+              );
+            })
+          : customDirs.map((dir) => (
+              <div key={dir.id} className="sidebar-tile-row">
+                <div className="sidebar-tile" style={{ cursor: 'default' }}>
+                  <FolderPlus size={15} style={{ color: 'var(--client-accent-custom)', flexShrink: 0 }} />
+                  <span className="sidebar-tile-title">{dir.displayName}</span>
+                </div>
+                <button
+                  type="button"
+                  className="sidebar-tile-remove"
+                  title="从扫描列表移除目录（保留文件）"
+                  aria-label={`移除自定义目录 ${dir.displayName}`}
+                  onClick={() => onRemoveCustomDir(dir.id)}
+                >
+                  <X size={12} />
+                </button>
               </div>
-            );
-          })
-        ) : customDirs.length > 0 ? (
-          customDirs.map((dir) => (
-            <div key={dir.id} className="sidebar-tile-row">
-              <div className="sidebar-tile" style={{ cursor: 'default' }}>
-                <FolderPlus size={15} style={{ color: 'var(--client-accent-custom)', flexShrink: 0 }} />
-                <span className="sidebar-tile-title">{dir.displayName}</span>
-                <span className="sidebar-tile-meta">待扫描</span>
-              </div>
-              <button
-                type="button"
-                className="sidebar-tile-remove"
-                title="从扫描列表移除目录（保留文件）"
-                aria-label={`移除自定义目录 ${dir.displayName}`}
-                onClick={() => onRemoveCustomDir(dir.id)}
-              >
-                <X size={12} />
-              </button>
-            </div>
-          ))
-        ) : (
-          <div className="sidebar-empty-hint">点击右上角添加自定义目录</div>
-        )}
+            ))}
+
+        <button
+          type="button"
+          className="sidebar-tile"
+          style={{ color: 'var(--text-tertiary)' }}
+          onClick={onOpenAddCustom}
+          data-testid="sidebar-add-custom"
+        >
+          <FolderPlus size={15} style={{ flexShrink: 0 }} />
+          <span className="sidebar-tile-title">添加目录…</span>
+        </button>
       </nav>
 
       <DiskUsageFooter

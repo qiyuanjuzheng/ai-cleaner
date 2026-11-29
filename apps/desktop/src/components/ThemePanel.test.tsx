@@ -18,9 +18,7 @@ describe('ThemePanel', () => {
     const group = screen.getByRole('radiogroup', { name: '主题' });
     const radios = within(group).getAllByRole('radio');
     expect(radios.map((radio) => radio.dataset.choice)).toEqual(['light', 'dark', 'system', 'kiroween']);
-    expect(radios.map((radio) => radio.textContent)).toEqual(
-      THEME_OPTIONS.map((option) => `${option.label}${option.caption}`),
-    );
+    expect(radios.map((radio) => radio.textContent)).toEqual(THEME_OPTIONS.map((option) => option.label));
     expect(radios.filter((radio) => radio.getAttribute('aria-checked') === 'true')).toEqual([
       screen.getByTestId('theme-option-system'),
     ]);
@@ -214,16 +212,14 @@ describe('ThemePanel', () => {
       anchor.remove();
     });
 
-    it('names each radio by its label and caption and exposes its checked state', () => {
+    it('names each radio by its label and exposes its checked state', () => {
       renderPanel({ selectedChoice: 'dark' });
       for (const option of THEME_OPTIONS) {
-        const radio = screen.getByRole('radio', { name: `${option.label} ${option.caption}` });
+        const radio = screen.getByRole('radio', { name: option.label });
         expect(radio).toBe(screen.getByTestId(`theme-option-${option.choice}`));
         expect(radio).toHaveAttribute('aria-checked', String(option.choice === 'dark'));
       }
-      expect(screen.getByRole('radio', { checked: true })).toHaveAccessibleName(
-        `${THEME_OPTIONS[1].label} ${THEME_OPTIONS[1].caption}`,
-      );
+      expect(screen.getByRole('radio', { checked: true })).toHaveAccessibleName(THEME_OPTIONS[1].label);
       expect(screen.getByRole('dialog', { name: '选择主题' })).toHaveAttribute('aria-modal', 'false');
     });
   });

@@ -112,10 +112,13 @@ button:disabled {
 
 /* App Shell */
 .app-shell {
-  display: grid;
-  grid-template-columns: 252px minmax(0, 1fr);
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: row;
   width: 100%;
   height: 100%;
+  overflow: hidden;
   background: var(--canvas-bg);
 }
 
@@ -127,8 +130,13 @@ button:disabled {
 .sidebar {
   display: flex;
   flex-direction: column;
+  flex: 0 0 252px;
+  width: 252px;
   height: 100%;
+  max-height: 100%;
+  min-height: 0;
   min-width: 230px;
+  overflow: hidden;
   background: var(--sidebar-bg);
   border-right: 1px solid var(--divider);
   backdrop-filter: blur(20px);
@@ -144,23 +152,24 @@ button:disabled {
   align-items: center;
   gap: 9px;
   height: 48px;
-  padding: 0 14px;
+  padding: 0 16px 0 20px;
   flex-shrink: 0;
 }
 
 :root[data-platform='macos'] .sidebar-header {
-  padding-left: 78px;
+  height: auto;
+  padding: 40px 16px 12px 20px;
 }
 
 .brand-emblem {
   width: 24px;
   height: 24px;
   border-radius: 7px;
-  background: var(--brand-gradient);
+  background: var(--brand-emblem-gradient);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--brand-on);
+  color: var(--brand-emblem-on);
   box-shadow: 0 2px 8px var(--brand-glow);
   flex-shrink: 0;
 }
@@ -176,7 +185,8 @@ button:disabled {
 }
 
 .sidebar-scroll {
-  flex: 1;
+  flex: 1 1 0px;
+  min-height: 0;
   overflow-y: auto;
   padding: 6px 10px 10px;
 }
@@ -313,7 +323,10 @@ button:disabled {
   position: relative;
   display: flex;
   flex-direction: column;
+  flex: 1 1 0px;
   height: 100%;
+  max-height: 100%;
+  min-height: 0;
   min-width: 0;
   background: var(--canvas-bg);
   overflow: hidden;
@@ -391,7 +404,7 @@ button:disabled {
   z-index: 1;
   display: flex;
   flex-direction: column;
-  flex: 1;
+  flex: 1 1 0px;
   min-height: 0;
   min-width: 0;
   /* Control_Bar 按详情面板宽度（而非窗口宽度）自适应（需求 11.2、11.3）。 */
@@ -403,7 +416,7 @@ button:disabled {
 .detail-view {
   display: flex;
   flex-direction: column;
-  flex: 1;
+  flex: 1 1 0px;
   min-height: 0;
   min-width: 0;
 }
@@ -469,6 +482,8 @@ button:disabled {
   border: 1px solid var(--border-rim);
   border-radius: 15px;
   box-shadow: var(--shadow-card);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   position: relative;
   overflow: hidden;
 }
@@ -792,7 +807,7 @@ button:disabled {
 }
 
 .page-scroll {
-  flex: 1;
+  flex: 1 1 0px;
   min-height: 0;
   overflow-y: auto;
 }
@@ -1054,8 +1069,8 @@ button:disabled {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 24px;
-  gap: 18px;
+  padding: 32px 24px;
+  gap: 28px;
   overflow-y: auto;
 }
 

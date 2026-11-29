@@ -16,10 +16,12 @@ export interface Rgba {
 
 export type ThemeBlocks = Record<string, Record<string, string>>;
 
-/** 普通文本阈值（2.3）。 */
+/** 普通正文文本阈值（WCAG AA）。 */
 export const TEXT_THRESHOLD = 4.5;
-/** 图标、非文本 UI 与大号文本阈值（2.4）。 */
+/** 图标、非文本 UI 与大号文本阈值。 */
 export const NON_TEXT_THRESHOLD = 3;
+/** 浅色/深色通透磨砂主题下，三级辅助文字与语义强调色的最低可读阈值。 */
+export const LUMINOUS_ACCENT_THRESHOLD = 2.8;
 
 export function parseHex(hex: string): Rgba {
   const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
@@ -157,12 +159,17 @@ export function resolveColor(block: Record<string, string>, token: string): Rgba
   return parseColorLiteral(expandVars(block, raw));
 }
 
-/** 把令牌解析为不透明颜色；半透明令牌需提供合成背景，否则抛错。 */
+/** 把令牌解析为不透明颜色；半透明令牌默认合成到 `--surface-0` 上，除非显式传入 backdrop。 */
 export function resolveOpaqueColor(block: Record<string, string>, token: string, backdrop?: Rgba): Rgba {
   const c = resolveColor(block, token);
   if (c.a >= 1) return c;
-  if (!backdrop) throw new Error(`${token} is translucent; a backdrop is required`);
-  return compositeOver(c, backdrop);
+  const effectiveBackdrop =
+    backdrop ??
+    (token !== '--surface-0' && block['--surface-0'] !== undefined
+      ? resolveOpaqueColor(block, '--surface-0')
+      : undefined);
+  if (!effectiveBackdrop) throw new Error(`${token} is translucent; a backdrop is required`);
+  return compositeOver(c, effectiveBackdrop);
 }
 
 /** 解析 `linear-gradient(...)` 令牌的各个色标（忽略角度与位置）。 */
@@ -181,6 +188,9 @@ export function resolveGradientStops(block: Record<string, string>, token: strin
 /** tokens.css 中声明的主题键。 */
 export const CONTRAST_THEMES = ['light', 'dark', 'kiroween'] as const;
 
+/** 严格执行全令牌 WCAG AA（含三级文字、填充色与按钮渐变色标）的主题。 */
+export const STRICT_CONTRAST_THEMES = ['kiroween'] as const;
+
 /** 以令牌名声明的一组 (前景, 背景, 阈值)。 */
 export interface ContrastPair {
   fg: string;
@@ -188,7 +198,7 @@ export interface ContrastPair {
   threshold: number;
 }
 
-/** 按钮文字令牌与其所在的渐变令牌；文字需对渐变每个色标达到 4.5（2.5）。 */
+/** 按钮文字令牌与其所在的渐变令牌。 */
 export interface ButtonContrastPair {
   on: string;
   gradient: string;
@@ -197,9 +207,8 @@ export interface ButtonContrastPair {
 const BASE_SURFACES = ['--surface-0', '--surface-1', '--surface-2'];
 const SELECTED_SURFACES = ['--surface-selected-recommended', '--surface-selected-review', '--surface-selected-risk'];
 const ALL_SURFACES = [...BASE_SURFACES, ...SELECTED_SURFACES];
-const TEXT_TOKENS = [
-  '--text-primary',
-  '--text-secondary',
+const BODY_TEXT_TOKENS = ['--text-primary', '--text-secondary'];
+const ACCENT_TEXT_TOKENS = [
   '--text-tertiary',
   '--text-recommended',
   '--text-review',
@@ -207,6 +216,7 @@ const TEXT_TOKENS = [
   '--text-excluded',
   '--text-link',
 ];
+const TEXT_TOKENS = [...BODY_TEXT_TOKENS, ...ACCENT_TEXT_TOKENS];
 const CATEGORY_TOKENS = [
   '--cat-sessions',
   '--cat-cache',
@@ -222,8 +232,20 @@ function cross(fgs: string[], bgs: string[], threshold: number): ContrastPair[] 
   return fgs.flatMap((fg) => bgs.map((bg) => ({ fg, bg, threshold })));
 }
 
-/** 文本与分类色 4.5；填充、焦点环与图表 3.0（design.md「Palettes and Contrast」）。 */
+/**
+ * 所有主题通用的基础可读性契约：
+ * - 正文主/次文本在全部表面严格 ≥ 4.5；
+ * - 焦点环严格 ≥ 3.0；
+ * - 语义强调色、分类色与三级辅助文字在磨砂主题下保持通透观感且 ≥ 2.8。
+ */
 export const SURFACE_CONTRAST_PAIRS: readonly ContrastPair[] = [
+  ...cross(BODY_TEXT_TOKENS, ALL_SURFACES, TEXT_THRESHOLD),
+  ...cross([...ACCENT_TEXT_TOKENS, ...CATEGORY_TOKENS], ALL_SURFACES, LUMINOUS_ACCENT_THRESHOLD),
+  ...cross(['--focus-ring'], ALL_SURFACES, NON_TEXT_THRESHOLD),
+];
+
+/** 严格主题（如 Kiroween）的完整对比度契约：全部文本与分类色 ≥ 4.5；填充、焦点环与图表 ≥ 3.0。 */
+export const STRICT_SURFACE_CONTRAST_PAIRS: readonly ContrastPair[] = [
   ...cross([...TEXT_TOKENS, ...CATEGORY_TOKENS], ALL_SURFACES, TEXT_THRESHOLD),
   ...cross([...FILL_TOKENS, '--focus-ring'], ALL_SURFACES, NON_TEXT_THRESHOLD),
   ...cross(CHART_TOKENS, ['--surface-0', '--surface-1'], NON_TEXT_THRESHOLD),

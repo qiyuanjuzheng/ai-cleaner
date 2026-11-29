@@ -1,5 +1,5 @@
 import { AlertTriangle, CheckCircle2, Loader2, Trash2, X } from 'lucide-react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { formatBytes, trashName } from '../lib/format';
 import { RECOMMENDATION_FILL, RECOMMENDATION_TEXT } from '../lib/theme';
@@ -8,6 +8,9 @@ import { ParticleBurst } from './CelebrationBurst';
 import type { CelebrationComponent } from './CelebrationBurst';
 import { CountUp, formatCount } from './CountUp';
 import { Presence, useRetainedValue } from './Presence';
+
+/** 清理完成提示条自动消失时长（毫秒）。 */
+export const CLEANUP_RESULT_AUTO_DISMISS_MS = 10_000;
 
 interface BottomActionBarProps {
   visible: boolean;
@@ -40,12 +43,30 @@ export function BottomActionBar({
   onOpenHistory,
 }: BottomActionBarProps) {
   const [showFailureDetails, setShowFailureDetails] = useState(false);
+  const [resultHovered, setResultHovered] = useState(false);
   const layerRef = useRef<HTMLDivElement | null>(null);
   useDockHeight(layerRef);
 
   const hasSelection = selection.selectedCount > 0;
   const resultPresent = visible && lastCleanupResult !== null;
   const selectionPresent = visible && hasSelection;
+
+  // 新的清理结果出现时复位详情弹层状态。
+  useEffect(() => {
+    setShowFailureDetails(false);
+    setResultHovered(false);
+  }, [lastCleanupResult]);
+
+  // 清理完成提示条 10 秒后自动消失；悬停或展开失败详情时暂停计时。
+  const onDismissResultRef = useRef(onDismissResult);
+  onDismissResultRef.current = onDismissResult;
+  useEffect(() => {
+    if (!resultPresent || showFailureDetails || resultHovered) return;
+    const timer = window.setTimeout(() => {
+      onDismissResultRef.current();
+    }, CLEANUP_RESULT_AUTO_DISMISS_MS);
+    return () => window.clearTimeout(timer);
+  }, [resultPresent, lastCleanupResult, showFailureDetails, resultHovered]);
   // 关闭时数据已清空（结果被关闭、选择被清空）；退出动画期间继续显示最后的内容（需求 9.6、9.12）。
   const shownResult = useRetainedValue(resultPresent ? lastCleanupResult : null);
   const shownSelection = useRetainedValue(selectionPresent ? selection : null);
@@ -68,6 +89,8 @@ export function BottomActionBar({
               ? 'color-mix(in srgb, var(--fill-recommended) 42%, transparent)'
               : 'color-mix(in srgb, var(--fill-review) 45%, transparent)',
           }}
+          onMouseEnter={() => setResultHovered(true)}
+          onMouseLeave={() => setResultHovered(false)}
           data-testid="cleanup-result-pill"
         >
           {isPureSuccess && celebrationKey > 0 && <Celebration key={celebrationKey} burstKey={celebrationKey} />}
@@ -232,7 +255,7 @@ export function BottomActionBar({
                   : RECOMMENDATION_TEXT.recommended,
               }}
             >
-              拟移入{trash} <CountUp value={shownSelection.selectedBytes} data-testid="selection-bytes" />
+              <CountUp value={shownSelection.selectedBytes} data-testid="selection-bytes" />
             </span>
           </div>
 
@@ -262,7 +285,7 @@ export function BottomActionBar({
             data-testid="open-trash-confirm-btn"
           >
             {isCleaning ? <Loader2 size={14} className="spin-icon" /> : <Trash2 size={14} />}
-            <span>{isCleaning ? '正在移入…' : `移入${trash}…`}</span>
+            <span>{isCleaning ? '正在移入…' : `移入${trash}`}</span>
           </button>
         </div>
       )}

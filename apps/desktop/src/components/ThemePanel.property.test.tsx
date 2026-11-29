@@ -6,7 +6,6 @@ import {
   DARK_THEME,
   KIROWEEN_THEME,
   LIGHT_THEME,
-  SYSTEM_OPTION_CAPTION,
   SYSTEM_OPTION_LABEL,
   deriveThemeOptions,
   type ThemeChoice,
@@ -42,7 +41,7 @@ const previewArb: fc.Arbitrary<ThemePreview> = fc.record({
 type Slot =
   | { kind: 'absent' }
   | { kind: 'builtin' }
-  | { kind: 'synthetic'; label: string; caption: string; preview: ThemePreview };
+  | { kind: 'synthetic'; label: string; preview: ThemePreview };
 
 const slotArb: fc.Arbitrary<Slot> = fc.oneof(
   fc.constant<Slot>({ kind: 'absent' }),
@@ -50,7 +49,6 @@ const slotArb: fc.Arbitrary<Slot> = fc.oneof(
   fc.record({
     kind: fc.constant('synthetic' as const),
     label: fc.string({ minLength: 1, maxLength: 24 }),
-    caption: fc.string({ maxLength: 40 }),
     preview: previewArb,
   }),
 );
@@ -66,7 +64,6 @@ function definitionFor(base: ThemeDefinition, slot: Slot): ThemeDefinition | nul
         ...base,
         id: `synthetic-${base.id}`,
         label: slot.label,
-        caption: slot.caption,
         preview: slot.preview,
       };
   }
@@ -91,7 +88,6 @@ const themeStateArb: fc.Arbitrary<ThemeState> = fc.record({
 interface ExpectedCard {
   choice: ThemeChoice;
   label: string;
-  caption: string;
 }
 
 /**
@@ -109,10 +105,9 @@ function expectedCards(registry: readonly ThemeDefinition[]): ExpectedCard[] {
     cards.push({
       choice: definition.themeId === 'default' ? definition.key : definition.themeId,
       label: definition.label,
-      caption: definition.caption,
     });
     if (hasSystem && definition === lastDefault) {
-      cards.push({ choice: 'system', label: SYSTEM_OPTION_LABEL, caption: SYSTEM_OPTION_CAPTION });
+      cards.push({ choice: 'system', label: SYSTEM_OPTION_LABEL });
     }
   }
   return cards;
@@ -147,12 +142,9 @@ describe('ThemePanel properties', () => {
           expect(radios.map((radio) => radio.getAttribute('data-choice'))).toEqual(
             expected.map((card) => card.choice),
           );
-          expect(
-            radios.map((radio) => ({
-              label: radio.querySelector('.theme-card-label')?.textContent,
-              caption: radio.querySelector('.theme-card-caption')?.textContent,
-            })),
-          ).toEqual(expected.map(({ label, caption }) => ({ label, caption })));
+          expect(radios.map((radio) => radio.querySelector('.theme-card-label')?.textContent)).toEqual(
+            expected.map(({ label }) => label),
+          );
 
           // 选中状态：choiceOf(state) 在选项中时恰有一项选中且就是它；否则没有选中项。
           const checked = radios.filter((radio) => radio.getAttribute('aria-checked') === 'true');

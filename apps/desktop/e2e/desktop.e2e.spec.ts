@@ -45,7 +45,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
 
       // 1. Landing hero + real startup disk capacity footer
       await expect(page.getByTestId('scan-ready-hero')).toBeVisible();
-      await expect(page.getByTestId('disk-usage-footer')).toContainText('总容量');
+      await expect(page.getByTestId('disk-usage-footer')).toContainText('可用');
 
       // 2. Start real scan via Hero CTA
       await page.getByTestId('start-scan-button').click();
@@ -100,7 +100,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await expect(page.getByTestId('excluded-empty-state')).toBeVisible();
 
       // 7. Custom directory live SafetyGuard validation (reject system root, accept safe dir)
-      await page.getByTestId('toolbar-add-custom').click();
+      await page.getByTestId('sidebar-add-custom').click();
       const customPathInput = page.getByTestId('custom-dir-path-input');
       await customPathInput.fill(bridge.fixtureInfo.blockedRootDir);
       await expect(page.getByTestId('custom-dir-validation-error')).toBeVisible();

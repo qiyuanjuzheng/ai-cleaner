@@ -144,6 +144,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   // Scan state
   const [scanId, setScanId] = useState<string | null>(null);
   const [activeScanId, setActiveScanId] = useState<string | null>(null);
+  const cancelRequestedRef = useRef(false);
   const [isScanning, setIsScanning] = useState(false);
   const [scanProgress, setScanProgress] = useState<ScanProgressNotification | null>(null);
   const [reportRevision, setReportRevision] = useState(0);
@@ -464,6 +465,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
     setScanId(null);
     setClients([]);
     setSelectionSummary(EMPTY_SELECTION);
+    cancelRequestedRef.current = false;
     setIsScanning(true);
     setScanProgress(null);
     if (sidebarSelection.kind === 'history' || sidebarSelection.kind === 'excluded') {
@@ -472,6 +474,9 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
     try {
       const res = await core.startScan();
       setActiveScanId(res.scanId);
+      if (cancelRequestedRef.current) {
+        void core.cancelScan(res.scanId).catch(() => {});
+      }
     } catch (err) {
       setIsScanning(false);
       setActiveScanId(null);
@@ -480,10 +485,14 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   }, [core, handleCoreError, isCleaning, isScanning, isUpdating, sidebarSelection.kind]);
 
   const handleCancelScan = useCallback(async () => {
+    cancelRequestedRef.current = true;
     if (!activeScanId) return;
     try {
       await core.cancelScan(activeScanId);
     } catch (err) {
+      if (err instanceof CoreRpcError && err.errorName === 'SCAN_NOT_FOUND') {
+        return;
+      }
       handleCoreError(err);
     }
   }, [activeScanId, core, handleCoreError]);
@@ -911,6 +920,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
         reportSummary={reportSummary}
         clients={clients}
         customDirs={customDirs}
+        onOpenAddCustom={() => setShowingAddCustom(true)}
         onRemoveCustomDir={(id) => void handleRemoveCustomDir(id)}
         historicalFreedBytes={historicalFreedBytes}
         excludedCount={excludedRecords.length}
@@ -929,7 +939,6 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
             themeChoice={themeChoice}
             themeLabel={themeOptionLabel(themeChoice)}
             onSelectTheme={handleSelectThemeFromPanel}
-            onOpenAddCustom={() => setShowingAddCustom(true)}
             onStartScan={() => void handleStartScan()}
             hasScanResults={reportSummary !== null}
             isScanning={isScanning}

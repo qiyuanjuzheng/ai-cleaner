@@ -774,7 +774,7 @@ export function VirtualizedItemList({
             data-testid="ctx-exclude-item"
           >
             <EyeOff size={13} />
-            <span>排除此条目（不再显示）</span>
+            <span>排除此项</span>
           </button>
 
           <button

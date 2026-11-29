@@ -1,4 +1,4 @@
-import { ShieldCheck, Sparkles } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import { trashName } from '../lib/format';
 import type { PlatformKind } from '../rpc/types';
 import type { ThemeKey } from '../lib/themes';
@@ -19,12 +19,12 @@ export function ScanReadyHero({
   const kiroween = themeKey === 'kiroween';
   return (
     <section className="hero-center-stage" data-testid="scan-ready-hero">
-      <div style={{ textAlign: 'center', maxWidth: 460 }}>
-        <h1 style={{ margin: '0 0 6px', fontSize: 24, fontWeight: 700, letterSpacing: '-0.02em' }}>
+      <div style={{ textAlign: 'center', maxWidth: 620, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <h1 style={{ margin: 0, fontSize: 25, fontWeight: 700, letterSpacing: '-0.02em' }}>
           扫描本机 AI 客户端空间
         </h1>
-        <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-          识别缓存、日志、会话记录与临时文件，自动锁定凭据与主数据库，清理仅移入系统{trashName(platform)}。
+        <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.6, color: 'var(--text-secondary)' }}>
+          识别缓存、日志、会话记录与临时文件，高风险项默认不勾选，清理仅移入系统{trashName(platform)}。
         </p>
       </div>
 
@@ -35,39 +35,22 @@ export function ScanReadyHero({
         data-testid="start-scan-button"
         data-kiro-ghost={kiroween || undefined}
       >
-        {/* Kiroween：Kiro 幽灵在上，标签在下，脚边一只小南瓜灯；悬停/聚焦时幽灵抬升、光晕增强。 */}
-        {kiroween ? <KiroGhost pumpkin /> : null}
+        {/* Kiroween：Kiro 幽灵在上，标签在下；悬停/聚焦时幽灵抬升、光晕增强。 */}
+        {kiroween ? <KiroGhost /> : null}
         {kiroween ? (
           <span className="kw-ready-label">
             <span className="kw-ready-pill">
               <Sparkles size={15} />
               <span style={{ fontSize: 16, fontWeight: 700 }}>开始扫描</span>
             </span>
-            <span style={{ fontSize: 11.5 }} className="kw-ready-sub">
-              安全只读扫描
-            </span>
           </span>
         ) : (
           <>
             <Sparkles size={28} />
             <span style={{ fontSize: 16, fontWeight: 700 }}>开始扫描</span>
-            <span style={{ fontSize: 11, opacity: 0.88 }}>安全只读扫描</span>
           </>
         )}
       </button>
-
-      <div
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 6,
-          fontSize: 11.5,
-          color: 'var(--text-tertiary)',
-        }}
-      >
-        <ShieldCheck size={14} style={{ color: 'var(--fill-recommended)' }} />
-        <span>SafetyGuard 全程防护 · 绝不执行永久删除</span>
-      </div>
     </section>
   );
 }

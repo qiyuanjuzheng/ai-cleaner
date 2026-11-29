@@ -38,14 +38,25 @@ describe('OrbitalScannerHero in Kiroween (需求 6.6、6.10)', () => {
     expect(screen.getAllByTestId('kw-orbit-ghost')).toHaveLength(ORBIT_GHOSTS.length);
     expect(ORBIT_GHOSTS.length).toBeGreaterThanOrEqual(3);
   });
-  it('draws the official Kiro mark (body + 2 eye paths) in the hero and each orbit ghost, which face their travel direction', () => {
+  it('draws the official Kiro mark in orbit ghosts and flapping wings in orbit bats, all facing their travel direction', () => {
     const { container } = render(<GhostOrbits />);
     expect(container.querySelector('.kw-hero-ghost .kw-ghost-tail')).toBeNull();
     const eyes = [...container.querySelectorAll('.kw-hero-ghost .kw-ghost-eye')];
     expect(eyes.map((e) => e.getAttribute('d'))).toEqual([...KIRO_MARK_EYES]);
-    for (const svg of container.querySelectorAll('.kw-orbit-ghost')) {
+    const expectedGhosts = ORBIT_GHOSTS.filter((g) => g.kind === 'ghost').length;
+    const expectedBats = ORBIT_GHOSTS.filter((g) => g.kind === 'bat').length;
+    const ghostSvgs = container.querySelectorAll('.kw-orbit-ghost');
+    const batSvgs = container.querySelectorAll('.kw-orbit-bat');
+    expect(ghostSvgs).toHaveLength(expectedGhosts);
+    expect(batSvgs).toHaveLength(expectedBats);
+    expect(expectedBats).toBeGreaterThanOrEqual(2);
+    for (const svg of ghostSvgs) {
       expect(svg.querySelector('path')?.getAttribute('d')).toBe(KIRO_MARK_BODY_PATH);
       expect(svg.querySelectorAll('.kw-orbit-eye')).toHaveLength(2);
+    }
+    for (const svg of batSvgs) {
+      expect(svg.querySelector('.kw-bat-wing-l')).not.toBeNull();
+      expect(svg.querySelector('.kw-bat-wing-r')).not.toBeNull();
     }
     expect(container.querySelectorAll('.kw-orbit-face')).toHaveLength(ORBIT_GHOSTS.length);
   });
@@ -103,7 +114,7 @@ describe('ScanReadyHero in Kiroween (需求 6.9)', () => {
     render(
       <ScanReadyHero themeKey={themeKey} platform="macos" onStartScan={noop} />
     );
-  it('renders the Kiro ghost hero with a small pumpkin accent inside the start button', () => {
+  it('renders the Kiro ghost hero inside the start button', () => {
     renderReady('kiroween');
     const button = screen.getByTestId('start-scan-button');
     expect(button).toHaveAttribute('data-kiro-ghost');
@@ -112,9 +123,8 @@ describe('ScanReadyHero in Kiroween (需求 6.9)', () => {
     expect(ghost).toHaveAttribute('aria-hidden', 'true');
     expect(ghost.querySelectorAll('.kw-ghost-eye')).toHaveLength(2);
     expect(ghost.querySelector('path')?.getAttribute('d')).toBe(KIRO_MARK_BODY_PATH);
-    expect(screen.getByTestId('kw-pumpkin')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.queryByTestId('kw-pumpkin')).toBeNull();
     expect(button).toHaveTextContent('开始扫描');
-    expect(button).toHaveTextContent('安全只读扫描');
     expect(screen.getByRole('button', { name: /开始扫描/ })).toBe(button);
   });
   it('still starts the scan on click', () => {
@@ -130,22 +140,18 @@ describe('ScanReadyHero in Kiroween (需求 6.9)', () => {
       const { unmount } = renderReady(key);
       expect(screen.getByTestId('start-scan-button')).not.toHaveAttribute('data-kiro-ghost');
       expect(screen.queryByTestId('kw-hero-ghost')).toBeNull();
-      expect(screen.queryByTestId('kw-pumpkin')).toBeNull();
       unmount();
     }
   });
-  it('scopes the candle flicker to the pumpkin and stops all hero loops under Reduced_Motion', () => {
+  it('stops all hero loops under Reduced_Motion', () => {
     const styles = resolve(__dirname, '../../styles');
-    const decorations = readFileSync(resolve(styles, 'decorations.css'), 'utf8');
     const motion = readFileSync(resolve(styles, 'motion.css'), 'utf8');
-    expect(decorations).toMatch(/\.kw-pumpkin-glow\s*\{[^}]*animation: kw-pumpkin-flicker/);
     const reduced = motion.slice(motion.indexOf('@media (prefers-reduced-motion: reduce)'));
     for (const selector of [
       '.kw-ghost-float',
       '.kw-ghost-glow',
       '.kw-ghost-shadow',
       '.kw-ghost-eyes',
-      '.kw-pumpkin-glow',
       '.kw-scan-arc',
       '.kw-orbit-x',
       '.kw-orbit-y',

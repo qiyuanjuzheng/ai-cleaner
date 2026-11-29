@@ -160,6 +160,7 @@ html[data-theme-transition] *::after {
   display: block;
   width: 100%;
   height: 100%;
+  overflow: visible;
 }
 /* dawn：贴着擦除边缘自上而下移动的浅色日光线。 */
 .theme-fx-sunline {

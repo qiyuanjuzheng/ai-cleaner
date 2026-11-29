@@ -156,7 +156,10 @@ export function CleanupHistoryView({
       </div>
 
       <div className="history-content">
-        <div className="glass-hero-card kpi-grid">
+        <div
+          className="glass-hero-card kpi-grid"
+          style={range === 'allTime' ? { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' } : undefined}
+        >
           <div className="kpi-cell">
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-secondary)' }}>
               <span className="tier-dot" style={{ background: RECOMMENDATION_FILL.recommended }} />
@@ -170,20 +173,22 @@ export function CleanupHistoryView({
             </div>
           </div>
 
-          <div className="kpi-cell">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-secondary)' }}>
-              <span className="tier-dot" style={{ background: 'var(--chart-2)' }} />
-              <span>{range === 'allTime' ? '全部时间已清理' : `${rangeLabel}已清理`}</span>
+          {range !== 'allTime' && (
+            <div className="kpi-cell" data-testid="history-kpi-range">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-secondary)' }}>
+                <span className="tier-dot" style={{ background: 'var(--chart-2)' }} />
+                <span>{rangeLabel}已清理</span>
+              </div>
+              <div className="mono-num" style={{ fontSize: 24, fontWeight: 700 }}>
+                {formatBytes(summary.rangeFreedBytes)}
+              </div>
+              <div className="mono-num" style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
+                {summary.rangeRuns > 0
+                  ? `周期内 ${summary.rangeRuns} 次清理 · ${summary.rangeTrashedItems} 项`
+                  : '此时间范围内暂无记录'}
+              </div>
             </div>
-            <div className="mono-num" style={{ fontSize: 24, fontWeight: 700 }}>
-              {formatBytes(summary.rangeFreedBytes)}
-            </div>
-            <div className="mono-num" style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
-              {summary.rangeRuns > 0
-                ? `周期内 ${summary.rangeRuns} 次清理 · ${summary.rangeTrashedItems} 项`
-                : '此时间范围内暂无记录'}
-            </div>
-          </div>
+          )}
 
           <div className="kpi-cell">
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-secondary)' }}>

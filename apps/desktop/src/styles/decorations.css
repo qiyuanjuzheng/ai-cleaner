@@ -19,7 +19,7 @@
 .kw-sidebar-ghost {
   position: absolute;
   top: 15px;
-  left: 136px;
+  left: 142px;
   width: 18px;
   height: 18px;
   color: var(--text-primary);
@@ -29,7 +29,7 @@
 }
 
 :root[data-platform='macos'] .kw-sidebar-ghost {
-  left: 200px;
+  top: 43px;
 }
 
 .kw-sidebar-ghost svg {
@@ -102,23 +102,124 @@
   }
 }
 
-/* 偶现蝙蝠：沿 transform 路径从左向右飞过画布顶部区域，单次 6 s。 */
+/* 蝙蝠拍翅动画：左右双翼绕肩部原点对称扇动，纯 transform 零重排。 */
+.kw-bat-wing-l {
+  will-change: transform;
+  animation: kw-wing-flap-l var(--kw-flap-dur, 0.34s) ease-in-out var(--kw-flap-delay, 0s) infinite;
+}
+
+.kw-bat-wing-r {
+  will-change: transform;
+  animation: kw-wing-flap-r var(--kw-flap-dur, 0.34s) ease-in-out var(--kw-flap-delay, 0s) infinite;
+}
+
+@keyframes kw-wing-flap-l {
+  0%,
+  100% {
+    transform: rotate(-28deg) scaleY(0.86);
+  }
+  50% {
+    transform: rotate(30deg) scaleY(1.08);
+  }
+}
+
+@keyframes kw-wing-flap-r {
+  0%,
+  100% {
+    transform: rotate(28deg) scaleY(0.86);
+  }
+  50% {
+    transform: rotate(-30deg) scaleY(1.08);
+  }
+}
+
+/* 常驻夜空巡游小蝙蝠：在详情区上方错落掠过，带轻微起伏与自然拍翅。 */
+.kw-ambient-bat {
+  position: absolute;
+  left: 252px;
+  color: var(--text-excluded);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: kw-ambient-fly var(--kw-ambient-dur, 20s) linear var(--kw-ambient-delay, 0s) infinite;
+}
+
+.kw-ambient-bat.reverse {
+  animation-direction: reverse;
+}
+
+.kw-ambient-bat-bob {
+  display: block;
+  width: 100%;
+  height: 100%;
+  will-change: transform;
+  animation: kw-ambient-bob 2.8s ease-in-out infinite;
+}
+
+.kw-ambient-bat svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--p-brand-violet) 55%, transparent));
+}
+
+@keyframes kw-ambient-fly {
+  0% {
+    opacity: 0;
+    transform: translateX(-36px) scale(0.85);
+  }
+  10% {
+    opacity: var(--kw-ambient-opacity, 0.65);
+  }
+  50% {
+    opacity: var(--kw-ambient-opacity, 0.65);
+    transform: translateX(42vw) scale(1);
+  }
+  90% {
+    opacity: var(--kw-ambient-opacity, 0.65);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(calc(100vw - 210px)) scale(0.85);
+  }
+}
+
+@keyframes kw-ambient-bob {
+  0%,
+  100% {
+    transform: translateY(-9px) rotate(-5deg);
+  }
+  50% {
+    transform: translateY(9px) rotate(5deg);
+  }
+}
+
+/* 偶现蝙蝠小群：沿 transform 路径从左向右飞过画布顶部区域，单次 6 s。 */
 .kw-bat {
   position: absolute;
   top: 64px;
   left: 252px;
-  width: 26px;
-  height: 13px;
+  width: 28px;
+  height: 14px;
   color: var(--text-excluded);
   opacity: 0;
   will-change: transform, opacity;
   animation: kw-bat-fly 6s ease-in-out forwards;
 }
 
+.kw-bat-flock-member {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+}
+
 .kw-bat svg {
   display: block;
   width: 100%;
   height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--p-brand-violet) 60%, transparent));
 }
 
 @keyframes kw-bat-fly {
@@ -150,7 +251,7 @@
  * 动画只作用于 transform / opacity。
  */
 .kw-hero-ghost {
-  --kw-ghost-w: 124px;
+  --kw-ghost-w: 108px;
   --kw-ghost-top: var(--p-white);
   --kw-ghost-bottom: var(--p-ghostlight);
   --kw-ghost-eye: var(--p-void);
@@ -206,14 +307,14 @@
   will-change: transform;
   animation: kw-ghost-drift 5.3s ease-in-out infinite;
 }
-/* 紫色圆角方块底：呼应 Kiro 应用图标，仅就绪态大幽灵使用。 */
+/* 紫色圆形底：与浅色/深色主题的圆形扫描球保持一致，仅就绪态大幽灵使用。 */
 .kw-ghost-tile {
   position: absolute;
   left: calc(var(--kw-ghost-w) * -0.3);
   top: calc(var(--kw-ghost-w) * -0.2);
   width: calc(var(--kw-ghost-w) * 1.6);
   height: calc(var(--kw-ghost-w) * 1.6);
-  border-radius: 24%;
+  border-radius: 50%;
   background: linear-gradient(
     150deg,
     color-mix(in srgb, var(--p-amethyst) 80%, var(--p-brand-violet)),
@@ -251,10 +352,10 @@
 }
 .kw-ghost-ground {
   position: absolute;
-  left: 14%;
-  width: 72%;
-  top: calc(var(--kw-ghost-w) * 1.27);
-  height: calc(var(--kw-ghost-w) * 0.11);
+  left: 22%;
+  width: 56%;
+  top: calc(var(--kw-ghost-w) * 1.22);
+  height: calc(var(--kw-ghost-w) * 0.1);
   transition: transform var(--dur-enter) var(--ease-enter);
 }
 .kw-ghost-shadow {
@@ -301,13 +402,13 @@
     transform: translateY(0) rotate(0deg);
   }
   40% {
-    transform: translateY(-20px) rotate(-6deg);
+    transform: translateY(-12px) rotate(-5deg);
   }
-  70% {
-    transform: translateY(-4px) rotate(3deg);
+  72% {
+    transform: translateY(2px) rotate(3deg);
   }
   100% {
-    transform: translateY(-8px) rotate(0deg);
+    transform: translateY(0) rotate(0deg);
   }
 }
 @keyframes kw-orbit-face {
@@ -367,12 +468,12 @@
   width: auto;
   height: auto;
   min-width: 220px;
-  padding: 6px 26px 12px;
+  padding: 28px 36px 12px;
   border: 0;
   border-radius: 36px;
   background: none;
   box-shadow: none;
-  gap: 10px;
+  gap: 24px;
   color: var(--text-primary);
   cursor: pointer;
 }
@@ -387,21 +488,13 @@
   outline: 2px solid var(--fill-link);
   outline-offset: 4px;
 }
-.ready-orb-btn:hover .kw-ghost-lift,
-.ready-orb-btn:focus-visible .kw-ghost-lift {
-  transform: translateY(-8px);
-}
-/* 悬停时开心地小跳一下并歪头。 */
+/* 悬停时轻轻小跳一下并歪头，结束后自然落回居中位置。 */
 .ready-orb-btn:hover .kw-ghost-lift {
   animation: kw-ghost-hop calc(var(--dur-emphasis) * 1.6) var(--ease-spring);
 }
 .ready-orb-btn:hover .kw-ghost-halo,
 .ready-orb-btn:focus-visible .kw-ghost-halo {
   opacity: 1;
-}
-.ready-orb-btn:hover .kw-ghost-ground,
-.ready-orb-btn:focus-visible .kw-ghost-ground {
-  transform: scale(0.88);
 }
 .kw-ready-label {
   display: flex;
@@ -421,78 +514,6 @@
 }
 .kw-ready-sub {
   color: var(--text-secondary);
-}
-
-/* 脚边的小南瓜灯（就绪态点缀）：烛光只闪烁 opacity。 */
-.kw-pumpkin {
-  position: absolute;
-  left: 84%;
-  top: calc(var(--kw-ghost-w) * 1.0);
-  width: calc(var(--kw-ghost-w) * 0.36);
-  height: calc(var(--kw-ghost-w) * 0.3);
-}
-.kw-pumpkin svg {
-  position: relative;
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.kw-pumpkin-glow {
-  position: absolute;
-  left: -30%;
-  top: -10%;
-  width: 160%;
-  height: 130%;
-  border-radius: 50%;
-  background: radial-gradient(
-    closest-side,
-    color-mix(in srgb, var(--p-pumpkin) 50%, transparent),
-    transparent
-  );
-  opacity: 0.7;
-  will-change: opacity;
-  animation: kw-pumpkin-flicker 2.4s ease-in-out infinite;
-}
-.kw-pumpkin-stop-a {
-  stop-color: var(--p-pumpkin-300);
-}
-.kw-pumpkin-stop-b {
-  stop-color: var(--p-pumpkin-600);
-}
-.kw-pumpkin-stop-c {
-  stop-color: var(--p-rust-700);
-}
-.kw-pumpkin-rib {
-  fill: none;
-  stroke: var(--p-rust-700);
-  stroke-opacity: 0.45;
-  stroke-width: 1;
-  stroke-linecap: round;
-}
-.kw-pumpkin-stem {
-  fill: var(--p-ghost-green);
-  fill-opacity: 0.85;
-}
-.kw-pumpkin-face {
-  fill: var(--p-crypt-0);
-}
-@keyframes kw-pumpkin-flicker {
-  0%,
-  100% {
-    opacity: 0.7;
-  }
-  18% {
-    opacity: 0.45;
-  }
-  24% {
-    opacity: 0.82;
-  }
-  52% {
-    opacity: 0.55;
-  }
-  70% {
-    opacity: 0.92;
-  }
 }
 
 /*
@@ -577,6 +598,17 @@
   filter: drop-shadow(0 0 5px color-mix(in srgb, var(--p-brand-violet) 70%, transparent));
   will-change: transform;
   animation: kw-orbit-bob 1.7s ease-in-out infinite;
+}
+.kw-orbit-bat {
+  display: block;
+  width: var(--kw-size);
+  height: calc(var(--kw-size) * 0.5);
+  margin: calc(var(--kw-size) * -0.25) 0 0 calc(var(--kw-size) * -0.5);
+  color: var(--p-lilac);
+  overflow: visible;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--p-brand-violet) 75%, transparent));
+  will-change: transform;
+  animation: kw-orbit-bob 1.4s ease-in-out infinite;
 }
 /* 朝向行进方向：与 x 轴同周期同相位，在两端折返时水平翻转（0 尺寸容器，以幽灵中心为轴）。 */
 .kw-orbit-face {

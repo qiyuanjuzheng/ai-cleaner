@@ -211,14 +211,14 @@ export function ItemListView({
   const headerTitle = activeClient ? activeClient.name : '空间总览';
   const totalCleanableCount = scopeStats.recommendedCount + scopeStats.reviewCount;
   const headerSubtitle = activeClient
-    ? `共 ${totalCleanableCount} 项可清理${scopeStats.protectedCount > 0 ? ` · ${scopeStats.protectedCount} 项已锁定保护` : ''}`
+    ? `共 ${totalCleanableCount} 项可清理${scopeStats.protectedCount > 0 ? ` · ${scopeStats.protectedCount} 项不建议清理` : ''}`
     : `已检测 ${reportSummary.detectedBuiltInClientsCount} / ${reportSummary.totalBuiltInProfilesCount} 款客户端 · 共 ${reportSummary.totalItemCount} 项可清理`;
 
   const noticeText =
     activeClient?.kind === 'unattributedTemp'
       ? '系统临时目录未归属项已跳过其他用户文件、符号链接与活跃锁文件，所有条目均需手动单选确认。'
       : !activeClient && reportSummary.skippedProtectedCount > 0
-        ? `SafetyGuard 已自动跳过 ${reportSummary.skippedProtectedCount} 项系统/敏感路径；受保护数据仅只读展示，禁止清理。`
+        ? `已自动跳过 ${reportSummary.skippedProtectedCount} 项系统与敏感路径。`
         : null;
 
   const tiers: Array<{ tier: CleanupRecommendation; bytes: number; count: number }> = [
@@ -297,12 +297,12 @@ export function ItemListView({
                       >
                         <span className="tier-dot" style={{ background: tint }} />
                         <div style={{ minWidth: 0 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11.5 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11.5 }}>
                             <span style={{ color: isSelected ? 'var(--text-primary)' : 'var(--text-secondary)', fontWeight: isSelected ? 600 : 500 }}>
                               {recommendationDisplayName(tier)}
                             </span>
                             <span className="mono-num" style={{ fontSize: 10.5, color: 'var(--text-tertiary)' }}>
-                              {count}
+                              ({count})
                             </span>
                           </div>
                           <CountUp
@@ -503,7 +503,7 @@ export function ItemListView({
                 setMenuOpen(false);
               }}
             >
-              全选可批量勾选项
+              全选当前列表
             </button>
             <button
               type="button"
@@ -513,7 +513,7 @@ export function ItemListView({
                 setMenuOpen(false);
               }}
             >
-              反选可批量勾选项
+              反选
             </button>
           </div>
         </Presence>
@@ -531,7 +531,7 @@ export function ItemListView({
   return (
     <div
       className={scanFlow === 'entering' ? 'motion-view-enter' : undefined}
-      style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}
+      style={{ display: 'flex', flexDirection: 'column', flex: '1 1 0px', minHeight: 0 }}
       data-testid="item-list-view"
     >
       <VirtualizedItemList

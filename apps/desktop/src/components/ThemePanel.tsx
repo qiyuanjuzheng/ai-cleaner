@@ -340,7 +340,6 @@ export function ThemePanel({
         {options.map((option, index) => {
           const checked = option.choice === selectedChoice;
           const labelId = `${idPrefix}-${option.choice}-label`;
-          const captionId = `${idPrefix}-${option.choice}-caption`;
           return (
             <button
               key={option.choice}
@@ -350,9 +349,7 @@ export function ThemePanel({
               type="button"
               role="radio"
               aria-checked={checked}
-              // 可访问名称 = label + caption（需求 3.8）：两段都进入名称而非描述，
-              // 屏幕阅读器在移动焦点时立即完整朗读，不受“描述延迟朗读”设置影响。
-              aria-labelledby={`${labelId} ${captionId}`}
+              aria-labelledby={labelId}
               tabIndex={index === activeIndex ? 0 : -1}
               className={checked ? 'theme-card is-selected' : 'theme-card'}
               data-choice={option.choice}
@@ -372,9 +369,6 @@ export function ThemePanel({
               </span>
               <span id={labelId} className="theme-card-label">
                 {option.label}
-              </span>
-              <span id={captionId} className="theme-card-caption">
-                {option.caption}
               </span>
             </button>
           );

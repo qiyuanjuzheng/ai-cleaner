@@ -143,13 +143,10 @@ export function summonKeyframes(origin: TransitionOrigin, viewport: Viewport): S
   const end = ghostMaskGeometry(center, ghostCoverWidth(viewport));
   const start = ghostMaskGeometry(center, GHOST_SPRITE_WIDTH * GHOST_HALO_SCALE);
   return {
-    // 只是一次短促的熄灯闪烁（需求 6.3，约 120 ms），结束时回到原亮度，不保持变暗。
-    // 亮度从不超过 1：浅色主题下 brightness(>1) 会把界面推成纯白，看起来就是“闪一下白”。
+    // 保持旧快照亮度稳定，不做明暗双闪（避免观感像屏闪/卡顿），
+    // 为幽灵在触发按钮处出现并蓄力起飞保留 120 ms 停顿。
     flicker: [
       { filter: 'brightness(1)', offset: 0 },
-      { filter: 'brightness(0.45)', offset: 0.25 },
-      { filter: 'brightness(0.9)', offset: 0.5 },
-      { filter: 'brightness(0.55)', offset: 0.75 },
       { filter: 'brightness(1)', offset: 1 },
     ],
     flight: stops.map((stop) => {

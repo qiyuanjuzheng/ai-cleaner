@@ -359,7 +359,8 @@ html[data-window-hidden] *::after {
   .kw-mist-layer {
     animation: none !important;
   }
-  .kw-bat {
+  .kw-bat,
+  .kw-ambient-bat {
     display: none !important;
   }
   /* 清理成功（需求 6.11、6.15、9.15）：默认粒子不再停留在原位；
@@ -373,8 +374,8 @@ html[data-window-hidden] *::after {
   .kw-burst-ghost-static {
     animation: motion-fade-in 100ms linear both !important;
   }
-  /* Kiro 幽灵主角、扫描弧与轨道幽灵（需求 6.9、6.10）：幽灵静止，扫描弧与轨道幽灵不转动，
-     轨道幽灵停在各自轨道的静态位置，南瓜烛光不闪烁。 */
+  /* Kiro 幽灵主角、扫描弧与轨道幽灵/蝙蝠（需求 6.9、6.10）：幽灵与蝙蝠静止，扫描弧与轨道小伙伴不转动，
+     轨道小伙伴停在各自轨道的静态位置。 */
   .kw-ghost-glow,
   .kw-ghost-float,
   .kw-ghost-drift,
@@ -382,9 +383,12 @@ html[data-window-hidden] *::after {
   .ready-orb-btn:hover .kw-ghost-lift,
   .kw-orbit-face,
   .kw-orbit-ghost,
+  .kw-orbit-bat,
+  .kw-bat-wing-l,
+  .kw-bat-wing-r,
+  .kw-ambient-bat-bob,
   .kw-ghost-shadow,
   .kw-ghost-eyes,
-  .kw-pumpkin-glow,
   .kw-scan-arc,
   .kw-orbit-x,
   .kw-orbit-y,

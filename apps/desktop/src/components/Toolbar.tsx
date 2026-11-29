@@ -1,4 +1,4 @@
-import { Contrast, FolderPlus, Ghost, Loader2, Moon, RefreshCw, Sun } from 'lucide-react';
+import { Contrast, Ghost, Loader2, Moon, RefreshCw, Sun } from 'lucide-react';
 import { useCallback, useId, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { formatShortcut } from '../lib/shortcuts';
@@ -18,7 +18,6 @@ interface ToolbarProps {
    * 回调返回后面板立即关闭。
    */
   onSelectTheme: (choice: ThemeChoice, originRect: DOMRect) => void;
-  onOpenAddCustom: () => void;
   onStartScan: () => void;
   hasScanResults: boolean;
   isScanning: boolean;
@@ -31,7 +30,6 @@ export function Toolbar({
   themeChoice,
   themeLabel,
   onSelectTheme,
-  onOpenAddCustom,
   onStartScan,
   hasScanResults,
   isScanning,
@@ -99,17 +97,6 @@ export function Toolbar({
         ),
         document.body
       )}
-
-      <button
-        type="button"
-        className="toolbar-btn"
-        onClick={onOpenAddCustom}
-        title={`添加自定义目录 (${formatShortcut(platform, 'A', { shift: true })})`}
-        data-testid="toolbar-add-custom"
-      >
-        <FolderPlus size={14} />
-        <span>添加目录</span>
-      </button>
 
       {hasScanResults && (
         <button

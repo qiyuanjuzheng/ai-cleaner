@@ -141,7 +141,7 @@ export function AddCustomDirectoryModal({
           <div>
             <h3 style={{ margin: '0 0 2px', fontSize: 17, fontWeight: 700 }}>添加自定义目录</h3>
             <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-              可添加缓存、导出文件或日志所在的文件夹，由 Core SafetyGuard 实时校验。
+              自动校验路径安全性，拦截系统目录与敏感位置。
             </div>
           </div>
         </div>

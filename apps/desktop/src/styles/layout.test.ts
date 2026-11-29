@@ -31,15 +31,15 @@ describe('layout CSS', () => {
   });
 
   it('reserves traffic-light space only on macOS (11.13, 11.14)', () => {
-    expect(ruleBody(appCss, '.sidebar-header')).toMatch(/padding:\s*0 14px/);
-    expect(px(ruleBody(appCss, ":root[data-platform='macos'] .sidebar-header"), 'padding-left')).toBe(78);
+    expect(ruleBody(appCss, '.sidebar-header')).toMatch(/padding:\s*0 16px 0 20px/);
+    expect(ruleBody(appCss, ":root[data-platform='macos'] .sidebar-header")).toMatch(/padding:\s*40px 16px 12px 20px/);
   });
 
   it('keeps the Kiroween sidebar ghost offset in step with the header padding', () => {
-    const base = px(ruleBody(decorationsCss, '.kw-sidebar-ghost'), 'left');
-    const mac = px(ruleBody(decorationsCss, ":root[data-platform='macos'] .kw-sidebar-ghost"), 'left');
-    expect(base).not.toBeNull();
-    expect(mac! - base!).toBe(78 - 14);
+    const base = px(ruleBody(decorationsCss, '.kw-sidebar-ghost'), 'top');
+    const mac = px(ruleBody(decorationsCss, ":root[data-platform='macos'] .kw-sidebar-ghost"), 'top');
+    expect(base).toBe(15);
+    expect(mac).toBe(43);
   });
 
   it('keeps Control_Bar buttons on one line and lets only the segments and search box shrink (11.2, 11.3)', () => {

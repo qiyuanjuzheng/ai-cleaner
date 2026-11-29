@@ -57,7 +57,7 @@ export function ExcludedItemsView({
 
   const subtitle =
     records.length === 0
-      ? '右键任意扫描条目即可将其排除，后续扫描将自动跳过'
+      ? null
       : missingCount > 0
         ? `共 ${records.length} 项在扫描时自动跳过 · ${missingCount} 项路径已不存在`
         : `共 ${records.length} 项在扫描时自动跳过`;
@@ -66,10 +66,12 @@ export function ExcludedItemsView({
     <div className="page-scroll excluded-scroll" data-testid="excluded-items-view">
       <div className="page-scroll-header excluded-header">
         <div>
-          <h1 style={{ margin: '0 0 2px', fontSize: 20, fontWeight: 700 }}>已排除</h1>
-          <div className="mono-num" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-            {subtitle}
-          </div>
+          <h1 style={{ margin: subtitle ? '0 0 2px' : 0, fontSize: 20, fontWeight: 700 }}>已排除</h1>
+          {subtitle && (
+            <div className="mono-num" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+              {subtitle}
+            </div>
+          )}
         </div>
 
         <span style={{ flex: 1 }} />
@@ -136,7 +138,7 @@ export function ExcludedItemsView({
           </div>
           <h3 style={{ margin: 0 }}>暂无已排除条目</h3>
           <p style={{ margin: 0, maxWidth: 400, textAlign: 'center', color: 'var(--text-secondary)' }}>
-            在待清理列表中右键点击任意条目并选择「排除此条目（不再显示）」，即可将其从扫描结果与统计中隐藏。
+            在扫描列表中右键条目或点击「更多」选择「排除此项」，后续扫描将自动跳过。
           </p>
         </div>
       ) : filtered.length === 0 ? (

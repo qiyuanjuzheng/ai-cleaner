@@ -56,8 +56,6 @@ export interface ThemeDefinition {
   themeId: ThemeId;
   key: ThemeKey;
   label: string;
-  /** Preview_Card 的说明文字，与 label 一起组成可访问名称。 */
-  caption: string;
   /** 色彩方案，同时决定客户端 Logo 变体（`data-theme`）。 */
   scheme: ColorScheme;
   preview: ThemePreview;
@@ -76,7 +74,6 @@ export interface ThemeDefinition {
 export interface ThemeOption {
   choice: ThemeChoice;
   label: string;
-  caption: string;
   /** 一项为单主题预览；“跟随系统”依次为浅色与深色，沿对角线拼接。 */
   previews: readonly ThemePreview[];
   /** 与 `previews` 一一对应的主题 key，决定每个迷你窗口播放哪种装饰动画（需求 10.3）。 */
@@ -88,15 +85,13 @@ export const LIGHT_THEME: ThemeDefinition = {
   themeId: 'default',
   key: 'light',
   label: '浅色磨砂',
-  caption: '明亮通透的磨砂玻璃',
   scheme: 'light',
   preview: {
-    canvas: '#f2f4f9',
-    sidebar: '#e6eaf2',
+    canvas: '#f3f5fa',
+    sidebar: '#e8ecf4',
     card: '#ffffff',
-    accent: '#059669',
-    // 与浅色 `--chart-2` 一致（旧值 #0ea5e9 在 canvas 上只有 2.52:1）。
-    accentAlt: '#0284c7',
+    accent: '#29d18a',
+    accentAlt: '#3b82f6',
   },
   transitionIn: CIRCLE_TRANSITION,
   transitionOut: CIRCLE_TRANSITION,
@@ -107,14 +102,13 @@ export const DARK_THEME: ThemeDefinition = {
   themeId: 'default',
   key: 'dark',
   label: '深色极光',
-  caption: '深邃夜色与流动极光',
   scheme: 'dark',
   preview: {
-    canvas: '#0b0d13',
-    sidebar: '#12151e',
-    card: '#1a1e29',
-    accent: '#34d399',
-    accentAlt: '#38bdf8',
+    canvas: '#0e1016',
+    sidebar: '#141721',
+    card: '#1b1e27',
+    accent: '#29d18a',
+    accentAlt: '#4f94ff',
   },
   transitionIn: CIRCLE_TRANSITION,
   transitionOut: CIRCLE_TRANSITION,
@@ -125,7 +119,6 @@ export const KIROWEEN_THEME: ThemeDefinition = {
   themeId: 'kiroween',
   key: 'kiroween',
   label: 'Kiroween',
-  caption: '幽灵、南瓜与蝙蝠的万圣夜',
   // 需求 6.1：Kiroween 只有深色方案。
   scheme: 'dark',
   preview: {
@@ -150,7 +143,6 @@ export const KIROWEEN_THEME: ThemeDefinition = {
 export const THEME_REGISTRY: readonly ThemeDefinition[] = [LIGHT_THEME, DARK_THEME, KIROWEEN_THEME];
 
 export const SYSTEM_OPTION_LABEL = '跟随系统';
-export const SYSTEM_OPTION_CAPTION = '随系统的浅色或深色外观自动切换';
 
 function choiceForDefinition(definition: ThemeDefinition): ThemeChoice {
   return definition.themeId === 'default' ? definition.key : definition.themeId;
@@ -173,7 +165,6 @@ export function deriveThemeOptions(registry: readonly ThemeDefinition[]): readon
     options.push({
       choice: choiceForDefinition(definition),
       label: definition.label,
-      caption: definition.caption,
       previews: [definition.preview],
       previewKeys: [definition.key],
     });
@@ -181,7 +172,6 @@ export function deriveThemeOptions(registry: readonly ThemeDefinition[]): readon
       options.push({
         choice: 'system',
         label: SYSTEM_OPTION_LABEL,
-        caption: SYSTEM_OPTION_CAPTION,
         previews: [lightDefault.preview, darkDefault.preview],
         previewKeys: [lightDefault.key, darkDefault.key],
       });

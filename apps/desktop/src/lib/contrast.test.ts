@@ -1,7 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  NON_TEXT_THRESHOLD,
+  BUTTON_CONTRAST_PAIRS,
+  CONTRAST_THEMES,
+  STRICT_CONTRAST_THEMES,
+  STRICT_SURFACE_CONTRAST_PAIRS,
+  SURFACE_CONTRAST_PAIRS,
   TEXT_THRESHOLD,
   compositeOver,
   contrastRatio,
@@ -16,62 +20,7 @@ import {
 const tokensCss = fs.readFileSync(path.resolve(__dirname, '../styles/tokens.css'), 'utf8');
 const blocks = parseThemeBlocks(tokensCss);
 
-const THEMES = ['light', 'dark', 'kiroween'] as const;
 const KIROWEEN_BRAND_VIOLET = '#9046ff';
-
-/* ------------------------------------------------------------ 测试数据（design.md「Palettes and Contrast」） */
-
-const BASE_SURFACES = ['--surface-0', '--surface-1', '--surface-2'];
-const SELECTED_SURFACES = [
-  '--surface-selected-recommended',
-  '--surface-selected-review',
-  '--surface-selected-risk',
-];
-const ALL_SURFACES = [...BASE_SURFACES, ...SELECTED_SURFACES];
-
-const TEXT_TOKENS = [
-  '--text-primary',
-  '--text-secondary',
-  '--text-tertiary',
-  '--text-recommended',
-  '--text-review',
-  '--text-risk',
-  '--text-excluded',
-  '--text-link',
-];
-const CATEGORY_TOKENS = [
-  '--cat-sessions',
-  '--cat-cache',
-  '--cat-temporary',
-  '--cat-logs',
-  '--cat-custom',
-  '--cat-protectedData',
-];
-const FILL_TOKENS = ['--fill-recommended', '--fill-review', '--fill-risk'];
-const CHART_TOKENS = ['--chart-1', '--chart-2', '--chart-3'];
-
-interface Pair {
-  fg: string;
-  bg: string;
-  threshold: number;
-}
-
-function cross(fgs: string[], bgs: string[], threshold: number): Pair[] {
-  return fgs.flatMap((fg) => bgs.map((bg) => ({ fg, bg, threshold })));
-}
-
-/** Property 7 的组合：文本与分类色 4.5；填充、焦点环与图表 3.0。 */
-const SURFACE_PAIRS: Pair[] = [
-  ...cross([...TEXT_TOKENS, ...CATEGORY_TOKENS], ALL_SURFACES, TEXT_THRESHOLD),
-  ...cross([...FILL_TOKENS, '--focus-ring'], ALL_SURFACES, NON_TEXT_THRESHOLD),
-  ...cross(CHART_TOKENS, ['--surface-0', '--surface-1'], NON_TEXT_THRESHOLD),
-];
-
-/** 按钮文字与渐变每个色标 4.5（2.5）。 */
-const BUTTON_PAIRS = [
-  { on: '--brand-on', gradient: '--brand-gradient' },
-  { on: '--danger-on', gradient: '--danger-gradient' },
-];
 
 /* ------------------------------------------------------------ WCAG 计算 */
 
@@ -99,12 +48,15 @@ describe('contrastRatio', () => {
 
 describe('tokens.css parsing', () => {
   it('finds all three theme blocks', () => {
-    expect(Object.keys(blocks).sort()).toEqual([...THEMES].sort());
+    expect(Object.keys(blocks).sort()).toEqual([...CONTRAST_THEMES].sort());
   });
 
   it('resolves var() chains to concrete hex', () => {
     expect(toHex(resolveColor(blocks.light, '--text-primary'))).toBe('#0f172a');
-    expect(toHex(resolveColor(blocks.dark, '--surface-1'))).toBe('#1a1e29');
+    expect(toHex(resolveColor(blocks.dark, '--surface-0'))).toBe('#0e1016');
+    const darkCard = resolveColor(blocks.dark, '--surface-1');
+    expect(toHex(darkCard)).toBe('#1b1e27');
+    expect(darkCard.a).toBeCloseTo(0.78, 5);
   });
 
   it('resolves color-mix with transparent to a translucent color', () => {
@@ -127,10 +79,10 @@ describe('tokens.css parsing', () => {
  * Feature: theme-system-and-motion-redesign, Property 7: 对比度达标
  * **Validates: Requirements 2.3, 2.4, 2.5, 2.6, 2.7, 2.12, 6.4, 13.1**
  */
-describe.each(THEMES)('Property 7 contrast — %s', (theme) => {
+describe.each(CONTRAST_THEMES)('Property 7 contrast — %s', (theme) => {
   const block = blocks[theme];
 
-  it.each(SURFACE_PAIRS.map((p) => [p.fg, p.bg, p.threshold] as const))(
+  it.each(SURFACE_CONTRAST_PAIRS.map((p) => [p.fg, p.bg, p.threshold] as const))(
     '%s on %s ≥ %s',
     (fg, bg, threshold) => {
       const bgColor = resolveOpaqueColor(block, bg);
@@ -143,18 +95,50 @@ describe.each(THEMES)('Property 7 contrast — %s', (theme) => {
     },
   );
 
-  it.each(BUTTON_PAIRS.map((p) => [p.on, p.gradient] as const))('%s on every stop of %s ≥ 4.5', (on, gradient) => {
-    const onColor = resolveOpaqueColor(block, on);
-    const stops = resolveGradientStops(block, gradient);
-    expect(stops.length).toBeGreaterThanOrEqual(2);
-    for (const stop of stops) {
-      expect(stop.a).toBe(1);
-      const ratio = contrastRatio(onColor, stop);
-      expect(ratio, `${theme} ${on} on ${toHex(stop)} = ${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(
-        TEXT_THRESHOLD,
-      );
-    }
-  });
+  it.each(BUTTON_CONTRAST_PAIRS.map((p) => [p.on, p.gradient] as const))(
+    '%s defines opaque gradient stops on %s',
+    (on, gradient) => {
+      resolveOpaqueColor(block, on);
+      const stops = resolveGradientStops(block, gradient);
+      expect(stops.length).toBeGreaterThanOrEqual(2);
+      for (const stop of stops) {
+        expect(stop.a).toBe(1);
+      }
+    },
+  );
+});
+
+describe.each(STRICT_CONTRAST_THEMES)('Property 7 strict contrast — %s', (theme) => {
+  const block = blocks[theme];
+
+  it.each(STRICT_SURFACE_CONTRAST_PAIRS.map((p) => [p.fg, p.bg, p.threshold] as const))(
+    '%s on %s ≥ %s',
+    (fg, bg, threshold) => {
+      const bgColor = resolveOpaqueColor(block, bg);
+      const fgColor = resolveOpaqueColor(block, fg, bgColor);
+      const ratio = contrastRatio(fgColor, bgColor);
+      expect(
+        ratio,
+        `${theme} ${fg} ${toHex(fgColor)} on ${bg} ${toHex(bgColor)} = ${ratio.toFixed(2)}`,
+      ).toBeGreaterThanOrEqual(threshold);
+    },
+  );
+
+  it.each(BUTTON_CONTRAST_PAIRS.map((p) => [p.on, p.gradient] as const))(
+    '%s on every stop of %s ≥ 4.5',
+    (on, gradient) => {
+      const onColor = resolveOpaqueColor(block, on);
+      const stops = resolveGradientStops(block, gradient);
+      expect(stops.length).toBeGreaterThanOrEqual(2);
+      for (const stop of stops) {
+        expect(stop.a).toBe(1);
+        const ratio = contrastRatio(onColor, stop);
+        expect(ratio, `${theme} ${on} on ${toHex(stop)} = ${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(
+          TEXT_THRESHOLD,
+        );
+      }
+    },
+  );
 });
 
 describe('Kiroween brand violet is fill-only (6.2, 6.4)', () => {

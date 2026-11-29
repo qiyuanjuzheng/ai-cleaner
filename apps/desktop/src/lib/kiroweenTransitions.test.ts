@@ -81,10 +81,13 @@ describe('keyframes', () => {
     expect(frames.engulf[0].maskSize).toBe(frames.track.at(-1)?.maskSize);
     expect(frames.engulf.at(-1)?.maskSize).toContain(`${ghostCoverWidth(viewport)}px`);
   });
-  it('the old snapshot only flickers: it starts and ends at full brightness', () => {
+  it('keeps the old snapshot at steady brightness without strobing flashes', () => {
     const { flicker } = summonKeyframes({ x: 0, y: 0 }, viewport);
     expect(flicker[0].filter).toBe('brightness(1)');
     expect(flicker.at(-1)?.filter).toBe('brightness(1)');
+    for (const frame of flicker) {
+      expect(frame.filter).toBe('brightness(1)');
+    }
   });
   it('dawn wipes from fully hidden to fully revealed', () => {
     const frames = dawnKeyframes(viewport, 80);

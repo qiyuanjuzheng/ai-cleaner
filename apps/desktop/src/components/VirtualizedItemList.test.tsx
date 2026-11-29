@@ -350,7 +350,7 @@ describe('row actions (11.9, 11.10)', () => {
     fireEvent.click(moreButtons[0]);
     const shortMenu = screen.getByTestId('item-context-menu');
     expect(shortMenu).toHaveTextContent('查看完整标题与详情');
-    expect(shortMenu).toHaveTextContent('排除此条目（不再显示）');
+    expect(shortMenu).toHaveTextContent('排除此项');
     expect(shortMenu).toHaveTextContent('复制完整路径');
     expect(shortMenu).not.toHaveTextContent('勾选此条目');
     expect(shortMenu).not.toHaveTextContent('在 Finder 中显示');
@@ -358,7 +358,7 @@ describe('row actions (11.9, 11.10)', () => {
     fireEvent.click(moreButtons[1]);
     const longMenu = screen.getByTestId('item-context-menu');
     expect(longMenu).not.toHaveTextContent('查看完整标题与详情');
-    expect(longMenu).toHaveTextContent('排除此条目（不再显示）');
+    expect(longMenu).toHaveTextContent('排除此项');
     expect(longMenu).toHaveTextContent('复制完整路径');
   });
 });

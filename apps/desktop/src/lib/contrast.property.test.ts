@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest';
 import {
   BUTTON_CONTRAST_PAIRS,
   CONTRAST_THEMES,
+  STRICT_CONTRAST_THEMES,
+  STRICT_SURFACE_CONTRAST_PAIRS,
   SURFACE_CONTRAST_PAIRS,
   TEXT_THRESHOLD,
   contrastRatio,
@@ -75,6 +77,38 @@ describe.each(CONTRAST_THEMES)('Property 7: declared contrast pairs — %s', (th
   it('every declared (foreground, background) pair meets its threshold', () => {
     fc.assert(
       fc.property(fc.constantFrom(...SURFACE_CONTRAST_PAIRS), ({ fg, bg, threshold }) => {
+        const bgColor = resolveOpaqueColor(block, bg);
+        const fgColor = resolveOpaqueColor(block, fg, bgColor);
+        const ratio = contrastRatio(fgColor, bgColor);
+        expect(
+          ratio,
+          `${theme} ${fg} ${toHex(fgColor)} on ${bg} ${toHex(bgColor)} = ${ratio.toFixed(2)} < ${threshold}`,
+        ).toBeGreaterThanOrEqual(threshold);
+      }),
+      { numRuns: NUM_RUNS },
+    );
+  });
+
+  it('button gradients declare opaque stops', () => {
+    fc.assert(
+      fc.property(fc.constantFrom(...BUTTON_CONTRAST_PAIRS), fc.nat(), ({ on, gradient }, seed) => {
+        const stops = resolveGradientStops(block, gradient);
+        expect(stops.length).toBeGreaterThanOrEqual(2);
+        const stop = stops[seed % stops.length];
+        expect(stop.a, `${theme} ${gradient} stop must be opaque`).toBe(1);
+        resolveOpaqueColor(block, on);
+      }),
+      { numRuns: NUM_RUNS },
+    );
+  });
+});
+
+describe.each(STRICT_CONTRAST_THEMES)('Property 7: strict contrast pairs — %s', (theme) => {
+  const block = blocks[theme];
+
+  it('every strict (foreground, background) pair meets its threshold', () => {
+    fc.assert(
+      fc.property(fc.constantFrom(...STRICT_SURFACE_CONTRAST_PAIRS), ({ fg, bg, threshold }) => {
         const bgColor = resolveOpaqueColor(block, bg);
         const fgColor = resolveOpaqueColor(block, fg, bgColor);
         const ratio = contrastRatio(fgColor, bgColor);

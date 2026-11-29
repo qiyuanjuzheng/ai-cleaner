@@ -528,7 +528,7 @@ describe('App integration with CoreClient', () => {
     });
 
     // Open Add Custom Directory modal and verify live SafetyGuard rejection for "/"
-    fireEvent.click(screen.getByTestId('toolbar-add-custom'));
+    fireEvent.click(screen.getByTestId('sidebar-add-custom'));
     const pathInput = await screen.findByTestId('custom-dir-path-input');
     fireEvent.change(pathInput, { target: { value: '/' } });
     const errBox = await screen.findByTestId('custom-dir-validation-error');

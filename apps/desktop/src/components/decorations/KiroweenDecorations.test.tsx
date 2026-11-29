@@ -51,6 +51,12 @@ describe('KiroweenDecorations', () => {
     expect(layer.querySelector('.kw-sidebar-ghost path')?.getAttribute('d')).toBe(GHOST_PATH);
     expect(layer.querySelector('.kw-cobweb')).not.toBeNull();
     expect(layer.querySelectorAll('.kw-mist-layer')).toHaveLength(2);
+    const ambientBats = screen.getAllByTestId('kiroween-ambient-bat');
+    expect(ambientBats.length).toBeGreaterThanOrEqual(3);
+    for (const bat of ambientBats) {
+      expect(bat.querySelector('.kw-bat-wing-l')).not.toBeNull();
+      expect(bat.querySelector('.kw-bat-wing-r')).not.toBeNull();
+    }
   });
 
   it('keeps the specified sizes, opacities and drift periods', () => {

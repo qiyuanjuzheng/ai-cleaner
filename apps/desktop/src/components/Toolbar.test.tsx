@@ -16,7 +16,6 @@ function baseProps() {
     themeChoice: 'light' as ThemeChoice,
     themeLabel: '浅色磨砂',
     onSelectTheme: vi.fn<(choice: ThemeChoice, originRect: DOMRect) => void>(),
-    onOpenAddCustom: vi.fn(),
     onStartScan: vi.fn(),
     hasScanResults: false,
     isScanning: false,
@@ -30,6 +29,7 @@ it('hides the scan button before scan results exist and shows rescan once result
   const props = baseProps();
   const { rerender } = render(<Toolbar {...props} />);
   expect(screen.queryByTestId('toolbar-scan')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('toolbar-add-custom')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '检查更新' })).not.toBeInTheDocument();
 
   rerender(<Toolbar {...props} hasScanResults />);
@@ -107,7 +107,7 @@ it('closes the panel on an outside pointerdown without selecting', () => {
   const props = baseProps();
   render(<Toolbar {...props} />);
   fireEvent.click(screen.getByTestId('toolbar-appearance'));
-  fireEvent.pointerDown(screen.getByTestId('toolbar-add-custom'));
+  fireEvent.pointerDown(document.body);
   expectPanelClosesAfterExit();
   expect(props.onSelectTheme).not.toHaveBeenCalled();
 });

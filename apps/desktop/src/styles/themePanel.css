@@ -120,19 +120,6 @@
   line-height: 1.3;
 }
 
-.theme-card-caption {
-  width: 150px;
-  margin-top: 2px;
-  padding: 0 2px;
-  font-size: 11px;
-  line-height: 1.35;
-  color: var(--text-secondary);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
 /* ---------------------------------------------------------------- 迷你窗口 */
 
 .theme-preview {

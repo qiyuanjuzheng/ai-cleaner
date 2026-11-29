@@ -350,12 +350,12 @@
     - macOS 覆盖式标题栏仅在 `:root[data-platform='macos']` 下为 `.sidebar-header` 预留 78 px 左内边距，Windows/Linux 使用 14 px；`.detail-pane`、列表行设置 `min-width: 0`，避免水平滚动条
     - _Requirements: 11.1, 11.13, 11.14, 11.15_
 
-  - [-] 13.2 实现 Control_Bar 响应式布局
+  - [x] 13.2 实现 Control_Bar 响应式布局
     - 所有按钮 `white-space: nowrap; flex-shrink: 0`；分类分段控件可收缩并横向滚动（隐藏滚动条、两端渐隐）；搜索框 `flex: 0 1 220px; min-width: 140px`
     - 在 `.detail-content` 设置 `container-type: inline-size`：≥ 760 px 单行完整；< 760 px “项目会话”收起为仅图标（保留 aria-label 与 tooltip）；< 640 px 分类分段控件移入选项菜单的“分类”分组；不支持容器查询时依靠可收缩搜索框与可滚动分段控件
     - _Requirements: 11.2, 11.3_
 
-  - [ ] 13.3 实现路径中间省略与 Item_Row 调整
+  - [-] 13.3 实现路径中间省略与 Item_Row 调整
     - 新增 `lib/pathEllipsis.ts`（按 `/` 或 `\` 切分，保留 `~` 前缀与最后一段，中间折叠为 `…`，使用 canvas `measureText` 与区间缓存）与 `components/MiddleEllipsisPath.tsx`（ResizeObserver 测宽，完整路径放入 `title` 与无障碍描述）
     - 在 Item_Row 中使用；安全说明改为路径之后可截断的独立 span，标题与锁定/风险徽标 `flex-shrink: 0`
     - _Requirements: 11.4, 11.5, 11.6_

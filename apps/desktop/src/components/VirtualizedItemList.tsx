@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
+import { MiddleEllipsisPath } from './MiddleEllipsisPath';
 import { Presence, useRetainedValue } from './Presence';
 import {
   abbreviatePath,
@@ -545,9 +546,7 @@ export function VirtualizedItemList({
           const recColor = RECOMMENDATION_FILL[item.recommendation];
           const catColor = CATEGORY_COLORS[item.category];
           const abbrPath = abbreviatePath(item.path, platform);
-          const subtitle = item.hardProtectionReason
-            ? `${abbrPath} · ${item.hardProtectionReason}`
-            : `${abbrPath} · ${item.safetyNote}`;
+          const safetyText = item.hardProtectionReason || item.safetyNote;
           const hasLongOrSessionTitle = Boolean(item.sessionTitle) || item.preferredTitle.length > 42;
 
           return (
@@ -622,7 +621,7 @@ export function VirtualizedItemList({
 
                     {item.sessionProjectName && (
                       <span
-                        className="badge-pill"
+                        className="badge-pill badge-shrink"
                         style={{ background: 'var(--surface-muted)', color: 'var(--text-secondary)' }}
                       >
                         {item.sessionProjectName}
@@ -631,7 +630,7 @@ export function VirtualizedItemList({
 
                     {item.sourceBadge && (
                       <span
-                        className="badge-pill"
+                        className="badge-pill badge-shrink"
                         style={{ background: 'var(--surface-muted)', color: 'var(--text-secondary)' }}
                       >
                         {item.sourceBadge}
@@ -663,8 +662,13 @@ export function VirtualizedItemList({
                     )}
                   </div>
 
-                  <div className="item-row-detail" title={`${item.safetyNote}\n路径：${item.path}`}>
-                    <span className="mono-path">{subtitle}</span>
+                  <div className="item-row-detail">
+                    <MiddleEllipsisPath
+                      path={abbrPath}
+                      fullPath={item.path}
+                      suffix={safetyText}
+                      title={`${safetyText}\n路径：${item.path}`}
+                    />
                   </div>
                 </div>
 

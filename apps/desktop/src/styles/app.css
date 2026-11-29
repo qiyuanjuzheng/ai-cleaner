@@ -902,9 +902,23 @@ button:disabled {
   min-width: 0;
 }
 
+/* 标题与锁定/风险徽标不被次要徽标挤掉（需求 11.6）：标题不收缩，但以 max-width 截断超长标题；
+   项目名、来源等次要徽标可收缩。 */
 .item-row-title {
+  flex-shrink: 0;
+  max-width: 70%;
   font-size: 13px;
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.badge-pill.badge-shrink {
+  display: inline-block;
+  flex-shrink: 1;
+  min-width: 2.5em;
+  line-height: 18px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -914,8 +928,43 @@ button:disabled {
   font-size: 11.5px;
   color: var(--text-secondary);
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
+}
+
+/* 路径中间省略（需求 11.4）：路径由 MiddleEllipsisPath 计算后不再收缩，安全说明占剩余宽度并可截断。 */
+.middle-ellipsis {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.middle-ellipsis-path {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.middle-ellipsis-suffix {
+  flex: 1 1 0;
+  min-width: 3em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
 .badge-pill {

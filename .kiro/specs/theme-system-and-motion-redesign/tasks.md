@@ -404,7 +404,7 @@
     - 更新 `docs/tauri-parity-checklist.md`（主题面板、Kiroween、动效）与 `CHANGELOG.md`
     - _Requirements: 12.1, 12.3_
 
-- [ ] 15. Final checkpoint - 全量验证
+- [x] 15. Final checkpoint - 全量验证
   - 依次运行 `npm run typecheck`、`npm test`、`npm run build`（`apps/desktop`）、`cargo check`（`apps/desktop/src-tauri`）与 `swift test`，确保全部通过；如有疑问请询问用户。
 
 ## Notes

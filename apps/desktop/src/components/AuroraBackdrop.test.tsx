@@ -48,7 +48,8 @@ describe('AuroraBackdrop', () => {
     expect(appCss).toMatch(/\.aurora-blob-a\s*\{[^}]*var\(--aurora-a\)[^}]*var\(--aurora-accent/);
     expect(appCss).toMatch(/\.aurora-blob-b\s*\{[^}]*var\(--aurora-b\)/);
     expect(appCss).toMatch(/\.aurora-blob-c\s*\{[^}]*var\(--aurora-c\)/);
-    const reduced = appCss.slice(appCss.indexOf('@media (prefers-reduced-motion: reduce)'));
+    const motionCss = fs.readFileSync(path.resolve(__dirname, '../styles/motion.css'), 'utf8');
+    const reduced = motionCss.slice(motionCss.indexOf('@media (prefers-reduced-motion: reduce)'));
     expect(reduced).toMatch(/\.aurora-blob,[\s\S]*?animation:\s*none/);
   });
 });

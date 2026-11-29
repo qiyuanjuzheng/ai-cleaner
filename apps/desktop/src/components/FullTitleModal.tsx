@@ -7,8 +7,9 @@ import {
   revealActionTitle,
 } from '../lib/format';
 import type { CleanableItemDTO, PlatformKind } from '../rpc/types';
+import type { PresenceInjectedProps } from './Presence';
 
-interface FullTitleModalProps {
+interface FullTitleModalProps extends PresenceInjectedProps {
   item: CleanableItemDTO;
   platform: PlatformKind;
   onClose: () => void;
@@ -16,12 +17,26 @@ interface FullTitleModalProps {
   onReveal: (item: CleanableItemDTO) => void;
 }
 
-export function FullTitleModal({ item, platform, onClose, onCopyText, onReveal }: FullTitleModalProps) {
+export function FullTitleModal({
+  item,
+  platform,
+  onClose,
+  onCopyText,
+  onReveal,
+  'data-state': dataState,
+  onAnimationEnd,
+}: FullTitleModalProps) {
   const fullTitle = item.sessionTitle || item.preferredTitle;
 
   return (
-    <div className="modal-backdrop" onClick={onClose} data-testid="full-title-modal">
-      <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+    <div
+      className="modal-backdrop motion-modal-backdrop"
+      onClick={onClose}
+      data-testid="full-title-modal"
+      data-state={dataState}
+      onAnimationEnd={onAnimationEnd}
+    >
+      <div className="modal-panel motion-modal-panel" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>条目完整标题与详情</h3>
           <button type="button" className="row-action-btn" onClick={onClose} aria-label="关闭">

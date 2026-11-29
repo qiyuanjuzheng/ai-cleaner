@@ -14,7 +14,15 @@ import { flushSync } from 'react-dom';
 import type { CoreClient } from '../rpc/client';
 import type { SettingsPatch } from '../rpc/types';
 import { applyThemeToRoot } from './themeRoot';
-import { applyChoice, choiceOf, resolveTheme, type ResolvedTheme, type ThemeState } from './themeState';
+import {
+  applyChoice,
+  choiceOf,
+  resolveTheme,
+  transitionKindBetween,
+  type ResolvedTheme,
+  type ThemeState,
+} from './themeState';
+import { runThemeTransition, type ThemeTransitionHandle } from './themeTransition';
 import type { ThemeChoice } from './themes';
 /**
  * ThemeController（需求 3.6、3.13、4.1、4.4–4.8）。
@@ -25,7 +33,8 @@ import type { ThemeChoice } from './themes';
  * 同时订阅 `prefers-color-scheme: dark`：只有 `default` + `system` 时系统明暗变化才改变显示
  * （来源 `system`，从不走 Kiroween 编排）；其余情况只更新 `systemDark`。系统变化从不持久化。
  *
- * 本阶段为瞬时提交；任务 8 在 `selectTheme` 中用过渡引擎包裹 `commitTheme`。
+ * 每次切换经 `runThemeTransition` 播放过渡（circle / summon / dawn，或降级、Reduced_Motion 瞬时）；
+ * 过渡进行中的新选择会打断当前过渡并以最新选择为目标（需求 8.5）。
  */
 export type ThemeSelectionSource = 'panel' | 'menu' | 'invitation' | 'system' | 'boot';
 export interface SelectThemeOptions {
@@ -118,39 +127,81 @@ export function ThemeProvider({ core, initialState, lateSettings, children }: Th
   coreRef.current = core;
   const persistRef = useRef<((patch: SettingsPatch) => void) | null>(null);
   if (!persistRef.current) persistRef.current = createPersistQueue(() => coreRef.current);
+  // 最新的目标状态：等于已提交状态，或进行中过渡将要提交的状态。新选择基于它计算，
+  // 这样打断时以“最新选择”为准，而不是以尚未提交的中间状态为准（需求 8.5）。
+  const targetRef = useRef<ThemeState>(initialState);
+  // 最近一次切换的 commit 是否尚未执行（View Transition 的 update 回调是异步的）。
+  const pendingCommitRef = useRef(false);
+  // 进行中的过渡句柄与代次；代次用于让被打断的过渡的迟到 commit 成为空操作。
+  const activeRef = useRef<ThemeTransitionHandle | null>(null);
+  const generationRef = useRef(0);
   /**
-   * 提交步骤：同步写根元素两个属性，并用 `flushSync` 让依赖主题的组件在同一帧完成渲染。
-   * 任务 8 在 View Transition 的 update 回调内调用它，并按 `source` 选择过渡：
-   * `system` 只用圆形揭示规则，从不使用 Kiroween 的进入/退出编排。本阶段为瞬时提交。
+   * 结束进行中的过渡（需求 8.5）：`skip()` 取消 Web Animations、移除 FX 节点与
+   * `data-theme-transition`。被打断的过渡若尚未提交，其迟到的 commit 会因代次过期而被忽略，
+   * 随后的新过渡从当前已应用状态出发直接走向最新选择，不留中间态。
    */
-  const commitTheme = useCallback((next: ThemeState, _source: ThemeSelectionSource) => {
-    stateRef.current = next;
-    applyThemeToRoot(resolveTheme(next.themeId, next.appearanceMode, next.systemDark));
-    flushSync(() => setState(next));
+  const interruptActive = useCallback(() => {
+    const active = activeRef.current;
+    activeRef.current = null;
+    generationRef.current += 1;
+    active?.skip();
   }, []);
   // 启动后是否已有主动选择（`boot` / `system` 以外的来源）；为真时忽略迟到的启动设置。
   const userSelectedRef = useRef(false);
   /**
-   * `selectTheme` 与 `applySavedSettings` 共用的切换路径：提交，再按来源决定是否持久化。
-   * 任务 8 在这里接入过渡引擎，两种入口因此遵循相同的过渡规则（需求 5.16）。
+   * 所有改变显示的切换共用的路径（面板、菜单、邀请、系统明暗、迟到的启动设置，需求 5.16）：
+   * 1. 打断进行中的过渡；
+   * 2. 用 `transitionKindBetween(已应用 key, 目标 key)` 选择过渡类型，`system` 只会是 `circle`；
+   * 3. `runThemeTransition` 的 commit 内同步 `applyThemeToRoot` 并 `flushSync` 更新 React 状态；
+   * 4. 立即（不等待过渡，过渡也不等待 RPC，需求 8.8）把选择交给串行持久化队列，
+   *    队列只发送最新一次选择；`boot` 与系统明暗变化（`persist = false`）不持久化。
    */
   const switchTo = useCallback(
-    (next: ThemeState, opts: SelectThemeOptions) => {
+    (next: ThemeState, opts: SelectThemeOptions, persist = true) => {
       if (opts.source !== 'boot' && opts.source !== 'system') userSelectedRef.current = true;
-      commitTheme(next, opts.source);
-      if (opts.source !== 'boot') {
+      interruptActive();
+      targetRef.current = next;
+      const generation = generationRef.current;
+
+      const applied = stateRef.current;
+      const fromKey = resolveTheme(applied.themeId, applied.appearanceMode, applied.systemDark).key;
+      const resolved = resolveTheme(next.themeId, next.appearanceMode, next.systemDark);
+      let kind = transitionKindBetween(fromKey, resolved.key);
+      // 系统明暗变化从不使用 Kiroween 的进入/退出编排（需求 4.8）。
+      if (opts.source === 'system' && kind !== null) kind = 'circle';
+
+      pendingCommitRef.current = true;
+      const commit = () => {
+        if (generation !== generationRef.current) return;
+        pendingCommitRef.current = false;
+        // 读取最新目标：过渡期间仅 systemDark 可能被更新（不改变解析出的 key）。
+        const final = targetRef.current;
+        stateRef.current = final;
+        applyThemeToRoot(resolveTheme(final.themeId, final.appearanceMode, final.systemDark));
+        flushSync(() => setState(final));
+      };
+      const handle = runThemeTransition({ kind, origin: opts.origin, commit });
+      // 降级与瞬时路径会在 runThemeTransition 内同步提交，此时代次仍有效，句柄照常登记。
+      if (generation === generationRef.current) {
+        activeRef.current = handle;
+        void handle.finished.then(() => {
+          if (activeRef.current === handle) activeRef.current = null;
+        });
+      }
+
+      if (persist && opts.source !== 'boot') {
         persistRef.current?.({ themeId: next.themeId, appearanceMode: next.appearanceMode });
       }
     },
-    [commitTheme],
+    [interruptActive],
   );
   const selectTheme = useCallback(
-    (choice: ThemeChoice, opts: SelectThemeOptions) => switchTo(applyChoice(stateRef.current, choice), opts),
+    (choice: ThemeChoice, opts: SelectThemeOptions) => switchTo(applyChoice(targetRef.current, choice), opts),
     [switchTo],
   );
   const applySavedSettings = useCallback(
     (saved: SavedThemeSettings, opts: SelectThemeOptions) => {
-      const current = stateRef.current;
+      const current = targetRef.current;
       if (current.themeId === saved.themeId && current.appearanceMode === saved.appearanceMode) return;
       switchTo({ ...current, themeId: saved.themeId, appearanceMode: saved.appearanceMode }, opts);
     },
@@ -158,19 +209,26 @@ export function ThemeProvider({ core, initialState, lateSettings, children }: Th
   );
   const setSystemDark = useCallback(
     (systemDark: boolean) => {
-      const current = stateRef.current;
+      const current = targetRef.current;
       if (current.systemDark === systemDark) return;
       const next = { ...current, systemDark };
       if (followsSystem(current)) {
-        commitTheme(next, 'system');
+        // 系统明暗变化不是用户选择，从不持久化。
+        switchTo(next, { source: 'system' }, false);
         return;
       }
       // Kiroween 或固定浅色 / 深色：解析结果不变，只记录最新的系统明暗，不触碰根元素（需求 4.7、4.8）。
-      stateRef.current = next;
-      setState(next);
+      // 过渡尚未提交时只更新目标，commit 落地时会带上最新 systemDark；stateRef 保持为已应用状态。
+      targetRef.current = next;
+      if (!pendingCommitRef.current) {
+        stateRef.current = next;
+        setState(next);
+      }
     },
-    [commitTheme],
+    [switchTo],
   );
+  // 卸载时结束进行中的过渡，清理 FX 节点与根元素标记。
+  useEffect(() => () => interruptActive(), [interruptActive]);
   // 挂载时：先读取当前系统明暗（与初始状态不一致时以系统为准），再保证根元素与状态一致，
   // 最后订阅 `change`。在绘制前完成，避免先画出过期的明暗。
   useLayoutEffect(() => {
@@ -179,6 +237,7 @@ export function ThemeProvider({ core, initialState, lateSettings, children }: Th
     if (initialDark !== stateRef.current.systemDark) {
       const next = { ...stateRef.current, systemDark: initialDark };
       stateRef.current = next;
+      targetRef.current = next;
       setState(next);
     }
     // 启动序列通常已应用过，重复写入无副作用。

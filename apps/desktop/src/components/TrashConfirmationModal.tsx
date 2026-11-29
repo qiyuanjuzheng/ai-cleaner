@@ -3,8 +3,9 @@ import { useMemo, useState } from 'react';
 import { abbreviatePath, formatBytes, trashName, trashRestoreHint } from '../lib/format';
 import { RECOMMENDATION_FILL, RECOMMENDATION_TEXT } from '../lib/theme';
 import type { CleanableItemDTO, PlatformKind, TrashPreviewResponse } from '../rpc/types';
+import type { PresenceInjectedProps } from './Presence';
 
-interface TrashConfirmationModalProps {
+interface TrashConfirmationModalProps extends PresenceInjectedProps {
   preview: TrashPreviewResponse;
   platform: PlatformKind;
   isExecuting: boolean;
@@ -22,6 +23,8 @@ export function TrashConfirmationModal({
   onCancel,
   onConfirm,
   onRefreshPreview,
+  'data-state': dataState,
+  onAnimationEnd,
 }: TrashConfirmationModalProps) {
   const [acknowledgedRisk, setAcknowledgedRisk] = useState(false);
 
@@ -53,8 +56,14 @@ export function TrashConfirmationModal({
   const canConfirm = !isExecuting && preview.items.length > 0 && (!preview.hasNotRecommended || acknowledgedRisk);
 
   return (
-    <div className="modal-backdrop" onClick={() => !isExecuting && onCancel()} data-testid="trash-confirm-modal">
-      <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+    <div
+      className="modal-backdrop motion-modal-backdrop"
+      onClick={() => !isExecuting && onCancel()}
+      data-testid="trash-confirm-modal"
+      data-state={dataState}
+      onAnimationEnd={onAnimationEnd}
+    >
+      <div className="modal-panel motion-modal-panel" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <div
             style={{

@@ -1,12 +1,16 @@
 import { ShieldCheck, Sparkles, TrendingUp } from 'lucide-react';
 import { formatBytes, trashName } from '../lib/format';
 import type { PlatformKind } from '../rpc/types';
+import type { ThemeKey } from '../lib/themes';
+import { LanternFace } from './decorations/KiroweenScanner';
 
 interface ScanReadyHeroProps {
   historicalFreedBytes: number;
   platform: PlatformKind;
   onStartScan: () => void;
   onOpenHistory: () => void;
+  /** 当前 data-theme-key；为 kiroween 时光球显示为南瓜灯。 */
+  themeKey?: ThemeKey;
 }
 
 export function ScanReadyHero({
@@ -14,6 +18,7 @@ export function ScanReadyHero({
   platform,
   onStartScan,
   onOpenHistory,
+  themeKey,
 }: ScanReadyHeroProps) {
   return (
     <section className="hero-center-stage" data-testid="scan-ready-hero">
@@ -31,7 +36,10 @@ export function ScanReadyHero({
         className="ready-orb-btn"
         onClick={onStartScan}
         data-testid="start-scan-button"
+        data-lantern={themeKey === 'kiroween' || undefined}
       >
+        {/* Kiroween：南瓜灯造型，渐变来自 --orb-gradient，雕刻的眼口叠加在 Sparkles 图标两侧与下方（需求 6.9）。 */}
+        {themeKey === 'kiroween' ? <LanternFace /> : null}
         <Sparkles size={28} />
         <span style={{ fontSize: 16, fontWeight: 700 }}>开始扫描</span>
         <span style={{ fontSize: 11, opacity: 0.88 }}>安全只读扫描</span>

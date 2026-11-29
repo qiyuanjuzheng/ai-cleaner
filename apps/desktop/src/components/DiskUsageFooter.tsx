@@ -24,7 +24,7 @@ export function DiskUsageFooter({ capacity, unavailable, lastScanTime, platform 
       </div>
 
       <div className="disk-bar-track" aria-hidden="true">
-        <div className="disk-bar-fill" style={{ width: `${(usedFraction * 100).toFixed(1)}%` }} />
+        <div className="disk-bar-fill" style={{ transform: `scaleX(${usedFraction.toFixed(3)})` }} />
       </div>
 
       <div className="disk-footer-row">

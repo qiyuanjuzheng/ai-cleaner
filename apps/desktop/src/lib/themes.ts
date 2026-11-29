@@ -1,5 +1,15 @@
 import type { ComponentType } from 'react';
 import type { ThemeId } from '../rpc/types';
+import type { CelebrationComponent } from '../components/CelebrationBurst';
+import { KiroweenDecorations } from '../components/decorations/KiroweenDecorations';
+import { GhostBurst } from '../components/decorations/GhostBurst';
+import {
+  CIRCLE_TRANSITION,
+  DAWN_TRANSITION,
+  SUMMON_TRANSITION,
+  type TransitionKind,
+  type TransitionSpec,
+} from './themeTransition';
 
 /**
  * Theme_Registry（需求 1.9、1.10、2.1、2.2、6.1）。
@@ -16,13 +26,7 @@ export type ThemeChoice = 'light' | 'dark' | 'system' | 'kiroween';
 /** 写入 `data-theme`，决定 `color-scheme` 与客户端 Logo 变体。 */
 export type ColorScheme = 'light' | 'dark';
 
-export type TransitionKind = 'circle' | 'summon' | 'dawn';
-
-export interface TransitionSpec {
-  kind: TransitionKind;
-  /** 编排总时长（毫秒），见 Theme Transition Engine。 */
-  durationMs: number;
-}
+export type { TransitionKind, TransitionSpec };
 
 /** 本地日期的月（1–12）与日。 */
 export interface MonthDay {
@@ -57,8 +61,10 @@ export interface ThemeDefinition {
   /** 色彩方案，同时决定客户端 Logo 变体（`data-theme`）。 */
   scheme: ColorScheme;
   preview: ThemePreview;
-  /** 装饰层组件，仅 Kiroween 提供（由任务 11 接入）。 */
+  /** 装饰层组件，仅 Kiroween 提供；App 在该主题生效时挂载。 */
   decoration?: ComponentType;
+  /** 清理成功的庆祝效果；未提供时使用默认粒子迸发（需求 9.11，Kiroween 版本由任务 11 接入）。 */
+  celebration?: CelebrationComponent;
   /** 进入该主题时使用的过渡。 */
   transitionIn: TransitionSpec;
   /** 离开该主题时使用的过渡。 */
@@ -73,9 +79,9 @@ export interface ThemeOption {
   caption: string;
   /** 一项为单主题预览；“跟随系统”依次为浅色与深色，沿对角线拼接。 */
   previews: readonly ThemePreview[];
+  /** 与 `previews` 一一对应的主题 key，决定每个迷你窗口播放哪种装饰动画（需求 10.3）。 */
+  previewKeys: readonly ThemeKey[];
 }
-
-const CIRCLE_TRANSITION: TransitionSpec = { kind: 'circle', durationMs: 680 };
 
 export const LIGHT_THEME: ThemeDefinition = {
   id: 'light',
@@ -129,8 +135,11 @@ export const KIROWEEN_THEME: ThemeDefinition = {
     accent: '#9046ff',
     accentAlt: '#ff9a3c',
   },
-  transitionIn: { kind: 'summon', durationMs: 1400 },
-  transitionOut: { kind: 'dawn', durationMs: 950 },
+  decoration: KiroweenDecorations,
+  // 需求 6.11：清理成功以小幽灵上浮取代默认粒子迸发。
+  celebration: GhostBurst,
+  transitionIn: SUMMON_TRANSITION,
+  transitionOut: DAWN_TRANSITION,
   seasonal: {
     start: { month: 10, day: 25 },
     end: { month: 12, day: 15 },
@@ -166,6 +175,7 @@ export function deriveThemeOptions(registry: readonly ThemeDefinition[]): readon
       label: definition.label,
       caption: definition.caption,
       previews: [definition.preview],
+      previewKeys: [definition.key],
     });
     if (definition === lastDefault && lightDefault && darkDefault) {
       options.push({
@@ -173,6 +183,7 @@ export function deriveThemeOptions(registry: readonly ThemeDefinition[]): readon
         label: SYSTEM_OPTION_LABEL,
         caption: SYSTEM_OPTION_CAPTION,
         previews: [lightDefault.preview, darkDefault.preview],
+        previewKeys: [lightDefault.key, darkDefault.key],
       });
     }
   }
@@ -181,6 +192,14 @@ export function deriveThemeOptions(registry: readonly ThemeDefinition[]): readon
 
 /** 面板选项：浅色磨砂、深色极光、跟随系统、Kiroween。 */
 export const THEME_OPTIONS: readonly ThemeOption[] = deriveThemeOptions(THEME_REGISTRY);
+
+/** 按 `data-theme-key` 查找注册项。 */
+export function themeDefinitionForKey(
+  key: ThemeKey,
+  registry: readonly ThemeDefinition[] = THEME_REGISTRY
+): ThemeDefinition | undefined {
+  return registry.find((definition) => definition.key === key);
+}
 
 /** 选项的显示名称，取自注册表（替代旧的 `appearanceDisplayName`）。 */
 export function themeOptionLabel(choice: ThemeChoice, options: readonly ThemeOption[] = THEME_OPTIONS): string {

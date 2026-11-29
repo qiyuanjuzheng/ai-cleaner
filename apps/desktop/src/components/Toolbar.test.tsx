@@ -4,6 +4,14 @@ import { expect, it, vi } from 'vitest';
 import type { ThemeChoice } from '../lib/themes';
 import { Toolbar } from './Toolbar';
 
+/** 关闭后面板先以 data-state="closed" 播放退出动画，在自身 animationend 后才卸载（需求 9.6）。 */
+function expectPanelClosesAfterExit() {
+  const panel = screen.getByTestId('theme-panel');
+  expect(panel).toHaveAttribute('data-state', 'closed');
+  fireEvent.animationEnd(panel);
+  expect(screen.queryByTestId('theme-panel')).not.toBeInTheDocument();
+}
+
 function baseProps() {
   return {
     themeChoice: 'light' as ThemeChoice,
@@ -53,9 +61,9 @@ it('shows the current theme label on the appearance entry and toggles the theme 
   // 再次点击按钮关闭面板：按钮不算作面板外部，pointerdown 不会先关闭再被 click 重新打开。
   fireEvent.pointerDown(button);
   fireEvent.click(button);
-  expect(screen.queryByTestId('theme-panel')).not.toBeInTheDocument();
   expect(button).toHaveAttribute('aria-expanded', 'false');
   expect(button).not.toHaveAttribute('aria-controls');
+  expectPanelClosesAfterExit();
 
   rerender(<Toolbar {...props} themeChoice="kiroween" themeLabel="Kiroween" />);
   expect(screen.getByTestId('toolbar-appearance')).toHaveTextContent('Kiroween');
@@ -72,9 +80,10 @@ it('reports the picked card with its rect, closes the panel at once and returns 
   const [choice, rect] = props.onSelectTheme.mock.calls[0];
   expect(choice).toBe('dark');
   expect(rect).toEqual(expect.objectContaining({ left: expect.any(Number), width: expect.any(Number) }));
-  expect(screen.queryByTestId('theme-panel')).not.toBeInTheDocument();
   expect(button).toHaveAttribute('aria-expanded', 'false');
+  // 焦点在退出动画开始时就还给按钮，不等待动画结束。
   expect(button).toHaveFocus();
+  expectPanelClosesAfterExit();
 });
 
 it('closes the panel on an outside pointerdown without selecting', () => {
@@ -82,7 +91,7 @@ it('closes the panel on an outside pointerdown without selecting', () => {
   render(<Toolbar {...props} />);
   fireEvent.click(screen.getByTestId('toolbar-appearance'));
   fireEvent.pointerDown(screen.getByTestId('toolbar-add-custom'));
-  expect(screen.queryByTestId('theme-panel')).not.toBeInTheDocument();
+  expectPanelClosesAfterExit();
   expect(props.onSelectTheme).not.toHaveBeenCalled();
 });
 

@@ -185,6 +185,8 @@
   --brand-gradient: linear-gradient(135deg, var(--p-emerald-700), var(--p-cyan-700));
   --brand-on: var(--p-white);
   --brand-glow: color-mix(in srgb, var(--p-emerald-700) 30%, transparent);
+  /* 主题切换圆形揭示的边缘光晕 */
+  --fx-ring: color-mix(in srgb, var(--p-cyan-700) 55%, transparent);
   --danger-gradient: linear-gradient(135deg, var(--p-crimson-600), var(--p-crimson-700));
   --danger-on: var(--p-white);
   --danger-glow: color-mix(in srgb, var(--p-crimson-600) 32%, transparent);
@@ -383,6 +385,8 @@
   --brand-gradient: linear-gradient(135deg, var(--p-mint-300), var(--p-cyan-400));
   --brand-on: var(--p-forest-950);
   --brand-glow: color-mix(in srgb, var(--p-mint-300) 34%, transparent);
+  /* 主题切换圆形揭示的边缘光晕 */
+  --fx-ring: color-mix(in srgb, var(--p-cyan-400) 60%, transparent);
   --danger-gradient: linear-gradient(135deg, var(--p-crimson-600), var(--p-crimson-700));
   --danger-on: var(--p-white);
   --danger-glow: color-mix(in srgb, var(--p-crimson-600) 36%, transparent);
@@ -576,6 +580,8 @@
   --brand-gradient: linear-gradient(135deg, var(--p-brand-violet-deep), var(--p-brand-violet));
   --brand-on: var(--p-white);
   --brand-glow: color-mix(in srgb, var(--p-brand-violet) 45%, transparent);
+  /* 主题切换圆形揭示的边缘光晕 */
+  --fx-ring: color-mix(in srgb, var(--p-brand-violet) 60%, transparent);
   --danger-gradient: linear-gradient(135deg, var(--p-rust-700), var(--p-crimson-600));
   --danger-on: var(--p-white);
   --danger-glow: color-mix(in srgb, var(--p-crimson-600) 40%, transparent);

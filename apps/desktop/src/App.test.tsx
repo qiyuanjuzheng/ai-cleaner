@@ -487,7 +487,9 @@ describe('App integration with CoreClient', () => {
     expect(appearanceButton).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByTestId('theme-option-light')).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(screen.getByTestId('theme-option-dark'));
-    expect(screen.queryByTestId('theme-panel')).not.toBeInTheDocument();
+    // 面板立即进入退出状态，播放完共享弹出层的退出动画后卸载。
+    expect(screen.getByTestId('theme-panel')).toHaveAttribute('data-state', 'closed');
+    await waitFor(() => expect(screen.queryByTestId('theme-panel')).not.toBeInTheDocument());
     expect(appearanceButton).toHaveAttribute('aria-expanded', 'false');
     expect(appearanceButton).toHaveTextContent('深色极光');
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
@@ -500,7 +502,8 @@ describe('App integration with CoreClient', () => {
     fireEvent.click(appearanceButton);
     expect(screen.getByTestId('theme-option-dark')).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(screen.getByTestId('theme-option-kiroween'));
-    expect(screen.queryByTestId('theme-panel')).not.toBeInTheDocument();
+    expect(screen.getByTestId('theme-panel')).toHaveAttribute('data-state', 'closed');
+    await waitFor(() => expect(screen.queryByTestId('theme-panel')).not.toBeInTheDocument());
     expect(appearanceButton).toHaveTextContent('Kiroween');
     expect(document.documentElement).toHaveAttribute('data-theme-key', 'kiroween');
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
@@ -526,9 +529,12 @@ describe('App integration with CoreClient', () => {
     await waitFor(() => expect(appearanceButton).toHaveTextContent('浅色磨砂'));
     expect(setThemeMenuState).toHaveBeenNthCalledWith(1, 'system');
     expect(setThemeMenuState).toHaveBeenLastCalledWith('light');
+    expect(screen.queryByTestId('kiroween-decorations')).not.toBeInTheDocument();
 
     act(() => triggerMenu('theme.kiroween'));
     expect(document.documentElement).toHaveAttribute('data-theme-key', 'kiroween');
+    // 装饰层只在 Kiroween 生效时挂载（需求 6.7、6.12）
+    expect(screen.getByTestId('kiroween-decorations')).toHaveAttribute('aria-hidden', 'true');
     expect(appearanceButton).toHaveTextContent('Kiroween');
     expect(setThemeMenuState).toHaveBeenLastCalledWith('kiroween');
     await waitFor(() => {
@@ -537,6 +543,7 @@ describe('App integration with CoreClient', () => {
 
     act(() => triggerMenu('theme.dark'));
     expect(document.documentElement).toHaveAttribute('data-theme-key', 'dark');
+    expect(screen.queryByTestId('kiroween-decorations')).not.toBeInTheDocument();
     expect(appearanceButton).toHaveTextContent('深色极光');
     expect(setThemeMenuState).toHaveBeenLastCalledWith('dark');
     await waitFor(() => {
@@ -612,6 +619,33 @@ describe('App integration with CoreClient', () => {
     fireEvent.click(await screen.findByTestId('toggle-project-protection-btn'));
 
     await screen.findByTestId('project-protected-banner');
+  });
+
+  it('remounts the detail view container with the enter animation on each sidebar view change only', async () => {
+    const { transport } = createMockTransport({ platform: 'macos' });
+    render(<App client={new CoreClient(transport)} />);
+
+    fireEvent.click(screen.getByTestId('start-scan-button'));
+    await screen.findByTestId('item-list-view');
+    const overview = screen.getByTestId('detail-view');
+    expect(overview).toHaveClass('detail-view', 'motion-view-enter');
+    expect(overview).toHaveAttribute('data-view', 'allClients');
+
+    // 筛选（搜索）变化不属于视图切换：容器保持同一节点，不重播进入动画。
+    fireEvent.change(screen.getByTestId('items-search-input'), { target: { value: 'cache' } });
+    expect(screen.getByTestId('detail-view')).toBe(overview);
+
+    fireEvent.click(screen.getByTestId('nav-history'));
+    await screen.findByTestId('cleanup-history-view');
+    const history = screen.getByTestId('detail-view');
+    expect(history).not.toBe(overview);
+    expect(history).toHaveClass('motion-view-enter');
+    expect(history).toHaveAttribute('data-view', 'history');
+
+    fireEvent.click(screen.getByTestId('nav-excluded'));
+    await screen.findByTestId('excluded-items-view');
+    expect(screen.getByTestId('detail-view')).not.toBe(history);
+    expect(screen.getByTestId('detail-view')).toHaveAttribute('data-view', 'excluded');
   });
 });
 

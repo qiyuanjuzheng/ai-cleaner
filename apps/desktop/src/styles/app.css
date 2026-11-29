@@ -212,7 +212,7 @@ button:disabled {
   align-items: center;
   gap: 9px;
   text-align: left;
-  transition: background 140ms ease, color 140ms ease;
+  transition: background-color var(--dur-hover) var(--ease-standard), color var(--dur-hover) var(--ease-standard);
 }
 
 .sidebar-tile:hover {
@@ -299,8 +299,11 @@ button:disabled {
 .disk-bar-fill {
   height: 100%;
   border-radius: 999px;
+  width: 100%;
   background: linear-gradient(90deg, var(--fill-link), var(--fill-recommended));
-  transition: width 320ms ease;
+  /* 用量由 DiskUsageFooter 写入 scaleX；只动画 transform（需求 9.13）。 */
+  transform-origin: left center;
+  transition: transform var(--dur-emphasis) var(--ease-standard);
 }
 
 /* Detail Main Pane */
@@ -390,6 +393,15 @@ button:disabled {
   min-height: 0;
 }
 
+/* 侧边栏视图容器（进入动画见 motion.css 的 .motion-view-enter），布局上透明地承接各视图。 */
+.detail-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
 /* Top Toolbar */
 .top-toolbar {
   height: 48px;
@@ -414,7 +426,7 @@ button:disabled {
   font-size: 12px;
   font-weight: 500;
   box-shadow: var(--shadow-pill);
-  transition: transform 140ms ease, background 140ms ease;
+  transition: transform var(--dur-hover) var(--ease-standard), background-color var(--dur-hover) var(--ease-standard);
 }
 
 .toolbar-btn:hover:not(:disabled) {
@@ -474,7 +486,7 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  transition: transform 140ms ease, filter 140ms ease;
+  transition: transform var(--dur-hover) var(--ease-standard);
 }
 
 .btn-glow-primary:hover:not(:disabled) {
@@ -498,7 +510,7 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  transition: transform 140ms ease, filter 140ms ease;
+  transition: transform var(--dur-hover) var(--ease-standard);
 }
 
 .btn-glow-danger:hover:not(:disabled) {
@@ -548,7 +560,7 @@ button:disabled {
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 400;
-  transition: background 140ms ease, color 140ms ease;
+  transition: background-color var(--dur-hover) var(--ease-standard), color var(--dur-hover) var(--ease-standard);
 }
 
 .segmented-btn.active {
@@ -629,7 +641,7 @@ button:disabled {
   align-items: center;
   gap: 8px;
   text-align: left;
-  transition: background 140ms ease, border-color 140ms ease;
+  transition: background-color var(--dur-hover) var(--ease-standard);
 }
 
 .tier-segment:hover {
@@ -762,7 +774,7 @@ button:disabled {
   border-left: 1px solid var(--border-rim);
   border-right: 1px solid var(--border-rim);
   border-bottom: 1px solid var(--divider);
-  transition: background 110ms ease;
+  transition: background-color var(--dur-hover) var(--ease-standard);
 }
 
 .item-row-card.first {
@@ -867,7 +879,7 @@ button:disabled {
   justify-content: center;
   color: #ffffff;
   flex-shrink: 0;
-  transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
+  transition: background-color var(--dur-hover) var(--ease-standard), transform var(--dur-hover) var(--ease-standard);
 }
 
 .check-btn:active:not(:disabled) {
@@ -912,7 +924,7 @@ button:disabled {
   justify-content: center;
   gap: 6px;
   box-shadow: 0 14px 40px var(--orb-glow), inset 0 1px 1px rgba(255, 255, 255, 0.45);
-  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
+  transition: transform var(--dur-enter) var(--ease-enter);
 }
 
 .ready-orb-btn:hover {
@@ -1003,7 +1015,7 @@ button:disabled {
   align-items: center;
   gap: 5px;
   flex-shrink: 0;
-  animation: slide-in-card 260ms ease-out;
+  animation: slide-in-card var(--dur-view) var(--ease-enter);
 }
 
 /* Floating Bottom Action Bar */
@@ -1033,7 +1045,7 @@ button:disabled {
   border: 1px solid var(--border-rim);
   box-shadow: var(--shadow-elevated);
   backdrop-filter: blur(18px);
-  animation: dock-rise 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  /* 进入/退出由共享 Dock 模式 .motion-dock 驱动（styles/motion.css）。 */
 }
 
 .sparkle-burst {
@@ -1049,6 +1061,7 @@ button:disabled {
   height: 6px;
   border-radius: 50%;
   background: var(--fill-recommended);
+  /* 清理成功的庆祝效果属专属编排，不受 9.3 的进入/退出时长范围约束。 */
   animation: sparkle-pop 750ms ease-out forwards;
 }
 
@@ -1226,17 +1239,6 @@ button:disabled {
   }
 }
 
-@keyframes dock-rise {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
 @keyframes slide-in-card {
   from {
     opacity: 0;
@@ -1295,23 +1297,4 @@ button:disabled {
 .spin-icon {
   animation: spin-orbital 1s linear infinite;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .aurora-blob,
-  .brand-emblem.scanning,
-  .orbital-ring-outer,
-  .orbital-ring-inner,
-  .floating-pill,
-  .ticker-card,
-  .sparkle-dot,
-  .spin-icon {
-    animation: none !important;
-  }
-  .ready-orb-btn,
-  .toolbar-btn,
-  .btn-glow-primary,
-  .btn-glow-danger,
-  .disk-bar-fill {
-    transition: none !important;
-  }
-}
+/* Reduced_Motion 规则统一放在 styles/motion.css。 */

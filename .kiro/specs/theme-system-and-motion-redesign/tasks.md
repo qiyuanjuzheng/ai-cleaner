@@ -217,194 +217,194 @@
     - 任意注册表内容与 ThemeState 下，面板按顺序为每个选项渲染且只渲染一个 radio，恰有一个选中且等于 `choiceOf(state)`
     - **Validates: Requirements 1.10, 3.2, 3.5, 4.3**
 
-- [ ] 8. 主题切换过渡引擎
-  - [~] 8.1 实现过渡阶段数据与 validatePhases
+- [x] 8. 主题切换过渡引擎
+  - [x] 8.1 实现过渡阶段数据与 validatePhases
     - 新增 `lib/themeTransition.ts` 的阶段模型：`circle`（680 ms）、`summon`（flicker 0–120、flight 120–700、engulf 700–1400，蝙蝠 700–1300）、`dawn`（vanish 0–300、wipe 300–950）以阶段数据声明；`validatePhases()` 校验顺序、禁止重叠与总时长预算
     - 在 `ThemeDefinition.transitionIn/Out` 中引用对应规格
     - _Requirements: 8.2, 8.3, 8.4, 8.13_
 
-  - [~] 8.2 实现 runThemeTransition 的降级、Reduced_Motion 与清理框架
+  - [x] 8.2 实现 runThemeTransition 的降级、Reduced_Motion 与清理框架
     - 特性检测 `document.startViewTransition`；不可用或 summon/dawn 缺少 mask 支持时使用 `html.theme-xfade`（320 ms，`background-color`/`color`/`border-color`/`fill`/`stroke`）；`prefers-reduced-motion` 命中则瞬时 commit
     - commit 回调内同步 `applyThemeToRoot` 并 `flushSync` 更新 React 状态；常驻 FX 层容器，子节点每次运行时创建并在 `finally` 中移除，同时移除 `data-theme-transition`；任何错误回退为瞬时 commit；过渡不等待 RPC
     - _Requirements: 8.6, 8.7, 8.8, 8.10, 8.11, 8.14, 13.6_
 
-  - [~] 8.3 实现 circle 圆形揭示过渡
+  - [x] 8.3 实现 circle 圆形揭示过渡
     - View Transition 下用 `clip-path: circle()` 从点击位置展开到最远角，FX 光环沿边缘缩放并使用主题 `--fx-ring` 光晕；旧快照缩放至 0.985 并变暗；关闭 UA 默认动画的 CSS；macOS 透明窗口过渡期间临时使用不透明 `--canvas-bg`
     - `light ↔ dark` 与系统明暗变化（含 `source: 'system'`）使用该类型
     - _Requirements: 8.1, 8.2, 4.8, 8.12_
 
-  - [~] 8.4 实现 summon 与 dawn 过渡
+  - [x] 8.4 实现 summon 与 dawn 过渡
     - summon：旧快照亮度闪烁 120 ms → Kiro 幽灵（内联 SVG 精灵）从触发按钮飞向中心 → 幽灵形 `mask-image`（同时写 `-webkit-mask-*`）放大吞没屏幕，蝙蝠 SVG 从边缘散开
     - dawn：幽灵缩小消失后，新快照线性渐变遮罩自上而下擦除并带日光线；vanish 必须在 wipe 之前结束
     - 先落地幽灵 SVG 单一路径模块 `components/decorations/ghost.ts`，供过渡与任务 11 复用
     - _Requirements: 8.3, 8.4, 8.13, 13.7_
 
-  - [~] 8.5 实现打断处理并接入控制器
+  - [x] 8.5 实现打断处理并接入控制器
     - 过渡进行中收到新选择时 `skipTransition()`，取消进行中的 Web Animations 并重置 FX 层，以最新选择为目标继续，只持久化最后一次选择
     - `selectTheme` 通过 `transitionKindBetween` 选择类型并调用 `runThemeTransition`，替换任务 5.1 的瞬时提交；`source: 'system'` 只产生 `circle`；晚到的启动设置（`source: 'boot'`）同样走该路径
     - _Requirements: 3.6, 5.16, 8.5, 8.8_
 
-  - [~] 8.6 编写过渡引擎单元测试
+  - [x] 8.6 编写过渡引擎单元测试
     - 使用 mock 的 `startViewTransition`、假计时器与 `matchMedia`：Reduced_Motion 即时切换且无 FX 节点、降级路径、阶段错误回退、清理后无残留节点与 `data-theme-transition`、各过渡阶段顺序与时长预算、主题切换后令牌在 100 ms 内生效
     - _Requirements: 8.1, 8.6, 8.7, 8.10, 8.11, 8.13, 8.14, 13.2_
 
-  - [~] 8.7 编写属性测试：过渡控制器最终状态一致
+  - [x] 8.7 编写属性测试：过渡控制器最终状态一致
     - **Property 9: 过渡控制器最终状态一致**
     - 任意选择序列（含打断、Reduced_Motion 开关、是否支持 View Transitions），结束后根属性等于 `resolveTheme(最后一次选择)`，FX 层为空，`data-theme-transition` 不存在，最后持久化的是最后一次选择
     - **Validates: Requirements 8.5, 8.10, 8.11, 1.3**
 
-  - [~] 8.8 编写属性测试：编排校验
+  - [x] 8.8 编写属性测试：编排校验
     - **Property 10: 编排校验**
     - 任意阶段列表被接受当且仅当顺序、重叠与总时长均合法；内置三类合法，dawn 非原顺序排列被拒绝
     - **Validates: Requirements 8.2, 8.3, 8.4, 8.13**
-- [ ] 9. 全应用动效体系
-  - [~] 9.1 建立动效令牌与 Reduced_Motion 规则
+- [x] 9. 全应用动效体系
+  - [x] 9.1 建立动效令牌与 Reduced_Motion 规则
     - 新增 `styles/motion.css`（`--dur-press/hover/enter/exit/view/emphasis/count`、`--ease-standard/enter/exit/spring`）与 `lib/motion.ts` 同名 TS 常量及 reduced-motion 查询
     - 把 `app.css` 中现有 140ms / 220ms 等字面量全部替换为令牌；添加单个 `@media (prefers-reduced-motion: reduce)` 块：位移/缩放/旋转/循环动画改为 ≤ 100 ms 淡入淡出或直接切换；应用内不提供动效设置
     - _Requirements: 9.1, 9.2, 9.3, 9.15, 9.19_
 
-  - [~] 9.2 实现窗口可见性 hook 并暂停循环动画
+  - [x] 9.2 实现窗口可见性 hook 并暂停循环动画
     - 新增 `useWindowVisibility`，以 `document.hidden` 与 `visibilitychange` 为依据，窗口隐藏时在根元素设置 `data-window-hidden`；CSS 在该属性下把所有装饰与循环动画设为 `animation-play-state: paused`；在 `App.tsx` 中挂载
     - _Requirements: 6.14, 9.16_
 
-  - [~] 9.3 实现 Presence 组件与共享进入/退出模式
+  - [x] 9.3 实现 Presence 组件与共享进入/退出模式
     - 新增 `components/Presence.tsx`：子元素带 `data-state="open|closed"`，`animationend` 后卸载并设退出令牌 + 50 ms 兜底超时，动画中再次开关立即反转，不等待动画
     - 在 `motion.css` 定义模态框（遮罩淡入 + 面板缩放/位移）、弹出层/菜单、Dock/提示条三种共享模式
     - _Requirements: 9.5, 9.6, 9.17, 9.18_
 
-  - [~] 9.4 把现有模态框、弹出层与 Bottom_Dock 迁移到 Presence
+  - [x] 9.4 把现有模态框、弹出层与 Bottom_Dock 迁移到 Presence
     - 为 `TrashConfirmationModal`、`AddCustomDirectoryModal`、ThemePanel 弹出层、其他菜单/弹出层以及 `BottomActionBar` 使用 Presence 与共享模式，先退出动画后移除节点；更新受影响的现有测试（如依赖节点立即消失的断言）
     - _Requirements: 9.5, 9.6, 9.12, 9.17, 10.2_
 
-  - [~] 9.5 实现侧边栏视图过渡
+  - [x] 9.5 实现侧边栏视图过渡
     - 详情内容容器设置 `key={viewKey}`，进入时 260 ms 内 opacity 0→1、`translateY(6px)`→0，不做退出；保持列表滚动位置恢复行为不变
     - _Requirements: 9.4, 9.13_
 
-  - [~] 9.6 实现列表行进入/退出动画
+  - [x] 9.6 实现列表行进入/退出动画
     - 虚拟列表维护 `listEpoch`（筛选、搜索、排除、清理时递增，滚动不递增）；epoch 变化时仅视口内已渲染的行获得 `data-enter`（错开 18 ms，最多 8 行，220 ms）；被移除的行在快照覆盖层上播放 160 ms 的 opacity + `translateX(8px)` 退出，不做高度动画；滚动挂载的行不播放动画
     - _Requirements: 9.7, 9.8, 9.13, 9.14_
 
-  - [~] 9.7 实现 CountUp 并接入 Dashboard_Card 与 Bottom_Dock
+  - [x] 9.7 实现 CountUp 并接入 Dashboard_Card 与 Bottom_Dock
     - 新增 `components/CountUp.tsx`：rAF 补间，每帧调用 `formatBytes`，`tabular-nums`，时长 ≤ 600 ms，ease-out，Reduced_Motion 直接跳到目标值
     - 用于环形仪表中心、三档分段数值与 Bottom_Dock 的已选数量/大小；更新相关现有测试以适配动画后的数值呈现
     - _Requirements: 9.9, 9.15_
 
-  - [~] 9.8 实现扫描阶段与清理成功动画
+  - [x] 9.8 实现扫描阶段与清理成功动画
     - 阶段胶囊状态切换做 220 ms 背景色与缩放脉冲；扫描完成后扫描器缩放至 0.96 并在 200 ms 内淡出，结果视图按视图过渡进入
     - 清理成功时提示按 Dock 模式进入并叠加默认粒子迸发（主题可替换，见任务 11）；Dock 与列表以动画反映条目移除，CountUp 显示减少后的数值
     - _Requirements: 9.10, 9.11, 9.12_
 
-  - [~] 9.9 添加动效属性白名单防回归测试
+  - [x] 9.9 添加动效属性白名单防回归测试
     - vitest 解析 `app.css`、`motion.css`、`tokens.css` 中 `transition`、`animation` 与 keyframes，出现 `width`、`height`、`top`、`left`、`right`、`bottom`、`margin`、`padding` 即失败；白名单为 `transform`、`opacity`、`clip-path`、`mask`/`-webkit-mask`、`filter`（仅主题闪烁）、`color`/`background-color`（仅悬停与降级淡入淡出）
     - 为 Presence 卸载时机、CountUp 的 Reduced_Motion 行为编写单元测试
     - _Requirements: 9.6, 9.9, 9.13, 9.15_
 
-  - [~] 9.10 编写属性测试：动效属性白名单
+  - [x] 9.10 编写属性测试：动效属性白名单
     - **Property 13: 动效属性白名单**
     - 对样式表中任意 `transition` / `animation` 声明与 keyframe，被动画的属性都在白名单内
     - **Validates: Requirements 9.13**
 
-- [~] 10. Checkpoint - 动效体系完成
+- [x] 10. Checkpoint - 动效体系完成
   - 运行 `npm run typecheck` 与 `npm test`，确保全部通过；如有疑问请询问用户。
-- [ ] 11. Kiroween 装饰层与主题专属效果
-  - [~] 11.1 实现 KiroweenDecorations 装饰层
+- [x] 11. Kiroween 装饰层与主题专属效果
+  - [x] 11.1 实现 KiroweenDecorations 装饰层
     - 新增 `components/decorations/KiroweenDecorations.tsx` 并注册为 Kiroween 的 `decoration`，仅在 `data-theme-key='kiroween'` 时挂载；固定定位全窗口层，`pointer-events: none`、`aria-hidden="true"`，层级高于画布、低于模态框与 Bottom_Dock
     - 元素：侧边栏品牌旁 18 px 小幽灵（3.2 s 漂浮）、详情区右上角蛛网（120 px、18% 不透明度、位于卡片之外）、底部两层薄雾（高度 ≤ 120 px、不透明度 ≤ 0.35、`translateX` 40 s/60 s 漂移）、每 25–40 s 飞过一次的蝙蝠；复用 `ghost.ts` 路径
     - 在 `App.tsx` 中通过注册表挂载；动画仅用 `transform`/`opacity`，窗口隐藏时暂停，Reduced_Motion 下静态显示
     - _Requirements: 6.7, 6.8, 6.12, 6.13, 6.14, 6.15, 13.6, 13.7_
 
-  - [~] 11.2 实现南瓜灯扫描光球与蝙蝠轨道扫描器
+  - [x] 11.2 实现南瓜灯扫描光球与蝙蝠轨道扫描器
     - 在 `OrbitalScannerHero` 中，Kiroween 下就绪光球显示为南瓜灯（橙到紫径向渐变、雕刻眼口 SVG、烛光闪烁）；扫描进行中两条轨道环替换为 3 只以不同半径与速度绕行的蝙蝠
     - 通过 `[data-theme-key='kiroween']` 选择器与条件渲染实现，不影响其他主题；Kiroween 下使用深色客户端 Logo 变体
     - _Requirements: 6.6, 6.9, 6.10_
 
-  - [~] 11.3 实现小幽灵清理成功效果
+  - [x] 11.3 实现小幽灵清理成功效果
     - 清理成功时 Kiroween 下以 5–7 只小幽灵在 1.2 s 内上浮淡出取代默认粒子迸发；Reduced_Motion 下改为单个幽灵图标 100 ms 淡入
     - _Requirements: 6.11, 6.15_
 
-  - [~] 11.4 实现 Preview_Card 迷你装饰动画
+  - [x] 11.4 实现 Preview_Card 迷你装饰动画
     - 悬停或聚焦时按主题播放迷你装饰动画：深色为极光光斑漂移，浅色为光泽扫过，Kiroween 为幽灵漂浮加一只蝙蝠；Reduced_Motion 或窗口隐藏时暂停；选择仍立即响应
     - _Requirements: 10.3, 10.4, 9.15, 9.16_
 
-  - [~] 11.5 编写 Kiroween 装饰与效果测试
+  - [x] 11.5 编写 Kiroween 装饰与效果测试
     - 单元测试：装饰层仅在 Kiroween 下挂载、`pointer-events: none` 与 `aria-hidden`、窗口隐藏时 `data-window-hidden` 暂停、Reduced_Motion 静态；Kiroween 下 Logo 变体选择深色
     - _Requirements: 6.6, 6.12, 6.14, 6.15_
 
 - [ ] 12. 季节性邀请
-  - [~] 12.1 实现邀请状态机
+  - [ ] 12.1 实现邀请状态机
     - 在 ThemeController 中增加 `InvitationState`（`none | pending | shown | suppressed`）：启动完成后用启动日期调用一次 `shouldOfferInvitation`，为 true 则记录启动年份并置 `pending`；扫描或清理进行中保持 `pending`，结束后显示（即使季节已结束）；季节外启动从不产生 pending；pending 期间进入 Kiroween 则丢弃
     - 显示时立即 `settings.set({ seasonalPromptYear })`；写入失败则本次运行内置 `suppressedThisRun`
     - _Requirements: 7.1, 7.3, 7.4, 7.7, 7.9, 7.10, 7.13_
 
-  - [~] 12.2 实现 SeasonalInvitationDialog 并接入 App
+  - [ ] 12.2 实现 SeasonalInvitationDialog 并接入 App
     - 新增 `components/SeasonalInvitationDialog.tsx`：使用 Presence 的模态框模式，`role="dialog"`、`aria-modal`、`aria-labelledby`/`aria-describedby`，初始焦点在“试用 Kiroween”，焦点限制在对话框内，Esc 等同“关闭”，关闭后焦点还给此前元素；含 Kiro 幽灵插画、标题与说明
     - 试用时调用 `selectTheme('kiroween', { origin: 按钮中心, source: 'invitation' })` 播放召唤过渡；关闭时保持当前主题；在 `App.tsx` 接入扫描/清理状态
     - _Requirements: 7.5, 7.6, 7.11, 7.12, 7.14_
 
-  - [~] 12.3 编写季节邀请测试
+  - [ ] 12.3 编写季节邀请测试
     - 使用假日期与 mock transport：边界日期 10 月 24 日/25 日、12 月 15 日/16 日；跨年再次显示；扫描中推迟且季节结束后仍显示；写入失败后本次运行不再弹出；Kiroween 生效时不弹出；季节外 Kiroween 仍可在面板与菜单中选择；对话框键盘与焦点行为
     - _Requirements: 7.1, 7.2, 7.3, 7.7, 7.8, 7.9, 7.10, 7.12, 7.13, 7.14, 12.6_
 - [ ] 13. 布局优化
-  - [~] 13.1 修复 Disk_Footer 与平台留白
+  - [ ] 13.1 修复 Disk_Footer 与平台留白
     - `height: 82px` 改为 `min-height`，加内边距，`.disk-bar-track { flex-shrink: 0 }` 保证进度条 5 px 可见
     - macOS 覆盖式标题栏仅在 `:root[data-platform='macos']` 下为 `.sidebar-header` 预留 78 px 左内边距，Windows/Linux 使用 14 px；`.detail-pane`、列表行设置 `min-width: 0`，避免水平滚动条
     - _Requirements: 11.1, 11.13, 11.14, 11.15_
 
-  - [~] 13.2 实现 Control_Bar 响应式布局
+  - [ ] 13.2 实现 Control_Bar 响应式布局
     - 所有按钮 `white-space: nowrap; flex-shrink: 0`；分类分段控件可收缩并横向滚动（隐藏滚动条、两端渐隐）；搜索框 `flex: 0 1 220px; min-width: 140px`
     - 在 `.detail-content` 设置 `container-type: inline-size`：≥ 760 px 单行完整；< 760 px “项目会话”收起为仅图标（保留 aria-label 与 tooltip）；< 640 px 分类分段控件移入选项菜单的“分类”分组；不支持容器查询时依靠可收缩搜索框与可滚动分段控件
     - _Requirements: 11.2, 11.3_
 
-  - [~] 13.3 实现路径中间省略与 Item_Row 调整
+  - [ ] 13.3 实现路径中间省略与 Item_Row 调整
     - 新增 `lib/pathEllipsis.ts`（按 `/` 或 `\` 切分，保留 `~` 前缀与最后一段，中间折叠为 `…`，使用 canvas `measureText` 与区间缓存）与 `components/MiddleEllipsisPath.tsx`（ResizeObserver 测宽，完整路径放入 `title` 与无障碍描述）
     - 在 Item_Row 中使用；安全说明改为路径之后可截断的独立 span，标题与锁定/风险徽标 `flex-shrink: 0`
     - _Requirements: 11.4, 11.5, 11.6_
 
-  - [~] 13.4 实现行内操作的悬停/聚焦显示
+  - [ ] 13.4 实现行内操作的悬停/聚焦显示
     - `.row-actions` 默认 `opacity: 0`，在 `.item-row-card:hover`、`:focus-within` 与已选中行上显示；按钮始终保留在 DOM 与 Tab 顺序中；`@media (hover: none)` 下始终可见
     - _Requirements: 11.9, 11.10_
 
-  - [~] 13.5 压缩 Dashboard_Card 并处理 Bottom_Dock 遮挡
+  - [ ] 13.5 压缩 Dashboard_Card 并处理 Bottom_Dock 遮挡
     - 移除 `HairlineStorageBar` 及其间距，内边距改为 12px 14px，分档条高度 46 px，外层 padding 2/8，卡片高度约 128 px
     - Dock 用 ResizeObserver 测量自身高度并写入 `--dock-height`，虚拟列表底部内边距为 `calc(var(--dock-height, 0px) + 28px)`；在 1020×660 下可见区域至少容纳 5 行；更新依赖旧结构的现有测试
     - _Requirements: 11.7, 11.8, 11.12_
 
-  - [~] 13.6 添加侧边栏空状态提示与调整 Return_To_Scan_Control
+  - [ ] 13.6 添加侧边栏空状态提示与调整 Return_To_Scan_Control
     - 首次扫描前“AI 客户端”分组以 tertiary 文本显示“扫描后将列出检测到的 AI 客户端”
     - `return-to-idle-btn` 从胶囊按钮改为低强调的文本幽灵按钮（`--text-secondary`、chevron 图标），位于主操作左侧并额外留 8 px 间距；标签、aria、`data-testid` 与行为不变；更新受影响的现有测试
     - _Requirements: 11.11, 11.16_
 
-  - [~] 13.7 编写布局相关单元测试
+  - [ ] 13.7 编写布局相关单元测试
     - 测试 `pathEllipsis` 与 `MiddleEllipsisPath`（保留末段、`title` 含完整路径）、行内操作始终保留在 DOM、空状态提示文案、`return-to-idle-btn` 的标签与可访问名称不变
     - _Requirements: 11.4, 11.5, 11.10, 11.11, 11.16_
 
-  - [~] 13.8 编写属性测试：路径中间省略
+  - [ ] 13.8 编写属性测试：路径中间省略
     - **Property 11: 路径中间省略**
     - 任意 POSIX/Windows 路径与不小于“末段 + 省略号”宽度的预算，输出保留完整末段、仅在需要时含省略号、测得宽度 ≤ 预算、`title` 含完整路径
     - **Validates: Requirements 11.4, 11.5**
 
 - [ ] 14. 端到端验证、截图脚本与文档
-  - [~] 14.1 新增 Reduced_Motion 与主题持久化 e2e
+  - [ ] 14.1 新增 Reduced_Motion 与主题持久化 e2e
     - 在 `e2e/desktop.e2e.spec.ts` 中：用 `page.emulateMedia({ reducedMotion: 'reduce' })` 断言主题属性一帧内切换且从未出现 `data-theme-transition`；通过真实边车验证主题与外观重载后保留
     - _Requirements: 12.7, 12.8, 5.9_
 
-  - [~] 14.2 新增 1020×660 布局断言 e2e
+  - [ ] 14.2 新增 1020×660 布局断言 e2e
     - 在 Minimum_Window 下断言：无水平滚动（`scrollWidth <= clientWidth`）、磁盘进度条高度 > 0、可见行数 ≥ 5、最后一行不被 Dock 遮挡、控件文字不竖向折行
     - _Requirements: 11.1, 11.2, 11.7, 11.12, 11.15_
 
-  - [~] 14.3 新增 5,200 行场景帧时间采样
+  - [ ] 14.3 新增 5,200 行场景帧时间采样
     - 在现有 5,200 行 e2e 场景中，滚动并切换主题期间用 rAF 采样帧时间；具备 CI 能力的运行器上断言平均 ≥ 50 fps，慢速运行器只报告不断言
     - _Requirements: 8.9, 9.14_
 
-  - [~] 14.4 新增主题截图脚本
+  - [ ] 14.4 新增主题截图脚本
     - 新增 Playwright 截图脚本，覆盖 3 个主题 × 2 种尺寸（1020×660、1200×780）× 5 个页面（ready、overview、client、history、excluded），输出到约定目录
     - _Requirements: 11.15, 13.1_
 
-  - [~] 14.5 更新文档与变更记录
+  - [ ] 14.5 更新文档与变更记录
     - 更新 `docs/tauri-parity-checklist.md`（主题面板、Kiroween、动效）与 `CHANGELOG.md`
     - _Requirements: 12.1, 12.3_
 
-- [~] 15. Final checkpoint - 全量验证
+- [ ] 15. Final checkpoint - 全量验证
   - 依次运行 `npm run typecheck`、`npm test`、`npm run build`（`apps/desktop`）、`cargo check`（`apps/desktop/src-tauri`）与 `swift test`，确保全部通过；如有疑问请询问用户。
 
 ## Notes

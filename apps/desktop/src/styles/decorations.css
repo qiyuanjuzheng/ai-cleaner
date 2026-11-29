@@ -1,0 +1,296 @@
+/*
+ * Kiroween Decoration_Layer（需求 6.7、6.8、6.12–6.15）。
+ *
+ * 固定定位的全窗口层：z-index 5 高于画布（.aurora-backdrop 0、.detail-content 1），
+ * 低于 Bottom_Dock（20）、模态框（100）与弹出层（120+）。不拦截指针，不进入内容卡片：
+ * 蛛网在详情区右上角，薄雾只占详情区底部 120 px（列表底部内边距之下）。
+ * 只动画 transform 与 opacity（需求 9.13）；窗口隐藏时由 motion.css 的
+ * html[data-window-hidden] 规则暂停；Reduced_Motion 覆盖在 motion.css 的统一媒体查询块中。
+ */
+.kiroween-decorations {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* 侧边栏品牌旁的小幽灵：18 px，3.2 s 循环漂浮 ±3px。 */
+.kw-sidebar-ghost {
+  position: absolute;
+  top: 15px;
+  left: 136px;
+  width: 18px;
+  height: 18px;
+  color: var(--text-primary);
+  opacity: 0.9;
+  will-change: transform;
+  animation: kw-ghost-float 3.2s ease-in-out infinite;
+}
+
+:root[data-platform='macos'] .kw-sidebar-ghost {
+  left: 200px;
+}
+
+.kw-sidebar-ghost svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes kw-ghost-float {
+  0%,
+  100% {
+    transform: translateY(-3px);
+  }
+  50% {
+    transform: translateY(3px);
+  }
+}
+
+/* 详情区画布右上角的蛛网：120 px、18% 不透明度，静态。 */
+.kw-cobweb {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 120px;
+  height: 120px;
+  color: var(--text-secondary);
+  opacity: 0.18;
+}
+
+/* 详情区底部的两层薄雾：高度 ≤ 120 px，不透明度 ≤ 0.35，translateX 漂移。 */
+.kw-mist {
+  position: absolute;
+  left: 252px;
+  right: 0;
+  bottom: 0;
+  height: 120px;
+  overflow: hidden;
+}
+
+.kw-mist-layer {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 200%;
+  height: 100%;
+  background:
+    radial-gradient(40% 60% at 20% 100%, color-mix(in srgb, var(--text-tertiary) 55%, transparent), transparent 70%),
+    radial-gradient(35% 55% at 55% 100%, color-mix(in srgb, var(--text-tertiary) 45%, transparent), transparent 70%),
+    radial-gradient(40% 60% at 85% 100%, color-mix(in srgb, var(--text-tertiary) 55%, transparent), transparent 70%);
+  will-change: transform;
+}
+
+.kw-mist-a {
+  opacity: 0.35;
+  animation: kw-mist-drift 40s linear infinite;
+}
+
+.kw-mist-b {
+  height: 80%;
+  opacity: 0.25;
+  animation: kw-mist-drift 60s linear infinite reverse;
+}
+
+@keyframes kw-mist-drift {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* 偶现蝙蝠：沿 transform 路径从左向右飞过画布顶部区域，单次 6 s。 */
+.kw-bat {
+  position: absolute;
+  top: 64px;
+  left: 252px;
+  width: 26px;
+  height: 13px;
+  color: var(--text-excluded);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: kw-bat-fly 6s ease-in-out forwards;
+}
+
+.kw-bat svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes kw-bat-fly {
+  0% {
+    opacity: 0;
+    transform: translate(-30px, 30px) scale(0.8);
+  }
+  10% {
+    opacity: 0.85;
+  }
+  35% {
+    transform: translate(30vw, -10px) scale(1);
+  }
+  65% {
+    transform: translate(55vw, 24px) scale(0.95);
+  }
+  90% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(85vw, -20px) scale(0.85);
+  }
+}
+
+/*
+ * 南瓜灯扫描光球（需求 6.9）：橙到紫的径向渐变来自 Kiroween 的 --orb-gradient；
+ * ScanReadyHero 在 Kiroween 下渲染雕刻的眼口 SVG（.kw-lantern-face），
+ * 光球内的烛光光晕缓慢闪烁，只动画 opacity。
+ */
+/* isolation 让光晕与眼口（z-index: -1）位于渐变背景之上、按钮文字之下。 */
+:root[data-theme-key='kiroween'] .ready-orb-btn[data-lantern] {
+  overflow: hidden;
+  isolation: isolate;
+}
+
+:root[data-theme-key='kiroween'] .ready-orb-btn[data-lantern]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 50% 62%,
+    color-mix(in srgb, var(--fill-review) 55%, transparent),
+    transparent 62%
+  );
+  opacity: 0.7;
+  will-change: opacity;
+  animation: kw-lantern-flicker 2.4s ease-in-out infinite;
+}
+
+.kw-lantern-face {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  color: var(--surface-0);
+  opacity: 0.82;
+  will-change: opacity;
+  animation: kw-lantern-face-flicker 3.1s ease-in-out infinite;
+}
+
+@keyframes kw-lantern-flicker {
+  0%,
+  100% {
+    opacity: 0.7;
+  }
+  18% {
+    opacity: 0.45;
+  }
+  24% {
+    opacity: 0.8;
+  }
+  52% {
+    opacity: 0.55;
+  }
+  70% {
+    opacity: 0.9;
+  }
+}
+
+@keyframes kw-lantern-face-flicker {
+  0%,
+  100% {
+    opacity: 0.82;
+  }
+  30% {
+    opacity: 0.7;
+  }
+  36% {
+    opacity: 0.88;
+  }
+  64% {
+    opacity: 0.74;
+  }
+}
+
+/*
+ * 蝙蝠轨道扫描器（需求 6.10）：Kiroween 下 OrbitalScannerHero 用 3 只蝙蝠替换两条轨道环。
+ * 每只蝙蝠的容器以不同 inset（半径）、周期与起始角绕中心旋转，只动画 transform。
+ */
+.kw-bat-orbit {
+  position: absolute;
+  transform: rotate(var(--kw-orbit-start, 0deg));
+  will-change: transform;
+  animation: kw-bat-orbit var(--kw-orbit-dur, 3s) linear infinite;
+}
+
+.kw-bat-orbit.reverse {
+  animation-direction: reverse;
+}
+
+.kw-orbit-bat {
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  width: 24px;
+  height: 12px;
+  transform: translateX(-50%);
+  color: var(--text-excluded);
+}
+
+@keyframes kw-bat-orbit {
+  from {
+    transform: rotate(var(--kw-orbit-start, 0deg));
+  }
+  to {
+    transform: rotate(calc(var(--kw-orbit-start, 0deg) + 360deg));
+  }
+}
+
+/* Kiroween 清理成功：6 只小幽灵错开上浮并淡出，1.2 s 内结束（需求 6.11）。 */
+.kw-ghost-burst {
+  position: absolute;
+  inset: -10px;
+  pointer-events: none;
+  overflow: visible;
+}
+.kw-burst-ghost {
+  position: absolute;
+  top: 40%;
+  display: block;
+  color: var(--text-primary);
+  opacity: 0;
+  will-change: transform, opacity;
+  /* 专属庆祝编排：900 ms + 最大延迟 300 ms = 1.2 s。 */
+  animation: kw-ghost-rise 900ms ease-out both;
+}
+.kw-burst-ghost svg {
+  display: block;
+}
+.kw-burst-ghost-static {
+  left: 50%;
+  top: -18px;
+  transform: translateX(-50%);
+  opacity: 1;
+  animation: motion-fade-in 100ms linear both;
+}
+@keyframes kw-ghost-rise {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.7);
+  }
+  20% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--kw-drift, 0px), var(--kw-rise, -40px)) scale(1);
+  }
+}

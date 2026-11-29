@@ -2,8 +2,9 @@ import { AlertTriangle, FolderOpen, FolderPlus, ShieldOff } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { categoryDisplayName } from '../lib/format';
 import type { CustomDirValidateResponse, PlatformKind, ScanCategory, ScanTargetMode } from '../rpc/types';
+import type { PresenceInjectedProps } from './Presence';
 
-interface AddCustomDirectoryModalProps {
+interface AddCustomDirectoryModalProps extends PresenceInjectedProps {
   platform: PlatformKind;
   onClose: () => void;
   onPickDirectory: () => Promise<string | null>;
@@ -24,6 +25,8 @@ export function AddCustomDirectoryModal({
   onPickDirectory,
   onValidate,
   onSubmit,
+  'data-state': dataState,
+  onAnimationEnd,
 }: AddCustomDirectoryModalProps) {
   const [pathText, setPathText] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -110,8 +113,14 @@ export function AddCustomDirectoryModal({
         : '例如：/Users/you/Library/Caches/my-ai-tool';
 
   return (
-    <div className="modal-backdrop" onClick={onClose} data-testid="add-custom-dir-modal">
-      <form className="modal-panel" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()} onSubmit={handleSubmit}>
+    <div
+      className="modal-backdrop motion-modal-backdrop"
+      onClick={onClose}
+      data-testid="add-custom-dir-modal"
+      data-state={dataState}
+      onAnimationEnd={onAnimationEnd}
+    >
+      <form className="modal-panel motion-modal-panel" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()} onSubmit={handleSubmit}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <div
             style={{

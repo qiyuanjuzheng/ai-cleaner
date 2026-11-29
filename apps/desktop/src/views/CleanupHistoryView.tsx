@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, MoreHorizontal, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import type { CSSProperties } from 'react';
 import {
   formatBytes,
   formatDateTime,
@@ -17,6 +18,7 @@ import type { CleanupTrendMetricMode, CleanupTrendPoint, CleanupTrendRange } fro
 import { clientAccentById, RECOMMENDATION_FILL, RECOMMENDATION_TEXT } from '../lib/theme';
 import type { CleanupHistoryRecordDTO, PlatformKind } from '../rpc/types';
 import { ClientLogo } from '../components/ClientLogo';
+import { Presence } from '../components/Presence';
 
 interface CleanupHistoryViewProps {
   visible: boolean;
@@ -163,10 +165,10 @@ export function CleanupHistoryView({
             >
               <MoreHorizontal size={14} />
             </button>
-            {menuOpen && (
+            <Presence present={menuOpen}>
               <div
-                className="popover-menu"
-                style={{ position: 'absolute', right: 0, top: 36, minWidth: 168 }}
+                className="popover-menu motion-popover"
+                style={{ position: 'absolute', right: 0, top: 36, minWidth: 168, '--motion-origin': 'top right' } as CSSProperties}
                 onClick={(e) => e.stopPropagation()}
               >
                 <button
@@ -182,7 +184,7 @@ export function CleanupHistoryView({
                   <span>清空清理记录…</span>
                 </button>
               </div>
-            )}
+            </Presence>
           </div>
         )}
       </div>
@@ -546,9 +548,9 @@ export function CleanupHistoryView({
         )}
       </div>
 
-      {confirmClearOpen && (
-        <div className="modal-backdrop" onClick={() => setConfirmClearOpen(false)}>
-          <div className="modal-panel" style={{ maxWidth: 400 }} onClick={(e) => e.stopPropagation()}>
+      <Presence present={confirmClearOpen}>
+        <div className="modal-backdrop motion-modal-backdrop" onClick={() => setConfirmClearOpen(false)}>
+          <div className="modal-panel motion-modal-panel" style={{ maxWidth: 400 }} onClick={(e) => e.stopPropagation()}>
             <h3 style={{ margin: 0, fontSize: 16 }}>清空清理记录？</h3>
             <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 13 }}>
               此操作会清空清理记录和排行，{trash}中的文件会保留。
@@ -571,7 +573,7 @@ export function CleanupHistoryView({
             </div>
           </div>
         </div>
-      )}
+      </Presence>
     </div>
   );
 }

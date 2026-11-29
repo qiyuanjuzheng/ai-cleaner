@@ -1,4 +1,5 @@
 import { formatBytes } from '../lib/format';
+import { CountUp } from './CountUp';
 import { RECOMMENDATION_FILL } from '../lib/theme';
 import type { CleanupRecommendation } from '../rpc/types';
 
@@ -92,9 +93,11 @@ export function StorageRingGauge({
           pointerEvents: 'none',
         }}
       >
-        <span className="mono-num" style={{ fontSize: 13.5, fontWeight: 700, lineHeight: 1.1 }}>
-          {formatBytes(cleanableTotal)}
-        </span>
+        <CountUp
+          value={cleanableTotal}
+          className="mono-num"
+          style={{ fontSize: 13.5, fontWeight: 700, lineHeight: 1.1 }}
+        />
         <span style={{ fontSize: 10, color: 'var(--text-tertiary)', marginTop: 2 }}>可清理</span>
       </div>
     </div>

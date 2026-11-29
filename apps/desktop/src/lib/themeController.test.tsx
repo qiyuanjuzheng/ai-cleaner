@@ -9,6 +9,7 @@ import {
   type ThemeControllerValue,
 } from './themeController';
 import type { ThemeState } from './themeState';
+import { FALLBACK_TRANSITION_MS, FX_LAYER_ID, XFADE_CLASS, registerTransitionAnimator } from './themeTransition';
 
 interface PendingRequest {
   method: string;
@@ -304,6 +305,165 @@ describe('ThemeController', () => {
     expect(ctl().state).toEqual({ themeId: 'kiroween', appearanceMode: 'dark', systemDark: false });
     expect(root.dataset.themeKey).toBe('kiroween');
     expect(requests).toHaveLength(0);
+  });
+
+  describe('transition engine wiring (3.6, 5.16, 8.5, 8.8)', () => {
+    type FakeRun = { run(): void; settle(): void };
+    let runs: FakeRun[];
+    let unregister: Array<() => void>;
+
+    /**
+     * 像真实 WebView 一样异步执行 update 回调：由测试调用 `run()` 触发；
+     * `skipTransition()` 同样会执行回调（若尚未执行）并结束过渡。
+     */
+    function installFakeViewTransitions() {
+      runs = [];
+      unregister = (['circle', 'summon', 'dawn'] as const).map((kind) =>
+        registerTransitionAnimator(kind, (ctx) => new Promise<void>((resolve) => {
+          ctx.signal.addEventListener('abort', () => resolve(), { once: true });
+          void ctx.transition.finished.then(() => resolve());
+        })),
+      );
+      vi.stubGlobal('CSS', { supports: () => true });
+      (document as unknown as { startViewTransition: unknown }).startViewTransition = (update: () => void) => {
+        let ran = false;
+        let doneResolve!: () => void;
+        let readyResolve!: () => void;
+        let readyReject!: (err: unknown) => void;
+        let finishedResolve!: () => void;
+        const updateCallbackDone = new Promise<void>((r) => (doneResolve = r));
+        const ready = new Promise<void>((res, rej) => {
+          readyResolve = res;
+          readyReject = rej;
+        });
+        ready.catch(() => {});
+        const finished = new Promise<void>((r) => (finishedResolve = r));
+        const run = () => {
+          if (ran) return;
+          ran = true;
+          update();
+          doneResolve();
+        };
+        runs.push({
+          run,
+          settle: () => {
+            run();
+            readyResolve();
+            finishedResolve();
+          },
+        });
+        return {
+          updateCallbackDone,
+          ready,
+          finished,
+          skipTransition: () => {
+            run();
+            readyReject(new DOMException('skipped', 'AbortError'));
+            finishedResolve();
+          },
+        };
+      };
+    }
+
+    afterEach(() => {
+      unregister?.splice(0).forEach((fn) => fn());
+      delete (document as unknown as { startViewTransition?: unknown }).startViewTransition;
+      vi.unstubAllGlobals();
+    });
+
+    const fxLayerChildren = () => document.getElementById(FX_LAYER_ID)?.childElementCount ?? 0;
+
+    it('picks the kind via transitionKindBetween and commits inside the update callback', async () => {
+      installFakeViewTransitions();
+      const { ctl } = setup({ themeId: 'default', appearanceMode: 'light', systemDark: false });
+      act(() => ctl().selectTheme('kiroween', { source: 'panel', origin: { x: 5, y: 5 } }));
+      expect(root.dataset.themeTransition).toBe('summon');
+      // update 回调尚未执行：仍显示旧主题。
+      expect(root.dataset.themeKey).toBe('light');
+      act(() => runs[0].run());
+      expect(root.dataset.themeKey).toBe('kiroween');
+      expect(screen.getByTestId('probe')).toHaveAttribute('data-key', 'kiroween');
+      await act(async () => runs[0].settle());
+      await flush();
+      expect(root.dataset.themeTransition).toBeUndefined();
+      expect(fxLayerChildren()).toBe(0);
+
+      act(() => ctl().selectTheme('dark', { source: 'menu' }));
+      expect(root.dataset.themeTransition).toBe('dawn');
+      await act(async () => runs[1].settle());
+      await flush();
+      expect(root.dataset.themeKey).toBe('dark');
+      expect(root.dataset.themeTransition).toBeUndefined();
+    });
+
+    it('interrupts the running transition and continues to the latest choice, persisting only it (8.5)', async () => {
+      installFakeViewTransitions();
+      const { ctl, requests } = setup({ themeId: 'default', appearanceMode: 'light', systemDark: false });
+      act(() => ctl().selectTheme('kiroween', { source: 'panel' }));
+      act(() => ctl().selectTheme('dark', { source: 'panel' }));
+      // 被打断的 summon 的迟到 commit 被忽略，新过渡从已应用的浅色出发。
+      expect(root.dataset.themeKey).toBe('light');
+      expect(root.dataset.themeTransition).toBe('circle');
+      expect(fxLayerChildren()).toBe(1);
+
+      await act(async () => runs[1].settle());
+      await flush();
+      expect(root.dataset.themeKey).toBe('dark');
+      expect(root.dataset.theme).toBe('dark');
+      expect(ctl().state).toEqual({ themeId: 'default', appearanceMode: 'dark', systemDark: false });
+      expect(root.dataset.themeTransition).toBeUndefined();
+      expect(fxLayerChildren()).toBe(0);
+
+      // 持久化不等待过渡；第一次写入在途时只保留最后一次选择。
+      expect(requests).toHaveLength(1);
+      requests[0].resolve({ appearanceMode: 'light', themeId: 'kiroween' });
+      await flush();
+      expect(requests).toHaveLength(2);
+      expect(requests[1].params).toEqual({ themeId: 'default', appearanceMode: 'dark' });
+    });
+
+    it('system appearance changes use circle and never persist (4.8)', async () => {
+      installFakeViewTransitions();
+      const { ctl, requests } = setup({ themeId: 'default', appearanceMode: 'system', systemDark: false });
+      act(() => ctl().setSystemDark(true));
+      expect(root.dataset.themeTransition).toBe('circle');
+      await act(async () => runs[0].settle());
+      await flush();
+      expect(root.dataset.themeKey).toBe('dark');
+      expect(requests).toHaveLength(0);
+    });
+
+    it('late boot settings take the same transition path without persisting (5.16)', async () => {
+      installFakeViewTransitions();
+      let arrive!: (saved: SavedThemeSettings | null) => void;
+      const late = new Promise<SavedThemeSettings | null>((resolve) => (arrive = resolve));
+      const { requests } = setup({ themeId: 'default', appearanceMode: 'system', systemDark: false }, late);
+      arrive({ themeId: 'kiroween', appearanceMode: 'dark' });
+      await flush();
+      expect(root.dataset.themeTransition).toBe('summon');
+      await act(async () => runs[0].settle());
+      await flush();
+      expect(root.dataset.themeKey).toBe('kiroween');
+      expect(requests).toHaveLength(0);
+    });
+
+    it('interrupting the fallback cross-fade keeps the class for the newest run only', async () => {
+      vi.useFakeTimers();
+      try {
+        const { ctl } = setup({ themeId: 'default', appearanceMode: 'light', systemDark: false });
+        act(() => ctl().selectTheme('dark', { source: 'panel' }));
+        act(() => ctl().selectTheme('light', { source: 'panel' }));
+        await act(async () => {});
+        expect(root.classList.contains(XFADE_CLASS)).toBe(true);
+        expect(root.dataset.themeKey).toBe('light');
+        await act(async () => {
+          vi.advanceTimersByTime(FALLBACK_TRANSITION_MS);
+        });
+        expect(root.classList.contains(XFADE_CLASS)).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   it('ignores late boot settings after the user already chose a theme', async () => {

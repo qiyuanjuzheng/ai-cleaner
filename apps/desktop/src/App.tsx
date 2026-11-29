@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AddCustomDirectoryModal } from './components/AddCustomDirectoryModal';
 import { AuroraBackdrop } from './components/AuroraBackdrop';
 import { BottomActionBar } from './components/BottomActionBar';
+import { resolveCelebration } from './components/CelebrationBurst';
 import { FullTitleModal } from './components/FullTitleModal';
+import { Presence, useRetainedValue } from './components/Presence';
 import { RiskConfirmDialog } from './components/RiskConfirmDialog';
 import { Sidebar } from './components/Sidebar';
 import { Toolbar } from './components/Toolbar';
@@ -20,7 +22,8 @@ import {
   type SavedThemeSettings,
 } from './lib/themeController';
 import { DEFAULT_THEME_ID, type ThemeState } from './lib/themeState';
-import { themeOptionLabel, type ThemeChoice } from './lib/themes';
+import { themeDefinitionForKey, themeOptionLabel, type ThemeChoice } from './lib/themes';
+import { useWindowVisibility } from './lib/useWindowVisibility';
 import { ITEMS_PAGE_SIZE } from './lib/virtualRows';
 import { CoreClient, CoreRpcError } from './rpc/client';
 import type {
@@ -126,6 +129,8 @@ interface AppContentProps {
 
 function AppContent({ core, initialPlatform }: AppContentProps) {
   const theme = useThemeController();
+  // 窗口隐藏时在根元素设置 data-window-hidden，暂停循环与装饰动画（需求 6.14、9.16）。
+  useWindowVisibility();
   const { selectTheme } = theme;
   const effectiveTheme = theme.resolved.scheme;
   const themeChoice = theme.choice;
@@ -178,6 +183,10 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   // Modals
   const [showingAddCustom, setShowingAddCustom] = useState(false);
   const [inspectedItem, setInspectedItem] = useState<CleanableItemDTO | null>(null);
+  // 模态框关闭时数据立即清空；保留最后的内容供退出动画期间显示。
+  const retainedRiskItem = useRetainedValue(pendingRiskItem);
+  const retainedTrashPreview = useRetainedValue(trashPreview);
+  const retainedInspectedItem = useRetainedValue(inspectedItem);
 
   useEffect(() => {
     document.documentElement.dataset.platform = platform;
@@ -910,10 +919,16 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
     return 'var(--fill-recommended)';
   }, [activeClient, sidebarSelection.kind]);
 
+  // 侧边栏视图标识（需求 9.4）：只随侧边栏选择变化，不随筛选/排序变化，
+  // 详情视图容器以它为 key 重新挂载以播放进入动画。
+  const viewKey = `${sidebarSelection.kind}:${'clientId' in sidebarSelection ? sidebarSelection.clientId : ''}`;
+
   const viewportKey = `${sidebarSelection.kind}-${'clientId' in sidebarSelection ? sidebarSelection.clientId : ''}-${filter.category ?? ''}-${filter.recommendation ?? ''}-${filter.age ?? ''}-${filter.search ?? ''}-${sortOrder}`;
 
+  const ThemeDecoration = themeDefinitionForKey(theme.resolved.key)?.decoration;
   return (
     <div className="app-shell">
+      {ThemeDecoration ? <ThemeDecoration key={theme.resolved.key} /> : null}
       <Sidebar
         selection={sidebarSelection}
         onSelect={(next) => {
@@ -990,6 +1005,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
             </div>
           )}
 
+          <div key={viewKey} className="detail-view motion-view-enter" data-view={sidebarSelection.kind} data-testid="detail-view">
           <ItemListView
             visible={isListPage}
             selection={sidebarSelection}
@@ -1010,6 +1026,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
             inFlightPages={inFlightPages}
             platform={platform}
             effectiveTheme={effectiveTheme}
+            themeKey={theme.resolved.key}
             viewportKey={viewportKey}
             onStartScan={() => void handleStartScan()}
             onCancelScan={() => void handleCancelScan()}
@@ -1097,6 +1114,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
             onCopyPath={handleCopyText}
             onBackToOverview={() => setSidebarSelection({ kind: 'allClients' })}
           />
+          </div>
         </div>
 
         <BottomActionBar
@@ -1106,6 +1124,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
           isCleaning={isCleaning}
           lastCleanupResult={lastCleanupResult}
           celebrationKey={celebrationKey}
+          celebration={resolveCelebration(themeDefinitionForKey(theme.resolved.key))}
           platform={platform}
           onClearSelection={() => void handleApplySelectionOp('clearAll')}
           onRequestTrash={() => void handleRequestTrash()}
@@ -1114,31 +1133,36 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
         />
       </main>
 
-      {pendingRiskItem && (
-        <RiskConfirmDialog
-          item={pendingRiskItem}
-          platform={platform}
-          onCancel={() => setPendingRiskItem(null)}
-          onConfirm={() => void handleConfirmRisk()}
-        />
-      )}
+      {/* 模态框经 Presence 先播放退出动画再卸载；退出期间用保留的数据继续显示原内容（需求 9.5、9.6）。 */}
+      <Presence present={pendingRiskItem !== null}>
+        {retainedRiskItem && (
+          <RiskConfirmDialog
+            item={retainedRiskItem}
+            platform={platform}
+            onCancel={() => setPendingRiskItem(null)}
+            onConfirm={() => void handleConfirmRisk()}
+          />
+        )}
+      </Presence>
 
-      {trashPreview && (
-        <TrashConfirmationModal
-          preview={trashPreview}
-          platform={platform}
-          isExecuting={isCleaning}
-          staleError={trashStaleError}
-          onCancel={() => {
-            setTrashPreview(null);
-            setTrashStaleError(null);
-          }}
-          onConfirm={(ack) => void handleExecuteTrash(ack)}
-          onRefreshPreview={() => void handleRequestTrash()}
-        />
-      )}
+      <Presence present={trashPreview !== null}>
+        {retainedTrashPreview && (
+          <TrashConfirmationModal
+            preview={retainedTrashPreview}
+            platform={platform}
+            isExecuting={isCleaning}
+            staleError={trashStaleError}
+            onCancel={() => {
+              setTrashPreview(null);
+              setTrashStaleError(null);
+            }}
+            onConfirm={(ack) => void handleExecuteTrash(ack)}
+            onRefreshPreview={() => void handleRequestTrash()}
+          />
+        )}
+      </Presence>
 
-      {showingAddCustom && (
+      <Presence present={showingAddCustom}>
         <AddCustomDirectoryModal
           platform={platform}
           onClose={() => setShowingAddCustom(false)}
@@ -1146,17 +1170,19 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
           onValidate={(path) => core.validateCustomDir(path)}
           onSubmit={handleAddCustomDir}
         />
-      )}
+      </Presence>
 
-      {inspectedItem && (
-        <FullTitleModal
-          item={inspectedItem}
-          platform={platform}
-          onClose={() => setInspectedItem(null)}
-          onCopyText={handleCopyText}
-          onReveal={handleRevealItem}
-        />
-      )}
+      <Presence present={inspectedItem !== null}>
+        {retainedInspectedItem && (
+          <FullTitleModal
+            item={retainedInspectedItem}
+            platform={platform}
+            onClose={() => setInspectedItem(null)}
+            onCopyText={handleCopyText}
+            onReveal={handleRevealItem}
+          />
+        )}
+      </Presence>
     </div>
   );
 }

@@ -6,7 +6,16 @@ import type {
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
 } from 'react';
-import { THEME_OPTIONS, type ThemeChoice, type ThemeOption, type ThemePreview } from '../lib/themes';
+import {
+  THEME_OPTIONS,
+  type ThemeChoice,
+  type ThemeKey,
+  type ThemeOption,
+  type ThemePreview,
+} from '../lib/themes';
+import { BAT_PATH, BAT_VIEWBOX } from './decorations/bat';
+import { GHOST_PATH, GHOST_VIEWBOX } from './decorations/ghost';
+import { Presence } from './Presence';
 
 /**
  * 主题面板（需求 1.10、3.1–3.5、4.3、10.1）。
@@ -46,9 +55,51 @@ function previewStyle(preview: ThemePreview): PreviewStyle {
   };
 }
 
-function MiniWindow({ preview, className }: { preview: ThemePreview; className?: string }) {
+/**
+ * 迷你装饰动画（需求 10.3、10.4）：只在卡片悬停或键盘聚焦时播放，由 themePanel.css 驱动。
+ * 浅色为光泽扫过，深色为极光光斑漂移，Kiroween 为幽灵漂浮加一只蝙蝠。
+ * 整层 `aria-hidden` 且不接收指针事件，点击始终直接落在卡片按钮上，选择立即生效。
+ */
+function MiniDecoration({ themeKey }: { themeKey: ThemeKey }) {
+  return (
+    <span className={`theme-mini-fx theme-mini-fx-${themeKey}`} data-mini-fx={themeKey} aria-hidden="true">
+      {themeKey === 'light' && <span className="theme-mini-gloss" />}
+      {themeKey === 'dark' && (
+        <>
+          <span className="theme-mini-blob blob-a" />
+          <span className="theme-mini-blob blob-b" />
+        </>
+      )}
+      {themeKey === 'kiroween' && (
+        <>
+          <svg
+            className="theme-mini-ghost"
+            viewBox={`0 0 ${GHOST_VIEWBOX.width} ${GHOST_VIEWBOX.height}`}
+            focusable="false"
+          >
+            <path d={GHOST_PATH} fill="currentColor" fillRule="evenodd" />
+          </svg>
+          <svg className="theme-mini-bat" viewBox={`0 0 ${BAT_VIEWBOX.width} ${BAT_VIEWBOX.height}`} focusable="false">
+            <path d={BAT_PATH} fill="currentColor" />
+          </svg>
+        </>
+      )}
+    </span>
+  );
+}
+
+function MiniWindow({
+  preview,
+  themeKey,
+  className,
+}: {
+  preview: ThemePreview;
+  themeKey?: ThemeKey;
+  className?: string;
+}) {
   return (
     <span className={className ? `theme-mini ${className}` : 'theme-mini'} style={previewStyle(preview)}>
+      {themeKey && <MiniDecoration themeKey={themeKey} />}
       <span className="theme-mini-sidebar">
         <span className="theme-mini-logo" />
         <span className="theme-mini-nav is-active" />
@@ -76,12 +127,13 @@ function MiniWindow({ preview, className }: { preview: ThemePreview; className?:
 
 function OptionPreview({ option }: { option: ThemeOption }) {
   const [first, second] = option.previews;
+  const [firstKey, secondKey] = option.previewKeys ?? [];
   if (!first) return <span className="theme-preview" aria-hidden="true" />;
   return (
     <span className={second ? 'theme-preview is-split' : 'theme-preview'} aria-hidden="true">
-      <MiniWindow preview={first} />
+      <MiniWindow preview={first} themeKey={firstKey} />
       {/* 跟随系统：右下半区为第二套（深色）预览，沿对角线拼接（需求 3.4）。 */}
-      {second && <MiniWindow preview={second} className="theme-mini-split" />}
+      {second && <MiniWindow preview={second} themeKey={secondKey} className="theme-mini-split" />}
     </span>
   );
 }
@@ -90,10 +142,12 @@ function useAnchorPosition(open: boolean, anchor: HTMLElement | null | undefined
   const [position, setPosition] = useState<CSSProperties>();
 
   useLayoutEffect(() => {
-    if (!open || !anchor) {
+    if (!anchor) {
       setPosition(undefined);
       return;
     }
+    // 关闭后保留最后的位置：退出动画期间面板留在原处。
+    if (!open) return;
     const update = () => {
       const rect = anchor.getBoundingClientRect();
       setPosition({
@@ -175,7 +229,10 @@ export function ThemePanel({
 
   // 关闭（含选择后由调用方关闭、卸载）时，若焦点仍在面板内，则还给工具栏按钮。
   // 焦点已移到面板外的其他元素时不抢夺。
-  useLayoutEffect(() => {
+  // 用 passive effect 而非 layout effect：关闭后面板仍挂载以播放退出动画，React 在提交的
+  // mutation 阶段之后会把焦点恢复到提交前的元素（仍在文档中的卡片），layout effect 清理中
+  // 移走的焦点会被它拉回；passive effect 在这之后执行，离散事件中也会同步刷新。
+  useEffect(() => {
     if (!open) return;
     const panel = panelRef.current;
     return () => {
@@ -261,14 +318,14 @@ export function ThemePanel({
     return () => document.removeEventListener('pointerdown', handlePointerDown);
   }, [open, anchor, onClose]);
 
-  if (!open) return null;
-
   return (
+    // 共享弹出层模式：关闭时先播放退出动画再卸载（需求 9.6、10.2）。
     // 非模态弹出层：不困住焦点，Tab 会自然离开 radiogroup。
+    <Presence present={open}>
     <div
       ref={panelRef}
       id={id}
-      className="theme-panel"
+      className="theme-panel motion-popover"
       role="dialog"
       aria-modal={false}
       aria-label="选择主题"
@@ -324,5 +381,6 @@ export function ThemePanel({
         })}
       </div>
     </div>
+    </Presence>
   );
 }

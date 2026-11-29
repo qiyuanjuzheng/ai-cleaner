@@ -17,6 +17,7 @@ import {
   sortOrderDisplayName,
 } from '../lib/format';
 import { RECOMMENDATION_FILL, RECOMMENDATION_TEXT } from '../lib/theme';
+import type { ThemeKey } from '../lib/themes';
 import type {
   CleanableItemDTO,
   CleanupRecommendation,
@@ -32,6 +33,8 @@ import type {
   SidebarSelection,
 } from '../rpc/types';
 import { OrbitalScannerHero } from '../components/OrbitalScannerHero';
+import { CountUp } from '../components/CountUp';
+import { Presence, useRetainedValue } from '../components/Presence';
 import { ScanReadyHero } from '../components/ScanReadyHero';
 import { HairlineStorageBar, StorageRingGauge } from '../components/StorageRingGauge';
 import { VirtualizedItemList } from '../components/VirtualizedItemList';
@@ -65,6 +68,8 @@ interface ItemListViewProps {
   inFlightPages: ReadonlySet<number>;
   platform: PlatformKind;
   effectiveTheme: 'light' | 'dark';
+  /** 当前 data-theme-key，用于扫描光球与扫描器的 Kiroween 变体（需求 6.9、6.10）。 */
+  themeKey?: ThemeKey;
   viewportKey: string;
   onStartScan: () => void;
   onCancelScan: () => void;
@@ -114,6 +119,7 @@ export function ItemListView({
   inFlightPages,
   platform,
   effectiveTheme,
+  themeKey,
   viewportKey,
   onStartScan,
   onCancelScan,
@@ -143,6 +149,21 @@ export function ItemListView({
   const menuAnchorRef = useRef<HTMLButtonElement | null>(null);
   const [menuPos, setMenuPos] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
 
+  // 扫描完成过渡（需求 9.10）：扫描器先缩放至 0.96 并淡出，结束后结果视图按视图过渡进入。
+  // scanning → exiting（扫描器退出中）→ entering（结果视图带 .motion-view-enter 挂载）。
+  const scannerActive = visible && !reportSummary && isScanning;
+  const [scanFlow, setScanFlow] = useState<'idle' | 'scanning' | 'exiting' | 'entering'>(
+    scannerActive ? 'scanning' : 'idle'
+  );
+  if (scannerActive) {
+    if (scanFlow !== 'scanning') setScanFlow('scanning');
+  } else if (scanFlow === 'scanning') {
+    setScanFlow(visible && reportSummary ? 'exiting' : 'idle');
+  } else if (scanFlow !== 'idle' && (!visible || !reportSummary)) {
+    setScanFlow('idle');
+  }
+  const shownScanProgress = useRetainedValue(scanProgress);
+
   useEffect(() => {
     if (!menuOpen) return;
     const close = () => setMenuOpen(false);
@@ -159,11 +180,30 @@ export function ItemListView({
 
   if (!visible) return null;
 
+  if (scanFlow === 'exiting') {
+    return (
+      <OrbitalScannerHero
+        progress={shownScanProgress}
+        effectiveTheme={effectiveTheme}
+        themeKey={themeKey}
+        onCancel={onCancelScan}
+        exiting
+        onExitComplete={() => setScanFlow('entering')}
+      />
+    );
+  }
+
   if (!reportSummary) {
     return isScanning ? (
-      <OrbitalScannerHero progress={scanProgress} effectiveTheme={effectiveTheme} onCancel={onCancelScan} />
+      <OrbitalScannerHero
+        progress={scanProgress}
+        effectiveTheme={effectiveTheme}
+        themeKey={themeKey}
+        onCancel={onCancelScan}
+      />
     ) : (
       <ScanReadyHero
+        themeKey={themeKey}
         historicalFreedBytes={historicalFreedBytes}
         platform={platform}
         onStartScan={onStartScan}
@@ -290,16 +330,16 @@ export function ItemListView({
                               {count}
                             </span>
                           </div>
-                          <div
+                          <CountUp
+                            value={bytes}
                             className="mono-num"
                             style={{
+                              display: 'block',
                               fontSize: 13.5,
                               fontWeight: 700,
                               color: bytes > 0 ? (isSelected || hoveredTier === tier ? textTint : 'var(--text-primary)') : 'var(--text-tertiary)',
                             }}
-                          >
-                            {formatBytes(bytes)}
-                          </div>
+                          />
                         </div>
                       </button>
                     );
@@ -421,10 +461,10 @@ export function ItemListView({
           )}
         </button>
 
-        {menuOpen && (
+        <Presence present={menuOpen}>
           <div
-            className="popover-menu"
-            style={{ left: menuPos.left, top: menuPos.top }}
+            className="popover-menu motion-popover"
+            style={{ left: menuPos.left, top: menuPos.top, '--motion-origin': 'top right' } as CSSProperties}
             onClick={(e) => e.stopPropagation()}
             data-testid="control-options-menu"
           >
@@ -504,7 +544,7 @@ export function ItemListView({
               清空全部选择
             </button>
           </div>
-        )}
+        </Presence>
       </div>
 
       {noticeText && (
@@ -517,7 +557,11 @@ export function ItemListView({
   );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }} data-testid="item-list-view">
+    <div
+      className={scanFlow === 'entering' ? 'motion-view-enter' : undefined}
+      style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}
+      data-testid="item-list-view"
+    >
       <VirtualizedItemList
         header={header}
         groups={groups}

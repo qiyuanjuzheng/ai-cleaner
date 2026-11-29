@@ -1,0 +1,268 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { motionDuration } from '../lib/motion';
+import {
+  captureVisibleRowKeys,
+  listSignatureOf,
+  ROW_ENTER_MAX,
+  ROW_ENTER_STAGGER_MS,
+  VirtualizedItemList,
+} from './VirtualizedItemList';
+import { ITEMS_PAGE_SIZE } from '../lib/virtualRows';
+import type { CleanableItemDTO, ItemGroupDTO } from '../rpc/types';
+
+// jsdom 不做布局：给列表视口一个 620 px 的高度，其余元素为 0。
+const VIEWPORT_HEIGHT = 620;
+const originalClientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
+const originalClientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+
+beforeAll(() => {
+  Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.classList.contains('virtual-list-viewport') ? VIEWPORT_HEIGHT : 0;
+    },
+  });
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.classList.contains('virtual-list-viewport') ? 800 : 0;
+    },
+  });
+});
+
+afterAll(() => {
+  if (originalClientHeight) Object.defineProperty(HTMLElement.prototype, 'clientHeight', originalClientHeight);
+  if (originalClientWidth) Object.defineProperty(HTMLElement.prototype, 'clientWidth', originalClientWidth);
+});
+
+function makeItem(index: number): CleanableItemDTO {
+  return {
+    id: `item-${index}`,
+    path: `/Users/me/.cache/item-${index}`,
+    preferredTitle: `Item ${index}`,
+    category: 'cache',
+    recommendation: 'recommended',
+    sizeBytes: 1024,
+    modifiedAt: '2025-01-01T00:00:00Z',
+    selected: false,
+    isDirectory: false,
+    safetyNote: 'safe',
+  } as unknown as CleanableItemDTO;
+}
+
+function pagesFor(count: number): Map<number, CleanableItemDTO[]> {
+  const pages = new Map<number, CleanableItemDTO[]>();
+  for (let i = 0; i < count; i += 1) {
+    const page = Math.floor(i / ITEMS_PAGE_SIZE);
+    if (!pages.has(page)) pages.set(page, []);
+    pages.get(page)!.push(makeItem(i));
+  }
+  return pages;
+}
+
+function groupsFor(count: number, allBulkSelected = false): ItemGroupDTO[] {
+  return [{ recommendation: 'recommended', itemCount: count, totalBytes: count * 1024, allBulkSelected }];
+}
+
+const noop = () => {};
+
+/** 从 count 个条目中移除 removed 指定的原始序号，模拟排除/清理后的分页数据。 */
+function pagesWithout(count: number, removed: number[]): Map<number, CleanableItemDTO[]> {
+  const pages = new Map<number, CleanableItemDTO[]>();
+  let position = 0;
+  for (let i = 0; i < count; i += 1) {
+    if (removed.includes(i)) continue;
+    const page = Math.floor(position / ITEMS_PAGE_SIZE);
+    if (!pages.has(page)) pages.set(page, []);
+    pages.get(page)!.push(makeItem(i));
+    position += 1;
+  }
+  return pages;
+}
+
+function renderList(props: {
+  count: number;
+  viewportKey?: string;
+  allBulkSelected?: boolean;
+  removed?: number[];
+}) {
+  const element = (p: typeof props) => (
+    <VirtualizedItemList
+      header={<div />}
+      groups={groupsFor(p.count - (p.removed?.length ?? 0), p.allBulkSelected)}
+      total={p.count - (p.removed?.length ?? 0)}
+      pageItems={p.removed ? pagesWithout(p.count, p.removed) : pagesFor(p.count)}
+      inFlightPages={new Set()}
+      onRequestPage={noop}
+      onToggleItem={noop}
+      onToggleSection={noop}
+      onExcludeItem={noop}
+      onRevealItem={noop}
+      onCopyPath={noop}
+      onInspectFullTitle={noop}
+      isBusy={false}
+      platform="macos"
+      hasActiveFilters={false}
+      excludedCount={0}
+      onResetFilters={noop}
+      onRescan={noop}
+      onOpenExcluded={noop}
+      viewportKey={p.viewportKey ?? 'all'}
+    />
+  );
+  const result = render(element(props));
+  return { ...result, rerenderWith: (next: typeof props) => result.rerender(element(next)) };
+}
+
+const list = () => screen.getByTestId('virtual-item-list');
+const epoch = () => Number(list().getAttribute('data-list-epoch'));
+const enteringRows = () => Array.from(list().querySelectorAll<HTMLElement>('.virtual-row[data-enter]'));
+
+function setScrollTop(element: HTMLElement, value: number) {
+  Object.defineProperty(element, 'scrollTop', { configurable: true, writable: true, value });
+  fireEvent.scroll(element);
+}
+
+describe('VirtualizedItemList row entry (需求 9.7)', () => {
+  it('increments listEpoch on filter/search and removal, not on scroll or selection', () => {
+    const { rerenderWith } = renderList({ count: 300 });
+    expect(epoch()).toBe(0);
+
+    rerenderWith({ count: 120, viewportKey: 'search-foo' });
+    expect(epoch()).toBe(1);
+
+    // 排除或清理：数量变化
+    rerenderWith({ count: 119, viewportKey: 'search-foo' });
+    expect(epoch()).toBe(2);
+
+    // 勾选状态变化不影响可见集合
+    rerenderWith({ count: 119, viewportKey: 'search-foo', allBulkSelected: true });
+    expect(epoch()).toBe(2);
+
+    act(() => setScrollTop(list(), 2000));
+    expect(epoch()).toBe(2);
+  });
+
+  it('marks only rows in the viewport at epoch change, at most 8, staggered by 18 ms', () => {
+    const { rerenderWith } = renderList({ count: 300 });
+    expect(enteringRows()).toHaveLength(0);
+
+    rerenderWith({ count: 200, viewportKey: 'filter-cache' });
+    const entering = enteringRows();
+    expect(entering).toHaveLength(ROW_ENTER_MAX);
+    // 渲染的行（含 overscan）多于进入动画的行
+    expect(list().querySelectorAll('.virtual-row').length).toBeGreaterThan(ROW_ENTER_MAX);
+    entering.forEach((row, position) => {
+      expect(row.style.getPropertyValue('--row-enter-delay')).toBe(`${position * ROW_ENTER_STAGGER_MS}ms`);
+    });
+  });
+
+  it('never marks rows mounted later by scrolling', () => {
+    const { rerenderWith } = renderList({ count: 300 });
+    rerenderWith({ count: 250, viewportKey: 'filter-logs' });
+    const enteredIndexes = new Set(
+      enteringRows().map((row) => row.querySelector('[data-row-index]')?.getAttribute('data-row-index') ?? 'header'),
+    );
+
+    act(() => setScrollTop(list(), 5000));
+    const scrolledIn = Array.from(list().querySelectorAll<HTMLElement>('[data-row-index]')).filter(
+      (row) => Number(row.getAttribute('data-row-index')) > 60,
+    );
+    expect(scrolledIn.length).toBeGreaterThan(0);
+    for (const row of scrolledIn) {
+      expect(row.parentElement?.hasAttribute('data-enter')).toBe(false);
+      expect(enteredIndexes.has(row.getAttribute('data-row-index') ?? '')).toBe(false);
+    }
+  });
+});
+
+describe('captureVisibleRowKeys', () => {
+  const rows = Array.from({ length: 50 }, (_, i) => ({ key: `r${i}` }));
+  const measurements = rows.map((_, i) => ({ index: i, start: i * 50, end: (i + 1) * 50 }));
+
+  it('returns rows intersecting the viewport in order, capped at 8', () => {
+    const order = captureVisibleRowKeys(rows, measurements, 125, 200);
+    expect([...order.entries()]).toEqual([
+      ['r2', 0],
+      ['r3', 1],
+      ['r4', 2],
+      ['r5', 3],
+      ['r6', 4],
+    ]);
+    expect(captureVisibleRowKeys(rows, measurements, 0, 2000).size).toBe(ROW_ENTER_MAX);
+  });
+
+  it('returns nothing for an unmeasured viewport', () => {
+    expect(captureVisibleRowKeys(rows, measurements, 0, 0).size).toBe(0);
+  });
+});
+
+describe('listSignatureOf', () => {
+  it('ignores selection but tracks counts and viewport key', () => {
+    const base = listSignatureOf('k', 3, groupsFor(3));
+    expect(listSignatureOf('k', 3, groupsFor(3, true))).toBe(base);
+    expect(listSignatureOf('k', 2, groupsFor(2))).not.toBe(base);
+    expect(listSignatureOf('k2', 3, groupsFor(3))).not.toBe(base);
+  });
+});
+
+describe('VirtualizedItemList row exit overlay (需求 9.8)', () => {
+  const exitClones = () => Array.from(list().querySelectorAll<HTMLElement>('.row-exit-layer > .virtual-row[data-exit]'));
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('clones removed visible rows into an inert overlay while the list drops them immediately', () => {
+    const { rerenderWith } = renderList({ count: 300 });
+    rerenderWith({ count: 300, removed: [2, 3] });
+
+    const clones = exitClones();
+    expect(clones.map((c) => c.dataset.exitItemId)).toEqual(['item-2', 'item-3']);
+    const layer = screen.getByTestId('row-exit-layer');
+    expect(layer.getAttribute('aria-hidden')).toBe('true');
+    expect(layer.hasAttribute('inert')).toBe(true);
+    // 克隆不带测试标识；真实列表已不含被移除的条目
+    const liveIds = screen.getAllByTestId('scan-item-row').map((row) => row.getAttribute('data-item-id'));
+    expect(liveIds).not.toContain('item-2');
+    expect(liveIds).not.toContain('item-3');
+    expect(clones[0].querySelector('[data-testid]')).toBeNull();
+  });
+
+  it('removes each clone on animationend and the layer once empty', () => {
+    const { rerenderWith } = renderList({ count: 300 });
+    rerenderWith({ count: 300, removed: [1, 4] });
+    const [first, second] = exitClones();
+
+    fireEvent.animationEnd(first.firstElementChild!);
+    expect(exitClones()).toEqual([second]);
+    fireEvent.animationEnd(second.firstElementChild!);
+    expect(screen.queryByTestId('row-exit-layer')).toBeNull();
+  });
+
+  it('removes clones after the fallback timeout', () => {
+    vi.useFakeTimers();
+    const { rerenderWith } = renderList({ count: 300 });
+    rerenderWith({ count: 300, removed: [0] });
+    expect(exitClones()).toHaveLength(1);
+
+    act(() => {
+      vi.advanceTimersByTime(motionDuration('exit') + 49);
+    });
+    expect(exitClones()).toHaveLength(1);
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(screen.queryByTestId('row-exit-layer')).toBeNull();
+  });
+
+  it('plays no exit on viewportKey change or scroll', () => {
+    const { rerenderWith } = renderList({ count: 300 });
+    act(() => setScrollTop(list(), 3000));
+    expect(screen.queryByTestId('row-exit-layer')).toBeNull();
+
+    rerenderWith({ count: 300, removed: [2, 3], viewportKey: 'filter-cache' });
+    expect(screen.queryByTestId('row-exit-layer')).toBeNull();
+  });
+});

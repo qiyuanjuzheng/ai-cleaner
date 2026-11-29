@@ -4,6 +4,10 @@ import type { CSSProperties } from 'react';
 import { formatBytes, trashName } from '../lib/format';
 import { RECOMMENDATION_FILL, RECOMMENDATION_TEXT } from '../lib/theme';
 import type { CleanupResultDTO, PlatformKind, SelectionSummaryDTO } from '../rpc/types';
+import { ParticleBurst } from './CelebrationBurst';
+import type { CelebrationComponent } from './CelebrationBurst';
+import { CountUp, formatCount } from './CountUp';
+import { Presence, useRetainedValue } from './Presence';
 
 interface BottomActionBarProps {
   visible: boolean;
@@ -12,22 +16,14 @@ interface BottomActionBarProps {
   isCleaning: boolean;
   lastCleanupResult: CleanupResultDTO | null;
   celebrationKey: number;
+  /** 清理成功的庆祝效果（替换点，见 CelebrationBurst.tsx），默认粒子迸发。 */
+  celebration?: CelebrationComponent;
   platform: PlatformKind;
   onClearSelection: () => void;
   onRequestTrash: () => void;
   onDismissResult: () => void;
   onOpenHistory: () => void;
 }
-
-const SPARKLE_VECTORS = [
-  { dx: '-46px', dy: '-26px', left: '16%', top: '45%', delay: '0ms' },
-  { dx: '-24px', dy: '-38px', left: '32%', top: '30%', delay: '40ms' },
-  { dx: '8px', dy: '-42px', left: '50%', top: '24%', delay: '80ms' },
-  { dx: '30px', dy: '-34px', left: '68%', top: '32%', delay: '30ms' },
-  { dx: '48px', dy: '-20px', left: '84%', top: '48%', delay: '70ms' },
-  { dx: '-34px', dy: '26px', left: '24%', top: '65%', delay: '50ms' },
-  { dx: '36px', dy: '24px', left: '76%', top: '65%', delay: '60ms' },
-];
 
 export function BottomActionBar({
   visible,
@@ -36,6 +32,7 @@ export function BottomActionBar({
   isCleaning,
   lastCleanupResult,
   celebrationKey,
+  celebration: Celebration = ParticleBurst,
   platform,
   onClearSelection,
   onRequestTrash,
@@ -44,25 +41,25 @@ export function BottomActionBar({
 }: BottomActionBarProps) {
   const [showFailureDetails, setShowFailureDetails] = useState(false);
 
-  if (!visible) return null;
+  const hasSelection = selection.selectedCount > 0;
+  const resultPresent = visible && lastCleanupResult !== null;
+  const selectionPresent = visible && hasSelection;
+  // 关闭时数据已清空（结果被关闭、选择被清空）；退出动画期间继续显示最后的内容（需求 9.6、9.12）。
+  const shownResult = useRetainedValue(resultPresent ? lastCleanupResult : null);
+  const shownSelection = useRetainedValue(selectionPresent ? selection : null);
 
   const trash = trashName(platform);
   const hasFailures = Boolean(
-    lastCleanupResult &&
-      (lastCleanupResult.skippedProtectedItems.length > 0 || lastCleanupResult.failedItems.length > 0)
+    shownResult && (shownResult.skippedProtectedItems.length > 0 || shownResult.failedItems.length > 0)
   );
-  const isPureSuccess = Boolean(lastCleanupResult && !hasFailures && lastCleanupResult.trashedCount > 0);
-  const hasSelection = selection.selectedCount > 0;
-
-  if (!hasSelection && !lastCleanupResult) {
-    return null;
-  }
+  const isPureSuccess = Boolean(shownResult && !hasFailures && shownResult.trashedCount > 0);
 
   return (
     <div className="bottom-dock-layer">
-      {lastCleanupResult && (
+      <Presence present={resultPresent}>
+      {shownResult && (
         <div
-          className="floating-pill"
+          className="floating-pill motion-dock"
           style={{
             paddingRight: 12,
             borderColor: isPureSuccess
@@ -71,25 +68,7 @@ export function BottomActionBar({
           }}
           data-testid="cleanup-result-pill"
         >
-          {isPureSuccess && celebrationKey > 0 && (
-            <div key={celebrationKey} className="sparkle-burst" aria-hidden="true">
-              {SPARKLE_VECTORS.map((dot, idx) => (
-                <span
-                  key={idx}
-                  className="sparkle-dot"
-                  style={
-                    {
-                      left: dot.left,
-                      top: dot.top,
-                      animationDelay: dot.delay,
-                      '--dx': dot.dx,
-                      '--dy': dot.dy,
-                    } as CSSProperties
-                  }
-                />
-              ))}
-            </div>
-          )}
+          {isPureSuccess && celebrationKey > 0 && <Celebration key={celebrationKey} burstKey={celebrationKey} />}
 
           {isPureSuccess ? (
             <CheckCircle2 size={17} style={{ color: RECOMMENDATION_TEXT.recommended, flexShrink: 0 }} />
@@ -98,7 +77,7 @@ export function BottomActionBar({
           )}
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            {lastCleanupResult.trashedCount > 0 ? (
+            {shownResult.trashedCount > 0 ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
                 <span style={{ fontWeight: 600 }}>已移入{trash}</span>
                 <span
@@ -110,10 +89,10 @@ export function BottomActionBar({
                       : RECOMMENDATION_TEXT.reviewSuggested,
                   }}
                 >
-                  {formatBytes(lastCleanupResult.freedBytes)}
+                  {formatBytes(shownResult.freedBytes)}
                 </span>
                 <span style={{ color: 'var(--text-secondary)', fontSize: 12 }}>
-                  （{lastCleanupResult.trashedCount} 项）
+                  （{shownResult.trashedCount} 项）
                 </span>
                 <button
                   type="button"
@@ -137,14 +116,14 @@ export function BottomActionBar({
               <span style={{ fontWeight: 600, fontSize: 12.5 }}>未移入{trash}</span>
             )}
 
-            {lastCleanupResult.skippedProtectedItems.length > 0 && (
+            {shownResult.skippedProtectedItems.length > 0 && (
               <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                已跳过 {lastCleanupResult.skippedProtectedItems.length} 项受保护条目
+                已跳过 {shownResult.skippedProtectedItems.length} 项受保护条目
               </span>
             )}
-            {lastCleanupResult.failedItems.length > 0 && (
+            {shownResult.failedItems.length > 0 && (
               <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                移入失败 {lastCleanupResult.failedItems.length} 项 · {lastCleanupResult.failedItems[0].reason}
+                移入失败 {shownResult.failedItems.length} 项 · {shownResult.failedItems[0].reason}
               </span>
             )}
           </div>
@@ -172,24 +151,27 @@ export function BottomActionBar({
             <X size={13} />
           </button>
 
-          {showFailureDetails && hasFailures && (
+          <Presence present={showFailureDetails && hasFailures}>
             <div
-              className="glass-card"
-              style={{
-                position: 'absolute',
-                bottom: 'calc(100% + 10px)',
-                right: 0,
-                width: 360,
-                maxHeight: 240,
-                overflowY: 'auto',
-                padding: 14,
-                background: 'var(--surface-2)',
-                boxShadow: 'var(--shadow-elevated)',
-              }}
+              className="glass-card motion-popover"
+              style={
+                {
+                  position: 'absolute',
+                  bottom: 'calc(100% + 10px)',
+                  right: 0,
+                  width: 360,
+                  maxHeight: 240,
+                  overflowY: 'auto',
+                  padding: 14,
+                  background: 'var(--surface-2)',
+                  boxShadow: 'var(--shadow-elevated)',
+                  '--motion-origin': 'bottom right',
+                } as CSSProperties
+              }
             >
               <div style={{ fontWeight: 700, marginBottom: 8 }}>未移入{trash}的条目</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {[...lastCleanupResult.skippedProtectedItems, ...lastCleanupResult.failedItems].map((f, idx) => (
+                {[...shownResult.skippedProtectedItems, ...shownResult.failedItems].map((f, idx) => (
                   <div key={`${f.item.id}-${idx}`} style={{ fontSize: 12 }}>
                     <div style={{ fontWeight: 600 }}>{f.item.preferredTitle}</div>
                     <div style={{ color: 'var(--text-secondary)', fontSize: 11 }}>{f.reason}</div>
@@ -197,33 +179,35 @@ export function BottomActionBar({
                 ))}
               </div>
             </div>
-          )}
+          </Presence>
         </div>
       )}
+      </Presence>
 
-      {hasSelection && (
-        <div className="floating-pill" data-testid="selection-dock">
+      <Presence present={selectionPresent}>
+      {shownSelection && (
+        <div className="floating-pill motion-dock" data-testid="selection-dock">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span
               style={{
                 width: 8,
                 height: 8,
                 borderRadius: '50%',
-                background: selection.hasNotRecommended
+                background: shownSelection.hasNotRecommended
                   ? RECOMMENDATION_FILL.notRecommended
                   : RECOMMENDATION_FILL.recommended,
                 boxShadow: `0 0 8px ${
-                  selection.hasNotRecommended
+                  shownSelection.hasNotRecommended
                     ? RECOMMENDATION_FILL.notRecommended
                     : RECOMMENDATION_FILL.recommended
                 }`,
               }}
             />
             <span className="mono-num" style={{ fontWeight: 600 }}>
-              已选 {selection.selectedCount} 项
+              已选 <CountUp value={shownSelection.selectedCount} format={formatCount} data-testid="selection-count" /> 项
             </span>
 
-            {selection.hasNotRecommended && (
+            {shownSelection.hasNotRecommended && (
               <span
                 className="badge-pill"
                 style={{
@@ -241,12 +225,12 @@ export function BottomActionBar({
               className="mono-num"
               style={{
                 fontWeight: 700,
-                color: selection.hasNotRecommended
+                color: shownSelection.hasNotRecommended
                   ? RECOMMENDATION_TEXT.reviewSuggested
                   : RECOMMENDATION_TEXT.recommended,
               }}
             >
-              拟移入{trash} {formatBytes(selection.selectedBytes)}
+              拟移入{trash} <CountUp value={shownSelection.selectedBytes} data-testid="selection-bytes" />
             </span>
           </div>
 
@@ -280,6 +264,7 @@ export function BottomActionBar({
           </button>
         </div>
       )}
+      </Presence>
     </div>
   );
 }

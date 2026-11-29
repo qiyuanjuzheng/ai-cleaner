@@ -65,6 +65,41 @@ describe('ThemePanel', () => {
     expect(windows[1]).toHaveClass('theme-mini-split');
   });
 
+  it('gives each card its theme mini decoration, hidden from assistive tech', () => {
+    renderPanel();
+    const fxKeys = (choice: string) =>
+      [...screen.getByTestId(`theme-option-${choice}`).querySelectorAll<HTMLElement>('[data-mini-fx]')].map(
+        (fx) => fx.dataset.miniFx,
+      );
+    expect(fxKeys('light')).toEqual(['light']);
+    expect(fxKeys('dark')).toEqual(['dark']);
+    expect(fxKeys('system')).toEqual(['light', 'dark']);
+    expect(fxKeys('kiroween')).toEqual(['kiroween']);
+
+    const light = screen.getByTestId('theme-option-light').querySelector('[data-mini-fx]')!;
+    expect(light.querySelector('.theme-mini-gloss')).not.toBeNull();
+    const dark = screen.getByTestId('theme-option-dark').querySelector('[data-mini-fx]')!;
+    expect(dark.querySelectorAll('.theme-mini-blob')).toHaveLength(2);
+    const kiroween = screen.getByTestId('theme-option-kiroween').querySelector('[data-mini-fx]')!;
+    expect(kiroween.querySelector('.theme-mini-ghost path')).not.toBeNull();
+    expect(kiroween.querySelector('.theme-mini-bat path')).not.toBeNull();
+
+    for (const fx of document.querySelectorAll('[data-mini-fx]')) {
+      expect(fx.closest('[aria-hidden="true"]')).not.toBeNull();
+    }
+  });
+
+  it('selects immediately when the hovered card is clicked while its decoration plays', async () => {
+    const user = userEvent.setup();
+    const { onSelect } = renderPanel();
+    const card = screen.getByTestId('theme-option-kiroween');
+    await user.hover(card);
+    // 点击落在装饰元素上时仍冒泡到卡片按钮，同步回调，不等待任何动画。
+    fireEvent.click(card.querySelector('.theme-mini-ghost')!);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect.mock.calls[0][0]).toBe('kiroween');
+  });
+
   it('reports the clicked choice with its card rect, and closes on outside pointerdown', () => {
     const { onSelect, onClose } = renderPanel();
     fireEvent.click(screen.getByTestId('theme-option-dark'));
@@ -169,8 +204,13 @@ describe('ThemePanel', () => {
       expect(onSelect).toHaveBeenCalledWith('dark', expect.any(Object));
 
       rerender(<ThemePanel open={false} selectedChoice="dark" anchor={anchor} onSelect={onSelect} onClose={vi.fn()} />);
-      expect(screen.queryByTestId('theme-panel')).toBeNull();
+      // 焦点立即归还；面板先播放共享弹出层的退出动画，在自身 animationend 后才卸载。
       expect(anchor).toHaveFocus();
+      const panel = screen.getByTestId('theme-panel');
+      expect(panel).toHaveAttribute('data-state', 'closed');
+      expect(panel).toHaveClass('motion-popover');
+      fireEvent.animationEnd(panel);
+      expect(screen.queryByTestId('theme-panel')).toBeNull();
       anchor.remove();
     });
 

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,6 +10,29 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const desktopRoot = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(desktopRoot, '../..');
 const distDir = path.join(desktopRoot, 'dist');
+/**
+ * The Kiroween seasonal invitation (Oct 25 – Dec 15) opens on fresh settings and would
+ * block clicks. Whenever it shows up, dismiss it so the flow under test keeps going.
+ */
+async function dismissSeasonalInvitation(page: Page) {
+  await page.addLocatorHandler(page.getByTestId('seasonal-invitation-dialog'), async () => {
+    await page.getByTestId('seasonal-invitation-dismiss').click();
+  });
+}
+/** Waits for finite (entrance) animations so layout measurements aren't taken mid-motion. */
+async function waitForEntranceAnimations(page: Page) {
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime ?? Infinity))
+        .map((animation) => animation.finished.catch(() => undefined)),
+    ),
+  );
+}
+test.beforeEach(async ({ page }) => {
+  await dismissSeasonalInvitation(page);
+});
 
 test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () => {
   test('complete lifecycle: scan, filter, full title, exclude/restore, project protection, custom dir, real recycle, history & theme', async ({
@@ -178,6 +202,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       const lastRecord = page.getByTestId('history-recent-list').getByText('history-scroll-4.log');
       await expect(lastRecord).toBeAttached();
       await expect(lastRecord).not.toBeInViewport();
+      await waitForEntranceAnimations(page);
       const top = await heading.evaluate((element) => element.getBoundingClientRect().top);
 
       await heading.hover();
@@ -211,6 +236,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       for (const [navigation, title] of [['nav-all-clients', '空间总览'], ['nav-client-codex', 'Codex']]) {
         await page.getByTestId(navigation).click();
         await expect(heading).toHaveText(title);
+        await waitForEntranceAnimations(page);
         const top = await heading.evaluate((element) => element.getBoundingClientRect().top);
         await heading.hover();
         await page.mouse.wheel(0, 480);
@@ -234,6 +260,97 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       const midRenderedRows = await page.getByTestId('scan-item-row').count();
       expect(midRenderedRows).toBeGreaterThan(5);
       expect(midRenderedRows).toBeLessThan(80);
+    } finally {
+      await bridge.close();
+    }
+  });
+
+  test('reduced motion switches themes instantly and theme + appearance survive reload via the real sidecar', async ({
+    page,
+  }) => {
+    const bridge = await startE2EBridge({ repoRoot, distDir });
+    try {
+      await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' });
+      await page.goto(`${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`);
+      await expect(page.getByTestId('scan-ready-hero')).toBeVisible();
+      const html = page.locator('html');
+      const appearance = page.getByTestId('toolbar-appearance');
+      const themePanel = page.getByTestId('theme-panel');
+      const savedTheme = () =>
+        page.evaluate(async (baseUrl) => {
+          const res = await fetch(`${baseUrl}/rpc`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ method: 'settings.get', params: {} }),
+          });
+          const { result } = (await res.json()) as { result: { themeId: string; appearanceMode: string } };
+          return { themeId: result.themeId, appearanceMode: result.appearanceMode };
+        }, bridge.baseUrl);
+      // Records every `data-theme-transition` ever set on <html>, and the theme key seen
+      // in the first animation frame after each click (before that frame is painted).
+      const installProbe = () =>
+        page.evaluate(() => {
+          const probe = { transitionSeen: false, firstFrameKeys: [] as (string | null)[] };
+          (window as unknown as { __themeProbe: typeof probe }).__themeProbe = probe;
+          const root = document.documentElement;
+          if (root.hasAttribute('data-theme-transition')) probe.transitionSeen = true;
+          new MutationObserver(() => {
+            if (root.hasAttribute('data-theme-transition')) probe.transitionSeen = true;
+          }).observe(root, { attributes: true, attributeFilter: ['data-theme-transition'] });
+          window.addEventListener(
+            'click',
+            (event) => {
+              if (!(event.target instanceof Element) || !event.target.closest('[data-testid^="theme-option-"]')) return;
+              requestAnimationFrame(() => probe.firstFrameKeys.push(root.getAttribute('data-theme-key')));
+            },
+            true,
+          );
+        });
+      const readProbe = () =>
+        page.evaluate(
+          () => (window as unknown as { __themeProbe: { transitionSeen: boolean; firstFrameKeys: (string | null)[] } }).__themeProbe,
+        );
+      const pickTheme = async (choice: 'light' | 'dark' | 'system' | 'kiroween') => {
+        await appearance.click();
+        await expect(themePanel).toBeVisible();
+        await page.getByTestId(`theme-option-${choice}`).click();
+        await expect(themePanel).toBeHidden();
+      };
+      await installProbe();
+      await expect(html).toHaveAttribute('data-theme-key', 'light');
+      // light → dark (circle), dark → kiroween (summon), kiroween → light (dawn): all instant.
+      for (const [choice, key] of [
+        ['dark', 'dark'],
+        ['kiroween', 'kiroween'],
+        ['light', 'light'],
+      ] as const) {
+        const before = (await readProbe()).firstFrameKeys.length;
+        await pickTheme(choice);
+        await expect.poll(async () => (await readProbe()).firstFrameKeys.length).toBe(before + 1);
+        expect((await readProbe()).firstFrameKeys[before]).toBe(key);
+        await expect(html).toHaveAttribute('data-theme-key', key);
+      }
+      expect((await readProbe()).transitionSeen).toBe(false);
+      await expect(page.locator('.theme-fx')).toHaveCount(0);
+      // Fixed dark appearance persists through the real sidecar and survives reload.
+      await pickTheme('dark');
+      await expect.poll(savedTheme).toEqual({ themeId: 'default', appearanceMode: 'dark' });
+      await page.reload();
+      await expect(page.getByTestId('scan-ready-hero')).toBeVisible();
+      await expect(html).toHaveAttribute('data-theme-key', 'dark');
+      await expect(html).toHaveAttribute('data-theme', 'dark');
+      await expect(appearance).toContainText('深色极光');
+      // Kiroween keeps the previously chosen light appearance; both survive reload.
+      await installProbe();
+      await pickTheme('light');
+      await pickTheme('kiroween');
+      expect((await readProbe()).transitionSeen).toBe(false);
+      await expect.poll(savedTheme).toEqual({ themeId: 'kiroween', appearanceMode: 'light' });
+      await page.reload();
+      await expect(page.getByTestId('scan-ready-hero')).toBeVisible();
+      await expect(html).toHaveAttribute('data-theme-key', 'kiroween');
+      await expect(appearance).toContainText('Kiroween');
+      expect(await savedTheme()).toEqual({ themeId: 'kiroween', appearanceMode: 'light' });
     } finally {
       await bridge.close();
     }

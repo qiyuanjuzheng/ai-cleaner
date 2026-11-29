@@ -344,7 +344,7 @@
   - [x] 12.3 编写季节邀请测试
     - 使用假日期与 mock transport：边界日期 10 月 24 日/25 日、12 月 15 日/16 日；跨年再次显示；扫描中推迟且季节结束后仍显示；写入失败后本次运行不再弹出；Kiroween 生效时不弹出；季节外 Kiroween 仍可在面板与菜单中选择；对话框键盘与焦点行为
     - _Requirements: 7.1, 7.2, 7.3, 7.7, 7.8, 7.9, 7.10, 7.12, 7.13, 7.14, 12.6_
-- [ ] 13. 布局优化
+- [x] 13. 布局优化
   - [x] 13.1 修复 Disk_Footer 与平台留白
     - `height: 82px` 改为 `min-height`，加内边距，`.disk-bar-track { flex-shrink: 0 }` 保证进度条 5 px 可见
     - macOS 覆盖式标题栏仅在 `:root[data-platform='macos']` 下为 `.sidebar-header` 预留 78 px 左内边距，Windows/Linux 使用 14 px；`.detail-pane`、列表行设置 `min-width: 0`，避免水平滚动条
@@ -378,13 +378,13 @@
     - 测试 `pathEllipsis` 与 `MiddleEllipsisPath`（保留末段、`title` 含完整路径）、行内操作始终保留在 DOM、空状态提示文案、`return-to-idle-btn` 的标签与可访问名称不变
     - _Requirements: 11.4, 11.5, 11.10, 11.11, 11.16_
 
-  - [-] 13.8 编写属性测试：路径中间省略
+  - [x] 13.8 编写属性测试：路径中间省略
     - **Property 11: 路径中间省略**
     - 任意 POSIX/Windows 路径与不小于“末段 + 省略号”宽度的预算，输出保留完整末段、仅在需要时含省略号、测得宽度 ≤ 预算、`title` 含完整路径
     - **Validates: Requirements 11.4, 11.5**
 
 - [ ] 14. 端到端验证、截图脚本与文档
-  - [ ] 14.1 新增 Reduced_Motion 与主题持久化 e2e
+  - [x] 14.1 新增 Reduced_Motion 与主题持久化 e2e
     - 在 `e2e/desktop.e2e.spec.ts` 中：用 `page.emulateMedia({ reducedMotion: 'reduce' })` 断言主题属性一帧内切换且从未出现 `data-theme-transition`；通过真实边车验证主题与外观重载后保留
     - _Requirements: 12.7, 12.8, 5.9_
 

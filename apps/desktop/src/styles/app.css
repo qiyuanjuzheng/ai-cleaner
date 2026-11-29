@@ -269,9 +269,10 @@ button:disabled {
 }
 
 /* Disk Footer */
+/* min-height 而非固定高度：四行内容与 5 px 进度条在任何字号下都完整可见（需求 11.1）。 */
 .disk-footer {
-  height: 82px;
-  padding: 10px 14px;
+  min-height: 82px;
+  padding: 12px 14px;
   border-top: 1px solid var(--divider);
   display: flex;
   flex-direction: column;
@@ -291,6 +292,7 @@ button:disabled {
 .disk-bar-track {
   width: 100%;
   height: 5px;
+  flex-shrink: 0;
   border-radius: 999px;
   background: var(--surface-muted);
   overflow: hidden;
@@ -391,6 +393,7 @@ button:disabled {
   flex-direction: column;
   flex: 1;
   min-height: 0;
+  min-width: 0;
 }
 
 /* 侧边栏视图容器（进入动画见 motion.css 的 .motion-view-enter），布局上透明地承接各视图。 */
@@ -739,14 +742,17 @@ button:disabled {
 }
 
 /* Virtualized Item List */
+/* min-width: 0 让列表与行随详情面板收缩，Minimum_Window 下不出现水平滚动条（需求 11.15）。 */
 .virtual-list-viewport {
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
 .virtual-list-content {
   position: relative;
   flex-shrink: 0;
+  min-width: 0;
   margin: 0 20px 96px;
 }
 
@@ -769,6 +775,7 @@ button:disabled {
   align-items: center;
   gap: 10px;
   height: 62px;
+  min-width: 0;
   padding: 0 12px;
   background: var(--card-bg);
   border-left: 1px solid var(--border-rim);

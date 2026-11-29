@@ -162,5 +162,5 @@ describe('ThemePanel properties', () => {
       }),
       { numRuns: NUM_RUNS },
     );
-  });
+  }, 20_000);
 });

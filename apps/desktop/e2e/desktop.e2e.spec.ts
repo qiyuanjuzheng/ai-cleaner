@@ -441,12 +441,15 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       const dock = page.getByTestId('selection-dock');
       await expect(dock).toBeVisible();
       await waitForEntranceAnimations(page);
-      // Virtualized row heights may settle after the first jump, so keep scrolling until pinned at the end.
+      // Virtualized row heights and lazy 200-item pages may settle after the jump,
+      // so keep scrolling until pinned at the end AND real item rows (not skeletons) are rendered.
       await expect
         .poll(() =>
           viewport.evaluate((el) => {
             el.scrollTop = el.scrollHeight;
-            return Math.ceil(el.scrollTop + el.clientHeight) >= el.scrollHeight;
+            const atBottom = Math.ceil(el.scrollTop + el.clientHeight) >= el.scrollHeight;
+            const hasLoadedRows = el.querySelectorAll('[data-testid="scan-item-row"]').length > 0;
+            return atBottom && hasLoadedRows;
           }),
         )
         .toBe(true);

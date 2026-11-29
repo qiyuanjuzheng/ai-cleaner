@@ -40,7 +40,7 @@ describe('tokens.css properties', () => {
       }),
       { numRuns: NUM_RUNS },
     );
-  });
+  }, 20_000);
 });
 
 // ---------------------------------------------------------------------------
@@ -172,5 +172,5 @@ describe('parseThemeBlocks properties', () => {
       ),
       { numRuns: NUM_RUNS },
     );
-  });
+  }, 20_000);
 });

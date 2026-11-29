@@ -582,8 +582,18 @@ private struct WaitingScanner: ScanPerforming {
     }
 
     func scan(customDirectories: [CustomScanDirectory], excludedItems: [ExcludedItemRecord], now: Date?) -> ScanReport {
+        scan(customDirectories: customDirectories, excludedItems: excludedItems, now: now, onProgress: nil, isCancelled: { Task.isCancelled })
+    }
+
+    func scan(
+        customDirectories: [CustomScanDirectory],
+        excludedItems: [ExcludedItemRecord],
+        now: Date?,
+        onProgress: ScanProgressHandler?,
+        isCancelled: @escaping @Sendable () -> Bool
+    ) -> ScanReport {
         let deadline = ContinuousClock.now + .seconds(5)
-        while !Task.isCancelled && ContinuousClock.now < deadline {
+        while !isCancelled() && ContinuousClock.now < deadline {
             Thread.sleep(forTimeInterval: 0.01)
         }
         return ScanReport(scannedAt: Date(), clientSummaries: [], totalBuiltInProfilesCount: 0,

@@ -238,7 +238,7 @@
 10. WHEN 扫描开始、扫描阶段推进或扫描完成, THE Frontend SHALL 通过动画表现阶段变化，包括阶段胶囊的状态切换与扫描动画到结果视图的过渡。
 11. WHEN 清理成功, THE Frontend SHALL 播放成功反馈动画，并使 Bottom_Dock 与列表以动画方式反映条目的移除。
 12. WHEN Bottom_Dock 出现或消失, THE Frontend SHALL 播放进入或退出动画。
-13. THE Frontend SHALL 仅使用 `transform`、`opacity`、`clip-path` 或 `mask` 驱动动画，不以 `width`、`height`、`top`、`left` 等触发布局的属性驱动动画。
+13. THE Frontend SHALL 仅使用 `transform`、`opacity`、`clip-path` 或 `mask`（含 `-webkit-mask`）驱动动画，仅在主题闪烁关键帧中使用 `filter`，仅在悬停反馈与降级淡入淡出中使用 `color` 与 `background-color`，仅在 Theme_Transition 降级淡入淡出（`.theme-xfade`）内使用 `border-color`、`fill` 与 `stroke`，使边框与图标随背景一同淡入淡出而不突变，并且不以 `width`、`height`、`top`、`left`、`right`、`bottom`、`margin`、`padding` 等触发布局的属性驱动动画。
 14. WHILE Virtualized_List 包含超过 5,200 行, THE Frontend SHALL 在滚动与动画并行时保持平均不低于 50 帧每秒。
 15. WHILE Reduced_Motion 生效, THE Motion_System SHALL 将位移、缩放、旋转与持续循环类动画替换为不超过 100 ms 的淡入淡出或直接切换。
 16. WHILE Desktop_App 的窗口不可见, THE Motion_System SHALL 暂停所有循环类动画。

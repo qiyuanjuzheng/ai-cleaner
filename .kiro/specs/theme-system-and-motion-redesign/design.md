@@ -679,6 +679,7 @@ shouldOfferInvitation(input: {
 - `transform`、`opacity`、`clip-path`、`mask` / `-webkit-mask`
 - `filter`（仅用于主题切换的闪烁）
 - `color` / `background-color`（仅用于悬停反馈和主题降级淡入淡出）
+- `border-color` / `fill` / `stroke`（仅用于 Theme_Transition 降级淡入淡出 `.theme-xfade`，见 8.6，使边框与图标随背景一同淡入淡出）
 
 vitest 防回归测试解析 `app.css`、`motion.css`、`tokens.css` 中的 `transition`、`animation` 与 keyframes，出现 `width`、`height`、`top`、`left`、`right`、`bottom`、`margin`、`padding` 即失败。
 

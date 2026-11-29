@@ -331,7 +331,7 @@
     - _Requirements: 6.6, 6.12, 6.14, 6.15_
 
 - [ ] 12. 季节性邀请
-  - [ ] 12.1 实现邀请状态机
+  - [-] 12.1 实现邀请状态机
     - 在 ThemeController 中增加 `InvitationState`（`none | pending | shown | suppressed`）：启动完成后用启动日期调用一次 `shouldOfferInvitation`，为 true 则记录启动年份并置 `pending`；扫描或清理进行中保持 `pending`，结束后显示（即使季节已结束）；季节外启动从不产生 pending；pending 期间进入 Kiroween 则丢弃
     - 显示时立即 `settings.set({ seasonalPromptYear })`；写入失败则本次运行内置 `suppressedThisRun`
     - _Requirements: 7.1, 7.3, 7.4, 7.7, 7.9, 7.10, 7.13_

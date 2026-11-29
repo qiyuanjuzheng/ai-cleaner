@@ -24,6 +24,7 @@ import {
 } from './themeState';
 import { runThemeTransition, type ThemeTransitionHandle } from './themeTransition';
 import type { ThemeChoice } from './themes';
+import { shouldOfferInvitation } from './season';
 /**
  * ThemeController（需求 3.6、3.13、4.1、4.4–4.8）。
  *
@@ -42,6 +43,14 @@ export interface SelectThemeOptions {
   origin?: { x: number; y: number };
   source: ThemeSelectionSource;
 }
+/**
+ * 季节邀请状态（需求 7.1、7.3、7.4、7.7、7.9、7.10、7.13）：
+ * - `none`：本次运行不提供邀请（季节外启动、Kiroween 已激活、本年已显示、设置未知，或 pending 期间进入 Kiroween 被丢弃）；
+ * - `pending`：启动时条件已满足，等待扫描 / 清理结束；
+ * - `shown`：对话框应显示，已立即请求记录本年已显示；
+ * - `suppressed`：本次运行已显示并关闭，不再显示。
+ */
+export type InvitationState = 'none' | 'pending' | 'shown' | 'suppressed';
 export interface ThemeControllerValue {
   state: ThemeState;
   resolved: ResolvedTheme;
@@ -59,6 +68,16 @@ export interface ThemeControllerValue {
    * ThemeProvider 的 `matchMedia` 订阅也走这条路径。
    */
   setSystemDark(systemDark: boolean): void;
+  /** 季节邀请状态。 */
+  invitation: InvitationState;
+  /** 记录“已显示”的写入失败后为 true：本次运行内不再显示邀请（需求 7.9）。 */
+  invitationSuppressedThisRun: boolean;
+  /** 告知扫描或清理是否进行中；进行中时 `pending` 邀请保持推迟（需求 7.10）。 */
+  setInvitationBusy(busy: boolean): void;
+  /** 用户选择试用：关闭邀请并切换到 Kiroween（来源 `invitation`，需求 7.5）。 */
+  acceptInvitation(opts?: { origin?: { x: number; y: number } }): void;
+  /** 用户关闭邀请：保持当前主题（需求 7.6）。 */
+  dismissInvitation(): void;
 }
 export type SavedThemeSettings = Pick<ThemeState, 'themeId' | 'appearanceMode'>;
 type PersistClient = Pick<CoreClient, 'setSettings'> & Partial<Pick<CoreClient, 'syncWindowScheme'>>;
@@ -112,6 +131,13 @@ export interface ThemeProviderProps {
    * 到达前用户已主动选择过主题时也忽略，不覆盖用户的新选择。只在挂载时读取。
    */
   lateSettings?: Promise<SavedThemeSettings | null>;
+  /**
+   * 启动读取到的已保存 `seasonalPromptYear`（`bootTheme` 的同名字段）。resolve 为 `null` 表示从未显示过；
+   * `undefined`、reject 或缺省表示未知，不提供邀请。只在挂载时读取。
+   */
+  seasonalPromptYear?: Promise<number | null | undefined>;
+  /** 时钟，默认 `new Date()`；挂载时读取一次作为启动日期。 */
+  now?: () => Date;
   children?: ReactNode;
 }
 /** 启动迟到设置的过渡原点：视口中心（设计文档 Boot Sequence）。 */
@@ -119,7 +145,14 @@ function viewportCenter(): { x: number; y: number } | undefined {
   if (typeof window === 'undefined') return undefined;
   return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
 }
-export function ThemeProvider({ core, initialState, lateSettings, children }: ThemeProviderProps) {
+export function ThemeProvider({
+  core,
+  initialState,
+  lateSettings,
+  seasonalPromptYear,
+  now,
+  children,
+}: ThemeProviderProps) {
   const [state, setState] = useState<ThemeState>(initialState);
   // 最新已提交状态；连续的同步选择基于它计算，不依赖可能过期的闭包。
   const stateRef = useRef<ThemeState>(initialState);
@@ -277,6 +310,69 @@ export function ThemeProvider({ core, initialState, lateSettings, children }: Th
       active = false;
     };
   }, [applySavedSettings]);
+  // ---- 季节邀请状态机 ----
+  // 启动日期只在挂载时读取一次；之后季节结束也不重新判断（需求 7.13）。
+  const [bootDate] = useState<Date>(() => (now ? now() : new Date()));
+  const [invitation, setInvitation] = useState<InvitationState>('none');
+  const [invitationBusy, setInvitationBusyState] = useState(false);
+  const [suppressedThisRun, setSuppressedThisRun] = useState(false);
+  const suppressedRef = useRef(false);
+  const invitationYearRef = useRef<number | null>(null);
+  const promptYearRef = useRef(seasonalPromptYear);
+  useEffect(() => {
+    const pending = promptYearRef.current;
+    if (!pending) return;
+    let active = true;
+    void pending.then(
+      (year) => {
+        if (!active || year === undefined) return;
+        const offer = shouldOfferInvitation({
+          date: bootDate,
+          // 以最新目标主题为准：迟到设置或用户已进入 Kiroween 时不邀请（需求 7.3）。
+          themeId: targetRef.current.themeId,
+          seasonalPromptYear: year,
+          suppressedThisRun: suppressedRef.current,
+        });
+        if (!offer) return;
+        invitationYearRef.current = bootDate.getFullYear();
+        setInvitation((current) => (current === 'none' ? 'pending' : current));
+      },
+      () => {
+        // 设置未知：不提供邀请。
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [bootDate]);
+  // pending 期间进入 Kiroween：丢弃邀请（需求 7.3）。
+  useEffect(() => {
+    if (invitation === 'pending' && state.themeId === 'kiroween') setInvitation('none');
+  }, [invitation, state.themeId]);
+  // pending 且没有扫描 / 清理：显示，并立即记录本年已显示（需求 7.4、7.10、7.13）。
+  useEffect(() => {
+    if (invitation !== 'pending' || invitationBusy || targetRef.current.themeId === 'kiroween') return;
+    const year = invitationYearRef.current;
+    setInvitation('shown');
+    if (year === null) return;
+    coreRef.current.setSettings({ seasonalPromptYear: year }).catch((err: unknown) => {
+      // 写入失败：本次运行内不再显示（需求 7.9）。
+      console.warn('[theme] 记录季节邀请已显示失败，本次运行内不再显示', err);
+      suppressedRef.current = true;
+      setSuppressedThisRun(true);
+    });
+  }, [invitation, invitationBusy]);
+  const setInvitationBusy = useCallback((busy: boolean) => setInvitationBusyState(busy), []);
+  const dismissInvitation = useCallback(() => {
+    setInvitation((current) => (current === 'shown' ? 'suppressed' : current));
+  }, []);
+  const acceptInvitation = useCallback(
+    (opts?: { origin?: { x: number; y: number } }) => {
+      dismissInvitation();
+      selectTheme('kiroween', { origin: opts?.origin, source: 'invitation' });
+    },
+    [dismissInvitation, selectTheme],
+  );
   const value = useMemo<ThemeControllerValue>(
     () => ({
       state,
@@ -285,8 +381,23 @@ export function ThemeProvider({ core, initialState, lateSettings, children }: Th
       selectTheme,
       applySavedSettings,
       setSystemDark,
+      invitation,
+      invitationSuppressedThisRun: suppressedThisRun,
+      setInvitationBusy,
+      acceptInvitation,
+      dismissInvitation,
     }),
-    [state, selectTheme, applySavedSettings, setSystemDark],
+    [
+      state,
+      selectTheme,
+      applySavedSettings,
+      setSystemDark,
+      invitation,
+      suppressedThisRun,
+      setInvitationBusy,
+      acceptInvitation,
+      dismissInvitation,
+    ],
   );
   return createElement(ThemeControllerContext.Provider, { value }, children);
 }

@@ -41,6 +41,12 @@ export interface BootThemeResult {
    * 设置永不返回时保持挂起。从不 reject。
    */
   lateSettings: Promise<SavedThemeSettings | null>;
+  /**
+   * 已保存的 `seasonalPromptYear`（未显示过为 `null`），供季节邀请状态机使用（需求 7.1、7.8）。
+   * 与超时无关：读取成功即 resolve；握手或读取失败时 resolve 为 `undefined`（未知，不邀请）；
+   * 设置永不返回时保持挂起。从不 reject。
+   */
+  seasonalPromptYear: Promise<number | null | undefined>;
 }
 
 export interface BootThemeDeps {
@@ -78,7 +84,13 @@ export async function bootTheme(core: BootClient, deps: BootThemeDeps = {}): Pro
   const fallbackState: ThemeState = { themeId: DEFAULT_THEME_ID, appearanceMode: 'system', systemDark };
   const fallback = (platform: PlatformKind | null, lateSettings: Promise<SavedThemeSettings | null>) => {
     applyThemeToRoot(resolveTheme(fallbackState.themeId, fallbackState.appearanceMode, systemDark), root);
-    return { initialState: fallbackState, bootFallback: true, platform: platform ?? readGuessedPlatform(root), lateSettings };
+    return {
+      initialState: fallbackState,
+      bootFallback: true,
+      platform: platform ?? readGuessedPlatform(root),
+      lateSettings,
+      seasonalPromptYear,
+    };
   };
 
   // 计时器在握手之前启动：1000 ms 预算同时覆盖握手与设置读取，握手挂起也不会让窗口一直隐藏。
@@ -99,6 +111,10 @@ export async function bootTheme(core: BootClient, deps: BootThemeDeps = {}): Pro
   // 握手 → 设置读取串成一条链；握手失败与读取失败都折叠为 null，任何分支都不会出现未处理的 rejection。
   // 超时之后握手才成功时，这条链照常读取设置，结果经 `lateSettings` 交给 ThemeController。
   const boot: { platform: PlatformKind | null; settled: boolean } = { platform: null, settled: false };
+  let resolvePromptYear: (year: number | null | undefined) => void = () => {};
+  const seasonalPromptYear = new Promise<number | null | undefined>((resolve) => {
+    resolvePromptYear = resolve;
+  });
   const settings: Promise<SavedThemeSettings | null> = core.handshake().then(
     (hello) => {
       boot.platform = hello.platform;
@@ -106,11 +122,20 @@ export async function bootTheme(core: BootClient, deps: BootThemeDeps = {}): Pro
       // 回退渲染之后平台由 App 的握手处理接管。
       if (!boot.settled) root.dataset.platform = hello.platform;
       return core.getSettings().then(
-        (dto) => ({ themeId: dto.themeId, appearanceMode: dto.appearanceMode }),
-        () => null,
+        (dto) => {
+          resolvePromptYear(dto.seasonalPromptYear);
+          return { themeId: dto.themeId, appearanceMode: dto.appearanceMode };
+        },
+        () => {
+          resolvePromptYear(undefined);
+          return null;
+        },
       );
     },
-    () => null,
+    () => {
+      resolvePromptYear(undefined);
+      return null;
+    },
   );
   // 记录这条链完成的时刻：让出的那个宏任务内也可能有晚于截止时刻的结果先到，它们同样按超时处理。
   let settledAt = Number.POSITIVE_INFINITY;
@@ -129,7 +154,7 @@ export async function bootTheme(core: BootClient, deps: BootThemeDeps = {}): Pro
 
   const initialState: ThemeState = { ...winner, systemDark };
   applyThemeToRoot(resolveTheme(initialState.themeId, initialState.appearanceMode, systemDark), root);
-  return { initialState, bootFallback: false, platform: boot.platform, lateSettings: Promise.resolve(null) };
+  return { initialState, bootFallback: false, platform: boot.platform, lateSettings: Promise.resolve(null), seasonalPromptYear };
 }
 
 /** 移除启动样式：取消 `#root` 隐藏，并交还 `html` 背景给 `app.css`。重复调用无副作用。 */

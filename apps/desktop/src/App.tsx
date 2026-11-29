@@ -103,20 +103,32 @@ export function App({ client, boot }: AppProps) {
   );
   // 未经 `bootTheme` 启动（如直接渲染 App 的测试）时，握手后读取一次已保存设置，
   // 由 ThemeProvider 以来源 `boot` 应用，不回写。
-  const [lateSettings] = useState<Promise<SavedThemeSettings | null>>(
-    () =>
-      boot?.lateSettings ??
-      core
-        .handshake()
-        .then(() => core.getSettings())
-        .then(
-          (dto) => ({ themeId: dto.themeId, appearanceMode: dto.appearanceMode }),
-          () => null
-        )
-  );
+  // 同一次读取也提供 `seasonalPromptYear`，供季节邀请状态机使用（需求 7.1）。
+  const [bootSettings] = useState<{
+    lateSettings: Promise<SavedThemeSettings | null>;
+    seasonalPromptYear: Promise<number | null | undefined>;
+  }>(() => {
+    if (boot) return { lateSettings: boot.lateSettings, seasonalPromptYear: boot.seasonalPromptYear };
+    const read = core
+      .handshake()
+      .then(() => core.getSettings())
+      .then(
+        (dto) => dto,
+        () => null
+      );
+    return {
+      lateSettings: read.then((dto) => (dto ? { themeId: dto.themeId, appearanceMode: dto.appearanceMode } : null)),
+      seasonalPromptYear: read.then((dto) => (dto ? dto.seasonalPromptYear : undefined)),
+    };
+  });
 
   return (
-    <ThemeProvider core={core} initialState={initialThemeState} lateSettings={lateSettings}>
+    <ThemeProvider
+      core={core}
+      initialState={initialThemeState}
+      lateSettings={bootSettings.lateSettings}
+      seasonalPromptYear={bootSettings.seasonalPromptYear}
+    >
       <AppContent core={core} initialPlatform={boot?.platform ?? null} />
     </ThemeProvider>
   );
@@ -169,6 +181,11 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   const [trashPreview, setTrashPreview] = useState<TrashPreviewResponse | null>(null);
   const [trashStaleError, setTrashStaleError] = useState<string | null>(null);
   const [isCleaning, setIsCleaning] = useState(false);
+  // 扫描或清理进行中时推迟季节邀请（需求 7.10）。
+  const { setInvitationBusy } = theme;
+  useEffect(() => {
+    setInvitationBusy(isScanning || isCleaning);
+  }, [isCleaning, isScanning, setInvitationBusy]);
   const [lastCleanupResult, setLastCleanupResult] = useState<CleanupResultDTO | null>(null);
   const [celebrationKey, setCelebrationKey] = useState(0);
 

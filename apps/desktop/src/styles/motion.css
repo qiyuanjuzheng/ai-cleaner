@@ -13,6 +13,8 @@
   --dur-view: 260ms; /* 视图切换（9.3） */
   --dur-emphasis: 320ms; /* 强调动效（9.3） */
   --dur-count: 600ms; /* 数值滚动上限（9.9） */
+  --dur-glide: 450ms; /* 客户端卡片推入滑动：舒缓 */
+  --dur-fade: 600ms; /* 慢速淡入淡出：客户端卡片出场/退场，需肉眼可见 */
 
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-enter: cubic-bezier(0.05, 0.7, 0.1, 1);
@@ -330,6 +332,8 @@ html[data-window-hidden] *::after {
     --dur-view: 100ms;
     --dur-emphasis: 100ms;
     --dur-count: 0ms;
+    --dur-fade: 100ms;
+    --dur-glide: 100ms;
   }
 
   /* 持续循环类动画：停用。 */
@@ -369,16 +373,32 @@ html[data-window-hidden] *::after {
   .kw-burst-ghost-static {
     animation: motion-fade-in 100ms linear both !important;
   }
-  /* 南瓜灯与蝙蝠轨道（需求 6.9、6.10）：静态南瓜灯，蝙蝠停在各自的起始角。 */
-  .kw-lantern-face,
-  .ready-orb-btn[data-lantern]::before,
-  .kw-bat-orbit {
+  /* Kiro 幽灵主角、扫描弧与轨道幽灵（需求 6.9、6.10）：幽灵静止，扫描弧与轨道幽灵不转动，
+     轨道幽灵停在各自轨道的静态位置，南瓜烛光不闪烁。 */
+  .kw-ghost-glow,
+  .kw-ghost-float,
+  .kw-ghost-drift,
+  .kw-ghost-sway,
+  .ready-orb-btn:hover .kw-ghost-lift,
+  .kw-orbit-face,
+  .kw-orbit-ghost,
+  .kw-ghost-shadow,
+  .kw-ghost-eyes,
+  .kw-pumpkin-glow,
+  .kw-scan-arc,
+  .kw-orbit-x,
+  .kw-orbit-y,
+  .kw-stage-link-fill.active {
     animation: none !important;
   }
-
   /* 带位移/缩放的进入动画：改为 100 ms 淡入。 */
   .ticker-card {
-    animation: motion-fade-in 100ms linear both !important;
+    animation: motion-fade-in 100ms linear backwards !important;
+    transition: none !important;
+  }
+  /* 发现客户端传送带：不滑动，列表直接更新。 */
+  .ticker-track {
+    transition: none !important;
   }
   .motion-view-enter {
     animation: motion-fade-in 100ms linear backwards !important;
@@ -412,6 +432,10 @@ html[data-window-hidden] *::after {
 
   /* 带位移/缩放的悬停反馈：直接切换。 */
   .ready-orb-btn,
+  .kw-ghost-lift,
+  .kw-ghost-ground,
+  .kw-ghost-halo,
+  .kw-stage-link-fill,
   .toolbar-btn,
   .btn-glow-primary,
   .btn-glow-danger,

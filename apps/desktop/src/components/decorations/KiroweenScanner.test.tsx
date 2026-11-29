@@ -1,15 +1,16 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { resolveTheme } from '../../lib/themeState';
 import type { ScanProgressNotification } from '../../rpc/types';
 import { OrbitalScannerHero } from '../OrbitalScannerHero';
 import { ScanReadyHero } from '../ScanReadyHero';
-import { ORBIT_BATS } from './KiroweenScanner';
+import { KIRO_MARK_BODY_PATH, KIRO_MARK_EYES } from './ghost';
+import { GhostOrbits, ORBIT_GHOSTS } from './KiroweenScanner';
 
 /**
- * 南瓜灯扫描光球与蝙蝠轨道扫描器。
+ * Kiro 幽灵就绪主角与幽灵轨道扫描器。
  * **Validates: Requirements 6.6, 6.9, 6.10**
  */
 
@@ -24,70 +25,131 @@ const noop = () => {};
 const kiroween = resolveTheme('kiroween', 'light', false);
 
 describe('OrbitalScannerHero in Kiroween (需求 6.6、6.10)', () => {
-  it('replaces both orbital rings with 3 bats on distinct radii and speeds', () => {
-    const { container } = render(
-      <OrbitalScannerHero progress={scanning} effectiveTheme={kiroween.scheme} themeKey={kiroween.key} onCancel={noop} />
-    );
-    const bats = screen.getAllByTestId('kw-orbit-bat');
-    expect(bats).toHaveLength(3);
+  const renderScanner = (p: ScanProgressNotification | null = scanning) =>
+    render(<OrbitalScannerHero progress={p} effectiveTheme={kiroween.scheme} themeKey={kiroween.key} onCancel={noop} />);
+  it('shows a centred Kiro ghost, a scanning arc and 4 orbiting ghosts instead of rings', () => {
+    const { container } = renderScanner();
+    expect(screen.getAllByTestId('kw-hero-ghost')).toHaveLength(1);
+    expect(screen.getByTestId('kw-hero-ghost')).toHaveClass('small');
+    expect(screen.getByTestId('kw-scan-arc')).toBeInTheDocument();
     expect(container.querySelector('.orbital-ring-outer')).toBeNull();
     expect(container.querySelector('.orbital-ring-inner')).toBeNull();
-    expect(new Set(ORBIT_BATS.map((b) => b.inset)).size).toBe(3);
-    expect(new Set(ORBIT_BATS.map((b) => b.duration)).size).toBe(3);
-    expect(bats.map((b) => b.style.getPropertyValue('--kw-orbit-dur'))).toEqual(ORBIT_BATS.map((b) => b.duration));
+    expect(container.querySelector('.kw-hero-ghost path')?.getAttribute('d')).toBe(KIRO_MARK_BODY_PATH);
+    expect(screen.getAllByTestId('kw-orbit-ghost')).toHaveLength(ORBIT_GHOSTS.length);
+    expect(ORBIT_GHOSTS.length).toBeGreaterThanOrEqual(3);
   });
-
-  it('uses the dark client logo variant', () => {
-    expect(kiroween.scheme).toBe('dark');
-    const { container } = render(
-      <OrbitalScannerHero progress={scanning} effectiveTheme={kiroween.scheme} themeKey={kiroween.key} onCancel={noop} />
+  it('draws the official Kiro mark (body + 2 eye paths) in the hero and each orbit ghost, which face their travel direction', () => {
+    const { container } = render(<GhostOrbits />);
+    expect(container.querySelector('.kw-hero-ghost .kw-ghost-tail')).toBeNull();
+    const eyes = [...container.querySelectorAll('.kw-hero-ghost .kw-ghost-eye')];
+    expect(eyes.map((e) => e.getAttribute('d'))).toEqual([...KIRO_MARK_EYES]);
+    for (const svg of container.querySelectorAll('.kw-orbit-ghost')) {
+      expect(svg.querySelector('path')?.getAttribute('d')).toBe(KIRO_MARK_BODY_PATH);
+      expect(svg.querySelectorAll('.kw-orbit-eye')).toHaveLength(2);
+    }
+    expect(container.querySelectorAll('.kw-orbit-face')).toHaveLength(ORBIT_GHOSTS.length);
+  });
+  it('gives the orbiting ghosts distinct radii, speeds and phases', () => {
+    renderScanner();
+    const orbits = screen.getAllByTestId('kw-orbit-ghost');
+    expect(new Set(ORBIT_GHOSTS.map((g) => g.rx)).size).toBe(ORBIT_GHOSTS.length);
+    expect(new Set(ORBIT_GHOSTS.map((g) => g.duration)).size).toBe(ORBIT_GHOSTS.length);
+    expect(new Set(ORBIT_GHOSTS.map((g) => g.phase)).size).toBe(ORBIT_GHOSTS.length);
+    expect(orbits.map((o) => o.style.getPropertyValue('--kw-dur'))).toEqual(ORBIT_GHOSTS.map((g) => `${g.duration}s`));
+    expect(orbits.map((o) => o.style.getPropertyValue('--kw-rx'))).toEqual(ORBIT_GHOSTS.map((g) => `${g.rx}px`));
+  });
+  it('draws the decorative parts aria-hidden', () => {
+    const { container } = renderScanner();
+    expect(container.querySelector('.orbital-ring-wrap')).toHaveAttribute('aria-hidden', 'true');
+  });
+  it('connects the stage capsules with a progress line (done / active / pending)', () => {
+    const at = (stage: ScanProgressNotification['stage']) =>
+      ({ ...scanning, stage }) as unknown as ScanProgressNotification;
+    const { rerender } = renderScanner(at('scanningClients'));
+    const states = () => screen.getAllByTestId('kw-stage-link').map((l) => l.dataset.state);
+    expect(states()).toEqual(['active', 'pending']);
+    rerender(
+      <OrbitalScannerHero progress={at('analyzingCacheFiles')} effectiveTheme="dark" themeKey="kiroween" onCancel={noop} />
     );
+    expect(states()).toEqual(['done', 'active']);
+    rerender(
+      <OrbitalScannerHero progress={at('tallyingCleanableSpace')} effectiveTheme="dark" themeKey="kiroween" onCancel={noop} />
+    );
+    expect(states()).toEqual(['done', 'done']);
+  });
+  it('uses the dark client logo variant', async () => {
+    expect(kiroween.scheme).toBe('dark');
+    const { container } = renderScanner();
+    await waitFor(() => expect(container.querySelector('.ticker-card img')).not.toBeNull());
     expect(container.querySelector('.ticker-card img')).toHaveAttribute('src', '/client-logos/cursor-dark.png');
   });
-
-  it('keeps the orbital rings and no bats in other themes', () => {
+  it('keeps the orbital rings, no ghosts or links in other themes', () => {
     for (const key of ['light', 'dark'] as const) {
       const { container, unmount } = render(
         <OrbitalScannerHero progress={scanning} effectiveTheme={key} themeKey={key} onCancel={noop} />
       );
-      expect(screen.queryAllByTestId('kw-orbit-bat')).toHaveLength(0);
+      expect(screen.queryAllByTestId('kw-orbit-ghost')).toHaveLength(0);
+      expect(screen.queryByTestId('kw-hero-ghost')).toBeNull();
+      expect(screen.queryByTestId('kw-scan-arc')).toBeNull();
+      expect(screen.queryAllByTestId('kw-stage-link')).toHaveLength(0);
       expect(container.querySelector('.orbital-ring-outer')).not.toBeNull();
       expect(container.querySelector('.orbital-ring-inner')).not.toBeNull();
       unmount();
     }
   });
 });
-
 describe('ScanReadyHero in Kiroween (需求 6.9)', () => {
   const renderReady = (themeKey?: 'light' | 'dark' | 'kiroween') =>
     render(
       <ScanReadyHero themeKey={themeKey} historicalFreedBytes={0} platform="macos" onStartScan={noop} onOpenHistory={noop} />
     );
-
-  it('renders the carved jack-o-lantern face on the ready orb', () => {
+  it('renders the Kiro ghost hero with a small pumpkin accent inside the start button', () => {
     renderReady('kiroween');
-    const orb = screen.getByTestId('start-scan-button');
-    expect(orb).toHaveAttribute('data-lantern');
-    expect(screen.getByTestId('kw-lantern-face')).toHaveAttribute('aria-hidden', 'true');
-    expect(orb).toHaveTextContent('开始扫描');
+    const button = screen.getByTestId('start-scan-button');
+    expect(button).toHaveAttribute('data-kiro-ghost');
+    const ghost = screen.getByTestId('kw-hero-ghost');
+    expect(button).toContainElement(ghost);
+    expect(ghost).toHaveAttribute('aria-hidden', 'true');
+    expect(ghost.querySelectorAll('.kw-ghost-eye')).toHaveLength(2);
+    expect(ghost.querySelector('path')?.getAttribute('d')).toBe(KIRO_MARK_BODY_PATH);
+    expect(screen.getByTestId('kw-pumpkin')).toHaveAttribute('aria-hidden', 'true');
+    expect(button).toHaveTextContent('开始扫描');
+    expect(button).toHaveTextContent('安全只读扫描');
+    expect(screen.getByRole('button', { name: /开始扫描/ })).toBe(button);
   });
-
+  it('still starts the scan on click', () => {
+    const onStartScan = vi.fn();
+    render(
+      <ScanReadyHero themeKey="kiroween" historicalFreedBytes={0} platform="macos" onStartScan={onStartScan} onOpenHistory={noop} />
+    );
+    fireEvent.click(screen.getByTestId('start-scan-button'));
+    expect(onStartScan).toHaveBeenCalledTimes(1);
+  });
   it('leaves the ready orb unchanged in other themes', () => {
     for (const key of ['light', 'dark', undefined] as const) {
       const { unmount } = renderReady(key);
-      expect(screen.getByTestId('start-scan-button')).not.toHaveAttribute('data-lantern');
-      expect(screen.queryByTestId('kw-lantern-face')).toBeNull();
+      expect(screen.getByTestId('start-scan-button')).not.toHaveAttribute('data-kiro-ghost');
+      expect(screen.queryByTestId('kw-hero-ghost')).toBeNull();
+      expect(screen.queryByTestId('kw-pumpkin')).toBeNull();
       unmount();
     }
   });
-
-  it('scopes the candle flicker to Kiroween and stops it under Reduced_Motion', () => {
+  it('scopes the candle flicker to the pumpkin and stops all hero loops under Reduced_Motion', () => {
     const styles = resolve(__dirname, '../../styles');
     const decorations = readFileSync(resolve(styles, 'decorations.css'), 'utf8');
     const motion = readFileSync(resolve(styles, 'motion.css'), 'utf8');
-    expect(decorations).toMatch(/:root\[data-theme-key='kiroween'\] \.ready-orb-btn\[data-lantern\]::before\s*\{[^}]*animation: kw-lantern-flicker/);
+    expect(decorations).toMatch(/\.kw-pumpkin-glow\s*\{[^}]*animation: kw-pumpkin-flicker/);
     const reduced = motion.slice(motion.indexOf('@media (prefers-reduced-motion: reduce)'));
-    for (const selector of ['.kw-lantern-face', '.ready-orb-btn[data-lantern]::before', '.kw-bat-orbit']) {
+    for (const selector of [
+      '.kw-ghost-float',
+      '.kw-ghost-glow',
+      '.kw-ghost-shadow',
+      '.kw-ghost-eyes',
+      '.kw-pumpkin-glow',
+      '.kw-scan-arc',
+      '.kw-orbit-x',
+      '.kw-orbit-y',
+    ]) {
       expect(reduced).toContain(selector);
     }
   });

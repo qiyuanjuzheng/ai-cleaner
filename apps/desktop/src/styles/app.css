@@ -997,15 +997,26 @@ button:disabled {
 }
 
 .ticker-row {
-  display: flex;
-  gap: 10px;
-  max-width: 680px;
+  position: relative;
+  width: 670px;
+  max-width: 100%;
+  height: 94px;
   overflow: hidden;
-  padding: 4px 2px;
+  /* 两侧静态渐隐遮罩：靠边的卡片柔和淡出，不依赖主题背景色。 */
+  -webkit-mask-image: linear-gradient(to right, transparent 0, black 68px, black calc(100% - 68px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, black 68px, black calc(100% - 68px), transparent 100%);
 }
-
+.ticker-track {
+  position: absolute;
+  inset: 0;
+  transition: transform var(--dur-glide) var(--ease-standard);
+}
 .ticker-card {
+  position: absolute;
+  top: 0;
+  box-sizing: border-box;
   width: 128px;
+  height: 94px;
   padding: 10px 8px;
   border-radius: 13px;
   border: 1px solid var(--border-rim);
@@ -1013,11 +1024,16 @@ button:disabled {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 5px;
-  flex-shrink: 0;
-  animation: slide-in-card var(--dur-view) var(--ease-enter);
+  transition: opacity var(--dur-fade) var(--ease-standard);
+  animation:
+    slide-in-card var(--dur-glide) var(--ease-enter) backwards,
+    fade-in-card var(--dur-fade) var(--ease-standard) backwards;
 }
-
+.ticker-card[data-leaving] {
+  opacity: 0;
+}
 /* Floating Bottom Action Bar */
 .bottom-dock-layer {
   position: absolute;
@@ -1241,12 +1257,21 @@ button:disabled {
 
 @keyframes slide-in-card {
   from {
-    opacity: 0;
-    transform: translateX(14px);
+    transform: translateX(56px);
   }
   to {
-    opacity: 1;
     transform: translateX(0);
+  }
+}
+@keyframes fade-in-card {
+  0% {
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.25;
+  }
+  100% {
+    opacity: 1;
   }
 }
 

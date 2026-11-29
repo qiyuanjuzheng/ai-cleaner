@@ -155,7 +155,7 @@ describe('Kiroween decoration CSS against motion.css (需求 6.14、6.15)', () =
 
   it('finds the animated decoration selectors', () => {
     expect(animated).toEqual(
-      expect.arrayContaining(['.kw-sidebar-ghost', '.kw-mist-a', '.kw-mist-b', '.kw-bat', '.kw-bat-orbit']),
+      expect.arrayContaining(['.kw-sidebar-ghost', '.kw-mist-a', '.kw-mist-b', '.kw-bat', '.kw-ghost-float', '.kw-scan-arc', '.kw-orbit-x']),
     );
   });
 

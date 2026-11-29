@@ -1,12 +1,12 @@
 import { Check, Sparkles, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import type { AnimationEvent } from 'react';
 import { formatBytes, stageDisplayName } from '../lib/format';
 import type { ScanProgressNotification, ScanStage } from '../rpc/types';
-import { ClientLogo } from './ClientLogo';
+import { ClientTicker } from './ClientTicker';
 import { prefersReducedMotion, REDUCED_MOTION_FADE_MS } from '../lib/motion';
 import { PRESENCE_FALLBACK_SLACK_MS } from './Presence';
-import { BatOrbits } from './decorations/KiroweenScanner';
+import { GhostOrbits } from './decorations/KiroweenScanner';
 import type { ThemeKey } from '../lib/themes';
 
 const STAGES: ScanStage[] = ['scanningClients', 'analyzingCacheFiles', 'tallyingCleanableSpace'];
@@ -71,11 +71,23 @@ function StageCapsule({ stage, index, status }: { stage: ScanStage; index: numbe
   );
 }
 
+/** 连接线第 i 段（胶囊 i 与 i+1 之间）：当前阶段之前已走完，当前阶段正在推进。 */
+function linkState(segment: number, currentIndex: number): 'done' | 'active' | 'pending' {
+  return segment < currentIndex ? 'done' : segment === currentIndex ? 'active' : 'pending';
+}
+/** Kiroween：胶囊之间的进度线；填充层用 scaleX 过渡，活动段轻微呼吸。 */
+function StageLink({ state }: { state: 'done' | 'active' | 'pending' }) {
+  return (
+    <span className="kw-stage-link" aria-hidden="true" data-testid="kw-stage-link" data-state={state}>
+      <span className={`kw-stage-link-fill ${state}`} />
+    </span>
+  );
+}
 interface OrbitalScannerHeroProps {
   progress: ScanProgressNotification | null;
   /** 客户端 Logo 变体；Kiroween 的 scheme 恒为 dark，因此使用深色变体（需求 6.6）。 */
   effectiveTheme: 'light' | 'dark';
-  /** 当前 data-theme-key；为 kiroween 时显示蝙蝠轨道。 */
+  /** 当前 data-theme-key；为 kiroween 时显示 Kiro 幽灵、扫描弧与轨道幽灵。 */
   themeKey?: ThemeKey;
   onCancel: () => void;
   /** 扫描已完成：播放退出动画（缩放至 0.96 并淡出），结束后调用 onExitComplete。 */
@@ -115,12 +127,13 @@ export function OrbitalScannerHero({
     onExitCompleteRef.current?.();
   };
 
+  const kiroween = themeKey === 'kiroween';
   const currentStage = progress?.stage ?? 'scanningClients';
   const currentIndex = STAGES.indexOf(currentStage);
-  const revealedClients = (progress?.clients ?? [])
-    .filter((c) => c.state === 'measured' && (c.cleanableBytes > 0 || c.itemCount > 0))
-    .slice(-5);
-
+  // 只在发现集合变化时才有新数组，进度刷新只改已有卡片的体积文本。
+  const revealedClients = (progress?.clients ?? []).filter(
+    (c) => c.state === 'measured' && c.cleanableBytes > 0
+  );
   return (
     <section
       className={`hero-center-stage${exiting ? ' scanner-exit' : ''}`}
@@ -129,17 +142,17 @@ export function OrbitalScannerHero({
       onAnimationEnd={handleAnimationEnd}
       data-testid="orbital-scanner-hero"
     >
-      <div className="orbital-ring-wrap" aria-hidden="true">
-        {/* Kiroween：两条轨道环替换为 3 只以不同半径与速度绕行的蝙蝠（需求 6.10）。 */}
-        {themeKey === 'kiroween' ? (
-          <BatOrbits />
+      <div className={`orbital-ring-wrap${kiroween ? ' kw-scan-wrap' : ''}`} aria-hidden="true">
+        {/* Kiroween：Kiro 幽灵居中，外绕渐变扫描弧与 4 只椭圆轨道上的小幽灵（近大远小）。 */}
+        {kiroween ? (
+          <GhostOrbits />
         ) : (
           <>
             <div className="orbital-ring-outer" />
             <div className="orbital-ring-inner" />
           </>
         )}
-        <div
+        {!kiroween && <div
           style={{
             width: 82,
             height: 82,
@@ -154,7 +167,7 @@ export function OrbitalScannerHero({
           }}
         >
           <Sparkles size={28} />
-        </div>
+        </div>}
       </div>
 
       <div style={{ textAlign: 'center' }}>
@@ -169,43 +182,18 @@ export function OrbitalScannerHero({
 
       <div className="stage-bar" role="status" aria-label={`当前阶段：${stageDisplayName(currentStage)}`}>
         {STAGES.map((stage, idx) => (
-          <StageCapsule
-            key={stage}
-            stage={stage}
-            index={idx}
-            status={idx < currentIndex ? 'done' : idx === currentIndex ? 'active' : 'pending'}
-          />
+          <Fragment key={stage}>
+            {kiroween && idx > 0 ? <StageLink state={linkState(idx - 1, currentIndex)} /> : null}
+            <StageCapsule
+              stage={stage}
+              index={idx}
+              status={idx < currentIndex ? 'done' : idx === currentIndex ? 'active' : 'pending'}
+            />
+          </Fragment>
         ))}
       </div>
 
-      {revealedClients.length > 0 && (
-        <div className="ticker-row" aria-label="已发现客户端">
-          {revealedClients.map((client) => (
-            <div key={client.id} className="ticker-card">
-              <ClientLogo clientId={client.id} effectiveTheme={effectiveTheme} size={32} />
-              <span
-                style={{
-                  fontSize: 11.5,
-                  fontWeight: 600,
-                  maxWidth: '100%',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {client.name}
-              </span>
-              <span
-                className="mono-num"
-                style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--text-recommended)' }}
-              >
-                {formatBytes(client.cleanableBytes)}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-
+      {revealedClients.length > 0 && <ClientTicker clients={revealedClients} effectiveTheme={effectiveTheme} />}
       <button
         type="button"
         className="btn-subtle-pill"

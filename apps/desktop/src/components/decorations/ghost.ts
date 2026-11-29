@@ -26,6 +26,25 @@ export const GHOST_BODY_PATH =
   'Q58.33 122 50 110Q41.67 98 33.33 110' +
   'Q25 122 16.67 110Q8.33 98 0 110Z';
 
+/**
+ * Kiro 官方图标的幽灵标志（Kiroween 扫描 hero 与轨道小幽灵专用）。
+ * 来源：lobe-icons（https://github.com/lobehub/lobe-icons，MIT License）的 `kiro-color.svg`，
+ * 取其中白色幽灵身体与两只黑色眼睛两条路径，原始 24×24 坐标未改动；
+ * viewBox 为身体路径的紧包围盒（x 5.46–18.53，y 4.05–19.95）。
+ */
+export const KIRO_MARK_VIEWBOX = { x: 5.4, y: 4, width: 13.2, height: 16 } as const;
+/** 官方幽灵身体（不含眼睛孔洞，眼睛是独立路径）：圆头、左侧拖向左下的尾巴、波浪下摆。 */
+export const KIRO_MARK_BODY_PATH =
+  'M7.97 16.376c-1.644 3.642 1.86 4.556 4.443 2.424.76 2.39 3.608.607 4.631-1.247 2.251-4.084 1.342-8.249 1.108-9.108' +
+  '-1.6-5.859-9.6-5.869-10.976.03-.323 1.033-.328 2.206-.507 3.423-.09.617-.16 1.009-.393 1.655-.139.373-.323.7-.62 1.257' +
+  '-.458.865-.264 2.53 2.101 1.665l.224-.1h-.01l-.001.001z';
+/** 官方两只竖椭圆眼睛（头部右半）。 */
+export const KIRO_MARK_EYES = [
+  'M12.722 10.985c-.656 0-.755-.785-.755-1.252 0-.423.074-.756.218-.97a.61.61 0 01.537-.283c.229 0 .428.095.567.289.159.218.243.55.243.964 0 .785-.303 1.252-.805 1.252h-.005z',
+  'M15.425 10.985c-.656 0-.755-.785-.755-1.252 0-.423.074-.756.219-.97a.61.61 0 01.536-.283c.229 0 .428.095.567.289.159.218.243.55.243.964 0 .785-.303 1.252-.805 1.252h-.005z',
+] as const;
+/** 供 `<svg viewBox>` 使用的字符串。 */
+export const KIRO_MARK_VIEWBOX_ATTR = `${KIRO_MARK_VIEWBOX.x} ${KIRO_MARK_VIEWBOX.y} ${KIRO_MARK_VIEWBOX.width} ${KIRO_MARK_VIEWBOX.height}`;
 function ellipsePath({ cx, cy, rx, ry }: { cx: number; cy: number; rx: number; ry: number }): string {
   return `M${cx - rx} ${cy}a${rx} ${ry} 0 1 0 ${rx * 2} 0a${rx} ${ry} 0 1 0 ${-rx * 2} 0Z`;
 }

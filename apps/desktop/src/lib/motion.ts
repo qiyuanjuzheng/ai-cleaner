@@ -14,7 +14,11 @@ export const DURATION = {
   exit: 160,
   view: 260,
   emphasis: 320,
-  count: 600
+  count: 600,
+  /** 慢速淡入淡出（发现客户端卡片出场/退场）。 */
+  fade: 600,
+  /** 客户端卡片推入：track 位移与卡片滑入，比 view 更舒缓。 */
+  glide: 450
 } as const;
 
 export type DurationToken = keyof typeof DURATION;

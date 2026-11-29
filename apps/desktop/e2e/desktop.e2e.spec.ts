@@ -260,6 +260,75 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       const midRenderedRows = await page.getByTestId('scan-item-row').count();
       expect(midRenderedRows).toBeGreaterThan(5);
       expect(midRenderedRows).toBeLessThan(80);
+
+      // 8.9 / 9.14: sample frame times with rAF while the list scrolls programmatically and a
+      // circle-reveal theme switch (light → dark) plays mid-scroll.
+      // The ≥ 50 fps average is only asserted when E2E_ASSERT_FPS=1, which marks a runner with
+      // enough, stable GPU/CPU capacity (a dedicated CI machine). Elsewhere (laptops, shared or
+      // slow runners) the numbers are only reported via annotations and the console.
+      await viewport.evaluate((el) => {
+        el.scrollTop = 0;
+      });
+      await expect
+        .poll(() =>
+          page
+            .getByTestId('scan-item-row')
+            .evaluateAll((els) => Math.max(...els.map((el) => Number(el.getAttribute('data-row-index') ?? -1)))),
+        )
+        .toBeLessThan(100);
+      await waitForEntranceAnimations(page);
+      const sampleMs = 4_000;
+      const sampling = viewport.evaluate(
+        (list, durationMs) =>
+          new Promise<{ deltas: number[]; startRow: number; endRow: number; transitionSeen: boolean }>((resolve) => {
+            const root = document.documentElement;
+            const maxRow = () =>
+              Math.max(
+                -1,
+                ...Array.from(list.querySelectorAll('[data-testid="scan-item-row"]')).map((row) =>
+                  Number(row.getAttribute('data-row-index') ?? -1),
+                ),
+              );
+            const deltas: number[] = [];
+            const startRow = maxRow();
+            let transitionSeen = false;
+            let direction = 1;
+            requestAnimationFrame((start) => {
+              let last = start;
+              const step = (now: number) => {
+                deltas.push(now - last);
+                last = now;
+                if (root.dataset.themeTransition === 'circle') transitionSeen = true;
+                // ~2 rows per frame; bounce at either end so scrolling never stalls.
+                if (list.scrollTop + list.clientHeight >= list.scrollHeight - 1) direction = -1;
+                else if (list.scrollTop <= 0) direction = 1;
+                list.scrollTop += direction * 120;
+                if (now - start < durationMs) requestAnimationFrame(step);
+                else resolve({ deltas, startRow, endRow: maxRow(), transitionSeen });
+              };
+              requestAnimationFrame(step);
+            });
+          }),
+        sampleMs,
+      );
+      // Switch theme mid-scroll from the ThemePanel (system light → dark plays the circle reveal).
+      await page.waitForTimeout(1_000);
+      await page.getByTestId('toolbar-appearance').click();
+      await page.getByTestId('theme-option-dark').click();
+      const frames = await sampling;
+      await expect(page.locator('html')).toHaveAttribute('data-theme-key', 'dark');
+      expect(frames.transitionSeen).toBe(true);
+      expect(frames.endRow - frames.startRow).toBeGreaterThan(100);
+
+      const total = frames.deltas.reduce((sum, delta) => sum + delta, 0);
+      const averageFps = (frames.deltas.length * 1000) / total;
+      const sorted = [...frames.deltas].sort((a, b) => a - b);
+      const p95FrameMs = sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * 0.95) - 1)];
+      const assertFps = process.env.E2E_ASSERT_FPS === '1';
+      const summary = `${frames.deltas.length} frames, avg ${averageFps.toFixed(1)} fps, p95 ${p95FrameMs.toFixed(1)} ms, rows ${frames.startRow}→${frames.endRow}${assertFps ? '' : ' (reported only; set E2E_ASSERT_FPS=1 to assert ≥ 50 fps)'}`;
+      test.info().annotations.push({ type: 'frame-time (5,200 rows, scroll + circle reveal)', description: summary });
+      console.log(`[frame-time] ${summary}`);
+      if (assertFps) expect(averageFps).toBeGreaterThanOrEqual(50);
     } finally {
       await bridge.close();
     }

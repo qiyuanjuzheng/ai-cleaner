@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { bootTheme, type BootThemeResult } from './lib/bootTheme';
@@ -631,6 +631,41 @@ describe('App integration with CoreClient', () => {
     fireEvent.click(await screen.findByTestId('toggle-project-protection-btn'));
 
     await screen.findByTestId('project-protected-banner');
+  });
+
+  it('offers a 分类 group in the options menu that shares the category filter with the segmented control (11.3)', async () => {
+    const { transport, request } = createMockTransport({ platform: 'macos' });
+    render(<App client={new CoreClient(transport)} />);
+
+    fireEvent.click(screen.getByTestId('start-scan-button'));
+    await screen.findByTestId('item-list-view');
+    fireEvent.click(screen.getByTestId('nav-client-codex'));
+
+    // “项目会话”收起为仅图标时仍保留可访问名称与提示
+    const projects = await screen.findByTestId('open-project-sessions-btn');
+    expect(projects).toHaveAccessibleName('项目会话');
+    expect(projects).toHaveAttribute('title', '查看当前客户端的项目会话');
+
+    fireEvent.click(screen.getByTestId('control-options-btn'));
+    const group = within(screen.getByTestId('control-options-menu')).getByRole('group', { name: '分类' });
+    expect(group).toHaveClass('control-menu-category');
+    expect(within(group).getByTestId('menu-cat-filter-all')).toHaveTextContent('✓');
+
+    fireEvent.click(within(group).getByTestId('menu-cat-filter-cache'));
+    await waitFor(() => expect(screen.queryByTestId('control-options-menu')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId('cat-filter-cache')).toHaveClass('active'));
+    expect(screen.getByTestId('cat-filter-all')).not.toHaveClass('active');
+    expect(
+      request.mock.calls.some(
+        ([method, params]) =>
+          method === 'items.query' && (params as { filter?: { category?: string } })?.filter?.category === 'cache'
+      )
+    ).toBe(true);
+
+    // 菜单分组与分段控件读取同一个已选分类
+    fireEvent.click(screen.getByTestId('control-options-btn'));
+    expect(screen.getByTestId('menu-cat-filter-cache')).toHaveTextContent('✓');
+    expect(screen.getByTestId('menu-cat-filter-all')).not.toHaveTextContent('✓');
   });
 
   it('remounts the detail view container with the enter animation on each sidebar view change only', async () => {

@@ -381,18 +381,12 @@ export function ItemListView({
           ))}
         </div>
 
-        <span style={{ flex: 1 }} />
+        <span className="control-bar-spacer" />
 
         {hasActiveFilters && (
           <button
             type="button"
-            style={{
-              border: 'none',
-              background: 'transparent',
-              color: 'var(--text-link)',
-              fontSize: 12,
-              fontWeight: 500,
-            }}
+            className="control-bar-link"
             onClick={onResetFilters}
             data-testid="reset-filters-btn"
           >
@@ -403,13 +397,14 @@ export function ItemListView({
         {selection.kind === 'client' && activeClient?.kind === 'builtInClient' && (
           <button
             type="button"
-            className="toolbar-btn"
+            className="toolbar-btn control-bar-collapsible"
             onClick={() => onOpenClientProjects(selection.clientId)}
             title="查看当前客户端的项目会话"
+            aria-label="项目会话"
             data-testid="open-project-sessions-btn"
           >
             <FolderKanban size={13} />
-            <span>项目会话</span>
+            <span className="control-bar-collapsible-label">项目会话</span>
           </button>
         )}
 
@@ -464,10 +459,39 @@ export function ItemListView({
         <Presence present={menuOpen}>
           <div
             className="popover-menu motion-popover"
-            style={{ left: menuPos.left, top: menuPos.top, '--motion-origin': 'top right' } as CSSProperties}
+            style={
+              {
+                left: menuPos.left,
+                top: menuPos.top,
+                maxHeight: `calc(100vh - ${menuPos.top + 12}px)`,
+                overflowY: 'auto',
+                '--motion-origin': 'top right',
+              } as CSSProperties
+            }
             onClick={(e) => e.stopPropagation()}
             data-testid="control-options-menu"
           >
+            {/* 窄容器（< 640 px）下分类分段控件收入此分组，显隐由 app.css 的容器查询控制（需求 11.3）。 */}
+            <div className="control-menu-category" role="group" aria-label="分类" data-testid="control-menu-category">
+              <div className="popover-menu-label">分类</div>
+              {([null, ...ALL_CATEGORIES] as Array<ScanCategory | null>).map((category) => (
+                <button
+                  key={category ?? 'all'}
+                  type="button"
+                  className="popover-menu-item"
+                  onClick={() => {
+                    onChangeFilter({ category });
+                    setMenuOpen(false);
+                  }}
+                  data-testid={`menu-cat-filter-${category ?? 'all'}`}
+                >
+                  <span style={{ width: 12 }}>{(filter.category ?? null) === category ? '✓' : ''}</span>
+                  <span>{category ? categoryShortTitle(category) : '全部'}</span>
+                </button>
+              ))}
+              <div className="popover-menu-sep" />
+            </div>
+
             <div className="popover-menu-label">修改时间筛选</div>
             {AGE_OPTIONS.map((age) => (
               <button

@@ -394,6 +394,9 @@ button:disabled {
   flex: 1;
   min-height: 0;
   min-width: 0;
+  /* Control_Bar 按详情面板宽度（而非窗口宽度）自适应（需求 11.2、11.3）。 */
+  container-type: inline-size;
+  container-name: detail;
 }
 
 /* 侧边栏视图容器（进入动画见 motion.css 的 .motion-view-enter），布局上透明地承接各视图。 */
@@ -428,6 +431,8 @@ button:disabled {
   gap: 6px;
   font-size: 12px;
   font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
   box-shadow: var(--shadow-pill);
   transition: transform var(--dur-hover) var(--ease-standard), background-color var(--dur-hover) var(--ease-standard);
 }
@@ -563,6 +568,8 @@ button:disabled {
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 400;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: background-color var(--dur-hover) var(--ease-standard), color var(--dur-hover) var(--ease-standard);
 }
 
@@ -680,6 +687,72 @@ button:disabled {
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+  min-width: 0;
+}
+
+/* 控制栏内所有按钮不折行、不被压缩（需求 11.3）；可收缩的只有分段控件与搜索框。 */
+.control-bar button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* 分类分段控件：空间不足时收缩并横向滚动，隐藏滚动条，两端静态渐隐遮罩。 */
+.control-bar .segmented-track {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, black 12px, black calc(100% - 12px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, black 12px, black calc(100% - 12px), transparent 100%);
+}
+
+.control-bar .segmented-track::-webkit-scrollbar {
+  display: none;
+}
+
+.control-bar-spacer {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.control-bar-link {
+  border: none;
+  background: transparent;
+  color: var(--text-link);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* 选项菜单中的“分类”分组只在窄容器中出现，避免与分段控件同时可见。 */
+.control-menu-category {
+  display: none;
+}
+
+/* < 760 px：“项目会话”收起为仅图标，标签保留在 aria-label 与 title 中。 */
+@container detail (max-width: 759.98px) {
+  .control-bar .control-bar-collapsible {
+    width: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .control-bar .control-bar-collapsible-label {
+    display: none;
+  }
+}
+
+/* < 640 px：分类分段控件移入选项菜单的“分类”分组。 */
+@container detail (max-width: 639.98px) {
+  .control-bar > .segmented-track {
+    display: none;
+  }
+
+  .control-menu-category {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
 }
 
 .search-box {
@@ -687,7 +760,8 @@ button:disabled {
   align-items: center;
   gap: 6px;
   height: 30px;
-  width: 220px;
+  flex: 0 1 220px;
+  min-width: 140px;
   padding: 0 10px;
   border-radius: 8.5px;
   border: 1px solid var(--border-rim);
@@ -705,6 +779,7 @@ button:disabled {
   outline: none;
   background: transparent;
   width: 100%;
+  min-width: 0;
   font-size: 12.5px;
 }
 

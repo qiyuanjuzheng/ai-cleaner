@@ -330,7 +330,7 @@
     - 单元测试：装饰层仅在 Kiroween 下挂载、`pointer-events: none` 与 `aria-hidden`、窗口隐藏时 `data-window-hidden` 暂停、Reduced_Motion 静态；Kiroween 下 Logo 变体选择深色
     - _Requirements: 6.6, 6.12, 6.14, 6.15_
 
-- [ ] 12. 季节性邀请
+- [x] 12. 季节性邀请
   - [x] 12.1 实现邀请状态机
     - 在 ThemeController 中增加 `InvitationState`（`none | pending | shown | suppressed`）：启动完成后用启动日期调用一次 `shouldOfferInvitation`，为 true 则记录启动年份并置 `pending`；扫描或清理进行中保持 `pending`，结束后显示（即使季节已结束）；季节外启动从不产生 pending；pending 期间进入 Kiroween 则丢弃
     - 显示时立即 `settings.set({ seasonalPromptYear })`；写入失败则本次运行内置 `suppressedThisRun`
@@ -341,16 +341,16 @@
     - 试用时调用 `selectTheme('kiroween', { origin: 按钮中心, source: 'invitation' })` 播放召唤过渡；关闭时保持当前主题；在 `App.tsx` 接入扫描/清理状态
     - _Requirements: 7.5, 7.6, 7.11, 7.12, 7.14_
 
-  - [-] 12.3 编写季节邀请测试
+  - [x] 12.3 编写季节邀请测试
     - 使用假日期与 mock transport：边界日期 10 月 24 日/25 日、12 月 15 日/16 日；跨年再次显示；扫描中推迟且季节结束后仍显示；写入失败后本次运行不再弹出；Kiroween 生效时不弹出；季节外 Kiroween 仍可在面板与菜单中选择；对话框键盘与焦点行为
     - _Requirements: 7.1, 7.2, 7.3, 7.7, 7.8, 7.9, 7.10, 7.12, 7.13, 7.14, 12.6_
 - [ ] 13. 布局优化
-  - [ ] 13.1 修复 Disk_Footer 与平台留白
+  - [x] 13.1 修复 Disk_Footer 与平台留白
     - `height: 82px` 改为 `min-height`，加内边距，`.disk-bar-track { flex-shrink: 0 }` 保证进度条 5 px 可见
     - macOS 覆盖式标题栏仅在 `:root[data-platform='macos']` 下为 `.sidebar-header` 预留 78 px 左内边距，Windows/Linux 使用 14 px；`.detail-pane`、列表行设置 `min-width: 0`，避免水平滚动条
     - _Requirements: 11.1, 11.13, 11.14, 11.15_
 
-  - [ ] 13.2 实现 Control_Bar 响应式布局
+  - [-] 13.2 实现 Control_Bar 响应式布局
     - 所有按钮 `white-space: nowrap; flex-shrink: 0`；分类分段控件可收缩并横向滚动（隐藏滚动条、两端渐隐）；搜索框 `flex: 0 1 220px; min-width: 140px`
     - 在 `.detail-content` 设置 `container-type: inline-size`：≥ 760 px 单行完整；< 760 px “项目会话”收起为仅图标（保留 aria-label 与 tooltip）；< 640 px 分类分段控件移入选项菜单的“分类”分组；不支持容器查询时依靠可收缩搜索框与可滚动分段控件
     - _Requirements: 11.2, 11.3_

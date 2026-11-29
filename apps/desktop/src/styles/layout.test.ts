@@ -42,6 +42,50 @@ describe('layout CSS', () => {
     expect(mac! - base!).toBe(78 - 14);
   });
 
+  it('keeps Control_Bar buttons on one line and lets only the segments and search box shrink (11.2, 11.3)', () => {
+    for (const selector of ['.control-bar button', '.toolbar-btn', '.segmented-btn']) {
+      const body = ruleBody(appCss, selector);
+      expect(body, selector).toMatch(/white-space:\s*nowrap/);
+      expect(body, selector).toMatch(/flex-shrink:\s*0/);
+    }
+
+    const track = ruleBody(appCss, '.control-bar .segmented-track');
+    expect(track).toMatch(/flex:\s*0 1 auto/);
+    expect(track).toMatch(/min-width:\s*0/);
+    expect(track).toMatch(/overflow-x:\s*auto/);
+    expect(track).toMatch(/scrollbar-width:\s*none/);
+    expect(track).toMatch(/(?:^|[\s;{])mask-image:\s*linear-gradient/);
+    expect(track).toMatch(/-webkit-mask-image:\s*linear-gradient/);
+    expect(ruleBody(appCss, '.control-bar .segmented-track::-webkit-scrollbar')).toMatch(/display:\s*none/);
+
+    const search = ruleBody(appCss, '.search-box');
+    expect(search).toMatch(/flex:\s*0 1 220px/);
+    expect(px(search, 'min-width')).toBe(140);
+    expect(search).not.toMatch(/(?:^|[\s;{])width:/);
+  });
+
+  it('adapts the Control_Bar to the detail pane width via container queries (11.2, 11.3)', () => {
+    const content = ruleBody(appCss, '.detail-content');
+    expect(content).toMatch(/container-type:\s*inline-size/);
+    expect(content).toMatch(/container-name:\s*detail/);
+
+    const query = (max: string): string => {
+      const start = appCss.indexOf(`@container detail (max-width: ${max})`);
+      expect(start, `missing @container (max-width: ${max})`).toBeGreaterThanOrEqual(0);
+      const next = appCss.indexOf('\n}', start);
+      return appCss.slice(start, next);
+    };
+
+    // < 760 px：“项目会话”只剩图标
+    expect(query('759.98px')).toMatch(/\.control-bar-collapsible-label\s*\{\s*display:\s*none/);
+    // < 640 px：分段控件隐藏，菜单中的“分类”分组出现
+    const narrow = query('639.98px');
+    expect(narrow).toMatch(/\.control-bar > \.segmented-track\s*\{\s*display:\s*none/);
+    expect(narrow).toMatch(/\.control-menu-category\s*\{\s*display:\s*flex/);
+    // 宽容器（及不支持容器查询时）菜单分组默认隐藏，不会与分段控件同时可见
+    expect(ruleBody(appCss, '.control-menu-category')).toMatch(/display:\s*none/);
+  });
+
   it('lets the detail pane, list and rows shrink to avoid horizontal scrolling (11.15)', () => {
     for (const selector of ['.detail-pane', '.detail-content', '.virtual-list-viewport', '.virtual-list-content', '.item-row-card', '.item-row-main']) {
       expect(ruleBody(appCss, selector), selector).toMatch(/min-width:\s*0/);

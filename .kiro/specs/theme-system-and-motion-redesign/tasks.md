@@ -360,11 +360,11 @@
     - 在 Item_Row 中使用；安全说明改为路径之后可截断的独立 span，标题与锁定/风险徽标 `flex-shrink: 0`
     - _Requirements: 11.4, 11.5, 11.6_
 
-  - [-] 13.4 实现行内操作的悬停/聚焦显示
+  - [x] 13.4 实现行内操作的悬停/聚焦显示
     - `.row-actions` 默认 `opacity: 0`，在 `.item-row-card:hover`、`:focus-within` 与已选中行上显示；按钮始终保留在 DOM 与 Tab 顺序中；`@media (hover: none)` 下始终可见
     - _Requirements: 11.9, 11.10_
 
-  - [ ] 13.5 压缩 Dashboard_Card 并处理 Bottom_Dock 遮挡
+  - [-] 13.5 压缩 Dashboard_Card 并处理 Bottom_Dock 遮挡
     - 移除 `HairlineStorageBar` 及其间距，内边距改为 12px 14px，分档条高度 46 px，外层 padding 2/8，卡片高度约 128 px
     - Dock 用 ResizeObserver 测量自身高度并写入 `--dock-height`，虚拟列表底部内边距为 `calc(var(--dock-height, 0px) + 28px)`；在 1020×660 下可见区域至少容纳 5 行；更新依赖旧结构的现有测试
     - _Requirements: 11.7, 11.8, 11.12_

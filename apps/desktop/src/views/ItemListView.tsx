@@ -36,7 +36,7 @@ import { OrbitalScannerHero } from '../components/OrbitalScannerHero';
 import { CountUp } from '../components/CountUp';
 import { Presence, useRetainedValue } from '../components/Presence';
 import { ScanReadyHero } from '../components/ScanReadyHero';
-import { HairlineStorageBar, StorageRingGauge } from '../components/StorageRingGauge';
+import { StorageRingGauge } from '../components/StorageRingGauge';
 import { VirtualizedItemList } from '../components/VirtualizedItemList';
 
 interface ScopeStats {
@@ -347,13 +347,6 @@ export function ItemListView({
                 </div>
               </div>
             </div>
-
-            <HairlineStorageBar
-              recommendedBytes={scopeStats.recommendedBytes}
-              reviewBytes={scopeStats.reviewBytes}
-              protectedBytes={scopeStats.protectedBytes}
-              highlightedTier={highlightedTier}
-            />
           </div>
         </div>
       </div>

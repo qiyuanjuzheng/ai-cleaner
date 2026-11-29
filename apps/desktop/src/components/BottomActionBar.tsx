@@ -1,5 +1,5 @@
 import { AlertTriangle, CheckCircle2, Loader2, Trash2, X } from 'lucide-react';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { formatBytes, trashName } from '../lib/format';
 import { RECOMMENDATION_FILL, RECOMMENDATION_TEXT } from '../lib/theme';
@@ -40,6 +40,8 @@ export function BottomActionBar({
   onOpenHistory,
 }: BottomActionBarProps) {
   const [showFailureDetails, setShowFailureDetails] = useState(false);
+  const layerRef = useRef<HTMLDivElement | null>(null);
+  useDockHeight(layerRef);
 
   const hasSelection = selection.selectedCount > 0;
   const resultPresent = visible && lastCleanupResult !== null;
@@ -55,7 +57,7 @@ export function BottomActionBar({
   const isPureSuccess = Boolean(shownResult && !hasFailures && shownResult.trashedCount > 0);
 
   return (
-    <div className="bottom-dock-layer">
+    <div ref={layerRef} className="bottom-dock-layer" data-testid="bottom-dock-layer">
       <Presence present={resultPresent}>
       {shownResult && (
         <div
@@ -267,4 +269,35 @@ export function BottomActionBar({
       </Presence>
     </div>
   );
+}
+
+/**
+ * 测量 Dock 层自身高度并写入父元素（.detail-pane）的 `--dock-height`，
+ * 列表据此设置底部留白 `calc(var(--dock-height, 0px) + 28px)`，最后一行不被遮挡（需求 11.7）。
+ * 胶囊在退出动画期间仍挂载，高度保持不变；卸载后层内为空，高度回到 0。
+ * 只写变量、不做动画（动效白名单禁止 padding/height 动画）。
+ */
+function useDockHeight(layerRef: { current: HTMLDivElement | null }) {
+  useLayoutEffect(() => {
+    const layer = layerRef.current;
+    const host = layer?.parentElement;
+    if (!layer || !host) return;
+    let last = -1;
+    const measure = () => {
+      const height = Math.ceil(layer.offsetHeight);
+      if (height === last) return;
+      last = height;
+      host.style.setProperty('--dock-height', `${height}px`);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') {
+      return () => host.style.removeProperty('--dock-height');
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(layer);
+    return () => {
+      observer.disconnect();
+      host.style.removeProperty('--dock-height');
+    };
+  }, [layerRef]);
 }

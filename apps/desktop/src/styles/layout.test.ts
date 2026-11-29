@@ -102,6 +102,30 @@ describe('layout CSS', () => {
     expect(touch).toMatch(/^@media \(hover: none\) \{\s*\.row-actions \{\s*opacity:\s*1/);
   });
 
+  it('compacts the Dashboard_Card without the duplicate hairline bar (11.8)', () => {
+    expect(appCss).not.toMatch(/\.hairline-bar/);
+    expect(ruleBody(appCss, '.dashboard-wrap')).toMatch(/padding:\s*2px 20px 8px/);
+    const inner = ruleBody(appCss, '.dashboard-inner');
+    expect(inner).toMatch(/padding:\s*12px 14px/);
+    expect(inner).not.toMatch(/gap:/);
+    expect(px(ruleBody(appCss, '.tier-strip'), 'height')).toBe(46);
+  });
+
+  it('pads the list end by the measured dock height (11.7) and fits 5 rows at 1020×660 (11.12)', () => {
+    expect(ruleBody(appCss, '.virtual-list-content')).toMatch(
+      /margin:\s*0 20px calc\(var\(--dock-height, 0px\) \+ 28px\)/,
+    );
+
+    // 660 px 高度预算：工具栏 48 + Dashboard（外层 2+8，卡片内边距 12×2，内容 max(环形 90, 标题行 42 + 10 + 分档 46)，边框 2）+ Control_Bar 40。
+    const wrap = 2 + 8;
+    const card = 12 * 2 + Math.max(90, 42 + 10 + px(ruleBody(appCss, '.tier-strip'), 'height')!) + 2;
+    expect(card).toBeLessThanOrEqual(130);
+    const listArea = 660 - 48 - (wrap + card) - 40;
+    // Dock 最高为单个 48 px 胶囊，距底部 18 px；可见且不被 Dock 覆盖的区域须容纳 1 个分组标题与 5 行。
+    const dockOccupied = 18 + 48;
+    expect(listArea - dockOccupied).toBeGreaterThanOrEqual(38 + 5 * 62);
+  });
+
   it('lets the detail pane, list and rows shrink to avoid horizontal scrolling (11.15)', () => {
     for (const selector of ['.detail-pane', '.detail-content', '.virtual-list-viewport', '.virtual-list-content', '.item-row-card', '.item-row-main']) {
       expect(ruleBody(appCss, selector), selector).toMatch(/min-width:\s*0/);

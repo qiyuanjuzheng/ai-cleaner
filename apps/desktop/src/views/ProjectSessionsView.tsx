@@ -168,7 +168,7 @@ export function ProjectSessionsView({
           </button>
         </div>
 
-        <div style={{ padding: '0 8px 96px', display: 'flex', flexDirection: 'column', gap: 3 }}>
+        <div style={{ padding: '0 8px calc(var(--dock-height, 0px) + 28px)', display: 'flex', flexDirection: 'column', gap: 3 }}>
           {projects.map((project) => {
             const isSelected = project.projectId === selectedProjectId;
             return (

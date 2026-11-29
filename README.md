@@ -85,7 +85,16 @@ open -n "$sandbox/AI Cleaner.app" --env "AI_CLEANER_HOME=$sandbox/home" \
 ```
 
 内置清理规则定义在 `rules/`。编辑规则后，用装有 `jsonschema==4.23.0` 的 Python 环境运行
-`python3 scripts/generate-built-in-rules.py`，并提交生成的 Swift 文件。CI 会校验规则格式和生成结果。
+`python3 scripts/generate-built-in-rules.py`，并提交生成的 Swift 与 TypeScript 文件。CI 会校验规则格式和生成结果。
+
+新增一个 AI 客户端只需要改数据，不需要改代码：
+
+1. 在 `rules/` 各平台 JSON 包中添加该客户端的 profile（含 `accentToken`）；
+2. 在 `apps/desktop/branding.json` 为该 token 配置品牌色；
+3. 可选：在 `apps/desktop/public/client-logos/` 放置 `<id>.png`（或 `<id>-light.png` + `<id>-dark.png` 双主题），并在 `SOURCES.md` 登记来源与许可；
+4. 运行 `python3 scripts/generate-built-in-rules.py` 并提交生成物。
+
+Swift 侧通过 `BuiltInClientRules.profile(forID:)` 按需查找；前端主题色、客户端映射与 logo 表均由脚本从规则包、`branding.json` 和 logo 目录生成，漏配会在 CI 的 `--check` 中报错。
 
 ## 后续发版流程
 

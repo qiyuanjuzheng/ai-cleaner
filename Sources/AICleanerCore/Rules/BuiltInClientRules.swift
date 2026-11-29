@@ -48,39 +48,8 @@ public enum BuiltInClientRules {
 
     private static let byID = Dictionary(uniqueKeysWithValues: allProfiles.map { ($0.id, $0) })
 
-    public static let claudeCode = profile(withID: "claude-code")
-    public static let codex = profile(withID: "codex")
-    public static let workBuddy = profile(withID: "workbuddy")
-    public static let doubao = profile(withID: "doubao")
-    public static let workDaddy = profile(withID: "workdaddy")
-    public static let cursor = profile(withID: "cursor")
-    public static let deepseekHarness = profile(withID: "deepseek")
-    public static let trae = profile(withID: "trae")
-    public static let qoder = profile(withID: "qoder")
-    public static let lingma = profile(withID: "lingma")
-    public static let kiro = profile(withID: "kiro")
-    public static let zcode = profile(withID: "zcode")
-    public static let windsurf = profile(withID: "windsurf")
-    public static let claudeDesktop = profile(withID: "claude-desktop")
-    public static let chatGPTDesktop = profile(withID: "chatgpt-desktop")
-    public static let openCode = profile(withID: "opencode")
-    public static let piAgent = profile(withID: "pi")
-    public static let geminiAntigravity = profile(withID: "gemini-antigravity")
-    public static let multica = profile(withID: "multica")
-    public static let githubCopilot = profile(withID: "copilot")
-    public static let cherryStudio = profile(withID: "cherry-studio")
-    public static let anythingLLM = profile(withID: "anythingllm")
-    public static let t3Code = profile(withID: "t3-code")
-    public static let stepFun = profile(withID: "stepfun")
-    public static let kimi = profile(withID: "kimi")
-    public static let yuanbao = profile(withID: "yuanbao")
-    public static let ollama = profile(withID: "ollama")
-    public static let lmStudio = profile(withID: "lm-studio")
-    public static let chatbox = profile(withID: "chatbox")
-    public static let janAI = profile(withID: "jan")
-    public static let zedAI = profile(withID: "zed")
-
-    private static func profile(withID id: String) -> AIClientProfile {
+    /// 按内置客户端 ID 查找画像；新增客户端无需在此登记静态引用。
+    public static func profile(forID id: String) -> AIClientProfile {
         guard let profile = byID[id] else {
             preconditionFailure("Missing embedded macOS profile: \(id)")
         }

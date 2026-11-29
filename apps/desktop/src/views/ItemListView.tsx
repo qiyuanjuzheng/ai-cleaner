@@ -1,5 +1,4 @@
 import {
-  ChevronLeft,
   FolderKanban,
   Search,
   ShieldCheck,
@@ -35,6 +34,7 @@ import type {
 import { OrbitalScannerHero } from '../components/OrbitalScannerHero';
 import { CountUp } from '../components/CountUp';
 import { Presence, useRetainedValue } from '../components/Presence';
+import { ReturnToScanButton } from '../components/ReturnToScanButton';
 import { ScanReadyHero } from '../components/ScanReadyHero';
 import { StorageRingGauge } from '../components/StorageRingGauge';
 import { VirtualizedItemList } from '../components/VirtualizedItemList';
@@ -272,17 +272,7 @@ export function ItemListView({
                     <div className="dashboard-subtitle mono-num">{headerSubtitle}</div>
                   </div>
 
-                  <button
-                    type="button"
-                    className="btn-subtle-pill"
-                    disabled={isCleaning}
-                    onClick={onReturnToIdle}
-                    title="返回扫描并清空本次结果"
-                    data-testid="return-to-idle-btn"
-                  >
-                    <ChevronLeft size={13} />
-                    <span>返回扫描</span>
-                  </button>
+                  <ReturnToScanButton disabled={isCleaning} onClick={onReturnToIdle} />
 
                   {scopeStats.recommendedCount > 0 && (
                     <button

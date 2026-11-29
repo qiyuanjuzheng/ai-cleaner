@@ -364,12 +364,12 @@
     - `.row-actions` 默认 `opacity: 0`，在 `.item-row-card:hover`、`:focus-within` 与已选中行上显示；按钮始终保留在 DOM 与 Tab 顺序中；`@media (hover: none)` 下始终可见
     - _Requirements: 11.9, 11.10_
 
-  - [-] 13.5 压缩 Dashboard_Card 并处理 Bottom_Dock 遮挡
+  - [x] 13.5 压缩 Dashboard_Card 并处理 Bottom_Dock 遮挡
     - 移除 `HairlineStorageBar` 及其间距，内边距改为 12px 14px，分档条高度 46 px，外层 padding 2/8，卡片高度约 128 px
     - Dock 用 ResizeObserver 测量自身高度并写入 `--dock-height`，虚拟列表底部内边距为 `calc(var(--dock-height, 0px) + 28px)`；在 1020×660 下可见区域至少容纳 5 行；更新依赖旧结构的现有测试
     - _Requirements: 11.7, 11.8, 11.12_
 
-  - [ ] 13.6 添加侧边栏空状态提示与调整 Return_To_Scan_Control
+  - [-] 13.6 添加侧边栏空状态提示与调整 Return_To_Scan_Control
     - 首次扫描前“AI 客户端”分组以 tertiary 文本显示“扫描后将列出检测到的 AI 客户端”
     - `return-to-idle-btn` 从胶囊按钮改为低强调的文本幽灵按钮（`--text-secondary`、chevron 图标），位于主操作左侧并额外留 8 px 间距；标签、aria、`data-testid` 与行为不变；更新受影响的现有测试
     - _Requirements: 11.11, 11.16_

@@ -141,7 +141,12 @@ export function Sidebar({
           </span>
         </div>
 
-        {reportSummary && !isScanning && builtInClients.length === 0 ? (
+        {/* 首次扫描前的引导提示（需求 11.11）。扫描进行中不显示：分组标题已显示“扫描中”。 */}
+        {!reportSummary && !isScanning && builtInClients.length === 0 ? (
+          <div className="sidebar-empty-hint" data-testid="sidebar-clients-pre-scan-hint">
+            扫描后将列出检测到的 AI 客户端
+          </div>
+        ) : reportSummary && !isScanning && builtInClients.length === 0 ? (
           <div className="sidebar-empty-hint">未检测到已安装的 AI 客户端</div>
         ) : (
           builtInClients.map((client) => {

@@ -548,6 +548,35 @@ button:disabled {
   background: var(--card-bg);
 }
 
+/* 低强调文本幽灵按钮：无边框、无填充，仅悬停时出现浅底（需求 11.16）。 */
+.btn-ghost-text {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: none;
+  background-color: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color var(--dur-hover) var(--ease-standard), color var(--dur-hover) var(--ease-standard);
+}
+.btn-ghost-text:hover:not(:disabled) {
+  color: var(--text-primary);
+  background-color: var(--surface-muted);
+}
+.btn-ghost-text:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+/* Return_To_Scan_Control 位于主操作左侧，在行间距之外再留 8 px。 */
+.return-to-scan-btn {
+  margin-right: 8px;
+}
 /* Segmented Controls */
 .segmented-track {
   display: inline-flex;

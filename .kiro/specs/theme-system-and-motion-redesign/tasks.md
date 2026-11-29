@@ -374,11 +374,11 @@
     - `return-to-idle-btn` 从胶囊按钮改为低强调的文本幽灵按钮（`--text-secondary`、chevron 图标），位于主操作左侧并额外留 8 px 间距；标签、aria、`data-testid` 与行为不变；更新受影响的现有测试
     - _Requirements: 11.11, 11.16_
 
-  - [-] 13.7 编写布局相关单元测试
+  - [x] 13.7 编写布局相关单元测试
     - 测试 `pathEllipsis` 与 `MiddleEllipsisPath`（保留末段、`title` 含完整路径）、行内操作始终保留在 DOM、空状态提示文案、`return-to-idle-btn` 的标签与可访问名称不变
     - _Requirements: 11.4, 11.5, 11.10, 11.11, 11.16_
 
-  - [ ] 13.8 编写属性测试：路径中间省略
+  - [-] 13.8 编写属性测试：路径中间省略
     - **Property 11: 路径中间省略**
     - 任意 POSIX/Windows 路径与不小于“末段 + 省略号”宽度的预算，输出保留完整末段、仅在需要时含省略号、测得宽度 ≤ 预算、`title` 含完整路径
     - **Validates: Requirements 11.4, 11.5**

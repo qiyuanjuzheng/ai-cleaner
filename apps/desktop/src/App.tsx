@@ -26,7 +26,7 @@ import { DEFAULT_THEME_ID, type ThemeState } from './lib/themeState';
 import { themeDefinitionForKey, themeOptionLabel, type ThemeChoice } from './lib/themes';
 import { useWindowVisibility } from './lib/useWindowVisibility';
 import { ITEMS_PAGE_SIZE } from './lib/virtualRows';
-import { CoreClient, CoreRpcError } from './rpc/client';
+import { CoreClient, CoreRpcError, ScanNotFoundError } from './rpc/client';
 import type {
   CleanableItemDTO,
   CleanupHistoryRecordDTO,
@@ -143,6 +143,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
 
   // Scan state
   const [scanId, setScanId] = useState<string | null>(null);
+  const scanIdRef = useRef<string | null>(null);
   const [activeScanId, setActiveScanId] = useState<string | null>(null);
   const cancelRequestedRef = useRef(false);
   const [isScanning, setIsScanning] = useState(false);
@@ -203,7 +204,35 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
     }, 2200);
   }, []);
 
+  const clearScanResults = useCallback(() => {
+    scanIdRef.current = null;
+    queryEpochRef.current += 1;
+    setScanId(null);
+    setReportSummary(null);
+    setClients([]);
+    setGroups([]);
+    setTotalItems(0);
+    setPageItems(new Map());
+    setInFlightPages(new Set());
+    setScopeUnfilteredGroups(null);
+    setSelectionSummary(EMPTY_SELECTION);
+    setPendingRiskItem(null);
+    setTrashPreview(null);
+    setTrashStaleError(null);
+    setInspectedItem(null);
+    setLastCleanupResult(null);
+  }, []);
+
   const handleCoreError = useCallback((err: unknown) => {
+    if (err instanceof ScanNotFoundError) {
+      if (scanIdRef.current !== err.scanId) return;
+      clearScanResults();
+      setSidebarSelection((current) =>
+        current.kind === 'client' || current.kind === 'clientProjects' ? { kind: 'allClients' } : current
+      );
+      setErrorBanner('上次扫描结果已失效，请重新扫描。');
+      return;
+    }
     if (err instanceof CoreRpcError) {
       if (err.code === -32000 || err.errorName === 'PROTOCOL_VERSION_MISMATCH') {
         setErrorBanner('安装不完整或核心协议版本不匹配，请重新安装 AI Cleaner。');
@@ -217,7 +246,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
       return;
     }
     setErrorBanner(err instanceof Error ? err.message : '操作失败，请稍后重试。');
-  }, []);
+  }, [clearScanResults]);
 
   const refreshHistory = useCallback(async () => {
     try {
@@ -263,6 +292,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
         core.getReportSummary(targetScanId),
         core.listClients(targetScanId),
       ]);
+      if (scanIdRef.current !== targetScanId) return;
       setReportSummary(summary);
       setClients(clientList.clients);
     },
@@ -315,6 +345,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
         setScanProgress(null);
 
         if (status === 'completed' && summary) {
+          scanIdRef.current = completedScanId;
           setScanId(completedScanId);
           setReportSummary(summary);
           setReportRevision(nextRev);
@@ -322,7 +353,9 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
           setLastCleanupResult(null);
           void core
             .listClients(completedScanId)
-            .then((res) => setClients(res.clients))
+            .then((res) => {
+              if (scanIdRef.current === completedScanId) setClients(res.clients);
+            })
             .catch(handleCoreError);
           void refreshDiskCapacity();
         } else if (status === 'failed' && error) {
@@ -382,16 +415,18 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
           return next;
         });
       } catch (err) {
-        if (queryEpochRef.current === epoch) {
+        if (err instanceof ScanNotFoundError || queryEpochRef.current === epoch) {
           handleCoreError(err);
         }
       } finally {
-        setInFlightPages((prev) => {
-          if (!prev.has(pageIndex)) return prev;
-          const next = new Set(prev);
-          next.delete(pageIndex);
-          return next;
-        });
+        if (queryEpochRef.current === epoch) {
+          setInFlightPages((prev) => {
+            if (!prev.has(pageIndex)) return prev;
+            const next = new Set(prev);
+            next.delete(pageIndex);
+            return next;
+          });
+        }
       }
     },
     [core, handleCoreError]
@@ -427,11 +462,13 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
       .then((res) => {
         if (!cancelled) setScopeUnfilteredGroups(res.groups);
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (err instanceof ScanNotFoundError) handleCoreError(err);
+      });
     return () => {
       cancelled = true;
     };
-  }, [core, scanId, reportSummary, sidebarSelection, reportRevision]);
+  }, [core, handleCoreError, scanId, reportSummary, sidebarSelection, reportRevision]);
 
   const handleRequestPage = useCallback(
     (pageIndex: number) => {
@@ -459,12 +496,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   const handleStartScan = useCallback(async () => {
     if (isScanning || isCleaning || isUpdating) return;
     setErrorBanner(null);
-    setLastCleanupResult(null);
-    setTrashPreview(null);
-    setReportSummary(null);
-    setScanId(null);
-    setClients([]);
-    setSelectionSummary(EMPTY_SELECTION);
+    clearScanResults();
     cancelRequestedRef.current = false;
     setIsScanning(true);
     setScanProgress(null);
@@ -482,7 +514,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
       setActiveScanId(null);
       handleCoreError(err);
     }
-  }, [core, handleCoreError, isCleaning, isScanning, isUpdating, sidebarSelection.kind]);
+  }, [clearScanResults, core, handleCoreError, isCleaning, isScanning, isUpdating, sidebarSelection.kind]);
 
   const handleCancelScan = useCallback(async () => {
     cancelRequestedRef.current = true;
@@ -521,10 +553,10 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
           filter,
           itemIds: [item.id],
         });
-        setSelectionSummary(nextSel);
+        if (scanIdRef.current === scanId) setSelectionSummary(nextSel);
       } catch (err) {
         if (err instanceof CoreRpcError && err.code === -32005) {
-          setPendingRiskItem(item);
+          if (scanIdRef.current === scanId) setPendingRiskItem(item);
         } else {
           handleCoreError(err);
         }
@@ -539,7 +571,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
     setPendingRiskItem(null);
     try {
       const nextSel = await core.confirmRisk(scanId, target.id);
-      setSelectionSummary(nextSel);
+      if (scanIdRef.current === scanId) setSelectionSummary(nextSel);
     } catch (err) {
       handleCoreError(err);
     }
@@ -565,7 +597,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
           filter: op === 'clearAll' || op === 'selectRecommendedInScope' ? null : filter,
           recommendation,
         });
-        setSelectionSummary(nextSel);
+        if (scanIdRef.current === scanId) setSelectionSummary(nextSel);
       } catch (err) {
         handleCoreError(err);
       }
@@ -578,7 +610,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
     setTrashStaleError(null);
     try {
       const preview = await core.previewTrash(scanId);
-      setTrashPreview(preview);
+      if (scanIdRef.current === scanId) setTrashPreview(preview);
     } catch (err) {
       handleCoreError(err);
     }
@@ -694,20 +726,20 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
       if (!scanId) return;
       try {
         const res = await core.getItems(scanId, [item.id]);
-        if (res.items[0]) {
+        if (scanIdRef.current === scanId && res.items[0]) {
           setInspectedItem(res.items[0]);
         }
-      } catch {
-        // Keep initial snapshot if items.get fails
+      } catch (err) {
+        if (err instanceof ScanNotFoundError) handleCoreError(err);
       }
     },
-    [core, scanId]
+    [core, handleCoreError, scanId]
   );
 
   const handleRevealItem = useCallback(
     (item: CleanableItemDTO) => {
       if (!scanId) return;
-      void core.transport.revealScanItem(scanId, item.id).catch(handleCoreError);
+      void core.revealScanItem(scanId, item.id).catch(handleCoreError);
     },
     [core, handleCoreError, scanId]
   );
@@ -745,10 +777,10 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
           scope,
           itemIds: [item.id],
         });
-        setSelectionSummary(nextSel);
+        if (scanIdRef.current === scanId) setSelectionSummary(nextSel);
       } catch (err) {
         if (err instanceof CoreRpcError && err.code === -32005) {
-          setPendingRiskItem(item);
+          if (scanIdRef.current === scanId) setPendingRiskItem(item);
         } else {
           handleCoreError(err);
         }
@@ -767,7 +799,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
             op: 'selectAllVisible',
             scope: { kind: 'clientProjects', clientId: sidebarSelection.clientId, projectId },
           });
-          setSelectionSummary(nextSel);
+          if (scanIdRef.current === scanId) setSelectionSummary(nextSel);
           return;
         }
         const unchecked = sessions
@@ -776,6 +808,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
         if (unchecked.length === 0) return;
         let latest = selectionSummary;
         for (let i = 0; i < unchecked.length; i += 500) {
+          if (scanIdRef.current !== scanId) return;
           latest = await core.applySelection({
             scanId,
             op: 'toggle',
@@ -783,7 +816,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
             itemIds: unchecked.slice(i, i + 500),
           });
         }
-        setSelectionSummary(latest);
+        if (scanIdRef.current === scanId) setSelectionSummary(latest);
       } catch (err) {
         handleCoreError(err);
       }
@@ -1047,6 +1080,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
               onToggleProtection={handleToggleProjectProtection}
               onInspectFullTitle={(item) => void handleInspectFullTitle(item)}
               onRevealItem={handleRevealItem}
+              onScanNotFound={handleCoreError}
               onStartScan={() => void handleStartScan()}
             />
           )}

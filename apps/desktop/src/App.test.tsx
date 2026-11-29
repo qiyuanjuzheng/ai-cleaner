@@ -81,6 +81,8 @@ function createMockTransport(options?: MockTransportOptions) {
   let appearance: 'light' | 'dark' | 'system' = options?.saved?.appearanceMode ?? 'light';
   let themeId: 'default' | 'kiroween' = options?.saved?.themeId ?? 'default';
   let promptYear: number | null = options?.seasonalPromptYear ?? null;
+  let scanCount = 0;
+  let currentScanId: string | null = null;
 
   const items: CleanableItemDTO[] = [
     {
@@ -176,7 +178,15 @@ function createMockTransport(options?: MockTransportOptions) {
     };
   };
 
+  const scanNotFound = new CoreRpcError({
+    code: -32002,
+    message: 'Scan not found',
+    data: { name: 'SCAN_NOT_FOUND' },
+  });
   const request = vi.fn(async (method: string, params: Record<string, unknown> = {}) => {
+    if (typeof params.scanId === 'string' && params.scanId !== currentScanId) {
+      throw scanNotFound;
+    }
     if (method === 'core.handshake') {
       await wait(options?.handshakeDelayMs);
       if (options?.failHandshake) {
@@ -226,12 +236,15 @@ function createMockTransport(options?: MockTransportOptions) {
     if (method === 'customDirs.list') return { directories: [] };
     if (method === 'disk.capacity') return { total: 500_000_000_000, available: 200_000_000_000 };
     if (method === 'scan.start') {
+      const scanId = `scan-${++scanCount}`;
+      currentScanId = scanId;
+      selectedIds.clear();
       setTimeout(() => {
         notificationListener?.({
           jsonrpc: '2.0',
           method: 'scan.progress',
           params: {
-            scanId: 'scan-1',
+            scanId,
             stage: 'analyzingCacheFiles',
             scannedFileCount: 3,
             cleanableBytes: 6144,
@@ -253,7 +266,7 @@ function createMockTransport(options?: MockTransportOptions) {
           jsonrpc: '2.0',
           method: 'scan.completed',
           params: {
-            scanId: 'scan-1',
+            scanId,
             status: 'completed',
             reportRevision: 1,
             summary: {
@@ -274,7 +287,7 @@ function createMockTransport(options?: MockTransportOptions) {
           },
         });
       }, options?.scanCompleteDelayMs ?? 0);
-      return { scanId: 'scan-1' };
+      return { scanId };
     }
     if (method === 'report.summary') {
       return {
@@ -435,6 +448,8 @@ function createMockTransport(options?: MockTransportOptions) {
   return {
     transport,
     request,
+    loseScan: () => { currentScanId = null; },
+    scanNotFound,
     triggerMenu: (a: MenuActionId) => menuListener?.(a),
   };
 }
@@ -598,6 +613,64 @@ describe('App integration with CoreClient', () => {
     }
     expect(screen.getByTestId('theme-option-kiroween')).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('radio', { checked: true })).toBe(screen.getByTestId('theme-option-kiroween'));
+  });
+
+  it('clears expired results and selection and lets the user run a new scan', async () => {
+    const { transport, request, loseScan } = createMockTransport();
+    render(<App client={new CoreClient(transport)} />);
+
+    fireEvent.click(screen.getByTestId('start-scan-button'));
+    fireEvent.click(await screen.findByTestId('select-recommended-btn'));
+    await screen.findByTestId('selection-dock');
+    await screen.findByTestId('nav-client-codex');
+
+    let finishSelection!: () => void;
+    request.mockImplementationOnce(() => new Promise((resolve) => {
+      finishSelection = () => resolve({
+        selectionRevision: 3,
+        selectedCount: 1,
+        selectedBytes: 2048,
+        hasNotRecommended: false,
+      });
+    }));
+    fireEvent.click(screen.getByTestId('select-recommended-btn'));
+    await waitFor(() => expect(finishSelection).toBeDefined());
+
+    loseScan();
+    fireEvent.click(screen.getByTestId('cat-filter-temporary'));
+    expect(await screen.findByTestId('error-banner')).toHaveTextContent('请重新扫描');
+    expect(screen.getByTestId('scan-ready-hero')).toBeVisible();
+    expect(screen.queryByTestId('nav-client-codex')).not.toBeInTheDocument();
+    await act(async () => finishSelection());
+    await waitFor(() => {
+      expect(screen.queryByTestId('selection-dock')).not.toBeInTheDocument();
+    });
+    expect(request.mock.calls.filter(([method]) => method === 'scan.start')).toHaveLength(1);
+
+    fireEvent.click(screen.getByTestId('start-scan-button'));
+    await screen.findByTestId('nav-client-codex');
+    expect(screen.queryByTestId('error-banner')).not.toBeInTheDocument();
+  });
+
+  it('ignores a missing-scan reply for the previous scan after a new one completes', async () => {
+    const { transport, request, scanNotFound } = createMockTransport();
+    render(<App client={new CoreClient(transport)} />);
+
+    fireEvent.click(screen.getByTestId('start-scan-button'));
+    await screen.findByTestId('nav-client-codex');
+    const selectRecommendedBtn = await screen.findByTestId('select-recommended-btn');
+
+    let rejectOldSelection!: (error: CoreRpcError) => void;
+    request.mockImplementationOnce(() => new Promise((_, reject) => { rejectOldSelection = reject; }));
+    fireEvent.click(selectRecommendedBtn);
+    await waitFor(() => expect(rejectOldSelection).toBeDefined());
+    fireEvent.click(screen.getByTestId('toolbar-scan'));
+    await waitFor(() => expect(request).toHaveBeenCalledWith('clients.list', { scanId: 'scan-2' }));
+    await screen.findByTestId('nav-client-codex');
+
+    await act(async () => rejectOldSelection(scanNotFound));
+    expect(screen.getByTestId('nav-client-codex')).toBeVisible();
+    expect(screen.queryByTestId('error-banner')).not.toBeInTheDocument();
   });
 
   it('navigates into client project sessions and toggles project protection', async () => {

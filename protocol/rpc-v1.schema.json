@@ -183,7 +183,12 @@
         "search": { "type": ["string", "null"] },
         "category": { "anyOf": [{ "$ref": "#/$defs/category" }, { "type": "null" }] },
         "recommendation": { "anyOf": [{ "$ref": "#/$defs/recommendation" }, { "type": "null" }] },
-        "age": { "enum": ["all", "olderThan7Days", "olderThan30Days", "olderThan90Days", null] }
+        "age": { "enum": ["all", "olderThan7Days", "olderThan30Days", "olderThan90Days", null] },
+        "matchingRuleIds": { "type": ["array", "null"], "items": { "type": "string", "minLength": 1 } },
+        "matchingClientIds": { "type": ["array", "null"], "items": { "type": "string", "minLength": 1 } },
+        "matchingCategories": { "type": ["array", "null"], "items": { "$ref": "#/$defs/category" } },
+        "matchingRecommendations": { "type": ["array", "null"], "items": { "$ref": "#/$defs/recommendation" } },
+        "matchRecentlyModified": { "type": ["boolean", "null"] }
       }
     },
     "queryParams": {
@@ -247,13 +252,15 @@
     },
     "appearanceMode": { "enum": ["light", "dark", "system"] },
     "themeId": { "enum": ["default", "kiroween"] },
+    "languagePreference": { "enum": ["system", "zh-CN", "en"] },
     "settingsSetParams": {
       "type": "object",
       "minProperties": 1,
       "properties": {
         "appearanceMode": { "$ref": "#/$defs/appearanceMode" },
         "themeId": { "$ref": "#/$defs/themeId" },
-        "seasonalPromptYear": { "type": "integer", "minimum": 2000, "maximum": 9999 }
+        "seasonalPromptYear": { "type": "integer", "minimum": 2000, "maximum": 9999 },
+        "language": { "$ref": "#/$defs/languagePreference" }
       },
       "additionalProperties": false
     },
@@ -263,7 +270,8 @@
       "properties": {
         "appearanceMode": { "$ref": "#/$defs/appearanceMode" },
         "themeId": { "$ref": "#/$defs/themeId" },
-        "seasonalPromptYear": { "type": ["integer", "null"], "minimum": 2000, "maximum": 9999 }
+        "seasonalPromptYear": { "type": ["integer", "null"], "minimum": 2000, "maximum": 9999 },
+        "language": { "$ref": "#/$defs/languagePreference" }
       }
     },
     "item": {

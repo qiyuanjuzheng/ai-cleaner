@@ -15,30 +15,44 @@ enum ThemeID: String, Codable, Sendable {
     case `default`, kiroween
 }
 
+enum LanguagePreference: String, Codable, Sendable {
+    case system
+    case zhCN = "zh-CN"
+    case en
+}
+
 struct SidecarSettings: Codable, Equatable, Sendable {
     var appearanceMode: AppearanceMode
     var themeId: ThemeID
     var seasonalPromptYear: Int?
+    var language: LanguagePreference
 
     private enum CodingKeys: String, CodingKey {
-        case appearanceMode, themeId, seasonalPromptYear
+        case appearanceMode, themeId, seasonalPromptYear, language
     }
 
-    init(appearanceMode: AppearanceMode, themeId: ThemeID = .default, seasonalPromptYear: Int? = nil) {
+    init(appearanceMode: AppearanceMode,
+         themeId: ThemeID = .default,
+         seasonalPromptYear: Int? = nil,
+         language: LanguagePreference = .system) {
         self.appearanceMode = appearanceMode
         self.themeId = themeId
         self.seasonalPromptYear = seasonalPromptYear
+        self.language = language
     }
 
     /// Lenient file decoding: a missing or unknown `themeId` becomes `.default`,
-    /// and a missing `seasonalPromptYear` becomes `nil`. Neither case throws,
-    /// so files written by older or newer versions are not treated as corrupt.
+    /// a missing `seasonalPromptYear` becomes `nil`, and a missing or unknown
+    /// `language` becomes `.system`. None of these throw, so files written by
+    /// older or newer versions are not treated as corrupt.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         appearanceMode = try container.decode(AppearanceMode.self, forKey: .appearanceMode)
         let rawTheme = try? container.decodeIfPresent(String.self, forKey: .themeId)
         themeId = rawTheme.flatMap { ThemeID(rawValue: $0) } ?? .default
         seasonalPromptYear = try? container.decodeIfPresent(Int.self, forKey: .seasonalPromptYear)
+        let rawLanguage = try? container.decodeIfPresent(String.self, forKey: .language)
+        language = rawLanguage.flatMap { LanguagePreference(rawValue: $0) } ?? .system
     }
 
     func encode(to encoder: Encoder) throws {
@@ -46,6 +60,7 @@ struct SidecarSettings: Codable, Equatable, Sendable {
         try container.encode(appearanceMode, forKey: .appearanceMode)
         try container.encode(themeId, forKey: .themeId)
         try container.encode(seasonalPromptYear, forKey: .seasonalPromptYear)
+        try container.encode(language, forKey: .language)
     }
 }
 
@@ -70,11 +85,13 @@ struct SettingsStore: Sendable {
     /// fields, and writes the merged result atomically.
     func update(appearanceMode: AppearanceMode? = nil,
                 themeId: ThemeID? = nil,
-                seasonalPromptYear: Int? = nil) throws -> SidecarSettings {
+                seasonalPromptYear: Int? = nil,
+                language: LanguagePreference? = nil) throws -> SidecarSettings {
         var settings = try load()
         if let appearanceMode { settings.appearanceMode = appearanceMode }
         if let themeId { settings.themeId = themeId }
         if let seasonalPromptYear { settings.seasonalPromptYear = seasonalPromptYear }
+        if let language { settings.language = language }
         try save(settings)
         return settings
     }

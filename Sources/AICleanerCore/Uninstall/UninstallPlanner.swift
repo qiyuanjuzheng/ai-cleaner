@@ -155,14 +155,25 @@ public struct UninstallPlanner: Sendable {
             if isCancelled() { break }
             guard let identity = try? platform.identity(at: candidate.url) else { continue }
             let path = PlatformPath.normalize(candidate.url)
-            if let reason = safetyGuard.validateUninstallTarget(candidate.url).blockReason {
-                skipped.append(UninstallSkippedEntry(displayName: candidate.displayName, path: path, reason: reason))
+            let safetyCheck = safetyGuard.validateUninstallTarget(candidate.url)
+            if let reason = safetyCheck.blockReason {
+                skipped.append(UninstallSkippedEntry(
+                    displayName: candidate.displayName,
+                    path: path,
+                    reason: reason,
+                    reasonMessage: safetyCheck.localizedReason
+                ))
                 continue
             }
-            if let reason = Self.projectProtectionReason(
+            if let detail = Self.projectProtectionReasonDetail(
                 tier: candidate.tier, path: path, protectedPaths: protectedPaths, caseInsensitive: caseInsensitive
             ) {
-                skipped.append(UninstallSkippedEntry(displayName: candidate.displayName, path: path, reason: reason))
+                skipped.append(UninstallSkippedEntry(
+                    displayName: candidate.displayName,
+                    path: path,
+                    reason: detail.reason,
+                    reasonMessage: detail.localized
+                ))
                 continue
             }
             kept.append((candidate, identity))
@@ -226,25 +237,32 @@ public struct UninstallPlanner: Sendable {
         if entries.isEmpty { blockers.append(.nothingToUninstall) }
 
         var warnings: [String] = []
+        var warningMessages: [LocalizedMessage] = []
         if !entries.contains(where: { $0.tier == .app }) && !entries.isEmpty {
             warnings.append("未检测到应用本体，仅会清理数据与残留")
+            warningMessages.append(LocalizedMessage(key: "core.uninstall.warn.noAppBinary"))
         }
         if entries.contains(where: \.isPackage) {
             warnings.append("通过包管理器卸载的软件不会进入废纸篓，需要时可重新安装")
+            warningMessages.append(LocalizedMessage(key: "core.uninstall.warn.packageNoTrash"))
         }
         if userData && !protectedProjects.isEmpty {
             warnings.append("已设置受保护项目，涉及会话与用户数据的条目已被跳过")
+            warningMessages.append(LocalizedMessage(key: "core.uninstall.warn.protectedProjectsSkipped"))
         }
         if includeCredentials {
             warnings.append("将移除配置、登录态与主数据库，重新使用需要重新登录并重新配置")
+            warningMessages.append(LocalizedMessage(key: "core.uninstall.warn.credentialsRemoval"))
         } else if userData {
             warnings.append("聊天会话与用户数据将被移入废纸篓")
+            warningMessages.append(LocalizedMessage(key: "core.uninstall.warn.userDataTrash"))
         }
 
         return UninstallPlan(
             clientID: clientID, clientName: profile.name,
             includeUserData: userData, includeCredentials: includeCredentials,
             entries: entries, skipped: skipped, blockers: blockers, warnings: warnings,
+            warningMessages: warningMessages,
             runningCheck: runningCheck
         )
     }
@@ -257,15 +275,29 @@ public struct UninstallPlanner: Sendable {
         protectedPaths: [String],
         caseInsensitive: Bool
     ) -> String? {
+        projectProtectionReasonDetail(
+            tier: tier, path: path, protectedPaths: protectedPaths, caseInsensitive: caseInsensitive
+        )?.reason
+    }
+
+    static func projectProtectionReasonDetail(
+        tier: UninstallTier,
+        path: String,
+        protectedPaths: [String],
+        caseInsensitive: Bool
+    ) -> (reason: String, localized: LocalizedMessage)? {
         guard !protectedPaths.isEmpty else { return nil }
         for project in protectedPaths {
             if PlatformPath.isEqualOrDescendant(project, of: path, caseInsensitive: caseInsensitive)
                 || PlatformPath.isEqualOrDescendant(path, of: project, caseInsensitive: caseInsensitive) {
-                return "此条目属于受保护的项目，或包含该项目的数据"
+                return ("此条目属于受保护的项目，或包含该项目的数据", LocalizedMessage(key: "core.projectProtected"))
             }
         }
         if tier == .userData || tier == .credentials {
-            return "已设置受保护项目；请先取消项目保护，或仅卸载应用本体与缓存"
+            return (
+                "已设置受保护项目；请先取消项目保护，或仅卸载应用本体与缓存",
+                LocalizedMessage(key: "core.uninstall.protectedProjectTierSkipped")
+            )
         }
         return nil
     }

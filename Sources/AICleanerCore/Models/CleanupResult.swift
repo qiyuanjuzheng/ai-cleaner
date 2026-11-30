@@ -23,10 +23,12 @@ public struct CleanupFailure: Identifiable, Hashable, Sendable {
     public var id: String { item.id }
     public let item: CleanableItem
     public let reason: String
+    public let reasonMessage: LocalizedMessage?
 
-    public init(item: CleanableItem, reason: String) {
+    public init(item: CleanableItem, reason: String, reasonMessage: LocalizedMessage? = nil) {
         self.item = item
         self.reason = reason
+        self.reasonMessage = reasonMessage
     }
 }
 

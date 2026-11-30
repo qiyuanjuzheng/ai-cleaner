@@ -7,7 +7,7 @@ import Foundation
 /// 安全策略判定结果
 public enum SafetyDecision: Equatable, Sendable {
     case allowed
-    case blocked(reason: String)
+    case blocked(reason: String, localized: LocalizedMessage? = nil)
 
     public var isAllowed: Bool {
         if case .allowed = self { return true }
@@ -15,8 +15,22 @@ public enum SafetyDecision: Equatable, Sendable {
     }
 
     public var blockReason: String? {
-        if case let .blocked(reason) = self { return reason }
+        if case let .blocked(reason, _) = self { return reason }
         return nil
+    }
+
+    public var localizedReason: LocalizedMessage? {
+        if case let .blocked(_, localized) = self { return localized }
+        return nil
+    }
+
+    static func blocked(_ reason: String, key: String, params: [String: LocalizedParam]? = nil) -> Self {
+        .blocked(reason: reason, localized: LocalizedMessage(key: key, params: params))
+    }
+
+    func nestedParam(fallback: String) -> LocalizedParam {
+        if let localized = localizedReason { return .message(localized) }
+        return .string(fallback)
     }
 }
 
@@ -135,9 +149,9 @@ public struct SafetyGuard: Sendable {
                 caseInsensitive: platform.pathsAreCaseInsensitive
             ) else {
                 if case .reparsePoint = identity?.kind {
-                    return .blocked(reason: "跳过指向扫描目录外部的重解析点/目录联接")
+                    return .blocked("跳过指向扫描目录外部的重解析点/目录联接", key: "safety.reparseOutside")
                 }
-                return .blocked(reason: "跳过指向扫描目录外部的符号链接")
+                return .blocked("跳过指向扫描目录外部的符号链接", key: "safety.symlinkOutside")
             }
 
             if let resolvedIdentity = try? platform.identity(at: resolved) {
@@ -147,7 +161,11 @@ public struct SafetyGuard: Sendable {
                 if !allowUserOverride {
                     let check = validateEntry(url: resolved, isDirectory: resolvedIdentity.kind == .directory)
                     if let reason = check.blockReason {
-                        return .blocked(reason: "符号链接指向受保护条目：\(reason)")
+                        return .blocked(
+                            "符号链接指向受保护条目：\(reason)",
+                            key: "safety.symlinkToProtected",
+                            params: ["reason": check.nestedParam(fallback: reason)]
+                        )
                     }
                 }
             }
@@ -174,10 +192,14 @@ public struct SafetyGuard: Sendable {
 
     private func validateNode(at url: URL, identity: FileIdentity) -> SafetyDecision {
         if platform.platform == .windows {
-            if identity.kind.isLinkOrReparsePoint { return .blocked(reason: "Windows 符号链接或重解析点受保护") }
-            if identity.isHiddenOrSystem { return .blocked(reason: "Windows 隐藏或系统条目受保护") }
+            if identity.kind.isLinkOrReparsePoint {
+                return .blocked("Windows 符号链接或重解析点受保护", key: "safety.windows.reparseProtected")
+            }
+            if identity.isHiddenOrSystem {
+                return .blocked("Windows 隐藏或系统条目受保护", key: "safety.windows.hiddenOrSystem")
+            }
             if identity.kind == .regular, platform.hasActiveFileLock(at: url) {
-                return .blocked(reason: "文件正被 Windows 进程占用，请关闭相关应用后重新扫描")
+                return .blocked("文件正被 Windows 进程占用，请关闭相关应用后重新扫描", key: "safety.windows.fileLocked")
             }
         }
         return Self.validateSpecialNode(identity: identity, url: url)
@@ -188,23 +210,23 @@ public struct SafetyGuard: Sendable {
         let lowerName = fileName.lowercased()
 
         if lowerName.isEmpty || lowerName == "." || lowerName == ".." {
-            return .blocked(reason: "无效的文件名")
+            return .blocked("无效的文件名", key: "safety.invalidFileName")
         }
 
         if isDirectory {
             if lowerName == ".git" {
-                return .blocked(reason: "受保护的应用状态或敏感目录：\(fileName)")
+                return .blocked("受保护的应用状态或敏感目录：\(fileName)", key: "safety.protectedAppStateDir", params: ["name": .string(fileName)])
             }
             if Self.userDataProtectedDirectoryNames.contains(lowerName) && !isInsideMacOSCachesDirectory(url: url) {
-                return .blocked(reason: "受保护的应用状态/用户数据目录：\(fileName)")
+                return .blocked("受保护的应用状态/用户数据目录：\(fileName)", key: "safety.protectedUserDataDir", params: ["name": .string(fileName)])
             }
         } else {
             if Self.protectedFileNames.contains(lowerName) {
-                return .blocked(reason: "受保护的核心配置文件：\(fileName)")
+                return .blocked("受保护的核心配置文件：\(fileName)", key: "safety.protectedConfigFile", params: ["name": .string(fileName)])
             }
 
             if Self.protectedFilePrefixes.contains(where: { lowerName.hasPrefix($0) }) {
-                return .blocked(reason: "受保护的核心配置文件：\(fileName)")
+                return .blocked("受保护的核心配置文件：\(fileName)", key: "safety.protectedConfigFile", params: ["name": .string(fileName)])
             }
 
             let ext = PlatformPath.pathExtension(Self.databaseBaseName(lowerName))
@@ -213,7 +235,7 @@ public struct SafetyGuard: Sendable {
                 if isMacOSURLCacheFile(url: url, lowerFileName: lowerName) {
                     return .allowed
                 }
-                return .blocked(reason: "受保护的数据库文件：\(fileName)")
+                return .blocked("受保护的数据库文件：\(fileName)", key: "safety.protectedDatabaseFile", params: ["name": .string(fileName)])
             }
         }
 
@@ -241,32 +263,52 @@ public struct SafetyGuard: Sendable {
         while let currentDir = directoryStack.popLast() {
             if isCancelled() { return .allowed }
             guard let children = try? platform.contentsOfDirectory(at: currentDir) else {
-                return .blocked(reason: "无法检查目录内容")
+                return .blocked("无法检查目录内容", key: "safety.cannotInspectDir")
             }
 
             for childURL in children {
                 if isCancelled() { return .allowed }
                 guard let childIdentity = try? platform.identity(at: childURL) else {
-                    return .blocked(reason: "无法检查目录内的条目：\(childURL.lastPathComponent)")
+                    return .blocked(
+                        "无法检查目录内的条目：\(childURL.lastPathComponent)",
+                        key: "safety.cannotInspectDirEntry",
+                        params: ["name": .string(childURL.lastPathComponent)]
+                    )
                 }
 
-                if let reason = validateDescendant(at: childURL, identity: childIdentity,
-                                                   allowUserOverride: allowUserOverride).blockReason {
-                    return .blocked(reason: "目录内包含受保护内容：\(reason)")
+                let descendantCheck = validateDescendant(at: childURL, identity: childIdentity,
+                                                         allowUserOverride: allowUserOverride)
+                if let reason = descendantCheck.blockReason {
+                    return .blocked(
+                        "目录内包含受保护内容：\(reason)",
+                        key: "safety.dirContainsProtected",
+                        params: ["reason": descendantCheck.nestedParam(fallback: reason)]
+                    )
                 }
 
                 if childIdentity.kind.isLinkOrReparsePoint {
                     let resolved = platform.resolveSymlinks(at: childURL)
                     let resolvedNormalized = PlatformPath.normalize(resolved)
-                    if let reason = validateHardProtection(
+                    let hardLinkCheck = validateHardProtection(
                         path: resolvedNormalized,
                         allowUserOverride: allowUserOverride
-                    ).blockReason {
-                        return .blocked(reason: "目录内的符号链接指向受保护内容：\(reason)")
+                    )
+                    if let reason = hardLinkCheck.blockReason {
+                        return .blocked(
+                            "目录内的符号链接指向受保护内容：\(reason)",
+                            key: "safety.dirSymlinkToProtected",
+                            params: ["reason": hardLinkCheck.nestedParam(fallback: reason)]
+                        )
                     }
-                    if let resolvedIdentity = try? platform.identity(at: resolved),
-                       let reason = Self.validateSpecialNode(identity: resolvedIdentity, url: resolved).blockReason {
-                        return .blocked(reason: "目录内的符号链接指向特殊系统节点：\(reason)")
+                    if let resolvedIdentity = try? platform.identity(at: resolved) {
+                        let specialCheck = Self.validateSpecialNode(identity: resolvedIdentity, url: resolved)
+                        if let reason = specialCheck.blockReason {
+                            return .blocked(
+                                "目录内的符号链接指向特殊系统节点：\(reason)",
+                                key: "safety.dirSymlinkToSpecial",
+                                params: ["reason": specialCheck.nestedParam(fallback: reason)]
+                            )
+                        }
                     }
                     // 绝不递归进入符号链接或 Windows 重解析点/目录联接
                     continue
@@ -274,7 +316,11 @@ public struct SafetyGuard: Sendable {
 
                 if childIdentity.kind == .directory {
                     if platform.platform == .linux && childIdentity.volumeID != rootIdentity.volumeID {
-                        return .blocked(reason: "目录内包含其他挂载卷：\(childURL.lastPathComponent)")
+                        return .blocked(
+                            "目录内包含其他挂载卷：\(childURL.lastPathComponent)",
+                            key: "safety.dirContainsMount",
+                            params: ["name": .string(childURL.lastPathComponent)]
+                        )
                     }
                     directoryStack.append(childURL)
                 }
@@ -293,13 +339,13 @@ public struct SafetyGuard: Sendable {
         allowUninstallClientRoots: Bool = false
     ) -> SafetyDecision {
         let normalizedPath = PlatformPath.normalize(path)
-        if let reason = platformPolicy.violation(
+        if let detail = platformPolicy.violationDetail(
             for: normalizedPath,
             allowContainerRoots: allowContainerRoots,
             allowClientDataOverride: allowUserOverride,
             allowUninstallClientRoots: allowUninstallClientRoots
         ) {
-            return .blocked(reason: reason)
+            return .blocked(reason: detail.reason, localized: detail.localized)
         }
         let lowerPath = normalizedPath.lowercased()
         let components = lowerPath.split(separator: "/")
@@ -308,17 +354,17 @@ public struct SafetyGuard: Sendable {
 
         // 系统级凭据目录与 Socket 文件始终禁止清理，不受风险覆盖影响
         if let component = components.first(where: { Self.systemProtectedStorageNames.contains(String($0)) }) {
-            return .blocked(reason: "已锁定系统凭据目录：\(component)")
+            return .blocked("已锁定系统凭据目录：\(component)", key: "safety.lockedSystemCredDir", params: ["name": .string(String(component))])
         }
         if fileName.lowercased().hasSuffix(".sock") {
-            return .blocked(reason: "Unix Domain Socket 文件不允许清理：\(fileName)")
+            return .blocked("Unix Domain Socket 文件不允许清理：\(fileName)", key: "safety.unixSocket", params: ["name": .string(fileName)])
         }
 
         // 客户端自身的登录态、主数据库与凭据文件在常规扫描/批量清理中严格拦截；
         // 若用户针对「不建议清理」条目完成双重风险确认（allowUserOverride = true），则允许移入废纸篓。
         if !allowUserOverride {
             if let component = components.first(where: { Self.hardProtectedStorageNames.contains(String($0)) }) {
-                return .blocked(reason: "已锁定登录态或客户端数据：\(component)")
+                return .blocked("已锁定登录态或客户端数据：\(component)", key: "safety.lockedLoginOrData", params: ["name": .string(String(component))])
             }
             if let subtree = Self.hardProtectedUserSubtrees.first(where: { subtree in
                 lowerHomePathVariants.contains { home in
@@ -326,16 +372,16 @@ public struct SafetyGuard: Sendable {
                     return lowerPath == root || lowerPath.hasPrefix(root + "/")
                 }
             }) {
-                return .blocked(reason: "已锁定凭据或客户端存储：~/\(subtree)")
+                return .blocked("已锁定凭据或客户端存储：~/\(subtree)", key: "safety.lockedCredOrStorage", params: ["path": .string("~/\(subtree)")])
             }
             if Self.mainDatabaseNames.contains(baseName) {
-                return .blocked(reason: "已锁定客户端主数据库及附属文件：\(fileName)")
+                return .blocked("已锁定客户端主数据库及附属文件：\(fileName)", key: "safety.lockedMainDatabase", params: ["name": .string(fileName)])
             }
             if Self.credentialFileNames.contains(baseName)
                 || Self.credentialFilePrefixes.contains(where: { baseName.hasPrefix($0) })
                 || Self.credentialKeywords.contains(where: { baseName.contains($0) })
                 || Self.credentialExtensions.contains(PlatformPath.pathExtension(baseName)) {
-                return .blocked(reason: "已锁定登录凭据或密钥：\(fileName)")
+                return .blocked("已锁定登录凭据或密钥：\(fileName)", key: "safety.lockedCredentialFile", params: ["name": .string(fileName)])
             }
         }
 
@@ -345,7 +391,7 @@ public struct SafetyGuard: Sendable {
     private static func validateSpecialNode(identity: FileIdentity, url: URL) -> SafetyDecision {
         if identity.kind.isSpecialNode {
             let name = PlatformPath.lastPathComponent(PlatformPath.normalize(url))
-            return .blocked(reason: "特殊系统节点（Socket/FIFO/设备文件）不允许清理：\(name)")
+            return .blocked("特殊系统节点（Socket/FIFO/设备文件）不允许清理：\(name)", key: "safety.specialSystemNode", params: ["name": .string(name)])
         }
         return .allowed
     }
@@ -361,19 +407,19 @@ public struct SafetyGuard: Sendable {
         allowUserOverride: Bool = false
     ) -> SafetyDecision {
         guard url.isFileURL else {
-            return .blocked(reason: "仅支持本地文件路径")
+            return .blocked("仅支持本地文件路径", key: "safety.localFileOnly")
         }
 
         let raw = PlatformPath.normalize(url)
-        if let reason = platformPolicy.violation(
+        if let detail = platformPolicy.violationDetail(
             for: raw,
             allowContainerRoots: allowHomeSubdirectoryRoots,
             allowClientDataOverride: allowUserOverride
         ) {
-            return .blocked(reason: reason)
+            return .blocked(reason: detail.reason, localized: detail.localized)
         }
-        if platform.platform == .windows, let reason = windowsReparseBoundary(for: url) {
-            return .blocked(reason: reason)
+        if platform.platform == .windows, let detail = windowsReparseBoundary(for: url) {
+            return .blocked(reason: detail.reason, localized: detail.localized)
         }
         let candidates = pathCandidates(for: url)
         let caseInsensitive = platform.pathsAreCaseInsensitive
@@ -386,19 +432,19 @@ public struct SafetyGuard: Sendable {
             guard hardCheck.isAllowed else { return hardCheck }
 
             if path.isEmpty || PlatformPath.isRoot(path) || Self.blockedExactSystemPaths.contains(path) {
-                return .blocked(reason: "系统根目录或核心路径不允许操作：\(path)")
+                return .blocked("系统根目录或核心路径不允许操作：\(path)", key: "safety.systemRootBlocked", params: ["path": .string(path)])
             }
 
             for prefix in Self.blockedSystemPrefixes where path.hasPrefix(prefix) {
-                return .blocked(reason: "系统受保护目录不允许操作：\(path)")
+                return .blocked("系统受保护目录不允许操作：\(path)", key: "safety.systemProtectedDir", params: ["path": .string(path)])
             }
 
             if caseInsensitive {
                 if lowerHomePathVariants.contains(path.lowercased()) {
-                    return .blocked(reason: "用户主目录不允许作为清理目标")
+                    return .blocked("用户主目录不允许作为清理目标", key: "safety.homeDirBlocked")
                 }
             } else if homePathVariants.contains(path) {
-                return .blocked(reason: "用户主目录不允许作为清理目标")
+                return .blocked("用户主目录不允许作为清理目标", key: "safety.homeDirBlocked")
             }
 
             let homesToCheck = caseInsensitive ? lowerHomePathVariants : homePathVariants
@@ -409,7 +455,11 @@ public struct SafetyGuard: Sendable {
                     let rel = caseInsensitive ? relativeSensitive.lowercased() : relativeSensitive
                     let full = "\(home)/\(rel)"
                     if comparablePath == full || comparablePath.hasPrefix(full + "/") {
-                        return .blocked(reason: "系统或隐私敏感目录受保护，禁止扫描与清理：~/\(relativeSensitive)")
+                        return .blocked(
+                            "系统或隐私敏感目录受保护，禁止扫描与清理：~/\(relativeSensitive)",
+                            key: "safety.sensitiveUserDir",
+                            params: ["path": .string("~/\(relativeSensitive)")]
+                        )
                     }
                 }
 
@@ -418,7 +468,11 @@ public struct SafetyGuard: Sendable {
                         let rel = caseInsensitive ? relativeRoot.lowercased() : relativeRoot
                         let full = "\(home)/\(rel)"
                         if comparablePath == full {
-                            return .blocked(reason: "不能直接清理整个目录，请仅选择其缓存或日志子目录：~/\(relativeRoot)")
+                            return .blocked(
+                                "不能直接清理整个目录，请仅选择其缓存或日志子目录：~/\(relativeRoot)",
+                                key: "safety.wholeUserRootBlocked",
+                                params: ["path": .string("~/\(relativeRoot)")]
+                            )
                         }
                     }
                 }
@@ -428,7 +482,7 @@ public struct SafetyGuard: Sendable {
         return .allowed
     }
 
-    private func windowsReparseBoundary(for url: URL) -> String? {
+    private func windowsReparseBoundary(for url: URL) -> (reason: String, localized: LocalizedMessage)? {
         var path = PlatformPath.normalize(url)
         var components: [URL] = []
         #if !os(Windows)
@@ -453,12 +507,18 @@ public struct SafetyGuard: Sendable {
         for component in components.reversed() {
             do {
                 if try platform.identity(at: component).kind.isLinkOrReparsePoint {
-                    return "路径包含受保护的 Windows 符号链接或重解析点：\(component.lastPathComponent)"
+                    return (
+                        "路径包含受保护的 Windows 符号链接或重解析点：\(component.lastPathComponent)",
+                        LocalizedMessage(key: "safety.windows.pathContainsReparse", params: ["name": .string(component.lastPathComponent)])
+                    )
                 }
             } catch PlatformFileError.notFound {
                 break  // Missing rule paths on an uninstalled client are normal.
             } catch {
-                return "无法确认 Windows 路径安全：\(component.lastPathComponent)"
+                return (
+                    "无法确认 Windows 路径安全：\(component.lastPathComponent)",
+                    LocalizedMessage(key: "safety.windows.cannotVerifyPath", params: ["name": .string(component.lastPathComponent)])
+                )
             }
         }
         return nil
@@ -835,11 +895,11 @@ extension SafetyGuard {
     /// - 允许客户端根目录、凭据与主库（由用户在卸载对话框中显式勾选）；
     /// - 符号链接只移除链接本身，绝不穿透；特殊系统节点（Socket/FIFO/设备）拒绝。
     public func validateUninstallTarget(_ url: URL) -> SafetyDecision {
-        guard url.isFileURL else { return .blocked(reason: "仅支持本地文件路径") }
+        guard url.isFileURL else { return .blocked("仅支持本地文件路径", key: "safety.localFileOnly") }
         let raw = PlatformPath.normalize(url)
-        guard !raw.isEmpty else { return .blocked(reason: "无效的路径") }
-        if platform.platform == .windows, let reason = windowsReparseBoundary(for: url) {
-            return .blocked(reason: reason)
+        guard !raw.isEmpty else { return .blocked("无效的路径", key: "safety.invalidPath") }
+        if platform.platform == .windows, let detail = windowsReparseBoundary(for: url) {
+            return .blocked(reason: detail.reason, localized: detail.localized)
         }
 
         let caseInsensitive = platform.pathsAreCaseInsensitive
@@ -853,16 +913,16 @@ extension SafetyGuard {
             guard hard.isAllowed else { return hard }
 
             if path.isEmpty || PlatformPath.isRoot(path) || Self.blockedExactSystemPaths.contains(path) {
-                return .blocked(reason: "系统根目录或核心路径不允许操作：\(path)")
+                return .blocked("系统根目录或核心路径不允许操作：\(path)", key: "safety.systemRootBlocked", params: ["path": .string(path)])
             }
             for prefix in Self.blockedSystemPrefixes where path.hasPrefix(prefix) {
-                return .blocked(reason: "系统受保护目录不允许操作：\(path)")
+                return .blocked("系统受保护目录不允许操作：\(path)", key: "safety.systemProtectedDir", params: ["path": .string(path)])
             }
 
             let comparablePath = caseInsensitive ? path.lowercased() : path
             let homes = caseInsensitive ? lowerHomePathVariants : homePathVariants
             if homes.contains(comparablePath) {
-                return .blocked(reason: "用户主目录不允许作为卸载目标")
+                return .blocked("用户主目录不允许作为卸载目标", key: "safety.homeDirUninstallBlocked")
             }
             for home in homes {
                 for relative in Self.blockedSensitiveUserSubtrees {
@@ -873,12 +933,20 @@ extension SafetyGuard {
                     let remainder = comparablePath.dropFirst(full.count + 1)
                     let isDirectChild = comparablePath != full && !remainder.isEmpty && !remainder.contains("/")
                     if isResidueParent && isDirectChild { continue }
-                    return .blocked(reason: "系统或隐私敏感目录受保护，禁止卸载清理：~/\(relative)")
+                    return .blocked(
+                        "系统或隐私敏感目录受保护，禁止卸载清理：~/\(relative)",
+                        key: "safety.sensitiveUserUninstallBlocked",
+                        params: ["path": .string("~/\(relative)")]
+                    )
                 }
                 for relative in Self.uninstallForbiddenUserRoots {
                     let rel = caseInsensitive ? relative.lowercased() : relative
                     if comparablePath == "\(home)/\(rel)" {
-                        return .blocked(reason: "不能整体移除通用目录：~/\(relative)")
+                        return .blocked(
+                            "不能整体移除通用目录：~/\(relative)",
+                            key: "safety.genericUserRootUninstallBlocked",
+                            params: ["path": .string("~/\(relative)")]
+                        )
                     }
                 }
             }
@@ -903,18 +971,18 @@ extension SafetyGuard {
         while let directory = stack.popLast() {
             if isCancelled() { return .allowed }
             guard let children = try? platform.contentsOfDirectory(at: directory) else {
-                return .blocked(reason: "无法检查目录内容")
+                return .blocked("无法检查目录内容", key: "safety.cannotInspectDir")
             }
             for child in children {
                 let name = PlatformPath.lastPathComponent(PlatformPath.normalize(child)).lowercased()
                 if Self.systemProtectedStorageNames.contains(name) {
-                    return .blocked(reason: "目录内包含系统凭据目录：\(name)")
+                    return .blocked("目录内包含系统凭据目录：\(name)", key: "safety.dirContainsSystemCred", params: ["name": .string(name)])
                 }
                 guard let identity = try? platform.identity(at: child) else {
-                    return .blocked(reason: "无法检查目录内的条目：\(child.lastPathComponent)")
+                    return .blocked("无法检查目录内的条目：\(child.lastPathComponent)", key: "safety.cannotInspectDirEntry", params: ["name": .string(child.lastPathComponent)])
                 }
                 if platform.platform == .windows, identity.kind.isLinkOrReparsePoint {
-                    return .blocked(reason: "Windows 符号链接或重解析点受保护")
+                    return .blocked("Windows 符号链接或重解析点受保护", key: "safety.windows.reparseProtected")
                 }
                 if identity.kind == .directory { stack.append(child) }
             }

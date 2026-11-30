@@ -27,6 +27,22 @@ public enum CustomDirectoryError: Error, Equatable, Sendable, CustomStringConver
             return "该目录已在扫描列表中：\(path)"
         }
     }
+
+    public func localizedMessage(nestedReason: LocalizedMessage? = nil) -> LocalizedMessage {
+        switch self {
+        case let .directoryNotFound(path):
+            return LocalizedMessage(key: "core.customDir.notFound", params: ["path": .string(path)])
+        case let .notADirectory(path):
+            return LocalizedMessage(key: "core.customDir.notDirectory", params: ["path": .string(path)])
+        case let .protectedPath(reason):
+            return LocalizedMessage(
+                key: "core.customDir.protected",
+                params: ["reason": nestedReason.map(LocalizedParam.message) ?? .string(reason)]
+            )
+        case let .duplicatePath(path):
+            return LocalizedMessage(key: "core.customDir.duplicate", params: ["path": .string(path)])
+        }
+    }
 }
 
 #if !canImport(FoundationEssentials)

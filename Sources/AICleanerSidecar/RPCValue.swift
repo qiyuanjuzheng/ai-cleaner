@@ -87,12 +87,14 @@ struct RPCError: Error, Sendable {
     let message: String
     let name: String?
     let reason: String?
+    let localizedMessage: LocalizedMessage?
 
-    init(_ code: Int64, _ message: String, name: String? = nil, reason: String? = nil) {
+    init(_ code: Int64, _ message: String, name: String? = nil, reason: String? = nil, localizedMessage: LocalizedMessage? = nil) {
         self.code = code
         self.message = message
         self.name = name
         self.reason = reason
+        self.localizedMessage = localizedMessage
     }
 
     var value: RPCValue {
@@ -100,6 +102,7 @@ struct RPCError: Error, Sendable {
         if let name {
             var data: [String: RPCValue] = ["name": .string(name)]
             if let reason { data["reason"] = .string(reason) }
+            if let localizedMessage { data["localizedMessage"] = RPCWire.localizedMessage(localizedMessage) }
             error["data"] = .object(data)
         }
         return .object(error)

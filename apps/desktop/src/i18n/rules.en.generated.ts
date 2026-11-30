@@ -1842,6 +1842,10 @@ export const EN_RULE_COPY: Readonly<Record<string, LocalizedRuleCopy>> = {
     "displayName": "Shader Cache (GrShaderCache)",
     "explanation": "Compiled Skia graphics shader cache. Rebuilt automatically on demand after cleanup."
   },
+  "multica-task-artifacts": {
+    "displayName": "Task Workspace Build Artifacts",
+    "explanation": "Build artifacts (dependency dirs, compilation caches) inside finished task workspaces; regenerable by package managers or build tools. Running task directories are skipped automatically; trashing is reversible."
+  },
   "multica-updater-cache": {
     "displayName": "Desktop Updater Cache",
     "explanation": "Temporary installer packages downloaded by the auto-updater. Recommended to clean."

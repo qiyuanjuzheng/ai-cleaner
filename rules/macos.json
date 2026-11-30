@@ -1850,6 +1850,23 @@
           "explanation": "本地代理执行产生的单次会话目录，历史任务完成后可按需移入废纸篓。"
         },
         {
+          "id": "multica-task-artifacts",
+          "displayName": "任务工作区构建产物",
+          "path": "{home}/multica_workspaces_*",
+          "category": "cache",
+          "mode": "taskWorkspaces",
+          "recommendation": "reviewSuggested",
+          "taskMetaFile": ".gc_meta.json",
+          "completedAtKey": "completed_at",
+          "taskLockFile": ".task_lock",
+          "workdirName": "workdir",
+          "artifactDirNames": ["node_modules", "target", ".build", "DerivedData", ".gradle", ".next", ".turbo", "Pods"],
+          "prunedDirNames": [".git"],
+          "maxSearchDepth": 6,
+          "verification": "source",
+          "explanation": "已结束任务工作区内的构建产物（依赖目录、编译缓存等），删除后可由包管理器或编译工具重新生成；运行中的任务目录会自动跳过，移入废纸篑可恢复。"
+        },
+        {
           "id": "multica-updater-cache",
           "displayName": "桌面端更新包缓存",
           "path": "{caches}/@multicadesktop-updater",

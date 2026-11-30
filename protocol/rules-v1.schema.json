@@ -134,10 +134,26 @@
         "platforms": { "$ref": "#/$defs/platforms" },
         "protected": { "type": "boolean" },
         "category": { "enum": ["sessions", "cache", "temporary", "logs", "custom", "protectedData"] },
-        "mode": { "enum": ["directory", "children", "projectSessions", "recursiveFiles"] },
+        "mode": { "enum": ["directory", "children", "projectSessions", "recursiveFiles", "taskWorkspaces"] },
         "recommendation": { "enum": ["recommended", "reviewSuggested", "notRecommended"] },
         "allowedFileSuffixes": { "type": "array", "items": { "$ref": "#/$defs/text" } },
         "isSessionArchive": { "type": "boolean" },
+        "taskMetaFile": { "$ref": "#/$defs/text" },
+        "completedAtKey": { "$ref": "#/$defs/text" },
+        "taskLockFile": { "$ref": "#/$defs/text" },
+        "workdirName": { "$ref": "#/$defs/text" },
+        "artifactDirNames": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/text" }
+        },
+        "prunedDirNames": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/text" }
+        },
+        "maxSearchDepth": { "type": "integer", "minimum": 1, "maximum": 16 },
         "verification": { "$ref": "#/$defs/verification" },
         "evidence": { "$ref": "#/$defs/text" }
       }

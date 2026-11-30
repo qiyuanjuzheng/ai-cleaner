@@ -429,6 +429,43 @@ public struct ScanEngine: ScanPerforming, Sendable {
             let isProjectRule = !profile.isCustom && (rule.category == .sessions
                 || SessionMetadataReader.exclusiveArtifactRuleIDs.contains(rule.id))
             let excludedMatcher = isProjectRule ? ExcludedItemMatcher() : userExclusions
+
+            // taskWorkspaces：`path` 是含 `*` 通配段的工作区根模式，目标在扫描时动态枚举，
+            // 不走下方「规则目标必须真实存在」的静态校验。
+            if rule.mode == .taskWorkspaces {
+                let workspaceItems = GeneratedWorkspaceArtifactsScanner(
+                    rule: rule, homeDirectory: homeDirectory, sizer: sizer, platform: platform
+                ).scanItems(
+                    clientID: profile.id,
+                    clientName: profile.name,
+                    fileManager: fileManager,
+                    excludedMatcher: excludedMatcher,
+                    isCancelled: isCancelled
+                )
+                if !workspaceItems.isEmpty && !hasDetectedClient {
+                    hasDetectedClient = true
+                    progress?.detectClient(
+                        ScanProgressClient(
+                            id: profile.id,
+                            name: profile.name,
+                            symbolName: profile.symbolName,
+                            accentToken: profile.accentToken,
+                            kind: profile.kind,
+                            state: .detecting,
+                            cleanableBytes: 0,
+                            itemCount: 0
+                        )
+                    )
+                }
+                for item in workspaceItems {
+                    let canonicalPath = item.url.standardizedFileURL.path
+                    guard seenCleanablePaths.insert(canonicalPath).inserted else { continue }
+                    discoveredItems.append(item)
+                    progress?.addScanStats(fileCount: item.fileCount, bytes: item.sizeBytes)
+                }
+                continue
+            }
+
             let targetURL = rule.resolveURL(homeDirectory: homeDirectory)
             guard let targetIdentity = try? platform.identity(at: targetURL) else {
                 continue
@@ -934,29 +971,13 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         progress?.addScanStats(fileCount: 1, bytes: inspection.sizeBytes)
                     }
                 }
+
+            case .taskWorkspaces:
+                // 已在规则循环开头经 GeneratedWorkspaceArtifactsScanner 处理（path 为通配模式，
+                // 不满足下方静态目标的 identity 前置校验），此处仅保证 switch 穷尽。
+                continue
             }
         }
-
-        // Multica 任务工作区的构建产物：生成式目录布局无法用声明式规则表达
-        // （需 flock 活跃任务探测与限定深度的产物识别），由专属扫描器补充。
-        // 仅统计扫出的条目计入进度，避免为空扫描产生多余的进度回调。
-        if profile.id == MulticaWorkspaceArtifactsScanner.multicaProfileID {
-            let workspaceItems = MulticaWorkspaceArtifactsScanner(
-                homeDirectory: homeDirectory, sizer: sizer, platform: platform
-            ).scanItems(
-                fileManager: fileManager,
-                excludedMatcher: userExclusions,
-                isCancelled: isCancelled
-            )
-            for item in workspaceItems {
-                let canonicalPath = item.url.standardizedFileURL.path
-                guard seenCleanablePaths.insert(canonicalPath).inserted else { continue }
-                discoveredItems.append(item)
-                progress?.addScanStats(fileCount: item.fileCount, bytes: item.sizeBytes)
-            }
-        }
-
-        // 条目默认按体积降序排列
         discoveredItems.sort { lhs, rhs in
             if lhs.sizeBytes != rhs.sizeBytes {
                 return lhs.sizeBytes > rhs.sizeBytes
@@ -1005,6 +1026,8 @@ public struct ScanEngine: ScanPerforming, Sendable {
                     return 1
                 case .directory:
                     return 2
+                case .taskWorkspaces:
+                    return 3
                 }
             }
             return 3

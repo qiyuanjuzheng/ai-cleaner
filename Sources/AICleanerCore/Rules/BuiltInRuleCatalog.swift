@@ -38,17 +38,7 @@ enum BuiltInRuleCatalog {
             let rules = profile.rules.compactMap { rule -> ScanRule? in
                 guard let path = resolvePath(rule.root, rule.relativePath) else { return nil }
                 if let safetyGuard {
-                    let candidate = ScanRule(
-                        id: rule.id,
-                        displayName: rule.displayName,
-                        path: path,
-                        category: rule.category,
-                        mode: rule.mode,
-                        recommendation: rule.recommendation,
-                        explanation: rule.explanation,
-                        allowedFileSuffixes: rule.allowedFileSuffixes ?? [],
-                        isSessionArchive: rule.isSessionArchive
-                    )
+                    let candidate = Self.makeRule(rule, path: path)
                     let resolvedURL = candidate.resolveURL(homeDirectory: safetyGuard.homeDirectory)
                     if candidate.recommendation != .notRecommended,
                        let reason = safetyGuard.validateBuiltInContainer(resolvedURL).blockReason {
@@ -64,17 +54,7 @@ enum BuiltInRuleCatalog {
                     }
                     return candidate
                 }
-                return ScanRule(
-                    id: rule.id,
-                    displayName: rule.displayName,
-                    path: path,
-                    category: rule.category,
-                    mode: rule.mode,
-                    recommendation: rule.recommendation,
-                    explanation: rule.explanation,
-                    allowedFileSuffixes: rule.allowedFileSuffixes ?? [],
-                    isSessionArchive: rule.isSessionArchive
-                )
+                return Self.makeRule(rule, path: path)
             }
             guard !rules.isEmpty else { return nil }
             return AIClientProfile(
@@ -99,6 +79,27 @@ enum BuiltInRuleCatalog {
         let rules: [Rule]
     }
 
+    private static func makeRule(_ rule: Rule, path: String) -> ScanRule {
+        ScanRule(
+            id: rule.id,
+            displayName: rule.displayName,
+            path: path,
+            category: rule.category,
+            mode: rule.mode,
+            recommendation: rule.recommendation,
+            explanation: rule.explanation,
+            allowedFileSuffixes: rule.allowedFileSuffixes ?? [],
+            isSessionArchive: rule.isSessionArchive,
+            taskMetaFile: rule.taskMetaFile,
+            completedAtKey: rule.completedAtKey,
+            taskLockFile: rule.taskLockFile,
+            workdirName: rule.workdirName,
+            artifactDirNames: rule.artifactDirNames ?? [],
+            prunedDirNames: rule.prunedDirNames ?? [".git"],
+            maxSearchDepth: rule.maxSearchDepth ?? 6
+        )
+    }
+
     private struct Rule: Decodable {
         let id: String
         let displayName: String
@@ -110,5 +111,12 @@ enum BuiltInRuleCatalog {
         let explanation: String
         let allowedFileSuffixes: [String]?
         let isSessionArchive: Bool?
+        let taskMetaFile: String?
+        let completedAtKey: String?
+        let taskLockFile: String?
+        let workdirName: String?
+        let artifactDirNames: [String]?
+        let prunedDirNames: [String]?
+        let maxSearchDepth: Int?
     }
 }

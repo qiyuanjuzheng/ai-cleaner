@@ -131,6 +131,15 @@ def compile_rule(rule, platform):
 
     compiled = {key: value for key, value in rule.items()
                 if key not in {"path", "paths", "platforms", "protected", "verification", "evidence"}}
+    if compiled.get("mode") == "taskWorkspaces":
+        if rule.get("protected"):
+            raise ValueError("taskWorkspaces rule cannot be protected")
+        if not isinstance(compiled.get("artifactDirNames"), list) or not compiled["artifactDirNames"]:
+            raise ValueError("taskWorkspaces rule requires a non-empty artifactDirNames")
+        if not compiled.get("taskMetaFile") and not compiled.get("taskLockFile"):
+            raise ValueError("taskWorkspaces rule requires taskMetaFile or taskLockFile as task markers")
+        if not any("*" in component for path in paths for component in path.split("/")):
+            raise ValueError("taskWorkspaces rule path must contain a * wildcard component")
     if rule.get("protected"):
         compiled.update(category="protectedData", mode="directory", recommendation="notRecommended")
     if compiled["category"] == "protectedData" and compiled.get("recommendation", "notRecommended") != "notRecommended":

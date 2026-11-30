@@ -1399,6 +1399,10 @@
     "warp-logs": {
       "displayName": "Warp Runtime Logs",
       "explanation": "Warp Windows runtime logs. Recommended to clean."
+    },
+    "multica-task-artifacts": {
+      "displayName": "Task Workspace Build Artifacts",
+      "explanation": "Build artifacts (dependency dirs, compilation caches) inside finished task workspaces; regenerable by package managers or build tools. Running task directories are skipped automatically; trashing is reversible."
     }
   }
 }

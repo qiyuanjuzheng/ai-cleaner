@@ -1,8 +1,11 @@
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Config, Manager, State};
+use serde_json::json;
+use tauri::{AppHandle, Config, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
+
+use crate::HostError;
 
 pub const RELEASES_URL: &str = "https://github.com/qiyuanjuzheng/ai-cleaner/releases/latest";
 const API_RELEASES_URL: &str = "https://api.github.com/repos/qiyuanjuzheng/ai-cleaner/releases";
@@ -56,7 +59,7 @@ pub(crate) fn has_update_endpoints(config: &Config) -> bool {
 pub async fn check_for_updates(
     app: AppHandle,
     pending: State<'_, PendingUpdate>,
-) -> Result<UpdateCheckStatus, String> {
+) -> Result<UpdateCheckStatus, HostError> {
     eprintln!("aicleaner-updater: check requested");
     if !has_update_endpoints(app.config()) {
         eprintln!("aicleaner-updater: no endpoints configured");
@@ -66,19 +69,30 @@ pub async fn check_for_updates(
     let builder = app.updater_builder();
     #[cfg(windows)]
     let builder = {
+        use tauri::Manager;
         let app = app.clone();
         builder.on_before_exit(move || {
             app.state::<crate::HostState>().sidecar.shutdown_blocking();
             app.cleanup_before_exit();
         })
     };
-    let updater = builder
-        .build()
-        .map_err(|error| format!("无法启动更新检查：{error}"))?;
+    let updater = builder.build().map_err(|error| {
+        HostError::with_params(
+            "host.updater.startFailed",
+            json!({ "detail": error.to_string() }),
+            format!("无法启动更新检查：{error}"),
+        )
+    })?;
     let update = tokio::time::timeout(Duration::from_secs(30), updater.check())
         .await
-        .map_err(|_| "检查更新超时，请稍后重试。".to_string())?
-        .map_err(|error| format!("检查更新失败：{error}"))?;
+        .map_err(|_| HostError::new("host.updater.timeout", "检查更新超时，请稍后重试。"))?
+        .map_err(|error| {
+            HostError::with_params(
+                "host.updater.checkFailed",
+                json!({ "detail": error.to_string() }),
+                format!("检查更新失败：{error}"),
+            )
+        })?;
     let Some(update) = update else {
         eprintln!("aicleaner-updater: already up to date");
         return Ok(UpdateCheckStatus::UpToDate);
@@ -111,13 +125,18 @@ pub async fn check_for_updates(
 pub async fn install_update(
     app: AppHandle,
     pending: State<'_, PendingUpdate>,
-) -> Result<(), String> {
+) -> Result<(), HostError> {
     let stored = {
-        let mut guard = pending.lock().map_err(|_| "更新状态锁损坏".to_string())?;
+        let mut guard = pending
+            .lock()
+            .map_err(|_| HostError::new("host.updater.lockPoisoned", "更新状态锁损坏"))?;
         guard.take()
     };
     let Some(update) = stored else {
-        return Err("尚未发现可用更新，请先检查更新。".into());
+        return Err(HostError::new(
+            "host.updater.noPendingUpdate",
+            "尚未发现可用更新，请先检查更新。",
+        ));
     };
 
     let result = update.download_and_install(|_, _| {}, || {}).await;
@@ -126,7 +145,11 @@ pub async fn install_update(
         if let Ok(mut guard) = pending.lock() {
             *guard = Some(update);
         }
-        return Err(format!("安装更新失败：{error}"));
+        return Err(HostError::with_params(
+            "host.updater.installFailed",
+            json!({ "detail": error.to_string() }),
+            format!("安装更新失败：{error}"),
+        ));
     }
     #[cfg(not(windows))]
     app.request_restart();
@@ -134,7 +157,7 @@ pub async fn install_update(
 }
 
 #[tauri::command]
-pub async fn open_releases_page() -> Result<(), String> {
+pub async fn open_releases_page() -> Result<(), HostError> {
     #[cfg(target_os = "macos")]
     let program = "open";
     #[cfg(target_os = "windows")]
@@ -147,9 +170,13 @@ pub async fn open_releases_page() -> Result<(), String> {
     command.args(["/C", "start", "", RELEASES_URL]);
     #[cfg(not(target_os = "windows"))]
     command.arg(RELEASES_URL);
-    command
-        .spawn()
-        .map_err(|error| format!("无法打开下载页：{error}"))?;
+    command.spawn().map_err(|error| {
+        HostError::with_params(
+            "host.updater.openReleasesFailed",
+            json!({ "detail": error.to_string() }),
+            format!("无法打开下载页：{error}"),
+        )
+    })?;
     Ok(())
 }
 

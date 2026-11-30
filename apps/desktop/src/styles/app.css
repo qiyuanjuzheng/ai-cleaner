@@ -172,6 +172,11 @@ button:disabled {
   color: var(--brand-emblem-on);
   box-shadow: 0 2px 8px var(--brand-glow);
   flex-shrink: 0;
+  transition: transform var(--dur-enter) var(--ease-spring);
+}
+
+.sidebar-header:hover .brand-emblem:not(.scanning) {
+  transform: scale(1.08) rotate(-8deg);
 }
 
 .brand-emblem.scanning {
@@ -212,6 +217,7 @@ button:disabled {
 }
 
 .sidebar-tile {
+  position: relative;
   width: 100%;
   height: 34px;
   padding: 0 10px;
@@ -222,16 +228,53 @@ button:disabled {
   align-items: center;
   gap: 9px;
   text-align: left;
-  transition: background-color var(--dur-hover) var(--ease-standard), color var(--dur-hover) var(--ease-standard);
+  transition:
+    background-color var(--dur-hover) var(--ease-standard),
+    color var(--dur-hover) var(--ease-standard),
+    transform var(--dur-press) var(--ease-standard);
+}
+
+/* 左侧主题色选中指示竖条：选中时弹性展开，纯 transform + opacity。 */
+.sidebar-tile::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--tile-tint, var(--fill-recommended));
+  opacity: 0;
+  transform: scaleY(0.25);
+  transition:
+    transform var(--dur-enter) var(--ease-spring),
+    opacity var(--dur-hover) var(--ease-standard);
 }
 
 .sidebar-tile:hover {
   background: var(--surface-muted);
 }
 
+.sidebar-tile:active {
+  transform: scale(0.985);
+}
+
+.sidebar-tile > svg {
+  transition: transform var(--dur-hover) var(--ease-spring);
+}
+
+.sidebar-tile:hover > svg {
+  transform: scale(1.1);
+}
+
 .sidebar-tile.selected {
   background: color-mix(in srgb, var(--tile-tint, var(--fill-recommended)) 15%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tile-tint, var(--fill-recommended)) 28%, transparent);
+}
+
+.sidebar-tile.selected::before {
+  opacity: 1;
+  transform: scaleY(1);
 }
 
 .sidebar-tile-title {
@@ -309,13 +352,28 @@ button:disabled {
 }
 
 .disk-bar-fill {
+  position: relative;
   height: 100%;
   border-radius: 999px;
   width: 100%;
+  overflow: hidden;
   background: linear-gradient(90deg, var(--fill-link), var(--fill-recommended));
   /* 用量由 DiskUsageFooter 写入 scaleX；只动画 transform（需求 9.13）。 */
   transform-origin: left center;
-  transition: transform var(--dur-emphasis) var(--ease-standard);
+  transition: transform var(--dur-emphasis) var(--ease-enter);
+}
+
+.disk-bar-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  transform: translateX(-120%);
+  opacity: 0;
+}
+
+.disk-footer:hover .disk-bar-fill::after {
+  animation: orb-sheen-sweep 1s var(--ease-enter) both;
 }
 
 /* Detail Main Pane */
@@ -464,6 +522,97 @@ button:disabled {
   justify-content: center;
 }
 
+/* 主题切换触发按钮：展开态高亮环、折叠箭头旋转与图标情境动效 */
+.theme-trigger-btn {
+  position: relative;
+  padding: 0 9px 0 10px;
+}
+
+.theme-trigger-btn::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--fill-link) 55%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-hover) var(--ease-standard);
+}
+
+.theme-trigger-btn.is-open {
+  background: var(--elevated-bg);
+}
+
+.theme-trigger-btn.is-open::after {
+  opacity: 1;
+}
+
+.theme-trigger-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.theme-trigger-icon-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform var(--dur-enter) var(--ease-spring);
+}
+
+.theme-trigger-btn:hover .theme-trigger-icon.is-light .theme-trigger-icon-glyph {
+  transform: rotate(28deg) scale(1.08);
+}
+
+.theme-trigger-btn:hover .theme-trigger-icon.is-dark .theme-trigger-icon-glyph {
+  transform: rotate(-16deg) scale(1.06);
+}
+
+.theme-trigger-btn:hover .theme-trigger-icon.is-system .theme-trigger-icon-glyph {
+  transform: rotate(180deg);
+}
+
+.theme-trigger-btn:hover .theme-trigger-icon.is-kiroween .theme-trigger-icon-glyph {
+  transform: translateY(-1.5px) rotate(-6deg) scale(1.08);
+}
+
+.theme-trigger-icon.is-entering.is-light {
+  animation: theme-icon-sun var(--dur-emphasis) var(--ease-spring) both;
+}
+
+.theme-trigger-icon.is-entering.is-dark {
+  animation: theme-icon-moon var(--dur-emphasis) var(--ease-spring) both;
+}
+
+.theme-trigger-icon.is-entering.is-system {
+  animation: theme-icon-system var(--dur-emphasis) var(--ease-enter) both;
+}
+
+.theme-trigger-icon.is-entering.is-kiroween {
+  animation: theme-icon-ghost var(--dur-emphasis) var(--ease-spring) both;
+}
+
+.theme-trigger-chevron {
+  margin-left: -1px;
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+  transition:
+    transform var(--dur-enter) var(--ease-standard),
+    color var(--dur-hover) var(--ease-standard);
+}
+
+.theme-trigger-btn:hover .theme-trigger-chevron,
+.theme-trigger-btn.is-open .theme-trigger-chevron {
+  color: var(--text-secondary);
+}
+
+.theme-trigger-btn.is-open .theme-trigger-chevron {
+  transform: rotate(180deg);
+}
+
 /* Error Banner */
 .error-banner {
   display: flex;
@@ -481,7 +630,7 @@ button:disabled {
   background: linear-gradient(180deg, var(--hero-fill-top), var(--hero-fill-bottom));
   border: 1px solid var(--border-rim);
   border-radius: 15px;
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-card), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   position: relative;
@@ -497,6 +646,8 @@ button:disabled {
 
 /* Glowing Pill Buttons */
 .btn-glow-primary {
+  position: relative;
+  overflow: hidden;
   border: none;
   border-radius: 999px;
   padding: 0 14px;
@@ -509,18 +660,38 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  transition: transform var(--dur-hover) var(--ease-standard);
+  transition: transform var(--dur-hover) var(--ease-spring);
+}
+
+.btn-glow-primary::after,
+.btn-glow-danger::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(108deg, transparent 22%, rgba(255, 255, 255, 0.34) 50%, transparent 78%);
+  transform: translateX(-130%);
+  opacity: 0;
 }
 
 .btn-glow-primary:hover:not(:disabled) {
   filter: brightness(1.04);
+  transform: translateY(-1px);
+}
+
+.btn-glow-primary:hover:not(:disabled)::after,
+.btn-glow-danger:hover:not(:disabled)::after {
+  animation: orb-sheen-sweep 0.72s var(--ease-enter) both;
 }
 
 .btn-glow-primary:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(0.965);
+  transition: transform var(--dur-press) var(--ease-standard);
 }
 
 .btn-glow-danger {
+  position: relative;
+  overflow: hidden;
   border: none;
   border-radius: 999px;
   padding: 0 15px;
@@ -533,15 +704,17 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  transition: transform var(--dur-hover) var(--ease-standard);
+  transition: transform var(--dur-hover) var(--ease-spring);
 }
 
 .btn-glow-danger:hover:not(:disabled) {
   filter: brightness(1.05);
+  transform: translateY(-1px);
 }
 
 .btn-glow-danger:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(0.965);
+  transition: transform var(--dur-press) var(--ease-standard);
 }
 
 .btn-subtle-pill {
@@ -556,11 +729,21 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  transition:
+    transform var(--dur-hover) var(--ease-spring),
+    background-color var(--dur-hover) var(--ease-standard),
+    color var(--dur-hover) var(--ease-standard);
 }
 
 .btn-subtle-pill:hover:not(:disabled) {
   color: var(--text-primary);
   background: var(--card-bg);
+  transform: translateY(-1px);
+}
+
+.btn-subtle-pill:active:not(:disabled) {
+  transform: scale(0.965);
+  transition: transform var(--dur-press) var(--ease-standard);
 }
 
 /* Segmented Controls */
@@ -585,7 +768,18 @@ button:disabled {
   font-weight: 400;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: background-color var(--dur-hover) var(--ease-standard), color var(--dur-hover) var(--ease-standard);
+  transition:
+    background-color var(--dur-hover) var(--ease-standard),
+    color var(--dur-hover) var(--ease-standard),
+    transform var(--dur-press) var(--ease-standard);
+}
+
+.segmented-btn:hover:not(.active) {
+  color: var(--text-primary);
+}
+
+.segmented-btn:active {
+  transform: scale(0.96);
 }
 
 .segmented-btn.active {
@@ -593,6 +787,7 @@ button:disabled {
   color: var(--text-primary);
   font-weight: 600;
   box-shadow: var(--shadow-pill);
+  animation: pill-active-pop var(--dur-enter) var(--ease-spring) both;
 }
 
 /* Hero Dashboard Header */
@@ -666,11 +861,19 @@ button:disabled {
   align-items: center;
   gap: 8px;
   text-align: left;
-  transition: background-color var(--dur-hover) var(--ease-standard);
+  transition:
+    background-color var(--dur-hover) var(--ease-standard),
+    transform var(--dur-hover) var(--ease-spring);
 }
 
 .tier-segment:hover {
   background: var(--surface-muted);
+  transform: translateY(-1px);
+}
+
+.tier-segment:active {
+  transform: scale(0.985);
+  transition: transform var(--dur-press) var(--ease-standard);
 }
 
 .tier-segment.active {
@@ -683,6 +886,12 @@ button:disabled {
   height: 7px;
   border-radius: 50%;
   flex-shrink: 0;
+  transition: transform var(--dur-hover) var(--ease-spring);
+}
+
+.tier-segment:hover .tier-dot,
+.tier-segment.active .tier-dot {
+  transform: scale(1.25);
 }
 
 /* Control Bar */
@@ -842,6 +1051,7 @@ button:disabled {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   height: 38px;
   padding: 8px 4px 4px;
 }
@@ -850,9 +1060,62 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+}
+
+.project-header-title {
+  font-weight: 700;
+  font-size: 12.5px;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-header-path {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+.project-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.project-group-bulk-btn {
+  border: 1px solid var(--border-rim);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-hover) var(--ease-standard), color var(--dur-hover) var(--ease-standard);
+}
+
+.project-group-bulk-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fill-link) 14%, transparent);
+  border-color: color-mix(in srgb, var(--fill-link) 36%, transparent);
+  color: var(--text-link);
+}
+
+.project-group-bulk-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .item-row-card {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -864,6 +1127,40 @@ button:disabled {
   border-right: 1px solid var(--border-rim);
   border-bottom: 1px solid var(--divider);
   transition: background-color var(--dur-hover) var(--ease-standard);
+}
+
+.item-row-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 14px;
+  bottom: 14px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--fill-link);
+  opacity: 0;
+  transform: scaleY(0.25);
+  transition:
+    transform var(--dur-hover) var(--ease-spring),
+    opacity var(--dur-hover) var(--ease-standard);
+}
+
+.item-row-card:hover::before,
+.item-row-card.is-selected::before {
+  opacity: 0.85;
+  transform: scaleY(1);
+}
+
+.item-row-card.selected-recommended::before {
+  background: var(--fill-recommended);
+}
+
+.item-row-card.selected-reviewSuggested::before {
+  background: var(--fill-review);
+}
+
+.item-row-card.selected-notRecommended::before {
+  background: var(--fill-risk);
 }
 
 .item-row-card.first {
@@ -997,17 +1294,26 @@ button:disabled {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  transition:
+    transform var(--dur-press) var(--ease-spring),
+    background-color var(--dur-hover) var(--ease-standard),
+    color var(--dur-hover) var(--ease-standard);
 }
 
 .row-action-btn:hover {
   background: var(--surface-muted);
   border-color: var(--border-subtle);
   color: var(--text-primary);
+  transform: scale(1.06);
+}
+
+.row-action-btn:active {
+  transform: scale(0.92);
 }
 
 /*
  * 行内操作（需求 11.9、11.10）：默认只用 opacity 隐藏，不用 visibility/display，
- * 按钮始终留在 DOM 与 Tab 顺序中，屏幕阅读器可读；悬停、行内聚焦或已选中时显示。
+ * 按钮始终留在 DOM 与 Tab 顺序中，屏幕阅读器可读；悬停、行内聚焦或已选中时滑入显示。
  * 无悬停能力的设备（触控）上始终可见。
  */
 .row-actions {
@@ -1016,18 +1322,23 @@ button:disabled {
   gap: 4px;
   flex-shrink: 0;
   opacity: 0;
-  transition: opacity var(--dur-hover) var(--ease-standard);
+  transform: translateX(6px);
+  transition:
+    opacity var(--dur-hover) var(--ease-standard),
+    transform var(--dur-enter) var(--ease-enter);
 }
 
 .item-row-card:hover .row-actions,
 .item-row-card:focus-within .row-actions,
 .item-row-card.is-selected .row-actions {
   opacity: 1;
+  transform: translateX(0);
 }
 
 @media (hover: none) {
   .row-actions {
     opacity: 1;
+    transform: none;
   }
 }
 
@@ -1043,16 +1354,28 @@ button:disabled {
   justify-content: center;
   color: #ffffff;
   flex-shrink: 0;
-  transition: background-color var(--dur-hover) var(--ease-standard), transform var(--dur-hover) var(--ease-standard);
+  transition:
+    background-color var(--dur-hover) var(--ease-standard),
+    transform var(--dur-hover) var(--ease-spring);
+}
+
+.check-btn:hover:not(:disabled):not(.locked) {
+  transform: scale(1.08);
 }
 
 .check-btn:active:not(:disabled) {
-  transform: scale(0.92);
+  transform: scale(0.9);
+  transition: transform var(--dur-press) var(--ease-standard);
 }
 
 .check-btn.checked {
   border-color: transparent;
   background: var(--check-color, var(--fill-recommended));
+  animation: check-btn-pop var(--dur-enter) var(--ease-spring) both;
+}
+
+.check-btn.checked svg {
+  animation: check-glyph-draw var(--dur-hover) var(--ease-enter) both;
 }
 
 .check-btn.locked {
@@ -1074,6 +1397,101 @@ button:disabled {
   overflow-y: auto;
 }
 
+.ready-hero-head {
+  text-align: center;
+  max-width: 620px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: hero-fade-rise var(--dur-emphasis) var(--ease-enter) backwards;
+}
+
+.ready-hero-title {
+  margin: 0;
+  font-size: 25px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.ready-hero-desc {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.ready-orb-stage {
+  position: relative;
+  width: 244px;
+  height: 244px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: hero-orb-enter var(--dur-emphasis) var(--ease-spring) backwards;
+  animation-delay: 0.06s;
+}
+
+.ready-orb-stage.is-kiroween {
+  width: auto;
+  height: auto;
+}
+
+.ready-orb-aura {
+  position: absolute;
+  inset: 14px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--orb-glow) 65%, transparent) 0%,
+    color-mix(in srgb, var(--fill-link) 16%, transparent) 52%,
+    transparent 74%
+  );
+  opacity: 0.72;
+  pointer-events: none;
+  animation: ready-aura-breathe 4.4s ease-in-out infinite;
+}
+
+.ready-orb-ring {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  transition: transform var(--dur-emphasis) var(--ease-enter), opacity var(--dur-emphasis) var(--ease-enter);
+}
+
+.ready-orb-ring-outer {
+  inset: 6px;
+  border: 1px solid color-mix(in srgb, var(--fill-link) 22%, transparent);
+  animation: spin-orbital 18s linear infinite;
+}
+
+.ready-orb-ring-outer::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 50%;
+  background: var(--fill-recommended);
+  box-shadow: 0 0 10px var(--fill-recommended);
+}
+
+.ready-orb-ring-inner {
+  inset: 22px;
+  border: 1px dashed color-mix(in srgb, var(--fill-recommended) 28%, transparent);
+  animation: ready-ring-pulse 3.6s ease-in-out infinite;
+}
+
+.ready-orb-stage:hover .ready-orb-ring-inner {
+  opacity: 0.95;
+}
+
+.ready-orb-magnet {
+  transform: translate3d(var(--mag-x, 0px), var(--mag-y, 0px), 0);
+  transition: transform var(--dur-emphasis) var(--ease-spring);
+}
+
 .ready-orb-btn {
   position: relative;
   width: 164px;
@@ -1088,25 +1506,150 @@ button:disabled {
   justify-content: center;
   gap: 6px;
   box-shadow: 0 14px 40px var(--orb-glow), inset 0 1px 1px rgba(255, 255, 255, 0.45);
-  transition: transform var(--dur-enter) var(--ease-enter);
+  transition: transform var(--dur-enter) var(--ease-spring);
+}
+
+.ready-orb-btn:not([data-kiro-ghost]) {
+  overflow: hidden;
+}
+
+.ready-orb-btn[data-kiro-ghost]::after {
+  display: none;
+}
+
+.ready-orb-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 18px 46px var(--orb-glow), 0 6px 18px var(--orb-glow), inset 0 1px 2px rgba(255, 255, 255, 0.65);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-enter) var(--ease-standard);
 }
 
 .ready-orb-btn:hover {
-  transform: scale(1.045);
-  box-shadow: 0 18px 46px var(--orb-glow), 0 6px 18px var(--orb-glow), inset 0 1px 1px rgba(255, 255, 255, 0.55);
+  transform: scale(1.05);
+}
+
+.ready-orb-btn:hover::after {
+  opacity: 1;
 }
 
 .ready-orb-btn:active {
-  transform: scale(0.97);
+  transform: scale(0.955);
+  transition: transform var(--dur-press) var(--ease-standard);
+}
+
+.ready-orb-sheen {
+  position: absolute;
+  inset: -20%;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 32%,
+    rgba(255, 255, 255, 0.36) 50%,
+    transparent 68%
+  );
+  transform: translateX(-120%);
+  opacity: 0;
+}
+
+.ready-orb-btn:hover .ready-orb-sheen {
+  animation: orb-sheen-sweep 0.85s var(--ease-enter) both;
+}
+
+.ready-orb-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform var(--dur-enter) var(--ease-spring);
+}
+
+.ready-orb-btn:hover .ready-orb-icon {
+  transform: translateY(-2px) scale(1.12) rotate(10deg);
+}
+
+.ready-orb-label {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.ready-highlights {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ready-highlight-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-rim);
+  background: color-mix(in srgb, var(--card-bg) 82%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow: var(--shadow-pill);
+  transition:
+    transform var(--dur-hover) var(--ease-spring),
+    background-color var(--dur-hover) var(--ease-standard),
+    color var(--dur-hover) var(--ease-standard);
+  animation: hero-fade-rise var(--dur-enter) var(--ease-enter) backwards;
+  animation-delay: calc(0.12s + var(--pill-index, 0) * 0.05s);
+}
+
+.ready-highlight-pill:hover {
+  transform: translateY(-2px);
+  background: var(--elevated-bg);
+  color: var(--text-primary);
+}
+
+.ready-highlight-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--pill-tint, var(--fill-recommended));
+  transition: transform var(--dur-hover) var(--ease-spring);
+}
+
+.ready-highlight-pill:hover .ready-highlight-icon {
+  transform: scale(1.18);
 }
 
 .orbital-ring-wrap {
   position: relative;
-  width: 148px;
-  height: 148px;
+  width: 156px;
+  height: 156px;
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.orbital-radar-sweep {
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 245deg,
+    color-mix(in srgb, var(--fill-recommended) 24%, transparent) 335deg,
+    color-mix(in srgb, var(--fill-link) 42%, transparent) 360deg
+  );
+  -webkit-mask-image: radial-gradient(circle, transparent 36%, black 38%, black 100%);
+  mask-image: radial-gradient(circle, transparent 36%, black 38%, black 100%);
+  animation: spin-orbital 2.4s linear infinite;
+  pointer-events: none;
 }
 
 .orbital-ring-outer {
@@ -1125,6 +1668,65 @@ button:disabled {
   border-radius: 50%;
   border: 2px dashed color-mix(in srgb, var(--fill-excluded) 45%, transparent);
   animation: spin-orbital-reverse 5.5s linear infinite;
+}
+
+.orbital-core-pulse {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--fill-recommended) 30%, transparent), transparent 70%);
+  animation: ready-aura-breathe 2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.orbital-core-badge {
+  position: relative;
+  z-index: 1;
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--brand-glow) 50%, transparent),
+    color-mix(in srgb, var(--fill-link) 18%, transparent)
+  );
+  border: 1px solid var(--border-rim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fill-recommended);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--brand-glow) 45%, transparent);
+  animation: pulse-emblem 2.2s ease-in-out infinite;
+}
+
+.stage-link {
+  position: relative;
+  flex-shrink: 0;
+  width: 24px;
+  height: 2px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--border-subtle);
+}
+
+.stage-link-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 2px;
+  background: var(--brand-gradient);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform var(--dur-emphasis) var(--ease-enter);
+}
+
+.stage-link-fill.done {
+  transform: scaleX(1);
+}
+
+.stage-link-fill.active {
+  transform: scaleX(0.55);
+  animation: stage-link-pulse 1.5s ease-in-out infinite;
 }
 
 .stage-bar {
@@ -1298,10 +1900,18 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 8px;
+  transition:
+    background-color var(--dur-hover) var(--ease-standard),
+    transform var(--dur-press) var(--ease-standard),
+    color var(--dur-hover) var(--ease-standard);
 }
 
 .popover-menu-item:hover:not(:disabled) {
   background: var(--surface-muted);
+}
+
+.popover-menu-item:active:not(:disabled) {
+  transform: scale(0.985);
 }
 
 .popover-menu-item.danger {
@@ -1359,6 +1969,11 @@ button:disabled {
   justify-content: center;
   gap: 4px;
   border-right: 1px solid var(--divider);
+  transition: background-color var(--dur-hover) var(--ease-standard);
+}
+
+.kpi-cell:hover {
+  background: var(--surface-muted);
 }
 
 .kpi-cell:last-child {
@@ -1386,6 +2001,54 @@ button:disabled {
 
 .projects-right {
   min-width: 0;
+}
+
+/*
+ * 会话详情展开/收起（AICL-43，需求 9.5、9.6、9.17）：由 Presence 驱动 data-state，
+ * 面板是内联展开（非浮层），用 opacity + 轻微 translateY，复用 --dur-enter/--dur-exit
+ * 与 --ease-enter/--ease-exit 令牌。独立类名，Reduced_Motion 降级见 motion.css。
+ */
+.session-detail-panel {
+  transform-origin: top;
+}
+.session-detail-panel[data-state='open'] {
+  animation: session-panel-in var(--dur-enter) var(--ease-enter) both;
+}
+.session-detail-panel[data-state='closed'] {
+  animation: session-panel-out var(--dur-exit) var(--ease-exit) both;
+  pointer-events: none;
+}
+
+@keyframes session-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes session-panel-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/*
+ * 列表单行恢复/删除退场（AICL-43，需求 9.8）：ExcludedItemsView 的「恢复」与
+ * CleanupHistoryView 的单条「删除」，复用 motion.css 已有的 motion-row-out keyframes，
+ * 不新建退场动效语言。量级小，不需要 VirtualizedItemList 那套克隆覆盖层。
+ */
+.row-exit-item[data-state='closed'] {
+  animation: motion-row-out var(--dur-exit) var(--ease-exit) forwards;
+  pointer-events: none;
 }
 
 /* Animations */
@@ -1485,5 +2148,155 @@ button:disabled {
 
 .spin-icon {
   animation: spin-orbital 1s linear infinite;
+}
+
+@keyframes theme-icon-sun {
+  from {
+    opacity: 0;
+    transform: scale(0.65) rotate(-72deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes theme-icon-moon {
+  from {
+    opacity: 0;
+    transform: scale(0.7) rotate(36deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes theme-icon-system {
+  from {
+    opacity: 0;
+    transform: scale(0.75) rotate(-180deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes theme-icon-ghost {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.7) rotate(-10deg);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.06) rotate(4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes hero-fade-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes hero-orb-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes ready-aura-breathe {
+  0%,
+  100% {
+    opacity: 0.65;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.07);
+  }
+}
+
+@keyframes ready-ring-pulse {
+  0%,
+  100% {
+    opacity: 0.52;
+    transform: scale(0.97);
+  }
+  50% {
+    opacity: 0.88;
+    transform: scale(1.03);
+  }
+}
+
+@keyframes orb-sheen-sweep {
+  0% {
+    opacity: 0;
+    transform: translateX(-125%);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(135%);
+  }
+}
+
+@keyframes stage-link-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes check-btn-pop {
+  0% {
+    transform: scale(0.84);
+  }
+  65% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes check-glyph-draw {
+  from {
+    opacity: 0;
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0% 0 0);
+  }
+}
+
+@keyframes pill-active-pop {
+  from {
+    transform: scale(0.96);
+  }
+  to {
+    transform: scale(1);
+  }
 }
 /* Reduced_Motion 规则统一放在 styles/motion.css。 */

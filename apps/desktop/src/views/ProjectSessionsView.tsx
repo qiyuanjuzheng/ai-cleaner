@@ -12,6 +12,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { abbreviatePath, formatBytes, formatDateTime, revealActionTitle } from '../lib/format';
 import { RECOMMENDATION_FILL } from '../lib/theme';
 import { ScanNotFoundError, type CoreClient } from '../rpc/client';
+import { Presence } from '../components/Presence';
 import type {
   CleanableItemDTO,
   ClientSummaryDTO,
@@ -388,7 +389,9 @@ export function ProjectSessionsView({
 
                         <button
                           type="button"
+                          aria-expanded={isExpanded}
                           onClick={() => setExpandedSessionId(isExpanded ? null : session.id)}
+                          data-testid="session-expand-btn"
                           style={{
                             flex: 1,
                             minWidth: 0,
@@ -441,8 +444,10 @@ export function ProjectSessionsView({
                         </button>
                       </div>
 
-                      {isExpanded && (
+                      <Presence present={isExpanded} exitDuration="exit">
                         <div
+                          className="session-detail-panel"
+                          data-testid="session-detail-panel"
                           style={{
                             marginLeft: 38,
                             marginTop: 6,
@@ -496,7 +501,7 @@ export function ProjectSessionsView({
                             </div>
                           )}
                         </div>
-                      )}
+                      </Presence>
                     </div>
                   );
                 })

@@ -228,4 +228,68 @@ describe('ThemePanel', () => {
     renderPanel({ open: false });
     expect(screen.queryByTestId('theme-panel')).toBeNull();
   });
+
+  it('shows resolved scheme badge for system and seasonal badge for kiroween without changing radio labels', () => {
+    const { rerender } = render(
+      <ThemePanel open selectedChoice="system" effectiveScheme="dark" onSelect={vi.fn()} onClose={vi.fn()} />,
+    );
+    expect(screen.getByText('当前 · 深色')).toBeInTheDocument();
+    expect(screen.getAllByRole('radio').map((radio) => radio.textContent)).toEqual(
+      THEME_OPTIONS.map((option) => option.label),
+    );
+
+    rerender(<ThemePanel open selectedChoice="kiroween" effectiveScheme="dark" onSelect={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByText('万圣限定')).toBeInTheDocument();
+  });
+
+  it('tracks pointer 3D tilt and glare on hover, resets on leave, and skips tilt under reduced motion', () => {
+    const matchMedia = vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) =>
+        ({
+          matches: false,
+          media: query,
+          onchange: null,
+          addListener: () => {},
+          removeListener: () => {},
+          addEventListener: () => {},
+          removeEventListener: () => {},
+          dispatchEvent: () => false,
+        }) as MediaQueryList,
+    );
+    try {
+      renderPanel();
+      const card = screen.getByTestId('theme-option-dark');
+      vi.spyOn(card, 'getBoundingClientRect').mockReturnValue({
+        left: 0, top: 0, width: 160, height: 130, right: 160, bottom: 130, x: 0, y: 0, toJSON: () => ({}),
+      } as DOMRect);
+
+      fireEvent.pointerMove(card, { clientX: 160, clientY: 0 });
+      expect(card.style.getPropertyValue('--tilt-rx')).toBe('5.50deg');
+      expect(card.style.getPropertyValue('--tilt-ry')).toBe('6.50deg');
+      expect(card.style.getPropertyValue('--glare-x')).toBe('100.0%');
+      expect(card.style.getPropertyValue('--glare-y')).toBe('0.0%');
+
+      fireEvent.pointerLeave(card);
+      expect(card.style.getPropertyValue('--tilt-rx')).toBe('');
+      expect(card.style.getPropertyValue('--tilt-ry')).toBe('');
+
+      matchMedia.mockImplementation(
+        (query: string) =>
+          ({
+            matches: query.includes('prefers-reduced-motion: reduce'),
+            media: query,
+            onchange: null,
+            addListener: () => {},
+            removeListener: () => {},
+            addEventListener: () => {},
+            removeEventListener: () => {},
+            dispatchEvent: () => false,
+          }) as MediaQueryList,
+      );
+      fireEvent.pointerMove(card, { clientX: 160, clientY: 0 });
+      expect(card.style.getPropertyValue('--tilt-rx')).toBe('');
+    } finally {
+      matchMedia.mockRestore();
+    }
+  });
 });

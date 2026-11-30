@@ -178,7 +178,7 @@ export interface BatFlight {
   duration: number;
 }
 
-/** 蝙蝠从边缘附近向外飞出视口；每只错开起飞，全部落在 bats 阶段内。 */
+/** 蝙蝠从边缘附近沿切线朝向向外飞出视口，带轻微波浪起伏与扇翅；每只错开起飞，全部落在 bats 阶段内。 */
 export function batFlights(viewport: Viewport, phase: PhaseTiming, count = BAT_COUNT): BatFlight[] {
   const duration = phase.duration * 0.75;
   const spread = phase.duration - duration;
@@ -187,17 +187,23 @@ export function batFlights(viewport: Viewport, phase: PhaseTiming, count = BAT_C
     const edge = distanceToEdge(angle, viewport);
     const from = edge * 0.82;
     const to = edge + 80;
-    const point = (r: number) => `${Math.cos(angle) * r}px, ${Math.sin(angle) * r}px`;
+    const perpX = -Math.sin(angle);
+    const perpY = Math.cos(angle);
+    const sway = (index % 2 === 0 ? 1 : -1) * 14;
+    // 轻微倾角随行进方向倾斜，避免蝙蝠倒置（限制在 [-32°, 32°]）。
+    const tiltDeg = Math.round(Math.sin(angle) * 26);
+    const point = (r: number, wave = 0) =>
+      `${(Math.cos(angle) * r + perpX * wave).toFixed(1)}px, ${(Math.sin(angle) * r + perpY * wave).toFixed(1)}px`;
     const mid = (from + to) / 2;
     return {
       delay: phase.delay + (count > 1 ? (spread * index) / (count - 1) : 0),
       duration,
       keyframes: [
-        { transform: `translate(${point(from)}) scale(0.6, 0.6)`, opacity: 0, offset: 0 },
-        { transform: `translate(${point((from + mid) / 2)}) scale(0.9, 0.5)`, opacity: 1, offset: 0.25 },
-        { transform: `translate(${point(mid)}) scale(1, 1)`, opacity: 1, offset: 0.5 },
-        { transform: `translate(${point((mid + to) / 2)}) scale(1, 0.5)`, opacity: 1, offset: 0.75 },
-        { transform: `translate(${point(to)}) scale(1.1, 1.1)`, opacity: 0, offset: 1 },
+        { transform: `translate(${point(from, 0)}) rotate(${tiltDeg - 8}deg) scale(0.6, 0.65)`, opacity: 0, offset: 0 },
+        { transform: `translate(${point((from + mid) / 2, sway)}) rotate(${tiltDeg + 6}deg) scale(0.92, 0.46)`, opacity: 1, offset: 0.25 },
+        { transform: `translate(${point(mid, -sway * 0.6)}) rotate(${tiltDeg - 5}deg) scale(1.04, 1.06)`, opacity: 1, offset: 0.5 },
+        { transform: `translate(${point((mid + to) / 2, sway * 0.5)}) rotate(${tiltDeg + 5}deg) scale(1.02, 0.48)`, opacity: 1, offset: 0.75 },
+        { transform: `translate(${point(to, 0)}) rotate(${tiltDeg}deg) scale(1.12, 1.05)`, opacity: 0, offset: 1 },
       ],
     };
   });
@@ -205,8 +211,10 @@ export function batFlights(viewport: Viewport, phase: PhaseTiming, count = BAT_C
 
 export interface DawnKeyframes {
   vanish: Keyframe[];
+  vanishRing: Keyframe[];
   wipe: Keyframe[];
   sunline: Keyframe[];
+  dawnWash: Keyframe[];
 }
 
 /** dawn 的关键帧；纯函数。遮罩为高 H + F 的渐变，从视口上方整段推入。 */
@@ -216,14 +224,25 @@ export function dawnKeyframes(viewport: Viewport, feather = DAWN_FEATHER): DawnK
   const size = `100% ${h + feather}px`;
   return {
     vanish: [
-      { transform: 'scale(1)', opacity: 1 },
-      { transform: 'scale(0)', opacity: 0 },
+      { transform: 'translateY(0px) rotate(0deg) scale(1)', opacity: 1, offset: 0 },
+      { transform: 'translateY(-6px) rotate(-6deg) scale(1.06)', opacity: 0.95, offset: 0.28 },
+      { transform: 'translateY(-16px) rotate(14deg) scale(0)', opacity: 0, offset: 1 },
+    ],
+    vanishRing: [
+      { transform: 'scale(0.55)', opacity: 0.72, offset: 0 },
+      { transform: 'scale(1.65)', opacity: 0, offset: 1 },
     ],
     wipe: [maskFrame(image, size, `0px ${-(h + feather)}px`), maskFrame(image, size, '0px 0px')],
     // 日光线贴着羽化区中线：从 -F/2 移到 H + F/2。
     sunline: [
       { transform: `translateY(${-feather / 2}px)`, opacity: 1, offset: 0 },
       { transform: `translateY(${-feather / 2 + 0.9 * (h + feather)}px)`, opacity: 1, offset: 0.9 },
+      { transform: `translateY(${h + feather / 2}px)`, opacity: 0, offset: 1 },
+    ],
+    // 尾随日光线的柔和晨光幕布，自上而下拂过视口。
+    dawnWash: [
+      { transform: `translateY(${-feather / 2}px)`, opacity: 0.85, offset: 0 },
+      { transform: `translateY(${-feather / 2 + 0.88 * (h + feather)}px)`, opacity: 0.72, offset: 0.88 },
       { transform: `translateY(${h + feather / 2}px)`, opacity: 0, offset: 1 },
     ],
   };
@@ -288,6 +307,17 @@ export const summonAnimator: TransitionAnimator = async (ctx) => {
   const sprite = createSprite(ctx, center, true);
   // 平移 + 缩放以左上角为原点，与遮罩的 position / size 一一对应。
   sprite.style.transformOrigin = '0 0';
+  // 内层幽灵 SVG 独立做弧线倾角与落地轻摆，不改变外层容器与 WKWebView 遮罩的几何对齐。
+  const spriteSvg = sprite.querySelector(':scope > svg');
+  const tiltSign = origin.x >= center.x ? -1 : 1;
+
+  // 中心吞没能量波：吞没启动时从幽灵中心向外荡开一圈柔和暗紫光波。
+  const wave = root.ownerDocument.createElement('div');
+  wave.className = 'theme-fx-summon-wave';
+  wave.style.left = `${center.x}px`;
+  wave.style.top = `${center.y}px`;
+  ctx.fx.appendChild(wave);
+
   const animations: Animation[] = [
     track(root.animate(frames.flicker, { ...flicker, easing: 'linear', pseudoElement: OLD_SNAPSHOT })),
     track(sprite.animate(frames.flight, { ...flight, easing: SUMMON_EASE, fill: 'both' })),
@@ -303,7 +333,37 @@ export const summonAnimator: TransitionAnimator = async (ctx) => {
     })),
     // 后创建的动画在合成顺序上覆盖 track；只向前填充，飞行阶段不干扰 track。
     track(root.animate(frames.engulf, { ...engulf, easing: ENGULF_EASE, fill: 'forwards', pseudoElement: NEW_SNAPSHOT })),
+    track(
+      wave.animate(
+        [
+          { transform: 'scale(0.18)', opacity: 0, offset: 0 },
+          { transform: 'scale(0.42)', opacity: 0.72, offset: 0.18 },
+          { transform: 'scale(1.65)', opacity: 0, offset: 1 },
+        ],
+        {
+          delay: engulf.delay,
+          duration: Math.round(engulf.duration * 0.72),
+          easing: 'cubic-bezier(0.2, 0.7, 0.25, 1)',
+          fill: 'both',
+        },
+      ),
+    ),
   ];
+  if (spriteSvg) {
+    animations.push(
+      track(
+        spriteSvg.animate(
+          [
+            { transform: `rotate(${tiltSign * 14}deg) scale(0.92, 1.08)`, offset: 0 },
+            { transform: `rotate(${tiltSign * 10}deg) scale(1.04, 0.96)`, offset: 0.5 },
+            { transform: `rotate(${-tiltSign * 6}deg) scale(0.98, 1.03)`, offset: 0.84 },
+            { transform: 'rotate(0deg) scale(1)', offset: 1 },
+          ],
+          { ...flight, easing: SUMMON_EASE, fill: 'both' },
+        ),
+      ),
+    );
+  }
   for (const flightOfBat of batFlights(viewport, bats)) {
     const bat = root.ownerDocument.createElement('div');
     bat.className = 'theme-fx-bat';
@@ -332,14 +392,26 @@ export const dawnAnimator: TransitionAnimator = async (ctx) => {
   const frames = dawnKeyframes(viewport);
 
   const sprite = createSprite(ctx, center);
+  const vanishRing = root.ownerDocument.createElement('div');
+  vanishRing.className = 'theme-fx-dawn-ring';
+  vanishRing.style.left = `${center.x}px`;
+  vanishRing.style.top = `${center.y}px`;
+  ctx.fx.appendChild(vanishRing);
+
+  const dawnWash = root.ownerDocument.createElement('div');
+  dawnWash.className = 'theme-fx-dawn-wash';
+  ctx.fx.appendChild(dawnWash);
+
   const sunline = root.ownerDocument.createElement('div');
   sunline.className = 'theme-fx-sunline';
   ctx.fx.appendChild(sunline);
 
   const animations = [
     track(sprite.animate(frames.vanish, { ...vanish, easing: 'cubic-bezier(0.3, 0, 0.8, 0.15)', fill: 'forwards' })),
+    track(vanishRing.animate(frames.vanishRing, { ...vanish, easing: 'cubic-bezier(0.05, 0.7, 0.1, 1)', fill: 'both' })),
     // fill: 'both' 让新快照在 vanish 期间完全被遮住。
     track(root.animate(frames.wipe, { ...wipe, easing: SUMMON_EASE, fill: 'both', pseudoElement: NEW_SNAPSHOT })),
+    track(dawnWash.animate(frames.dawnWash, { ...wipe, easing: SUMMON_EASE, fill: 'both' })),
     track(sunline.animate(frames.sunline, { ...wipe, easing: SUMMON_EASE, fill: 'both' })),
   ];
 

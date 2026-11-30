@@ -2,7 +2,7 @@
 
 # AI Cleaner
 
-The Tauri desktop edition of AI Cleaner targets macOS, Windows, and Linux, and can scan session, cache, log, and temporary files for 31 AI clients.
+The Tauri desktop edition of AI Cleaner targets macOS, Windows, and Linux, and can scan session, cache, log, and temporary files for 42 AI clients.
 
 ## Download & Install
 
@@ -30,6 +30,14 @@ The Tauri build offers "Check for Updates" in the toolbar. macOS, Windows, and L
 2. Narrow down by category, time, or cleanup tier, or search by item name, session title, summary, project, or path. Session rows prefer the title saved by the client; click "View full session title" to see truncated text. To check other files, choose "Add Custom Directory" to add folders containing caches, exports, or logs.
 3. Use one-click selection for recommended cleanup items, use "Select All / Deselect All" in the "On-Demand Cleanup" group header to batch-select historical sessions and archives, or check individual items one by one. After clicking "Move to Trash," review the items, paths, and the size to be trashed, then confirm. To restore files, choose "Put Back" from the macOS Trash.
 4. View cumulative, daily, and per-client rankings in "Cleanup History." Statistics only count items successfully trashed. When viewing the full history beyond 180 days, non-cumulative charts are aggregated weekly.
+5. After switching to an installed built-in AI client, click "Uninstall…" in the detail header to open the tiered uninstall wizard: by default, only the app itself (including controlled package-manager CLI uninstall) plus caches/logs/system leftovers are removed, while sessions and credentials are kept; optionally check user data or fully clear credentials (requires checking a confirmation box and typing the client name).
+
+## Uninstalling an AI Client
+
+- **Rule-driven allowlist**: Install locations and package-manager package names are declared in `rules/install/`, with Core generating the uninstall plan uniformly; the frontend never passes arbitrary paths or commands.
+- **User data kept by default**: By default, only "the app itself + caches, logs, and system leftovers" are processed; "chat sessions and user data" and "configuration, login state, and primary databases" are unchecked by default, with the credentials tier requiring a checkbox confirmation and typing the client name.
+- **Safety guardrails**: Uninstall is blocked while the client is still running (no force-killing processes); items involving sessions and user data are automatically skipped when protected items have been set; all file targets are uniformly moved to the system Trash — never permanently deleted.
+- **Controlled package-manager execution**: For CLI tools installed via npm / pnpm / yarn / bun / brew / pipx / uv, it first verifies the tool was actually installed by that manager, then executes directly via a fixed argument template (no shell, no sudo), with the UI clearly noting that package-manager uninstalls cannot be recovered from the Trash.
 
 ## Appearance & Layout
 
@@ -61,8 +69,61 @@ The Tauri build offers "Check for Updates" in the toolbar. macOS, Windows, and L
 
 ## Supported Clients
 
-- **China-market clients**: WorkBuddy (Tencent WorkBuddy / CodeBuddy), Doubao Work Companion / Doubao (DoubaoWork), WorkDaddy, DeepSeek Harness, Trae / Trae CN, Qoder, Tongyi Lingma, ZCode / Zhipu Qingyan (ChatGLM), StepFun, Kimi, Tencent Yuanbao.
-- **Other clients**: Claude Code, Codex, Cursor, Windsurf, Claude Desktop, ChatGPT Desktop, OpenCode, Pi, Gemini / Antigravity, Kiro, GitHub Copilot, Multica, Cherry Studio, AnythingLLM, T3 Code, Ollama, LM Studio, Chatbox, Jan, Zed.
+Currently **42** built-in AI clients (macOS 42 / Windows 41 / Linux 35).
+
+> Note: **Supported (uninstall included)** means both space scan/cleanup and app/CLI uninstall are supported; **Supported (scan only)** means IDE plugins, Windows/Linux system-level packages, or pure data-directory forms, which only offer scan/cleanup and data clearing; **—** means no official client exists for that platform yet, or rules haven't been added yet. Windows uninstall only handles user-level install directories such as `%LOCALAPPDATA%\Programs`; Linux uninstall only handles user-level AppImage / `~/.local` and user-level package-manager installs.
+
+### China-Market Clients (12)
+
+| Client | Type | macOS | Windows | Linux |
+| --- | --- | :---: | :---: | :---: |
+| WorkBuddy (Tencent WorkBuddy / CodeBuddy) | Desktop Agent | Supported (uninstall included) | Supported (uninstall included) | Supported (scan only) |
+| Doubao Work Companion / Doubao (DoubaoWork) | Desktop Agent | Supported (uninstall included) | Supported (uninstall included) | — |
+| WorkDaddy | Desktop Agent | Supported (uninstall included) | Supported (uninstall included) | Supported (scan only) |
+| DeepSeek Harness | Desktop / CLI | Supported (uninstall included) | Supported (uninstall included) | Supported (scan only) |
+| Trae / Trae CN | AI IDE | Supported (uninstall included) | Supported (uninstall included) | — |
+| Qoder | AI IDE | Supported (uninstall included) | Supported (uninstall included) | — |
+| Tongyi Lingma | IDE Plugin | Supported (scan only) | Supported (scan only) | Supported (scan only) |
+| Qwen Code | CLI Agent | Supported (uninstall included) | Supported (scan only) | Supported (uninstall included) |
+| ZCode / Zhipu Qingyan (ChatGLM) | AI IDE / Desktop | Supported (uninstall included) | Supported (uninstall included) | Supported (scan only) |
+| StepFun | Desktop | Supported (uninstall included) | Supported (uninstall included) | — |
+| Kimi | Desktop | Supported (uninstall included) | Supported (uninstall included) | — |
+| Tencent Yuanbao | Desktop | Supported (uninstall included) | Supported (uninstall included) | — |
+
+### International & Open-Source Clients (30)
+
+| Client | Type | macOS | Windows | Linux |
+| --- | --- | :---: | :---: | :---: |
+| Claude Code | CLI Agent | Supported (uninstall included) | Supported (uninstall included) | Supported (uninstall included) |
+| Codex | Desktop / CLI | Supported (uninstall included) | Supported (uninstall included) | Supported (uninstall included) |
+| Cursor | AI IDE | Supported (uninstall included) | Supported (uninstall included) | Supported (uninstall included) |
+| Windsurf | AI IDE | Supported (uninstall included) | Supported (uninstall included) | Supported (scan only) |
+| Claude Desktop | Desktop | Supported (uninstall included) | Supported (uninstall included) | Supported (scan only) |
+| ChatGPT Desktop | Desktop | Supported (uninstall included) | — | — |
+| OpenCode | Desktop / CLI | Supported (uninstall included) | Supported (uninstall included) | Supported (uninstall included) |
+| Pi | CLI Agent | Supported (uninstall included) | Supported (scan only) | Supported (uninstall included) |
+| Gemini / Antigravity | Desktop / CLI | Supported (uninstall included) | Supported (uninstall included) | Supported (uninstall included) |
+| Kiro | AI IDE | Supported (uninstall included) | Supported (uninstall included) | Supported (scan only) |
+| KiroCrew | Desktop Agent | Supported (uninstall included) | Supported (uninstall included) | Supported (uninstall included) |
+| Goose | Desktop / CLI | Supported (uninstall included) | Supported (uninstall included) | Supported (uninstall included) |
+| OpenClaw | Local Agent Gateway | Supported (uninstall included) | Supported (scan only) | Supported (uninstall included) |
+| Aider | CLI Agent | Supported (uninstall included) | Supported (scan only) | Supported (uninstall included) |
+| Warp | AI Terminal | Supported (uninstall included) | Supported (uninstall included) | Supported (scan only) |
+| Msty Studio | Local Model Desktop | Supported (uninstall included) | Supported (uninstall included) | Supported (uninstall included) |
+| GPT4All | Local Model Desktop | Supported (uninstall included) | Supported (uninstall included) | Supported (uninstall included) |
+| LobeHub | Desktop | Supported (uninstall included) | Supported (uninstall included) | Supported (uninstall included) |
+| Continue | IDE Plugin | Supported (scan only) | Supported (scan only) | Supported (scan only) |
+| Amp | CLI Agent | Supported (uninstall included) | Supported (scan only) | Supported (uninstall included) |
+| GitHub Copilot | CLI Agent | Supported (uninstall included) | Supported (scan only) | Supported (uninstall included) |
+| Multica | Desktop Agent | Supported (uninstall included) | Supported (uninstall included) | Supported (scan only) |
+| Cherry Studio | Desktop | Supported (uninstall included) | Supported (uninstall included) | Supported (uninstall included) |
+| AnythingLLM | Local Model Desktop | Supported (uninstall included) | Supported (uninstall included) | Supported (uninstall included) |
+| T3 Code | AI IDE | Supported (uninstall included) | Supported (uninstall included) | Supported (scan only) |
+| Ollama | Local Model Engine | Supported (uninstall included) | Supported (uninstall included) | Supported (uninstall included) |
+| LM Studio | Local Model Desktop | Supported (uninstall included) | Supported (uninstall included) | Supported (uninstall included) |
+| Chatbox | Desktop | Supported (uninstall included) | Supported (uninstall included) | Supported (uninstall included) |
+| Jan | Local Model Desktop | Supported (uninstall included) | Supported (uninstall included) | Supported (scan only) |
+| Zed | AI Editor | Supported (uninstall included) | Supported (uninstall included) | Supported (uninstall included) |
 
 ## macOS Build Environment
 

@@ -43,6 +43,12 @@ public struct CategoryCleanupDelta: Identifiable, Codable, Hashable, Sendable {
     }
 }
 
+/// 历史记录对应的操作类型（旧记录缺省视为普通清理）。
+public enum CleanupOperationKind: String, Codable, Hashable, Sendable {
+    case cleanup
+    case uninstall
+}
+
 /// 单次成功移入系统废纸篓的历史清理记录
 public struct CleanupHistoryRecord: Identifiable, Codable, Hashable, Sendable {
     public let id: UUID
@@ -52,6 +58,7 @@ public struct CleanupHistoryRecord: Identifiable, Codable, Hashable, Sendable {
     public let clientBreakdown: [ClientCleanupDelta]
     public let categoryBreakdown: [CategoryCleanupDelta]
     public let sampleItemNames: [String]
+    public let kind: CleanupOperationKind?
 
     public init(
         id: UUID = UUID(),
@@ -60,7 +67,8 @@ public struct CleanupHistoryRecord: Identifiable, Codable, Hashable, Sendable {
         trashedCount: Int,
         clientBreakdown: [ClientCleanupDelta] = [],
         categoryBreakdown: [CategoryCleanupDelta] = [],
-        sampleItemNames: [String] = []
+        sampleItemNames: [String] = [],
+        kind: CleanupOperationKind? = nil
     ) {
         self.id = id
         self.timestamp = timestamp
@@ -69,10 +77,15 @@ public struct CleanupHistoryRecord: Identifiable, Codable, Hashable, Sendable {
         self.clientBreakdown = clientBreakdown
         self.categoryBreakdown = categoryBreakdown
         self.sampleItemNames = sampleItemNames
+        self.kind = kind
     }
 
     /// 从单次 `CleanupResult` 构造可持久化记录；若本次未成功移入任何条目则返回 `nil`
-    public static func from(result: CleanupResult, at timestamp: Date? = nil) -> CleanupHistoryRecord? {
+    public static func from(
+        result: CleanupResult,
+        at timestamp: Date? = nil,
+        kind: CleanupOperationKind? = nil
+    ) -> CleanupHistoryRecord? {
         guard !result.trashedItems.isEmpty else { return nil }
 
         let items = result.trashedItems
@@ -117,7 +130,8 @@ public struct CleanupHistoryRecord: Identifiable, Codable, Hashable, Sendable {
             trashedCount: result.trashedCount,
             clientBreakdown: clientBreakdown,
             categoryBreakdown: categoryBreakdown,
-            sampleItemNames: Array(topItemNames)
+            sampleItemNames: Array(topItemNames),
+            kind: kind
         )
     }
 }

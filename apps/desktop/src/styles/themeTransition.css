@@ -99,7 +99,7 @@ html[data-theme-transition] *::after {
 :root[data-platform='macos'][data-theme-transition]::view-transition-new(root) {
   background: var(--canvas-bg);
 }
-/* circle：沿揭示边缘缩放的发光光环（需求 8.2）。 */
+/* circle：沿揭示边缘缩放的主发光光环、次级拖尾柔光环与原点微光爆发（需求 8.2）。 */
 .theme-fx-ring {
   position: absolute;
   box-sizing: border-box;
@@ -110,6 +110,51 @@ html[data-theme-transition] *::after {
     inset 0 0 24px 6px var(--fx-ring);
   transform: scale(0);
   transform-origin: 50% 50%;
+  will-change: transform, opacity;
+}
+
+.theme-fx-ring-echo {
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 6px solid color-mix(in srgb, var(--fx-ring) 42%, transparent);
+  box-shadow: 0 0 42px 10px color-mix(in srgb, var(--fx-ring) 38%, transparent);
+  transform: scale(0);
+  transform-origin: 50% 50%;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.theme-fx-flare {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  margin: -48px 0 0 -48px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, #fff 88%, var(--fx-ring)) 0%,
+    color-mix(in srgb, var(--fx-ring) 55%, transparent) 42%,
+    transparent 72%
+  );
+  transform: scale(0.25);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+/* summon：吞没阶段从中心荡开的暗紫能量波。 */
+.theme-fx-summon-wave {
+  position: absolute;
+  width: 360px;
+  height: 360px;
+  margin: -180px 0 0 -180px;
+  border-radius: 50%;
+  border: 3px solid color-mix(in srgb, var(--fx-ring) 78%, #fff);
+  box-shadow:
+    0 0 38px 8px color-mix(in srgb, var(--fx-ring) 55%, transparent),
+    inset 0 0 26px 4px color-mix(in srgb, var(--fx-ring) 38%, transparent);
+  transform: scale(0.18);
+  opacity: 0;
   will-change: transform, opacity;
 }
 
@@ -162,7 +207,35 @@ html[data-theme-transition] *::after {
   height: 100%;
   overflow: visible;
 }
-/* dawn：贴着擦除边缘自上而下移动的浅色日光线。 */
+/* dawn：幽灵消散微光环、尾随日光线的晨光光幕与主日光线。 */
+.theme-fx-dawn-ring {
+  position: absolute;
+  width: 140px;
+  height: 140px;
+  margin: -70px 0 0 -70px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--fx-ring) 75%, #fff);
+  box-shadow: 0 0 24px 4px color-mix(in srgb, var(--fx-ring) 45%, transparent);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.theme-fx-dawn-wash {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -120px;
+  height: 120px;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--brand-glow) 68%, transparent) 0%,
+    color-mix(in srgb, #fff 18%, transparent) 38%,
+    transparent 100%
+  );
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
 .theme-fx-sunline {
   position: absolute;
   left: 0;
@@ -170,8 +243,10 @@ html[data-theme-transition] *::after {
   top: 0;
   height: 2px;
   margin-top: -1px;
-  background: linear-gradient(90deg, transparent, #fff 20%, #fff 80%, transparent);
-  box-shadow: 0 0 28px 8px var(--brand-glow);
+  background: linear-gradient(90deg, transparent, #fff 16%, #fff 84%, transparent);
+  box-shadow:
+    0 0 28px 8px var(--brand-glow),
+    0 0 12px 2px color-mix(in srgb, #fff 70%, transparent);
   will-change: transform, opacity;
 }
 @media (prefers-reduced-motion: reduce) {

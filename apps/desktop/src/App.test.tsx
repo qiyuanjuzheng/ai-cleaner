@@ -22,6 +22,10 @@ const themeSpy = vi.hoisted(() => ({
   selectTheme: vi.fn<(choice: ThemeChoice, opts: SelectThemeOptions) => void>(),
 }));
 
+/** `@tauri-apps/api/core` 的 `invoke` 替身：仅 App 更新流程静态依赖它。 */
+const tauriInvoke = vi.hoisted(() => vi.fn<(cmd: string, args?: unknown) => Promise<unknown>>());
+vi.mock('@tauri-apps/api/core', () => ({ invoke: tauriInvoke }));
+
 vi.mock('./lib/themeController', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./lib/themeController')>();
   const { useMemo } = await import('react');
@@ -325,7 +329,8 @@ function createMockTransport(options?: MockTransportOptions) {
       };
     }
     if (method === 'items.query') {
-      const current = visibleItems();
+      const filterObj = (params.filter as { category?: string | null } | undefined) ?? undefined;
+      const current = visibleItems().filter((i) => !filterObj?.category || i.category === filterObj.category);
       const recs = current.filter((i) => i.recommendation === 'recommended');
       const revs = current.filter((i) => i.recommendation === 'reviewSuggested');
       const risks = current.filter((i) => i.recommendation === 'notRecommended');
@@ -334,6 +339,26 @@ function createMockTransport(options?: MockTransportOptions) {
         { recommendation: 'reviewSuggested', itemCount: revs.length, totalBytes: revs.reduce((s, i) => s + i.sizeBytes, 0), allBulkSelected: revs.length > 0 && revs.every((i) => selectedIds.has(i.id)) },
         { recommendation: 'notRecommended', itemCount: risks.length, totalBytes: risks.reduce((s, i) => s + i.sizeBytes, 0), allBulkSelected: false },
       ].filter((g) => g.itemCount > 0);
+      if (params.groupBy === 'project') {
+        const projectGroups = current.length > 0
+          ? [
+              {
+                projectId: 'workspace:/Users/test/ai-cleaner',
+                name: 'ai-cleaner',
+                workspacePath: '/Users/test/ai-cleaner',
+                itemCount: current.length,
+                totalBytes: current.reduce((s, i) => s + i.sizeBytes, 0),
+                bulkSelectableCount: current.filter((i) => i.bulkSelectable && !i.hardProtectionReason).length,
+                individualOnlyCount: 0,
+                allBulkSelected:
+                  current.some((i) => i.bulkSelectable && !i.hardProtectionReason) &&
+                  current.filter((i) => i.bulkSelectable && !i.hardProtectionReason).every((i) => selectedIds.has(i.id)),
+                isProtected: projectProtected,
+              },
+            ]
+          : [];
+        return { reportRevision: 1, total: current.length, groups, projectGroups, items: current };
+      }
       return { reportRevision: 1, total: current.length, groups, items: current };
     }
     if (method === 'items.get') {
@@ -346,6 +371,9 @@ function createMockTransport(options?: MockTransportOptions) {
         selectedIds = new Set();
       } else if (op === 'selectRecommendedInScope') {
         selectedIds.add('item-rec-1');
+      } else if (op === 'toggleProjectGroup') {
+        if (selectedIds.has('item-sess-1')) selectedIds.delete('item-sess-1');
+        else if (!projectProtected) selectedIds.add('item-sess-1');
       } else if (op === 'toggle') {
         for (const id of (params.itemIds as string[]) ?? []) {
           if (selectedIds.has(id)) selectedIds.delete(id);
@@ -978,7 +1006,7 @@ describe('seasonal invitation through the App', () => {
 
     // 扫描结束前季节已过去。
     vi.setSystemTime(new Date(2026, 11, 16, 0, 1));
-    await screen.findByTestId('item-list-view');
+    await screen.findByTestId('item-list-view', {}, { timeout: 3000 });
     await screen.findByTestId('seasonal-invitation-dialog');
     expect(promptYearWrites(request)).toEqual([['settings.set', { seasonalPromptYear: 2026 }]]);
   });
@@ -1033,7 +1061,7 @@ describe('seasonal invitation through the App', () => {
   it('试用 Kiroween switches to Kiroween through the invitation path and persists it', async () => {
     const { request } = await mountAt(new Date(2026, 10, 1, 12));
     const accept = await screen.findByTestId('seasonal-invitation-accept');
-    expect(accept).toHaveFocus();
+    await waitFor(() => expect(accept).toHaveFocus());
     fireEvent.click(accept);
 
     expect(root).toHaveAttribute('data-theme-key', 'kiroween');
@@ -1055,12 +1083,141 @@ describe('seasonal invitation through the App', () => {
 
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveAttribute('aria-modal', 'true');
-    expect(screen.getByTestId('seasonal-invitation-accept')).toHaveFocus();
+    const accept = screen.getByTestId('seasonal-invitation-accept');
+    await waitFor(() => expect(accept).toHaveFocus());
 
-    fireEvent.keyDown(screen.getByTestId('seasonal-invitation-accept'), { key: 'Escape' });
+    fireEvent.keyDown(accept, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByTestId('seasonal-invitation-dialog')).not.toBeInTheDocument());
-    expect(appearanceButton).toHaveFocus();
+    await waitFor(() => expect(appearanceButton).toHaveFocus());
     expect(root).toHaveAttribute('data-theme-key', 'light');
     expect(request.mock.calls.some(([m, p]) => m === 'settings.set' && p && 'themeId' in p)).toBe(false);
+  });
+});
+
+describe('Sessions default project grouping in ItemListView', () => {
+  it('defaults to project grouping when switching to sessions, supports toggling to recommendation grouping, and toggles project bulk selection', async () => {
+    const { transport, request } = createMockTransport();
+    render(<App client={new CoreClient(transport)} />);
+
+    fireEvent.click(await screen.findByTestId('start-scan-button'));
+    await screen.findByTestId('item-list-view');
+
+    // Switch to 会话 category -> automatically queries with groupBy: 'project'
+    fireEvent.click(screen.getByTestId('cat-filter-sessions'));
+    await waitFor(() => {
+      expect(request).toHaveBeenCalledWith(
+        'items.query',
+        expect.objectContaining({
+          filter: expect.objectContaining({ category: 'sessions' }),
+          groupBy: 'project',
+        }),
+      );
+    });
+
+    // Options menu shows 会话分组 and defaults to 按项目会话分组
+    fireEvent.click(screen.getByTestId('control-options-btn'));
+    const projectOption = screen.getByTestId('menu-session-group-project');
+    const recOption = screen.getByTestId('menu-session-group-recommendation');
+    expect(projectOption).toHaveTextContent('✓');
+    expect(recOption).not.toHaveTextContent('✓');
+
+    // Switch to 按清理建议 -> queries without groupBy: 'project'
+    fireEvent.click(recOption);
+    await waitFor(() => {
+      const lastQuery = [...request.mock.calls].reverse().find(([m]) => m === 'items.query');
+      expect(lastQuery?.[1]).not.toHaveProperty('groupBy');
+    });
+
+    // Switch back to 按项目会话分组 -> queries with groupBy: 'project' again
+    fireEvent.click(screen.getByTestId('control-options-btn'));
+    fireEvent.click(screen.getByTestId('menu-session-group-project'));
+    await waitFor(() => {
+      const lastQuery = [...request.mock.calls].reverse().find(([m]) => m === 'items.query');
+      expect(lastQuery?.[1]).toMatchObject({ groupBy: 'project' });
+    });
+  });
+});
+
+describe('更新提醒：列出当前版本与最新版本的差异', () => {
+  beforeEach(() => {
+    tauriInvoke.mockReset();
+    tauriInvoke.mockResolvedValue(undefined);
+  });
+
+  it('列出当前 → 最新与中间版本的变更说明，确认后调用安装', async () => {
+    let finishInstall!: () => void;
+    tauriInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === 'check_for_updates') {
+        return {
+          status: 'update-available',
+          currentVersion: '1.0.2',
+          version: '1.0.4',
+          manualDownload: false,
+          changelog: [
+            { version: '1.0.3', notes: '修复后台闲置后扫描结果失效。' },
+            { version: '1.0.4', notes: '更新提醒展示版本间变更。' },
+          ],
+        };
+      }
+      if (cmd === 'install_update') {
+        return new Promise<void>((resolve) => {
+          finishInstall = resolve;
+        });
+      }
+      return undefined;
+    });
+    const { transport, triggerMenu } = createMockTransport();
+    render(<App client={new CoreClient(transport)} />);
+
+    act(() => triggerMenu('app.checkForUpdates'));
+
+    const modal = await screen.findByTestId('update-modal');
+    const versionLine = within(modal).getByTestId('update-version-line');
+    expect(versionLine).toHaveTextContent('1.0.2');
+    expect(versionLine).toHaveTextContent('1.0.4');
+    expect(within(modal).getByText('修复后台闲置后扫描结果失效。')).toBeVisible();
+    expect(within(modal).getByText('更新提醒展示版本间变更。')).toBeVisible();
+    expect(within(modal).getByText('本次更新')).toBeVisible();
+
+    fireEvent.click(within(modal).getByTestId('install-update-btn'));
+    await waitFor(() => expect(tauriInvoke).toHaveBeenCalledWith('install_update'));
+    expect(within(modal).getByTestId('install-update-btn')).toHaveTextContent('安装中…');
+    await act(async () => finishInstall());
+  });
+
+  it('已是最新版本时用 toast 提示，不弹窗', async () => {
+    tauriInvoke.mockResolvedValue({ status: 'up-to-date' });
+    const { transport, triggerMenu } = createMockTransport();
+    render(<App client={new CoreClient(transport)} />);
+
+    act(() => triggerMenu('app.checkForUpdates'));
+
+    expect(await screen.findByText('当前已是最新版本。')).toBeVisible();
+    expect(screen.queryByTestId('update-modal')).not.toBeInTheDocument();
+  });
+
+  it('DEB/RPM 手动下载路径：展示差异并打开下载页', async () => {
+    tauriInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === 'check_for_updates') {
+        return {
+          status: 'update-available',
+          currentVersion: '1.0.3',
+          version: '1.0.4',
+          manualDownload: true,
+          changelog: [{ version: '1.0.4', notes: '见发布页。' }],
+        };
+      }
+      return undefined;
+    });
+    const { transport, triggerMenu } = createMockTransport();
+    render(<App client={new CoreClient(transport)} />);
+
+    act(() => triggerMenu('app.checkForUpdates'));
+
+    const modal = await screen.findByTestId('update-modal');
+    expect(within(modal).getByTestId('install-update-btn')).toHaveTextContent('打开下载页');
+    fireEvent.click(within(modal).getByTestId('install-update-btn'));
+    await waitFor(() => expect(tauriInvoke).toHaveBeenCalledWith('open_releases_page'));
+    await waitFor(() => expect(screen.queryByTestId('update-modal')).not.toBeInTheDocument());
   });
 });

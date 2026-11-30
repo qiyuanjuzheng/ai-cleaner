@@ -12,6 +12,8 @@ import { SeasonalInvitationDialog } from './components/SeasonalInvitationDialog'
 import { Sidebar } from './components/Sidebar';
 import { Toolbar } from './components/Toolbar';
 import { TrashConfirmationModal } from './components/TrashConfirmationModal';
+import { UninstallDialog } from './components/UninstallDialog';
+import { UpdateModal, type UpdateAvailableResult, type UpdateCheckStatus } from './components/UpdateModal';
 import { formatTimeShort } from './lib/format';
 import { matchShortcutEvent } from './lib/shortcuts';
 import { accentColorForToken, EXCLUDED_ACCENT_FILL } from './lib/theme';
@@ -36,10 +38,12 @@ import type {
   DiskCapacityDTO,
   ExcludedItemRecordDTO,
   FilterDTO,
+  ItemGroupBy,
   ItemGroupDTO,
   ItemSortOrder,
   MenuActionId,
   PlatformKind,
+  ProjectItemGroupDTO,
   ReportSummaryDTO,
   ScanCategory,
   ScanProgressNotification,
@@ -139,6 +143,8 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   const [sidebarSelection, setSidebarSelection] = useState<SidebarSelection>({ kind: 'allClients' });
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [isUpdating, setIsUpdating] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateAvailableResult | null>(null);
+  const [isInstallingUpdate, setIsInstallingUpdate] = useState(false);
   const [toastNotice, setToastNotice] = useState<string | null>(null);
 
   // Scan state
@@ -156,7 +162,9 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   const [filter, setFilter] = useState<FilterDTO>({ age: 'all' });
   const [searchInput, setSearchInput] = useState('');
   const [sortOrder, setSortOrder] = useState<ItemSortOrder>('sizeDesc');
+  const [groupsSessionsByProject, setGroupsSessionsByProject] = useState(true);
   const [groups, setGroups] = useState<ItemGroupDTO[]>([]);
+  const [projectGroups, setProjectGroups] = useState<ProjectItemGroupDTO[] | undefined>(undefined);
   const [totalItems, setTotalItems] = useState(0);
   const [pageItems, setPageItems] = useState<Map<number, CleanableItemDTO[]>>(() => new Map());
   const [inFlightPages, setInFlightPages] = useState<Set<number>>(() => new Set());
@@ -188,10 +196,12 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   // Modals
   const [showingAddCustom, setShowingAddCustom] = useState(false);
   const [inspectedItem, setInspectedItem] = useState<CleanableItemDTO | null>(null);
+  const [uninstallTargetClient, setUninstallTargetClient] = useState<ClientSummaryDTO | null>(null);
   // 模态框关闭时数据立即清空；保留最后的内容供退出动画期间显示。
   const retainedRiskItem = useRetainedValue(pendingRiskItem);
   const retainedTrashPreview = useRetainedValue(trashPreview);
   const retainedInspectedItem = useRetainedValue(inspectedItem);
+  const retainedUninstallClient = useRetainedValue(uninstallTargetClient);
 
   useEffect(() => {
     document.documentElement.dataset.platform = platform;
@@ -211,6 +221,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
     setReportSummary(null);
     setClients([]);
     setGroups([]);
+    setProjectGroups(undefined);
     setTotalItems(0);
     setPageItems(new Map());
     setInFlightPages(new Set());
@@ -385,8 +396,10 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   }, [sidebarSelection]);
 
   const isListPage = sidebarSelection.kind === 'allClients' || sidebarSelection.kind === 'client';
+  const activeGroupBy: ItemGroupBy =
+    filter.category === 'sessions' && groupsSessionsByProject ? 'project' : 'recommendation';
 
-  // Fetch page 0 and scope stats whenever scanId, scope, filter, sort, reportRevision, or selectionRevision changes
+  // Fetch page 0 and scope stats whenever scanId, scope, filter, sort, groupBy, reportRevision, or selectionRevision changes
   const fetchPage = useCallback(
     async (
       targetScanId: string,
@@ -394,6 +407,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
       scope: ScopeDTO,
       activeFilter: FilterDTO,
       sort: ItemSortOrder,
+      groupBy: ItemGroupBy,
       epoch: number
     ) => {
       setInFlightPages((prev) => new Set(prev).add(pageIndex));
@@ -403,11 +417,13 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
           scope,
           filter: activeFilter,
           sort,
+          ...(groupBy === 'project' ? { groupBy } : {}),
           offset: pageIndex * ITEMS_PAGE_SIZE,
           limit: ITEMS_PAGE_SIZE,
         });
         if (queryEpochRef.current !== epoch) return;
         setGroups(res.groups);
+        setProjectGroups(groupBy === 'project' ? res.projectGroups : undefined);
         setTotalItems(res.total);
         setPageItems((prev) => {
           const next = new Map(prev);
@@ -435,6 +451,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   useEffect(() => {
     if (!scanId || !reportSummary || !isListPage) {
       setGroups([]);
+      setProjectGroups(undefined);
       setTotalItems(0);
       setPageItems(new Map());
       return;
@@ -442,8 +459,8 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
     const epoch = ++queryEpochRef.current;
     setPageItems(new Map());
     setInFlightPages(new Set());
-    void fetchPage(scanId, 0, currentScope, filter, sortOrder, epoch);
-  }, [scanId, reportSummary, isListPage, currentScope, filter, sortOrder, reportRevision, selectionSummary.selectionRevision, fetchPage]);
+    void fetchPage(scanId, 0, currentScope, filter, sortOrder, activeGroupBy, epoch);
+  }, [scanId, reportSummary, isListPage, currentScope, filter, sortOrder, activeGroupBy, reportRevision, selectionSummary.selectionRevision, fetchPage]);
 
   // Keep scope-level unfiltered counts accurate for client dashboard headers
   useEffect(() => {
@@ -474,24 +491,50 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
     (pageIndex: number) => {
       if (!scanId) return;
       const epoch = queryEpochRef.current;
-      void fetchPage(scanId, pageIndex, currentScope, filter, sortOrder, epoch);
+      void fetchPage(scanId, pageIndex, currentScope, filter, sortOrder, activeGroupBy, epoch);
     },
-    [scanId, currentScope, filter, sortOrder, fetchPage]
+    [scanId, currentScope, filter, sortOrder, activeGroupBy, fetchPage]
   );
 
   // Actions
   const handleCheckUpdates = useCallback(async () => {
-    if (isScanning || isCleaning || isUpdating) return;
+    if (isScanning || isCleaning || isUpdating || isInstallingUpdate) return;
     setErrorBanner(null);
     setIsUpdating(true);
     try {
-      await invoke('check_for_updates');
+      const result = await invoke<UpdateCheckStatus>('check_for_updates');
+      if (result.status === 'update-available') {
+        setUpdateInfo(result);
+      } else if (result.status === 'up-to-date') {
+        showToast('当前已是最新版本。');
+      } else {
+        showToast('当前构建未配置更新源。');
+      }
     } catch (error) {
-      setErrorBanner(typeof error === 'string' ? error : '更新失败，请稍后重试。');
+      setErrorBanner(typeof error === 'string' ? error : '更新检查失败，请稍后重试。');
     } finally {
       setIsUpdating(false);
     }
-  }, [isCleaning, isScanning, isUpdating]);
+  }, [isCleaning, isInstallingUpdate, isScanning, isUpdating, showToast]);
+
+  const handleInstallUpdate = useCallback(async () => {
+    if (!updateInfo || isInstallingUpdate) return;
+    setErrorBanner(null);
+    setIsInstallingUpdate(true);
+    try {
+      if (updateInfo.manualDownload) {
+        await invoke('open_releases_page');
+        setUpdateInfo(null);
+      } else {
+        // 成功时应用会自动重启，不会走到这里之后。
+        await invoke('install_update');
+      }
+    } catch (error) {
+      setErrorBanner(typeof error === 'string' ? error : '安装更新失败，请稍后重试。');
+    } finally {
+      setIsInstallingUpdate(false);
+    }
+  }, [isInstallingUpdate, updateInfo]);
 
   const handleStartScan = useCallback(async () => {
     if (isScanning || isCleaning || isUpdating) return;
@@ -596,6 +639,25 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
           scope: op === 'clearAll' ? null : currentScope,
           filter: op === 'clearAll' || op === 'selectRecommendedInScope' ? null : filter,
           recommendation,
+        });
+        if (scanIdRef.current === scanId) setSelectionSummary(nextSel);
+      } catch (err) {
+        handleCoreError(err);
+      }
+    },
+    [core, currentScope, filter, handleCoreError, scanId]
+  );
+
+  const handleToggleProjectGroup = useCallback(
+    async (projectId: string) => {
+      if (!scanId) return;
+      try {
+        const nextSel = await core.applySelection({
+          scanId,
+          op: 'toggleProjectGroup',
+          scope: currentScope,
+          filter,
+          projectId,
         });
         if (scanIdRef.current === scanId) setSelectionSummary(nextSel);
       } catch (err) {
@@ -936,7 +998,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   // 详情视图容器以它为 key 重新挂载以播放进入动画。
   const viewKey = `${sidebarSelection.kind}:${'clientId' in sidebarSelection ? sidebarSelection.clientId : ''}`;
 
-  const viewportKey = `${sidebarSelection.kind}-${'clientId' in sidebarSelection ? sidebarSelection.clientId : ''}-${filter.category ?? ''}-${filter.recommendation ?? ''}-${filter.age ?? ''}-${filter.search ?? ''}-${sortOrder}`;
+  const viewportKey = `${sidebarSelection.kind}-${'clientId' in sidebarSelection ? sidebarSelection.clientId : ''}-${filter.category ?? ''}-${filter.recommendation ?? ''}-${filter.age ?? ''}-${filter.search ?? ''}-${sortOrder}-${activeGroupBy}`;
 
   const ThemeDecoration = themeDefinitionForKey(theme.resolved.key)?.decoration;
   return (
@@ -971,6 +1033,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
           <Toolbar
             themeChoice={themeChoice}
             themeLabel={themeOptionLabel(themeChoice)}
+            effectiveScheme={effectiveTheme}
             onSelectTheme={handleSelectThemeFromPanel}
             onStartScan={() => void handleStartScan()}
             hasScanResults={reportSummary !== null}
@@ -1030,7 +1093,9 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
             filter={filter}
             searchInput={searchInput}
             sortOrder={sortOrder}
+            groupsSessionsByProject={groupsSessionsByProject}
             groups={groups}
+            projectGroups={projectGroups}
             total={totalItems}
             pageItems={pageItems}
             inFlightPages={inFlightPages}
@@ -1045,20 +1110,24 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
               void refreshExcluded();
             }}
             onOpenClientProjects={(clientId) => setSidebarSelection({ kind: 'clientProjects', clientId })}
+            onRequestUninstall={(client) => setUninstallTargetClient(client)}
             onSelectRecommendedInScope={() => void handleApplySelectionOp('selectRecommendedInScope')}
             onSelectAllVisible={() => void handleApplySelectionOp('selectAllVisible')}
             onInvertVisible={() => void handleApplySelectionOp('invertVisible')}
             onChangeFilter={(patch) => setFilter((prev) => ({ ...prev, ...patch }))}
             onChangeSearchInput={setSearchInput}
             onChangeSortOrder={setSortOrder}
+            onChangeGroupsSessionsByProject={setGroupsSessionsByProject}
             onResetFilters={() => {
               setSearchInput('');
               setFilter({ age: 'all' });
               setSortOrder('sizeDesc');
+              setGroupsSessionsByProject(true);
             }}
             onRequestPage={handleRequestPage}
             onToggleItem={(item) => void handleToggleItem(item)}
             onToggleSection={(rec) => void handleApplySelectionOp('toggleSection', rec)}
+            onToggleProjectGroup={(projectId) => void handleToggleProjectGroup(projectId)}
             onExcludeItem={(item) => void handleExcludeItem(item)}
             onRevealItem={handleRevealItem}
             onCopyPath={handleCopyText}
@@ -1185,6 +1254,46 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
             onClose={() => setInspectedItem(null)}
             onCopyText={handleCopyText}
             onReveal={handleRevealItem}
+          />
+        )}
+      </Presence>
+
+      <Presence present={uninstallTargetClient !== null}>
+        {retainedUninstallClient && (
+          <UninstallDialog
+            client={retainedUninstallClient}
+            platform={platform}
+            onPreview={(params) => core.previewUninstall(params)}
+            onExecute={async (params) => {
+              const res = await core.executeUninstall(params);
+              if (typeof res.reportRevision === 'number') {
+                setReportRevision(res.reportRevision);
+              }
+              if (res.historyError) {
+                handleCoreError(new CoreRpcError(res.historyError));
+              }
+              if (scanId) {
+                void refreshReportSnapshot(scanId);
+              }
+              void refreshHistory();
+              void refreshDiskCapacity();
+              return res;
+            }}
+            onCopyText={handleCopyText}
+            onClose={() => {
+              setUninstallTargetClient(null);
+            }}
+          />
+        )}
+      </Presence>
+
+      <Presence present={updateInfo !== null}>
+        {updateInfo && (
+          <UpdateModal
+            info={updateInfo}
+            isInstalling={isInstallingUpdate}
+            onInstall={() => void handleInstallUpdate()}
+            onClose={() => setUpdateInfo(null)}
           />
         )}
       </Presence>

@@ -111,3 +111,18 @@ it('closes the panel on an outside pointerdown without selecting', () => {
   expectPanelClosesAfterExit();
   expect(props.onSelectTheme).not.toHaveBeenCalled();
 });
+
+it('toggles open class on the trigger and plays contextual icon entrance only after theme changes', () => {
+  const props = baseProps();
+  const { rerender } = render(<Toolbar {...props} />);
+  const button = screen.getByTestId('toolbar-appearance');
+  expect(button).not.toHaveClass('is-open');
+  expect(button.querySelector('.theme-trigger-icon')).not.toHaveClass('is-entering');
+
+  fireEvent.click(button);
+  expect(button).toHaveClass('is-open');
+
+  rerender(<Toolbar {...props} themeChoice="kiroween" themeLabel="Kiroween" />);
+  const icon = button.querySelector('.theme-trigger-icon');
+  expect(icon).toHaveClass('is-kiroween', 'is-entering');
+});

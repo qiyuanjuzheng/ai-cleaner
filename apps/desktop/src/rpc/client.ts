@@ -10,6 +10,7 @@ import type {
   ExcludedListResponse,
   FilterDTO,
   HandshakeResult,
+  ItemGroupBy,
   ItemSortOrder,
   ItemsQueryResponse,
   MenuActionId,
@@ -27,6 +28,8 @@ import type {
   SettingsPatch,
   TrashExecuteResponse,
   TrashPreviewResponse,
+  UninstallExecuteResponse,
+  UninstallPreviewResponse,
 } from './types';
 import { CLIENT_VERSION, PROTOCOL_VERSION } from './types';
 import { normalizeThemeId } from '../lib/themeState';
@@ -347,6 +350,7 @@ export class CoreClient {
     scope?: ScopeDTO | null;
     filter?: FilterDTO | null;
     sort?: ItemSortOrder | null;
+    groupBy?: ItemGroupBy | null;
     offset?: number;
     limit?: number;
   }): Promise<ItemsQueryResponse> {
@@ -364,6 +368,7 @@ export class CoreClient {
     filter?: FilterDTO | null;
     itemIds?: string[];
     recommendation?: 'recommended' | 'reviewSuggested';
+    projectId?: string;
   }): Promise<SelectionSummaryDTO> {
     return this.requestForScan('selection.apply', params);
   }
@@ -382,6 +387,21 @@ export class CoreClient {
     acknowledgedNotRecommendedRisk: boolean;
   }): Promise<TrashExecuteResponse> {
     return this.requestForScan('trash.execute', params);
+  }
+
+  previewUninstall(params: {
+    clientId: string;
+    includeUserData: boolean;
+    includeCredentials: boolean;
+  }): Promise<UninstallPreviewResponse> {
+    return this.transport.request('uninstall.preview', params);
+  }
+
+  executeUninstall(params: {
+    confirmationToken: string;
+    acknowledgedDataLoss: boolean;
+  }): Promise<UninstallExecuteResponse> {
+    return this.transport.request('uninstall.execute', params);
   }
 
   listHistory(): Promise<{ records: CleanupHistoryRecordDTO[] }> {

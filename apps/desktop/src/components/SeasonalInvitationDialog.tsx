@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { CSSProperties, KeyboardEvent } from 'react';
 import { KIROWEEN_THEME } from '../lib/themes';
 import { KIRO_MARK_BODY_PATH, KIRO_MARK_EYES, KIRO_MARK_VIEWBOX_ATTR } from './decorations/ghost';
 import type { PresenceInjectedProps } from './Presence';
@@ -102,23 +102,30 @@ export function SeasonalInvitationDialog({
         onClick={(e) => e.stopPropagation()}
       >
         <div
+          className="seasonal-emblem-stage"
           aria-hidden="true"
-          style={{
-            width: 72,
-            height: 72,
-            borderRadius: 20,
-            display: 'grid',
-            placeItems: 'center',
-            background: `linear-gradient(150deg, color-mix(in srgb, ${accent} 78%, #fff), ${accent})`,
-            boxShadow: `0 12px 28px color-mix(in srgb, ${accent} 40%, transparent)`,
-          }}
+          style={{ '--seasonal-accent': accent } as CSSProperties}
         >
-          <svg viewBox={KIRO_MARK_VIEWBOX_ATTR} width={40} height={48} focusable="false">
-            <path d={KIRO_MARK_BODY_PATH} fill="#fff" />
-            {KIRO_MARK_EYES.map((d) => (
-              <path key={d} d={d} fill={canvas} />
-            ))}
-          </svg>
+          <span className="seasonal-emblem-aura" />
+          <span className="seasonal-sparkle sp-a" />
+          <span className="seasonal-sparkle sp-b" />
+          <span className="seasonal-sparkle sp-c" />
+          <div
+            className="seasonal-emblem-tile"
+            style={{
+              background: `linear-gradient(150deg, color-mix(in srgb, ${accent} 78%, #fff), ${accent})`,
+              boxShadow: `0 12px 28px color-mix(in srgb, ${accent} 40%, transparent)`,
+            }}
+          >
+            <svg className="seasonal-ghost-svg" viewBox={KIRO_MARK_VIEWBOX_ATTR} width={40} height={48} focusable="false">
+              <path d={KIRO_MARK_BODY_PATH} fill="#fff" />
+              <g className="seasonal-ghost-eyes">
+                {KIRO_MARK_EYES.map((d) => (
+                  <path key={d} d={d} fill={canvas} />
+                ))}
+              </g>
+            </svg>
+          </div>
         </div>
 
         <h3 id={titleId} style={{ margin: 0, fontSize: 17, fontWeight: 700, color: 'var(--text-primary)' }}>
@@ -135,7 +142,7 @@ export function SeasonalInvitationDialog({
           <button
             ref={acceptRef}
             type="button"
-            className="btn-glow-primary"
+            className="btn-glow-primary seasonal-accept-btn"
             onClick={handleAccept}
             data-testid="seasonal-invitation-accept"
           >

@@ -1,9 +1,7 @@
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-#[cfg(target_os = "linux")]
-use tauri::Manager;
-use tauri::{AppHandle, Config, State};
+use tauri::{AppHandle, Config, Manager, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 pub const RELEASES_URL: &str = "https://github.com/qiyuanjuzheng/ai-cleaner/releases/latest";

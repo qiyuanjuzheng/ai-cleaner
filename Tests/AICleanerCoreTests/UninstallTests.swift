@@ -303,10 +303,12 @@ final class UninstallTests: XCTestCase {
     func testExecutorDetectsReplacedTargetAndReportsTrashFailureWithoutAbortingOthers() throws {
         try installCursor()
         let plan = try makePlanner().plan(clientID: "cursor", includeUserData: false, includeCredentials: false)
-        // 预览后把偏好文件替换成另一个文件（新 inode）。
+        // 预览后把偏好文件替换成另一个文件（先建新文件再替换，避免 Linux 复用同一 inode）。
         let prefs = sandbox.homeURL.appendingPathComponent("Library/Preferences/com.todesktop.230313mzl4w4u92.plist")
+        let replacement = sandbox.homeURL.appendingPathComponent("Library/Preferences/replacement.plist")
+        try Data(repeating: 0x42, count: 10).write(to: replacement)
         try FileManager.default.removeItem(at: prefs)
-        try Data(repeating: 0x42, count: 10).write(to: prefs)
+        try FileManager.default.moveItem(at: replacement, to: prefs)
         let performer = try MockTrashPerformer(trashDirectory: sandbox.rootURL.appendingPathComponent("MockTrash"))
         performer.failing = [PlatformPath.normalize(sandbox.homeURL.appendingPathComponent("Library/Caches/Cursor"))]
         let executor = UninstallExecutor(platform: platform, processLister: FakeProcessLister(), performer: performer)

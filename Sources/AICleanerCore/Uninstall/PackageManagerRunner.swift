@@ -339,8 +339,15 @@ public struct PackageManagerRunner: Sendable {
     private static func isTrustedOwner(_ owner: Principal?, current: Principal) -> Bool {
         guard let owner else { return false }
         if owner == current { return true }
-        if case .uid(0) = owner { return true }
-        return false
+        switch owner {
+        case .uid(0):
+            return true
+        case let .sid(sid):
+            // Windows: BUILTIN\Administrators (S-1-5-32-544) and NT AUTHORITY\SYSTEM (S-1-5-18).
+            return sid == "S-1-5-32-544" || sid == "S-1-5-18"
+        default:
+            return false
+        }
     }
 
     /// 廉价存在性提示：在固定 bin 目录里查找包声明的可执行文件名（不启动任何进程）。

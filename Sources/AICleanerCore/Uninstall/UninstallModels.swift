@@ -32,18 +32,22 @@ public struct UninstallEntry: Identifiable, Hashable, Sendable {
     public var isPackage: Bool { packageStep != nil }
 }
 
-/// 根节点身份（卷 + inode + 类型），比整树快照轻量，用于发现预览到执行之间目标被替换。
+/// 根节点身份（卷 + inode + 类型 + 大小 + 创建/变更锚点），用于发现预览到执行之间目标被替换。
 struct FileIdentityToken: Hashable, Sendable {
     let volumeID: UInt64
     let fileID: UInt64
     let fileIDHigh: UInt64
     let kind: FileKind
+    let size: Int64
+    let creationAnchor: FileTimestamp?
 
     init(_ identity: FileIdentity) {
         volumeID = identity.volumeID
         fileID = identity.fileID
         fileIDHigh = identity.fileIDHigh
         kind = identity.kind
+        size = identity.size
+        creationAnchor = identity.createdTimestamp ?? identity.changedTimestamp
     }
 }
 

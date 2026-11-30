@@ -1,0 +1,717 @@
+/*
+ * Kiroween Decoration_Layer（需求 6.7、6.8、6.12–6.15）。
+ *
+ * 固定定位的全窗口层：z-index 5 高于画布（.aurora-backdrop 0、.detail-content 1），
+ * 低于 Bottom_Dock（20）、模态框（100）与弹出层（120+）。不拦截指针，不进入内容卡片：
+ * 蛛网在详情区右上角，薄雾只占详情区底部 120 px（列表底部内边距之下）。
+ * 只动画 transform 与 opacity（需求 9.13）；窗口隐藏时由 motion.css 的
+ * html[data-window-hidden] 规则暂停；Reduced_Motion 覆盖在 motion.css 的统一媒体查询块中。
+ */
+.kiroween-decorations {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* 侧边栏品牌旁的小幽灵：18 px，3.2 s 循环漂浮 ±3px。 */
+.kw-sidebar-ghost {
+  position: absolute;
+  top: 15px;
+  left: 142px;
+  width: 18px;
+  height: 18px;
+  color: var(--text-primary);
+  opacity: 0.9;
+  will-change: transform;
+  animation: kw-ghost-float 3.2s ease-in-out infinite;
+}
+
+:root[data-platform='macos'] .kw-sidebar-ghost {
+  top: 43px;
+}
+
+.kw-sidebar-ghost svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes kw-ghost-float {
+  0%,
+  100% {
+    transform: translateY(-3px);
+  }
+  50% {
+    transform: translateY(3px);
+  }
+}
+
+/* 详情区画布右上角的蛛网：120 px、18% 不透明度，静态。 */
+.kw-cobweb {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 120px;
+  height: 120px;
+  color: var(--text-secondary);
+  opacity: 0.18;
+}
+
+/* 详情区底部的两层薄雾：高度 ≤ 120 px，不透明度 ≤ 0.35，translateX 漂移。 */
+.kw-mist {
+  position: absolute;
+  left: 252px;
+  right: 0;
+  bottom: 0;
+  height: 120px;
+  overflow: hidden;
+}
+
+.kw-mist-layer {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 200%;
+  height: 100%;
+  background:
+    radial-gradient(40% 60% at 20% 100%, color-mix(in srgb, var(--text-tertiary) 55%, transparent), transparent 70%),
+    radial-gradient(35% 55% at 55% 100%, color-mix(in srgb, var(--text-tertiary) 45%, transparent), transparent 70%),
+    radial-gradient(40% 60% at 85% 100%, color-mix(in srgb, var(--text-tertiary) 55%, transparent), transparent 70%);
+  will-change: transform;
+}
+
+.kw-mist-a {
+  opacity: 0.35;
+  animation: kw-mist-drift 40s linear infinite;
+}
+
+.kw-mist-b {
+  height: 80%;
+  opacity: 0.25;
+  animation: kw-mist-drift 60s linear infinite reverse;
+}
+
+@keyframes kw-mist-drift {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* 蝙蝠拍翅动画：左右双翼绕肩部原点对称扇动，纯 transform 零重排。 */
+.kw-bat-wing-l {
+  will-change: transform;
+  animation: kw-wing-flap-l var(--kw-flap-dur, 0.34s) ease-in-out var(--kw-flap-delay, 0s) infinite;
+}
+
+.kw-bat-wing-r {
+  will-change: transform;
+  animation: kw-wing-flap-r var(--kw-flap-dur, 0.34s) ease-in-out var(--kw-flap-delay, 0s) infinite;
+}
+
+@keyframes kw-wing-flap-l {
+  0%,
+  100% {
+    transform: rotate(-28deg) scaleY(0.86);
+  }
+  50% {
+    transform: rotate(30deg) scaleY(1.08);
+  }
+}
+
+@keyframes kw-wing-flap-r {
+  0%,
+  100% {
+    transform: rotate(28deg) scaleY(0.86);
+  }
+  50% {
+    transform: rotate(-30deg) scaleY(1.08);
+  }
+}
+
+/* 常驻夜空巡游小蝙蝠：在详情区上方错落掠过，带轻微起伏与自然拍翅。 */
+.kw-ambient-bat {
+  position: absolute;
+  left: 252px;
+  color: var(--text-excluded);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: kw-ambient-fly var(--kw-ambient-dur, 20s) linear var(--kw-ambient-delay, 0s) infinite;
+}
+
+.kw-ambient-bat.reverse {
+  animation-direction: reverse;
+}
+
+.kw-ambient-bat-bob {
+  display: block;
+  width: 100%;
+  height: 100%;
+  will-change: transform;
+  animation: kw-ambient-bob 2.8s ease-in-out infinite;
+}
+
+.kw-ambient-bat svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--p-brand-violet) 55%, transparent));
+}
+
+@keyframes kw-ambient-fly {
+  0% {
+    opacity: 0;
+    transform: translateX(-36px) scale(0.85);
+  }
+  10% {
+    opacity: var(--kw-ambient-opacity, 0.65);
+  }
+  50% {
+    opacity: var(--kw-ambient-opacity, 0.65);
+    transform: translateX(42vw) scale(1);
+  }
+  90% {
+    opacity: var(--kw-ambient-opacity, 0.65);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(calc(100vw - 210px)) scale(0.85);
+  }
+}
+
+@keyframes kw-ambient-bob {
+  0%,
+  100% {
+    transform: translateY(-9px) rotate(-5deg);
+  }
+  50% {
+    transform: translateY(9px) rotate(5deg);
+  }
+}
+
+/* 偶现蝙蝠小群：沿 transform 路径从左向右飞过画布顶部区域，单次 6 s。 */
+.kw-bat {
+  position: absolute;
+  top: 64px;
+  left: 252px;
+  width: 28px;
+  height: 14px;
+  color: var(--text-excluded);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: kw-bat-fly 6s ease-in-out forwards;
+}
+
+.kw-bat-flock-member {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+}
+
+.kw-bat svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--p-brand-violet) 60%, transparent));
+}
+
+@keyframes kw-bat-fly {
+  0% {
+    opacity: 0;
+    transform: translate(-30px, 30px) scale(0.8);
+  }
+  10% {
+    opacity: 0.85;
+  }
+  35% {
+    transform: translate(30vw, -10px) scale(1);
+  }
+  65% {
+    transform: translate(55vw, 24px) scale(0.95);
+  }
+  90% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(85vw, -20px) scale(0.85);
+  }
+}
+
+/*
+ * Kiro 幽灵主角（就绪态与扫描态共用）：外发光 → 身体渐变 → 内部高光 → 轮廓光 → 眼睛，
+ * 地面椭圆阴影与漂浮同步缩放。颜色全部来自 Kiroween 调色板变量；
+ * 动画只作用于 transform / opacity。
+ */
+.kw-hero-ghost {
+  --kw-ghost-w: 108px;
+  --kw-ghost-top: var(--p-white);
+  --kw-ghost-bottom: var(--p-ghostlight);
+  --kw-ghost-eye: var(--p-void);
+  position: relative;
+  width: var(--kw-ghost-w);
+  height: calc(var(--kw-ghost-w) * 1.42);
+  flex-shrink: 0;
+  pointer-events: none;
+}
+.kw-hero-ghost.small {
+  --kw-ghost-w: 64px;
+}
+.kw-ghost-halo {
+  position: absolute;
+  left: -45%;
+  top: -12%;
+  width: 190%;
+  height: 120%;
+  opacity: 0.72;
+  transition: opacity var(--dur-enter) var(--ease-enter);
+}
+.kw-ghost-glow {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--p-brand-violet) 52%, transparent),
+    color-mix(in srgb, var(--p-brand-violet) 20%, transparent) 55%,
+    transparent
+  );
+  will-change: transform, opacity;
+  animation: kw-ghost-glow 3.6s ease-in-out infinite;
+}
+.kw-ghost-lift {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: calc(var(--kw-ghost-w) * 1.2);
+  transition: transform var(--dur-enter) var(--ease-enter);
+}
+.kw-ghost-float {
+  width: 100%;
+  height: 100%;
+  will-change: transform;
+  animation: kw-ghost-float 3.7s ease-in-out infinite;
+}
+/* 横向漂移（5.3 s）与纵向起伏（3.7 s）周期互不成整数倍，合成不重复的 8 字形漂浮。 */
+.kw-ghost-drift {
+  width: 100%;
+  height: 100%;
+  will-change: transform;
+  animation: kw-ghost-drift 5.3s ease-in-out infinite;
+}
+/* 紫色圆形底：与浅色/深色主题的圆形扫描球保持一致，仅就绪态大幽灵使用。 */
+.kw-ghost-tile {
+  position: absolute;
+  left: calc(var(--kw-ghost-w) * -0.3);
+  top: calc(var(--kw-ghost-w) * -0.2);
+  width: calc(var(--kw-ghost-w) * 1.6);
+  height: calc(var(--kw-ghost-w) * 1.6);
+  border-radius: 50%;
+  background: linear-gradient(
+    150deg,
+    color-mix(in srgb, var(--p-amethyst) 80%, var(--p-brand-violet)),
+    var(--p-brand-violet-deep) 70%
+  );
+  box-shadow:
+    0 14px 34px color-mix(in srgb, var(--p-brand-violet) 45%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--p-white) 38%, transparent);
+}
+.kw-ghost-sway {
+  transform-box: fill-box;
+  transform-origin: 50% 92%;
+  animation: kw-ghost-sway 4.6s ease-in-out infinite;
+}
+.kw-ghost-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 6px 14px color-mix(in srgb, var(--p-brand-violet) 55%, transparent));
+}
+.kw-stop-top {
+  stop-color: var(--kw-ghost-top);
+}
+.kw-stop-bottom {
+  stop-color: var(--kw-ghost-bottom);
+}
+.kw-ghost-eyes {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: kw-ghost-blink 6.3s ease-in-out infinite;
+}
+.kw-ghost-eye {
+  fill: var(--kw-ghost-eye);
+}
+.kw-ghost-ground {
+  position: absolute;
+  left: 22%;
+  width: 56%;
+  top: calc(var(--kw-ghost-w) * 1.22);
+  height: calc(var(--kw-ghost-w) * 0.1);
+  transition: transform var(--dur-enter) var(--ease-enter);
+}
+.kw-ghost-shadow {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--p-void) 78%, transparent), transparent);
+  will-change: transform, opacity;
+  animation: kw-ghost-shadow 3.7s ease-in-out infinite;
+}
+@keyframes kw-ghost-float {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-10px) scale(1.025);
+  }
+}
+@keyframes kw-ghost-drift {
+  0%,
+  50%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(6px);
+  }
+  75% {
+    transform: translateX(-6px);
+  }
+}
+@keyframes kw-ghost-sway {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(5deg);
+  }
+}
+@keyframes kw-ghost-hop {
+  0% {
+    transform: translateY(0) rotate(0deg);
+  }
+  40% {
+    transform: translateY(-12px) rotate(-5deg);
+  }
+  72% {
+    transform: translateY(2px) rotate(3deg);
+  }
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+}
+@keyframes kw-orbit-face {
+  0%,
+  49.99% {
+    transform: scaleX(1);
+  }
+  50%,
+  100% {
+    transform: scaleX(-1);
+  }
+}
+@keyframes kw-orbit-bob {
+  0%,
+  100% {
+    transform: translateY(-1.5px) rotate(-3deg);
+  }
+  50% {
+    transform: translateY(1.5px) rotate(3deg);
+  }
+}
+@keyframes kw-ghost-shadow {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(0.8);
+    opacity: 0.5;
+  }
+}
+@keyframes kw-ghost-glow {
+  0%,
+  100% {
+    transform: scale(0.96);
+    opacity: 0.8;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+@keyframes kw-ghost-blink {
+  0%,
+  90%,
+  100% {
+    transform: scaleY(1);
+  }
+  94% {
+    transform: scaleY(0.08);
+  }
+}
+
+/* 就绪按钮（Kiroween）：幽灵在上、标签在下；按钮自身不再是橙色圆球。 */
+:root[data-theme-key='kiroween'] .ready-orb-btn[data-kiro-ghost] {
+  width: auto;
+  height: auto;
+  min-width: 220px;
+  padding: 28px 36px 12px;
+  border: 0;
+  border-radius: 36px;
+  background: none;
+  box-shadow: none;
+  gap: 24px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+:root[data-theme-key='kiroween'] .ready-orb-btn[data-kiro-ghost]:hover {
+  transform: none;
+  box-shadow: none;
+}
+:root[data-theme-key='kiroween'] .ready-orb-btn[data-kiro-ghost]:active {
+  transform: scale(0.98);
+}
+:root[data-theme-key='kiroween'] .ready-orb-btn[data-kiro-ghost]:focus-visible {
+  outline: 2px solid var(--fill-link);
+  outline-offset: 4px;
+}
+/* 悬停时轻轻小跳一下并歪头，结束后自然落回居中位置。 */
+.ready-orb-btn:hover .kw-ghost-lift {
+  animation: kw-ghost-hop calc(var(--dur-emphasis) * 1.6) var(--ease-spring);
+}
+.ready-orb-btn:hover .kw-ghost-halo,
+.ready-orb-btn:focus-visible .kw-ghost-halo {
+  opacity: 1;
+}
+.kw-ready-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.kw-ready-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 22px;
+  border-radius: 999px;
+  background: var(--brand-gradient);
+  color: var(--brand-on);
+  box-shadow: 0 8px 22px var(--brand-glow);
+}
+.kw-ready-sub {
+  color: var(--text-secondary);
+}
+
+/*
+ * 扫描态（Kiroween）：居中的小幽灵、带渐隐尾巴的细扫描弧、4 只绕椭圆轨道的小幽灵。
+ * 弧：conic-gradient 经 mask 裁成细环，整体 rotate。
+ * 轨道：外层正弦缓动 translateX，内层相差 1/4 周期的 translateY（同时驱动 scale / opacity，近大远小）。
+ */
+.orbital-ring-wrap.kw-scan-wrap {
+  width: 260px;
+  height: 200px;
+}
+.kw-scan-wrap > .kw-hero-ghost {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  margin: calc(var(--kw-ghost-w) * -0.66) 0 0 calc(var(--kw-ghost-w) * -0.5);
+}
+.kw-scan-track,
+.kw-scan-arc {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 156px;
+  height: 156px;
+  margin: -78px 0 0 -78px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.kw-scan-track {
+  border: 1px solid color-mix(in srgb, var(--p-haze) 12%, transparent);
+}
+.kw-scan-arc {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 140deg,
+    color-mix(in srgb, var(--p-brand-violet) 45%, transparent) 250deg,
+    var(--p-lilac) 358deg,
+    transparent 360deg
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), black calc(100% - 2.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), black calc(100% - 2.5px));
+  will-change: transform;
+  animation: kw-scan-arc 2.4s linear infinite;
+}
+@keyframes kw-scan-arc {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+.kw-orbit {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  transform: rotate(var(--kw-tilt, 0deg));
+}
+.kw-orbit-x {
+  /* 动画被停用（Reduced_Motion）时静止在轨道右端。 */
+  transform: translateX(var(--kw-rx));
+  will-change: transform;
+  animation: kw-orbit-x calc(var(--kw-dur) / 2) cubic-bezier(0.37, 0, 0.63, 1) infinite var(--kw-dir, alternate);
+  animation-delay: calc(var(--kw-dur) * var(--kw-phase) * -1);
+}
+.kw-orbit-y {
+  opacity: 0.8;
+  will-change: transform, opacity;
+  animation: kw-orbit-y calc(var(--kw-dur) / 2) cubic-bezier(0.37, 0, 0.63, 1) infinite alternate;
+  animation-delay: calc(var(--kw-dur) * (var(--kw-phase) * -1 - 0.25));
+}
+.kw-orbit-ghost {
+  display: block;
+  width: var(--kw-size);
+  height: calc(var(--kw-size) * 1.2);
+  margin: calc(var(--kw-size) * -0.6) 0 0 calc(var(--kw-size) * -0.5);
+  fill: var(--p-white);
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--p-brand-violet) 70%, transparent));
+  will-change: transform;
+  animation: kw-orbit-bob 1.7s ease-in-out infinite;
+}
+.kw-orbit-bat {
+  display: block;
+  width: var(--kw-size);
+  height: calc(var(--kw-size) * 0.5);
+  margin: calc(var(--kw-size) * -0.25) 0 0 calc(var(--kw-size) * -0.5);
+  color: var(--p-lilac);
+  overflow: visible;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--p-brand-violet) 75%, transparent));
+  will-change: transform;
+  animation: kw-orbit-bob 1.4s ease-in-out infinite;
+}
+/* 朝向行进方向：与 x 轴同周期同相位，在两端折返时水平翻转（0 尺寸容器，以幽灵中心为轴）。 */
+.kw-orbit-face {
+  width: 0;
+  height: 0;
+  will-change: transform;
+  animation: kw-orbit-face var(--kw-dur) linear infinite var(--kw-face-dir, normal);
+  animation-delay: calc(var(--kw-dur) * var(--kw-phase) * -1);
+}
+.kw-orbit-eye {
+  fill: var(--p-void);
+}
+@keyframes kw-orbit-x {
+  from {
+    transform: translateX(calc(var(--kw-rx) * -1));
+  }
+  to {
+    transform: translateX(var(--kw-rx));
+  }
+}
+@keyframes kw-orbit-y {
+  from {
+    transform: translateY(calc(var(--kw-ry) * -1)) scale(0.62);
+    opacity: 0.35;
+  }
+  to {
+    transform: translateY(var(--kw-ry)) scale(1.15);
+    opacity: 1;
+  }
+}
+
+/* 阶段胶囊之间的进度线：填充层 scaleX 过渡，进行中的一段轻微呼吸（opacity）。 */
+.kw-stage-link {
+  position: relative;
+  flex-shrink: 0;
+  width: 30px;
+  height: 2px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--border-subtle);
+}
+.kw-stage-link-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--p-brand-violet), var(--p-lilac));
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 480ms var(--ease-enter);
+}
+.kw-stage-link-fill.done {
+  transform: scaleX(1);
+}
+.kw-stage-link-fill.active {
+  transform: scaleX(0.55);
+  animation: kw-link-pulse 1.6s ease-in-out infinite;
+}
+@keyframes kw-link-pulse {
+  0%,
+  100% {
+    opacity: 0.6;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+/* Kiroween 清理成功：6 只小幽灵错开上浮并淡出，1.2 s 内结束（需求 6.11）。 */
+.kw-ghost-burst {
+  position: absolute;
+  inset: -10px;
+  pointer-events: none;
+  overflow: visible;
+}
+.kw-burst-ghost {
+  position: absolute;
+  top: 40%;
+  display: block;
+  color: var(--text-primary);
+  opacity: 0;
+  will-change: transform, opacity;
+  /* 专属庆祝编排：900 ms + 最大延迟 300 ms = 1.2 s。 */
+  animation: kw-ghost-rise 900ms ease-out both;
+}
+.kw-burst-ghost svg {
+  display: block;
+}
+.kw-burst-ghost-static {
+  left: 50%;
+  top: -18px;
+  transform: translateX(-50%);
+  opacity: 1;
+  animation: motion-fade-in 100ms linear both;
+}
+@keyframes kw-ghost-rise {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.7);
+  }
+  20% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--kw-drift, 0px), var(--kw-rise, -40px)) scale(1);
+  }
+}

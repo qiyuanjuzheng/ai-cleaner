@@ -2,8 +2,9 @@ import { AlertTriangle, FolderOpen, FolderPlus, ShieldOff } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { categoryDisplayName } from '../lib/format';
 import type { CustomDirValidateResponse, PlatformKind, ScanCategory, ScanTargetMode } from '../rpc/types';
+import type { PresenceInjectedProps } from './Presence';
 
-interface AddCustomDirectoryModalProps {
+interface AddCustomDirectoryModalProps extends PresenceInjectedProps {
   platform: PlatformKind;
   onClose: () => void;
   onPickDirectory: () => Promise<string | null>;
@@ -24,6 +25,8 @@ export function AddCustomDirectoryModal({
   onPickDirectory,
   onValidate,
   onSubmit,
+  'data-state': dataState,
+  onAnimationEnd,
 }: AddCustomDirectoryModalProps) {
   const [pathText, setPathText] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -110,17 +113,23 @@ export function AddCustomDirectoryModal({
         : '例如：/Users/you/Library/Caches/my-ai-tool';
 
   return (
-    <div className="modal-backdrop" onClick={onClose} data-testid="add-custom-dir-modal">
-      <form className="modal-panel" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()} onSubmit={handleSubmit}>
+    <div
+      className="modal-backdrop motion-modal-backdrop"
+      onClick={onClose}
+      data-testid="add-custom-dir-modal"
+      data-state={dataState}
+      onAnimationEnd={onAnimationEnd}
+    >
+      <form className="modal-panel motion-modal-panel" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()} onSubmit={handleSubmit}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <div
             style={{
               width: 42,
               height: 42,
               borderRadius: 11,
-              background: 'rgba(41, 209, 138, 0.16)',
-              border: '1px solid rgba(41, 209, 138, 0.36)',
-              color: '#29d18a',
+              background: 'color-mix(in srgb, var(--fill-recommended) 16%, transparent)',
+              border: '1px solid color-mix(in srgb, var(--fill-recommended) 36%, transparent)',
+              color: 'var(--text-recommended)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -132,7 +141,7 @@ export function AddCustomDirectoryModal({
           <div>
             <h3 style={{ margin: '0 0 2px', fontSize: 17, fontWeight: 700 }}>添加自定义目录</h3>
             <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-              可添加缓存、导出文件或日志所在的文件夹，由 Core SafetyGuard 实时校验。
+              自动校验路径安全性，拦截系统目录与敏感位置。
             </div>
           </div>
         </div>
@@ -154,7 +163,8 @@ export function AddCustomDirectoryModal({
                 padding: '0 10px',
                 borderRadius: 8,
                 border: '1px solid var(--border-rim)',
-                background: 'var(--card-bg)',
+                background: 'var(--surface-1)',
+                color: 'var(--text-primary)',
               }}
               data-testid="custom-dir-path-input"
             />
@@ -170,8 +180,8 @@ export function AddCustomDirectoryModal({
             style={{
               padding: '8px 10px',
               borderRadius: 8,
-              background: 'rgba(224, 107, 122, 0.12)',
-              color: 'var(--accent-risk)',
+              background: 'var(--surface-selected-risk)',
+              color: 'var(--text-risk)',
               display: 'flex',
               alignItems: 'flex-start',
               gap: 8,
@@ -196,7 +206,8 @@ export function AddCustomDirectoryModal({
               padding: '0 10px',
               borderRadius: 8,
               border: '1px solid var(--border-rim)',
-              background: 'var(--card-bg)',
+              background: 'var(--surface-1)',
+              color: 'var(--text-primary)',
             }}
             data-testid="custom-dir-name-input"
           />
@@ -213,7 +224,8 @@ export function AddCustomDirectoryModal({
                 padding: '0 8px',
                 borderRadius: 8,
                 border: '1px solid var(--border-rim)',
-                background: 'var(--card-bg)',
+                background: 'var(--surface-1)',
+                color: 'var(--text-primary)',
               }}
             >
               {USER_CATEGORIES.map((cat) => (
@@ -234,7 +246,8 @@ export function AddCustomDirectoryModal({
                 padding: '0 8px',
                 borderRadius: 8,
                 border: '1px solid var(--border-rim)',
-                background: 'var(--card-bg)',
+                background: 'var(--surface-1)',
+                color: 'var(--text-primary)',
               }}
             >
               <option value="children">显示文件夹中的一级条目</option>
@@ -244,7 +257,7 @@ export function AddCustomDirectoryModal({
         </div>
 
         {submitError && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--accent-risk)', fontSize: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text-risk)', fontSize: 12 }}>
             <AlertTriangle size={14} />
             <span>{submitError}</span>
           </div>

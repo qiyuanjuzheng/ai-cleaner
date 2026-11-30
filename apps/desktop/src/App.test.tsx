@@ -1,6 +1,9 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { bootTheme, type BootThemeResult } from './lib/bootTheme';
+import type { SelectThemeOptions } from './lib/themeController';
+import type { ThemeChoice } from './lib/themes';
 import { CoreClient, CoreRpcError } from './rpc/client';
 import type { CoreTransport } from './rpc/client';
 import type {
@@ -11,7 +14,62 @@ import type {
   PlatformKind,
 } from './rpc/types';
 
-function createMockTransport(options?: { platform?: PlatformKind; failHandshake?: boolean }) {
+/**
+ * 透传的 `selectTheme` 观察点：真实控制器照常工作，只额外记录每次调用的参数，
+ * 用于断言面板选择以来源 `panel` 与卡片中心原点进入控制器（需求 3.6）。
+ */
+const themeSpy = vi.hoisted(() => ({
+  selectTheme: vi.fn<(choice: ThemeChoice, opts: SelectThemeOptions) => void>(),
+}));
+
+vi.mock('./lib/themeController', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./lib/themeController')>();
+  const { useMemo } = await import('react');
+  return {
+    ...actual,
+    useThemeController: () => {
+      const value = actual.useThemeController();
+      return useMemo(
+        () => ({
+          ...value,
+          selectTheme: (choice: ThemeChoice, opts: SelectThemeOptions) => {
+            themeSpy.selectTheme(choice, opts);
+            value.selectTheme(choice, opts);
+          },
+        }),
+        [value],
+      );
+    },
+  };
+});
+
+interface MockTransportOptions {
+  platform?: PlatformKind;
+  failHandshake?: boolean;
+  /** 已保存的主题设置，默认 `default` + `light`。 */
+  saved?: { themeId: 'default' | 'kiroween'; appearanceMode: 'light' | 'dark' | 'system' };
+  /** 握手在多少 ms 后返回；`null` 表示永不返回。默认立即返回。 */
+  handshakeDelayMs?: number | null;
+  /** `settings.get` 在多少 ms 后返回；`null` 表示永不返回。默认立即返回。 */
+  settingsDelayMs?: number | null;
+  /** `settings.get` 在延迟后被拒绝。 */
+  failSettingsGet?: boolean;
+  /** 已保存的 `seasonalPromptYear`，默认 `null`（从未显示过季节邀请）。 */
+  seasonalPromptYear?: number | null;
+  /** 记录季节邀请已显示的 `settings.set({ seasonalPromptYear })` 被拒绝。 */
+  failPromptYearWrite?: boolean;
+  /** `scan.start` 之后多少 ms 才推送进度与完成通知，默认 0。 */
+  scanCompleteDelayMs?: number;
+}
+
+/** 在 `ms` 后继续（使用调用时的全局 `setTimeout`，兼容假计时器）；`null` 表示永不继续。 */
+function wait(ms: number | null | undefined): Promise<void> {
+  if (ms === undefined || ms === 0) return Promise.resolve();
+  if (ms === null) return new Promise(() => {});
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function createMockTransport(options?: MockTransportOptions) {
   const platform: PlatformKind = options?.platform ?? 'macos';
   let notificationListener: ((n: CoreNotification) => void) | null = null;
   let menuListener: ((a: MenuActionId) => void) | null = null;
@@ -20,7 +78,9 @@ function createMockTransport(options?: { platform?: PlatformKind; failHandshake?
   let excludedIds = new Set<string>();
   let projectProtected = false;
   let history: CleanupHistoryRecordDTO[] = [];
-  let appearance: 'light' | 'dark' | 'system' = 'light';
+  let appearance: 'light' | 'dark' | 'system' = options?.saved?.appearanceMode ?? 'light';
+  let themeId: 'default' | 'kiroween' = options?.saved?.themeId ?? 'default';
+  let promptYear: number | null = options?.seasonalPromptYear ?? null;
   let scanCount = 0;
   let currentScanId: string | null = null;
 
@@ -128,6 +188,7 @@ function createMockTransport(options?: { platform?: PlatformKind; failHandshake?
       throw scanNotFound;
     }
     if (method === 'core.handshake') {
+      await wait(options?.handshakeDelayMs);
       if (options?.failHandshake) {
         throw new CoreRpcError({
           code: -32000,
@@ -142,10 +203,19 @@ function createMockTransport(options?: { platform?: PlatformKind; failHandshake?
         capabilities: ['scan', 'items', 'selection', 'trash', 'history', 'excluded', 'projects', 'settings'],
       };
     }
-    if (method === 'settings.get') return { appearanceMode: appearance };
+    if (method === 'settings.get') {
+      await wait(options?.settingsDelayMs);
+      if (options?.failSettingsGet) throw new CoreRpcError({ code: -32603, message: 'settings unreadable' });
+      return { appearanceMode: appearance, themeId, seasonalPromptYear: promptYear };
+    }
     if (method === 'settings.set') {
-      appearance = params.appearanceMode as 'light' | 'dark' | 'system';
-      return { appearanceMode: appearance };
+      if ('seasonalPromptYear' in params) {
+        if (options?.failPromptYearWrite) throw new CoreRpcError({ code: -32603, message: 'settings.json not writable' });
+        promptYear = params.seasonalPromptYear as number | null;
+      }
+      if (params.appearanceMode) appearance = params.appearanceMode as 'light' | 'dark' | 'system';
+      if (params.themeId) themeId = params.themeId as 'default' | 'kiroween';
+      return { appearanceMode: appearance, themeId, seasonalPromptYear: promptYear };
     }
     if (method === 'history.list') return { records: history };
     if (method === 'excluded.list') {
@@ -216,7 +286,7 @@ function createMockTransport(options?: { platform?: PlatformKind; failHandshake?
             },
           },
         });
-      }, 0);
+      }, options?.scanCompleteDelayMs ?? 0);
       return { scanId };
     }
     if (method === 'report.summary') {
@@ -372,6 +442,7 @@ function createMockTransport(options?: { platform?: PlatformKind; failHandshake?
     revealExcludedItem: vi.fn(async () => {}),
     pickDirectory: vi.fn(async () => null),
     getHostPlatform: vi.fn(async () => platform),
+    setWindowScheme: vi.fn(async () => {}),
   };
 
   return {
@@ -392,7 +463,7 @@ describe('App integration with CoreClient', () => {
     expect(banner).toHaveTextContent('安装不完整');
   });
 
-  it('runs scan -> select recommended -> preview -> execute -> celebration -> history & appearance toggle', async () => {
+  it('runs scan -> select recommended -> preview -> execute -> celebration -> history & theme panel', async () => {
     const { transport, request } = createMockTransport({ platform: 'windows' });
     render(<App client={new CoreClient(transport)} />);
 
@@ -404,9 +475,15 @@ describe('App integration with CoreClient', () => {
     // Click Start Scan
     fireEvent.click(screen.getByTestId('start-scan-button'));
 
-    // Space overview appears after scan completes
+    // Space overview appears after scan completes (no Return-to-Scan button, options menu omits clear selection items)
     await screen.findByTestId('item-list-view');
     expect(screen.getByTestId('dashboard-title')).toHaveTextContent('空间总览');
+    expect(screen.queryByTestId('return-to-idle-btn')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('control-options-btn'));
+    const optionsMenu = screen.getByTestId('control-options-menu');
+    expect(optionsMenu).not.toHaveTextContent('清空当前可见选择');
+    expect(optionsMenu).not.toHaveTextContent('清空全部选择');
+    fireEvent.keyDown(window, { key: 'Escape' });
 
     // Select recommended items via Hero button
     fireEvent.click(screen.getByTestId('select-recommended-btn'));
@@ -423,24 +500,119 @@ describe('App integration with CoreClient', () => {
     const resultPill = await screen.findByTestId('cleanup-result-pill');
     expect(resultPill).toHaveTextContent('已移入回收站');
 
-    // Navigate to History and verify KPI updated
+    // Navigate to History and verify KPI updated & direct clear button opens confirmation modal
     fireEvent.click(screen.getByTestId('nav-history'));
     await screen.findByTestId('cleanup-history-view');
     expect(screen.getByTestId('history-kpi-total')).toHaveTextContent('2.05 KB');
+    expect(screen.queryByTestId('history-options-btn')).not.toBeInTheDocument();
+    expect(screen.getByTestId('history-clear-btn')).toBeInTheDocument();
 
-    // Cycle appearance light -> system -> dark
-    fireEvent.click(screen.getByTestId('toolbar-appearance'));
+    // Saved appearance (light) is applied once at startup, then the toolbar picks the next registry option
+    const appearanceButton = screen.getByTestId('toolbar-appearance');
+    expect(appearanceButton).toHaveTextContent('浅色磨砂');
+    expect(document.documentElement).toHaveAttribute('data-theme-key', 'light');
+    expect(request.mock.calls.filter(([method]) => method === 'settings.get')).toHaveLength(1);
+    expect(appearanceButton).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(appearanceButton).toHaveAttribute('aria-expanded', 'false');
+
+    // Open the theme panel and pick 深色极光: applied at once, persisted, and the panel closes
+    fireEvent.click(appearanceButton);
+    expect(appearanceButton).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('theme-option-light')).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByTestId('theme-option-dark'));
+    // 选择主题时面板同步卸载，不播放退出动画，避免被拍进过渡快照。
+    expect(screen.queryByTestId('theme-panel')).not.toBeInTheDocument();
+    expect(appearanceButton).toHaveAttribute('aria-expanded', 'false');
+    expect(appearanceButton).toHaveTextContent('深色极光');
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    expect(document.documentElement).toHaveAttribute('data-theme-key', 'dark');
     await waitFor(() => {
-      expect(request).toHaveBeenCalledWith('settings.set', { appearanceMode: 'system' });
+      expect(request).toHaveBeenCalledWith('settings.set', { themeId: 'default', appearanceMode: 'dark' });
+    });
+
+    // Pick Kiroween: the theme id changes while the appearance mode stays dark
+    fireEvent.click(appearanceButton);
+    expect(screen.getByTestId('theme-option-dark')).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByTestId('theme-option-kiroween'));
+    expect(screen.queryByTestId('theme-panel')).not.toBeInTheDocument();
+    expect(appearanceButton).toHaveTextContent('Kiroween');
+    expect(document.documentElement).toHaveAttribute('data-theme-key', 'kiroween');
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    await waitFor(() => {
+      expect(request).toHaveBeenCalledWith('settings.set', { themeId: 'kiroween', appearanceMode: 'dark' });
     });
 
     // Open Add Custom Directory modal and verify live SafetyGuard rejection for "/"
-    fireEvent.click(screen.getByTestId('toolbar-add-custom'));
+    fireEvent.click(screen.getByTestId('sidebar-add-custom'));
     const pathInput = await screen.findByTestId('custom-dir-path-input');
     fireEvent.change(pathInput, { target: { value: '/' } });
     const errBox = await screen.findByTestId('custom-dir-validation-error');
     expect(errBox).toHaveTextContent('不允许添加系统根目录');
     expect(screen.getByTestId('submit-custom-dir-btn')).toBeDisabled();
+  });
+
+  it('mounts kiroween decorations only while Kiroween is active', async () => {
+    const { transport, request } = createMockTransport();
+    render(<App client={new CoreClient(transport)} />);
+
+    const appearanceButton = screen.getByTestId('toolbar-appearance');
+    await waitFor(() => expect(appearanceButton).toHaveTextContent('浅色磨砂'));
+    expect(screen.queryByTestId('kiroween-decorations')).not.toBeInTheDocument();
+
+    fireEvent.click(appearanceButton);
+    fireEvent.click(screen.getByTestId('theme-option-kiroween'));
+    expect(document.documentElement).toHaveAttribute('data-theme-key', 'kiroween');
+    // 装饰层只在 Kiroween 生效时挂载（需求 6.7、6.12）
+    expect(screen.getByTestId('kiroween-decorations')).toHaveAttribute('aria-hidden', 'true');
+    expect(appearanceButton).toHaveTextContent('Kiroween');
+    await waitFor(() => {
+      expect(request).toHaveBeenCalledWith('settings.set', { themeId: 'kiroween', appearanceMode: 'light' });
+    });
+
+    fireEvent.click(appearanceButton);
+    fireEvent.click(screen.getByTestId('theme-option-dark'));
+    expect(document.documentElement).toHaveAttribute('data-theme-key', 'dark');
+    expect(screen.queryByTestId('kiroween-decorations')).not.toBeInTheDocument();
+    expect(appearanceButton).toHaveTextContent('深色极光');
+    await waitFor(() => {
+      expect(request).toHaveBeenCalledWith('settings.set', { themeId: 'default', appearanceMode: 'dark' });
+    });
+  });
+
+  it('a panel card click calls selectTheme once with source panel and the card center as origin', async () => {
+    const { transport } = createMockTransport();
+    render(<App client={new CoreClient(transport)} />);
+
+    const appearanceButton = screen.getByTestId('toolbar-appearance');
+    await waitFor(() => expect(appearanceButton).toHaveTextContent('浅色磨砂'));
+    themeSpy.selectTheme.mockClear();
+
+    fireEvent.click(appearanceButton);
+    const card = screen.getByTestId('theme-option-dark');
+    // jsdom 不做布局：给卡片一个确定的矩形，中心为 (160, 80)。
+    vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 40, 120, 80));
+    fireEvent.click(card);
+
+    expect(themeSpy.selectTheme).toHaveBeenCalledOnce();
+    expect(themeSpy.selectTheme).toHaveBeenCalledWith('dark', { source: 'panel', origin: { x: 160, y: 80 } });
+    expect(document.documentElement).toHaveAttribute('data-theme-key', 'dark');
+  });
+
+  it('with Kiroween active, the toolbar panel leaves light, dark and system all unchecked', async () => {
+    const { transport } = createMockTransport({ saved: { themeId: 'kiroween', appearanceMode: 'light' } });
+    render(<App client={new CoreClient(transport)} />);
+
+    const appearanceButton = screen.getByTestId('toolbar-appearance');
+    await waitFor(() => expect(appearanceButton).toHaveTextContent('Kiroween'));
+    fireEvent.click(appearanceButton);
+
+    for (const choice of ['light', 'dark', 'system'] as const) {
+      const card = screen.getByTestId(`theme-option-${choice}`);
+      expect(card).toHaveAttribute('aria-checked', 'false');
+      expect(card.querySelector('.theme-card-check')).toBeNull();
+    }
+    expect(screen.getByTestId('theme-option-kiroween')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { checked: true })).toBe(screen.getByTestId('theme-option-kiroween'));
   });
 
   it('clears expired results and selection and lets the user run a new scan', async () => {
@@ -470,7 +642,9 @@ describe('App integration with CoreClient', () => {
     expect(screen.getByTestId('scan-ready-hero')).toBeVisible();
     expect(screen.queryByTestId('nav-client-codex')).not.toBeInTheDocument();
     await act(async () => finishSelection());
-    expect(screen.queryByTestId('selection-dock')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByTestId('selection-dock')).not.toBeInTheDocument();
+    });
     expect(request.mock.calls.filter(([method]) => method === 'scan.start')).toHaveLength(1);
 
     fireEvent.click(screen.getByTestId('start-scan-button'));
@@ -484,10 +658,11 @@ describe('App integration with CoreClient', () => {
 
     fireEvent.click(screen.getByTestId('start-scan-button'));
     await screen.findByTestId('nav-client-codex');
+    const selectRecommendedBtn = await screen.findByTestId('select-recommended-btn');
 
     let rejectOldSelection!: (error: CoreRpcError) => void;
     request.mockImplementationOnce(() => new Promise((_, reject) => { rejectOldSelection = reject; }));
-    fireEvent.click(screen.getByTestId('select-recommended-btn'));
+    fireEvent.click(selectRecommendedBtn);
     await waitFor(() => expect(rejectOldSelection).toBeDefined());
     fireEvent.click(screen.getByTestId('toolbar-scan'));
     await waitFor(() => expect(request).toHaveBeenCalledWith('clients.list', { scanId: 'scan-2' }));
@@ -514,5 +689,378 @@ describe('App integration with CoreClient', () => {
     fireEvent.click(await screen.findByTestId('toggle-project-protection-btn'));
 
     await screen.findByTestId('project-protected-banner');
+  });
+
+  it('offers a 分类 group in the options menu that shares the category filter with the segmented control (11.3)', async () => {
+    const { transport, request } = createMockTransport({ platform: 'macos' });
+    render(<App client={new CoreClient(transport)} />);
+
+    fireEvent.click(screen.getByTestId('start-scan-button'));
+    await screen.findByTestId('item-list-view');
+    fireEvent.click(screen.getByTestId('nav-client-codex'));
+
+    // “项目会话”收起为仅图标时仍保留可访问名称与提示
+    const projects = await screen.findByTestId('open-project-sessions-btn');
+    expect(projects).toHaveAccessibleName('项目会话');
+    expect(projects).toHaveAttribute('title', '查看当前客户端的项目会话');
+
+    fireEvent.click(screen.getByTestId('control-options-btn'));
+    const group = within(screen.getByTestId('control-options-menu')).getByRole('group', { name: '分类' });
+    expect(group).toHaveClass('control-menu-category');
+    expect(within(group).getByTestId('menu-cat-filter-all')).toHaveTextContent('✓');
+
+    fireEvent.click(within(group).getByTestId('menu-cat-filter-cache'));
+    await waitFor(() => expect(screen.queryByTestId('control-options-menu')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId('cat-filter-cache')).toHaveClass('active'));
+    expect(screen.getByTestId('cat-filter-all')).not.toHaveClass('active');
+    expect(
+      request.mock.calls.some(
+        ([method, params]) =>
+          method === 'items.query' && (params as { filter?: { category?: string } })?.filter?.category === 'cache'
+      )
+    ).toBe(true);
+
+    // 菜单分组与分段控件读取同一个已选分类
+    fireEvent.click(screen.getByTestId('control-options-btn'));
+    expect(screen.getByTestId('menu-cat-filter-cache')).toHaveTextContent('✓');
+    expect(screen.getByTestId('menu-cat-filter-all')).not.toHaveTextContent('✓');
+  });
+
+  it('remounts the detail view container with the enter animation on each sidebar view change only', async () => {
+    const { transport } = createMockTransport({ platform: 'macos' });
+    render(<App client={new CoreClient(transport)} />);
+
+    fireEvent.click(screen.getByTestId('start-scan-button'));
+    await screen.findByTestId('item-list-view');
+    const overview = screen.getByTestId('detail-view');
+    expect(overview).toHaveClass('detail-view', 'motion-view-enter');
+    expect(overview).toHaveAttribute('data-view', 'allClients');
+
+    // 筛选（搜索）变化不属于视图切换：容器保持同一节点，不重播进入动画。
+    fireEvent.change(screen.getByTestId('items-search-input'), { target: { value: 'cache' } });
+    expect(screen.getByTestId('detail-view')).toBe(overview);
+
+    fireEvent.click(screen.getByTestId('nav-history'));
+    await screen.findByTestId('cleanup-history-view');
+    const history = screen.getByTestId('detail-view');
+    expect(history).not.toBe(overview);
+    expect(history).toHaveClass('motion-view-enter');
+    expect(history).toHaveAttribute('data-view', 'history');
+
+    fireEvent.click(screen.getByTestId('nav-excluded'));
+    await screen.findByTestId('excluded-items-view');
+    expect(screen.getByTestId('detail-view')).not.toBe(history);
+    expect(screen.getByTestId('detail-view')).toHaveAttribute('data-view', 'excluded');
+  });
+});
+
+/**
+ * 与 `main.tsx` 相同的启动链：`bootTheme(core)` 完成后才渲染 `<App client={core} boot={…} />`。
+ * 使用假计时器控制握手与 `settings.get` 的返回时机（需求 5.14–5.16、3.13）。
+ */
+describe('boot chain: bootTheme → App', () => {
+  const root = document.documentElement;
+  const SAVED_KIROWEEN = { themeId: 'kiroween', appearanceMode: 'dark' } as const;
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    delete root.dataset.themeKey;
+    delete root.dataset.theme;
+    delete root.dataset.platform;
+  });
+
+  function startBoot(options: MockTransportOptions) {
+    const { transport, request } = createMockTransport({ platform: 'windows', ...options });
+    const core = new CoreClient(transport);
+    const state: { result: BootThemeResult | null } = { result: null };
+    void bootTheme(core).then((result) => (state.result = result));
+    const calls = (method: string) => request.mock.calls.filter(([m]) => m === method).length;
+    const mount = async () => {
+      expect(state.result).not.toBeNull();
+      render(<App client={core} boot={state.result!} />);
+      await act(() => vi.advanceTimersByTimeAsync(0));
+    };
+    return { state, calls, mount };
+  }
+
+  const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  it('settings at 10 ms: saved Kiroween is on the root before render, never re-applied or written back', async () => {
+    const { state, calls, mount } = startBoot({ saved: SAVED_KIROWEEN, settingsDelayMs: 10 });
+    await advance(9);
+    expect(state.result).toBeNull();
+    await advance(1);
+    expect(state.result?.bootFallback).toBe(false);
+    expect(root).toHaveAttribute('data-theme-key', 'kiroween');
+
+    // 从渲染开始记录 data-theme-key 的每次写入：旧值都应是 kiroween，即没有经过任何其他主题。
+    // 回调会在微任务中取走记录，因此在回调中累积，读取时再用 takeRecords 取走尚未投递的部分。
+    const records: MutationRecord[] = [];
+    const observer = new MutationObserver((batch) => records.push(...batch));
+    observer.observe(root, { attributes: true, attributeFilter: ['data-theme-key'], attributeOldValue: true });
+    await mount();
+    await advance(2000);
+    const oldValues = records.concat(observer.takeRecords()).map((record) => record.oldValue);
+    observer.disconnect();
+    expect(oldValues.every((value) => value === 'kiroween')).toBe(true);
+    expect(root).toHaveAttribute('data-theme-key', 'kiroween');
+    expect(screen.getByTestId('toolbar-appearance')).toHaveTextContent('Kiroween');
+    expect(calls('settings.get')).toBe(1);
+    expect(calls('settings.set')).toBe(0);
+  });
+
+  it('settings at 1500 ms: default + system at 1000 ms, then the saved theme via the controller without settings.set', async () => {
+    const { state, calls, mount } = startBoot({ saved: SAVED_KIROWEEN, settingsDelayMs: 1500 });
+    await advance(1000);
+    expect(state.result).toBeNull();
+    await advance(1);
+    expect(state.result?.bootFallback).toBe(true);
+    await mount();
+    expect(root).toHaveAttribute('data-theme-key', 'light');
+    expect(screen.getByTestId('toolbar-appearance')).toHaveTextContent('跟随系统');
+
+    await advance(500);
+    expect(root).toHaveAttribute('data-theme-key', 'kiroween');
+    expect(root).toHaveAttribute('data-theme', 'dark');
+    expect(screen.getByTestId('toolbar-appearance')).toHaveTextContent('Kiroween');
+    expect(calls('settings.get')).toBe(1);
+    expect(calls('settings.set')).toBe(0);
+  });
+
+  it('settings never return: stays on default + system', async () => {
+    const { state, calls, mount } = startBoot({ saved: SAVED_KIROWEEN, settingsDelayMs: null });
+    await advance(1001);
+    expect(state.result?.bootFallback).toBe(true);
+    await mount();
+    await advance(10_000);
+    expect(root).toHaveAttribute('data-theme-key', 'light');
+    expect(screen.getByTestId('toolbar-appearance')).toHaveTextContent('跟随系统');
+    expect(calls('settings.set')).toBe(0);
+  });
+
+  it('settings read rejected: falls back before the timeout and stays there', async () => {
+    const { state, calls, mount } = startBoot({ saved: SAVED_KIROWEEN, settingsDelayMs: 10, failSettingsGet: true });
+    await advance(10);
+    expect(state.result?.bootFallback).toBe(true);
+    await mount();
+    await advance(2000);
+    expect(root).toHaveAttribute('data-theme-key', 'light');
+    expect(calls('settings.set')).toBe(0);
+  });
+
+  it('hung handshake: the app still renders at 1000 ms on default + system', async () => {
+    const { state, mount } = startBoot({ saved: SAVED_KIROWEEN, handshakeDelayMs: null });
+    await advance(1000);
+    expect(state.result).toBeNull();
+    await advance(1);
+    expect(state.result).toMatchObject({ bootFallback: true, platform: null });
+    await mount();
+    expect(root).toHaveAttribute('data-theme-key', 'light');
+    expect(screen.getByTestId('toolbar-appearance')).toHaveTextContent('跟随系统');
+  });
+
+  it('hung handshake on Windows: App starts from the early UA platform guess, not macOS', async () => {
+    // public/boot-platform.js 在首帧前按 UA 写入的预判。
+    root.dataset.platform = 'windows';
+    // 记录每次写入前的旧值：配合最终值，可确认从未经过 macos。
+    // 回调会在微任务中取走记录，因此在回调中累积。
+    const records: MutationRecord[] = [];
+    const observer = new MutationObserver((batch) => records.push(...batch));
+    observer.observe(root, { attributes: true, attributeFilter: ['data-platform'], attributeOldValue: true });
+    const { state, mount } = startBoot({ saved: SAVED_KIROWEEN, handshakeDelayMs: null });
+    await advance(1001);
+    expect(state.result).toMatchObject({ bootFallback: true, platform: 'windows' });
+    await mount();
+    await advance(0);
+    const oldValues = records.concat(observer.takeRecords()).map((record) => record.oldValue);
+    observer.disconnect();
+    expect(root).toHaveAttribute('data-platform', 'windows');
+    expect(oldValues.every((value) => value === 'windows')).toBe(true);
+  });
+
+  it('slow handshake (1200 ms): falls back at 1000 ms, then applies saved settings and the real platform', async () => {
+    const { state, calls, mount } = startBoot({ saved: SAVED_KIROWEEN, handshakeDelayMs: 1200, settingsDelayMs: 10 });
+    await advance(1001);
+    expect(state.result?.bootFallback).toBe(true);
+    await mount();
+    expect(root).toHaveAttribute('data-theme-key', 'light');
+
+    await advance(210);
+    expect(root).toHaveAttribute('data-theme-key', 'kiroween');
+    expect(root).toHaveAttribute('data-platform', 'windows');
+    expect(calls('core.handshake')).toBe(1);
+    expect(calls('settings.get')).toBe(1);
+    expect(calls('settings.set')).toBe(0);
+  });
+
+  it('handshake failure: falls back and App still shows the reinstall banner', async () => {
+    const { state, calls, mount } = startBoot({ failHandshake: true });
+    await advance(0);
+    expect(state.result).toMatchObject({ bootFallback: true, platform: null });
+    await mount();
+    expect(screen.getByTestId('error-banner')).toHaveTextContent('安装不完整');
+    expect(calls('core.handshake')).toBe(1);
+    expect(calls('settings.get')).toBe(0);
+  });
+});
+
+/**
+ * 季节邀请端到端（需求 7.1–7.14、12.6）：只伪造 `Date`，计时器保持真实，
+ * App 内的 ThemeProvider 用 `new Date()` 读取启动日期。
+ */
+describe('seasonal invitation through the App', () => {
+  const root = document.documentElement;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    themeSpy.selectTheme.mockClear();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    delete root.dataset.themeKey;
+    delete root.dataset.theme;
+  });
+
+  const promptYearWrites = (request: ReturnType<typeof createMockTransport>['request']) =>
+    request.mock.calls.filter(([method, params]) => method === 'settings.set' && params && 'seasonalPromptYear' in params);
+
+  /** 等到已保存设置（同一次读取也给出 seasonalPromptYear）被应用。 */
+  async function mountAt(date: Date, options?: MockTransportOptions, expectedLabel = '浅色磨砂') {
+    vi.setSystemTime(date);
+    const mock = createMockTransport(options);
+    render(<App client={new CoreClient(mock.transport)} />);
+    await waitFor(() => expect(screen.getByTestId('toolbar-appearance')).toHaveTextContent(expectedLabel));
+    await act(async () => {});
+    return mock;
+  }
+
+  it.each([
+    ['10 月 24 日', new Date(2026, 9, 24, 23, 59), false],
+    ['10 月 25 日', new Date(2026, 9, 25, 0, 0), true],
+    ['12 月 15 日', new Date(2026, 11, 15, 23, 59), true],
+    ['12 月 16 日', new Date(2026, 11, 16, 0, 0), false],
+  ])('boundary %s: dialog shown = %s, and the shown year is recorded once', async (_label, date, shown) => {
+    const { request } = await mountAt(date);
+    if (shown) {
+      expect(await screen.findByRole('dialog')).toHaveAccessibleName('Kiroween 来了');
+      expect(promptYearWrites(request)).toEqual([['settings.set', { seasonalPromptYear: 2026 }]]);
+    } else {
+      expect(screen.queryByTestId('seasonal-invitation-dialog')).not.toBeInTheDocument();
+      expect(promptYearWrites(request)).toHaveLength(0);
+    }
+  });
+
+  it('a previous year record shows the invitation again', async () => {
+    const again = await mountAt(new Date(2027, 10, 1, 12), { seasonalPromptYear: 2026 });
+    await screen.findByTestId('seasonal-invitation-dialog');
+    expect(promptYearWrites(again.request)).toEqual([['settings.set', { seasonalPromptYear: 2027 }]]);
+  });
+
+  it('this year already shown: no dialog', async () => {
+    const { request } = await mountAt(new Date(2026, 10, 1, 12), { seasonalPromptYear: 2026 });
+    expect(screen.queryByTestId('seasonal-invitation-dialog')).not.toBeInTheDocument();
+    expect(promptYearWrites(request)).toHaveLength(0);
+  });
+
+  it('defers during a scan and still shows after the scan ends past the season', async () => {
+    vi.setSystemTime(new Date(2026, 11, 15, 23, 59));
+    const { transport, request } = createMockTransport({ settingsDelayMs: 50, scanCompleteDelayMs: 200 });
+    render(<App client={new CoreClient(transport)} />);
+    fireEvent.click(await screen.findByTestId('start-scan-button'));
+
+    // 设置已到达（邀请 pending），扫描仍在进行：不显示、不记录。
+    await waitFor(() => expect(screen.getByTestId('toolbar-appearance')).toHaveTextContent('浅色磨砂'));
+    await act(async () => {});
+    expect(screen.queryByTestId('seasonal-invitation-dialog')).not.toBeInTheDocument();
+    expect(promptYearWrites(request)).toHaveLength(0);
+
+    // 扫描结束前季节已过去。
+    vi.setSystemTime(new Date(2026, 11, 16, 0, 1));
+    await screen.findByTestId('item-list-view');
+    await screen.findByTestId('seasonal-invitation-dialog');
+    expect(promptYearWrites(request)).toEqual([['settings.set', { seasonalPromptYear: 2026 }]]);
+  });
+
+  it('a failed "shown" write: after closing, the dialog does not come back this run', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { request } = await mountAt(new Date(2026, 10, 1, 12), { failPromptYearWrite: true });
+    await screen.findByTestId('seasonal-invitation-dialog');
+    expect(promptYearWrites(request)).toHaveLength(1);
+
+    fireEvent.click(screen.getByTestId('seasonal-invitation-dismiss'));
+    await waitFor(() => expect(screen.queryByTestId('seasonal-invitation-dialog')).not.toBeInTheDocument());
+
+    // 一次扫描（busy 开 → 关）不会让邀请重新出现。
+    fireEvent.click(screen.getByTestId('start-scan-button'));
+    await screen.findByTestId('item-list-view');
+    await act(async () => {});
+    expect(screen.queryByTestId('seasonal-invitation-dialog')).not.toBeInTheDocument();
+    expect(promptYearWrites(request)).toHaveLength(1);
+  });
+
+  it('Kiroween already active: no dialog in season', async () => {
+    const { request } = await mountAt(
+      new Date(2026, 10, 1, 12),
+      { saved: { themeId: 'kiroween', appearanceMode: 'light' } },
+      'Kiroween',
+    );
+    expect(screen.queryByTestId('seasonal-invitation-dialog')).not.toBeInTheDocument();
+    expect(promptYearWrites(request)).toHaveLength(0);
+  });
+
+  it('outside the season Kiroween is still selectable from the panel', async () => {
+    const { request } = await mountAt(new Date(2026, 6, 1, 12));
+    expect(screen.queryByTestId('seasonal-invitation-dialog')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('toolbar-appearance'));
+    fireEvent.click(screen.getByTestId('theme-option-kiroween'));
+    expect(root).toHaveAttribute('data-theme-key', 'kiroween');
+    await waitFor(() => {
+      expect(request).toHaveBeenCalledWith('settings.set', { themeId: 'kiroween', appearanceMode: 'light' });
+    });
+
+    fireEvent.click(screen.getByTestId('toolbar-appearance'));
+    fireEvent.click(screen.getByTestId('theme-option-light'));
+    expect(root).toHaveAttribute('data-theme-key', 'light');
+    fireEvent.click(screen.getByTestId('toolbar-appearance'));
+    fireEvent.click(screen.getByTestId('theme-option-kiroween'));
+    expect(root).toHaveAttribute('data-theme-key', 'kiroween');
+    expect(screen.getByTestId('toolbar-appearance')).toHaveTextContent('Kiroween');
+  });
+
+  it('试用 Kiroween switches to Kiroween through the invitation path and persists it', async () => {
+    const { request } = await mountAt(new Date(2026, 10, 1, 12));
+    const accept = await screen.findByTestId('seasonal-invitation-accept');
+    expect(accept).toHaveFocus();
+    fireEvent.click(accept);
+
+    expect(root).toHaveAttribute('data-theme-key', 'kiroween');
+    expect(screen.getByTestId('toolbar-appearance')).toHaveTextContent('Kiroween');
+    // 走控制器的 acceptInvitation（来源 invitation），而不是面板的 selectTheme。
+    expect(themeSpy.selectTheme).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(request).toHaveBeenCalledWith('settings.set', { themeId: 'kiroween', appearanceMode: 'light' });
+    });
+    await waitFor(() => expect(screen.queryByTestId('seasonal-invitation-dialog')).not.toBeInTheDocument());
+  });
+
+  it('Esc (same as 关闭) keeps the theme and returns focus to the previously focused element', async () => {
+    vi.setSystemTime(new Date(2026, 10, 1, 12));
+    const { transport, request } = createMockTransport();
+    render(<App client={new CoreClient(transport)} />);
+    const appearanceButton = screen.getByTestId('toolbar-appearance');
+    appearanceButton.focus();
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(screen.getByTestId('seasonal-invitation-accept')).toHaveFocus();
+
+    fireEvent.keyDown(screen.getByTestId('seasonal-invitation-accept'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('seasonal-invitation-dialog')).not.toBeInTheDocument());
+    expect(appearanceButton).toHaveFocus();
+    expect(root).toHaveAttribute('data-theme-key', 'light');
+    expect(request.mock.calls.some(([m, p]) => m === 'settings.set' && p && 'themeId' in p)).toBe(false);
   });
 });

@@ -82,6 +82,8 @@ export interface ScanProgressClientDTO {
   state: ScanClientDetectionState;
   cleanableBytes: number;
   itemCount: number;
+  /** 首次 measured 时分配的单调完成序号；检测中或旧版 sidecar 缺省。 */
+  measuredSeq?: number;
 }
 
 export interface ScanProgressNotification {
@@ -285,9 +287,28 @@ export interface DiskCapacityDTO {
   available: number | null;
 }
 
+export type ThemeId = 'default' | 'kiroween';
+
 export interface SettingsDTO {
   appearanceMode: AppearanceMode;
+  /** 旧版边车不返回该字段。 */
+  themeId?: ThemeId;
+  /** 旧版边车不返回该字段。 */
+  seasonalPromptYear?: number | null;
 }
+
+/** `settings.set` 的部分补丁：只更新传入的字段。 */
+export type SettingsPatch = Partial<{
+  appearanceMode: AppearanceMode;
+  themeId: ThemeId;
+  seasonalPromptYear: number;
+}>;
+
+/** 经 CoreClient 规范化后的设置：`themeId` 与 `seasonalPromptYear` 一定存在。 */
+export type NormalizedSettingsDTO = SettingsDTO & {
+  themeId: ThemeId;
+  seasonalPromptYear: number | null;
+};
 
 export type SidebarSelection =
   | { kind: 'allClients' }
@@ -297,16 +318,15 @@ export type SidebarSelection =
   | { kind: 'clientProjects'; clientId: string };
 
 export type MenuActionId =
+  | 'app.checkForUpdates'
   | 'scan.start'
-  | 'scan.return'
   | 'customDirs.openAdd'
   | 'nav.history'
   | 'nav.excluded'
   | 'selection.recommended'
   | 'selection.selectAll'
   | 'selection.invert'
-  | 'selection.clear'
-  | 'appearance.cycle';
+  | 'selection.clear';
 
 export const PROTOCOL_VERSION = '1.0';
 export const CLIENT_VERSION = '2.0.0';

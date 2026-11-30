@@ -23,6 +23,14 @@ public protocol ScanPerforming: Sendable {
         now: Date?,
         onProgress: ScanProgressHandler?
     ) -> ScanReport
+    /// 带进度上报与跨线程取消检查的只读扫描：`isCancelled` 可在 GCD 并发线程中安全读取。
+    func scan(
+        customDirectories: [CustomScanDirectory],
+        excludedItems: [ExcludedItemRecord],
+        now: Date?,
+        onProgress: ScanProgressHandler?,
+        isCancelled: @escaping @Sendable () -> Bool
+    ) -> ScanReport
 }
 
 extension ScanPerforming {
@@ -37,6 +45,21 @@ extension ScanPerforming {
             customDirectories: customDirectories,
             excludedItems: excludedItems,
             now: now
+        )
+    }
+
+    public func scan(
+        customDirectories: [CustomScanDirectory],
+        excludedItems: [ExcludedItemRecord],
+        now: Date?,
+        onProgress: ScanProgressHandler?,
+        isCancelled: @escaping @Sendable () -> Bool
+    ) -> ScanReport {
+        scan(
+            customDirectories: customDirectories,
+            excludedItems: excludedItems,
+            now: now,
+            onProgress: onProgress
         )
     }
 }
@@ -162,6 +185,23 @@ public struct ScanEngine: ScanPerforming, Sendable {
         now: Date? = nil,
         onProgress: ScanProgressHandler? = nil
     ) -> ScanReport {
+        scan(
+            customDirectories: customDirectories,
+            excludedItems: excludedItems,
+            now: now,
+            onProgress: onProgress,
+            isCancelled: { Task.isCancelled }
+        )
+    }
+
+    /// 执行全量只读扫描，支持跨 GCD 工作线程安全读取的取消回调
+    public func scan(
+        customDirectories: [CustomScanDirectory] = [],
+        excludedItems: [ExcludedItemRecord] = [],
+        now: Date? = nil,
+        onProgress: ScanProgressHandler? = nil,
+        isCancelled: @escaping @Sendable () -> Bool
+    ) -> ScanReport {
         let referenceNow = now ?? fixedNow ?? Date()
         let excludedMatcher = ExcludedItemMatcher(records: excludedItems, caseInsensitive: platform.pathsAreCaseInsensitive)
         let progress = onProgress.map { ScanProgressEmitter(handler: $0) }
@@ -173,14 +213,15 @@ public struct ScanEngine: ScanPerforming, Sendable {
         progress?.update(stage: .scanningClients)
         let profiles = builtInProfiles
         DispatchQueue.concurrentPerform(iterations: profiles.count) { index in
-            if Task.isCancelled { return }
+            if isCancelled() { return }
             let localFM = FileManager()
             let summary = scanProfile(
                 profiles[index],
                 referenceNow: referenceNow,
                 excludedMatcher: excludedMatcher,
                 fileManager: localFM,
-                progress: progress
+                progress: progress,
+                isCancelled: isCancelled
             )
             resultsLock.withLock { state in
                 state[index] = summary
@@ -190,9 +231,11 @@ public struct ScanEngine: ScanPerforming, Sendable {
         let builtInResults = resultsLock.withLock { $0 }.compactMap { $0 }
 
         // 2. 分层扫描 `/private/tmp` 与系统用户临时目录（若已配置），并合并归属到对应客户端
-        progress?.update(stage: .analyzingCacheFiles)
+        if !isCancelled() {
+            progress?.update(stage: .analyzingCacheFiles)
+        }
         let tempScanResult: TempDirectoryScanResult
-        if !Task.isCancelled && (systemTempRoot != nil || userTempRoot != nil) {
+        if !isCancelled() && (systemTempRoot != nil || userTempRoot != nil) {
             let tempScanner = TempDirectoryScanner(
                 safetyGuard: safetyGuard,
                 sizer: sizer,
@@ -208,7 +251,8 @@ public struct ScanEngine: ScanPerforming, Sendable {
                 builtInProfiles: builtInProfiles,
                 referenceNow: referenceNow,
                 excludedMatcher: excludedMatcher,
-                fileManager: FileManager()
+                fileManager: FileManager(),
+                isCancelled: isCancelled
             )
         } else {
             tempScanResult = TempDirectoryScanResult()
@@ -319,21 +363,24 @@ public struct ScanEngine: ScanPerforming, Sendable {
         // 4. 扫描用户自定义目录（即便当前为空也保留分组，便于在侧栏查看或移除）
         let customFM = FileManager()
         for customDirectory in customDirectories {
-            if Task.isCancelled { break }
+            if isCancelled() { break }
             let profile = customDirectory.toClientProfile()
             let result = scanProfile(
                 profile,
                 referenceNow: referenceNow,
                 excludedMatcher: excludedMatcher,
                 fileManager: customFM,
-                progress: progress
+                progress: progress,
+                isCancelled: isCancelled
             )
             totalSkippedProtected += result.skippedProtectedCount
             summaries.append(result)
         }
 
         // 5. 汇总各客户端条目、过滤排除项并生成最终报告
-        progress?.update(stage: .tallyingCleanableSpace)
+        if !isCancelled() {
+            progress?.update(stage: .tallyingCleanableSpace)
+        }
         let report = ScanReport(
             scannedAt: referenceNow,
             clientSummaries: summaries,
@@ -341,7 +388,9 @@ public struct ScanEngine: ScanPerforming, Sendable {
             detectedBuiltInClientsCount: detectedBuiltInCount,
             skippedProtectedCount: totalSkippedProtected
         ).filtering(excluding: excludedMatcher)
-        progress?.flush()
+        if !isCancelled() {
+            progress?.flush()
+        }
 
         return report
     }
@@ -353,7 +402,8 @@ public struct ScanEngine: ScanPerforming, Sendable {
         referenceNow: Date,
         excludedMatcher userExclusions: ExcludedItemMatcher,
         fileManager: FileManager,
-        progress: ScanProgressEmitter? = nil
+        progress: ScanProgressEmitter? = nil,
+        isCancelled: @escaping @Sendable () -> Bool = { Task.isCancelled }
     ) -> ClientScanSummary {
         var discoveredItems: [CleanableItem] = []
         var protectedItems: [CleanableItem] = []
@@ -361,7 +411,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
         var seenProtectedPaths: Set<String> = []
         var skippedProtectedCount = 0
         var hasDetectedClient = false
-        var sessionIndex = profile.isCustom
+        var sessionIndex = profile.isCustom || isCancelled()
             ? ClientSessionIndex()
             : sessionReader.loadClientSessionIndex(
                 clientID: profile.id,
@@ -374,7 +424,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
         let orderedRules = Self.prioritizedRulesForSessionAssociation(profile.rules)
 
         for rule in orderedRules {
-            if Task.isCancelled { break }
+            if isCancelled() { break }
             // Keep project ownership available even when a session is hidden by an exclusion.
             let isProjectRule = !profile.isCustom && (rule.category == .sessions
                 || SessionMetadataReader.exclusiveArtifactRuleIDs.contains(rule.id))
@@ -411,10 +461,12 @@ public struct ScanEngine: ScanPerforming, Sendable {
                 guard let inspection = sizer.inspect(
                     url: targetURL,
                     safetyGuard: nil,
-                    fileManager: fileManager
+                    fileManager: fileManager,
+                    isCancelled: isCancelled
                 ) else {
                     continue
                 }
+                if isCancelled() { break }
 
                 // 跳过完全空的受保护目录（如新建尚未使用的空 skills 目录），避免视觉噪音
                 if inspection.isDirectory && inspection.fileCount == 0 && inspection.sizeBytes == 0 {
@@ -425,8 +477,9 @@ public struct ScanEngine: ScanPerforming, Sendable {
                 guard seenProtectedPaths.insert(canonicalPath).inserted else { continue }
 
                 let hardProtectionReason = safetyGuard.validateTargetRecursively(
-                    targetURL, fileManager: fileManager, allowUserOverride: true
+                    targetURL, fileManager: fileManager, allowUserOverride: true, isCancelled: isCancelled
                 ).blockReason
+                if isCancelled() { break }
                 protectedItems.append(
                     CleanableItem(
                         clientID: profile.id,
@@ -460,10 +513,12 @@ public struct ScanEngine: ScanPerforming, Sendable {
                 guard let inspection = sizer.inspect(
                     url: targetURL,
                     safetyGuard: safetyGuard,
-                    fileManager: fileManager
+                    fileManager: fileManager,
+                    isCancelled: isCancelled
                 ) else {
                     continue
                 }
+                if isCancelled() { break }
 
                 // 若目录内包含受保护凭据/配置/数据库，则出于安全原则整目录跳过
                 if inspection.protectedDescendantReason != nil {
@@ -521,7 +576,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                 guard isDirectory else {
                     let fileCheck = safetyGuard.validateTarget(targetURL, fileManager: fileManager)
                     guard fileCheck.isAllowed,
-                          let inspection = sizer.inspect(url: targetURL, safetyGuard: safetyGuard, fileManager: fileManager) else {
+                          let inspection = sizer.inspect(url: targetURL, safetyGuard: safetyGuard, fileManager: fileManager, isCancelled: isCancelled) else {
                         skippedProtectedCount += 1
                         continue
                     }
@@ -565,7 +620,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                 }
 
                 for childURL in children {
-                    if Task.isCancelled { break }
+                    if isCancelled() { break }
                     if childURL.lastPathComponent == ".DS_Store" { continue }
                     if excludedMatcher.isExcluded(childURL) { continue }
 
@@ -578,10 +633,12 @@ public struct ScanEngine: ScanPerforming, Sendable {
                     guard let inspection = sizer.inspect(
                         url: childURL,
                         safetyGuard: safetyGuard,
-                        fileManager: fileManager
+                        fileManager: fileManager,
+                        isCancelled: isCancelled
                     ) else {
                         continue
                     }
+                    if isCancelled() { break }
 
                     if inspection.protectedDescendantReason != nil {
                         skippedProtectedCount += 1
@@ -673,7 +730,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                 }
 
                 for projectDirURL in projectDirs {
-                    if Task.isCancelled { break }
+                    if isCancelled() { break }
                     if excludedMatcher.isExcluded(projectDirURL) { continue }
                     guard (try? platform.identity(at: projectDirURL))?.kind == .directory,
                           let rawSessionEntries = try? platform.contentsOfDirectory(at: projectDirURL) else {
@@ -690,7 +747,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
 
                     let projectFolderName = projectDirURL.lastPathComponent
                     for sessionURL in sessionEntries {
-                        if Task.isCancelled { break }
+                        if isCancelled() { break }
                         let entryName = sessionURL.lastPathComponent
                         if entryName == ".DS_Store" { continue }
                         if excludedMatcher.isExcluded(sessionURL) { continue }
@@ -704,10 +761,12 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         guard let inspection = sizer.inspect(
                             url: sessionURL,
                             safetyGuard: safetyGuard,
-                            fileManager: fileManager
+                            fileManager: fileManager,
+                            isCancelled: isCancelled
                         ) else {
                             continue
                         }
+                        if isCancelled() { break }
 
                         if inspection.protectedDescendantReason != nil {
                             skippedProtectedCount += 1
@@ -780,7 +839,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                 var pending = (try? platform.contentsOfDirectory(at: targetURL))?.reversed().map { $0 } ?? []
 
                 while let fileURL = pending.popLast() {
-                    if Task.isCancelled { break }
+                    if isCancelled() { break }
                     guard !fileURL.lastPathComponent.hasPrefix("."), !excludedMatcher.isExcluded(fileURL),
                           let identity = try? platform.identity(at: fileURL), !identity.isHiddenOrSystem else { continue }
                     if identity.kind == .directory {
@@ -810,10 +869,12 @@ public struct ScanEngine: ScanPerforming, Sendable {
                     guard let inspection = sizer.inspect(
                         url: fileURL,
                         safetyGuard: nil,
-                        fileManager: fileManager
+                        fileManager: fileManager,
+                        isCancelled: isCancelled
                     ) else {
                         continue
                     }
+                    if isCancelled() { break }
 
                     let canonicalPath = fileURL.standardizedFileURL.path
                     guard seenCleanablePaths.insert(canonicalPath).inserted else { continue }

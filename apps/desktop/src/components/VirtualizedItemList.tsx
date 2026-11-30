@@ -12,7 +12,9 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
+import { MiddleEllipsisPath } from './MiddleEllipsisPath';
+import { Presence, useRetainedValue } from './Presence';
 import {
   abbreviatePath,
   categoryDisplayName,
@@ -21,7 +23,8 @@ import {
   recommendationDisplayName,
   revealActionTitle,
 } from '../lib/format';
-import { CATEGORY_COLORS, RECOMMENDATION_COLORS } from '../lib/theme';
+import { motionDuration } from '../lib/motion';
+import { CATEGORY_COLORS, RECOMMENDATION_FILL, RECOMMENDATION_TEXT } from '../lib/theme';
 import { buildVirtualRows, computeNeededPages, ITEMS_PAGE_SIZE } from '../lib/virtualRows';
 import type {
   CleanableItemDTO,
@@ -53,10 +56,153 @@ interface VirtualizedItemListProps {
   viewportKey: string;
 }
 
+/** 进入动画的错开间隔与行数上限（需求 9.7）。 */
+export const ROW_ENTER_STAGGER_MS = 18;
+export const ROW_ENTER_MAX = 8;
+/** 最后一行的延迟 + --dur-enter（220 ms）+ 余量，之后清除 data-enter，复用的行不会重播。 */
+const ROW_ENTER_CLEAR_MS = ROW_ENTER_STAGGER_MS * (ROW_ENTER_MAX - 1) + 220 + 120;
+
+interface RowEnterState {
+  epoch: number;
+  /** 行 key → 在视口内的顺序（0 起）。 */
+  order: Map<string, number>;
+}
+
+/** 可见集合签名：视图范围/筛选/搜索键加各分组的数量与大小。滚动与勾选不影响它。 */
+export function listSignatureOf(viewportKey: string, total: number, groups: ItemGroupDTO[]): string {
+  let signature = `${viewportKey}|${total}`;
+  for (const group of groups) {
+    signature += `|${group.recommendation}:${group.itemCount}:${group.totalBytes}`;
+  }
+  return signature;
+}
+
+/**
+ * 返回此刻与视口 [scrollTop, scrollTop + viewportHeight) 相交的前 ROW_ENTER_MAX 行的 key 与顺序。
+ * 用二分查找定位首个可见行，只遍历可见的少数几行，与总行数无关。
+ */
+export function captureVisibleRowKeys(
+  rows: ReadonlyArray<{ key: string }>,
+  measurements: ReadonlyArray<{ index: number; start: number; end: number }>,
+  scrollTop: number,
+  viewportHeight: number,
+  max: number = ROW_ENTER_MAX,
+): Map<string, number> {
+  const order = new Map<string, number>();
+  if (viewportHeight <= 0 || measurements.length === 0) return order;
+  const bottom = scrollTop + viewportHeight;
+  let lo = 0;
+  let hi = measurements.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (measurements[mid].end <= scrollTop) lo = mid + 1;
+    else hi = mid;
+  }
+  for (let i = lo; i < measurements.length && order.size < max; i += 1) {
+    const m = measurements[i];
+    if (m.start >= bottom) break;
+    if (m.end <= scrollTop) continue;
+    const row = rows[m.index];
+    if (row) order.set(row.key, order.size);
+  }
+  return order;
+}
+
+/** 同时播放退出动画的覆盖层克隆上限（需求 9.8、13.2）。 */
+export const ROW_EXIT_MAX = 12;
+
+interface ExitRowSnapshot {
+  itemId: string;
+  node: HTMLElement;
+}
+
+interface ExitSnapshot {
+  viewportKey: string;
+  rows: ExitRowSnapshot[];
+}
+
+/**
+ * 克隆 content 中位于 visibleKeys 内、且已加载真实条目（非骨架）的行容器。
+ * 克隆保留 .virtual-row 的 transform 定位，去掉测试标识、进入标记与可交互性。
+ */
+export function snapshotExitRows(
+  content: Element | null | undefined,
+  visibleKeys: ReadonlyMap<string, number>,
+  max: number = ROW_EXIT_MAX,
+): ExitRowSnapshot[] {
+  if (!content || visibleKeys.size === 0) return [];
+  const rows: ExitRowSnapshot[] = [];
+  for (const wrapper of Array.from(content.querySelectorAll<HTMLElement>(':scope > .virtual-row[data-row-key]'))) {
+    if (rows.length >= max) break;
+    if (!visibleKeys.has(wrapper.dataset.rowKey ?? '')) continue;
+    const itemId = wrapper.querySelector<HTMLElement>('[data-testid="scan-item-row"]')?.dataset.itemId;
+    if (!itemId) continue;
+    const node = wrapper.cloneNode(true) as HTMLElement;
+    node.removeAttribute('data-enter');
+    node.removeAttribute('data-row-key');
+    node.style.removeProperty('--row-enter-delay');
+    for (const el of [node, ...Array.from(node.querySelectorAll<HTMLElement>('*'))]) {
+      el.removeAttribute('data-testid');
+      el.removeAttribute('data-item-id');
+      el.removeAttribute('data-row-index');
+      el.removeAttribute('id');
+    }
+    node.dataset.exitItemId = itemId;
+    rows.push({ itemId, node });
+  }
+  return rows;
+}
+
+/**
+ * 为 presentIds 中已不存在的快照行挂载退出覆盖层，返回挂载的克隆数。
+ * 每个克隆在 animationend 或 fallbackMs 兜底超时后移除；层空时一并移除。
+ */
+export function mountExitOverlays(
+  content: Element,
+  snapshot: ReadonlyArray<ExitRowSnapshot>,
+  presentIds: ReadonlySet<string>,
+  fallbackMs: number,
+): number {
+  const gone = snapshot.filter((row) => !presentIds.has(row.itemId));
+  if (gone.length === 0) return 0;
+  let layer = content.querySelector<HTMLElement>(':scope > .row-exit-layer');
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.className = 'row-exit-layer';
+    layer.setAttribute('aria-hidden', 'true');
+    layer.setAttribute('inert', '');
+    layer.dataset.testid = 'row-exit-layer';
+    content.appendChild(layer);
+  }
+  const host = layer;
+  for (const { node } of gone) {
+    node.setAttribute('data-exit', '');
+    let removed = false;
+    const remove = () => {
+      if (removed) return;
+      removed = true;
+      window.clearTimeout(timer);
+      node.remove();
+      if (host.childElementCount === 0) host.remove();
+    };
+    const timer = window.setTimeout(remove, fallbackMs);
+    // 只认行卡片自身的退出动画结束，忽略克隆内部其他动画冒泡上来的事件。
+    node.addEventListener('animationend', (event) => {
+      if ((event.target as Element | null)?.parentElement === node) remove();
+    });
+    host.appendChild(node);
+  }
+  return gone.length;
+}
+
 interface ContextMenuState {
   item: CleanableItemDTO;
   x: number;
   y: number;
+}
+
+function isLongOrSessionTitle(item: CleanableItemDTO): boolean {
+  return Boolean(item.sessionTitle) || item.preferredTitle.length > 42;
 }
 
 export function VirtualizedItemList({
@@ -85,6 +231,7 @@ export function VirtualizedItemList({
   const headerRef = useRef<HTMLDivElement | null>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+  const shownMenu = useRetainedValue(contextMenu);
 
   useLayoutEffect(() => {
     const element = headerRef.current;
@@ -108,12 +255,116 @@ export function VirtualizedItemList({
     overscan: 12,
   });
 
-  // Scroll back to top when viewport scope/filter changes
-  useEffect(() => {
+  // Scroll back to top when viewport scope/filter changes.
+  // Layout effect so the row-enter capture below already sees the reset scroll position.
+  useLayoutEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = 0;
     }
   }, [viewportKey]);
+
+  // listEpoch（需求 9.7）：可见集合因筛选、搜索、排除或清理而变化时递增，滚动不递增。
+  // 签名只取视图范围/筛选键与各分组的数量和大小，勾选状态变化不会改变它。
+  const listSignature = listSignatureOf(viewportKey, total, groups);
+  const [epochState, setEpochState] = useState({ signature: listSignature, epoch: 0 });
+  if (epochState.signature !== listSignature) {
+    setEpochState({ signature: listSignature, epoch: epochState.epoch + 1 });
+  }
+  const listEpoch = epochState.epoch;
+
+  // 退出覆盖层（需求 9.8）：分页数据或可见集合变化时，在渲染阶段（DOM 仍是上一次提交）
+  // 克隆上次提交时视口内的真实条目行。App 在排除/清理后会先清空分页（显示骨架）再拉取，
+  // 所以只有 DOM 中有真实条目时才替换快照，骨架阶段保留之前的快照。滚动不触发克隆。
+  const lastVisibleRef = useRef<{ viewportKey: string; keys: Map<string, number> }>({
+    viewportKey,
+    keys: new Map(),
+  });
+  const exitSnapshotRef = useRef<ExitSnapshot | null>(null);
+  const snapshotSourceRef = useRef({ pageItems, signature: listSignature });
+  if (snapshotSourceRef.current.pageItems !== pageItems || snapshotSourceRef.current.signature !== listSignature) {
+    snapshotSourceRef.current = { pageItems, signature: listSignature };
+    const content = scrollRef.current?.querySelector(':scope > .virtual-list-content');
+    if (content?.querySelector('[data-testid="scan-item-row"]')) {
+      exitSnapshotRef.current = {
+        viewportKey: lastVisibleRef.current.viewportKey,
+        rows: snapshotExitRows(content, lastVisibleRef.current.keys),
+      };
+    }
+  }
+
+  // epoch 变化瞬间位于视口内的行（最多 ROW_ENTER_MAX 行）获得 data-enter，按序错开。
+  // 之后因滚动挂载的行不在该集合内，从不播放进入动画；动画窗口结束后整体清除。
+  const [rowEnter, setRowEnter] = useState<RowEnterState | null>(null);
+  useLayoutEffect(() => {
+    if (listEpoch === 0) return;
+    const element = scrollRef.current;
+    const order = element
+      ? captureVisibleRowKeys(rows, virtualizer.measurementsCache, element.scrollTop, element.clientHeight)
+      : new Map<string, number>();
+    if (order.size === 0) {
+      setRowEnter(null);
+      return;
+    }
+    setRowEnter({ epoch: listEpoch, order });
+    const timer = window.setTimeout(() => setRowEnter(null), ROW_ENTER_CLEAR_MS);
+    return () => window.clearTimeout(timer);
+    // 只在 epoch 变化时捕获；rows 与 measurements 在同一次渲染中已更新。
+  }, [listEpoch]);
+
+  // epoch 变化后：同一视图内此前可见、现已不在已加载数据中的条目，在覆盖层上播放退出动画。
+  // 视图/筛选切换（viewportKey 变化）不播放；视口内仍是未加载骨架时无法判断是否被移除，跳过。
+  useLayoutEffect(() => {
+    if (listEpoch === 0) return;
+    const snapshot = exitSnapshotRef.current;
+    exitSnapshotRef.current = null;
+    if (!snapshot || snapshot.rows.length === 0 || snapshot.viewportKey !== viewportKey) return;
+    const element = scrollRef.current;
+    const content = element?.querySelector(':scope > .virtual-list-content');
+    if (!element || !content) return;
+    const visible = captureVisibleRowKeys(
+      rows,
+      virtualizer.measurementsCache,
+      element.scrollTop,
+      element.clientHeight,
+      ROW_EXIT_MAX,
+    );
+    for (const key of visible.keys()) {
+      if (key.startsWith('item-') && !lookupItem(Number(key.slice(5)))) return;
+    }
+    const presentIds = new Set<string>();
+    for (const page of pageItems.values()) {
+      for (const item of page) presentIds.add(item.id);
+    }
+    mountExitOverlays(content, snapshot.rows, presentIds, motionDuration('exit') + 50);
+    // 只在 epoch 变化时比对；rows、pageItems 在同一次渲染中已更新。
+  }, [listEpoch]);
+
+  // 每次提交后记录视口内的行（二分查找，只遍历可见的少数几行），供下次快照使用。
+  useLayoutEffect(() => {
+    const element = scrollRef.current;
+    lastVisibleRef.current = {
+      viewportKey,
+      keys: element
+        ? captureVisibleRowKeys(
+            rows,
+            virtualizer.measurementsCache,
+            element.scrollTop,
+            element.clientHeight,
+            ROW_EXIT_MAX,
+          )
+        : new Map(),
+    };
+  });
+
+  const rowEnterProps = (key: string): { 'data-enter'?: string; enterStyle?: CSSProperties } => {
+    const position = rowEnter?.order.get(key);
+    if (rowEnter === null || position === undefined) return {};
+    return {
+      // 交替两个同构 keyframes：连续两个 epoch 都命中同一行时也会重新播放。
+      'data-enter': rowEnter.epoch % 2 === 0 ? 'a' : 'b',
+      enterStyle: { '--row-enter-delay': `${position * ROW_ENTER_STAGGER_MS}ms` } as CSSProperties,
+    };
+  };
 
   const virtualItems = virtualizer.getVirtualItems();
 
@@ -198,28 +449,39 @@ export function VirtualizedItemList({
   };
 
   return (
-    <div ref={scrollRef} className="page-scroll virtual-list-viewport" data-testid="virtual-item-list">
+    <div
+      ref={scrollRef}
+      className="page-scroll virtual-list-viewport"
+      data-testid="virtual-item-list"
+      data-list-epoch={listEpoch}
+    >
       {stickyHeader}
       <div className="virtual-list-content" style={{ height: virtualizer.getTotalSize() }}>
         {virtualItems.map((vRow) => {
           const desc = rows[vRow.index];
           if (!desc) return null;
           const rowPosition = `translateY(${vRow.start - headerHeight}px)`;
+          const { 'data-enter': enterAttr, enterStyle } = rowEnterProps(desc.key);
 
           if (desc.kind === 'sectionHeader') {
             const rec: CleanupRecommendation = desc.recommendation;
-            const tint = RECOMMENDATION_COLORS[rec];
+            const tint = RECOMMENDATION_FILL[rec];
+            const textTint = RECOMMENDATION_TEXT[rec];
             const canBulk = rec === 'recommended' || rec === 'reviewSuggested';
 
             return (
               <div
                 key={desc.key}
+                className="virtual-row"
+                data-row-key={desc.key}
+                data-enter={enterAttr}
                 style={{
                   position: 'absolute',
                   top: 0,
                   left: 0,
                   width: '100%',
                   transform: rowPosition,
+                  ...enterStyle,
                 }}
               >
                 <div className="section-header-row" data-testid={`section-header-${rec}`}>
@@ -237,9 +499,9 @@ export function VirtualizedItemList({
                         {desc.allBulkSelected && <Check size={12} strokeWidth={3} />}
                       </button>
                     ) : (
-                      <ShieldAlert size={15} style={{ color: tint }} />
+                      <ShieldAlert size={15} style={{ color: textTint }} />
                     )}
-                    <span style={{ fontWeight: 700, fontSize: 12.5, color: tint }}>
+                    <span style={{ fontWeight: 700, fontSize: 12.5, color: textTint }}>
                       {recommendationDisplayName(rec)}
                     </span>
                     <span className="mono-num" style={{ fontSize: 11.5, color: 'var(--text-tertiary)' }}>
@@ -261,12 +523,16 @@ export function VirtualizedItemList({
             return (
               <div
                 key={desc.key}
+                className="virtual-row"
+                data-row-key={desc.key}
+                data-enter={enterAttr}
                 style={{
                   position: 'absolute',
                   top: 0,
                   left: 0,
                   width: '100%',
                   transform: rowPosition,
+                  ...enterStyle,
                 }}
               >
                 <div className={`item-row-card ${cornerClasses}`}>
@@ -281,27 +547,29 @@ export function VirtualizedItemList({
           }
 
           const isLocked = Boolean(item.hardProtectionReason);
-          const recColor = RECOMMENDATION_COLORS[item.recommendation];
+          const recColor = RECOMMENDATION_FILL[item.recommendation];
           const catColor = CATEGORY_COLORS[item.category];
           const abbrPath = abbreviatePath(item.path, platform);
-          const subtitle = item.hardProtectionReason
-            ? `${abbrPath} · ${item.hardProtectionReason}`
-            : `${abbrPath} · ${item.safetyNote}`;
-          const hasLongOrSessionTitle = Boolean(item.sessionTitle) || item.preferredTitle.length > 42;
+          const safetyText = item.hardProtectionReason || item.safetyNote;
+          const hasLongOrSessionTitle = isLongOrSessionTitle(item);
 
           return (
             <div
               key={desc.key}
+              className="virtual-row"
+              data-row-key={desc.key}
+              data-enter={enterAttr}
               style={{
                 position: 'absolute',
                 top: 0,
                 left: 0,
                 width: '100%',
                 transform: rowPosition,
+                ...enterStyle,
               }}
             >
               <div
-                className={`item-row-card ${cornerClasses} ${item.selected ? `selected-${item.recommendation}` : ''}`}
+                className={`item-row-card ${cornerClasses} ${item.selected ? `is-selected selected-${item.recommendation}` : ''}`}
                 data-testid="scan-item-row"
                 data-item-id={item.id}
                 data-row-index={desc.globalItemIndex}
@@ -357,7 +625,7 @@ export function VirtualizedItemList({
 
                     {item.sessionProjectName && (
                       <span
-                        className="badge-pill"
+                        className="badge-pill badge-shrink"
                         style={{ background: 'var(--surface-muted)', color: 'var(--text-secondary)' }}
                       >
                         {item.sessionProjectName}
@@ -366,7 +634,7 @@ export function VirtualizedItemList({
 
                     {item.sourceBadge && (
                       <span
-                        className="badge-pill"
+                        className="badge-pill badge-shrink"
                         style={{ background: 'var(--surface-muted)', color: 'var(--text-secondary)' }}
                       >
                         {item.sourceBadge}
@@ -376,7 +644,10 @@ export function VirtualizedItemList({
                     {item.isRecentlyModified && (
                       <span
                         className="badge-pill"
-                        style={{ background: 'rgba(250, 168, 56, 0.16)', color: 'var(--accent-review)' }}
+                        style={{
+                          background: 'color-mix(in srgb, var(--fill-review) 16%, transparent)',
+                          color: 'var(--text-review)',
+                        }}
                       >
                         近期活跃
                       </span>
@@ -385,15 +656,23 @@ export function VirtualizedItemList({
                     {isLocked && (
                       <span
                         className="badge-pill"
-                        style={{ background: 'rgba(224, 107, 122, 0.16)', color: 'var(--accent-risk)' }}
+                        style={{
+                          background: 'color-mix(in srgb, var(--fill-risk) 16%, transparent)',
+                          color: 'var(--text-risk)',
+                        }}
                       >
                         已锁定
                       </span>
                     )}
                   </div>
 
-                  <div className="item-row-detail" title={`${item.safetyNote}\n路径：${item.path}`}>
-                    <span className="mono-path">{subtitle}</span>
+                  <div className="item-row-detail">
+                    <MiddleEllipsisPath
+                      path={abbrPath}
+                      fullPath={item.path}
+                      suffix={safetyText}
+                      title={`${safetyText}\n路径：${item.path}`}
+                    />
                   </div>
                 </div>
 
@@ -405,6 +684,8 @@ export function VirtualizedItemList({
                     flexShrink: 0,
                   }}
                 >
+                  {/* 行内操作（需求 11.9、11.10）：仅以 opacity 隐藏，按钮始终在 DOM 与 Tab 顺序中。 */}
+                  <div className="row-actions" data-testid="item-row-actions">
                   {hasLongOrSessionTitle && (
                     <button
                       type="button"
@@ -443,6 +724,7 @@ export function VirtualizedItemList({
                   >
                     <MoreHorizontal size={14} />
                   </button>
+                  </div>
 
                   <div style={{ textAlign: 'right', minWidth: 74, marginLeft: 4 }}>
                     <div className="mono-num" style={{ fontWeight: 700, fontSize: 12.5 }}>
@@ -459,74 +741,47 @@ export function VirtualizedItemList({
         })}
       </div>
 
-      {contextMenu && (
+      {/* 关闭时 contextMenu 立即清空，退出动画期间用保留的菜单内容（需求 9.6）。 */}
+      <Presence present={contextMenu !== null}>
+        {shownMenu && (
         <div
-          className="popover-menu"
-          style={{ left: contextMenu.x, top: contextMenu.y }}
+          className="popover-menu motion-popover"
+          style={{ left: shownMenu.x, top: shownMenu.y, '--motion-origin': 'top left' } as CSSProperties}
           onClick={(e) => e.stopPropagation()}
           data-testid="item-context-menu"
         >
-          {!contextMenu.item.hardProtectionReason && (
-            <>
-              <button
-                type="button"
-                className="popover-menu-item"
-                onClick={() => {
-                  onToggleItem(contextMenu.item);
-                  setContextMenu(null);
-                }}
-              >
-                <Check size={13} />
-                <span>{contextMenu.item.selected ? '取消勾选' : '勾选此条目'}</span>
-              </button>
-              <div className="popover-menu-sep" />
-            </>
+          {!isLongOrSessionTitle(shownMenu.item) && (
+            <button
+              type="button"
+              className="popover-menu-item"
+              onClick={() => {
+                onInspectFullTitle(shownMenu.item);
+                setContextMenu(null);
+              }}
+            >
+              <MessageSquareText size={13} />
+              <span>查看完整标题与详情</span>
+            </button>
           )}
 
           <button
             type="button"
             className="popover-menu-item"
             onClick={() => {
-              onInspectFullTitle(contextMenu.item);
-              setContextMenu(null);
-            }}
-          >
-            <MessageSquareText size={13} />
-            <span>查看完整标题与详情</span>
-          </button>
-
-          <button
-            type="button"
-            className="popover-menu-item"
-            onClick={() => {
-              onExcludeItem(contextMenu.item);
+              onExcludeItem(shownMenu.item);
               setContextMenu(null);
             }}
             data-testid="ctx-exclude-item"
           >
             <EyeOff size={13} />
-            <span>排除此条目（不再显示）</span>
-          </button>
-
-          <div className="popover-menu-sep" />
-
-          <button
-            type="button"
-            className="popover-menu-item"
-            onClick={() => {
-              onRevealItem(contextMenu.item);
-              setContextMenu(null);
-            }}
-          >
-            <FolderOpen size={13} />
-            <span>{revealActionTitle(platform)}</span>
+            <span>排除此项</span>
           </button>
 
           <button
             type="button"
             className="popover-menu-item"
             onClick={() => {
-              onCopyPath(contextMenu.item.path);
+              onCopyPath(shownMenu.item.path);
               setContextMenu(null);
             }}
           >
@@ -534,7 +789,8 @@ export function VirtualizedItemList({
             <span>复制完整路径</span>
           </button>
         </div>
-      )}
+        )}
+      </Presence>
     </div>
   );
 }

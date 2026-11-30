@@ -1,20 +1,33 @@
-import { invoke, isTauri } from '@tauri-apps/api/core';
+import { invoke } from '@tauri-apps/api/core';
 import { AlertTriangle, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AddCustomDirectoryModal } from './components/AddCustomDirectoryModal';
+import { AuroraBackdrop } from './components/AuroraBackdrop';
 import { BottomActionBar } from './components/BottomActionBar';
+import { resolveCelebration } from './components/CelebrationBurst';
 import { FullTitleModal } from './components/FullTitleModal';
+import { Presence, useRetainedValue } from './components/Presence';
 import { RiskConfirmDialog } from './components/RiskConfirmDialog';
+import { SeasonalInvitationDialog } from './components/SeasonalInvitationDialog';
 import { Sidebar } from './components/Sidebar';
 import { Toolbar } from './components/Toolbar';
 import { TrashConfirmationModal } from './components/TrashConfirmationModal';
-import { formatTimeShort, nextAppearanceMode } from './lib/format';
+import { formatTimeShort } from './lib/format';
 import { matchShortcutEvent } from './lib/shortcuts';
-import { accentColorForToken, EXCLUDED_ACCENT_COLOR } from './lib/theme';
+import { accentColorForToken, EXCLUDED_ACCENT_FILL } from './lib/theme';
+import type { BootThemeResult } from './lib/bootTheme';
+import {
+  SYSTEM_DARK_QUERY,
+  ThemeProvider,
+  useThemeController,
+  type SavedThemeSettings,
+} from './lib/themeController';
+import { DEFAULT_THEME_ID, type ThemeState } from './lib/themeState';
+import { themeDefinitionForKey, themeOptionLabel, type ThemeChoice } from './lib/themes';
+import { useWindowVisibility } from './lib/useWindowVisibility';
 import { ITEMS_PAGE_SIZE } from './lib/virtualRows';
 import { CoreClient, CoreRpcError, ScanNotFoundError } from './rpc/client';
 import type {
-  AppearanceMode,
   CleanableItemDTO,
   CleanupHistoryRecordDTO,
   CleanupResultDTO,
@@ -50,18 +63,78 @@ const EMPTY_SELECTION: SelectionSummaryDTO = {
 
 interface AppProps {
   client?: CoreClient;
+  /**
+   * `main.tsx` 中 `bootTheme` 的结果：首帧的平台与外观以它为准。`initialState` 与 `lateSettings`
+   * 交给 ThemeProvider，首次渲染不会覆盖已应用的主题。
+   */
+  boot?: BootThemeResult;
 }
 
-export function App({ client }: AppProps) {
+function readSystemDark(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia(SYSTEM_DARK_QUERY).matches
+    : false;
+}
+
+/** 矩形中心（视口坐标），作为主题过渡的原点。 */
+function rectCenter(rect: DOMRect): { x: number; y: number } {
+  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+}
+
+export function App({ client, boot }: AppProps) {
   const core = useMemo(() => client ?? new CoreClient(), [client]);
 
-  const [platform, setPlatform] = useState<PlatformKind>('macos');
-  const [appearanceMode, setAppearanceMode] = useState<AppearanceMode>('light');
-  const [systemDark, setSystemDark] = useState<boolean>(() =>
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia('(prefers-color-scheme: dark)').matches
-      : false
+  // ThemeProvider 只在挂载时读取这两项。
+  const [initialThemeState] = useState<ThemeState>(
+    () => boot?.initialState ?? { themeId: DEFAULT_THEME_ID, appearanceMode: 'system', systemDark: readSystemDark() }
   );
+  // 未经 `bootTheme` 启动（如直接渲染 App 的测试）时，握手后读取一次已保存设置，
+  // 由 ThemeProvider 以来源 `boot` 应用，不回写。
+  // 同一次读取也提供 `seasonalPromptYear`，供季节邀请状态机使用（需求 7.1）。
+  const [bootSettings] = useState<{
+    lateSettings: Promise<SavedThemeSettings | null>;
+    seasonalPromptYear: Promise<number | null | undefined>;
+  }>(() => {
+    if (boot) return { lateSettings: boot.lateSettings, seasonalPromptYear: boot.seasonalPromptYear };
+    const read = core
+      .handshake()
+      .then(() => core.getSettings())
+      .then(
+        (dto) => dto,
+        () => null
+      );
+    return {
+      lateSettings: read.then((dto) => (dto ? { themeId: dto.themeId, appearanceMode: dto.appearanceMode } : null)),
+      seasonalPromptYear: read.then((dto) => (dto ? dto.seasonalPromptYear : undefined)),
+    };
+  });
+
+  return (
+    <ThemeProvider
+      core={core}
+      initialState={initialThemeState}
+      lateSettings={bootSettings.lateSettings}
+      seasonalPromptYear={bootSettings.seasonalPromptYear}
+    >
+      <AppContent core={core} initialPlatform={boot?.platform ?? null} />
+    </ThemeProvider>
+  );
+}
+
+interface AppContentProps {
+  core: CoreClient;
+  initialPlatform: PlatformKind | null;
+}
+
+function AppContent({ core, initialPlatform }: AppContentProps) {
+  const theme = useThemeController();
+  // 窗口隐藏时在根元素设置 data-window-hidden，暂停循环与装饰动画（需求 6.14、9.16）。
+  useWindowVisibility();
+  const { selectTheme } = theme;
+  const effectiveTheme = theme.resolved.scheme;
+  const themeChoice = theme.choice;
+
+  const [platform, setPlatform] = useState<PlatformKind>(() => initialPlatform ?? 'macos');
 
   const [sidebarSelection, setSidebarSelection] = useState<SidebarSelection>({ kind: 'allClients' });
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -72,6 +145,7 @@ export function App({ client }: AppProps) {
   const [scanId, setScanId] = useState<string | null>(null);
   const scanIdRef = useRef<string | null>(null);
   const [activeScanId, setActiveScanId] = useState<string | null>(null);
+  const cancelRequestedRef = useRef(false);
   const [isScanning, setIsScanning] = useState(false);
   const [scanProgress, setScanProgress] = useState<ScanProgressNotification | null>(null);
   const [reportRevision, setReportRevision] = useState(0);
@@ -95,6 +169,11 @@ export function App({ client }: AppProps) {
   const [trashPreview, setTrashPreview] = useState<TrashPreviewResponse | null>(null);
   const [trashStaleError, setTrashStaleError] = useState<string | null>(null);
   const [isCleaning, setIsCleaning] = useState(false);
+  // 扫描或清理进行中时推迟季节邀请（需求 7.10）。
+  const { setInvitationBusy } = theme;
+  useEffect(() => {
+    setInvitationBusy(isScanning || isCleaning);
+  }, [isCleaning, isScanning, setInvitationBusy]);
   const [lastCleanupResult, setLastCleanupResult] = useState<CleanupResultDTO | null>(null);
   const [celebrationKey, setCelebrationKey] = useState(0);
 
@@ -109,22 +188,14 @@ export function App({ client }: AppProps) {
   // Modals
   const [showingAddCustom, setShowingAddCustom] = useState(false);
   const [inspectedItem, setInspectedItem] = useState<CleanableItemDTO | null>(null);
-
-  const effectiveTheme: 'light' | 'dark' =
-    appearanceMode === 'system' ? (systemDark ? 'dark' : 'light') : appearanceMode;
+  // 模态框关闭时数据立即清空；保留最后的内容供退出动画期间显示。
+  const retainedRiskItem = useRetainedValue(pendingRiskItem);
+  const retainedTrashPreview = useRetainedValue(trashPreview);
+  const retainedInspectedItem = useRetainedValue(inspectedItem);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = effectiveTheme;
     document.documentElement.dataset.platform = platform;
-  }, [effectiveTheme, platform]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const handler = (e: MediaQueryListEvent) => setSystemDark(e.matches);
-    mq.addEventListener('change', handler);
-    return () => mq.removeEventListener('change', handler);
-  }, []);
+  }, [platform]);
 
   const showToast = useCallback((message: string) => {
     setToastNotice(message);
@@ -237,16 +308,8 @@ export function App({ client }: AppProps) {
         if (cancelled) return;
         setPlatform(hello.platform);
 
-        const [settingsRes] = await Promise.allSettled([
-          core.getSettings(),
-          refreshHistory(),
-          refreshExcluded(),
-          refreshCustomDirs(),
-          refreshDiskCapacity(),
-        ]);
-        if (!cancelled && settingsRes.status === 'fulfilled') {
-          setAppearanceMode(settingsRes.value.appearanceMode);
-        }
+        // 已保存的主题设置由启动序列与 ThemeProvider 处理，这里不再读取。
+        await Promise.allSettled([refreshHistory(), refreshExcluded(), refreshCustomDirs(), refreshDiskCapacity()]);
       } catch (err) {
         if (!cancelled) {
           handleCoreError(err);
@@ -434,6 +497,7 @@ export function App({ client }: AppProps) {
     if (isScanning || isCleaning || isUpdating) return;
     setErrorBanner(null);
     clearScanResults();
+    cancelRequestedRef.current = false;
     setIsScanning(true);
     setScanProgress(null);
     if (sidebarSelection.kind === 'history' || sidebarSelection.kind === 'excluded') {
@@ -442,6 +506,9 @@ export function App({ client }: AppProps) {
     try {
       const res = await core.startScan();
       setActiveScanId(res.scanId);
+      if (cancelRequestedRef.current) {
+        void core.cancelScan(res.scanId).catch(() => {});
+      }
     } catch (err) {
       setIsScanning(false);
       setActiveScanId(null);
@@ -450,29 +517,26 @@ export function App({ client }: AppProps) {
   }, [clearScanResults, core, handleCoreError, isCleaning, isScanning, isUpdating, sidebarSelection.kind]);
 
   const handleCancelScan = useCallback(async () => {
+    cancelRequestedRef.current = true;
     if (!activeScanId) return;
     try {
       await core.cancelScan(activeScanId);
     } catch (err) {
+      if (err instanceof CoreRpcError && err.errorName === 'SCAN_NOT_FOUND') {
+        return;
+      }
       handleCoreError(err);
     }
   }, [activeScanId, core, handleCoreError]);
 
-  const handleReturnToIdle = useCallback(() => {
-    if (isCleaning) return;
-    clearScanResults();
-    setSidebarSelection({ kind: 'allClients' });
-  }, [clearScanResults, isCleaning]);
-
-  const handleCycleAppearance = useCallback(async () => {
-    const next = nextAppearanceMode(appearanceMode);
-    setAppearanceMode(next);
-    try {
-      await core.setSettings(next);
-    } catch (err) {
-      handleCoreError(err);
-    }
-  }, [appearanceMode, core, handleCoreError]);
+  // 持久化与失败处理由 ThemeController 负责（需求 3.6、3.13）。
+  // ThemePanel：以被点击卡片的中心为过渡原点，面板由 Toolbar 随即关闭。
+  const handleSelectThemeFromPanel = useCallback(
+    (choice: ThemeChoice, originRect: DOMRect) => {
+      selectTheme(choice, { source: 'panel', origin: rectCenter(originRect) });
+    },
+    [selectTheme]
+  );
 
   const handleToggleItem = useCallback(
     async (item: CleanableItemDTO) => {
@@ -778,11 +842,11 @@ export function App({ client }: AppProps) {
   const handleMenuAction = useCallback(
     (action: MenuActionId) => {
       switch (action) {
+        case 'app.checkForUpdates':
+          void handleCheckUpdates();
+          break;
         case 'scan.start':
           void handleStartScan();
-          break;
-        case 'scan.return':
-          handleReturnToIdle();
           break;
         case 'customDirs.openAdd':
           setShowingAddCustom(true);
@@ -805,12 +869,9 @@ export function App({ client }: AppProps) {
         case 'selection.clear':
           void handleApplySelectionOp('clearAll');
           break;
-        case 'appearance.cycle':
-          void handleCycleAppearance();
-          break;
       }
     },
-    [handleApplySelectionOp, handleCycleAppearance, handleReturnToIdle, handleStartScan, isListPage]
+    [handleApplySelectionOp, handleCheckUpdates, handleStartScan, isListPage]
   );
 
   useEffect(() => core.transport.onMenuAction(handleMenuAction), [core, handleMenuAction]);
@@ -865,16 +926,22 @@ export function App({ client }: AppProps) {
   );
 
   const activeAccent = useMemo(() => {
-    if (sidebarSelection.kind === 'excluded') return EXCLUDED_ACCENT_COLOR;
-    if (sidebarSelection.kind === 'history') return '#3db8fa';
+    if (sidebarSelection.kind === 'excluded') return EXCLUDED_ACCENT_FILL;
+    if (sidebarSelection.kind === 'history') return 'var(--chart-2)';
     if (activeClient) return accentColorForToken(activeClient.accentToken);
-    return '#29cc99';
+    return 'var(--fill-recommended)';
   }, [activeClient, sidebarSelection.kind]);
+
+  // 侧边栏视图标识（需求 9.4）：只随侧边栏选择变化，不随筛选/排序变化，
+  // 详情视图容器以它为 key 重新挂载以播放进入动画。
+  const viewKey = `${sidebarSelection.kind}:${'clientId' in sidebarSelection ? sidebarSelection.clientId : ''}`;
 
   const viewportKey = `${sidebarSelection.kind}-${'clientId' in sidebarSelection ? sidebarSelection.clientId : ''}-${filter.category ?? ''}-${filter.recommendation ?? ''}-${filter.age ?? ''}-${filter.search ?? ''}-${sortOrder}`;
 
+  const ThemeDecoration = themeDefinitionForKey(theme.resolved.key)?.decoration;
   return (
     <div className="app-shell">
+      {ThemeDecoration ? <ThemeDecoration key={theme.resolved.key} /> : null}
       <Sidebar
         selection={sidebarSelection}
         onSelect={(next) => {
@@ -886,6 +953,7 @@ export function App({ client }: AppProps) {
         reportSummary={reportSummary}
         clients={clients}
         customDirs={customDirs}
+        onOpenAddCustom={() => setShowingAddCustom(true)}
         onRemoveCustomDir={(id) => void handleRemoveCustomDir(id)}
         historicalFreedBytes={historicalFreedBytes}
         excludedCount={excludedRecords.length}
@@ -897,21 +965,14 @@ export function App({ client }: AppProps) {
       />
 
       <main className="detail-pane">
-        <div
-          className="aurora-backdrop"
-          style={{
-            background: `radial-gradient(640px 320px at 85% -10%, color-mix(in srgb, ${activeAccent} calc(var(--aurora-opacity) * 100%), transparent), transparent 72%)`,
-          }}
-          aria-hidden="true"
-        />
+        <AuroraBackdrop accent={activeAccent} />
 
         <div className="detail-content">
           <Toolbar
-            appearanceMode={appearanceMode}
-            onCycleAppearance={() => void handleCycleAppearance()}
-            onOpenAddCustom={() => setShowingAddCustom(true)}
+            themeChoice={themeChoice}
+            themeLabel={themeOptionLabel(themeChoice)}
+            onSelectTheme={handleSelectThemeFromPanel}
             onStartScan={() => void handleStartScan()}
-            onCheckUpdates={isTauri() ? () => void handleCheckUpdates() : undefined}
             hasScanResults={reportSummary !== null}
             isScanning={isScanning}
             isCleaning={isCleaning}
@@ -921,7 +982,7 @@ export function App({ client }: AppProps) {
 
           {errorBanner && (
             <div className="error-banner" role="alert" data-testid="error-banner">
-              <AlertTriangle size={15} style={{ color: 'var(--accent-review)', flexShrink: 0 }} />
+              <AlertTriangle size={15} style={{ color: 'var(--fill-review)', flexShrink: 0 }} />
               <span style={{ flex: 1 }}>{errorBanner}</span>
               <button
                 type="button"
@@ -955,6 +1016,7 @@ export function App({ client }: AppProps) {
             </div>
           )}
 
+          <div key={viewKey} className="detail-view motion-view-enter" data-view={sidebarSelection.kind} data-testid="detail-view">
           <ItemListView
             visible={isListPage}
             selection={sidebarSelection}
@@ -964,7 +1026,6 @@ export function App({ client }: AppProps) {
             isScanning={isScanning}
             isCleaning={isCleaning}
             scanProgress={scanProgress}
-            historicalFreedBytes={historicalFreedBytes}
             excludedCount={excludedRecords.length}
             filter={filter}
             searchInput={searchInput}
@@ -975,11 +1036,10 @@ export function App({ client }: AppProps) {
             inFlightPages={inFlightPages}
             platform={platform}
             effectiveTheme={effectiveTheme}
+            themeKey={theme.resolved.key}
             viewportKey={viewportKey}
             onStartScan={() => void handleStartScan()}
             onCancelScan={() => void handleCancelScan()}
-            onReturnToIdle={handleReturnToIdle}
-            onOpenHistory={() => setSidebarSelection({ kind: 'history' })}
             onOpenExcluded={() => {
               setSidebarSelection({ kind: 'excluded' });
               void refreshExcluded();
@@ -988,8 +1048,6 @@ export function App({ client }: AppProps) {
             onSelectRecommendedInScope={() => void handleApplySelectionOp('selectRecommendedInScope')}
             onSelectAllVisible={() => void handleApplySelectionOp('selectAllVisible')}
             onInvertVisible={() => void handleApplySelectionOp('invertVisible')}
-            onClearVisible={() => void handleApplySelectionOp('clearVisible')}
-            onClearAllSelection={() => void handleApplySelectionOp('clearAll')}
             onChangeFilter={(patch) => setFilter((prev) => ({ ...prev, ...patch }))}
             onChangeSearchInput={setSearchInput}
             onChangeSortOrder={setSortOrder}
@@ -1054,15 +1112,14 @@ export function App({ client }: AppProps) {
             visible={sidebarSelection.kind === 'excluded'}
             records={excludedRecords}
             statuses={excludedStatuses}
-            hasScanResults={reportSummary !== null}
             platform={platform}
             effectiveTheme={effectiveTheme}
             onRestore={handleRestoreExcluded}
             onRestoreAll={handleRestoreAllExcluded}
             onReveal={handleRevealExcluded}
             onCopyPath={handleCopyText}
-            onBackToOverview={() => setSidebarSelection({ kind: 'allClients' })}
           />
+          </div>
         </div>
 
         <BottomActionBar
@@ -1072,6 +1129,7 @@ export function App({ client }: AppProps) {
           isCleaning={isCleaning}
           lastCleanupResult={lastCleanupResult}
           celebrationKey={celebrationKey}
+          celebration={resolveCelebration(themeDefinitionForKey(theme.resolved.key))}
           platform={platform}
           onClearSelection={() => void handleApplySelectionOp('clearAll')}
           onRequestTrash={() => void handleRequestTrash()}
@@ -1080,31 +1138,36 @@ export function App({ client }: AppProps) {
         />
       </main>
 
-      {pendingRiskItem && (
-        <RiskConfirmDialog
-          item={pendingRiskItem}
-          platform={platform}
-          onCancel={() => setPendingRiskItem(null)}
-          onConfirm={() => void handleConfirmRisk()}
-        />
-      )}
+      {/* 模态框经 Presence 先播放退出动画再卸载；退出期间用保留的数据继续显示原内容（需求 9.5、9.6）。 */}
+      <Presence present={pendingRiskItem !== null}>
+        {retainedRiskItem && (
+          <RiskConfirmDialog
+            item={retainedRiskItem}
+            platform={platform}
+            onCancel={() => setPendingRiskItem(null)}
+            onConfirm={() => void handleConfirmRisk()}
+          />
+        )}
+      </Presence>
 
-      {trashPreview && (
-        <TrashConfirmationModal
-          preview={trashPreview}
-          platform={platform}
-          isExecuting={isCleaning}
-          staleError={trashStaleError}
-          onCancel={() => {
-            setTrashPreview(null);
-            setTrashStaleError(null);
-          }}
-          onConfirm={(ack) => void handleExecuteTrash(ack)}
-          onRefreshPreview={() => void handleRequestTrash()}
-        />
-      )}
+      <Presence present={trashPreview !== null}>
+        {retainedTrashPreview && (
+          <TrashConfirmationModal
+            preview={retainedTrashPreview}
+            platform={platform}
+            isExecuting={isCleaning}
+            staleError={trashStaleError}
+            onCancel={() => {
+              setTrashPreview(null);
+              setTrashStaleError(null);
+            }}
+            onConfirm={(ack) => void handleExecuteTrash(ack)}
+            onRefreshPreview={() => void handleRequestTrash()}
+          />
+        )}
+      </Presence>
 
-      {showingAddCustom && (
+      <Presence present={showingAddCustom}>
         <AddCustomDirectoryModal
           platform={platform}
           onClose={() => setShowingAddCustom(false)}
@@ -1112,17 +1175,27 @@ export function App({ client }: AppProps) {
           onValidate={(path) => core.validateCustomDir(path)}
           onSubmit={handleAddCustomDir}
         />
-      )}
+      </Presence>
 
-      {inspectedItem && (
-        <FullTitleModal
-          item={inspectedItem}
-          platform={platform}
-          onClose={() => setInspectedItem(null)}
-          onCopyText={handleCopyText}
-          onReveal={handleRevealItem}
+      <Presence present={inspectedItem !== null}>
+        {retainedInspectedItem && (
+          <FullTitleModal
+            item={retainedInspectedItem}
+            platform={platform}
+            onClose={() => setInspectedItem(null)}
+            onCopyText={handleCopyText}
+            onReveal={handleRevealItem}
+          />
+        )}
+      </Presence>
+
+      {/* Kiroween 季节邀请：状态机在 ThemeController 中，扫描/清理期间推迟（需求 7.10、7.14）。 */}
+      <Presence present={theme.invitation === 'shown'}>
+        <SeasonalInvitationDialog
+          onAccept={(origin) => theme.acceptInvitation({ origin })}
+          onDismiss={theme.dismissInvitation}
         />
-      )}
+      </Presence>
     </div>
   );
 }

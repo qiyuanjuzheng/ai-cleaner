@@ -44,6 +44,52 @@
         "confirmationToken": "TOKEN-1",
         "acknowledgedNotRecommendedRisk": false
       }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "method": "settings.get"
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 7,
+      "method": "settings.set",
+      "params": { "appearanceMode": "dark" }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 8,
+      "method": "settings.set",
+      "params": { "themeId": "kiroween" }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 9,
+      "method": "settings.set",
+      "params": { "seasonalPromptYear": 2026 }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 10,
+      "method": "settings.set",
+      "params": { "appearanceMode": "system", "themeId": "default", "seasonalPromptYear": 2026 }
+    }
+  ],
+  "settingsResponses": [
+    {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "result": { "appearanceMode": "system" }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "result": { "appearanceMode": "dark", "themeId": "kiroween", "seasonalPromptYear": 2026 }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "result": { "appearanceMode": "light", "themeId": "default", "seasonalPromptYear": null }
     }
   ],
   "notifications": [
@@ -64,7 +110,8 @@
             "kind": "builtInClient",
             "state": "measured",
             "cleanableBytes": 1048576,
-            "itemCount": 12
+            "itemCount": 12,
+            "measuredSeq": 0
           }
         ]
       }

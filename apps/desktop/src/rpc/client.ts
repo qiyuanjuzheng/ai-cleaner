@@ -1,5 +1,4 @@
 import type {
-  AppearanceMode,
   CleanableItemDTO,
   ClientSummaryDTO,
   CleanupHistoryRecordDTO,
@@ -14,6 +13,7 @@ import type {
   ItemSortOrder,
   ItemsQueryResponse,
   MenuActionId,
+  NormalizedSettingsDTO,
   PlatformKind,
   ProjectSummaryDTO,
   ReportSummaryDTO,
@@ -24,10 +24,12 @@ import type {
   SelectionOp,
   SelectionSummaryDTO,
   SettingsDTO,
+  SettingsPatch,
   TrashExecuteResponse,
   TrashPreviewResponse,
 } from './types';
 import { CLIENT_VERSION, PROTOCOL_VERSION } from './types';
+import { normalizeThemeId } from '../lib/themeState';
 
 export class CoreRpcError extends Error {
   readonly code: number;
@@ -58,6 +60,8 @@ export interface CoreTransport {
   revealExcludedItem(recordId: string): Promise<void>;
   pickDirectory(): Promise<string | null>;
   getHostPlatform(): Promise<PlatformKind>;
+  /** 固定原生窗口明暗，使 macOS 毛玻璃材质与应用主题一致。 */
+  setWindowScheme?(scheme: 'light' | 'dark'): Promise<void>;
 }
 
 declare global {
@@ -171,6 +175,11 @@ class TauriCoreTransport implements CoreTransport {
     const { invoke } = await import('@tauri-apps/api/core');
     return invoke<PlatformKind>('host_platform');
   }
+
+  async setWindowScheme(scheme: 'light' | 'dark'): Promise<void> {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('set_window_scheme', { scheme });
+  }
 }
 
 class HttpBridgeTransport implements CoreTransport {
@@ -239,6 +248,8 @@ class HttpBridgeTransport implements CoreTransport {
       return detectBrowserPlatform();
     }
   }
+
+  async setWindowScheme(_scheme: 'light' | 'dark'): Promise<void> {}
 }
 
 export function createDefaultTransport(): CoreTransport {
@@ -267,14 +278,31 @@ export class CoreClient {
     this.transport = transport;
   }
 
+  private handshakePromise: Promise<HandshakeResult> | null = null;
+
+  /**
+   * 每个 CoreClient 只握手一次：启动序列（`bootTheme`）与 App 的启动加载共用同一个结果，
+   * 失败时两者拿到同一个错误，App 仍据此显示握手失败横幅。
+   */
   handshake(): Promise<HandshakeResult> {
-    return this.transport.request<HandshakeResult>('core.handshake', {
-      protocolVersion: PROTOCOL_VERSION,
-      clientVersion: CLIENT_VERSION,
-      locale: typeof navigator !== 'undefined' ? navigator.language || 'zh-Hans' : 'zh-Hans',
-    });
+    if (!this.handshakePromise) {
+      this.handshakePromise = this.transport.request<HandshakeResult>('core.handshake', {
+        protocolVersion: PROTOCOL_VERSION,
+        clientVersion: CLIENT_VERSION,
+        locale: typeof navigator !== 'undefined' ? navigator.language || 'zh-Hans' : 'zh-Hans',
+      });
+    }
+    return this.handshakePromise;
   }
 
+  /** 同步原生窗口明暗（macOS 毛玻璃）。失败时忽略，下一次应用主题会重新同步。从不抛出。 */
+  async syncWindowScheme(scheme: 'light' | 'dark'): Promise<void> {
+    try {
+      await this.transport.setWindowScheme?.(scheme);
+    } catch (err) {
+      console.debug('[theme] 同步原生窗口明暗失败，已忽略', err);
+    }
+  }
   ping(): Promise<Record<string, never>> {
     return this.transport.request('core.ping', {});
   }
@@ -433,11 +461,21 @@ export class CoreClient {
     return this.transport.request('disk.capacity', {});
   }
 
-  getSettings(): Promise<SettingsDTO> {
-    return this.transport.request('settings.get', {});
+  async getSettings(): Promise<NormalizedSettingsDTO> {
+    const dto = await this.transport.request<SettingsDTO>('settings.get', {});
+    return normalizeSettings(dto);
   }
 
-  setSettings(appearanceMode: AppearanceMode): Promise<SettingsDTO> {
-    return this.transport.request('settings.set', { appearanceMode });
+  async setSettings(patch: SettingsPatch): Promise<NormalizedSettingsDTO> {
+    const dto = await this.transport.request<SettingsDTO>('settings.set', { ...patch });
+    return normalizeSettings(dto);
   }
+}
+
+/** 缺失或未知的 `themeId` 规范化为 `'default'`；`seasonalPromptYear` 非数字时为 `null`。 */
+export function normalizeSettings(dto: SettingsDTO): NormalizedSettingsDTO {
+  const themeId = normalizeThemeId(dto.themeId);
+  const year = dto.seasonalPromptYear;
+  const seasonalPromptYear = typeof year === 'number' && Number.isFinite(year) ? year : null;
+  return { ...dto, themeId, seasonalPromptYear };
 }

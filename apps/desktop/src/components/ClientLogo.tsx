@@ -22,7 +22,7 @@ export function ClientLogo({ clientId, effectiveTheme, size = 20 }: ClientLogoPr
           display: 'inline-flex',
           alignItems: 'center',
           justifyContent: 'center',
-          color: '#14b8a6',
+          color: 'var(--client-accent-custom)',
           flexShrink: 0,
         }}
       >

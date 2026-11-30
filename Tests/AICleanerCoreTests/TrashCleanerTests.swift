@@ -97,7 +97,7 @@ final class TrashCleanerTests: XCTestCase {
     }
 
     func testHardProtectedFilesAndContainingDirectoriesNeverReachTrash() throws {
-        let paths = [
+        let clientSensitivePaths = [
             ".codex/auth.json",
             ".local/share/opencode/opencode.db",
             ".local/share/opencode/opencode.db-wal",
@@ -116,30 +116,54 @@ final class TrashCleanerTests: XCTestCase {
         let performer = try SandboxTrashPerformer(mockTrashDir: sandbox.rootURL.appendingPathComponent("MockTrash"))
         let cleaner = TrashCleaner(safetyGuard: SafetyGuard(homeDirectory: sandbox.homeURL), performer: performer)
 
-        for path in paths {
+        // 1. 常规清理（allowNotRecommendedOverride = false）必须严格拦截全部客户端敏感文件与所在目录
+        for path in clientSensitivePaths {
             let file = try sandbox.createFile(relativeToHome: path, byteCount: 64)
             let pathProtectedByDirectory = ["000001.ldb", "session.dat", "account.dat", "index.ldb"].contains(file.lastPathComponent)
-            for isOverride in [false, true] {
-                let nestedFile = pathProtectedByDirectory
-                    ? file
-                    : try sandbox.createFile(
-                        relativeToHome: "plugins/\(UUID().uuidString)/nested/\(file.lastPathComponent)", byteCount: 64
-                    )
-                let directory = pathProtectedByDirectory
-                    ? nestedFile.deletingLastPathComponent()
-                    : nestedFile.deletingLastPathComponent().deletingLastPathComponent()
-                for (target, isDirectory) in [(file, false), (directory, true)] {
-                    let item = makeItem(
-                        url: target, sizeBytes: 64, isDirectory: isDirectory,
-                        recommendation: isOverride ? .notRecommended : .recommended
-                    )
-                    let result = cleaner.trash(items: [item], allowNotRecommendedOverride: isOverride)
-                    XCTAssertEqual(result.skippedProtectedItems.count, 1, "\(path), directory=\(isDirectory), override=\(isOverride)")
-                }
+            let nestedFile = pathProtectedByDirectory
+                ? file
+                : try sandbox.createFile(
+                    relativeToHome: "plugins/\(UUID().uuidString)/nested/\(file.lastPathComponent)", byteCount: 64
+                )
+            let directory = pathProtectedByDirectory
+                ? nestedFile.deletingLastPathComponent()
+                : nestedFile.deletingLastPathComponent().deletingLastPathComponent()
+            for (target, isDirectory) in [(file, false), (directory, true)] {
+                let item = makeItem(url: target, sizeBytes: 64, isDirectory: isDirectory, recommendation: .recommended)
+                let result = cleaner.trash(items: [item], allowNotRecommendedOverride: false)
+                XCTAssertEqual(result.skippedProtectedItems.count, 1, "\(path), directory=\(isDirectory)")
             }
             XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), path)
         }
         XCTAssertTrue(performer.trashedInputPaths.isEmpty)
+
+        // 2. 系统隐私凭据目录与 Socket 即使显式确认覆盖（allowNotRecommendedOverride = true）也绝不放行
+        let systemPaths = [
+            ".ssh/id_rsa",
+            ".gnupg/secring.gpg",
+            "Library/Keychains/login.keychain-db",
+            "runtime/daemon.sock"
+        ]
+        for path in systemPaths {
+            let file = try sandbox.createFile(relativeToHome: path, byteCount: 64)
+            for isOverride in [false, true] {
+                let item = makeItem(
+                    url: file, sizeBytes: 64, isDirectory: false,
+                    recommendation: isOverride ? .notRecommended : .recommended
+                )
+                let result = cleaner.trash(items: [item], allowNotRecommendedOverride: isOverride)
+                XCTAssertEqual(result.skippedProtectedItems.count, 1, "\(path), override=\(isOverride)")
+            }
+            XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), path)
+        }
+        XCTAssertTrue(performer.trashedInputPaths.isEmpty)
+
+        // 3. 客户端「不建议清理」条目在用户显式双重确认覆盖后允许移入回收站
+        let overrideTarget = sandbox.homeURL.appendingPathComponent(".codex/auth.json")
+        let overrideItem = makeItem(url: overrideTarget, sizeBytes: 64, isDirectory: false, recommendation: .notRecommended)
+        let overrideResult = cleaner.trash(items: [overrideItem], allowNotRecommendedOverride: true)
+        XCTAssertEqual(overrideResult.trashedCount, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: overrideTarget.path))
     }
 
     func testLateCredentialsBlockBothOrdinaryAndOverrideScansAtTrashTime() throws {
@@ -149,7 +173,8 @@ final class TrashCleanerTests: XCTestCase {
         let cache = try XCTUnwrap(report.allItems.first { $0.ruleID == "workbuddy-cache" })
         let plugins = try XCTUnwrap(report.allProtectedItems.first { $0.ruleID == "workbuddy-ai-protected-plugins" })
         try sandbox.createFile(relativeToHome: ".workbuddy/cache/nested/auth.json", byteCount: 64)
-        try sandbox.createFile(relativeToHome: ".workbuddy-ai/plugins/demo/opencode.db-journal", byteCount: 64)
+        // 扫描后新出现的系统级 .sock 文件即使在风险覆盖模式下也必须被拦截
+        try sandbox.createFile(relativeToHome: ".workbuddy-ai/plugins/demo/ipc.sock", byteCount: 64)
 
         let performer = try SandboxTrashPerformer(mockTrashDir: sandbox.rootURL.appendingPathComponent("MockTrash"))
         let cleaner = TrashCleaner(safetyGuard: SafetyGuard(homeDirectory: sandbox.homeURL), performer: performer)

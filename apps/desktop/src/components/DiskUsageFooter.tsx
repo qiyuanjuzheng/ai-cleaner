@@ -19,23 +19,23 @@ export function DiskUsageFooter({ capacity, unavailable, lastScanTime, platform 
       <div className="disk-footer-row">
         <span style={{ fontWeight: 600 }}>{diskLabel(platform)}</span>
         <span style={{ color: 'var(--text-secondary)' }}>
-          总容量 {total !== null ? formatBytes(total) : '—'}
+          {total !== null && available !== null
+            ? `可用 ${formatBytes(available)} / ${formatBytes(total)}`
+            : unavailable
+              ? '暂无法读取'
+              : '—'}
         </span>
       </div>
 
       <div className="disk-bar-track" aria-hidden="true">
-        <div className="disk-bar-fill" style={{ width: `${(usedFraction * 100).toFixed(1)}%` }} />
+        <div className="disk-bar-fill" style={{ transform: `scaleX(${usedFraction.toFixed(3)})` }} />
       </div>
 
-      <div className="disk-footer-row">
-        <span>已用 {used !== null ? formatBytes(used) : '—'}</span>
-        <span>剩余 {available !== null ? formatBytes(available) : '—'}</span>
-      </div>
-
-      <div className="disk-footer-row" style={{ fontSize: 10.5, color: 'var(--text-secondary)' }}>
-        <span>上次扫描 {lastScanTime || '—'}</span>
-        {unavailable && <span>暂无法读取</span>}
-      </div>
+      {lastScanTime && (
+        <div className="disk-footer-row" style={{ fontSize: 10.5, color: 'var(--text-secondary)' }}>
+          <span>上次扫描 {lastScanTime}</span>
+        </div>
+      )}
     </footer>
   );
 }

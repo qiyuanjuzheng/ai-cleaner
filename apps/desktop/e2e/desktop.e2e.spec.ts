@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,6 +10,29 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const desktopRoot = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(desktopRoot, '../..');
 const distDir = path.join(desktopRoot, 'dist');
+/**
+ * The Kiroween seasonal invitation (Oct 25 – Dec 15) opens on fresh settings and would
+ * block clicks. Whenever it shows up, dismiss it so the flow under test keeps going.
+ */
+async function dismissSeasonalInvitation(page: Page) {
+  await page.addLocatorHandler(page.getByTestId('seasonal-invitation-dialog'), async () => {
+    await page.getByTestId('seasonal-invitation-dismiss').click();
+  });
+}
+/** Waits for finite (entrance) animations so layout measurements aren't taken mid-motion. */
+async function waitForEntranceAnimations(page: Page) {
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime ?? Infinity))
+        .map((animation) => animation.finished.catch(() => undefined)),
+    ),
+  );
+}
+test.beforeEach(async ({ page }) => {
+  await dismissSeasonalInvitation(page);
+});
 
 test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () => {
   test('complete lifecycle: scan, filter, full title, exclude/restore, project protection, custom dir, real recycle, history & theme', async ({
@@ -21,7 +45,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
 
       // 1. Landing hero + real startup disk capacity footer
       await expect(page.getByTestId('scan-ready-hero')).toBeVisible();
-      await expect(page.getByTestId('disk-usage-footer')).toContainText('总容量');
+      await expect(page.getByTestId('disk-usage-footer')).toContainText('可用');
 
       // 2. Start real scan via Hero CTA
       await page.getByTestId('start-scan-button').click();
@@ -36,7 +60,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await page.getByTestId('item-full-title-btn').first().click();
       await expect(page.getByTestId('full-title-modal')).toBeVisible();
       await expect(page.getByTestId('full-title-content')).toContainText(bridge.fixtureInfo.longTitle);
-      await page.getByRole('button', { name: '完成' }).click();
+      await page.getByRole('button', { name: '关闭' }).click();
       await expect(page.getByTestId('full-title-modal')).toBeHidden();
 
       // 4. Reveal path through Core-verified `items.resolvePath`
@@ -76,7 +100,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await expect(page.getByTestId('excluded-empty-state')).toBeVisible();
 
       // 7. Custom directory live SafetyGuard validation (reject system root, accept safe dir)
-      await page.getByTestId('toolbar-add-custom').click();
+      await page.getByTestId('sidebar-add-custom').click();
       const customPathInput = page.getByTestId('custom-dir-path-input');
       await customPathInput.fill(bridge.fixtureInfo.blockedRootDir);
       await expect(page.getByTestId('custom-dir-validation-error')).toBeVisible();
@@ -113,10 +137,37 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await page.getByTestId('history-metric-daily').click();
       await page.getByTestId('history-range-allTime').click();
 
-      // 10. Appearance cycle persists through real sidecar settings.set
-      await page.getByTestId('toolbar-appearance').click();
-      await page.getByTestId('toolbar-appearance').click();
-      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+      // 10. Theme selection from the ThemePanel persists through real sidecar settings.set.
+      const html = page.locator('html');
+      const appearance = page.getByTestId('toolbar-appearance');
+      const themePanel = page.getByTestId('theme-panel');
+      const pickTheme = async (choice: 'light' | 'dark' | 'system' | 'kiroween') => {
+        await appearance.click();
+        await expect(appearance).toHaveAttribute('aria-expanded', 'true');
+        await expect(themePanel).toBeVisible();
+        await page.getByTestId(`theme-option-${choice}`).click();
+        // The panel closes immediately on selection.
+        await expect(themePanel).toBeHidden();
+        await expect(appearance).toHaveAttribute('aria-expanded', 'false');
+      };
+      await pickTheme('dark');
+      await expect(appearance).toContainText('深色极光');
+      await expect(html).toHaveAttribute('data-theme-key', 'dark');
+      await expect(html).toHaveAttribute('data-theme', 'dark');
+      await pickTheme('kiroween');
+      await expect(appearance).toContainText('Kiroween');
+      await expect(html).toHaveAttribute('data-theme-key', 'kiroween');
+      await expect(html).toHaveAttribute('data-theme', 'dark');
+      // Reloading keeps the same bridge and sidecar: Kiroween comes back from the persisted settings.
+      await page.reload();
+      await expect(page.getByTestId('scan-ready-hero')).toBeVisible();
+      await expect(html).toHaveAttribute('data-theme-key', 'kiroween');
+      await expect(html).toHaveAttribute('data-theme', 'dark');
+      await expect(appearance).toContainText('Kiroween');
+      // Back to 跟随系统 so the remaining steps run with the default theme.
+      await pickTheme('system');
+      await expect(appearance).toContainText('跟随系统');
+      await expect(html).not.toHaveAttribute('data-theme-key', 'kiroween');
 
       // 11. Keyboard shortcut (Cmd+R on macOS / Ctrl+R on Windows & Linux) starts rescan
       const shortcut = process.platform === 'darwin' ? 'Meta+r' : 'Control+r';
@@ -185,6 +236,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       const lastRecord = page.getByTestId('history-recent-list').getByText('history-scroll-4.log');
       await expect(lastRecord).toBeAttached();
       await expect(lastRecord).not.toBeInViewport();
+      await waitForEntranceAnimations(page);
       const top = await heading.evaluate((element) => element.getBoundingClientRect().top);
 
       await heading.hover();
@@ -218,6 +270,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       for (const [navigation, title] of [['nav-all-clients', '空间总览'], ['nav-client-codex', 'Codex']]) {
         await page.getByTestId(navigation).click();
         await expect(heading).toHaveText(title);
+        await waitForEntranceAnimations(page);
         const top = await heading.evaluate((element) => element.getBoundingClientRect().top);
         await heading.hover();
         await page.mouse.wheel(0, 480);
@@ -241,6 +294,280 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       const midRenderedRows = await page.getByTestId('scan-item-row').count();
       expect(midRenderedRows).toBeGreaterThan(5);
       expect(midRenderedRows).toBeLessThan(80);
+
+      // 8.9 / 9.14: sample frame times with rAF while the list scrolls programmatically and a
+      // circle-reveal theme switch (light → dark) plays mid-scroll.
+      // The ≥ 50 fps average is only asserted when E2E_ASSERT_FPS=1, which marks a runner with
+      // enough, stable GPU/CPU capacity (a dedicated CI machine). Elsewhere (laptops, shared or
+      // slow runners) the numbers are only reported via annotations and the console.
+      await viewport.evaluate((el) => {
+        el.scrollTop = 0;
+      });
+      await expect
+        .poll(() =>
+          page
+            .getByTestId('scan-item-row')
+            .evaluateAll((els) => Math.max(...els.map((el) => Number(el.getAttribute('data-row-index') ?? -1)))),
+        )
+        .toBeLessThan(100);
+      await waitForEntranceAnimations(page);
+      const sampleMs = 4_000;
+      const sampling = viewport.evaluate(
+        (list, durationMs) =>
+          new Promise<{ deltas: number[]; startRow: number; endRow: number; transitionSeen: boolean }>((resolve) => {
+            const root = document.documentElement;
+            const maxRow = () =>
+              Math.max(
+                -1,
+                ...Array.from(list.querySelectorAll('[data-testid="scan-item-row"]')).map((row) =>
+                  Number(row.getAttribute('data-row-index') ?? -1),
+                ),
+              );
+            const deltas: number[] = [];
+            const startRow = maxRow();
+            let transitionSeen = false;
+            let direction = 1;
+            requestAnimationFrame((start) => {
+              let last = start;
+              const step = (now: number) => {
+                deltas.push(now - last);
+                last = now;
+                if (root.dataset.themeTransition === 'circle') transitionSeen = true;
+                // ~2 rows per frame; bounce at either end so scrolling never stalls.
+                if (list.scrollTop + list.clientHeight >= list.scrollHeight - 1) direction = -1;
+                else if (list.scrollTop <= 0) direction = 1;
+                list.scrollTop += direction * 120;
+                if (now - start < durationMs) requestAnimationFrame(step);
+                else resolve({ deltas, startRow, endRow: maxRow(), transitionSeen });
+              };
+              requestAnimationFrame(step);
+            });
+          }),
+        sampleMs,
+      );
+      // Switch theme mid-scroll from the ThemePanel (system light → dark plays the circle reveal).
+      await page.waitForTimeout(1_000);
+      await page.getByTestId('toolbar-appearance').click();
+      await page.getByTestId('theme-option-dark').click();
+      const frames = await sampling;
+      await expect(page.locator('html')).toHaveAttribute('data-theme-key', 'dark');
+      expect(frames.transitionSeen).toBe(true);
+      expect(frames.endRow - frames.startRow).toBeGreaterThan(100);
+
+      const total = frames.deltas.reduce((sum, delta) => sum + delta, 0);
+      const averageFps = (frames.deltas.length * 1000) / total;
+      const sorted = [...frames.deltas].sort((a, b) => a - b);
+      const p95FrameMs = sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * 0.95) - 1)];
+      const assertFps = process.env.E2E_ASSERT_FPS === '1';
+      const summary = `${frames.deltas.length} frames, avg ${averageFps.toFixed(1)} fps, p95 ${p95FrameMs.toFixed(1)} ms, rows ${frames.startRow}→${frames.endRow}${assertFps ? '' : ' (reported only; set E2E_ASSERT_FPS=1 to assert ≥ 50 fps)'}`;
+      test.info().annotations.push({ type: 'frame-time (5,200 rows, scroll + circle reveal)', description: summary });
+      console.log(`[frame-time] ${summary}`);
+      if (assertFps) expect(averageFps).toBeGreaterThanOrEqual(50);
+    } finally {
+      await bridge.close();
+    }
+  });
+
+  test('minimum window 1020×660 keeps layout intact: no h-scroll, disk bar, ≥5 rows, dock clearance, single-line controls', async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    const bridge = await startE2EBridge({ repoRoot, distDir, stressFileCount: 5200 });
+    try {
+      await page.setViewportSize({ width: 1020, height: 660 });
+      await page.goto(`${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`);
+      await page.getByTestId('start-scan-button').click();
+      await expect(page.getByTestId('item-list-view')).toBeVisible({ timeout: 60_000 });
+      // Codex view also shows the “项目会话” button, so every Control_Bar control is present.
+      await page.getByTestId('nav-client-codex').click();
+      await expect(page.getByTestId('open-project-sessions-btn')).toBeVisible();
+      await waitForEntranceAnimations(page);
+
+      // 11.15: no horizontal scrolling at the document or main list level.
+      const overflow = await page.evaluate(() => {
+        const list = document.querySelector('[data-testid="virtual-item-list"]')!;
+        return [document.documentElement, document.body, list].map((el) => el.scrollWidth - el.clientWidth);
+      });
+      for (const extra of overflow) expect(extra).toBeLessThanOrEqual(0);
+
+      // Disk usage progress bar is rendered with a real height.
+      const diskBar = page.getByTestId('disk-usage-footer').locator('.disk-bar-track');
+      expect(await diskBar.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThan(0);
+
+      // 11.12: the list viewport fully shows at least 5 item rows.
+      const viewport = page.getByTestId('virtual-item-list');
+      const fullyVisibleRows = () =>
+        viewport.evaluate((list) => {
+          const box = list.getBoundingClientRect();
+          return Array.from(list.querySelectorAll('[data-testid="scan-item-row"]')).filter((row) => {
+            const rect = row.getBoundingClientRect();
+            return rect.height > 0 && rect.top >= box.top - 0.5 && rect.bottom <= box.bottom + 0.5;
+          }).length;
+        });
+      expect(await fullyVisibleRows()).toBeGreaterThanOrEqual(5);
+
+      // 11.1 / 11.2: every Control_Bar control text stays on one line.
+      const { checked, wrappedControls } = await page.locator('.control-bar').evaluate((bar) => {
+        const wrapped: string[] = [];
+        const controls = Array.from(bar.querySelectorAll('button, [role="tab"], label, input'));
+        for (const el of controls) {
+          if (el instanceof HTMLInputElement) {
+            const rect = el.getBoundingClientRect();
+            const lineHeight = parseFloat(getComputedStyle(el).lineHeight) || parseFloat(getComputedStyle(el).fontSize) * 1.5;
+            if (rect.height > lineHeight * 2) wrapped.push(`input:${el.placeholder}`);
+            continue;
+          }
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const tops = new Set(
+            Array.from(range.getClientRects())
+              .filter((rect) => rect.width > 0 && rect.height > 0)
+              .map((rect) => Math.round(rect.top + rect.height / 2)),
+          );
+          // Text pieces on one line share a vertical centre (± 2px for icon/text baseline differences).
+          const centres = [...tops].sort((a, b) => a - b);
+          if (centres.length > 1 && centres[centres.length - 1] - centres[0] > 4) {
+            wrapped.push(el.textContent?.trim() || el.getAttribute('aria-label') || el.outerHTML.slice(0, 60));
+          }
+        }
+        return { checked: controls.length, wrappedControls: wrapped };
+      });
+      // Category tabs, 项目会话, the options button and the search input are all measured.
+      expect(checked).toBeGreaterThanOrEqual(8);
+      expect(wrappedControls).toEqual([]);
+
+      // 11.7: with the Bottom_Dock visible, the last row scrolled into view is not covered by it.
+      await page.getByTestId('item-checkbox').first().click();
+      const dock = page.getByTestId('selection-dock');
+      await expect(dock).toBeVisible();
+      await waitForEntranceAnimations(page);
+      // Virtualized row heights and lazy 200-item pages may settle after the jump,
+      // so keep scrolling until already pinned at the end, real bottom rows intersect
+      // the viewport, and no skeleton placeholder cards remain.
+      await expect
+        .poll(
+          () =>
+            viewport.evaluate((el) => {
+              const wasAtBottom = Math.ceil(el.scrollTop + el.clientHeight) >= el.scrollHeight;
+              el.scrollTop = el.scrollHeight;
+              const atBottom = Math.ceil(el.scrollTop + el.clientHeight) >= el.scrollHeight;
+              const box = el.getBoundingClientRect();
+              const visibleLoadedRows = Array.from(el.querySelectorAll('[data-testid="scan-item-row"]')).filter(
+                (row) => {
+                  const rect = row.getBoundingClientRect();
+                  return rect.height > 0 && rect.bottom > box.top && rect.top < box.bottom;
+                },
+              );
+              const hasSkeletons = el.querySelectorAll('.item-row-card:not([data-testid="scan-item-row"])').length > 0;
+              return wasAtBottom && atBottom && visibleLoadedRows.length > 0 && !hasSkeletons;
+            }),
+          { timeout: 15_000 },
+        )
+        .toBe(true);
+      await waitForEntranceAnimations(page);
+      const clearance = await page.evaluate(() => {
+        const rows = Array.from(document.querySelectorAll('[data-testid="scan-item-row"]'));
+        if (rows.length === 0) {
+          throw new Error('Expected at least one loaded scan-item-row at the bottom of the virtual list');
+        }
+        const last = rows.reduce((a, b) =>
+          Number(b.getAttribute('data-row-index') ?? -1) > Number(a.getAttribute('data-row-index') ?? -1) ? b : a,
+        );
+        const pill = document.querySelector('[data-testid="selection-dock"]')!.getBoundingClientRect();
+        return { rowBottom: last.getBoundingClientRect().bottom, dockTop: pill.top };
+      });
+      expect(clearance.rowBottom).toBeLessThanOrEqual(clearance.dockTop);
+    } finally {
+      await bridge.close();
+    }
+  });
+
+  test('reduced motion switches themes instantly and theme + appearance survive reload via the real sidecar', async ({
+    page,
+  }) => {
+    const bridge = await startE2EBridge({ repoRoot, distDir });
+    try {
+      await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' });
+      await page.goto(`${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`);
+      await expect(page.getByTestId('scan-ready-hero')).toBeVisible();
+      const html = page.locator('html');
+      const appearance = page.getByTestId('toolbar-appearance');
+      const themePanel = page.getByTestId('theme-panel');
+      const savedTheme = () =>
+        page.evaluate(async (baseUrl) => {
+          const res = await fetch(`${baseUrl}/rpc`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ method: 'settings.get', params: {} }),
+          });
+          const { result } = (await res.json()) as { result: { themeId: string; appearanceMode: string } };
+          return { themeId: result.themeId, appearanceMode: result.appearanceMode };
+        }, bridge.baseUrl);
+      // Records every `data-theme-transition` ever set on <html>, and the theme key seen
+      // in the first animation frame after each click (before that frame is painted).
+      const installProbe = () =>
+        page.evaluate(() => {
+          const probe = { transitionSeen: false, firstFrameKeys: [] as (string | null)[] };
+          (window as unknown as { __themeProbe: typeof probe }).__themeProbe = probe;
+          const root = document.documentElement;
+          if (root.hasAttribute('data-theme-transition')) probe.transitionSeen = true;
+          new MutationObserver(() => {
+            if (root.hasAttribute('data-theme-transition')) probe.transitionSeen = true;
+          }).observe(root, { attributes: true, attributeFilter: ['data-theme-transition'] });
+          window.addEventListener(
+            'click',
+            (event) => {
+              if (!(event.target instanceof Element) || !event.target.closest('[data-testid^="theme-option-"]')) return;
+              requestAnimationFrame(() => probe.firstFrameKeys.push(root.getAttribute('data-theme-key')));
+            },
+            true,
+          );
+        });
+      const readProbe = () =>
+        page.evaluate(
+          () => (window as unknown as { __themeProbe: { transitionSeen: boolean; firstFrameKeys: (string | null)[] } }).__themeProbe,
+        );
+      const pickTheme = async (choice: 'light' | 'dark' | 'system' | 'kiroween') => {
+        await appearance.click();
+        await expect(themePanel).toBeVisible();
+        await page.getByTestId(`theme-option-${choice}`).click();
+        await expect(themePanel).toBeHidden();
+      };
+      await installProbe();
+      await expect(html).toHaveAttribute('data-theme-key', 'light');
+      // light → dark (circle), dark → kiroween (summon), kiroween → light (dawn): all instant.
+      for (const [choice, key] of [
+        ['dark', 'dark'],
+        ['kiroween', 'kiroween'],
+        ['light', 'light'],
+      ] as const) {
+        const before = (await readProbe()).firstFrameKeys.length;
+        await pickTheme(choice);
+        await expect.poll(async () => (await readProbe()).firstFrameKeys.length).toBe(before + 1);
+        expect((await readProbe()).firstFrameKeys[before]).toBe(key);
+        await expect(html).toHaveAttribute('data-theme-key', key);
+      }
+      expect((await readProbe()).transitionSeen).toBe(false);
+      await expect(page.locator('.theme-fx')).toHaveCount(0);
+      // Fixed dark appearance persists through the real sidecar and survives reload.
+      await pickTheme('dark');
+      await expect.poll(savedTheme).toEqual({ themeId: 'default', appearanceMode: 'dark' });
+      await page.reload();
+      await expect(page.getByTestId('scan-ready-hero')).toBeVisible();
+      await expect(html).toHaveAttribute('data-theme-key', 'dark');
+      await expect(html).toHaveAttribute('data-theme', 'dark');
+      await expect(appearance).toContainText('深色极光');
+      // Kiroween keeps the previously chosen light appearance; both survive reload.
+      await installProbe();
+      await pickTheme('light');
+      await pickTheme('kiroween');
+      expect((await readProbe()).transitionSeen).toBe(false);
+      await expect.poll(savedTheme).toEqual({ themeId: 'kiroween', appearanceMode: 'light' });
+      await page.reload();
+      await expect(page.getByTestId('scan-ready-hero')).toBeVisible();
+      await expect(html).toHaveAttribute('data-theme-key', 'kiroween');
+      await expect(appearance).toContainText('Kiroween');
+      expect(await savedTheme()).toEqual({ themeId: 'kiroween', appearanceMode: 'light' });
     } finally {
       await bridge.close();
     }

@@ -4,6 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AI Cleaner</title>
+    <!-- 首帧前按 UA 预判 data-platform；CSP 为 script-src 'self'，因此用同源外部脚本而不是内联脚本。 -->
+    <script src="/boot-platform.js"></script>
+    <!-- 启动样式（需求 5.14）：bootTheme 应用首个主题并渲染后由 revealBootRoot() 整块移除。 -->
+    <style id="boot-style">
+      /* :root 的优先级高于 app.css 的 html { background: transparent }。 */
+      :root { background: #f2f4f9; }
+      @media (prefers-color-scheme: dark) { :root { background: #0b0d13; } }
+      /* macOS 窗口透明：保持透明，隐藏的 #root 下方显示原生窗口效果。 */
+      :root[data-platform='macos'] { background: transparent; }
+      #root { visibility: hidden; }
+    </style>
   </head>
   <body>
     <div id="root"></div>

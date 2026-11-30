@@ -1,67 +1,83 @@
 import type { CleanupRecommendation, ScanCategory } from '../rpc/types';
 
-export const EXCLUDED_ACCENT_COLOR = '#8f80f5';
+/**
+ * JS/SVG 颜色映射。所有值都是 `var(--token)` 字符串，令牌定义在 `styles/tokens.css`，
+ * 切换主题时随根元素令牌自动更新，无需重新渲染组件。
+ * `*_FILL` 用于圆点、进度条、图表描边、复选框底色等非文本填充；`*_TEXT` 用于文字与图标。
+ */
 
-export const RECOMMENDATION_COLORS: Record<CleanupRecommendation, string> = {
-  recommended: '#29d18a',
-  reviewSuggested: '#faa838',
-  notRecommended: '#e06b7a',
+export const EXCLUDED_ACCENT_FILL = 'var(--fill-excluded)';
+export const EXCLUDED_ACCENT_TEXT = 'var(--text-excluded)';
+
+export const RECOMMENDATION_FILL: Record<CleanupRecommendation, string> = {
+  recommended: 'var(--fill-recommended)',
+  reviewSuggested: 'var(--fill-review)',
+  notRecommended: 'var(--fill-risk)',
 };
 
+export const RECOMMENDATION_TEXT: Record<CleanupRecommendation, string> = {
+  recommended: 'var(--text-recommended)',
+  reviewSuggested: 'var(--text-review)',
+  notRecommended: 'var(--text-risk)',
+};
+
+/** 分类色在各主题下均满足文本对比度，可同时用作文字色与填充底色。 */
 export const CATEGORY_COLORS: Record<ScanCategory, string> = {
-  sessions: '#8580fa',
-  cache: '#42adff',
-  temporary: '#faa33d',
-  logs: '#bd80f5',
-  custom: '#2ec7bd',
-  protectedData: '#d67080',
+  sessions: 'var(--cat-sessions)',
+  cache: 'var(--cat-cache)',
+  temporary: 'var(--cat-temporary)',
+  logs: 'var(--cat-logs)',
+  custom: 'var(--cat-custom)',
+  protectedData: 'var(--cat-protectedData)',
 };
 
-const ACCENT_TOKEN_COLORS: Record<string, string> = {
-  claude: '#f08a57',
-  claudeDesktop: '#f08a57',
-  cursor: '#4da3ff',
-  codex: '#24d199',
-  chatgpt: '#24d199',
-  workbuddy: '#3d9eff',
-  doubao: '#618fff',
-  workdaddy: '#947afa',
-  deepseek: '#5c8afa',
-  trae: '#24d1a3',
-  qoder: '#fa8f3d',
-  lingma: '#8075ff',
-  kiro: '#a870fa',
-  zcode: '#4da8ff',
-  windsurf: '#29d1e0',
-  opencode: '#7a85fa',
-  pi: '#eb70ad',
-  gemini: '#5c9eff',
-  multica: '#7585ff',
-  copilot: '#99a8c7',
-  cherry: '#f05c80',
-  anythingllm: '#33bddb',
-  t3: '#faad42',
-  stepfun: '#3dbdff',
-  kimi: '#57a8ff',
-  yuanbao: '#24d1a8',
-  ollama: '#c2c7d6',
-  lmstudio: '#9975fa',
-  chatbox: '#42adfa',
-  jan: '#f56b99',
-  zed: '#57bdfa',
-  tempAI: '#f59e3d',
-  tempUnattributed: '#e68f33',
-  custom: '#29cc9e',
-};
+/** 每个键在 `styles/tokens.css` 中都有对应的 `--client-accent-<key>` 令牌。 */
+export const ACCENT_TOKENS: ReadonlySet<string> = new Set([
+  'claude',
+  'claudeDesktop',
+  'cursor',
+  'codex',
+  'chatgpt',
+  'workbuddy',
+  'doubao',
+  'workdaddy',
+  'deepseek',
+  'trae',
+  'qoder',
+  'lingma',
+  'kiro',
+  'zcode',
+  'windsurf',
+  'opencode',
+  'pi',
+  'gemini',
+  'multica',
+  'copilot',
+  'cherry',
+  'anythingllm',
+  't3',
+  'stepfun',
+  'kimi',
+  'yuanbao',
+  'ollama',
+  'lmstudio',
+  'chatbox',
+  'jan',
+  'zed',
+  'tempAI',
+  'tempUnattributed',
+  'custom',
+]);
 
 export function accentColorForToken(token: string): string {
-  return ACCENT_TOKEN_COLORS[token] ?? '#29cc9e';
+  const key = ACCENT_TOKENS.has(token) ? token : 'custom';
+  return `var(--client-accent-${key})`;
 }
 
 export function clientAccentById(clientId: string): string {
-  if (clientId.startsWith('custom-')) return ACCENT_TOKEN_COLORS.custom;
-  if (clientId === 'other-ai-temp') return ACCENT_TOKEN_COLORS.tempAI;
-  if (clientId === 'system-tmp-unattributed') return ACCENT_TOKEN_COLORS.tempUnattributed;
+  if (clientId.startsWith('custom-')) return accentColorForToken('custom');
+  if (clientId === 'other-ai-temp') return accentColorForToken('tempAI');
+  if (clientId === 'system-tmp-unattributed') return accentColorForToken('tempUnattributed');
   const map: Record<string, string> = {
     'claude-code': 'claude',
     'claude-desktop': 'claudeDesktop',

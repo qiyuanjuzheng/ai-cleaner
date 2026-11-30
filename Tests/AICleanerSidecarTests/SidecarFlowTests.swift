@@ -202,6 +202,180 @@ final class SidecarFlowTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: dataDirectory.appendingPathComponent(backup)), corrupted)
     }
 
+    func testSettingsStoreDefaultsToSystemWithoutFileOrLegacyPreference() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let dataDirectory = fixture.platform.userDataDirectory()
+        let loaded = try SettingsStore(directory: dataDirectory).load()
+        XCTAssertEqual(loaded, SidecarSettings(appearanceMode: .system, themeId: .default, seasonalPromptYear: nil))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dataDirectory.appendingPathComponent("settings.json").path))
+    }
+
+    func testSettingsStoreSavedFileTakesPrecedenceOverLegacyPreference() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let dataDirectory = fixture.platform.userDataDirectory()
+        _ = try SettingsStore(directory: dataDirectory).update(appearanceMode: .light)
+        let store = SettingsStore(directory: dataDirectory, legacyAppearance: { .dark })
+        XCTAssertEqual(try store.load().appearanceMode, .light)
+    }
+
+    func testSettingsStorePartialUpdatePreservesOtherFields() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let store = SettingsStore(directory: fixture.platform.userDataDirectory())
+        let first = try store.update(appearanceMode: .dark, themeId: .kiroween, seasonalPromptYear: 2025)
+        XCTAssertEqual(first, SidecarSettings(appearanceMode: .dark, themeId: .kiroween, seasonalPromptYear: 2025))
+        let second = try store.update(appearanceMode: .light)
+        XCTAssertEqual(second, SidecarSettings(appearanceMode: .light, themeId: .kiroween, seasonalPromptYear: 2025))
+        let third = try store.update(seasonalPromptYear: 2026)
+        XCTAssertEqual(third, SidecarSettings(appearanceMode: .light, themeId: .kiroween, seasonalPromptYear: 2026))
+        XCTAssertEqual(try store.load(), third)
+        XCTAssertEqual(try store.setAppearance(.system).themeId, .kiroween)
+    }
+
+    func testSettingsGetDefaultsToSystemThemeAndNoSeasonalYearWithoutFile() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try await fixture.client.handshake()
+        let settings = try await fixture.client.call("settings.get")
+        XCTAssertEqual(settings["appearanceMode"], .string("system"))
+        XCTAssertEqual(settings["themeId"], .string("default"))
+        XCTAssertEqual(settings["seasonalPromptYear"], .null)
+    }
+
+    func testSettingsGetKeepsLegacyAppearanceAndDefaultsNewFields() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let client = TestClient(platform: fixture.platform,
+                                scanner: ScanEngine(builtInProfiles: [], systemTempRoot: nil, platform: fixture.platform),
+                                legacyAppearance: { .light })
+        try await client.handshake()
+        let settings = try await client.call("settings.get")
+        XCTAssertEqual(settings["appearanceMode"], .string("light"))
+        XCTAssertEqual(settings["themeId"], .string("default"))
+        XCTAssertEqual(settings["seasonalPromptYear"], .null)
+    }
+
+    func testSettingsFileWithUnknownThemeIdDecodesAsDefaultWithoutCorruptBackup() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let dataDirectory = fixture.platform.userDataDirectory()
+        try FileManager.default.createDirectory(at: dataDirectory, withIntermediateDirectories: true)
+        let json = #"{"appearanceMode":"dark","themeId":"halloween-2099","seasonalPromptYear":2025}"#
+        try Data(json.utf8).write(to: dataDirectory.appendingPathComponent("settings.json"))
+        try await fixture.client.handshake()
+        let settings = try await fixture.client.call("settings.get")
+        XCTAssertEqual(settings["appearanceMode"], .string("dark"))
+        XCTAssertEqual(settings["themeId"], .string("default"))
+        XCTAssertEqual(settings["seasonalPromptYear"], .integer(2025))
+        let names = try FileManager.default.contentsOfDirectory(atPath: dataDirectory.path)
+        XCTAssertFalse(names.contains { $0.hasPrefix("settings.corrupt-") }, "\(names)")
+    }
+
+    func testSettingsFileWithOnlyAppearanceModeLoadsWithNewFieldDefaults() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let dataDirectory = fixture.platform.userDataDirectory()
+        try FileManager.default.createDirectory(at: dataDirectory, withIntermediateDirectories: true)
+        try Data(#"{"appearanceMode":"light"}"#.utf8).write(to: dataDirectory.appendingPathComponent("settings.json"))
+        try await fixture.client.handshake()
+        let settings = try await fixture.client.call("settings.get")
+        XCTAssertEqual(settings["appearanceMode"], .string("light"))
+        XCTAssertEqual(settings["themeId"], .string("default"))
+        XCTAssertEqual(settings["seasonalPromptYear"], .null)
+        let names = try FileManager.default.contentsOfDirectory(atPath: dataDirectory.path)
+        XCTAssertFalse(names.contains { $0.hasPrefix("settings.corrupt-") }, "\(names)")
+    }
+
+    func testSettingsSetPartialPatchesKeepOtherFields() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let client = fixture.client
+        try await client.handshake()
+        let all = try await client.call("settings.set", [
+            "appearanceMode": .string("dark"), "themeId": .string("kiroween"), "seasonalPromptYear": .integer(2025)
+        ])
+        XCTAssertEqual(all["appearanceMode"], .string("dark"))
+        XCTAssertEqual(all["themeId"], .string("kiroween"))
+        XCTAssertEqual(all["seasonalPromptYear"], .integer(2025))
+
+        let themeOnly = try await client.call("settings.set", ["themeId": .string("default")])
+        XCTAssertEqual(themeOnly["appearanceMode"], .string("dark"))
+        XCTAssertEqual(themeOnly["themeId"], .string("default"))
+        XCTAssertEqual(themeOnly["seasonalPromptYear"], .integer(2025))
+
+        let yearOnly = try await client.call("settings.set", ["seasonalPromptYear": .integer(2026)])
+        XCTAssertEqual(yearOnly["appearanceMode"], .string("dark"))
+        XCTAssertEqual(yearOnly["themeId"], .string("default"))
+        XCTAssertEqual(yearOnly["seasonalPromptYear"], .integer(2026))
+
+        // The legacy call shape (appearanceMode only) must not reset the newer fields.
+        _ = try await client.call("settings.set", ["themeId": .string("kiroween")])
+        let legacyShape = try await client.call("settings.set", ["appearanceMode": .string("light")])
+        XCTAssertEqual(legacyShape["appearanceMode"], .string("light"))
+        XCTAssertEqual(legacyShape["themeId"], .string("kiroween"))
+        XCTAssertEqual(legacyShape["seasonalPromptYear"], .integer(2026))
+    }
+
+    func testSettingsSetRejectsInvalidParamsWithoutChangingStoredSettings() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let client = fixture.client
+        try await client.handshake()
+        let seeded: [String: RPCValue] = [
+            "appearanceMode": .string("dark"), "themeId": .string("kiroween"), "seasonalPromptYear": .integer(2025)
+        ]
+        let before = try await client.call("settings.set", seeded)
+        let invalid: [[String: RPCValue]] = [
+            [:],
+            ["unknownField": .string("x")],
+            ["themeId": .string("halloween-2099")],
+            ["themeId": .null],
+            ["themeId": .integer(1)],
+            ["appearanceMode": .string("sepia")],
+            ["appearanceMode": .null],
+            ["seasonalPromptYear": .integer(1999)],
+            ["seasonalPromptYear": .integer(10000)],
+            ["seasonalPromptYear": .number(2025.5)],
+            ["seasonalPromptYear": .string("2025")],
+            ["seasonalPromptYear": .null],
+            ["appearanceMode": .string("light"), "themeId": .string("nope")]
+        ]
+        for params in invalid {
+            try await client.expectError(-32602, from: "settings.set", params)
+        }
+        let after = try await client.call("settings.get")
+        XCTAssertEqual(after, before)
+    }
+
+    func testSettingsSetAcceptsSeasonalPromptYearBoundaries() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try await fixture.client.handshake()
+        for year in [2000, 9999] {
+            let result = try await fixture.client.call("settings.set", ["seasonalPromptYear": .integer(Int64(year))])
+            XCTAssertEqual(result["seasonalPromptYear"], .integer(Int64(year)))
+        }
+    }
+
+    func testSettingsSetThenGetRoundTripsAndPersistsToDisk() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let client = fixture.client
+        try await client.handshake()
+        let written = try await client.call("settings.set", [
+            "appearanceMode": .string("light"), "themeId": .string("kiroween"), "seasonalPromptYear": .integer(2030)
+        ])
+        let read = try await client.call("settings.get")
+        XCTAssertEqual(read, written)
+        XCTAssertEqual(read["appearanceMode"], .string("light"))
+        XCTAssertEqual(read["themeId"], .string("kiroween"))
+        XCTAssertEqual(read["seasonalPromptYear"], .integer(2030))
+        let persisted = try SettingsStore(directory: fixture.platform.userDataDirectory()).load()
+        XCTAssertEqual(persisted, SidecarSettings(appearanceMode: .light, themeId: .kiroween, seasonalPromptYear: 2030))
+    }
+
     #if os(macOS)
     func testReadsSwiftUIStorageWithoutRewritingIt() async throws {
         let fixture = try Fixture()
@@ -421,8 +595,18 @@ private struct WaitingScanner: ScanPerforming {
     }
 
     func scan(customDirectories: [CustomScanDirectory], excludedItems: [ExcludedItemRecord], now: Date?) -> ScanReport {
+        scan(customDirectories: customDirectories, excludedItems: excludedItems, now: now, onProgress: nil, isCancelled: { Task.isCancelled })
+    }
+
+    func scan(
+        customDirectories: [CustomScanDirectory],
+        excludedItems: [ExcludedItemRecord],
+        now: Date?,
+        onProgress: ScanProgressHandler?,
+        isCancelled: @escaping @Sendable () -> Bool
+    ) -> ScanReport {
         let deadline = ContinuousClock.now + .seconds(5)
-        while !Task.isCancelled && ContinuousClock.now < deadline {
+        while !isCancelled() && ContinuousClock.now < deadline {
             Thread.sleep(forTimeInterval: 0.01)
         }
         return ScanReport(scannedAt: Date(), clientSummaries: [], totalBuiltInProfilesCount: 0,
@@ -451,6 +635,10 @@ private final class TestClient {
     func expectError(_ code: Int64, from method: String, _ params: [String: RPCValue] = [:]) async throws {
         let response = try await request(method, params)
         XCTAssertEqual(response["error"]?["code"], .integer(code), "Method: \(method)")
+    }
+
+    func handshake() async throws {
+        _ = try await call("core.handshake", ["protocolVersion": .string("1.0")])
     }
 
     func scan() async throws -> RPCValue {
@@ -486,5 +674,257 @@ private final class TestClient {
                                          "method": .string(method), "params": .object(params)])
         _ = await server.receive(String(decoding: try JSONEncoder().encode(request), as: UTF8.self))
         return try XCTUnwrap(messages.withLock { $0.first { $0["id"] == id } })
+    }
+}
+
+// MARK: - Property 3: settings round trip and partial patch
+
+/// Deterministic SplitMix64 generator so every failing iteration can be reproduced from its seed.
+private struct SplitMix64: RandomNumberGenerator {
+    private var state: UInt64
+
+    init(seed: UInt64) { state = seed }
+
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D4_9EE1_3505_F6EB
+        return z ^ (z >> 31)
+    }
+}
+
+private struct SettingsSample {
+    var appearanceMode: AppearanceMode
+    var themeId: ThemeID
+    var seasonalPromptYear: Int?
+
+    var expected: SidecarSettings {
+        SidecarSettings(appearanceMode: appearanceMode, themeId: themeId, seasonalPromptYear: seasonalPromptYear)
+    }
+
+    static func random(using rng: inout SplitMix64) -> SettingsSample {
+        let modes: [AppearanceMode] = [.light, .dark, .system]
+        let themes: [ThemeID] = [.default, .kiroween]
+        // Year is absent about a third of the time; present values cover the full 2000...9999 range.
+        let year: Int? = Int.random(in: 0..<3, using: &rng) == 0 ? nil : Int.random(in: 2000...9999, using: &rng)
+        return SettingsSample(appearanceMode: modes.randomElement(using: &rng)!,
+                              themeId: themes.randomElement(using: &rng)!,
+                              seasonalPromptYear: year)
+    }
+
+    var params: [String: RPCValue] {
+        var params: [String: RPCValue] = ["appearanceMode": .string(appearanceMode.rawValue),
+                                           "themeId": .string(themeId.rawValue)]
+        if let seasonalPromptYear { params["seasonalPromptYear"] = .integer(Int64(seasonalPromptYear)) }
+        return params
+    }
+}
+
+extension SidecarFlowTests {
+    private static let propertyIterations = 200
+    private static let propertyRPCIterations = 25
+    private static let propertyBaseSeed: UInt64 = 0x5EED_0003_7A3E
+
+    // Feature: theme-system-and-motion-redesign, Property 3
+    // Validates: Requirements 5.9, 5.10, 5.13
+    func testProperty3SettingsStoreRoundTripAndPartialPatch() throws {
+        for iteration in 0..<Self.propertyIterations {
+            let seed = Self.propertyBaseSeed &+ UInt64(iteration)
+            let context = "Property 3 [seed=\(seed), iteration=\(iteration)]"
+            var rng = SplitMix64(seed: seed)
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("AICleanerSettingsProperty-\(UUID())", isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: directory) }
+
+            // Round trip: update(all supplied fields) then load returns an equal value, also from a new store instance.
+            let sample = SettingsSample.random(using: &rng)
+            let written = try SettingsStore(directory: directory).update(
+                appearanceMode: sample.appearanceMode, themeId: sample.themeId,
+                seasonalPromptYear: sample.seasonalPromptYear)
+            XCTAssertEqual(written, sample.expected, context)
+            XCTAssertEqual(try SettingsStore(directory: directory).load(), sample.expected, context)
+
+            // Partial patch: only appearanceMode supplied leaves themeId and seasonalPromptYear unchanged.
+            let newMode = [AppearanceMode.light, .dark, .system].randomElement(using: &rng)!
+            let patched = try SettingsStore(directory: directory).update(appearanceMode: newMode)
+            let expectedPatched = SidecarSettings(appearanceMode: newMode, themeId: sample.themeId,
+                                                  seasonalPromptYear: sample.seasonalPromptYear)
+            XCTAssertEqual(patched, expectedPatched, context)
+            XCTAssertEqual(patched.themeId, sample.themeId, context)
+            XCTAssertEqual(patched.seasonalPromptYear, sample.seasonalPromptYear, context)
+            XCTAssertEqual(try SettingsStore(directory: directory).load(), expectedPatched, context)
+        }
+    }
+
+    // Feature: theme-system-and-motion-redesign, Property 3
+    // Validates: Requirements 5.9, 5.10, 5.13
+    func testProperty3SettingsRPCRoundTripAndPartialPatch() async throws {
+        for iteration in 0..<Self.propertyRPCIterations {
+            let seed = Self.propertyBaseSeed &+ 1_000 &+ UInt64(iteration)
+            let context = "Property 3 (RPC) [seed=\(seed), iteration=\(iteration)]"
+            var rng = SplitMix64(seed: seed)
+            let fixture = try Fixture()
+            defer { fixture.remove() }
+            let client = fixture.client
+            try await client.handshake()
+
+            // Round trip: settings.set then settings.get return the same, equal-to-input value.
+            let sample = SettingsSample.random(using: &rng)
+            let written = try await client.call("settings.set", sample.params)
+            let read = try await client.call("settings.get")
+            XCTAssertEqual(read, written, context)
+            XCTAssertEqual(read["appearanceMode"], .string(sample.appearanceMode.rawValue), context)
+            XCTAssertEqual(read["themeId"], .string(sample.themeId.rawValue), context)
+            XCTAssertEqual(read["seasonalPromptYear"],
+                           sample.seasonalPromptYear.map { .integer(Int64($0)) } ?? .null, context)
+
+            // Legacy-shaped patch ({ appearanceMode } only) leaves themeId and seasonalPromptYear unchanged.
+            let newMode = [AppearanceMode.light, .dark, .system].randomElement(using: &rng)!
+            let patched = try await client.call("settings.set", ["appearanceMode": .string(newMode.rawValue)])
+            XCTAssertEqual(patched["appearanceMode"], .string(newMode.rawValue), context)
+            XCTAssertEqual(patched["themeId"], read["themeId"], context)
+            XCTAssertEqual(patched["seasonalPromptYear"], read["seasonalPromptYear"], context)
+            let reread = try await client.call("settings.get")
+            XCTAssertEqual(reread, patched, context)
+            let persisted = try SettingsStore(directory: fixture.platform.userDataDirectory()).load()
+            XCTAssertEqual(persisted, SidecarSettings(appearanceMode: newMode, themeId: sample.themeId,
+                                                      seasonalPromptYear: sample.seasonalPromptYear), context)
+        }
+    }
+}
+
+// MARK: - Property 4: lenient settings file decoding
+
+/// A generated settings.json: valid `appearanceMode`, `themeId` missing or an arbitrary string,
+/// `seasonalPromptYear` missing or a valid integer, plus unrelated extra keys.
+private struct LenientSettingsFileSample {
+    var appearanceMode: AppearanceMode
+    var themeId: String?
+    var seasonalPromptYear: Int?
+    var extras: [String: Any]
+
+    var expectedThemeId: ThemeID {
+        themeId.flatMap { ThemeID(rawValue: $0) } ?? .default
+    }
+
+    /// Serialized with JSONSerialization so arbitrary unicode / control characters are escaped correctly.
+    func jsonData() throws -> Data {
+        var object = extras
+        object["appearanceMode"] = appearanceMode.rawValue
+        if let themeId { object["themeId"] = themeId }
+        if let seasonalPromptYear { object["seasonalPromptYear"] = seasonalPromptYear }
+        return try JSONSerialization.data(withJSONObject: object)
+    }
+
+    static func random(using rng: inout SplitMix64) -> LenientSettingsFileSample {
+        let modes: [AppearanceMode] = [.light, .dark, .system]
+        let year: Int? = Int.random(in: 0..<3, using: &rng) == 0 ? nil : Int.random(in: 2000...9999, using: &rng)
+        return LenientSettingsFileSample(appearanceMode: modes.randomElement(using: &rng)!,
+                                         themeId: randomThemeId(using: &rng),
+                                         seasonalPromptYear: year,
+                                         extras: randomExtras(using: &rng))
+    }
+
+    /// nil (key missing) about a quarter of the time, otherwise one of several string families.
+    private static func randomThemeId(using rng: inout SplitMix64) -> String? {
+        switch Int.random(in: 0..<10, using: &rng) {
+        case 0, 1: return nil
+        case 2: return "default"
+        case 3: return "kiroween"
+        case 4: return ["Kiroween", "KIROWEEN", "Default", "DEFAULT", "kiroWeen"].randomElement(using: &rng)!
+        case 5: return ["", " ", " kiroween", "default ", "kiroween\n", "kiro ween", "\0"].randomElement(using: &rng)!
+        case 6:
+            let pool = ["🎃", "万圣节", "ハロウィン", "é", "e\u{301}", "Ω", "👻🕸️", "ক", "\u{202E}", "🇨🇳"]
+            return (0..<Int.random(in: 1...6, using: &rng)).map { _ in pool.randomElement(using: &rng)! }.joined()
+        case 7:
+            let alphabet = Array("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./\\\"' ")
+            let length = Int.random(in: 1...40, using: &rng)
+            return String((0..<length).map { _ in alphabet.randomElement(using: &rng)! })
+        case 8:
+            let unit = ["kiroween", "x", "🎃", "default"].randomElement(using: &rng)!
+            return String(repeating: unit, count: Int.random(in: 500...5_000, using: &rng))
+        default: return "halloween-\(Int.random(in: 2000...2999, using: &rng))"
+        }
+    }
+
+    private static func randomExtras(using rng: inout SplitMix64) -> [String: Any] {
+        var extras: [String: Any] = [:]
+        for index in 0..<Int.random(in: 0...4, using: &rng) {
+            let key = "extra\(index)-\(Int.random(in: 0..<1_000, using: &rng))"
+            switch Int.random(in: 0..<6, using: &rng) {
+            case 0: extras[key] = Int.random(in: -1_000...1_000, using: &rng)
+            case 1: extras[key] = Bool.random(using: &rng)
+            case 2: extras[key] = "value-\(Int.random(in: 0..<100, using: &rng))"
+            case 3: extras[key] = NSNull()
+            case 4: extras[key] = [Int.random(in: 0..<10, using: &rng), Int.random(in: 0..<10, using: &rng)]
+            default: extras[key] = ["nested": "🎃", "n": Int.random(in: 0..<10, using: &rng)] as [String: Any]
+            }
+        }
+        return extras
+    }
+}
+
+extension SidecarFlowTests {
+    private static let lenientBaseSeed: UInt64 = 0x5EED_0004_7A3E
+
+    // Feature: theme-system-and-motion-redesign, Property 4
+    // Validates: Requirements 5.3, 5.4, 5.5
+    func testProperty4LenientSettingsFileDecodingInStore() throws {
+        for iteration in 0..<Self.propertyIterations {
+            let seed = Self.lenientBaseSeed &+ UInt64(iteration)
+            var rng = SplitMix64(seed: seed)
+            let sample = LenientSettingsFileSample.random(using: &rng)
+            let context = "Property 4 [seed=\(seed), iteration=\(iteration), themeId=\(sample.themeId.map { String($0.prefix(40)) } ?? "<missing>"), year=\(String(describing: sample.seasonalPromptYear))]"
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("AICleanerSettingsProperty4-\(UUID())", isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let fileURL = directory.appendingPathComponent("settings.json")
+            let original = try sample.jsonData()
+            try original.write(to: fileURL)
+
+            let loaded: SidecarSettings
+            do {
+                loaded = try SettingsStore(directory: directory).load()
+            } catch {
+                XCTFail("\(context): load() threw \(error)")
+                continue
+            }
+            XCTAssertEqual(loaded.appearanceMode, sample.appearanceMode, context)
+            XCTAssertEqual(loaded.themeId, sample.expectedThemeId, context)
+            XCTAssertEqual(loaded.seasonalPromptYear, sample.seasonalPromptYear, context)
+
+            // The file must be left in place and untouched: no quarantine backup is created.
+            let names = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+            XCTAssertEqual(names, ["settings.json"], "\(context): unexpected directory contents \(names)")
+            XCTAssertEqual(try Data(contentsOf: fileURL), original, context)
+        }
+    }
+
+    // Feature: theme-system-and-motion-redesign, Property 4
+    // Validates: Requirements 5.3, 5.4, 5.5
+    func testProperty4LenientSettingsFileDecodingThroughSettingsGet() async throws {
+        for iteration in 0..<Self.propertyRPCIterations {
+            let seed = Self.lenientBaseSeed &+ 1_000 &+ UInt64(iteration)
+            var rng = SplitMix64(seed: seed)
+            let sample = LenientSettingsFileSample.random(using: &rng)
+            let context = "Property 4 (RPC) [seed=\(seed), iteration=\(iteration), themeId=\(sample.themeId.map { String($0.prefix(40)) } ?? "<missing>"), year=\(String(describing: sample.seasonalPromptYear))]"
+            let fixture = try Fixture()
+            defer { fixture.remove() }
+            let dataDirectory = fixture.platform.userDataDirectory()
+            try FileManager.default.createDirectory(at: dataDirectory, withIntermediateDirectories: true)
+            try sample.jsonData().write(to: dataDirectory.appendingPathComponent("settings.json"))
+            try await fixture.client.handshake()
+
+            // call() fails the test if the response is an error (e.g. -32021 STORAGE_CORRUPT).
+            let settings = try await fixture.client.call("settings.get")
+            XCTAssertEqual(settings["appearanceMode"], .string(sample.appearanceMode.rawValue), context)
+            XCTAssertEqual(settings["themeId"], .string(sample.expectedThemeId.rawValue), context)
+            XCTAssertEqual(settings["seasonalPromptYear"],
+                           sample.seasonalPromptYear.map { .integer(Int64($0)) } ?? .null, context)
+            let names = try FileManager.default.contentsOfDirectory(atPath: dataDirectory.path)
+            XCTAssertFalse(names.contains { $0.hasPrefix("settings.corrupt-") }, "\(context): \(names)")
+        }
     }
 }

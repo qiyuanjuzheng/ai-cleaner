@@ -43,8 +43,12 @@ public struct DirectorySizer: Sendable {
         url: URL,
         safetyGuard: SafetyGuard? = nil,
         fileManager: FileManager = .default,
-        descendantValidator: ((URL, FileIdentity) -> String?)? = nil
+        descendantValidator: ((URL, FileIdentity) -> String?)? = nil,
+        isCancelled: @Sendable () -> Bool = { Task.isCancelled }
     ) -> PathInspectionResult? {
+        if isCancelled() {
+            return nil
+        }
         guard let rootIdentity = try? platform.identity(at: url) else {
             return nil
         }
@@ -78,7 +82,7 @@ public struct DirectorySizer: Sendable {
 
         var dirStack: [URL] = [url]
         while let currentDir = dirStack.popLast(), protectedReason == nil {
-            if Task.isCancelled {
+            if isCancelled() {
                 break
             }
             let children: [URL]
@@ -94,7 +98,7 @@ public struct DirectorySizer: Sendable {
             }
 
             for childURL in children {
-                if Task.isCancelled {
+                if isCancelled() {
                     break
                 }
                 guard let identity = try? platform.identity(at: childURL) else {

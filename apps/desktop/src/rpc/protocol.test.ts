@@ -41,6 +41,34 @@ describe('RPC v1 schema and cross-language contract conformance', () => {
     }
   });
 
+  it('validates settings.get response fixtures as responses and settingsDTO', () => {
+    const validateDto = ajv.compile({ $ref: `${schema.$id}#/$defs/settingsDTO` });
+    expect(fixtures.settingsResponses.length).toBeGreaterThan(0);
+    for (const resp of fixtures.settingsResponses) {
+      expect(validate(resp), JSON.stringify(validate.errors)).toBe(true);
+      expect(validateDto(resp.result), JSON.stringify(validateDto.errors)).toBe(true);
+    }
+  });
+
+  it('rejects invalid settings.set params', () => {
+    const invalidParams: unknown[] = [
+      undefined,
+      {},
+      { appearanceMode: 'sepia' },
+      { themeId: 'halloween' },
+      { seasonalPromptYear: 1999 },
+      { seasonalPromptYear: 10000 },
+      { seasonalPromptYear: 2026.5 },
+      { seasonalPromptYear: null },
+      { appearanceMode: 'dark', extra: true },
+    ];
+    for (const params of invalidParams) {
+      const req: Record<string, unknown> = { jsonrpc: '2.0', id: 1, method: 'settings.set' };
+      if (params !== undefined) req.params = params;
+      expect(validate(req), JSON.stringify(params)).toBe(false);
+    }
+  });
+
   it('keeps Rust host ALLOWED_METHODS in exact sync with rpc-v1.schema.json methods', () => {
     const schemaMethods: string[] = [...schema.$defs.method.enum].sort();
     const rustSource = fs.readFileSync(rustSidecarPath, 'utf8');

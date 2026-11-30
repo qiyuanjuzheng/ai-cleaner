@@ -937,6 +937,25 @@ public struct ScanEngine: ScanPerforming, Sendable {
             }
         }
 
+        // Multica 任务工作区的构建产物：生成式目录布局无法用声明式规则表达
+        // （需 flock 活跃任务探测与限定深度的产物识别），由专属扫描器补充。
+        // 仅统计扫出的条目计入进度，避免为空扫描产生多余的进度回调。
+        if profile.id == MulticaWorkspaceArtifactsScanner.multicaProfileID {
+            let workspaceItems = MulticaWorkspaceArtifactsScanner(
+                homeDirectory: homeDirectory, sizer: sizer, platform: platform
+            ).scanItems(
+                fileManager: fileManager,
+                excludedMatcher: userExclusions,
+                isCancelled: isCancelled
+            )
+            for item in workspaceItems {
+                let canonicalPath = item.url.standardizedFileURL.path
+                guard seenCleanablePaths.insert(canonicalPath).inserted else { continue }
+                discoveredItems.append(item)
+                progress?.addScanStats(fileCount: item.fileCount, bytes: item.sizeBytes)
+            }
+        }
+
         // 条目默认按体积降序排列
         discoveredItems.sort { lhs, rhs in
             if lhs.sizeBytes != rhs.sizeBytes {

@@ -186,6 +186,37 @@
       ]
     },
     {
+      "profileId": "kirocrew",
+      "binaries": [
+        {
+          "id": "lnx-kirocrew-appimage",
+          "displayName": "KiroCrew (用户级安装)",
+          "paths": [
+            "{home}/Applications/KiroCrew.AppImage",
+            "{home}/.local/bin/kirocrew"
+          ],
+          "processNames": [
+            "kirocrew",
+            "KiroCrew"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "lnx-kirocrew-home",
+          "displayName": "KiroCrew 工作区与配置 (~/.kiro/crew)",
+          "path": "{home}/.kiro/crew",
+          "tier": "credentials"
+        },
+        {
+          "id": "lnx-kirocrew-config",
+          "displayName": "KiroCrew 应用数据",
+          "path": "{xdgConfig}/KiroCrew",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
       "profileId": "zcode",
       "dataRoots": [
         {

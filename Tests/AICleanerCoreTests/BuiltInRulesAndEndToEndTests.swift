@@ -43,6 +43,7 @@ final class BuiltInRulesAndEndToEndTests: XCTestCase {
             "qoder",
             "lingma",
             "kiro",
+            "kirocrew",
             "zcode",
             "windsurf",
             "claude-desktop",
@@ -149,7 +150,7 @@ final class BuiltInRulesAndEndToEndTests: XCTestCase {
             return "\(item.ruleID)|\(path)|\(item.category.rawValue)|\(item.recommendation.rawValue)|\(item.sizeBytes)|\(item.isBulkSelectable)"
         }.sorted()
 
-        XCTAssertEqual(report.totalBuiltInProfilesCount, 31)
+        XCTAssertEqual(report.totalBuiltInProfilesCount, 32)
         XCTAssertEqual(report.detectedBuiltInClientsCount, 5)
         XCTAssertEqual(snapshot, [
             "claude-code-debug|.claude/debug/example.log|logs|recommended|101|true",

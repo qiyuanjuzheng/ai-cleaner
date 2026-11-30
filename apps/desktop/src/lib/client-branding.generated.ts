@@ -57,6 +57,7 @@ export const CLIENT_ACCENT_TOKEN_BY_ID: Record<string, string> = {
   jan: 'jan',
   kimi: 'kimi',
   kiro: 'kiro',
+  kirocrew: 'kiro',
   lingma: 'lingma',
   'lm-studio': 'lmstudio',
   multica: 'multica',

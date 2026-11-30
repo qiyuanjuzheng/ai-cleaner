@@ -344,6 +344,35 @@
       ]
     },
     {
+      "profileId": "kirocrew",
+      "apps": [
+        {
+          "id": "win-kirocrew-app",
+          "displayName": "KiroCrew",
+          "paths": [
+            "{localAppData}/Programs/KiroCrew"
+          ],
+          "processNames": [
+            "KiroCrew"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-kirocrew-home",
+          "displayName": "KiroCrew 工作区与配置 (.kiro/crew)",
+          "path": "{home}/.kiro/crew",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-kirocrew-appdata",
+          "displayName": "KiroCrew 应用数据",
+          "path": "{appData}/KiroCrew",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
       "profileId": "zcode",
       "apps": [
         {

@@ -457,6 +457,54 @@
       ]
     },
     {
+      "profileId": "kirocrew",
+      "apps": [
+        {
+          "id": "kirocrew-app",
+          "displayName": "KiroCrew",
+          "paths": [
+            "{applications}/KiroCrew.app",
+            "{home}/Applications/KiroCrew.app"
+          ],
+          "bundleId": "com.amazon.kiro.crew",
+          "processNames": [
+            "KiroCrew"
+          ]
+        }
+      ],
+      "residues": [
+        {
+          "id": "kirocrew-prefs",
+          "displayName": "偏好设置 (plist)",
+          "path": "{home}/Library/Preferences/com.amazon.kiro.crew.plist"
+        },
+        {
+          "id": "kirocrew-saved-state",
+          "displayName": "窗口恢复状态",
+          "path": "{home}/Library/Saved Application State/com.amazon.kiro.crew.savedState"
+        },
+        {
+          "id": "kirocrew-http-storage",
+          "displayName": "HTTP 存储",
+          "path": "{home}/Library/HTTPStorages/com.amazon.kiro.crew"
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "kirocrew-home",
+          "displayName": "KiroCrew 工作区与配置 (~/.kiro/crew)",
+          "path": "{home}/.kiro/crew",
+          "tier": "credentials"
+        },
+        {
+          "id": "kirocrew-app-support",
+          "displayName": "KiroCrew 应用数据",
+          "path": "{appSupport}/KiroCrew",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
       "profileId": "zcode",
       "apps": [
         {

@@ -241,7 +241,7 @@ struct PlatformSafetyPolicy: Sendable {
     ]
     private static let windowsRoamingClientRoots = [
         "Claude", "Cursor", "Codex", "Windsurf", "WorkBuddy", "WorkDaddy", "Doubao", "jianyin_agent",
-        "@deepseek-ai", "@deepseek-ai/dsh-desktop", "Trae", "Trae CN", "Qoder", "Kiro",
+        "@deepseek-ai", "@deepseek-ai/dsh-desktop", "Trae", "Trae CN", "Qoder", "Kiro", "KiroCrew",
         "ZCode", "ZCode/session", "chatglm", "Antigravity", "Multica", "CherryStudio",
         "anythingllm-desktop", "LM Studio", "stepfun-desktop", "t3code-v2", "T3 Code (Beta)",
         "Kimi", "Tencent Yuanbao", "xyz.chatboxapp.app", "xyz.chatboxapp.ce", "Jan", "Jan/data", "Zed"
@@ -286,7 +286,7 @@ struct PlatformSafetyPolicy: Sendable {
     ]
     private static let linuxConfigClientRoots = [
         "Claude", "Cursor", "Windsurf", "WorkBuddy", "WorkDaddy", "@deepseek-ai", "@deepseek-ai/dsh-desktop",
-        "Kiro", "ZCode", "ZCode/session", "Antigravity", "Multica", "CherryStudio", "anythingllm-desktop",
+        "Kiro", "KiroCrew", "ZCode", "ZCode/session", "Antigravity", "Multica", "CherryStudio", "anythingllm-desktop",
         "LM Studio", "t3code-v2", "T3 Code (Beta)", "xyz.chatboxapp.app", "xyz.chatboxapp.ce", "Jan"
     ]
     private static let linuxConfigContainerRoots = [

@@ -1173,6 +1173,97 @@
       ]
     },
     {
+      "accentToken": "kiro",
+      "description": "KiroCrew 多智能体工作台的聊天会话、网关日志、构建缓存与 Electron 渲染缓存",
+      "id": "kirocrew",
+      "name": "KiroCrew",
+      "protectedSummary": "已锁定保护 ~/.kiro/crew/config.json、workspace/memory、knowledge.db、memory_stores 与 members",
+      "symbolName": "person.3.fill",
+      "platforms": [
+        "windows"
+      ],
+      "rules": [
+        {
+          "id": "kirocrew-sessions",
+          "displayName": "聊天会话记录",
+          "path": "{home}/.kiro/crew/sessions",
+          "category": "sessions",
+          "mode": "recursiveFiles",
+          "allowedFileSuffixes": [
+            ".jsonl"
+          ],
+          "explanation": "按单条对话展示 KiroCrew 历史会话文件（.jsonl），请按需勾选。",
+          "verification": "source",
+          "evidence": "kirodotdev/KiroCrew"
+        },
+        {
+          "id": "kirocrew-gateway-log",
+          "displayName": "网关运行日志 (gateway.log)",
+          "path": "{home}/.kiro/crew/gateway.log",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "KiroCrew Gateway 守护进程输出日志，建议清理。",
+          "verification": "source",
+          "evidence": "kirodotdev/KiroCrew"
+        },
+        {
+          "id": "kirocrew-build-cache",
+          "displayName": "构建与 CLI 缓存 (kirocrew-build)",
+          "path": "{home}/.cache/kirocrew-build",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "KiroCrew 下载与构建临时缓存，清理后可自动重建。",
+          "verification": "source",
+          "evidence": "kirodotdev/KiroCrew"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "kirocrew",
+            "root": "{appData}/KiroCrew",
+            "includeCachedData": true
+          },
+          "verification": "source",
+          "evidence": "kirodotdev/KiroCrew"
+        },
+        {
+          "id": "kirocrew-protected-config",
+          "displayName": "核心配置文件 (config.json)",
+          "path": "{home}/.kiro/crew/config.json",
+          "explanation": "保存 KiroCrew 网关与远端主机配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "kirocrew-protected-memory",
+          "displayName": "工作区记忆目录 (workspace/memory)",
+          "path": "{home}/.kiro/crew/workspace/memory",
+          "explanation": "保存用户偏好、项目记忆与历史摘要，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "kirocrew-protected-knowledge",
+          "displayName": "知识库数据库 (workspace/knowledge)",
+          "path": "{home}/.kiro/crew/workspace/knowledge",
+          "explanation": "包含 knowledge.db（FTS5 索引与向量知识图谱），不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "kirocrew-protected-memory-stores",
+          "displayName": "成员记忆库 (memory_stores)",
+          "path": "{home}/.kiro/crew/memory_stores",
+          "explanation": "保存各智能体成员的 SQLite 记忆与经验库，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "kirocrew-protected-members",
+          "displayName": "成员定义目录 (members)",
+          "path": "{home}/.kiro/crew/members",
+          "explanation": "保存自定义 Crew 成员身份与角色定义，不建议清理。",
+          "protected": true
+        }
+      ]
+    },
+    {
       "accentToken": "zcode",
       "description": "智谱 ZCode 与智谱清言桌面端的会话工作区、操作产物、缓存与日志",
       "id": "zcode",

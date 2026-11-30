@@ -481,7 +481,7 @@ final class UninstallTests: XCTestCase {
         let specs = InstallRuleCatalog.specs(for: winPlatform)
         let profileIDs = Set(BuiltInClientRules.profiles(for: winPlatform).map(\.id))
         XCTAssertEqual(Set(specs.keys), profileIDs, "每个 Windows 内置客户端都应声明安装规则")
-        XCTAssertEqual(specs.count, 30)
+        XCTAssertEqual(specs.count, 31)
 
         let winGuard = SafetyGuard(platform: winPlatform)
         XCTAssertTrue(winGuard.validateUninstallTarget(sandbox.homeURL.appendingPathComponent("AppData/Local/Programs/cursor")).isAllowed)
@@ -523,7 +523,7 @@ final class UninstallTests: XCTestCase {
         let specs = InstallRuleCatalog.specs(for: linuxPlatform)
         let profileIDs = Set(BuiltInClientRules.profiles(for: linuxPlatform).map(\.id))
         XCTAssertEqual(Set(specs.keys), profileIDs, "每个 Linux 内置客户端都应声明安装规则")
-        XCTAssertEqual(specs.count, 24)
+        XCTAssertEqual(specs.count, 25)
 
         let linuxGuard = SafetyGuard(platform: linuxPlatform)
         XCTAssertTrue(linuxGuard.validateUninstallTarget(sandbox.homeURL.appendingPathComponent(".local/zed.app")).isAllowed)
@@ -552,5 +552,26 @@ final class UninstallTests: XCTestCase {
 
         let fullPlan = try planner.plan(clientID: "zed", includeUserData: true, includeCredentials: true)
         XCTAssertTrue(fullPlan.entries.contains { $0.tier == .credentials && $0.url?.lastPathComponent == "zed" })
+    }
+
+    func testKiroCrewUninstallIsolatesFromKiroIDE() throws {
+        try sandbox.createFile(relativeToHome: "SystemApplications/KiroCrew.app/Contents/MacOS/KiroCrew", byteCount: 4096)
+        try sandbox.createFile(relativeToHome: "Library/Caches/KiroCrew/blob", byteCount: 512)
+        try sandbox.createFile(relativeToHome: ".kiro/crew/sessions/s1.jsonl", byteCount: 256)
+        try sandbox.createFile(relativeToHome: ".kiro/crew/config.json", byteCount: 64)
+        try sandbox.createFile(relativeToHome: ".kiro/extensions/keep-me.vsix", byteCount: 128)
+
+        let planner = try makePlanner()
+        let fullPlan = try planner.plan(clientID: "kirocrew", includeUserData: true, includeCredentials: true)
+        let paths = entryPaths(fullPlan)
+        XCTAssertTrue(paths.contains(path("SystemApplications/KiroCrew.app")))
+        XCTAssertTrue(paths.contains(path(".kiro/crew")))
+        XCTAssertFalse(paths.contains(path(".kiro")), "卸载 KiroCrew 不得误伤 Kiro IDE 根目录")
+
+        let performer = try MockTrashPerformer(trashDirectory: sandbox.rootURL.appendingPathComponent("MockTrash"))
+        let result = UninstallExecutor(platform: platform, processLister: FakeProcessLister(), performer: performer).execute(plan: fullPlan)
+        XCTAssertFalse(result.hasFailures)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: sandbox.homeURL.appendingPathComponent(".kiro/crew").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: sandbox.homeURL.appendingPathComponent(".kiro/extensions/keep-me.vsix").path))
     }
 }

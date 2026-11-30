@@ -1,4 +1,5 @@
 import { Download, ExternalLink, Loader2, RefreshCw } from 'lucide-react';
+import { useI18n } from '../i18n';
 import type { PresenceInjectedProps } from './Presence';
 
 export interface ReleaseNoteDTO {
@@ -36,6 +37,7 @@ export function UpdateModal({
   'data-state': dataState,
   onAnimationEnd,
 }: UpdateModalProps) {
+  const { t } = useI18n();
   const busy = isInstalling;
   return (
     <div
@@ -63,12 +65,12 @@ export function UpdateModal({
             <RefreshCw size={19} />
           </div>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 700 }}>发现新版本</h3>
+            <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 700 }}>{t('updateModal.heading')}</h3>
             <div
               style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 3 }}
               data-testid="update-version-line"
             >
-              当前 <span style={{ fontWeight: 600 }}>v{info.currentVersion}</span> → 最新{' '}
+              {t('updateModal.currentLabel')} <span style={{ fontWeight: 600 }}>v{info.currentVersion}</span> → {t('updateModal.latestLabel')}{' '}
               <span style={{ fontWeight: 600 }}>v{info.version}</span>
             </div>
           </div>
@@ -112,7 +114,7 @@ export function UpdateModal({
                       color: 'var(--text-secondary)',
                     }}
                   >
-                    本次更新
+                    {t('updateModal.latestBadge')}
                   </span>
                 )}
               </div>
@@ -125,7 +127,7 @@ export function UpdateModal({
                   wordBreak: 'break-word',
                 }}
               >
-                {entry.notes.trim() || '详见发布页。'}
+                {entry.notes.trim() || t('updateModal.noNotesShort')}
               </div>
             </div>
           ))}
@@ -133,7 +135,7 @@ export function UpdateModal({
 
         {info.manualDownload && (
           <div style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>
-            当前为 DEB/RPM 安装，需前往 GitHub Releases 下载新版安装包。
+            {t('updateModal.manualHint')}
           </div>
         )}
 
@@ -145,7 +147,7 @@ export function UpdateModal({
             disabled={busy}
             data-testid="dismiss-update-btn"
           >
-            稍后
+            {t('updateModal.later')}
           </button>
           <button
             type="button"
@@ -156,7 +158,7 @@ export function UpdateModal({
             style={{ display: 'flex', alignItems: 'center', gap: 7 }}
           >
             {busy ? <Loader2 size={13} className="spin-icon" /> : info.manualDownload ? <ExternalLink size={13} /> : <Download size={13} />}
-            {busy ? '安装中…' : info.manualDownload ? '打开下载页' : '下载并安装'}
+            {busy ? t('updateModal.installing') : info.manualDownload ? t('updateModal.openDownload') : t('updateModal.downloadAndInstall')}
           </button>
         </div>
       </div>

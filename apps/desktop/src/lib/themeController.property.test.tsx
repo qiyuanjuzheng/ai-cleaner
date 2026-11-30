@@ -258,7 +258,7 @@ describe('theme transition controller properties', () => {
             return new Promise<NormalizedSettingsDTO>((resolve, reject) => {
               setTimeout(() => {
                 if (persistFails) reject(new Error('persist failed'));
-                else resolve({ themeId: 'default', appearanceMode: 'system', seasonalPromptYear: null, ...patch });
+                else resolve({ themeId: 'default', appearanceMode: 'system', seasonalPromptYear: null, language: 'system', ...patch });
               }, persistDelayMs);
             });
           },

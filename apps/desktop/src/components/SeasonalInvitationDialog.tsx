@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
 import type { KeyboardEvent } from 'react';
+import { useI18n } from '../i18n';
 import { KIROWEEN_THEME } from '../lib/themes';
 import { KIRO_MARK_BODY_PATH, KIRO_MARK_EYES, KIRO_MARK_VIEWBOX_ATTR } from './decorations/ghost';
 import type { PresenceInjectedProps } from './Presence';
@@ -27,6 +28,7 @@ export function SeasonalInvitationDialog({
   'data-state': dataState,
   onAnimationEnd,
 }: SeasonalInvitationDialogProps) {
+  const { t } = useI18n();
   const titleId = useId();
   const descId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -122,15 +124,15 @@ export function SeasonalInvitationDialog({
         </div>
 
         <h3 id={titleId} style={{ margin: 0, fontSize: 17, fontWeight: 700, color: 'var(--text-primary)' }}>
-          Kiroween 来了
+          {t('theme.invitation.title')}
         </h3>
         <p id={descId} style={{ margin: 0, fontSize: 13, lineHeight: 1.55, color: 'var(--text-secondary)' }}>
-          万圣节限定的 Kiroween 主题已上线：茄紫夜色、南瓜橙与幽灵绿，还有飘浮的小幽灵。随时可在主题面板切换回来。
+          {t('theme.invitation.body')}
         </p>
 
         <div style={{ display: 'flex', justifyContent: 'center', gap: 8, marginTop: 4 }}>
           <button type="button" className="btn-subtle-pill" onClick={() => !closing && onDismiss()} data-testid="seasonal-invitation-dismiss">
-            关闭
+            {t('theme.invitation.dismiss')}
           </button>
           <button
             ref={acceptRef}
@@ -139,7 +141,7 @@ export function SeasonalInvitationDialog({
             onClick={handleAccept}
             data-testid="seasonal-invitation-accept"
           >
-            试用 Kiroween
+            {t('theme.invitation.try')}
           </button>
         </div>
       </div>

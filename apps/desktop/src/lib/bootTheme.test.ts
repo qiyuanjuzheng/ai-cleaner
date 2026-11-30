@@ -3,7 +3,7 @@ import type { HandshakeResult, NormalizedSettingsDTO } from '../rpc/types';
 import { BOOT_STYLE_ID, bootTheme, revealBootRoot } from './bootTheme';
 
 const HELLO = { protocolVersion: '1.0', coreVersion: '1.0', platform: 'windows', capabilities: [] } as unknown as HandshakeResult;
-const SAVED: NormalizedSettingsDTO = { appearanceMode: 'dark', themeId: 'kiroween', seasonalPromptYear: null };
+const SAVED: NormalizedSettingsDTO = { appearanceMode: 'dark', themeId: 'kiroween', seasonalPromptYear: null, language: 'system' };
 
 type Delayed = { delayMs: number | null; outcome?: 'resolve' | 'reject' };
 

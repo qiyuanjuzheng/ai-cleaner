@@ -15,11 +15,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { MiddleEllipsisPath } from './MiddleEllipsisPath';
 import { Presence, useRetainedValue } from './Presence';
+import { localizeItem, useI18n } from '../i18n';
 import {
   abbreviatePath,
   categoryDisplayName,
   formatBytes,
-  formatDateTime,
+  formatShortDateTime,
   recommendationDisplayName,
   revealActionTitle,
 } from '../lib/format';
@@ -215,8 +216,9 @@ interface ContextMenuState {
   y: number;
 }
 
-function isLongOrSessionTitle(item: CleanableItemDTO): boolean {
-  return Boolean(item.sessionTitle) || item.preferredTitle.length > 42;
+function isLongOrSessionTitle(item: CleanableItemDTO, displayTitle?: string): boolean {
+  const title = displayTitle ?? item.preferredTitle;
+  return Boolean(item.sessionTitle) || title.length > 42;
 }
 
 export function VirtualizedItemList({
@@ -243,6 +245,7 @@ export function VirtualizedItemList({
   onOpenExcluded,
   viewportKey,
 }: VirtualizedItemListProps) {
+  const { t, locale, translator } = useI18n();
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLDivElement | null>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
@@ -434,27 +437,27 @@ export function VirtualizedItemList({
         <div className="hero-center-stage" data-testid="empty-items-state">
           {hasActiveFilters ? (
             <>
-              <h3 style={{ margin: 0, fontSize: 16 }}>没有匹配的条目</h3>
-              <p style={{ margin: 0, color: 'var(--text-secondary)' }}>调整搜索词或筛选条件后重试。</p>
+              <h3 style={{ margin: 0, fontSize: 16 }}>{t('items.empty.noMatchesTitle')}</h3>
+              <p style={{ margin: 0, color: 'var(--text-secondary)' }}>{t('items.empty.noMatchesHint')}</p>
               <button type="button" className="btn-glow-primary" onClick={onResetFilters}>
-                重置筛选
+                {t('items.resetFilters')}
               </button>
             </>
           ) : (
             <>
-              <h3 style={{ margin: 0, fontSize: 16 }}>未找到可清理条目</h3>
+              <h3 style={{ margin: 0, fontSize: 16 }}>{t('items.empty.noItemsTitle')}</h3>
               {excludedCount > 0 && (
                 <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
-                  当前有 {excludedCount} 项在已排除列表中被自动跳过。
+                  {t('items.empty.excludedSkipped', { count: excludedCount })}
                 </p>
               )}
               <div style={{ display: 'flex', gap: 10 }}>
                 <button type="button" className="btn-subtle-pill" onClick={onRescan}>
-                  重新扫描
+                  {t('toolbar.rescan')}
                 </button>
                 {excludedCount > 0 && (
                   <button type="button" className="btn-subtle-pill" onClick={onOpenExcluded}>
-                    查看已排除（{excludedCount}）
+                    {t('items.empty.viewExcluded', { count: excludedCount })}
                   </button>
                 )}
               </div>
@@ -517,7 +520,11 @@ export function VirtualizedItemList({
                         className={`check-btn ${desc.allBulkSelected ? 'checked' : ''}`}
                         style={{ '--check-color': tint } as React.CSSProperties}
                         disabled={isBusy}
-                        aria-label={`${desc.allBulkSelected ? '取消全选' : '全选'}${recommendationDisplayName(rec)}`}
+                        aria-label={
+                          desc.allBulkSelected
+                            ? t('items.section.toggleDeselectAria', { name: recommendationDisplayName(rec, locale) })
+                            : t('items.section.toggleSelectAria', { name: recommendationDisplayName(rec, locale) })
+                        }
                         onClick={() => onToggleSection(rec)}
                         data-testid={`section-toggle-${rec}`}
                       >
@@ -527,10 +534,10 @@ export function VirtualizedItemList({
                       <ShieldAlert size={15} style={{ color: textTint }} />
                     )}
                     <span style={{ fontWeight: 700, fontSize: 12.5, color: textTint }}>
-                      {recommendationDisplayName(rec)}
+                      {recommendationDisplayName(rec, locale)}
                     </span>
                     <span className="mono-num" style={{ fontSize: 11.5, color: 'var(--text-tertiary)' }}>
-                      {desc.itemCount} 项
+                      {t('common.itemsCount', { count: desc.itemCount })}
                     </span>
                   </div>
                   <span className="mono-num" style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>
@@ -544,10 +551,13 @@ export function VirtualizedItemList({
           if (desc.kind === 'projectHeader') {
             const canBulk = desc.bulkSelectableCount > 0;
             const selectTooltip = desc.allBulkSelected
-              ? `取消勾选「${desc.name}」当前可见条目`
+              ? t('items.project.deselectTooltip', { name: desc.name })
               : desc.individualOnlyCount > 0
-                ? `全选本项目当前可见的 ${desc.bulkSelectableCount} 条可批量会话（自动跳过 ${desc.individualOnlyCount} 条近期修改或仅手选项）`
-                : `全选本项目当前可见的 ${desc.bulkSelectableCount} 条会话`;
+                ? t('items.project.selectTooltipWithIndividual', {
+                    bulk: desc.bulkSelectableCount,
+                    individual: desc.individualOnlyCount,
+                  })
+                : t('items.project.selectTooltip', { bulk: desc.bulkSelectableCount });
             const duplicateName = (projectNameCounts.get(desc.name) ?? 0) > 1;
             const abbrWorkspacePath = desc.workspacePath ? abbreviatePath(desc.workspacePath, platform) : null;
 
@@ -590,8 +600,8 @@ export function VirtualizedItemList({
                     ) : desc.isProtected ? (
                       <span
                         className="check-btn locked"
-                        title="此项目已受保护，会话与关联文件已锁定"
-                        aria-label="项目已受保护"
+                        title={t('items.project.protectedTooltip')}
+                        aria-label={t('items.project.protectedAria')}
                         data-testid="project-group-locked"
                       >
                         <Lock size={11} />
@@ -620,11 +630,11 @@ export function VirtualizedItemList({
                           color: 'var(--text-risk)',
                         }}
                       >
-                        已保护
+                        {t('items.project.protectedBadge')}
                       </span>
                     )}
                     <span className="mono-num" style={{ fontSize: 11.5, color: 'var(--text-tertiary)', flexShrink: 0 }}>
-                      {desc.itemCount} 项
+                      {t('common.itemsCount', { count: desc.itemCount })}
                     </span>
                   </div>
 
@@ -641,7 +651,7 @@ export function VirtualizedItemList({
                         onClick={() => onToggleProjectGroup?.(desc.projectId)}
                         data-testid="project-group-select-all-btn"
                       >
-                        {desc.allBulkSelected ? '取消本组' : '全选本组'}
+                        {desc.allBulkSelected ? t('items.section.deselectGroup') : t('items.section.selectGroup')}
                       </button>
                     )}
                   </div>
@@ -680,12 +690,13 @@ export function VirtualizedItemList({
             );
           }
 
-          const isLocked = Boolean(item.hardProtectionReason);
+          const localized = localizeItem(item, translator);
+          const isLocked = Boolean(localized.hardProtectionReason);
           const recColor = RECOMMENDATION_FILL[item.recommendation];
           const catColor = CATEGORY_COLORS[item.category];
           const abbrPath = abbreviatePath(item.path, platform);
-          const safetyText = item.hardProtectionReason || item.safetyNote;
-          const hasLongOrSessionTitle = isLongOrSessionTitle(item);
+          const safetyText = localized.hardProtectionReason || localized.safetyNote;
+          const hasLongOrSessionTitle = isLongOrSessionTitle(item, localized.preferredTitle);
 
           return (
             <div
@@ -715,8 +726,8 @@ export function VirtualizedItemList({
                 {isLocked ? (
                   <span
                     className="check-btn locked"
-                    title={item.hardProtectionReason}
-                    aria-label="已锁定，不可清理"
+                    title={localized.hardProtectionReason}
+                    aria-label={t('items.row.lockedAria')}
                     data-testid="item-locked-badge"
                   >
                     <Lock size={11} />
@@ -727,7 +738,11 @@ export function VirtualizedItemList({
                     className={`check-btn ${item.selected ? 'checked' : ''}`}
                     style={{ '--check-color': recColor } as React.CSSProperties}
                     disabled={isBusy}
-                    aria-label={`${item.selected ? '取消勾选' : '勾选'} ${item.preferredTitle}`}
+                    aria-label={
+                      item.selected
+                        ? t('items.row.deselectItemAria', { title: localized.preferredTitle })
+                        : t('items.row.selectItemAria', { title: localized.preferredTitle })
+                    }
                     aria-checked={item.selected}
                     role="checkbox"
                     onClick={() => onToggleItem(item)}
@@ -743,8 +758,8 @@ export function VirtualizedItemList({
 
                 <div className="item-row-main">
                   <div className="item-row-top">
-                    <span className="item-row-title" title={item.preferredTitle}>
-                      {item.preferredTitle}
+                    <span className="item-row-title" title={localized.preferredTitle}>
+                      {localized.preferredTitle}
                     </span>
 
                     <span
@@ -754,7 +769,7 @@ export function VirtualizedItemList({
                         color: catColor,
                       }}
                     >
-                      {categoryDisplayName(item.category)}
+                      {categoryDisplayName(item.category, locale)}
                     </span>
 
                     {item.sessionProjectName && (!desc.projectId || desc.projectId === 'unidentified') && (
@@ -766,12 +781,12 @@ export function VirtualizedItemList({
                       </span>
                     )}
 
-                    {item.sourceBadge && (
+                    {localized.sourceBadge && (
                       <span
                         className="badge-pill badge-shrink"
                         style={{ background: 'var(--surface-muted)', color: 'var(--text-secondary)' }}
                       >
-                        {item.sourceBadge}
+                        {localized.sourceBadge}
                       </span>
                     )}
 
@@ -783,7 +798,7 @@ export function VirtualizedItemList({
                           color: 'var(--text-review)',
                         }}
                       >
-                        近期活跃
+                        {t('items.row.recentActive')}
                       </span>
                     )}
 
@@ -795,7 +810,7 @@ export function VirtualizedItemList({
                           color: 'var(--text-risk)',
                         }}
                       >
-                        已锁定
+                        {t('items.row.lockedBadge')}
                       </span>
                     )}
                   </div>
@@ -805,7 +820,7 @@ export function VirtualizedItemList({
                       path={abbrPath}
                       fullPath={item.path}
                       suffix={safetyText}
-                      title={`${safetyText}\n路径：${item.path}`}
+                      title={t('items.row.pathTooltip', { note: safetyText, path: item.path })}
                     />
                   </div>
                 </div>
@@ -824,8 +839,8 @@ export function VirtualizedItemList({
                     <button
                       type="button"
                       className="row-action-btn"
-                      title="查看完整标题与详情"
-                      aria-label="查看完整标题"
+                      title={t('items.row.viewFullTitleDetail')}
+                      aria-label={t('items.row.viewFullTitleAria')}
                       onClick={() => onInspectFullTitle(item)}
                       data-testid="item-full-title-btn"
                     >
@@ -836,8 +851,8 @@ export function VirtualizedItemList({
                   <button
                     type="button"
                     className="row-action-btn"
-                    title={`${revealActionTitle(platform)}：${abbrPath}`}
-                    aria-label={revealActionTitle(platform)}
+                    title={`${revealActionTitle(platform, locale)}${locale === 'zh-CN' ? '：' : ': '}${abbrPath}`}
+                    aria-label={revealActionTitle(platform, locale)}
                     onClick={() => onRevealItem(item)}
                     data-testid="item-reveal-btn"
                   >
@@ -847,8 +862,8 @@ export function VirtualizedItemList({
                   <button
                     type="button"
                     className="row-action-btn"
-                    title="更多操作"
-                    aria-label="更多操作"
+                    title={t('items.row.moreActions')}
+                    aria-label={t('items.row.moreActions')}
                     onClick={(e) => {
                       e.stopPropagation();
                       const rect = e.currentTarget.getBoundingClientRect();
@@ -865,7 +880,7 @@ export function VirtualizedItemList({
                       {formatBytes(item.sizeBytes)}
                     </div>
                     <div className="mono-num" style={{ fontSize: 10.5, color: 'var(--text-tertiary)' }}>
-                      {formatDateTime(item.modifiedAt).slice(5, 16)}
+                      {formatShortDateTime(item.modifiedAt, locale)}
                     </div>
                   </div>
                 </div>
@@ -884,7 +899,7 @@ export function VirtualizedItemList({
           onClick={(e) => e.stopPropagation()}
           data-testid="item-context-menu"
         >
-          {!isLongOrSessionTitle(shownMenu.item) && (
+          {!isLongOrSessionTitle(shownMenu.item, localizeItem(shownMenu.item, translator).preferredTitle) && (
             <button
               type="button"
               className="popover-menu-item"
@@ -894,7 +909,7 @@ export function VirtualizedItemList({
               }}
             >
               <MessageSquareText size={13} />
-              <span>查看完整标题与详情</span>
+              <span>{t('items.row.viewFullTitleDetail')}</span>
             </button>
           )}
 
@@ -908,7 +923,7 @@ export function VirtualizedItemList({
             data-testid="ctx-exclude-item"
           >
             <EyeOff size={13} />
-            <span>排除此项</span>
+            <span>{t('items.row.excludeThis')}</span>
           </button>
 
           <button
@@ -920,7 +935,7 @@ export function VirtualizedItemList({
             }}
           >
             <Copy size={13} />
-            <span>复制完整路径</span>
+            <span>{t('items.row.copyFullPath')}</span>
           </button>
         </div>
         )}

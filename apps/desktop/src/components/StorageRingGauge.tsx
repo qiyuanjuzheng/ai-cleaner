@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import { formatBytes } from '../lib/format';
 import { CountUp } from './CountUp';
 import { RECOMMENDATION_FILL } from '../lib/theme';
@@ -16,6 +17,7 @@ export function StorageRingGauge({
   protectedBytes,
   highlightedTier,
 }: StorageRingGaugeProps) {
+  const { t } = useI18n();
   const cleanableTotal = Math.max(0, recommendedBytes) + Math.max(0, reviewBytes);
   const grandTotal = cleanableTotal + Math.max(0, protectedBytes);
 
@@ -41,7 +43,7 @@ export function StorageRingGauge({
         alignItems: 'center',
         justifyContent: 'center',
       }}
-      aria-label={`可清理空间 ${formatBytes(cleanableTotal)}`}
+      aria-label={t('ring.ariaLabel', { size: formatBytes(cleanableTotal) })}
     >
       <svg width="90" height="90" viewBox="0 0 90 90" style={{ transform: 'rotate(-90deg)' }}>
         <circle
@@ -98,7 +100,7 @@ export function StorageRingGauge({
           className="mono-num"
           style={{ fontSize: 13.5, fontWeight: 700, lineHeight: 1.1 }}
         />
-        <span style={{ fontSize: 10, color: 'var(--text-tertiary)', marginTop: 2 }}>可清理</span>
+        <span style={{ fontSize: 10, color: 'var(--text-tertiary)', marginTop: 2 }}>{t('ring.cleanableShort')}</span>
       </div>
     </div>
   );

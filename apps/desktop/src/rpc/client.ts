@@ -13,11 +13,14 @@ import type {
   ItemGroupBy,
   ItemSortOrder,
   ItemsQueryResponse,
+  LanguagePreference,
+  LocalizedMessageDTO,
   MenuActionId,
   NormalizedSettingsDTO,
   PlatformKind,
   ProjectSummaryDTO,
   ReportSummaryDTO,
+  ResolvedLocale,
   RpcErrorPayload,
   ScanCategory,
   ScanTargetMode,
@@ -32,12 +35,14 @@ import type {
   UninstallPreviewResponse,
 } from './types';
 import { CLIENT_VERSION, PROTOCOL_VERSION } from './types';
+import { normalizeLanguagePreference } from '../i18n/locales';
 import { normalizeThemeId } from '../lib/themeState';
 
 export class CoreRpcError extends Error {
   readonly code: number;
   readonly errorName?: string;
   readonly reason?: string;
+  readonly localizedMessage?: LocalizedMessageDTO;
 
   constructor(payload: RpcErrorPayload) {
     super(payload.data?.reason || payload.message);
@@ -45,6 +50,7 @@ export class CoreRpcError extends Error {
     this.code = payload.code;
     this.errorName = payload.data?.name;
     this.reason = payload.data?.reason;
+    this.localizedMessage = payload.data?.localizedMessage;
   }
 }
 
@@ -61,10 +67,12 @@ export interface CoreTransport {
   onMenuAction(listener: (action: MenuActionId) => void): () => void;
   revealScanItem(scanId: string, itemId: string): Promise<void>;
   revealExcludedItem(recordId: string): Promise<void>;
-  pickDirectory(): Promise<string | null>;
+  pickDirectory(title?: string): Promise<string | null>;
   getHostPlatform(): Promise<PlatformKind>;
   /** 固定原生窗口明暗，使 macOS 毛玻璃材质与应用主题一致。 */
   setWindowScheme?(scheme: 'light' | 'dark'): Promise<void>;
+  /** 同步原生应用菜单语言，无需重启即可生效。 */
+  setAppLocale?(locale: ResolvedLocale): Promise<void>;
 }
 
 declare global {
@@ -80,7 +88,24 @@ function normalizeRpcError(err: unknown): CoreRpcError {
     return err;
   }
   if (typeof err === 'object' && err !== null && 'code' in err && 'message' in err) {
-    return new CoreRpcError(err as RpcErrorPayload);
+    const candidate = err as { code: unknown; message: unknown; params?: Record<string, string | number>; data?: RpcErrorPayload['data'] };
+    if (typeof candidate.code === 'number') {
+      return new CoreRpcError(err as RpcErrorPayload);
+    }
+    if (typeof candidate.code === 'string' && typeof candidate.message === 'string') {
+      return new CoreRpcError({
+        code: -32099,
+        message: candidate.message,
+        data: {
+          name: 'HOST_ERROR',
+          reason: candidate.message,
+          localizedMessage: {
+            key: candidate.code,
+            params: candidate.params,
+          },
+        },
+      });
+    }
   }
   return new CoreRpcError({
     code: -32603,
@@ -161,15 +186,19 @@ class TauriCoreTransport implements CoreTransport {
 
   async revealExcludedItem(recordId: string): Promise<void> {
     const { invoke } = await import('@tauri-apps/api/core');
-    await invoke('reveal_excluded_item', { recordId });
+    try {
+      await invoke('reveal_excluded_item', { recordId });
+    } catch (err) {
+      throw normalizeRpcError(err);
+    }
   }
 
-  async pickDirectory(): Promise<string | null> {
+  async pickDirectory(title?: string): Promise<string | null> {
     const { open } = await import('@tauri-apps/plugin-dialog');
     const selected = await open({
       directory: true,
       multiple: false,
-      title: '选择要扫描的文件夹',
+      title: title || '选择要扫描的文件夹',
     });
     return typeof selected === 'string' ? selected : null;
   }
@@ -182,6 +211,11 @@ class TauriCoreTransport implements CoreTransport {
   async setWindowScheme(scheme: 'light' | 'dark'): Promise<void> {
     const { invoke } = await import('@tauri-apps/api/core');
     await invoke('set_window_scheme', { scheme });
+  }
+
+  async setAppLocale(locale: ResolvedLocale): Promise<void> {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('set_app_locale', { locale });
   }
 }
 
@@ -253,6 +287,8 @@ class HttpBridgeTransport implements CoreTransport {
   }
 
   async setWindowScheme(_scheme: 'light' | 'dark'): Promise<void> {}
+
+  async setAppLocale(_locale: ResolvedLocale): Promise<void> {}
 }
 
 export function createDefaultTransport(): CoreTransport {
@@ -304,6 +340,15 @@ export class CoreClient {
       await this.transport.setWindowScheme?.(scheme);
     } catch (err) {
       console.debug('[theme] 同步原生窗口明暗失败，已忽略', err);
+    }
+  }
+
+  /** 同步原生应用菜单语言。失败时忽略，不影响前端即时切换。从不抛出。 */
+  async syncAppLocale(locale: ResolvedLocale): Promise<void> {
+    try {
+      await this.transport.setAppLocale?.(locale);
+    } catch (err) {
+      console.debug('[i18n] 同步原生应用菜单语言失败，已忽略', err);
     }
   }
   ping(): Promise<Record<string, never>> {
@@ -492,10 +537,11 @@ export class CoreClient {
   }
 }
 
-/** 缺失或未知的 `themeId` 规范化为 `'default'`；`seasonalPromptYear` 非数字时为 `null`。 */
+/** 缺失或未知的 `themeId` 规范化为 `'default'`；`seasonalPromptYear` 非数字时为 `null`；`language` 规范化为 `'system'`。 */
 export function normalizeSettings(dto: SettingsDTO): NormalizedSettingsDTO {
   const themeId = normalizeThemeId(dto.themeId);
   const year = dto.seasonalPromptYear;
   const seasonalPromptYear = typeof year === 'number' && Number.isFinite(year) ? year : null;
-  return { ...dto, themeId, seasonalPromptYear };
+  const language: LanguagePreference = normalizeLanguagePreference(dto.language);
+  return { ...dto, themeId, seasonalPromptYear, language };
 }

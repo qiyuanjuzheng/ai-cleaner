@@ -1,5 +1,7 @@
 import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { localizeClientName, useI18n } from '../i18n';
+import type { MessageKey } from '../i18n';
 import {
   formatBytes,
   formatDateTime,
@@ -37,6 +39,7 @@ export function CleanupHistoryView({
   onDeleteRecord,
   onClearAll,
 }: CleanupHistoryViewProps) {
+  const { t, locale } = useI18n();
   const [range, setRange] = useState<CleanupTrendRange>('days30');
   const [metricMode, setMetricMode] = useState<CleanupTrendMetricMode>('cumulative');
   const [recentPageNumber, setRecentPageNumber] = useState(1);
@@ -123,8 +126,9 @@ export function CleanupHistoryView({
 
   if (!visible) return null;
 
-  const trash = trashName(platform);
-  const rangeLabel = TREND_RANGE_OPTIONS.find((r) => r.id === range)?.label ?? '全部';
+  const trash = trashName(platform, locale);
+  const rangeLabelKey = `history.range.${range}` as MessageKey;
+  const rangeLabel = t(rangeLabelKey);
   const points = summary.points;
 
   // SVG chart dimensions
@@ -181,10 +185,10 @@ export function CleanupHistoryView({
   return (
     <div className="page-scroll" data-testid="cleanup-history-view">
       <div className="page-scroll-header history-header">
-        <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>清理记录</h1>
+        <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>{t('history.title')}</h1>
         <span style={{ flex: 1 }} />
 
-        <div className="segmented-track" role="tablist" aria-label="时间范围">
+        <div className="segmented-track" role="tablist" aria-label={t('history.rangeAria')}>
           {TREND_RANGE_OPTIONS.map((opt) => (
             <button
               key={opt.id}
@@ -193,7 +197,7 @@ export function CleanupHistoryView({
               onClick={() => setRange(opt.id)}
               data-testid={`history-range-${opt.id}`}
             >
-              {opt.label}
+              {t(`history.range.${opt.id}` as MessageKey)}
             </button>
           ))}
         </div>
@@ -206,7 +210,7 @@ export function CleanupHistoryView({
             data-testid="history-clear-btn"
           >
             <Trash2 size={13} />
-            <span>清空记录</span>
+            <span>{t('history.clearAll')}</span>
           </button>
         )}
       </div>
@@ -219,13 +223,19 @@ export function CleanupHistoryView({
           <div className="kpi-cell">
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-secondary)' }}>
               <span className="tier-dot" style={{ background: RECOMMENDATION_FILL.recommended }} />
-              <span>累计已清理</span>
+              <span>{t('history.totalCleanedLabel')}</span>
             </div>
             <div className="mono-num" style={{ fontSize: 24, fontWeight: 700 }} data-testid="history-kpi-total">
               {formatBytes(summary.totalFreedBytes)}
             </div>
             <div className="mono-num" style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
-              {summary.totalRuns > 0 ? `共 ${summary.totalRuns} 次清理 · ${summary.totalTrashedItems} 项` : '暂无记录'}
+              {summary.totalRuns > 0
+                ? t('history.totalRunsMeta', {
+                    count: summary.totalRuns,
+                    runs: summary.totalRuns,
+                    items: summary.totalTrashedItems,
+                  })
+                : t('history.noRecordsShort')}
             </div>
           </div>
 
@@ -233,15 +243,19 @@ export function CleanupHistoryView({
             <div className="kpi-cell" data-testid="history-kpi-range">
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-secondary)' }}>
                 <span className="tier-dot" style={{ background: 'var(--chart-2)' }} />
-                <span>{rangeLabel}已清理</span>
+                <span>{t('history.rangeCleanedLabel', { range: rangeLabel })}</span>
               </div>
               <div className="mono-num" style={{ fontSize: 24, fontWeight: 700 }}>
                 {formatBytes(summary.rangeFreedBytes)}
               </div>
               <div className="mono-num" style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
                 {summary.rangeRuns > 0
-                  ? `周期内 ${summary.rangeRuns} 次清理 · ${summary.rangeTrashedItems} 项`
-                  : '此时间范围内暂无记录'}
+                  ? t('history.rangeRunsMeta', {
+                      count: summary.rangeRuns,
+                      runs: summary.rangeRuns,
+                      items: summary.rangeTrashedItems,
+                    })
+                  : t('history.noRecordsInRange')}
               </div>
             </div>
           )}
@@ -249,40 +263,40 @@ export function CleanupHistoryView({
           <div className="kpi-cell">
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-secondary)' }}>
               <span className="tier-dot" style={{ background: 'var(--chart-3)' }} />
-              <span>单次清理最大值</span>
+              <span>{t('history.maxSingleRunLabel')}</span>
             </div>
             <div className="mono-num" style={{ fontSize: 24, fontWeight: 700 }}>
               {formatBytes(summary.largestSingleRunBytes)}
             </div>
             <div className="mono-num" style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
               {summary.totalRuns > 0
-                ? `平均每次 ${formatBytes(summary.averagePerRunBytes)}`
-                : '按单次清理统计'}
+                ? t('history.averagePerRun', { size: formatBytes(summary.averagePerRunBytes) })
+                : t('history.perRunHint')}
             </div>
           </div>
         </div>
 
         <div className="glass-card" style={{ padding: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-            <strong style={{ fontSize: 14 }}>空间清理趋势</strong>
+            <strong style={{ fontSize: 14 }}>{t('history.trendTitle')}</strong>
             {summary.usesWeeklyBuckets && (
               <span
                 className="badge-pill"
                 style={{ background: 'color-mix(in srgb, var(--fill-link) 14%, transparent)', color: 'var(--text-link)' }}
                 data-testid="weekly-bucket-badge"
               >
-                按周汇总（跨度超过 180 天）
+                {t('history.weeklyHint')}
               </span>
             )}
             <span style={{ flex: 1 }} />
-            <div className="segmented-track" role="tablist" aria-label="图表指标">
+            <div className="segmented-track" role="tablist" aria-label={t('history.metricAria')}>
               <button
                 type="button"
                 className={`segmented-btn ${metricMode === 'cumulative' ? 'active' : ''}`}
                 onClick={() => setMetricMode('cumulative')}
                 data-testid="history-metric-cumulative"
               >
-                累计
+                {t('history.metricCumulative')}
               </button>
               <button
                 type="button"
@@ -290,7 +304,7 @@ export function CleanupHistoryView({
                 onClick={() => setMetricMode('daily')}
                 data-testid="history-metric-daily"
               >
-                {summary.usesWeeklyBuckets ? '每周' : '单日'}
+                {summary.usesWeeklyBuckets ? t('history.metricWeekly') : t('history.metricDaily')}
               </button>
             </div>
           </div>
@@ -298,8 +312,8 @@ export function CleanupHistoryView({
           <div style={{ position: 'relative' }}>
             {summary.isEmpty ? (
               <div style={{ height: 190, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)', gap: 4 }}>
-                <strong>暂无清理记录</strong>
-                <span style={{ fontSize: 12 }}>将条目移入{trash}后，这里会自动绘制累计与单日清理趋势。</span>
+                <strong>{t('history.empty')}</strong>
+                <span style={{ fontSize: 12 }}>{t('history.emptyHint', { trash })}</span>
               </div>
             ) : (
               <>
@@ -406,7 +420,7 @@ export function CleanupHistoryView({
                       fontSize="10.5"
                       className="mono-num"
                     >
-                      {formatShortMonthDay(points[idx].date)}
+                      {formatShortMonthDay(points[idx].date, locale)}
                     </text>
                   ))}
                 </svg>
@@ -426,16 +440,22 @@ export function CleanupHistoryView({
                   >
                     <div style={{ fontWeight: 600, marginBottom: 2 }}>
                       {summary.usesWeeklyBuckets
-                        ? `${formatFullDate(hoveredPoint.date)} ~ ${formatShortMonthDay(addLocalDays(hoveredPoint.date, 6))}`
-                        : formatFullDate(hoveredPoint.date)}
+                        ? `${formatFullDate(hoveredPoint.date, locale)} ~ ${formatShortMonthDay(addLocalDays(hoveredPoint.date, 6), locale)}`
+                        : formatFullDate(hoveredPoint.date, locale)}
                     </div>
                     <div className="mono-num">
                       {metricMode === 'cumulative'
-                        ? `累计：${formatBytes(hoveredPoint.cumulativeFreedBytes)}`
-                        : `${summary.usesWeeklyBuckets ? '本周' : '当日'}：${formatBytes(hoveredPoint.dailyFreedBytes)}`}
+                        ? t('history.tooltipCumulative', { size: formatBytes(hoveredPoint.cumulativeFreedBytes) })
+                        : summary.usesWeeklyBuckets
+                          ? t('history.tooltipWeekly', { size: formatBytes(hoveredPoint.dailyFreedBytes) })
+                          : t('history.tooltipDaily', { size: formatBytes(hoveredPoint.dailyFreedBytes) })}
                     </div>
                     <div className="mono-num" style={{ color: 'var(--text-secondary)' }}>
-                      {hoveredPoint.cleanupRuns} 次清理 · {hoveredPoint.trashedCount} 项
+                      {t('history.tooltipRuns', {
+                        count: hoveredPoint.cleanupRuns,
+                        runs: hoveredPoint.cleanupRuns,
+                        items: hoveredPoint.trashedCount,
+                      })}
                     </div>
                   </div>
                 )}
@@ -448,24 +468,25 @@ export function CleanupHistoryView({
           <div className="history-bottom-grid">
             <div className="glass-card" style={{ padding: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
-                <strong style={{ fontSize: 13.5 }}>客户端清理排行</strong>
+                <strong style={{ fontSize: 13.5 }}>{t('history.clientRankTitle')}</strong>
                 <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>{rangeLabel}</span>
               </div>
 
               {summary.topClients.length === 0 ? (
                 <div style={{ padding: 14, textAlign: 'center', color: 'var(--text-tertiary)', fontSize: 12 }}>
-                  暂无客户端统计
+                  {t('history.noClientStats')}
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} data-testid="history-client-ranking">
                   {summary.topClients.slice(0, 8).map((client) => {
                     const tint = clientAccentById(client.clientId);
+                    const localizedName = localizeClientName(client.clientId, client.clientName, t);
                     return (
                       <div key={client.clientId} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                           <ClientLogo clientId={client.clientId} effectiveTheme={effectiveTheme} size={18} />
                           <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500 }}>
-                            {client.clientName}
+                            {localizedName}
                           </span>
                           <span className="mono-num" style={{ fontWeight: 600, fontSize: 12 }}>
                             {formatBytes(client.totalFreedBytes)}
@@ -493,7 +514,7 @@ export function CleanupHistoryView({
 
             <div className="glass-card" style={{ padding: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                <strong style={{ fontSize: 13.5 }}>最近清理记录</strong>
+                <strong style={{ fontSize: 13.5 }}>{t('history.recentTitle')}</strong>
                 {pagedRecent.totalPages > 1 && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5 }}>
                     <button
@@ -501,7 +522,7 @@ export function CleanupHistoryView({
                       className="row-action-btn"
                       disabled={pagedRecent.page <= 1}
                       onClick={() => setRecentPageNumber((p) => Math.max(1, p - 1))}
-                      aria-label="上一页"
+                      aria-label={t('history.prevPageAria')}
                     >
                       <ChevronLeft size={13} />
                     </button>
@@ -513,7 +534,7 @@ export function CleanupHistoryView({
                       className="row-action-btn"
                       disabled={pagedRecent.page >= pagedRecent.totalPages}
                       onClick={() => setRecentPageNumber((p) => Math.min(pagedRecent.totalPages, p + 1))}
-                      aria-label="下一页"
+                      aria-label={t('history.nextPageAria')}
                     >
                       <ChevronRight size={13} />
                     </button>
@@ -523,7 +544,7 @@ export function CleanupHistoryView({
 
               {pagedRecent.slice.length === 0 ? (
                 <div style={{ padding: 16, textAlign: 'center', color: 'var(--text-tertiary)', fontSize: 12 }}>
-                  所选时间范围内暂无清理记录
+                  {t('history.emptyInRange')}
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column' }} data-testid="history-recent-list">
@@ -547,7 +568,7 @@ export function CleanupHistoryView({
                             {formatBytes(rec.freedBytes)}
                           </span>
                           <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                            {rec.trashedCount} 项
+                            {t('common.itemsCount', { count: rec.trashedCount })}
                           </span>
                           {rec.kind === 'uninstall' && (
                             <span
@@ -561,11 +582,11 @@ export function CleanupHistoryView({
                               }}
                               data-testid="history-uninstall-badge"
                             >
-                              卸载
+                              {t('history.uninstallBadge')}
                             </span>
                           )}
                           <span className="mono-num" style={{ fontSize: 11.5, color: 'var(--text-tertiary)' }}>
-                            {formatDateTime(rec.timestamp)}
+                            {formatDateTime(rec.timestamp, locale)}
                           </span>
                         </div>
                         <div
@@ -578,15 +599,17 @@ export function CleanupHistoryView({
                             marginTop: 2,
                           }}
                         >
-                          {rec.clientBreakdown.map((c) => c.clientName).join(' · ') || rec.sampleItemNames.join('、')}
+                          {rec.clientBreakdown
+                            .map((c) => localizeClientName(c.clientID, c.clientName, t))
+                            .join(' · ') || rec.sampleItemNames.join(locale === 'zh-CN' ? '、' : ', ')}
                         </div>
                       </div>
 
                       <button
                         type="button"
                         className="row-action-btn"
-                        title={`删除这条清理记录（保留${trash}文件）`}
-                        aria-label="删除清理记录"
+                        title={t('history.deleteRecordTitle', { trash })}
+                        aria-label={t('history.deleteRecordAria')}
                         onClick={() => handleDeleteRecord(rec.id)}
                       >
                         <Trash2 size={13} />
@@ -603,13 +626,13 @@ export function CleanupHistoryView({
       <Presence present={confirmClearOpen}>
         <div className="modal-backdrop motion-modal-backdrop" onClick={() => setConfirmClearOpen(false)}>
           <div className="modal-panel motion-modal-panel" style={{ maxWidth: 400 }} onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ margin: 0, fontSize: 16 }}>清空清理记录？</h3>
+            <h3 style={{ margin: 0, fontSize: 16 }}>{t('history.clearDialogTitle')}</h3>
             <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 13 }}>
-              此操作会清空清理记录和排行，{trash}中的文件会保留。
+              {t('history.clearDialogBody', { trash })}
             </p>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <button type="button" className="btn-subtle-pill" onClick={() => setConfirmClearOpen(false)}>
-                取消
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -622,7 +645,7 @@ export function CleanupHistoryView({
                 }}
                 data-testid="confirm-clear-history-btn"
               >
-                清空清理记录
+                {t('history.clearDialogConfirm')}
               </button>
             </div>
           </div>

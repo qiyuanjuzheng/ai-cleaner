@@ -6,8 +6,10 @@ import type {
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
 } from 'react';
+import { useI18n } from '../i18n';
 import {
   THEME_OPTIONS,
+  themeOptionLabel,
   type ThemeChoice,
   type ThemeKey,
   type ThemeOption,
@@ -199,6 +201,7 @@ export function ThemePanel({
   onSelect,
   onClose,
 }: ThemePanelProps) {
+  const { locale, t } = useI18n();
   const panelRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const position = useAnchorPosition(open, anchor);
@@ -328,18 +331,20 @@ export function ThemePanel({
       className="theme-panel motion-popover"
       role="dialog"
       aria-modal={false}
-      aria-label="选择主题"
+      aria-label={t('theme.panel.ariaLabel')}
       style={position}
       data-testid="theme-panel"
       onKeyDown={handlePanelKeyDown}
       onFocus={handlePanelFocus}
       onBlur={handlePanelBlur}
     >
-      <div className="theme-panel-title">主题</div>
-      <div className="theme-panel-grid" role="radiogroup" aria-label="主题" onKeyDown={handleGroupKeyDown}>
+      <div className="theme-panel-title">{t('theme.panel.title')}</div>
+      <div className="theme-panel-grid" role="radiogroup" aria-label={t('theme.panel.title')} onKeyDown={handleGroupKeyDown}>
         {options.map((option, index) => {
           const checked = option.choice === selectedChoice;
           const labelId = `${idPrefix}-${option.choice}-label`;
+          const displayLabel =
+            options === THEME_OPTIONS ? themeOptionLabel(option.choice, options, locale) : option.label;
           return (
             <button
               key={option.choice}
@@ -368,7 +373,7 @@ export function ThemePanel({
                 )}
               </span>
               <span id={labelId} className="theme-card-label">
-                {option.label}
+                {displayLabel}
               </span>
             </button>
           );

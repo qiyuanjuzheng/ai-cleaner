@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import { diskLabel, formatBytes } from '../lib/format';
 import type { DiskCapacityDTO, PlatformKind } from '../rpc/types';
 
@@ -9,6 +10,7 @@ interface DiskUsageFooterProps {
 }
 
 export function DiskUsageFooter({ capacity, unavailable, lastScanTime, platform }: DiskUsageFooterProps) {
+  const { locale, t } = useI18n();
   const total = capacity?.total ?? null;
   const available = capacity?.available ?? null;
   const used = total !== null && available !== null ? Math.max(0, total - available) : null;
@@ -17,12 +19,12 @@ export function DiskUsageFooter({ capacity, unavailable, lastScanTime, platform 
   return (
     <footer className="disk-footer mono-num" data-testid="disk-usage-footer">
       <div className="disk-footer-row">
-        <span style={{ fontWeight: 600 }}>{diskLabel(platform)}</span>
+        <span style={{ fontWeight: 600 }}>{diskLabel(platform, locale)}</span>
         <span style={{ color: 'var(--text-secondary)' }}>
           {total !== null && available !== null
-            ? `可用 ${formatBytes(available)} / ${formatBytes(total)}`
+            ? t('disk.usage', { available: formatBytes(available), total: formatBytes(total) })
             : unavailable
-              ? '暂无法读取'
+              ? t('disk.unavailableShort')
               : '—'}
         </span>
       </div>
@@ -33,7 +35,7 @@ export function DiskUsageFooter({ capacity, unavailable, lastScanTime, platform 
 
       {lastScanTime && (
         <div className="disk-footer-row" style={{ fontSize: 10.5, color: 'var(--text-secondary)' }}>
-          <span>上次扫描 {lastScanTime}</span>
+          <span>{t('disk.lastScan', { time: lastScanTime })}</span>
         </div>
       )}
     </footer>

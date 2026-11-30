@@ -442,20 +442,34 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await expect(dock).toBeVisible();
       await waitForEntranceAnimations(page);
       // Virtualized row heights and lazy 200-item pages may settle after the jump,
-      // so keep scrolling until pinned at the end AND real item rows (not skeletons) are rendered.
+      // so keep scrolling until already pinned at the end, real bottom rows intersect
+      // the viewport, and no skeleton placeholder cards remain.
       await expect
-        .poll(() =>
-          viewport.evaluate((el) => {
-            el.scrollTop = el.scrollHeight;
-            const atBottom = Math.ceil(el.scrollTop + el.clientHeight) >= el.scrollHeight;
-            const hasLoadedRows = el.querySelectorAll('[data-testid="scan-item-row"]').length > 0;
-            return atBottom && hasLoadedRows;
-          }),
+        .poll(
+          () =>
+            viewport.evaluate((el) => {
+              const wasAtBottom = Math.ceil(el.scrollTop + el.clientHeight) >= el.scrollHeight;
+              el.scrollTop = el.scrollHeight;
+              const atBottom = Math.ceil(el.scrollTop + el.clientHeight) >= el.scrollHeight;
+              const box = el.getBoundingClientRect();
+              const visibleLoadedRows = Array.from(el.querySelectorAll('[data-testid="scan-item-row"]')).filter(
+                (row) => {
+                  const rect = row.getBoundingClientRect();
+                  return rect.height > 0 && rect.bottom > box.top && rect.top < box.bottom;
+                },
+              );
+              const hasSkeletons = el.querySelectorAll('.item-row-card:not([data-testid="scan-item-row"])').length > 0;
+              return wasAtBottom && atBottom && visibleLoadedRows.length > 0 && !hasSkeletons;
+            }),
+          { timeout: 15_000 },
         )
         .toBe(true);
       await waitForEntranceAnimations(page);
       const clearance = await page.evaluate(() => {
         const rows = Array.from(document.querySelectorAll('[data-testid="scan-item-row"]'));
+        if (rows.length === 0) {
+          throw new Error('Expected at least one loaded scan-item-row at the bottom of the virtual list');
+        }
         const last = rows.reduce((a, b) =>
           Number(b.getAttribute('data-row-index') ?? -1) > Number(a.getAttribute('data-row-index') ?? -1) ? b : a,
         );

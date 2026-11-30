@@ -217,7 +217,9 @@ actor SidecarServer {
         case "selection.confirmRisk":
             let scan = try requiredSession(params)
             let item = try requiredItem(requiredString("itemId", in: params), in: scan)
-            if let reason = item.hardProtectionReason { throw safetyBlocked(reason) }
+            if let reason = item.hardProtectionReason {
+                throw safetyBlocked(reason, localized: item.hardProtectionMessage)
+            }
             guard !item.isCleanable else { throw RPCError.invalidParams }
             replaceSelection(selectedIDs.union([item.id]))
             return selectionResult(scan)
@@ -269,6 +271,7 @@ actor SidecarServer {
         var mode: AppearanceMode?
         var theme: ThemeID?
         var year: Int?
+        var language: LanguagePreference?
         if let value = params["appearanceMode"] {
             guard let raw = value.string, let decoded = AppearanceMode(rawValue: raw) else { throw RPCError.invalidParams }
             mode = decoded
@@ -281,9 +284,13 @@ actor SidecarServer {
             guard let decoded = value.int, (2000...9999).contains(decoded) else { throw RPCError.invalidParams }
             year = decoded
         }
-        guard mode != nil || theme != nil || year != nil else { throw RPCError.invalidParams }
+        if let value = params["language"] {
+            guard let raw = value.string, let decoded = LanguagePreference(rawValue: raw) else { throw RPCError.invalidParams }
+            language = decoded
+        }
+        guard mode != nil || theme != nil || year != nil || language != nil else { throw RPCError.invalidParams }
         return try .model(withStorage {
-            try settings.update(appearanceMode: mode, themeId: theme, seasonalPromptYear: year)
+            try settings.update(appearanceMode: mode, themeId: theme, seasonalPromptYear: year, language: language)
         })
     }
 
@@ -419,7 +426,12 @@ actor SidecarServer {
             search: try optionalString("search", in: values) ?? "",
             category: try optionalEnum("category", in: values),
             recommendation: try optionalEnum("recommendation", in: values),
-            age: try optionalEnum("age", in: values) ?? .all
+            age: try optionalEnum("age", in: values) ?? .all,
+            matchingRuleIDs: try optionalStringSet("matchingRuleIds", in: values),
+            matchingClientIDs: try optionalStringSet("matchingClientIds", in: values),
+            matchingCategories: try optionalEnumSet("matchingCategories", in: values),
+            matchingRecommendations: try optionalEnumSet("matchingRecommendations", in: values),
+            matchRecentlyModified: try optionalBool("matchRecentlyModified", in: values) ?? false
         )
         let isProjectScope = projectScope != nil
         let filtered = filter.applying(to: all, modificationDate: { item in
@@ -431,6 +443,7 @@ actor SidecarServer {
 
     private func queryItems(_ params: [String: RPCValue], scan: Session, project: ProjectScope? = nil) throws -> RPCValue {
         let sort: ScanItemSort = try optionalEnum("sort", in: params) ?? .sizeDescending
+        let groupBy: ScanItemGroupBy = try optionalEnum("groupBy", in: params) ?? .recommendation
         let offset = try optionalInt("offset", in: params) ?? 0
         let limit = try optionalInt("limit", in: params) ?? 200
         guard offset >= 0, (1...200).contains(limit) else { throw RPCError.invalidParams }
@@ -444,8 +457,35 @@ actor SidecarServer {
                 "totalBytes": .integer(section.totalBytes), "allBulkSelected": .bool(fullySelected.contains(section.recommendation))
             ])
         }
-        let page = buckets.sections.lazy.flatMap(\.items).dropFirst(min(offset, items.count)).prefix(limit)
         let selectedIDs = self.selectedIDs
+        let orderedItems: [CleanableItem]
+        let projectGroupsPayload: [RPCValue]?
+        if groupBy == .project {
+            let projectBuckets = ScanItemProjectBuckets(items: items, catalog: scan.catalog)
+            orderedItems = projectBuckets.sections.flatMap(\.items)
+            projectGroupsPayload = projectBuckets.sections.map { section in
+                let bulkIDs = section.items.lazy.filter(\.isBulkSelectable).map(\.id)
+                let isAllBulkSelected = section.bulkSelectableCount > 0 && bulkIDs.allSatisfy(selectedIDs.contains)
+                let path = section.project.workspacePath
+                let isProtected = path.map(scan.protectedPaths.contains) ?? false
+                var fields: [String: RPCValue] = [
+                    "projectId": .string(projectID(section.project)),
+                    "name": .string(section.project.name),
+                    "itemCount": .count(section.items.count),
+                    "totalBytes": .integer(section.totalBytes),
+                    "bulkSelectableCount": .count(section.bulkSelectableCount),
+                    "individualOnlyCount": .count(section.individualOnlyCount),
+                    "allBulkSelected": .bool(isAllBulkSelected),
+                    "isProtected": .bool(isProtected),
+                ]
+                if let path { fields["workspacePath"] = .string(path) }
+                return .object(fields)
+            }
+        } else {
+            orderedItems = buckets.sections.flatMap(\.items)
+            projectGroupsPayload = nil
+        }
+        let page = orderedItems.dropFirst(min(offset, orderedItems.count)).prefix(limit)
         let rows = Array(page.map { item in
             let row = RPCWire.item(item, selected: selectedIDs)
             guard scoped.isProjectScope, var fields = row.object else { return row }
@@ -453,8 +493,14 @@ actor SidecarServer {
             fields["artifacts"] = .array(artifacts.map { RPCWire.item($0, selected: selectedIDs) })
             return .object(fields)
         })
-        return .object(["reportRevision": .count(reportRevision), "total": .count(items.count),
-                        "groups": .array(groups), "items": .array(rows)])
+        var reply: [String: RPCValue] = [
+            "reportRevision": .count(reportRevision), "total": .count(items.count),
+            "groups": .array(groups), "items": .array(rows)
+        ]
+        if let projectGroupsPayload {
+            reply["projectGroups"] = .array(projectGroupsPayload)
+        }
+        return .object(reply)
     }
 
     private func applySelection(_ params: [String: RPCValue], scan: Session) throws -> RPCValue {
@@ -480,7 +526,7 @@ actor SidecarServer {
                 case .select: next.insert(id)
                 case .deselect: next.remove(id)
                 case .confirmRisk: throw RPCError.riskConfirmation
-                case .blocked: throw safetyBlocked(item.hardProtectionReason ?? "Protected item")
+                case .blocked: throw safetyBlocked(item.hardProtectionReason ?? "Protected item", localized: item.hardProtectionMessage)
                 }
             }
         case "selectRecommendedInScope":
@@ -493,6 +539,15 @@ actor SidecarServer {
             next = deselect
                 ? ScanItemSelection.deselecting(scope.filtered, from: next, recommendation: recommendation)
                 : ScanItemSelection.selecting(scope.filtered, from: next, recommendation: recommendation)
+        case "selectProjectGroup", "deselectProjectGroup", "toggleProjectGroup":
+            let targetProjectID = try requiredString("projectId", in: params)
+            let groupItems = scope.filtered.filter { projectID(scan.catalog.projectID(for: $0)) == targetProjectID }
+            let bulkIDs = groupItems.filter(\.isBulkSelectable).map(\.id)
+            let isAllBulkSelected = !bulkIDs.isEmpty && bulkIDs.allSatisfy(next.contains)
+            let deselect = op == "deselectProjectGroup" || (op == "toggleProjectGroup" && isAllBulkSelected)
+            next = deselect
+                ? ScanItemSelection.deselecting(groupItems, from: next)
+                : ScanItemSelection.selecting(groupItems, from: next)
         case "selectAllVisible": next = ScanItemSelection.selecting(scope.filtered, from: next)
         case "invertVisible": next = ScanItemSelection.inverting(scope.filtered, from: next)
         case "clearVisible": next = ScanItemSelection.deselecting(scope.filtered, from: next)
@@ -727,9 +782,19 @@ actor SidecarServer {
     private func validateDirectory(_ params: [String: RPCValue]) throws -> RPCValue {
         let url = try directoryURL(params)
         let decision = scanner.safetyGuard.validateCustomDirectoryRoot(url)
-        if let reason = decision.blockReason { return .object(["allowed": .bool(false), "reason": .string(reason)]) }
+        if let reason = decision.blockReason {
+            var payload: [String: RPCValue] = ["allowed": .bool(false), "reason": .string(reason)]
+            if let localized = decision.localizedReason {
+                payload["reasonMessage"] = RPCWire.localizedMessage(localized)
+            }
+            return .object(payload)
+        }
         guard (try? platform.identity(at: url))?.kind == .directory else {
-            return .object(["allowed": .bool(false), "reason": .string("目录不存在或不可读取")])
+            return .object([
+                "allowed": .bool(false),
+                "reason": .string("目录不存在或不可读取"),
+                "reasonMessage": RPCWire.localizedMessage(LocalizedMessage(key: "core.customDir.missingOrUnreadable"))
+            ])
         }
         return .object(["allowed": .bool(true)])
     }
@@ -742,9 +807,10 @@ actor SidecarServer {
         do {
             return try .object(["directory": .model(directories.add(url: url, displayName: title, category: category, mode: mode))])
         } catch CustomDirectoryError.protectedPath(let reason) {
-            throw safetyBlocked(reason)
+            let decision = scanner.safetyGuard.validateCustomDirectoryRoot(url)
+            throw safetyBlocked(reason, localized: decision.localizedReason)
         } catch let error as CustomDirectoryError {
-            throw RPCError(-32011, "Invalid path", name: "INVALID_PATH", reason: error.description)
+            throw RPCError(-32011, "Invalid path", name: "INVALID_PATH", reason: error.description, localizedMessage: error.localizedMessage())
         } catch {
             throw RPCError.storage(error)
         }
@@ -813,12 +879,35 @@ actor SidecarServer {
         return flag
     }
 
+    private func optionalStringSet(_ key: String, in params: [String: RPCValue]) throws -> Set<String> {
+        guard let value = params[key], value != .null else { return [] }
+        guard let items = value.array, items.count <= 1000 else { throw RPCError.invalidParams }
+        var result: Set<String> = []
+        result.reserveCapacity(items.count)
+        for item in items {
+            guard let string = item.string, !string.isEmpty else { throw RPCError.invalidParams }
+            result.insert(string)
+        }
+        return result
+    }
+
+    private func optionalEnumSet<T: RawRepresentable & Hashable>(_ key: String, in params: [String: RPCValue]) throws -> Set<T> where T.RawValue == String {
+        guard let value = params[key], value != .null else { return [] }
+        guard let items = value.array, items.count <= 64 else { throw RPCError.invalidParams }
+        var result: Set<T> = []
+        for item in items {
+            guard let raw = item.string, let decoded = T(rawValue: raw) else { throw RPCError.invalidParams }
+            result.insert(decoded)
+        }
+        return result
+    }
+
     private func withStorage<Value>(_ operation: () throws -> Value) throws -> Value {
         do { return try operation() } catch { throw RPCError.storage(error) }
     }
 
-    private func safetyBlocked(_ reason: String) -> RPCError {
-        RPCError(-32010, "Safety check blocked the item", name: "SAFETY_BLOCKED", reason: reason)
+    private func safetyBlocked(_ reason: String, localized: LocalizedMessage? = nil) -> RPCError {
+        RPCError(-32010, "Safety check blocked the item", name: "SAFETY_BLOCKED", reason: reason, localizedMessage: localized)
     }
 
     private func response(id: RPCValue, key: String, value: RPCValue) -> RPCValue {

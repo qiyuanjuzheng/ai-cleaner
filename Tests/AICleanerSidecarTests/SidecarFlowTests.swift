@@ -181,6 +181,120 @@ final class SidecarFlowTests: XCTestCase {
         XCTAssertNil(unlocked["items"]?.array?.first?["hardProtectionReason"])
     }
 
+    func testItemsQueryGroupByProjectAndToggleProjectGroupSelection() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let workspaceA = fixture.root.appendingPathComponent("proj-alpha", isDirectory: true)
+        let workspaceB = fixture.root.appendingPathComponent("proj-beta", isDirectory: true)
+        try FileManager.default.createDirectory(at: workspaceA, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: workspaceB, withIntermediateDirectories: true)
+
+        func writeClaudeSession(id: String, cwd: String?, payloadSize: Int, ageDays: Double) throws {
+            let url = fixture.root.appendingPathComponent(".claude/projects/fixture/\(id).jsonl")
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            var record: [String: Any] = [
+                "type": "user",
+                "sessionId": id,
+                "message": ["role": "user", "content": String(repeating: "a", count: payloadSize)]
+            ]
+            if let cwd { record["cwd"] = cwd }
+            let data = try JSONSerialization.data(withJSONObject: record) + Data([10])
+            try data.write(to: url)
+            let mtime = Date().addingTimeInterval(-ageDays * 86_400)
+            try FileManager.default.setAttributes([.modificationDate: mtime], ofItemAtPath: url.path)
+        }
+
+        // Alpha: 1 old bulk-selectable (500B) + 1 recent individual-only (200B)
+        try writeClaudeSession(id: "11111111-1111-4111-8111-111111111111", cwd: workspaceA.path, payloadSize: 500, ageDays: 10)
+        try writeClaudeSession(id: "22222222-2222-4222-8222-222222222222", cwd: workspaceA.path, payloadSize: 200, ageDays: 0)
+        // Beta: 1 old bulk-selectable (900B) -> largest identified, so appears first
+        try writeClaudeSession(id: "33333333-3333-4333-8333-333333333333", cwd: workspaceB.path, payloadSize: 900, ageDays: 10)
+        // Unidentified: largest overall (1500B) -> must still appear last
+        try writeClaudeSession(id: "44444444-4444-4444-8444-444444444444", cwd: nil, payloadSize: 1500, ageDays: 10)
+
+        let scanner = ScanEngine(builtInProfiles: [BuiltInClientRules.profile(forID: "claude-code")], systemTempRoot: nil, platform: fixture.platform)
+        let client = TestClient(platform: fixture.platform, scanner: scanner)
+        let scanID = try await client.scan()
+
+        let filter: RPCValue = .object(["category": .string("sessions")])
+        let query = try await client.call("items.query", [
+            "scanId": scanID,
+            "filter": filter,
+            "sort": .string("sizeDesc"),
+            "groupBy": .string("project"),
+        ])
+        let projectGroups = try XCTUnwrap(query["projectGroups"]?.array)
+        XCTAssertEqual(projectGroups.compactMap { $0["name"]?.string }, ["proj-beta", "proj-alpha", "未识别项目"])
+        XCTAssertEqual(projectGroups.compactMap { $0["itemCount"]?.int }, [1, 2, 1])
+
+        let alphaGroup = projectGroups[1]
+        let alphaProjectID = try XCTUnwrap(alphaGroup["projectId"]?.string)
+        XCTAssertEqual(alphaGroup["bulkSelectableCount"]?.int, 2)
+        XCTAssertEqual(alphaGroup["individualOnlyCount"]?.int, 0)
+        XCTAssertEqual(alphaGroup["allBulkSelected"]?.bool, false)
+
+        // Pagination follows project group order: beta (1), alpha (2), unidentified (1)
+        let pageItems = try XCTUnwrap(query["items"]?.array)
+        XCTAssertEqual(pageItems.count, 4)
+        XCTAssertTrue(pageItems[0]["fileName"]?.string?.contains("33333333") == true)
+        XCTAssertTrue(pageItems[1]["fileName"]?.string?.contains("11111111") == true)
+        XCTAssertTrue(pageItems[2]["fileName"]?.string?.contains("22222222") == true)
+        XCTAssertTrue(pageItems[3]["fileName"]?.string?.contains("44444444") == true)
+
+        // Pagination across project boundary (offset 1, limit 2 -> both alpha items)
+        let midPage = try await client.call("items.query", [
+            "scanId": scanID,
+            "filter": filter,
+            "sort": .string("sizeDesc"),
+            "groupBy": .string("project"),
+            "offset": .integer(1),
+            "limit": .integer(2),
+        ])
+        let midItems = try XCTUnwrap(midPage["items"]?.array)
+        XCTAssertEqual(midItems.count, 2)
+        XCTAssertTrue(midItems[0]["fileName"]?.string?.contains("11111111") == true)
+        XCTAssertTrue(midItems[1]["fileName"]?.string?.contains("22222222") == true)
+
+        // Toggle project group selects all bulk-selectable items in alpha without touching beta/unidentified
+        let afterSelect = try await client.call("selection.apply", [
+            "scanId": scanID,
+            "op": .string("toggleProjectGroup"),
+            "filter": filter,
+            "projectId": .string(alphaProjectID),
+        ])
+        XCTAssertEqual(afterSelect["selectedCount"]?.int, 2)
+
+        let afterQuery = try await client.call("items.query", [
+            "scanId": scanID,
+            "filter": filter,
+            "groupBy": .string("project"),
+        ])
+        let updatedAlpha = try XCTUnwrap(afterQuery["projectGroups"]?.array?[1])
+        XCTAssertEqual(updatedAlpha["allBulkSelected"]?.bool, true)
+        XCTAssertEqual(afterQuery["projectGroups"]?.array?[0]["allBulkSelected"]?.bool, false)
+
+        // Toggle again deselects alpha's visible items
+        let afterDeselect = try await client.call("selection.apply", [
+            "scanId": scanID,
+            "op": .string("toggleProjectGroup"),
+            "filter": filter,
+            "projectId": .string(alphaProjectID),
+        ])
+        XCTAssertEqual(afterDeselect["selectedCount"]?.int, 0)
+
+        // Protecting beta marks it protected with 0 bulkSelectableCount
+        let betaProjectID = try XCTUnwrap(projectGroups[0]["projectId"]?.string)
+        _ = try await client.call("projects.setProtection", ["projectId": .string(betaProjectID), "enabled": .bool(true)])
+        let protectedQuery = try await client.call("items.query", [
+            "scanId": scanID,
+            "filter": filter,
+            "groupBy": .string("project"),
+        ])
+        let protectedBeta = try XCTUnwrap(protectedQuery["projectGroups"]?.array?[0])
+        XCTAssertEqual(protectedBeta["isProtected"]?.bool, true)
+        XCTAssertEqual(protectedBeta["bulkSelectableCount"]?.int, 0)
+    }
+
     func testSettingsMigrationPersistenceAndCorruptBackup() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
@@ -316,6 +430,27 @@ final class SidecarFlowTests: XCTestCase {
         XCTAssertEqual(legacyShape["appearanceMode"], .string("light"))
         XCTAssertEqual(legacyShape["themeId"], .string("kiroween"))
         XCTAssertEqual(legacyShape["seasonalPromptYear"], .integer(2026))
+        XCTAssertEqual(legacyShape["language"], .string("system"))
+
+        let languageOnly = try await client.call("settings.set", ["language": .string("en")])
+        XCTAssertEqual(languageOnly["appearanceMode"], .string("light"))
+        XCTAssertEqual(languageOnly["themeId"], .string("kiroween"))
+        XCTAssertEqual(languageOnly["seasonalPromptYear"], .integer(2026))
+        XCTAssertEqual(languageOnly["language"], .string("en"))
+    }
+
+    func testSettingsFileWithUnknownLanguageDecodesAsSystemWithoutCorruptBackup() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let dataDirectory = fixture.platform.userDataDirectory()
+        try FileManager.default.createDirectory(at: dataDirectory, withIntermediateDirectories: true)
+        let json = #"{"appearanceMode":"dark","themeId":"default","language":"xx-FUTURE"}"#
+        try Data(json.utf8).write(to: dataDirectory.appendingPathComponent("settings.json"))
+        try await fixture.client.handshake()
+        let settings = try await fixture.client.call("settings.get")
+        XCTAssertEqual(settings["language"], .string("system"))
+        let names = try FileManager.default.contentsOfDirectory(atPath: dataDirectory.path)
+        XCTAssertFalse(names.contains { $0.hasPrefix("settings.corrupt-") }, "\(names)")
     }
 
     func testSettingsSetRejectsInvalidParamsWithoutChangingStoredSettings() async throws {

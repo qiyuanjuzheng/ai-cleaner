@@ -1,5 +1,14 @@
 export type PlatformKind = 'macos' | 'windows' | 'linux';
 export type AppearanceMode = 'light' | 'dark' | 'system';
+export type LanguagePreference = 'system' | 'zh-CN' | 'en';
+export type ResolvedLocale = 'zh-CN' | 'en';
+
+export type LocalizedParamValue = string | number | LocalizedMessageDTO;
+
+export interface LocalizedMessageDTO {
+  key: string;
+  params?: Record<string, LocalizedParamValue>;
+}
 
 export type ScanCategory =
   | 'sessions'
@@ -26,6 +35,8 @@ export type ItemAgeFilter = 'all' | 'olderThan7Days' | 'olderThan30Days' | 'olde
 
 export type ItemSortOrder = 'sizeDesc' | 'sizeAsc' | 'modifiedDesc' | 'modifiedAsc' | 'nameAsc';
 
+export type ItemGroupBy = 'recommendation' | 'project';
+
 export type ScanStage = 'scanningClients' | 'analyzingCacheFiles' | 'tallyingCleanableSpace';
 
 export type ScanClientDetectionState = 'detecting' | 'measured';
@@ -36,6 +47,9 @@ export type SelectionOp =
   | 'selectSection'
   | 'deselectSection'
   | 'toggleSection'
+  | 'selectProjectGroup'
+  | 'deselectProjectGroup'
+  | 'toggleProjectGroup'
   | 'selectAllVisible'
   | 'invertVisible'
   | 'clearVisible'
@@ -51,6 +65,11 @@ export interface FilterDTO {
   category?: ScanCategory | null;
   recommendation?: CleanupRecommendation | null;
   age?: ItemAgeFilter | null;
+  matchingRuleIds?: string[] | null;
+  matchingClientIds?: string[] | null;
+  matchingCategories?: ScanCategory[] | null;
+  matchingRecommendations?: CleanupRecommendation[] | null;
+  matchRecentlyModified?: boolean | null;
 }
 
 export interface RpcErrorData {
@@ -58,6 +77,7 @@ export interface RpcErrorData {
   reason?: string;
   itemId?: string;
   path?: string;
+  localizedMessage?: LocalizedMessageDTO;
 }
 
 export interface RpcErrorPayload {
@@ -156,10 +176,15 @@ export interface CleanableItemDTO {
   recommendation: CleanupRecommendation;
   safetyNote: string;
   hardProtectionReason?: string;
+  displayNameMessage?: LocalizedMessageDTO;
+  preferredTitleMessage?: LocalizedMessageDTO;
+  safetyNoteMessage?: LocalizedMessageDTO;
+  hardProtectionMessage?: LocalizedMessageDTO;
   requiresIndividualSelection: boolean;
   bulkSelectable: boolean;
   selected: boolean;
   sourceBadge?: string;
+  sourceBadgeKey?: 'tmpSystem' | 'tmpUser' | string;
   isRecentlyModified: boolean;
   isSessionArtifact: boolean;
   isDirectory: boolean;
@@ -177,10 +202,23 @@ export interface ItemGroupDTO {
   allBulkSelected: boolean;
 }
 
+export interface ProjectItemGroupDTO {
+  projectId: string;
+  name: string;
+  workspacePath?: string;
+  itemCount: number;
+  totalBytes: number;
+  bulkSelectableCount: number;
+  individualOnlyCount: number;
+  allBulkSelected: boolean;
+  isProtected: boolean;
+}
+
 export interface ItemsQueryResponse {
   reportRevision: number;
   total: number;
   groups: ItemGroupDTO[];
+  projectGroups?: ProjectItemGroupDTO[];
   items: CleanableItemDTO[];
 }
 
@@ -207,6 +245,7 @@ export interface TrashedItemRecordDTO {
 export interface CleanupFailureDTO {
   item: CleanableItemDTO;
   reason: string;
+  reasonMessage?: LocalizedMessageDTO;
 }
 
 export interface CleanupResultDTO {
@@ -264,6 +303,7 @@ export interface UninstallSkippedEntryDTO {
   displayName: string;
   path: string;
   reason: string;
+  reasonMessage?: LocalizedMessageDTO;
 }
 
 export interface UninstallBlockerDTO {
@@ -283,6 +323,7 @@ export interface UninstallPlanDTO {
   skipped: UninstallSkippedEntryDTO[];
   blockers: UninstallBlockerDTO[];
   warnings: string[];
+  warningMessages?: LocalizedMessageDTO[];
 }
 
 export interface UninstallPreviewResponse {
@@ -301,11 +342,13 @@ export interface UninstallPackageOutcomeDTO {
   commandLine: string;
   success: boolean;
   message: string;
+  messageDetail?: LocalizedMessageDTO;
 }
 
 export interface UninstallFailureDTO {
   entry: UninstallEntryDTO;
   reason: string;
+  reasonMessage?: LocalizedMessageDTO;
 }
 
 export interface UninstallResultDTO {
@@ -363,6 +406,7 @@ export interface CustomScanDirectoryDTO {
 export interface CustomDirValidateResponse {
   allowed: boolean;
   reason?: string;
+  reasonMessage?: LocalizedMessageDTO;
 }
 
 export interface ProjectSummaryDTO {
@@ -387,6 +431,8 @@ export interface SettingsDTO {
   themeId?: ThemeId;
   /** 旧版边车不返回该字段。 */
   seasonalPromptYear?: number | null;
+  /** 旧版边车不返回该字段。 */
+  language?: LanguagePreference;
 }
 
 /** `settings.set` 的部分补丁：只更新传入的字段。 */
@@ -394,12 +440,14 @@ export type SettingsPatch = Partial<{
   appearanceMode: AppearanceMode;
   themeId: ThemeId;
   seasonalPromptYear: number;
+  language: LanguagePreference;
 }>;
 
-/** 经 CoreClient 规范化后的设置：`themeId` 与 `seasonalPromptYear` 一定存在。 */
+/** 经 CoreClient 规范化后的设置：`themeId`、`seasonalPromptYear` 与 `language` 一定存在。 */
 export type NormalizedSettingsDTO = SettingsDTO & {
   themeId: ThemeId;
   seasonalPromptYear: number | null;
+  language: LanguagePreference;
 };
 
 export type SidebarSelection =

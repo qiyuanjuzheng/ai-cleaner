@@ -572,4 +572,40 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await bridge.close();
     }
   });
+
+  test('language switching updates UI live without rescan and persists via the real sidecar', async ({
+    page,
+  }) => {
+    const bridge = await startE2EBridge({ repoRoot, distDir });
+    try {
+      await page.goto(`${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`);
+      await expect(page.getByTestId('scan-ready-hero')).toBeVisible();
+      const html = page.locator('html');
+      await expect(html).toHaveAttribute('lang', 'zh-CN');
+
+      // Start a real scan so we can verify switching does not trigger a rescan.
+      await page.getByTestId('start-scan-button').click();
+      await expect(page.getByTestId('item-list-view')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('dashboard-title')).toHaveText('空间总览');
+
+      // Switch to English via Toolbar LanguageMenu.
+      await page.getByTestId('toolbar-language').click();
+      await expect(page.getByTestId('language-menu')).toBeVisible();
+      await page.getByTestId('language-option-en').click();
+      await expect(page.getByTestId('language-menu')).toBeHidden();
+
+      await expect(html).toHaveAttribute('lang', 'en');
+      await expect(page.getByTestId('dashboard-title')).toHaveText('Space Overview');
+      await expect(page.getByTestId('toolbar-language')).toContainText('EN');
+
+      // Reload and confirm English persists through the real Swift sidecar settings.json.
+      await page.reload();
+      await expect(page.getByTestId('scan-ready-hero')).toBeVisible();
+      await expect(html).toHaveAttribute('lang', 'en');
+      await expect(page.getByTestId('toolbar-language')).toContainText('EN');
+      await expect(page.getByTestId('start-scan-button')).toContainText('Start Scan');
+    } finally {
+      await bridge.close();
+    }
+  });
 });

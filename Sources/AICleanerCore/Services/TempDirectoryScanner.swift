@@ -480,12 +480,22 @@ public struct TempDirectoryScanner: Sendable {
                 let recommendation: CleanupRecommendation = isRecentlyModified ? .reviewSuggested : .recommended
                 let requiresIndividualSelection = isRecentlyModified
                 let sourceBadge = root.isSystemTemp ? "临时文件（/tmp）" : "临时文件（系统临时目录）"
+                let sourceBadgeKey = root.isSystemTemp ? "tmpSystem" : "tmpUser"
                 let locationDesc = root.isSystemTemp ? "/tmp" : "系统用户临时目录"
                 let safetyNote: String
+                let safetyNoteMessage: LocalizedMessage
                 if isRecentlyModified {
                     safetyNote = "近期修改（\(cooldownHours) 小时内） · 位于 \(locationDesc)，疑似仍在使用，批量勾选已跳过，确认无需保留后可手动逐条勾选。"
+                    safetyNoteMessage = LocalizedMessage(
+                        key: root.isSystemTemp ? "core.temp.aiRecentSystem" : "core.temp.aiRecentUser",
+                        params: ["hours": .int(cooldownHours)]
+                    )
                 } else {
                     safetyNote = "位于 \(locationDesc) 的 AI 工具临时项，超过 \(cooldownHours) 小时未修改，可安全移入废纸篓。"
+                    safetyNoteMessage = LocalizedMessage(
+                        key: root.isSystemTemp ? "core.temp.aiSafeSystem" : "core.temp.aiSafeUser",
+                        params: ["hours": .int(cooldownHours)]
+                    )
                 }
 
                 let targetProfile = profileByID[matchedClientID] ?? otherProfile
@@ -508,7 +518,9 @@ public struct TempDirectoryScanner: Sendable {
                     isCustom: false,
                     requiresIndividualSelection: requiresIndividualSelection,
                     sourceBadge: sourceBadge,
-                    isRecentlyModified: isRecentlyModified
+                    sourceBadgeKey: sourceBadgeKey,
+                    isRecentlyModified: isRecentlyModified,
+                    safetyNoteMessage: safetyNoteMessage
                 )
 
                 if targetProfile.id == Self.otherAITempClientID {
@@ -573,10 +585,16 @@ public struct TempDirectoryScanner: Sendable {
 
                 let isRecentlyModified = inspection.modifiedAt > cooldownCutoff
                 let safetyNote: String
+                let safetyNoteMessage: LocalizedMessage
                 if isRecentlyModified {
                     safetyNote = "近期修改（\(cooldownHours) 小时内） · 位于 /tmp，无法自动确认是否由 AI 工具生成，可能仍在使用，仅支持手动逐条勾选。"
+                    safetyNoteMessage = LocalizedMessage(
+                        key: "core.temp.unattributedRecent",
+                        params: ["hours": .int(cooldownHours)]
+                    )
                 } else {
                     safetyNote = "位于 /tmp，无法自动确认是否由 AI 工具生成，确认无需保留后可手动逐条勾选。"
+                    safetyNoteMessage = LocalizedMessage(key: "core.temp.unattributedSafe")
                 }
 
                 unattributedItems.append(
@@ -597,7 +615,9 @@ public struct TempDirectoryScanner: Sendable {
                         isCustom: false,
                         requiresIndividualSelection: true,
                         sourceBadge: "临时文件（/tmp）",
-                        isRecentlyModified: isRecentlyModified
+                        sourceBadgeKey: "tmpSystem",
+                        isRecentlyModified: isRecentlyModified,
+                        safetyNoteMessage: safetyNoteMessage
                     )
                 )
             }

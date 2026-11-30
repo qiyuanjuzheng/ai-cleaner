@@ -9,6 +9,7 @@ import {
   MessageSquareText,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { localizeClientName, localizeItem, useI18n } from '../i18n';
 import { abbreviatePath, formatBytes, formatDateTime, revealActionTitle } from '../lib/format';
 import { RECOMMENDATION_FILL } from '../lib/theme';
 import { ScanNotFoundError, type CoreClient } from '../rpc/client';
@@ -56,6 +57,7 @@ export function ProjectSessionsView({
   onScanNotFound,
   onStartScan,
 }: ProjectSessionsViewProps) {
+  const { t, locale, translator } = useI18n();
   const [projects, setProjects] = useState<ProjectSummaryDTO[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [showsAllClients, setShowsAllClients] = useState(false);
@@ -134,10 +136,10 @@ export function ProjectSessionsView({
   if (!scanId) {
     return (
       <div className="hero-center-stage" data-testid="projects-empty-noscan">
-        <h3 style={{ margin: 0 }}>项目会话</h3>
-        <p style={{ margin: 0, color: 'var(--text-secondary)' }}>扫描本机 AI 客户端后，即可按工作区浏览并保护会话。</p>
+        <h3 style={{ margin: 0 }}>{t('projects.heading')}</h3>
+        <p style={{ margin: 0, color: 'var(--text-secondary)' }}>{t('projects.preScanHint')}</p>
         <button type="button" className="btn-glow-primary" onClick={onStartScan}>
-          开始扫描
+          {t('hero.ready.cta')}
         </button>
       </div>
     );
@@ -146,15 +148,16 @@ export function ProjectSessionsView({
   if (projects.length === 0) {
     return (
       <div className="hero-center-stage" data-testid="projects-empty">
-        <h3 style={{ margin: 0 }}>此客户端没有项目会话</h3>
+        <h3 style={{ margin: 0 }}>{t('projects.emptyClient')}</h3>
         <button type="button" className="btn-subtle-pill" onClick={onBackToClient}>
-          返回清理条目
+          {t('projects.backToItems')}
         </button>
       </div>
     );
   }
 
   const bulkSelectableSessions = sessions.filter((s) => s.bulkSelectable && !s.hardProtectionReason);
+  const localizedClientLabel = client ? localizeClientName(client.id, client.name, t) : '';
 
   return (
     <div className="projects-split" data-testid="project-sessions-view">
@@ -168,14 +171,14 @@ export function ProjectSessionsView({
             padding: '14px 14px 10px',
           }}
         >
-          <strong style={{ fontSize: 14 }}>项目</strong>
+          <strong style={{ fontSize: 14 }}>{t('projects.listHeading')}</strong>
           <button
             type="button"
             style={{ border: 'none', background: 'transparent', color: 'var(--text-link)', fontSize: 12 }}
             onClick={onBackToClient}
             data-testid="back-to-cleanup-items-btn"
           >
-            返回清理条目
+            {t('projects.backToItems')}
           </button>
         </div>
 
@@ -276,7 +279,7 @@ export function ProjectSessionsView({
                     data-testid="toggle-project-protection-btn"
                   >
                     {activeProject.isProtected ? <LockOpen size={13} /> : <Lock size={13} />}
-                    <span>{activeProject.isProtected ? '解除保护' : '保护此项目'}</span>
+                    <span>{activeProject.isProtected ? t('projects.unprotect') : t('projects.protect')}</span>
                   </button>
                 )}
               </div>
@@ -293,7 +296,7 @@ export function ProjectSessionsView({
                   data-testid="project-protected-banner"
                 >
                   <Lock size={13} />
-                  <span>此项目在所有客户端的会话与专属关联文件已锁定</span>
+                  <span>{t('projects.protectedNotice')}</span>
                 </div>
               )}
 
@@ -305,14 +308,14 @@ export function ProjectSessionsView({
                       className={`segmented-btn ${!showsAllClients ? 'active' : ''}`}
                       onClick={() => setShowsAllClients(false)}
                     >
-                      {client.name}
+                      {localizedClientLabel}
                     </button>
                     <button
                       type="button"
                       className={`segmented-btn ${showsAllClients ? 'active' : ''}`}
                       onClick={() => setShowsAllClients(true)}
                     >
-                      所有客户端
+                      {t('projects.allClients')}
                     </button>
                   </div>
                 )}
@@ -323,14 +326,14 @@ export function ProjectSessionsView({
                     className={`segmented-btn ${ageFilter === 'all' ? 'active' : ''}`}
                     onClick={() => setAgeFilter('all')}
                   >
-                    全部
+                    {t('common.all')}
                   </button>
                   <button
                     type="button"
                     className={`segmented-btn ${ageFilter === 'olderThan90Days' ? 'active' : ''}`}
                     onClick={() => setAgeFilter('olderThan90Days')}
                   >
-                    90 天前
+                    {t('projects.age90d')}
                   </button>
                 </div>
 
@@ -343,22 +346,23 @@ export function ProjectSessionsView({
                   onClick={() => void onSelectAllSessions(sessions, activeProject.projectId, showsAllClients)}
                   data-testid="select-all-project-sessions-btn"
                 >
-                  全选当前可清理会话
+                  {t('projects.selectAllCleanable')}
                 </button>
               </div>
             </div>
 
             <div style={{ padding: '6px 14px 110px' }}>
               {loading && sessions.length === 0 ? (
-                <div className="hero-center-stage">正在加载项目会话…</div>
+                <div className="hero-center-stage">{t('projects.loadingSessions')}</div>
               ) : sessions.length === 0 ? (
                 <div className="hero-center-stage">
-                  {ageFilter === 'all' ? '此项目没有可显示的会话' : '此项目没有 90 天前的会话'}
+                  {ageFilter === 'all' ? t('projects.noSessions') : t('projects.noSessions90d')}
                 </div>
               ) : (
                 sessions.map((session) => {
                   const isExpanded = expandedSessionId === session.id;
-                  const isLocked = Boolean(session.hardProtectionReason);
+                  const localized = localizeItem(session, translator);
+                  const isLocked = Boolean(localized.hardProtectionReason);
                   const recColor = RECOMMENDATION_FILL[session.recommendation];
                   return (
                     <div
@@ -371,7 +375,7 @@ export function ProjectSessionsView({
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
                         {isLocked ? (
-                          <span className="check-btn locked" title={session.hardProtectionReason}>
+                          <span className="check-btn locked" title={localized.hardProtectionReason}>
                             <Lock size={11} />
                           </span>
                         ) : (
@@ -381,7 +385,7 @@ export function ProjectSessionsView({
                             style={{ '--check-color': recColor } as React.CSSProperties}
                             disabled={isBusy}
                             onClick={() => void onToggleSessionItem(session, activeProject.projectId, showsAllClients)}
-                            aria-label={`勾选会话 ${session.preferredTitle}`}
+                            aria-label={t('projects.selectSessionAria', { title: localized.preferredTitle })}
                           >
                             {session.selected && <Check size={12} strokeWidth={3} />}
                           </button>
@@ -414,11 +418,11 @@ export function ProjectSessionsView({
                                 whiteSpace: 'nowrap',
                               }}
                             >
-                              {session.preferredTitle}
+                              {localized.preferredTitle}
                             </div>
                             <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', display: 'flex', gap: 8 }}>
-                              <span>{session.clientName}</span>
-                              <span className="mono-num">{formatDateTime(session.modifiedAt)}</span>
+                              <span>{localized.clientName}</span>
+                              <span className="mono-num">{formatDateTime(session.modifiedAt, locale)}</span>
                             </div>
                           </div>
                           <span className="mono-num" style={{ fontSize: 12, color: 'var(--text-secondary)', flexShrink: 0 }}>
@@ -429,7 +433,7 @@ export function ProjectSessionsView({
                         <button
                           type="button"
                           className="row-action-btn"
-                          title="查看完整标题"
+                          title={t('items.row.viewFullTitleAria')}
                           onClick={() => onInspectFullTitle(session)}
                         >
                           <MessageSquareText size={13} />
@@ -437,7 +441,7 @@ export function ProjectSessionsView({
                         <button
                           type="button"
                           className="row-action-btn"
-                          title={revealActionTitle(platform)}
+                          title={revealActionTitle(platform, locale)}
                           onClick={() => onRevealItem(session)}
                         >
                           <FolderOpen size={13} />
@@ -460,7 +464,7 @@ export function ProjectSessionsView({
                             gap: 6,
                           }}
                         >
-                          <div style={{ userSelect: 'text' }}>{session.hardProtectionReason || session.safetyNote}</div>
+                          <div style={{ userSelect: 'text' }}>{localized.hardProtectionReason || localized.safetyNote}</div>
                           <div className="mono-path" style={{ fontSize: 11, color: 'var(--text-secondary)', wordBreak: 'break-all', userSelect: 'text' }}>
                             {session.path}
                           </div>
@@ -468,10 +472,11 @@ export function ProjectSessionsView({
                           {session.artifacts && session.artifacts.length > 0 && (
                             <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 4 }}>
                               <div style={{ fontWeight: 600, fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                                关联文件（{session.artifacts.length}）
+                                {t('projects.artifactsLabel', { count: session.artifacts.length })}
                               </div>
                               {session.artifacts.map((art) => {
-                                const artLocked = Boolean(art.hardProtectionReason);
+                                const localizedArt = localizeItem(art, translator);
+                                const artLocked = Boolean(localizedArt.hardProtectionReason);
                                 return (
                                   <div key={art.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                                     {artLocked ? (
@@ -490,7 +495,7 @@ export function ProjectSessionsView({
                                       </button>
                                     )}
                                     <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                      {art.preferredTitle}
+                                      {localizedArt.preferredTitle}
                                     </span>
                                     <span className="mono-num" style={{ color: 'var(--text-secondary)' }}>
                                       {formatBytes(art.sizeBytes)}

@@ -75,6 +75,88 @@ final class ScanItemQueryTests: XCTestCase {
         XCTAssertEqual(summary.clientGroups.map(\.totalBytes), [70])
     }
 
+    func testProjectBucketsPreserveSortOrderPlaceUnidentifiedLastAndTrackBulkCounts() {
+        let projectA = "/Users/test/work/alpha"
+        let projectB = "/Users/test/other/alpha"
+        let s1 = makeSession("s1", bytes: 50, evidence: .reported(projectA), sessionID: "1")
+        let s2 = makeSession("s2", bytes: 100, evidence: .reported(projectB), sessionID: "2")
+        let s3 = makeSession("s3", bytes: 30, evidence: .reported(projectA), sessionID: "3", individual: true)
+        let s4 = makeSession("s4", bytes: 200, evidence: nil, sessionID: "4")
+        let s5 = makeSession("s5", bytes: 40, evidence: .reported(projectA), sessionID: "5", protection: "locked")
+
+        let all = [s1, s2, s3, s4, s5]
+        let catalog = ProjectSessionCatalog(items: all)
+        let sorted = ScanItemSort.sizeDescending.sorting(all)
+        let buckets = ScanItemProjectBuckets(items: sorted, catalog: catalog)
+
+        // s4 is largest but unidentified, so it must be placed last.
+        // Between identified projects, s2 (100B) appears before s1 (50B), so projectB comes first.
+        XCTAssertEqual(buckets.sections.map(\.project), [
+            .workspace(projectB),
+            .workspace(projectA),
+            .unidentified,
+        ])
+        XCTAssertEqual(buckets.sections[0].items.map(\.id), [s2.id])
+        XCTAssertEqual(buckets.sections[0].totalBytes, 100)
+        XCTAssertEqual(buckets.sections[0].bulkSelectableCount, 1)
+        XCTAssertEqual(buckets.sections[0].individualOnlyCount, 0)
+
+        XCTAssertEqual(buckets.sections[1].items.map(\.id), [s1.id, s5.id, s3.id])
+        XCTAssertEqual(buckets.sections[1].totalBytes, 120)
+        XCTAssertEqual(buckets.sections[1].bulkSelectableCount, 1)
+        XCTAssertEqual(buckets.sections[1].individualOnlyCount, 1)
+
+        XCTAssertEqual(buckets.sections[2].items.map(\.id), [s4.id])
+        XCTAssertEqual(buckets.sections[2].totalBytes, 200)
+        XCTAssertEqual(buckets.sections[2].bulkSelectableCount, 1)
+    }
+
+    func testSearchMatchesLocalizedHintsAcrossRulesCategoriesRecommendationsAndRecentFlag() {
+        let cacheItem = makeItem("应用网络缓存", bytes: 40, category: .cache, recommendation: .recommended)
+        let logItem = makeItem("崩溃日志", bytes: 20, category: .logs, recommendation: .reviewSuggested)
+        let recentItem = CleanableItem(
+            clientID: "other-ai-temp", clientName: "其他 AI 工具临时文件", ruleID: "temp-recent",
+            displayName: "tmp-item", fileName: "tmp-item",
+            url: FileManager.default.temporaryDirectory.appendingPathComponent("tmp-item"),
+            category: .temporary, recommendation: .reviewSuggested, safetyNote: "",
+            sizeBytes: 10, fileCount: 1, modifiedAt: Date(), isDirectory: false, isCustom: false,
+            isRecentlyModified: true
+        )
+
+        let byRule = ScanItemFilter(search: "network cache", matchingRuleIDs: ["fixtures"])
+        XCTAssertEqual(byRule.applying(to: [cacheItem, recentItem]).map(\.id), [cacheItem.id])
+
+        let byClient = ScanItemFilter(search: "other ai temp", matchingClientIDs: ["other-ai-temp"])
+        XCTAssertEqual(byClient.applying(to: [cacheItem, recentItem]).map(\.id), [recentItem.id])
+
+        let byCategory = ScanItemFilter(search: "logs", matchingCategories: [.logs])
+        XCTAssertEqual(byCategory.applying(to: [cacheItem, logItem]).map(\.id), [logItem.id])
+
+        let byRec = ScanItemFilter(search: "review", matchingRecommendations: [.reviewSuggested])
+        XCTAssertEqual(byRec.applying(to: [cacheItem, logItem]).map(\.id), [logItem.id])
+
+        let byRecent = ScanItemFilter(search: "recently modified", matchRecentlyModified: true)
+        XCTAssertEqual(byRecent.applying(to: [cacheItem, recentItem]).map(\.id), [recentItem.id])
+    }
+
+    private func makeSession(
+        _ name: String,
+        bytes: Int64,
+        evidence: SessionProjectEvidence?,
+        sessionID: String,
+        individual: Bool = false,
+        protection: String? = nil
+    ) -> CleanableItem {
+        CleanableItem(
+            clientID: "codex", clientName: "Codex", ruleID: "sessions", displayName: name,
+            fileName: "\(name).jsonl", url: FileManager.default.temporaryDirectory.appendingPathComponent("\(name).jsonl"),
+            category: .sessions, recommendation: .reviewSuggested, safetyNote: "", sizeBytes: bytes,
+            fileCount: 1, modifiedAt: Date(timeIntervalSince1970: 1_790_000_000), isDirectory: false, isCustom: false,
+            hardProtectionReason: protection, requiresIndividualSelection: individual,
+            exactSessionID: sessionID, projectEvidence: evidence
+        )
+    }
+
     private func makeItem(
         _ name: String,
         bytes: Int64,

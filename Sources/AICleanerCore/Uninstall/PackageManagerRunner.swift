@@ -201,6 +201,13 @@ public struct PackageUninstallStep: Hashable, Sendable {
 public struct PackageStepOutcome: Hashable, Sendable {
     public let success: Bool
     public let message: String
+    public let messageDetail: LocalizedMessage?
+
+    public init(success: Bool, message: String, messageDetail: LocalizedMessage? = nil) {
+        self.success = success
+        self.message = message
+        self.messageDetail = messageDetail
+    }
 }
 
 /// 受控的包管理器执行器：封闭的管理器枚举 + 固定 argv 模板 + 严格包名校验。
@@ -418,7 +425,11 @@ public struct PackageManagerRunner: Sendable {
         )
         guard Self.isValidPackageName(step.name), step.arguments == Self.uninstallArguments(for: spec),
               step.executable.lastPathComponent == step.manager.rawValue else {
-            return PackageStepOutcome(success: false, message: "卸载命令未通过校验，已拒绝执行")
+            return PackageStepOutcome(
+                success: false,
+                message: "卸载命令未通过校验，已拒绝执行",
+                messageDetail: LocalizedMessage(key: "core.pkg.commandRejected")
+            )
         }
         guard let result = launcher.run(
             executable: step.executable,
@@ -427,16 +438,45 @@ public struct PackageManagerRunner: Sendable {
             timeout: Self.uninstallTimeout,
             outputLimit: Self.outputLimit
         ) else {
-            return PackageStepOutcome(success: false, message: "无法启动 \(step.manager.rawValue)")
+            return PackageStepOutcome(
+                success: false,
+                message: "无法启动 \(step.manager.rawValue)",
+                messageDetail: LocalizedMessage(key: "core.pkg.launchFailed", params: ["manager": .string(step.manager.rawValue)])
+            )
         }
         if result.timedOut {
-            return PackageStepOutcome(success: false, message: "\(step.manager.rawValue) 执行超时（\(Int(Self.uninstallTimeout)) 秒），已终止")
+            return PackageStepOutcome(
+                success: false,
+                message: "\(step.manager.rawValue) 执行超时（\(Int(Self.uninstallTimeout)) 秒），已终止",
+                messageDetail: LocalizedMessage(
+                    key: "core.pkg.timedOut",
+                    params: ["manager": .string(step.manager.rawValue), "seconds": .int(Int(Self.uninstallTimeout))]
+                )
+            )
         }
         if result.exitCode == 0 {
-            return PackageStepOutcome(success: true, message: "已通过 \(step.manager.rawValue) 卸载 \(step.name)")
+            return PackageStepOutcome(
+                success: true,
+                message: "已通过 \(step.manager.rawValue) 卸载 \(step.name)",
+                messageDetail: LocalizedMessage(
+                    key: "core.pkg.uninstalled",
+                    params: ["manager": .string(step.manager.rawValue), "name": .string(step.name)]
+                )
+            )
         }
         let detail = Self.summarize(result.standardError.isEmpty ? result.standardOutput : result.standardError)
-        return PackageStepOutcome(success: false, message: "\(step.manager.rawValue) 卸载失败（退出码 \(result.exitCode)）：\(detail)")
+        return PackageStepOutcome(
+            success: false,
+            message: "\(step.manager.rawValue) 卸载失败（退出码 \(result.exitCode)）：\(detail)",
+            messageDetail: LocalizedMessage(
+                key: "core.pkg.failed",
+                params: [
+                    "manager": .string(step.manager.rawValue),
+                    "code": .int(Int(result.exitCode)),
+                    "detail": .string(detail)
+                ]
+            )
+        )
     }
 
     static func summarize(_ text: String) -> String {

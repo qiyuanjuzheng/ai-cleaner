@@ -1,6 +1,7 @@
 import { AlertTriangle, Check, FileText, Folder, Loader2, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { abbreviatePath, formatBytes, trashName, trashRestoreHint } from '../lib/format';
+import { useI18n } from '../i18n';
+import { abbreviatePath, formatBytes, recommendationDisplayName, trashName, trashRestoreHint } from '../lib/format';
 import { RECOMMENDATION_FILL, RECOMMENDATION_TEXT } from '../lib/theme';
 import type { CleanableItemDTO, PlatformKind, TrashPreviewResponse } from '../rpc/types';
 import type { PresenceInjectedProps } from './Presence';
@@ -26,9 +27,10 @@ export function TrashConfirmationModal({
   'data-state': dataState,
   onAnimationEnd,
 }: TrashConfirmationModalProps) {
+  const { locale, t, localizeClientName, localizeItem } = useI18n();
   const [acknowledgedRisk, setAcknowledgedRisk] = useState(false);
 
-  const trash = trashName(platform);
+  const trash = trashName(platform, locale);
   const riskItems = useMemo(
     () => preview.items.filter((item) => item.recommendation === 'notRecommended'),
     [preview.items]
@@ -42,7 +44,7 @@ export function TrashConfirmationModal({
     const map = new Map<string, { clientName: string; totalBytes: number; items: CleanableItemDTO[] }>();
     for (const item of preview.items) {
       const existing = map.get(item.clientId) ?? {
-        clientName: item.clientName,
+        clientName: localizeClientName(item.clientId, item.clientName),
         totalBytes: 0,
         items: [],
       };
@@ -51,7 +53,7 @@ export function TrashConfirmationModal({
       map.set(item.clientId, existing);
     }
     return Array.from(map.entries()).map(([clientId, value]) => ({ clientId, ...value }));
-  }, [preview.items]);
+  }, [preview.items, localizeClientName]);
 
   const canConfirm = !isExecuting && preview.items.length > 0 && (!preview.hasNotRecommended || acknowledgedRisk);
 
@@ -84,10 +86,11 @@ export function TrashConfirmationModal({
 
           <div>
             <h3 style={{ margin: '0 0 3px', fontSize: 17, fontWeight: 700 }}>
-              {preview.hasNotRecommended ? `确认移入${trash}（含高风险项）` : `确认移入${trash}`}
+              {preview.hasNotRecommended ? t('trashModal.titleRisk', { trash }) : t('trashModal.title', { trash })}
             </h3>
             <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-              拟移入 <strong className="mono-num">{preview.items.length}</strong> 项，共{' '}
+              {t('trashModal.plannedPrefix')} <strong className="mono-num">{preview.items.length}</strong>{' '}
+              {t('trashModal.plannedSuffix', { count: preview.items.length })}{' '}
               <strong className="mono-num" style={{ color: RECOMMENDATION_TEXT.recommended }}>
                 {formatBytes(preview.totalBytes)}
               </strong>
@@ -112,7 +115,7 @@ export function TrashConfirmationModal({
           >
             <span>{staleError}</span>
             <button type="button" className="btn-subtle-pill" onClick={onRefreshPreview}>
-              刷新清单
+              {t('trashModal.refreshList')}
             </button>
           </div>
         )}
@@ -132,10 +135,10 @@ export function TrashConfirmationModal({
             <ShieldAlert size={16} style={{ color: RECOMMENDATION_TEXT.notRecommended, flexShrink: 0, marginTop: 1 }} />
             <div style={{ fontSize: 12 }}>
               <div style={{ fontWeight: 700, color: RECOMMENDATION_TEXT.notRecommended, marginBottom: 3 }}>
-                包含 {riskItems.length} 项「不建议清理」条目（{formatBytes(riskTotalBytes)}）
+                {t('trashModal.riskHeading', { count: riskItems.length, size: formatBytes(riskTotalBytes) })}
               </div>
               <div style={{ color: 'var(--text-secondary)' }}>
-                移入这些条目可能导致配置、登录或历史状态丢失，也可能需要重新下载插件或模型。{trashRestoreHint(platform)}
+                {t('trashModal.riskBody', { restoreHint: trashRestoreHint(platform, locale) })}
               </div>
             </div>
           </div>
@@ -154,7 +157,7 @@ export function TrashConfirmationModal({
             }}
           >
             <ShieldCheck size={15} style={{ color: RECOMMENDATION_TEXT.recommended, flexShrink: 0 }} />
-            <span>{trashRestoreHint(platform)}</span>
+            <span>{trashRestoreHint(platform, locale)}</span>
           </div>
         )}
 
@@ -164,13 +167,14 @@ export function TrashConfirmationModal({
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
                 <strong>{group.clientName}</strong>
                 <span className="mono-num" style={{ color: 'var(--text-secondary)' }}>
-                  {group.items.length} 项 · {formatBytes(group.totalBytes)}
+                  {t('common.itemsCount', { count: group.items.length })} · {formatBytes(group.totalBytes)}
                 </span>
               </div>
 
               <div className="glass-card" style={{ borderRadius: 10, overflow: 'hidden' }}>
                 {group.items.map((item, idx) => {
                   const isRisk = item.recommendation === 'notRecommended';
+                  const localized = localizeItem(item);
                   return (
                     <div
                       key={item.id}
@@ -203,7 +207,7 @@ export function TrashConfirmationModal({
                               whiteSpace: 'nowrap',
                             }}
                           >
-                            {item.preferredTitle}
+                            {localized.preferredTitle}
                           </span>
                           {isRisk && (
                             <span
@@ -213,13 +217,13 @@ export function TrashConfirmationModal({
                                 color: RECOMMENDATION_TEXT.notRecommended,
                               }}
                             >
-                              不建议清理
+                              {recommendationDisplayName('notRecommended', locale)}
                             </span>
                           )}
                         </div>
                         {isRisk && (
                           <div style={{ fontSize: 11, color: RECOMMENDATION_TEXT.notRecommended, marginTop: 2 }}>
-                            {item.safetyNote}
+                            {localized.safetyNote}
                           </div>
                         )}
                         <div
@@ -272,14 +276,14 @@ export function TrashConfirmationModal({
               {acknowledgedRisk && <Check size={12} strokeWidth={3} />}
             </span>
             <span style={{ fontSize: 12.5, fontWeight: 500 }}>
-              我已知晓上述高风险项的影响，确认移入系统{trash}
+              {t('trashModal.riskCheckbox', { trash })}
             </span>
           </button>
         )}
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, paddingTop: 4 }}>
           <button type="button" className="btn-subtle-pill" disabled={isExecuting} onClick={onCancel}>
-            取消
+            {t('common.cancel')}
           </button>
           <button
             type="button"
@@ -289,7 +293,7 @@ export function TrashConfirmationModal({
             data-testid="confirm-trash-execute-btn"
           >
             {isExecuting ? <Loader2 size={14} className="spin-icon" /> : <Trash2 size={14} />}
-            <span>{isExecuting ? `正在移入${trash}…` : `移入${trash}`}</span>
+            <span>{isExecuting ? t('trashModal.executing', { trash }) : t('trashModal.confirm', { trash })}</span>
           </button>
         </div>
       </div>

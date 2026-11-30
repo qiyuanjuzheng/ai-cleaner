@@ -160,7 +160,13 @@ impl SidecarManager {
         Err(RpcErrorPayload {
             code: -32090,
             message: format!("无法定位核心服务进程 ({exe_name})，请先构建 aicleaner-core 或重新安装应用。"),
-            data: Some(json!({ "name": "SIDECAR_NOT_FOUND" })),
+            data: Some(json!({
+                "name": "SIDECAR_NOT_FOUND",
+                "localizedMessage": {
+                    "key": "host.sidecar.notFound",
+                    "params": { "exe": exe_name }
+                }
+            })),
         })
     }
 
@@ -200,18 +206,30 @@ impl SidecarManager {
         let mut child = command.spawn().map_err(|err| RpcErrorPayload {
             code: -32092,
             message: format!("启动核心服务失败: {err}"),
-            data: Some(json!({ "name": "SIDECAR_SPAWN_FAILED" })),
+            data: Some(json!({
+                "name": "SIDECAR_SPAWN_FAILED",
+                "localizedMessage": {
+                    "key": "host.sidecar.spawnFailed",
+                    "params": { "detail": err.to_string() }
+                }
+            })),
         })?;
 
         let stdin = child.stdin.take().ok_or_else(|| RpcErrorPayload {
             code: -32092,
             message: "核心服务 stdin 管道不可用".into(),
-            data: None,
+            data: Some(json!({
+                "name": "SIDECAR_PIPE_UNAVAILABLE",
+                "localizedMessage": { "key": "host.sidecar.stdinUnavailable" }
+            })),
         })?;
         let stdout = child.stdout.take().ok_or_else(|| RpcErrorPayload {
             code: -32092,
             message: "核心服务 stdout 管道不可用".into(),
-            data: None,
+            data: Some(json!({
+                "name": "SIDECAR_PIPE_UNAVAILABLE",
+                "localizedMessage": { "key": "host.sidecar.stdoutUnavailable" }
+            })),
         })?;
 
         let pending_ref = Arc::clone(&self.pending);
@@ -266,7 +284,10 @@ impl SidecarManager {
                         let _ = tx.send(Err(RpcErrorPayload {
                             code: -32093,
                             message: "核心服务进程已退出，请重试或重新扫描。".into(),
-                            data: Some(json!({ "name": "SIDECAR_EXITED" })),
+                            data: Some(json!({
+                                "name": "SIDECAR_EXITED",
+                                "localizedMessage": { "key": "host.sidecar.exited" }
+                            })),
                         }));
                     }
                 }
@@ -277,7 +298,13 @@ impl SidecarManager {
             .map_err(|err| RpcErrorPayload {
                 code: -32092,
                 message: format!("启动读取线程失败: {err}"),
-                data: None,
+                data: Some(json!({
+                    "name": "SIDECAR_READER_FAILED",
+                    "localizedMessage": {
+                        "key": "host.sidecar.readerFailed",
+                        "params": { "detail": err.to_string() }
+                    }
+                })),
             })?;
 
         *guard = Some(RunningSidecar { child, stdin });
@@ -357,7 +384,13 @@ impl SidecarManager {
             return Err(RpcErrorPayload {
                 code: -32094,
                 message: format!("写入核心服务失败: {err}"),
-                data: Some(json!({ "name": "SIDECAR_WRITE_FAILED" })),
+                data: Some(json!({
+                    "name": "SIDECAR_WRITE_FAILED",
+                    "localizedMessage": {
+                        "key": "host.sidecar.writeFailed",
+                        "params": { "detail": err.to_string() }
+                    }
+                })),
             });
         }
 
@@ -375,7 +408,10 @@ impl SidecarManager {
             Ok(Err(_)) => Err(RpcErrorPayload {
                 code: -32093,
                 message: "核心服务响应通道已关闭".into(),
-                data: Some(json!({ "name": "SIDECAR_CHANNEL_CLOSED" })),
+                data: Some(json!({
+                    "name": "SIDECAR_CHANNEL_CLOSED",
+                    "localizedMessage": { "key": "host.sidecar.channelClosed" }
+                })),
             }),
             Err(_) => {
                 if let Ok(mut map) = self.pending.lock() {
@@ -384,7 +420,13 @@ impl SidecarManager {
                 Err(RpcErrorPayload {
                     code: -32095,
                     message: format!("核心服务请求超时: {method}"),
-                    data: Some(json!({ "name": "SIDECAR_TIMEOUT" })),
+                    data: Some(json!({
+                        "name": "SIDECAR_TIMEOUT",
+                        "localizedMessage": {
+                            "key": "host.sidecar.timeout",
+                            "params": { "method": method }
+                        }
+                    })),
                 })
             }
         }
@@ -429,13 +471,13 @@ pub fn host_platform_name() -> &'static str {
     }
 }
 
-pub fn validate_existing_path_from_core(raw: &str) -> Result<PathBuf, String> {
+pub fn validate_existing_path_from_core(raw: &str) -> Result<PathBuf, crate::HostError> {
     if raw.is_empty() || raw.contains('\0') {
-        return Err("无效路径".into());
+        return Err(crate::HostError::new("host.reveal.invalidPath", "无效路径"));
     }
     let path = Path::new(raw);
     if !path.is_absolute() {
-        return Err("仅允许显示绝对路径".into());
+        return Err(crate::HostError::new("host.reveal.absolutePathOnly", "仅允许显示绝对路径"));
     }
     Ok(path.to_path_buf())
 }

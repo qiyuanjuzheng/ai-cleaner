@@ -25,7 +25,28 @@ enum RPCWire {
         if let project = item.sessionProjectName { fields["sessionProjectName"] = .string(project) }
         if let reason = item.hardProtectionReason { fields["hardProtectionReason"] = .string(reason) }
         if let badge = item.sourceBadge { fields["sourceBadge"] = .string(badge) }
+        if let badgeKey = item.sourceBadgeKey { fields["sourceBadgeKey"] = .string(badgeKey) }
+        if let msg = item.displayNameMessage { fields["displayNameMessage"] = localizedMessage(msg) }
+        if let msg = item.preferredTitleMessage { fields["preferredTitleMessage"] = localizedMessage(msg) }
+        if let msg = item.safetyNoteMessage { fields["safetyNoteMessage"] = localizedMessage(msg) }
+        if let msg = item.hardProtectionMessage { fields["hardProtectionMessage"] = localizedMessage(msg) }
         return .object(fields)
+    }
+
+    static func localizedMessage(_ message: LocalizedMessage) -> RPCValue {
+        var fields: [String: RPCValue] = ["key": .string(message.key)]
+        if let params = message.params, !params.isEmpty {
+            fields["params"] = .object(params.mapValues(localizedParam))
+        }
+        return .object(fields)
+    }
+
+    private static func localizedParam(_ param: LocalizedParam) -> RPCValue {
+        switch param {
+        case .string(let value): return .string(value)
+        case .int(let value): return .count(value)
+        case .message(let nested): return localizedMessage(nested)
+        }
     }
 
     static func summary(_ report: ScanReport) -> RPCValue {
@@ -114,14 +135,17 @@ enum RPCWire {
             "isExecutable": .bool(plan.isExecutable),
             "entries": .array(plan.entries.map(uninstallEntry)),
             "skipped": .array(plan.skipped.map { skipped in
-                .object([
+                var fields: [String: RPCValue] = [
                     "displayName": .string(skipped.displayName),
                     "path": .string(skipped.path),
                     "reason": .string(skipped.reason)
-                ])
+                ]
+                if let msg = skipped.reasonMessage { fields["reasonMessage"] = localizedMessage(msg) }
+                return .object(fields)
             }),
             "blockers": .array(plan.blockers.map(uninstallBlocker)),
-            "warnings": .array(plan.warnings.map(RPCValue.string))
+            "warnings": .array(plan.warnings.map(RPCValue.string)),
+            "warningMessages": .array(plan.warningMessages.map(localizedMessage))
         ])
     }
 
@@ -137,12 +161,14 @@ enum RPCWire {
                 ])
             }),
             "packageOutcomes": .array(result.packageOutcomes.map { outcome in
-                .object([
+                var fields: [String: RPCValue] = [
                     "entry": uninstallEntry(outcome.entry),
                     "commandLine": .string(outcome.commandLine),
                     "success": .bool(outcome.success),
                     "message": .string(outcome.message)
-                ])
+                ]
+                if let detail = outcome.messageDetail { fields["messageDetail"] = localizedMessage(detail) }
+                return .object(fields)
             }),
             "skipped": .array(result.skipped.map(uninstallFailure)),
             "failed": .array(result.failed.map(uninstallFailure)),
@@ -189,14 +215,21 @@ enum RPCWire {
     }
 
     private static func uninstallFailure(_ failure: UninstallFailure) -> RPCValue {
-        .object([
+        var fields: [String: RPCValue] = [
             "entry": uninstallEntry(failure.entry),
             "reason": .string(failure.reason)
-        ])
+        ]
+        if let msg = failure.reasonMessage { fields["reasonMessage"] = localizedMessage(msg) }
+        return .object(fields)
     }
 
     private static func failure(_ failure: CleanupFailure) -> RPCValue {
-        .object(["item": item(failure.item, selected: []), "reason": .string(failure.reason)])
+        var fields: [String: RPCValue] = [
+            "item": item(failure.item, selected: []),
+            "reason": .string(failure.reason)
+        ]
+        if let msg = failure.reasonMessage { fields["reasonMessage"] = localizedMessage(msg) }
+        return .object(fields)
     }
 
     private static func timestamp(_ date: Date) -> RPCValue {

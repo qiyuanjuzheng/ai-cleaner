@@ -1,6 +1,7 @@
 import { AlertTriangle, CheckCircle2, Loader2, Trash2, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
+import { useI18n } from '../i18n';
 import { formatBytes, trashName } from '../lib/format';
 import { RECOMMENDATION_FILL, RECOMMENDATION_TEXT } from '../lib/theme';
 import type { CleanupResultDTO, PlatformKind, SelectionSummaryDTO } from '../rpc/types';
@@ -42,6 +43,7 @@ export function BottomActionBar({
   onDismissResult,
   onOpenHistory,
 }: BottomActionBarProps) {
+  const { locale, t, localizeItem, localizeFailureReason } = useI18n();
   const [showFailureDetails, setShowFailureDetails] = useState(false);
   const [resultHovered, setResultHovered] = useState(false);
   const layerRef = useRef<HTMLDivElement | null>(null);
@@ -71,7 +73,7 @@ export function BottomActionBar({
   const shownResult = useRetainedValue(resultPresent ? lastCleanupResult : null);
   const shownSelection = useRetainedValue(selectionPresent ? selection : null);
 
-  const trash = trashName(platform);
+  const trash = trashName(platform, locale);
   const hasFailures = Boolean(
     shownResult && (shownResult.skippedProtectedItems.length > 0 || shownResult.failedItems.length > 0)
   );
@@ -104,7 +106,7 @@ export function BottomActionBar({
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             {shownResult.trashedCount > 0 ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
-                <span style={{ fontWeight: 600 }}>已移入{trash}</span>
+                <span style={{ fontWeight: 600 }}>{t('bottomBar.trashedPrefix', { trash })}</span>
                 <span
                   className="mono-num"
                   style={{
@@ -117,7 +119,7 @@ export function BottomActionBar({
                   {formatBytes(shownResult.freedBytes)}
                 </span>
                 <span style={{ color: 'var(--text-secondary)', fontSize: 12 }}>
-                  （{shownResult.trashedCount} 项）
+                  {t('bottomBar.trashedCountParens', { count: shownResult.trashedCount })}
                 </span>
                 <button
                   type="button"
@@ -134,21 +136,24 @@ export function BottomActionBar({
                     onOpenHistory();
                   }}
                 >
-                  查看清理记录
+                  {t('bottomBar.viewHistory')}
                 </button>
               </div>
             ) : (
-              <span style={{ fontWeight: 600, fontSize: 12.5 }}>未移入{trash}</span>
+              <span style={{ fontWeight: 600, fontSize: 12.5 }}>{t('bottomBar.notTrashed', { trash })}</span>
             )}
 
             {shownResult.skippedProtectedItems.length > 0 && (
               <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                已跳过 {shownResult.skippedProtectedItems.length} 项受保护条目
+                {t('bottomBar.skippedProtected', { count: shownResult.skippedProtectedItems.length })}
               </span>
             )}
             {shownResult.failedItems.length > 0 && (
               <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                移入失败 {shownResult.failedItems.length} 项 · {shownResult.failedItems[0].reason}
+                {t('bottomBar.failedSummary', {
+                  count: shownResult.failedItems.length,
+                  reason: localizeFailureReason(shownResult.failedItems[0]),
+                })}
               </span>
             )}
           </div>
@@ -160,7 +165,7 @@ export function BottomActionBar({
               style={{ height: 24, fontSize: 11 }}
               onClick={() => setShowFailureDetails((v) => !v)}
             >
-              查看详情
+              {t('bottomBar.viewDetails')}
             </button>
           )}
 
@@ -171,7 +176,7 @@ export function BottomActionBar({
               setShowFailureDetails(false);
               onDismissResult();
             }}
-            aria-label="关闭提示"
+            aria-label={t('bottomBar.dismissAria')}
           >
             <X size={13} />
           </button>
@@ -194,12 +199,12 @@ export function BottomActionBar({
                 } as CSSProperties
               }
             >
-              <div style={{ fontWeight: 700, marginBottom: 8 }}>未移入{trash}的条目</div>
+              <div style={{ fontWeight: 700, marginBottom: 8 }}>{t('bottomBar.notTrashedTitle', { trash })}</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {[...shownResult.skippedProtectedItems, ...shownResult.failedItems].map((f, idx) => (
                   <div key={`${f.item.id}-${idx}`} style={{ fontSize: 12 }}>
-                    <div style={{ fontWeight: 600 }}>{f.item.preferredTitle}</div>
-                    <div style={{ color: 'var(--text-secondary)', fontSize: 11 }}>{f.reason}</div>
+                    <div style={{ fontWeight: 600 }}>{localizeItem(f.item).preferredTitle}</div>
+                    <div style={{ color: 'var(--text-secondary)', fontSize: 11 }}>{localizeFailureReason(f)}</div>
                   </div>
                 ))}
               </div>
@@ -229,7 +234,9 @@ export function BottomActionBar({
               }}
             />
             <span className="mono-num" style={{ fontWeight: 600 }}>
-              已选 <CountUp value={shownSelection.selectedCount} format={formatCount} data-testid="selection-count" /> 项
+              {t('bottomBar.selectedPrefix')}{' '}
+              <CountUp value={shownSelection.selectedCount} format={formatCount} data-testid="selection-count" />{' '}
+              {t('bottomBar.selectedUnit', { count: shownSelection.selectedCount })}
             </span>
 
             {shownSelection.hasNotRecommended && (
@@ -240,7 +247,7 @@ export function BottomActionBar({
                   color: RECOMMENDATION_TEXT.notRecommended,
                 }}
               >
-                含高风险项
+                {t('bottomBar.hasRiskBadge')}
               </span>
             )}
 
@@ -274,7 +281,7 @@ export function BottomActionBar({
             onClick={onClearSelection}
             data-testid="clear-selection-btn"
           >
-            清空选择
+            {t('bottomBar.clearSelection')}
           </button>
 
           <button
@@ -285,7 +292,7 @@ export function BottomActionBar({
             data-testid="open-trash-confirm-btn"
           >
             {isCleaning ? <Loader2 size={14} className="spin-icon" /> : <Trash2 size={14} />}
-            <span>{isCleaning ? '正在移入…' : `移入${trash}`}</span>
+            <span>{isCleaning ? t('bottomBar.moving') : t('bottomBar.moveToTrash', { trash })}</span>
           </button>
         </div>
       )}

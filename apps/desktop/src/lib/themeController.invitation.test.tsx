@@ -24,7 +24,7 @@ function setup({
   const setSettings = vi.fn(async (patch: SettingsPatch) => {
     writes.push(patch);
     if (failWrite && 'seasonalPromptYear' in patch) throw new Error('settings.json not writable');
-    return { appearanceMode: 'system' as const, themeId: 'default' as const, seasonalPromptYear: null };
+    return { appearanceMode: 'system' as const, themeId: 'default' as const, seasonalPromptYear: null, language: 'system' as const };
   });
   const controller: { current: ThemeControllerValue | null } = { current: null };
   function Probe() {
@@ -99,7 +99,7 @@ describe('ThemeController 季节邀请状态机（需求 7.1、7.3、7.4、7.7�
     }
     render(
       <ThemeProvider
-        core={{ setSettings: async (patch) => (writes.push(patch), { appearanceMode: 'system', themeId: 'default', seasonalPromptYear: null }) }}
+        core={{ setSettings: async (patch) => (writes.push(patch), { appearanceMode: 'system', themeId: 'default', seasonalPromptYear: null, language: 'system' }) }}
         initialState={DEFAULT_STATE}
         seasonalPromptYear={Promise.resolve(null)}
         now={() => today}

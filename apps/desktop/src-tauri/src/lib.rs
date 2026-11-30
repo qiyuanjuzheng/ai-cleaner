@@ -5,12 +5,40 @@ mod updater;
 
 use std::sync::Arc;
 
+use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::{ipc::InvokeError, Emitter, Manager, RunEvent};
 
+use crate::menu::AppLocale;
 use crate::sidecar::{
     host_platform_name, validate_existing_path_from_core, RpcErrorPayload, SidecarManager,
 };
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct HostError {
+    pub code: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub params: Option<Value>,
+    pub message: String,
+}
+
+impl HostError {
+    pub fn new(code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            params: None,
+            message: message.into(),
+        }
+    }
+
+    pub fn with_params(code: &'static str, params: Value, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            params: Some(params),
+            message: message.into(),
+        }
+    }
+}
 
 struct HostState {
     sidecar: Arc<SidecarManager>,
@@ -44,25 +72,27 @@ async fn reveal_scan_item(
     let raw_path = resolved
         .get("path")
         .and_then(Value::as_str)
-        .ok_or_else(|| "核心服务未返回有效路径".to_string())?;
+        .ok_or_else(|| {
+            HostError::new("host.reveal.missingResolvedPath", "核心服务未返回有效路径")
+        })?;
     let safe_path = validate_existing_path_from_core(raw_path)?;
-    Ok(reveal::reveal_in_file_manager(&safe_path)?)
+    reveal::reveal_in_file_manager(&safe_path)?;
+    Ok(())
 }
 
 #[tauri::command]
 async fn reveal_excluded_item(
     state: tauri::State<'_, HostState>,
     record_id: String,
-) -> Result<(), String> {
+) -> Result<(), InvokeError> {
     let listed = state
         .sidecar
         .request("excluded.list", json!({}))
-        .await
-        .map_err(|e| e.message)?;
+        .await?;
     let records = listed
         .get("records")
         .and_then(Value::as_array)
-        .ok_or_else(|| "无法读取已排除列表".to_string())?;
+        .ok_or_else(|| HostError::new("host.reveal.excludedListUnreadable", "无法读取已排除列表"))?;
     let target = records
         .iter()
         .find(|rec| {
@@ -73,9 +103,10 @@ async fn reveal_excluded_item(
         })
         .and_then(|rec| rec.get("normalizedPath"))
         .and_then(Value::as_str)
-        .ok_or_else(|| "未找到对应的已排除记录".to_string())?;
+        .ok_or_else(|| HostError::new("host.reveal.excludedNotFound", "未找到对应的已排除记录"))?;
     let safe_path = validate_existing_path_from_core(target)?;
-    reveal::reveal_in_file_manager(&safe_path)
+    reveal::reveal_in_file_manager(&safe_path)?;
+    Ok(())
 }
 
 /// Parses the scheme sent by the frontend. Only "light" and "dark" are accepted.
@@ -86,6 +117,7 @@ fn parse_window_scheme(scheme: &str) -> Result<tauri::Theme, String> {
         other => Err(format!("无效的窗口配色: {other}")),
     }
 }
+
 /// Pins the native window appearance so the macOS vibrancy material matches the app theme.
 #[tauri::command]
 fn set_window_scheme<R: tauri::Runtime>(
@@ -98,6 +130,37 @@ fn set_window_scheme<R: tauri::Runtime>(
     }
     Ok(())
 }
+
+/// Rebuilds the native OS application menu immediately to match the active frontend locale.
+#[tauri::command]
+fn set_app_locale<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    locale: String,
+) -> Result<(), HostError> {
+    let parsed = AppLocale::parse(&locale).map_err(|detail| {
+        HostError::with_params(
+            "host.locale.invalid",
+            json!({ "locale": locale }),
+            detail,
+        )
+    })?;
+    let app_menu = menu::build_app_menu(&app, parsed).map_err(|e| {
+        HostError::with_params(
+            "host.locale.menuRebuildFailed",
+            json!({ "detail": e.to_string() }),
+            format!("无法更新应用菜单：{e}"),
+        )
+    })?;
+    app.set_menu(app_menu).map_err(|e| {
+        HostError::with_params(
+            "host.locale.menuRebuildFailed",
+            json!({ "detail": e.to_string() }),
+            format!("无法更新应用菜单：{e}"),
+        )
+    })?;
+    Ok(())
+}
+
 #[tauri::command]
 fn host_platform() -> &'static str {
     host_platform_name()
@@ -124,7 +187,7 @@ pub fn run() {
                 let _ = handle.emit("core://notification", payload);
             }));
 
-            let app_menu = menu::build_app_menu(app.handle())?;
+            let app_menu = menu::build_app_menu(app.handle(), AppLocale::from_system_env())?;
             app.set_menu(app_menu)?;
             app.on_menu_event(|app_handle, event| {
                 menu::handle_menu_event(app_handle, event.id().as_ref());
@@ -149,6 +212,7 @@ pub fn run() {
             reveal_excluded_item,
             host_platform,
             set_window_scheme,
+            set_app_locale,
             updater::check_for_updates,
             updater::install_update,
             updater::open_releases_page
@@ -165,7 +229,8 @@ pub fn run() {
 
 #[cfg(test)]
 mod window_scheme_tests {
-    use super::parse_window_scheme;
+    use super::{parse_window_scheme, HostError};
+    use serde_json::json;
 
     #[test]
     fn accepts_only_light_and_dark() {
@@ -174,5 +239,18 @@ mod window_scheme_tests {
         for bad in ["", "Dark", "system", "auto"] {
             assert!(parse_window_scheme(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn serializes_structured_host_error() {
+        let err = HostError::with_params(
+            "host.updater.checkFailed",
+            json!({ "detail": "timeout" }),
+            "检查更新失败：timeout",
+        );
+        let value = serde_json::to_value(&err).unwrap();
+        assert_eq!(value["code"], "host.updater.checkFailed");
+        assert_eq!(value["params"]["detail"], "timeout");
+        assert_eq!(value["message"], "检查更新失败：timeout");
     }
 }

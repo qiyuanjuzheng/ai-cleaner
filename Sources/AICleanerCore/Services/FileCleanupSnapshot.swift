@@ -89,14 +89,27 @@ public struct FileCleanupSnapshot: Hashable, Sendable {
     }
 
     func changeReason(at url: URL, platform: any PlatformAdapter) -> String? {
+        changeReasonDetail(at: url, platform: platform)?.reason
+    }
+
+    func changeReasonDetail(at url: URL, platform: any PlatformAdapter) -> (reason: String, localized: LocalizedMessage)? {
         guard let current = Self.capture(at: url, platform: platform) else {
-            return "无法重新验证条目的文件身份或修改时间，请重新扫描"
+            return (
+                "无法重新验证条目的文件身份或修改时间，请重新扫描",
+                LocalizedMessage(key: "core.cleanup.snapshotReverifyFailed")
+            )
         }
         if current.root.identity != root.identity {
-            return "条目已被替换，请重新扫描"
+            return (
+                "条目已被替换，请重新扫描",
+                LocalizedMessage(key: "core.cleanup.itemReplaced")
+            )
         }
         if current != self {
-            return "条目或其内容已更新，请重新扫描"
+            return (
+                "条目或其内容已更新，请重新扫描",
+                LocalizedMessage(key: "core.cleanup.itemModified")
+            )
         }
         return nil
     }

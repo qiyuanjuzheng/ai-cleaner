@@ -476,9 +476,9 @@ public struct ScanEngine: ScanPerforming, Sendable {
                 let canonicalPath = targetURL.standardizedFileURL.path
                 guard seenProtectedPaths.insert(canonicalPath).inserted else { continue }
 
-                let hardProtectionReason = safetyGuard.validateTargetRecursively(
+                let hardProtectionDecision = safetyGuard.validateTargetRecursively(
                     targetURL, fileManager: fileManager, allowUserOverride: true, isCancelled: isCancelled
-                ).blockReason
+                )
                 if isCancelled() { break }
                 protectedItems.append(
                     CleanableItem(
@@ -496,7 +496,8 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         modifiedAt: inspection.modifiedAt,
                         isDirectory: inspection.isDirectory,
                         isCustom: false,
-                        hardProtectionReason: hardProtectionReason
+                        hardProtectionReason: hardProtectionDecision.blockReason,
+                        hardProtectionMessage: hardProtectionDecision.localizedReason
                     )
                 )
                 continue
@@ -534,7 +535,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                 let canonicalPath = targetURL.standardizedFileURL.path
                 guard seenCleanablePaths.insert(canonicalPath).inserted else { continue }
 
-                let (recommendation, note, requiresIndividualSelection) = resolveRecommendation(
+                let (recommendation, note, requiresIndividualSelection, noteMessage) = resolveRecommendation(
                     rule: rule,
                     url: targetURL,
                     modifiedAt: inspection.modifiedAt,
@@ -557,7 +558,8 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         modifiedAt: inspection.modifiedAt,
                         isDirectory: inspection.isDirectory,
                         isCustom: profile.isCustom,
-                        requiresIndividualSelection: requiresIndividualSelection
+                        requiresIndividualSelection: requiresIndividualSelection,
+                        safetyNoteMessage: noteMessage
                     )
                 )
                 if !userExclusions.isExcluded(targetURL) {
@@ -583,7 +585,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                     let canonicalPath = targetURL.standardizedFileURL.path
                     guard seenCleanablePaths.insert(canonicalPath).inserted else { continue }
 
-                    let (recommendation, note, requiresIndividualSelection) = resolveRecommendation(
+                    let (recommendation, note, requiresIndividualSelection, noteMessage) = resolveRecommendation(
                         rule: rule,
                         url: targetURL,
                         modifiedAt: inspection.modifiedAt,
@@ -606,7 +608,8 @@ public struct ScanEngine: ScanPerforming, Sendable {
                             modifiedAt: inspection.modifiedAt,
                             isDirectory: false,
                             isCustom: profile.isCustom,
-                            requiresIndividualSelection: requiresIndividualSelection
+                            requiresIndividualSelection: requiresIndividualSelection,
+                            safetyNoteMessage: noteMessage
                         )
                     )
                     if !userExclusions.isExcluded(targetURL) {
@@ -681,7 +684,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         metadata = SessionItemMetadata(displayName: childURL.lastPathComponent)
                     }
 
-                    let (recommendation, note, requiresIndividualSelection) = resolveRecommendation(
+                    let (recommendation, note, requiresIndividualSelection, noteMessage) = resolveRecommendation(
                         rule: rule,
                         url: childURL,
                         modifiedAt: inspection.modifiedAt,
@@ -710,7 +713,8 @@ public struct ScanEngine: ScanPerforming, Sendable {
                             exactSessionID: metadata.exactSessionID,
                             projectEvidence: metadata.projectEvidence,
                             isSessionArtifact: metadata.isSessionArtifact,
-                            cleanupSnapshot: snapshot
+                            cleanupSnapshot: snapshot,
+                            safetyNoteMessage: metadata.safetyNoteOverrideMessage ?? noteMessage
                         )
                     )
                     if !userExclusions.isExcluded(childURL) {
@@ -790,7 +794,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         )
                         sessionIndex.registerScannedSession(metadata)
 
-                        let (recommendation, note, requiresIndividualSelection) = resolveRecommendation(
+                        let (recommendation, note, requiresIndividualSelection, noteMessage) = resolveRecommendation(
                             rule: rule,
                             url: sessionURL,
                             modifiedAt: inspection.modifiedAt,
@@ -819,7 +823,8 @@ public struct ScanEngine: ScanPerforming, Sendable {
                                 exactSessionID: metadata.exactSessionID,
                                 projectEvidence: metadata.projectEvidence,
                                 isSessionArtifact: metadata.isSessionArtifact,
-                                cleanupSnapshot: snapshot
+                                cleanupSnapshot: snapshot,
+                                safetyNoteMessage: metadata.safetyNoteOverrideMessage ?? noteMessage
                             )
                         )
                         if !userExclusions.isExcluded(sessionURL) {
@@ -892,7 +897,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         sessionIndex.registerScannedSession(metadata)
                     }
 
-                    let (recommendation, note, requiresIndividualSelection) = resolveRecommendation(
+                    let (recommendation, note, requiresIndividualSelection, noteMessage) = resolveRecommendation(
                         rule: rule,
                         url: fileURL,
                         modifiedAt: inspection.modifiedAt,
@@ -921,7 +926,8 @@ public struct ScanEngine: ScanPerforming, Sendable {
                             exactSessionID: metadata.exactSessionID,
                             projectEvidence: metadata.projectEvidence,
                             isSessionArtifact: metadata.isSessionArtifact,
-                            cleanupSnapshot: snapshot
+                            cleanupSnapshot: snapshot,
+                            safetyNoteMessage: metadata.safetyNoteOverrideMessage ?? noteMessage
                         )
                     )
                     if !userExclusions.isExcluded(fileURL) {
@@ -1000,21 +1006,31 @@ public struct ScanEngine: ScanPerforming, Sendable {
         url: URL,
         modifiedAt: Date,
         referenceNow: Date
-    ) -> (CleanupRecommendation, String, Bool) {
+    ) -> (CleanupRecommendation, String, Bool, LocalizedMessage?) {
         guard rule.category == .sessions else {
-            return (rule.recommendation, rule.explanation, false)
+            return (rule.recommendation, rule.explanation, false, nil)
         }
 
         let ext = url.pathExtension.lowercased()
         if rule.isSessionArchive == true || ext == "zst" || ext == "zstd" {
-            return (.reviewSuggested, "已归档的历史会话，确认无需保留后可勾选清理。", false)
+            return (
+                .reviewSuggested,
+                "已归档的历史会话，确认无需保留后可勾选清理。",
+                false,
+                LocalizedMessage(key: "core.session.archived")
+            )
         }
 
         let staleCutoff = Calendar.current.date(byAdding: .day, value: -staleSessionDays, to: referenceNow) ?? referenceNow
         if modifiedAt < staleCutoff {
-            return (.reviewSuggested, "超过 \(staleSessionDays) 天未活跃的历史会话，确认无需保留后可勾选清理。", false)
+            return (
+                .reviewSuggested,
+                "超过 \(staleSessionDays) 天未活跃的历史会话，确认无需保留后可勾选清理。",
+                false,
+                LocalizedMessage(key: "core.session.stale", params: ["days": .int(staleSessionDays)])
+            )
         }
 
-        return (rule.recommendation, rule.explanation, false)
+        return (rule.recommendation, rule.explanation, false, nil)
     }
 }

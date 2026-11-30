@@ -183,7 +183,12 @@
         "search": { "type": ["string", "null"] },
         "category": { "anyOf": [{ "$ref": "#/$defs/category" }, { "type": "null" }] },
         "recommendation": { "anyOf": [{ "$ref": "#/$defs/recommendation" }, { "type": "null" }] },
-        "age": { "enum": ["all", "olderThan7Days", "olderThan30Days", "olderThan90Days", null] }
+        "age": { "enum": ["all", "olderThan7Days", "olderThan30Days", "olderThan90Days", null] },
+        "matchingRuleIds": { "type": ["array", "null"], "items": { "type": "string", "minLength": 1 } },
+        "matchingClientIds": { "type": ["array", "null"], "items": { "type": "string", "minLength": 1 } },
+        "matchingCategories": { "type": ["array", "null"], "items": { "$ref": "#/$defs/category" } },
+        "matchingRecommendations": { "type": ["array", "null"], "items": { "$ref": "#/$defs/recommendation" } },
+        "matchRecentlyModified": { "type": ["boolean", "null"] }
       }
     },
     "queryParams": {
@@ -194,6 +199,7 @@
         "scope": { "anyOf": [{ "$ref": "#/$defs/scope" }, { "type": "null" }] },
         "filter": { "anyOf": [{ "$ref": "#/$defs/filter" }, { "type": "null" }] },
         "sort": { "enum": ["sizeDesc", "sizeAsc", "modifiedDesc", "modifiedAsc", "nameAsc", null] },
+        "groupBy": { "enum": ["recommendation", "project", null] },
         "offset": { "anyOf": [{ "$ref": "#/$defs/count" }, { "type": "null" }] },
         "limit": { "type": ["integer", "null"], "minimum": 1, "maximum": 200 }
       }
@@ -203,15 +209,17 @@
       "required": ["scanId", "op"],
       "properties": {
         "scanId": { "type": "string", "minLength": 1 },
-        "op": { "enum": ["toggle", "selectRecommendedInScope", "selectSection", "deselectSection", "toggleSection", "selectAllVisible", "invertVisible", "clearVisible", "clearAll"] },
+        "op": { "enum": ["toggle", "selectRecommendedInScope", "selectSection", "deselectSection", "toggleSection", "selectProjectGroup", "deselectProjectGroup", "toggleProjectGroup", "selectAllVisible", "invertVisible", "clearVisible", "clearAll"] },
         "scope": { "anyOf": [{ "$ref": "#/$defs/scope" }, { "type": "null" }] },
         "filter": { "anyOf": [{ "$ref": "#/$defs/filter" }, { "type": "null" }] },
         "itemIds": { "type": "array", "maxItems": 500, "items": { "type": "string", "minLength": 1 } },
-        "recommendation": { "enum": ["recommended", "reviewSuggested"] }
+        "recommendation": { "enum": ["recommended", "reviewSuggested"] },
+        "projectId": { "type": "string", "minLength": 1 }
       },
       "allOf": [
         { "if": { "properties": { "op": { "const": "toggle" } } }, "then": { "required": ["itemIds"] } },
-        { "if": { "properties": { "op": { "enum": ["selectSection", "deselectSection", "toggleSection"] } } }, "then": { "required": ["recommendation"] } }
+        { "if": { "properties": { "op": { "enum": ["selectSection", "deselectSection", "toggleSection"] } } }, "then": { "required": ["recommendation"] } },
+        { "if": { "properties": { "op": { "enum": ["selectProjectGroup", "deselectProjectGroup", "toggleProjectGroup"] } } }, "then": { "required": ["projectId"] } }
       ]
     },
     "executeTrashParams": {
@@ -244,13 +252,15 @@
     },
     "appearanceMode": { "enum": ["light", "dark", "system"] },
     "themeId": { "enum": ["default", "kiroween"] },
+    "languagePreference": { "enum": ["system", "zh-CN", "en"] },
     "settingsSetParams": {
       "type": "object",
       "minProperties": 1,
       "properties": {
         "appearanceMode": { "$ref": "#/$defs/appearanceMode" },
         "themeId": { "$ref": "#/$defs/themeId" },
-        "seasonalPromptYear": { "type": "integer", "minimum": 2000, "maximum": 9999 }
+        "seasonalPromptYear": { "type": "integer", "minimum": 2000, "maximum": 9999 },
+        "language": { "$ref": "#/$defs/languagePreference" }
       },
       "additionalProperties": false
     },
@@ -260,7 +270,8 @@
       "properties": {
         "appearanceMode": { "$ref": "#/$defs/appearanceMode" },
         "themeId": { "$ref": "#/$defs/themeId" },
-        "seasonalPromptYear": { "type": ["integer", "null"], "minimum": 2000, "maximum": 9999 }
+        "seasonalPromptYear": { "type": ["integer", "null"], "minimum": 2000, "maximum": 9999 },
+        "language": { "$ref": "#/$defs/languagePreference" }
       }
     },
     "item": {

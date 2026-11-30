@@ -1,12 +1,19 @@
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use tauri::{AppHandle, Config, Manager, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
+
+use crate::HostError;
 
 pub const RELEASES_URL: &str = "https://github.com/qiyuanjuzheng/ai-cleaner/releases/latest";
 const API_RELEASES_URL: &str = "https://api.github.com/repos/qiyuanjuzheng/ai-cleaner/releases";
 const MAX_CHANGELOG_ENTRIES: usize = 10;
+/// 单个版本的弹窗条目上限；超出截断，避免弹窗过长。
+const MAX_CHANGELOG_LINES: usize = 12;
+/// 发布脚本约定的「用户关心的变化」段落标题。
+const CHANGELOG_SECTION_HEADING: &str = "版本变化";
 
 /// 待确认安装的更新对象；确认后由 `install_update` 执行。
 pub type PendingUpdate = std::sync::Mutex<Option<Update>>;
@@ -18,11 +25,18 @@ pub struct ReleaseNote {
 }
 
 /// `check_for_updates` 的结构化结果；弹窗与提示由前端渲染。
+///
+/// 注意：enum 上的 `rename_all` 只作用于变体名，字段名由 `rename_all_fields` 负责——
+/// 此前漏了后者，Rust 实际输出 snake_case 字段，前端读到 `currentVersion` 为空，
+/// 弹窗「当前版本」一直显示不出来（单测用 camelCase mock，未暴露此问题）。
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase", tag = "status")]
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "status")]
 pub enum UpdateCheckStatus {
     #[serde(rename = "up-to-date")]
-    UpToDate,
+    UpToDate {
+        /// 应用当前版本，供「已是最新」提示展示。
+        current_version: String,
+    },
     #[serde(rename = "no-endpoints")]
     NoEndpoints,
     #[serde(rename = "update-available")]
@@ -56,7 +70,7 @@ pub(crate) fn has_update_endpoints(config: &Config) -> bool {
 pub async fn check_for_updates(
     app: AppHandle,
     pending: State<'_, PendingUpdate>,
-) -> Result<UpdateCheckStatus, String> {
+) -> Result<UpdateCheckStatus, HostError> {
     eprintln!("aicleaner-updater: check requested");
     if !has_update_endpoints(app.config()) {
         eprintln!("aicleaner-updater: no endpoints configured");
@@ -72,16 +86,28 @@ pub async fn check_for_updates(
             app.cleanup_before_exit();
         })
     };
-    let updater = builder
-        .build()
-        .map_err(|error| format!("无法启动更新检查：{error}"))?;
+    let updater = builder.build().map_err(|error| {
+        HostError::with_params(
+            "host.updater.startFailed",
+            json!({ "detail": error.to_string() }),
+            format!("无法启动更新检查：{error}"),
+        )
+    })?;
     let update = tokio::time::timeout(Duration::from_secs(30), updater.check())
         .await
-        .map_err(|_| "检查更新超时，请稍后重试。".to_string())?
-        .map_err(|error| format!("检查更新失败：{error}"))?;
+        .map_err(|_| HostError::new("host.updater.timeout", "检查更新超时，请稍后重试。"))?
+        .map_err(|error| {
+            HostError::with_params(
+                "host.updater.checkFailed",
+                json!({ "detail": error.to_string() }),
+                format!("检查更新失败：{error}"),
+            )
+        })?;
     let Some(update) = update else {
         eprintln!("aicleaner-updater: already up to date");
-        return Ok(UpdateCheckStatus::UpToDate);
+        return Ok(UpdateCheckStatus::UpToDate {
+            current_version: app.package_info().version.to_string(),
+        });
     };
     eprintln!("aicleaner-updater: update {} -> {} found", update.current_version, update.version);
 
@@ -111,13 +137,18 @@ pub async fn check_for_updates(
 pub async fn install_update(
     app: AppHandle,
     pending: State<'_, PendingUpdate>,
-) -> Result<(), String> {
+) -> Result<(), HostError> {
     let stored = {
-        let mut guard = pending.lock().map_err(|_| "更新状态锁损坏".to_string())?;
+        let mut guard = pending
+            .lock()
+            .map_err(|_| HostError::new("host.updater.lockPoisoned", "更新状态锁损坏"))?;
         guard.take()
     };
     let Some(update) = stored else {
-        return Err("尚未发现可用更新，请先检查更新。".into());
+        return Err(HostError::new(
+            "host.updater.noPendingUpdate",
+            "尚未发现可用更新，请先检查更新。",
+        ));
     };
 
     let result = update.download_and_install(|_, _| {}, || {}).await;
@@ -126,7 +157,11 @@ pub async fn install_update(
         if let Ok(mut guard) = pending.lock() {
             *guard = Some(update);
         }
-        return Err(format!("安装更新失败：{error}"));
+        return Err(HostError::with_params(
+            "host.updater.installFailed",
+            json!({ "detail": error.to_string() }),
+            format!("安装更新失败：{error}"),
+        ));
     }
     #[cfg(not(windows))]
     app.request_restart();
@@ -134,7 +169,7 @@ pub async fn install_update(
 }
 
 #[tauri::command]
-pub async fn open_releases_page() -> Result<(), String> {
+pub async fn open_releases_page() -> Result<(), HostError> {
     #[cfg(target_os = "macos")]
     let program = "open";
     #[cfg(target_os = "windows")]
@@ -147,9 +182,13 @@ pub async fn open_releases_page() -> Result<(), String> {
     command.args(["/C", "start", "", RELEASES_URL]);
     #[cfg(not(target_os = "windows"))]
     command.arg(RELEASES_URL);
-    command
-        .spawn()
-        .map_err(|error| format!("无法打开下载页：{error}"))?;
+    command.spawn().map_err(|error| {
+        HostError::with_params(
+            "host.updater.openReleasesFailed",
+            json!({ "detail": error.to_string() }),
+            format!("无法打开下载页：{error}"),
+        )
+    })?;
     Ok(())
 }
 
@@ -201,7 +240,10 @@ async fn fetch_github_releases() -> Result<Vec<GithubRelease>, String> {
 fn fallback_changelog(latest: &str, notes: Option<String>) -> Vec<ReleaseNote> {
     vec![ReleaseNote {
         version: strip_v(latest).to_string(),
-        notes: notes.unwrap_or_else(|| "详见发布页。".to_string()),
+        notes: notes
+            .as_deref()
+            .map(extract_user_changelog)
+            .unwrap_or_else(|| "详见发布页。".to_string()),
     }]
 }
 
@@ -224,7 +266,11 @@ fn collect_changelog(
                 version,
                 ReleaseNote {
                     version: strip_v(&release.tag_name).to_string(),
-                    notes: release.body.clone().unwrap_or_default(),
+                    notes: release
+                        .body
+                        .clone()
+                        .map(|body| extract_user_changelog(&body))
+                        .unwrap_or_default(),
                 },
             ))
         })
@@ -245,7 +291,10 @@ fn collect_changelog(
     {
         changelog.push(ReleaseNote {
             version: latest_display.to_string(),
-            notes: fallback_notes.unwrap_or_default(),
+            notes: fallback_notes
+                .as_deref()
+                .map(extract_user_changelog)
+                .unwrap_or_default(),
         });
     }
     changelog
@@ -253,6 +302,134 @@ fn collect_changelog(
 
 fn strip_v(version: &str) -> &str {
     version.strip_prefix('v').unwrap_or(version)
+}
+
+/// 从 Release body 提取面向用户的变更说明，供更新弹窗展示。
+///
+/// 发布脚本（generate-release-notes.sh）把用户关心的内容固定写在 `## 版本变化` 段，
+/// 其后是与上一版本的 commit 对比、下载指引、签名与 SHA-256 校验说明——这些面向
+/// GitHub 发布页，应用内更新用不上。优先只取该段；没有该段（手写说明或更新源
+/// notes）时用全文兜底。剥离 markdown 格式与噪音行，输出每行一条的纯文本：
+/// `# ` 开头为分组标题、`• ` 开头为条目，其余为普通说明；行数超过上限时截断。
+fn extract_user_changelog(body: &str) -> String {
+    let content =
+        section_under_heading(body, CHANGELOG_SECTION_HEADING).unwrap_or_else(|| body.to_string());
+    let mut lines: Vec<String> = content.lines().filter_map(clean_changelog_line).collect();
+    if lines.len() > MAX_CHANGELOG_LINES {
+        lines.truncate(MAX_CHANGELOG_LINES);
+        lines.push("…".to_string());
+    }
+    lines.join("\n")
+}
+
+/// 取 `## <heading>` 段落内容（到下一个同级 `## ` 标题为止）；找不到或为空返回 `None`。
+fn section_under_heading(body: &str, heading: &str) -> Option<String> {
+    let all: Vec<&str> = body.lines().collect();
+    let target = format!("## {heading}");
+    let start = all.iter().position(|line| line.trim() == target)? + 1;
+    let end = all[start..]
+        .iter()
+        .position(|line| line.trim_start().starts_with("## "))
+        .map_or(all.len(), |offset| start + offset);
+    let section = all[start..end].join("\n");
+    if section.trim().is_empty() {
+        None
+    } else {
+        Some(section)
+    }
+}
+
+/// 清洗单行：跳过图片与噪音行，去掉加粗、行内代码与链接 URL，
+/// 列表项统一为 `• ` 前缀、标题行统一为 `# ` 前缀（前端按行型渲染），
+/// 并剥掉行尾的提交哈希与 PR 引用。
+fn clean_changelog_line(raw: &str) -> Option<String> {
+    let mut line = raw.trim();
+    if is_noise_line(line) {
+        return None;
+    }
+    let mut is_heading = false;
+    while let Some(rest) = line.strip_prefix('#') {
+        line = rest.trim_start();
+        is_heading = true;
+    }
+    let mut is_item = false;
+    for prefix in ["- ", "* ", "+ "] {
+        if let Some(rest) = line.strip_prefix(prefix) {
+            line = rest.trim_start();
+            is_item = true;
+            break;
+        }
+    }
+    if line.is_empty() {
+        return None;
+    }
+    let cleaned = strip_markdown_links(line)
+        .replace("**", "")
+        .replace("__", "")
+        .replace('`', "");
+    let cleaned = strip_trailing_references(cleaned.trim());
+    if cleaned.is_empty() {
+        return None;
+    }
+    Some(if is_heading {
+        format!("# {cleaned}")
+    } else if is_item {
+        format!("• {cleaned}")
+    } else {
+        cleaned
+    })
+}
+
+/// 与更新内容无关、只面向发布页的行：对比链接、署名、图片等。
+fn is_noise_line(line: &str) -> bool {
+    let lowered = line.to_lowercase();
+    line.starts_with("![")
+        || lowered.contains("full changelog")
+        || lowered.starts_with("co-authored-by")
+        || lowered.starts_with("signed-off-by")
+        || line.contains("查看完整对比")
+        || lowered.contains("/compare/")
+}
+
+/// `[文字](链接)` → `文字`；没有匹配的 `[` 原样保留。
+fn strip_markdown_links(text: &str) -> String {
+    let mut result = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find('[') {
+        let Some(label_end) = rest[start..].find("](").map(|offset| start + offset) else {
+            result.push_str(rest);
+            return result;
+        };
+        let url_start = label_end + 2;
+        let Some(close) = rest[url_start..].find(')') else {
+            result.push_str(rest);
+            return result;
+        };
+        let label = &rest[start + 1..label_end];
+        result.push_str(&rest[..start]);
+        result.push_str(label);
+        rest = &rest[url_start + close + 1..];
+    }
+    result.push_str(rest);
+    result
+}
+
+/// 去掉行尾的 ` (提交哈希)` / ` (#PR)` 引用：`feat: x (#64) (6689e22)` → `feat: x`。
+fn strip_trailing_references(line: &str) -> String {
+    let mut result = line.trim().to_string();
+    while result.ends_with(')') {
+        let Some(open) = result.rfind('(') else { break };
+        let inner = &result[open + 1..result.len() - 1];
+        let is_sha = (7..=40).contains(&inner.len()) && inner.chars().all(|c| c.is_ascii_hexdigit());
+        let is_pr =
+            inner.len() > 1 && inner.starts_with('#') && inner[1..].chars().all(|c| c.is_ascii_digit());
+        if !(is_sha || is_pr) {
+            break;
+        }
+        result.truncate(open);
+        result = result.trim_end().to_string();
+    }
+    result
 }
 
 /// `v1.2.3` / `1.2.3` → `[1, 2, 3]`；无法解析返回 `None`。
@@ -379,10 +556,100 @@ mod tests {
         );
     }
 
+    #[test]
+    fn extracts_version_changes_section_and_strips_markdown() {
+        // 模拟 generate-release-notes.sh 的真实结构：版本变化 → commit 对比 → 下载指引 → 校验说明。
+        let body = concat!(
+            "## 版本变化\n\n",
+            "### 新增\n\n",
+            "- **desktop**：会话分类默认按项目分组 (#64)\n",
+            "- 更新弹窗展示版本间变更\n\n",
+            "## 与上一版本（`v1.2.0`）的区别\n\n",
+            "- feat(desktop): x (#64) (`6689e22`)\n\n",
+            "[查看完整对比](https://github.com/qiyuanjuzheng/ai-cleaner/compare/v1.2.0...v1.3.0)\n\n",
+            "## 下载与安装\n\n",
+            "- **macOS 14.0 或更新版本**：下载 [Universal DMG](https://example.com/dmg)。\n\n",
+            "### SHA-256 校验\n\n",
+            "计算所下载文件的 SHA-256。\n",
+        );
+        let cleaned = extract_user_changelog(body);
+        assert_eq!(
+            cleaned,
+            "# 新增\n• desktop：会话分类默认按项目分组\n• 更新弹窗展示版本间变更"
+        );
+    }
+
+    #[test]
+    fn whole_body_fallback_drops_noise_and_commit_references() {
+        let body = concat!(
+            "手动写的说明\n\n",
+            "![截图](https://example.com/x.png)\n",
+            "- feat: y (#63) (`50d6b9b`)\n",
+            "Full Changelog: https://github.com/x/compare/v1...v2\n",
+            "Co-Authored-By: someone\n",
+        );
+        assert_eq!(extract_user_changelog(body), "手动写的说明\n• feat: y");
+    }
+
+    #[test]
+    fn strips_markdown_links_and_keeps_plain_text() {
+        assert_eq!(
+            extract_user_changelog("详见 [发布页](https://example.com) 了解"),
+            "详见 发布页 了解"
+        );
+    }
+
+    #[test]
+    fn truncates_long_changelog_with_ellipsis() {
+        let body: String = (0..20).map(|i| format!("- 变更 {i}\n")).collect();
+        let cleaned = extract_user_changelog(&body);
+        let lines: Vec<&str> = cleaned.lines().collect();
+        assert_eq!(lines.len(), MAX_CHANGELOG_LINES + 1);
+        assert_eq!(lines.last(), Some(&"…"));
+    }
+
     use serde_json::{json, Value};
     use tauri::Config;
 
-    use super::{has_update_endpoints, is_plugin_configured};
+    use super::{has_update_endpoints, is_plugin_configured, UpdateCheckStatus};
+
+    #[test]
+    fn up_to_date_status_carries_current_version_for_toast() {
+        let status = UpdateCheckStatus::UpToDate {
+            current_version: "1.5.0".to_string(),
+        };
+        let value = serde_json::to_value(&status).expect("serialize UpdateCheckStatus");
+        assert_eq!(
+            value,
+            json!({ "status": "up-to-date", "currentVersion": "1.5.0" })
+        );
+    }
+
+    #[test]
+    fn update_available_status_serializes_fields_as_camel_case() {
+        // 回归：enum 的 rename_all 不重命名变体字段，漏掉 rename_all_fields 时
+        // Rust 输出 current_version / manual_download，前端读到 undefined。
+        let status = UpdateCheckStatus::UpdateAvailable {
+            current_version: "1.4.0".to_string(),
+            version: "1.5.0".to_string(),
+            manual_download: false,
+            changelog: vec![ReleaseNote {
+                version: "1.5.0".to_string(),
+                notes: "变更说明".to_string(),
+            }],
+        };
+        let value = serde_json::to_value(&status).expect("serialize UpdateCheckStatus");
+        assert_eq!(
+            value,
+            json!({
+                "status": "update-available",
+                "currentVersion": "1.4.0",
+                "version": "1.5.0",
+                "manualDownload": false,
+                "changelog": [{ "version": "1.5.0", "notes": "变更说明" }],
+            })
+        );
+    }
 
     fn config_with_updater(updater: Option<Value>) -> Config {
         let mut config: Config =

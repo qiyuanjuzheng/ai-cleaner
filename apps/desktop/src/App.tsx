@@ -14,6 +14,12 @@ import { Toolbar } from './components/Toolbar';
 import { TrashConfirmationModal } from './components/TrashConfirmationModal';
 import { UninstallDialog } from './components/UninstallDialog';
 import { UpdateModal, type UpdateAvailableResult, type UpdateCheckStatus } from './components/UpdateModal';
+import {
+  DEFAULT_LANGUAGE_PREFERENCE,
+  LocaleProvider,
+  buildLocalizedSearchHints,
+  useI18n,
+} from './i18n';
 import { formatTimeShort } from './lib/format';
 import { matchShortcutEvent } from './lib/shortcuts';
 import { accentColorForToken, EXCLUDED_ACCENT_FILL } from './lib/theme';
@@ -38,10 +44,13 @@ import type {
   DiskCapacityDTO,
   ExcludedItemRecordDTO,
   FilterDTO,
+  ItemGroupBy,
   ItemGroupDTO,
   ItemSortOrder,
+  LanguagePreference,
   MenuActionId,
   PlatformKind,
+  ProjectItemGroupDTO,
   ReportSummaryDTO,
   ScanCategory,
   ScanProgressNotification,
@@ -91,13 +100,20 @@ export function App({ client, boot }: AppProps) {
     () => boot?.initialState ?? { themeId: DEFAULT_THEME_ID, appearanceMode: 'system', systemDark: readSystemDark() }
   );
   // 未经 `bootTheme` 启动（如直接渲染 App 的测试）时，握手后读取一次已保存设置，
-  // 由 ThemeProvider 以来源 `boot` 应用，不回写。
+  // 由 ThemeProvider 与 LocaleProvider 以来源 `boot` 应用，不回写。
   // 同一次读取也提供 `seasonalPromptYear`，供季节邀请状态机使用（需求 7.1）。
   const [bootSettings] = useState<{
     lateSettings: Promise<SavedThemeSettings | null>;
+    lateLanguage: Promise<LanguagePreference | null>;
     seasonalPromptYear: Promise<number | null | undefined>;
   }>(() => {
-    if (boot) return { lateSettings: boot.lateSettings, seasonalPromptYear: boot.seasonalPromptYear };
+    if (boot) {
+      return {
+        lateSettings: boot.lateSettings,
+        lateLanguage: boot.lateLanguage,
+        seasonalPromptYear: boot.seasonalPromptYear,
+      };
+    }
     const read = core
       .handshake()
       .then(() => core.getSettings())
@@ -107,19 +123,26 @@ export function App({ client, boot }: AppProps) {
       );
     return {
       lateSettings: read.then((dto) => (dto ? { themeId: dto.themeId, appearanceMode: dto.appearanceMode } : null)),
+      lateLanguage: read.then((dto) => (dto ? dto.language : null)),
       seasonalPromptYear: read.then((dto) => (dto ? dto.seasonalPromptYear : undefined)),
     };
   });
 
   return (
-    <ThemeProvider
+    <LocaleProvider
       core={core}
-      initialState={initialThemeState}
-      lateSettings={bootSettings.lateSettings}
-      seasonalPromptYear={bootSettings.seasonalPromptYear}
+      initialPreference={boot?.initialLanguage ?? DEFAULT_LANGUAGE_PREFERENCE}
+      lateLanguage={bootSettings.lateLanguage}
     >
-      <AppContent core={core} initialPlatform={boot?.platform ?? null} />
-    </ThemeProvider>
+      <ThemeProvider
+        core={core}
+        initialState={initialThemeState}
+        lateSettings={bootSettings.lateSettings}
+        seasonalPromptYear={bootSettings.seasonalPromptYear}
+      >
+        <AppContent core={core} initialPlatform={boot?.platform ?? null} />
+      </ThemeProvider>
+    </LocaleProvider>
   );
 }
 
@@ -129,6 +152,7 @@ interface AppContentProps {
 }
 
 function AppContent({ core, initialPlatform }: AppContentProps) {
+  const { locale, t, localizeItem, localizeError } = useI18n();
   const theme = useThemeController();
   // 窗口隐藏时在根元素设置 data-window-hidden，暂停循环与装饰动画（需求 6.14、9.16）。
   useWindowVisibility();
@@ -160,7 +184,9 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   const [filter, setFilter] = useState<FilterDTO>({ age: 'all' });
   const [searchInput, setSearchInput] = useState('');
   const [sortOrder, setSortOrder] = useState<ItemSortOrder>('sizeDesc');
+  const [groupsSessionsByProject, setGroupsSessionsByProject] = useState(true);
   const [groups, setGroups] = useState<ItemGroupDTO[]>([]);
+  const [projectGroups, setProjectGroups] = useState<ProjectItemGroupDTO[] | undefined>(undefined);
   const [totalItems, setTotalItems] = useState(0);
   const [pageItems, setPageItems] = useState<Map<number, CleanableItemDTO[]>>(() => new Map());
   const [inFlightPages, setInFlightPages] = useState<Set<number>>(() => new Set());
@@ -217,6 +243,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
     setReportSummary(null);
     setClients([]);
     setGroups([]);
+    setProjectGroups(undefined);
     setTotalItems(0);
     setPageItems(new Map());
     setInFlightPages(new Set());
@@ -236,23 +263,23 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
       setSidebarSelection((current) =>
         current.kind === 'client' || current.kind === 'clientProjects' ? { kind: 'allClients' } : current
       );
-      setErrorBanner('上次扫描结果已失效，请重新扫描。');
+      setErrorBanner(t('app.scanExpired'));
       return;
     }
     if (err instanceof CoreRpcError) {
       if (err.code === -32000 || err.errorName === 'PROTOCOL_VERSION_MISMATCH') {
-        setErrorBanner('安装不完整或核心协议版本不匹配，请重新安装 AI Cleaner。');
+        setErrorBanner(t('app.protocolMismatch'));
         return;
       }
       if (err.code === -32021 || err.errorName === 'STORAGE_CORRUPT') {
-        setErrorBanner(`检测到本地数据文件损坏，原文件已备份保留：${err.reason ?? err.message}`);
+        setErrorBanner(t('app.storageCorrupt', { detail: err.reason ?? err.message }));
         return;
       }
-      setErrorBanner(err.reason || err.message);
+      setErrorBanner(localizeError(err));
       return;
     }
-    setErrorBanner(err instanceof Error ? err.message : '操作失败，请稍后重试。');
-  }, [clearScanResults]);
+    setErrorBanner(err instanceof Error ? localizeError(err) : t('app.operationFailed'));
+  }, [clearScanResults, localizeError, t]);
 
   const refreshHistory = useCallback(async () => {
     try {
@@ -391,8 +418,14 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   }, [sidebarSelection]);
 
   const isListPage = sidebarSelection.kind === 'allClients' || sidebarSelection.kind === 'client';
+  const activeGroupBy: ItemGroupBy =
+    filter.category === 'sessions' && groupsSessionsByProject ? 'project' : 'recommendation';
+  const effectiveFilter: FilterDTO = useMemo(
+    () => ({ ...filter, ...buildLocalizedSearchHints(filter.search, locale, t) }),
+    [filter, locale, t]
+  );
 
-  // Fetch page 0 and scope stats whenever scanId, scope, filter, sort, reportRevision, or selectionRevision changes
+  // Fetch page 0 and scope stats whenever scanId, scope, filter, sort, groupBy, reportRevision, or selectionRevision changes
   const fetchPage = useCallback(
     async (
       targetScanId: string,
@@ -400,6 +433,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
       scope: ScopeDTO,
       activeFilter: FilterDTO,
       sort: ItemSortOrder,
+      groupBy: ItemGroupBy,
       epoch: number
     ) => {
       setInFlightPages((prev) => new Set(prev).add(pageIndex));
@@ -409,11 +443,13 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
           scope,
           filter: activeFilter,
           sort,
+          ...(groupBy === 'project' ? { groupBy } : {}),
           offset: pageIndex * ITEMS_PAGE_SIZE,
           limit: ITEMS_PAGE_SIZE,
         });
         if (queryEpochRef.current !== epoch) return;
         setGroups(res.groups);
+        setProjectGroups(groupBy === 'project' ? res.projectGroups : undefined);
         setTotalItems(res.total);
         setPageItems((prev) => {
           const next = new Map(prev);
@@ -441,6 +477,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   useEffect(() => {
     if (!scanId || !reportSummary || !isListPage) {
       setGroups([]);
+      setProjectGroups(undefined);
       setTotalItems(0);
       setPageItems(new Map());
       return;
@@ -448,8 +485,8 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
     const epoch = ++queryEpochRef.current;
     setPageItems(new Map());
     setInFlightPages(new Set());
-    void fetchPage(scanId, 0, currentScope, filter, sortOrder, epoch);
-  }, [scanId, reportSummary, isListPage, currentScope, filter, sortOrder, reportRevision, selectionSummary.selectionRevision, fetchPage]);
+    void fetchPage(scanId, 0, currentScope, effectiveFilter, sortOrder, activeGroupBy, epoch);
+  }, [scanId, reportSummary, isListPage, currentScope, effectiveFilter, sortOrder, activeGroupBy, reportRevision, selectionSummary.selectionRevision, fetchPage]);
 
   // Keep scope-level unfiltered counts accurate for client dashboard headers
   useEffect(() => {
@@ -480,9 +517,9 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
     (pageIndex: number) => {
       if (!scanId) return;
       const epoch = queryEpochRef.current;
-      void fetchPage(scanId, pageIndex, currentScope, filter, sortOrder, epoch);
+      void fetchPage(scanId, pageIndex, currentScope, effectiveFilter, sortOrder, activeGroupBy, epoch);
     },
-    [scanId, currentScope, filter, sortOrder, fetchPage]
+    [scanId, currentScope, effectiveFilter, sortOrder, activeGroupBy, fetchPage]
   );
 
   // Actions
@@ -495,16 +532,22 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
       if (result.status === 'update-available') {
         setUpdateInfo(result);
       } else if (result.status === 'up-to-date') {
-        showToast('当前已是最新版本。');
+        showToast(t('app.update.upToDate', { version: result.currentVersion }));
       } else {
-        showToast('当前构建未配置更新源。');
+        showToast(t('app.update.noEndpoints'));
       }
     } catch (error) {
-      setErrorBanner(typeof error === 'string' ? error : '更新检查失败，请稍后重试。');
+      setErrorBanner(
+        typeof error === 'object' && error !== null && 'code' in error
+          ? localizeError(error)
+          : typeof error === 'string'
+            ? error
+            : t('app.update.checkFailedFallback')
+      );
     } finally {
       setIsUpdating(false);
     }
-  }, [isCleaning, isInstallingUpdate, isScanning, isUpdating, showToast]);
+  }, [isCleaning, isInstallingUpdate, isScanning, isUpdating, localizeError, showToast, t]);
 
   const handleInstallUpdate = useCallback(async () => {
     if (!updateInfo || isInstallingUpdate) return;
@@ -519,11 +562,17 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
         await invoke('install_update');
       }
     } catch (error) {
-      setErrorBanner(typeof error === 'string' ? error : '安装更新失败，请稍后重试。');
+      setErrorBanner(
+        typeof error === 'object' && error !== null && 'code' in error
+          ? localizeError(error)
+          : typeof error === 'string'
+            ? error
+            : t('app.update.installFailedFallback')
+      );
     } finally {
       setIsInstallingUpdate(false);
     }
-  }, [isInstallingUpdate, updateInfo]);
+  }, [isInstallingUpdate, localizeError, t, updateInfo]);
 
   const handleStartScan = useCallback(async () => {
     if (isScanning || isCleaning || isUpdating) return;
@@ -582,7 +631,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
           scanId,
           op: 'toggle',
           scope: currentScope,
-          filter,
+          filter: effectiveFilter,
           itemIds: [item.id],
         });
         if (scanIdRef.current === scanId) setSelectionSummary(nextSel);
@@ -594,7 +643,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
         }
       }
     },
-    [core, currentScope, filter, handleCoreError, scanId]
+    [core, currentScope, effectiveFilter, handleCoreError, scanId]
   );
 
   const handleConfirmRisk = useCallback(async () => {
@@ -626,7 +675,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
           scanId,
           op,
           scope: op === 'clearAll' ? null : currentScope,
-          filter: op === 'clearAll' || op === 'selectRecommendedInScope' ? null : filter,
+          filter: op === 'clearAll' || op === 'selectRecommendedInScope' ? null : effectiveFilter,
           recommendation,
         });
         if (scanIdRef.current === scanId) setSelectionSummary(nextSel);
@@ -634,7 +683,26 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
         handleCoreError(err);
       }
     },
-    [core, currentScope, filter, handleCoreError, scanId]
+    [core, currentScope, effectiveFilter, handleCoreError, scanId]
+  );
+
+  const handleToggleProjectGroup = useCallback(
+    async (projectId: string) => {
+      if (!scanId) return;
+      try {
+        const nextSel = await core.applySelection({
+          scanId,
+          op: 'toggleProjectGroup',
+          scope: currentScope,
+          filter: effectiveFilter,
+          projectId,
+        });
+        if (scanIdRef.current === scanId) setSelectionSummary(nextSel);
+      } catch (err) {
+        handleCoreError(err);
+      }
+    },
+    [core, currentScope, effectiveFilter, handleCoreError, scanId]
   );
 
   const handleRequestTrash = useCallback(async () => {
@@ -672,7 +740,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
         await Promise.all([refreshReportSnapshot(scanId), refreshHistory(), refreshDiskCapacity()]);
       } catch (err) {
         if (err instanceof CoreRpcError && (err.code === -32006 || err.errorName === 'CONFIRMATION_TOKEN_INVALID')) {
-          setTrashStaleError('所选条目或扫描状态已变化，确认清单已失效，请刷新清单后再次确认。');
+          setTrashStaleError(t('app.trashStale'));
         } else {
           setTrashPreview(null);
           handleCoreError(err);
@@ -681,7 +749,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
         setIsCleaning(false);
       }
     },
-    [core, handleCoreError, isUpdating, refreshDiskCapacity, refreshHistory, refreshReportSnapshot, scanId, trashPreview]
+    [core, handleCoreError, isUpdating, refreshDiskCapacity, refreshHistory, refreshReportSnapshot, scanId, t, trashPreview]
   );
 
   const handleExcludeItem = useCallback(
@@ -691,12 +759,12 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
         const res = await core.addExcluded(scanId, item.id);
         setReportRevision(res.reportRevision);
         await Promise.all([refreshReportSnapshot(scanId), refreshExcluded()]);
-        showToast(`已排除「${item.preferredTitle}」`);
+        showToast(t('app.excludedToast', { name: localizeItem(item).preferredTitle }));
       } catch (err) {
         handleCoreError(err);
       }
     },
-    [core, handleCoreError, refreshExcluded, refreshReportSnapshot, scanId, showToast]
+    [core, handleCoreError, localizeItem, refreshExcluded, refreshReportSnapshot, scanId, showToast, t]
   );
 
   const handleRestoreExcluded = useCallback(
@@ -786,7 +854,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   const handleCopyText = useCallback(
     (text: string) => {
       if (navigator.clipboard?.writeText) {
-        void navigator.clipboard.writeText(text).then(() => showToast('已复制到剪贴板'));
+        void navigator.clipboard.writeText(text).then(() => showToast(t('app.copiedToast')));
       }
     },
     [showToast]
@@ -968,7 +1036,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   // 详情视图容器以它为 key 重新挂载以播放进入动画。
   const viewKey = `${sidebarSelection.kind}:${'clientId' in sidebarSelection ? sidebarSelection.clientId : ''}`;
 
-  const viewportKey = `${sidebarSelection.kind}-${'clientId' in sidebarSelection ? sidebarSelection.clientId : ''}-${filter.category ?? ''}-${filter.recommendation ?? ''}-${filter.age ?? ''}-${filter.search ?? ''}-${sortOrder}`;
+  const viewportKey = `${sidebarSelection.kind}-${'clientId' in sidebarSelection ? sidebarSelection.clientId : ''}-${filter.category ?? ''}-${filter.recommendation ?? ''}-${filter.age ?? ''}-${filter.search ?? ''}-${sortOrder}-${activeGroupBy}`;
 
   const ThemeDecoration = themeDefinitionForKey(theme.resolved.key)?.decoration;
   return (
@@ -991,7 +1059,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
         excludedCount={excludedRecords.length}
         diskCapacity={diskCapacity}
         diskUnavailable={diskUnavailable}
-        lastScanTime={formatTimeShort(reportSummary?.scannedAt)}
+        lastScanTime={formatTimeShort(reportSummary?.scannedAt, locale)}
         platform={platform}
         effectiveTheme={effectiveTheme}
       />
@@ -1002,7 +1070,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
         <div className="detail-content">
           <Toolbar
             themeChoice={themeChoice}
-            themeLabel={themeOptionLabel(themeChoice)}
+            themeLabel={themeOptionLabel(themeChoice, undefined, locale)}
             effectiveScheme={effectiveTheme}
             onSelectTheme={handleSelectThemeFromPanel}
             onStartScan={() => void handleStartScan()}
@@ -1021,7 +1089,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
                 type="button"
                 className="row-action-btn"
                 onClick={() => setErrorBanner(null)}
-                aria-label="关闭错误提示"
+                aria-label={t('app.dismissErrorAria')}
               >
                 <X size={13} />
               </button>
@@ -1063,7 +1131,9 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
             filter={filter}
             searchInput={searchInput}
             sortOrder={sortOrder}
+            groupsSessionsByProject={groupsSessionsByProject}
             groups={groups}
+            projectGroups={projectGroups}
             total={totalItems}
             pageItems={pageItems}
             inFlightPages={inFlightPages}
@@ -1085,14 +1155,17 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
             onChangeFilter={(patch) => setFilter((prev) => ({ ...prev, ...patch }))}
             onChangeSearchInput={setSearchInput}
             onChangeSortOrder={setSortOrder}
+            onChangeGroupsSessionsByProject={setGroupsSessionsByProject}
             onResetFilters={() => {
               setSearchInput('');
               setFilter({ age: 'all' });
               setSortOrder('sizeDesc');
+              setGroupsSessionsByProject(true);
             }}
             onRequestPage={handleRequestPage}
             onToggleItem={(item) => void handleToggleItem(item)}
             onToggleSection={(rec) => void handleApplySelectionOp('toggleSection', rec)}
+            onToggleProjectGroup={(projectId) => void handleToggleProjectGroup(projectId)}
             onExcludeItem={(item) => void handleExcludeItem(item)}
             onRevealItem={handleRevealItem}
             onCopyPath={handleCopyText}
@@ -1205,7 +1278,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
         <AddCustomDirectoryModal
           platform={platform}
           onClose={() => setShowingAddCustom(false)}
-          onPickDirectory={() => core.transport.pickDirectory()}
+          onPickDirectory={() => core.transport.pickDirectory(t('app.pickDirTitle'))}
           onValidate={(path) => core.validateCustomDir(path)}
           onSubmit={handleAddCustomDir}
         />

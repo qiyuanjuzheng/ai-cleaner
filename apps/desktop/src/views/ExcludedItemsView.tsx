@@ -1,5 +1,6 @@
 import { Copy, EyeOff, FolderOpen, RotateCcw, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { localizeClientName, useI18n } from '../i18n';
 import {
   abbreviatePath,
   categoryDisplayName,
@@ -34,6 +35,7 @@ export function ExcludedItemsView({
   onReveal,
   onCopyPath,
 }: ExcludedItemsViewProps) {
+  const { t, locale } = useI18n();
   const [search, setSearch] = useState('');
   const [leavingIds, setLeavingIds] = useState<Set<string>>(new Set());
   const exitTimersRef = useRef<Map<string, number>>(new Map());
@@ -99,15 +101,18 @@ export function ExcludedItemsView({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return records;
-    return records.filter(
-      (rec) =>
+    return records.filter((rec) => {
+      const clientLabel = localizeClientName(rec.clientID, rec.clientName, t);
+      return (
         rec.displayName.toLowerCase().includes(q) ||
         rec.clientName.toLowerCase().includes(q) ||
+        clientLabel.toLowerCase().includes(q) ||
         rec.normalizedPath.toLowerCase().includes(q) ||
-        categoryDisplayName(rec.category).toLowerCase().includes(q) ||
+        categoryDisplayName(rec.category, locale).toLowerCase().includes(q) ||
         (rec.sessionProjectName?.toLowerCase().includes(q) ?? false)
-    );
-  }, [records, search]);
+      );
+    });
+  }, [records, search, locale, t]);
 
   if (!visible) return null;
 
@@ -115,14 +120,14 @@ export function ExcludedItemsView({
     records.length === 0
       ? null
       : missingCount > 0
-        ? `共 ${records.length} 项在扫描时自动跳过 · ${missingCount} 项路径已不存在`
-        : `共 ${records.length} 项在扫描时自动跳过`;
+        ? t('excluded.subtitleWithMissing', { count: records.length, missing: missingCount })
+        : t('excluded.subtitle', { count: records.length });
 
   return (
     <div className="page-scroll excluded-scroll" data-testid="excluded-items-view">
       <div className="page-scroll-header excluded-header">
         <div>
-          <h1 style={{ margin: subtitle ? '0 0 2px' : 0, fontSize: 20, fontWeight: 700 }}>已排除</h1>
+          <h1 style={{ margin: subtitle ? '0 0 2px' : 0, fontSize: 20, fontWeight: 700 }}>{t('excluded.title')}</h1>
           {subtitle && (
             <div className="mono-num" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
               {subtitle}
@@ -139,15 +144,15 @@ export function ExcludedItemsView({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="搜索已排除条目或路径…"
-              aria-label="搜索已排除条目"
+              placeholder={t('excluded.searchPlaceholder')}
+              aria-label={t('excluded.searchAria')}
             />
             {search && (
               <button
                 type="button"
                 style={{ border: 'none', background: 'transparent', padding: 0, color: 'var(--text-tertiary)' }}
                 onClick={() => setSearch('')}
-                aria-label="清空搜索"
+                aria-label={t('items.clearSearchAria')}
               >
                 <X size={13} />
               </button>
@@ -173,7 +178,7 @@ export function ExcludedItemsView({
             data-testid="restore-all-excluded-btn"
           >
             <RotateCcw size={13} />
-            <span>全部恢复</span>
+            <span>{t('excluded.restoreAll')}</span>
           </button>
         )}
       </div>
@@ -194,16 +199,16 @@ export function ExcludedItemsView({
           >
             <EyeOff size={22} />
           </div>
-          <h3 style={{ margin: 0 }}>暂无已排除条目</h3>
+          <h3 style={{ margin: 0 }}>{t('excluded.empty')}</h3>
           <p style={{ margin: 0, maxWidth: 400, textAlign: 'center', color: 'var(--text-secondary)' }}>
-            在扫描列表中右键条目或点击「更多」选择「排除此项」，后续扫描将自动跳过。
+            {t('excluded.emptyHint')}
           </p>
         </div>
       ) : filtered.length === 0 ? (
         <div className="hero-center-stage">
-          <h3 style={{ margin: 0 }}>没有匹配的已排除条目</h3>
+          <h3 style={{ margin: 0 }}>{t('excluded.noMatches')}</h3>
           <button type="button" className="btn-glow-primary" onClick={() => setSearch('')}>
-            清空搜索
+            {t('items.clearSearchAria')}
           </button>
         </div>
       ) : (
@@ -212,6 +217,7 @@ export function ExcludedItemsView({
             {filtered.map((rec, idx) => {
               const exists = statuses[rec.id] !== false;
               const catColor = CATEGORY_COLORS[rec.category];
+              const clientLabel = localizeClientName(rec.clientID, rec.clientName, t);
               return (
                 <div
                   key={rec.id}
@@ -238,17 +244,17 @@ export function ExcludedItemsView({
                           color: catColor,
                         }}
                       >
-                        {categoryDisplayName(rec.category)}
+                        {categoryDisplayName(rec.category, locale)}
                       </span>
                       <span className="badge-pill" style={{ background: 'var(--surface-muted)', color: 'var(--text-secondary)' }}>
-                        {rec.clientName}
+                        {clientLabel}
                       </span>
                       {!exists && (
                         <span
                           className="badge-pill"
                           style={{ background: 'color-mix(in srgb, var(--fill-review) 16%, transparent)', color: 'var(--text-review)' }}
                         >
-                          路径不存在
+                          {t('excluded.missingBadge')}
                         </span>
                       )}
                     </div>
@@ -263,14 +269,17 @@ export function ExcludedItemsView({
                         marginTop: 2,
                       }}
                     >
-                      {abbreviatePath(rec.normalizedPath, platform)} · 排除于 {formatDateTime(rec.excludedAt)}
+                      {t('excluded.excludedAtMeta', {
+                        path: abbreviatePath(rec.normalizedPath, platform),
+                        time: formatDateTime(rec.excludedAt, locale),
+                      })}
                     </div>
                   </div>
 
                   <button
                     type="button"
                     className="row-action-btn"
-                    title={revealActionTitle(platform)}
+                    title={revealActionTitle(platform, locale)}
                     onClick={() => onReveal(rec)}
                   >
                     <FolderOpen size={14} />
@@ -278,7 +287,7 @@ export function ExcludedItemsView({
                   <button
                     type="button"
                     className="row-action-btn"
-                    title="复制完整路径"
+                    title={t('items.row.copyFullPath')}
                     onClick={() => onCopyPath(rec.normalizedPath)}
                   >
                     <Copy size={14} />
@@ -291,7 +300,7 @@ export function ExcludedItemsView({
                     data-testid="restore-excluded-btn"
                   >
                     <RotateCcw size={12} />
-                    <span>恢复</span>
+                    <span>{t('excluded.restore')}</span>
                   </button>
                 </div>
               );

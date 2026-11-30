@@ -25,9 +25,14 @@ public struct CleanableItem: Identifiable, Hashable, Sendable {
     public let recommendation: CleanupRecommendation
     public let safetyNote: String
     public let hardProtectionReason: String?
+    public let displayNameMessage: LocalizedMessage?
+    public let safetyNoteMessage: LocalizedMessage?
+    public let hardProtectionMessage: LocalizedMessage?
     public let requiresIndividualSelection: Bool
     /// 来源类别标识（例如「临时文件（/tmp）」），为空时不额外显示来源标签
     public let sourceBadge: String?
+    /// 来源类别稳定键值（`tmpSystem` / `tmpUser`），供前端按语言本地化展示
+    public let sourceBadgeKey: String?
     /// 是否为冷却期内（默认 24 小时内）近期修改项，用于在界面展示「近期修改」提示
     public let isRecentlyModified: Bool
     public let sizeBytes: Int64
@@ -59,6 +64,21 @@ public struct CleanableItem: Identifiable, Hashable, Sendable {
         return name
     }
 
+    /// 首选标题对应的结构化本地化消息（如未命名会话占位符或会话摘要占位标题）。
+    public var preferredTitleMessage: LocalizedMessage? {
+        if category == .sessions {
+            if let sessionTitle, !sessionTitle.trimmedWhitespaceAndNewlines().isEmpty {
+                return nil
+            }
+            let name = displayName.trimmedWhitespaceAndNewlines()
+            let fileStem = isDirectory ? fileName : url.deletingPathExtension().lastPathComponent
+            if name.isEmpty || (name == fileName && UUID(uuidString: fileStem) != nil) {
+                return LocalizedMessage(key: "core.untitledSession")
+            }
+        }
+        return displayNameMessage
+    }
+
     public init(
         clientID: String,
         clientName: String,
@@ -79,11 +99,15 @@ public struct CleanableItem: Identifiable, Hashable, Sendable {
         sessionTitle: String? = nil,
         sessionProjectName: String? = nil,
         sourceBadge: String? = nil,
+        sourceBadgeKey: String? = nil,
         isRecentlyModified: Bool = false,
         exactSessionID: String? = nil,
         projectEvidence: SessionProjectEvidence? = nil,
         isSessionArtifact: Bool = false,
-        cleanupSnapshot: FileCleanupSnapshot? = nil
+        cleanupSnapshot: FileCleanupSnapshot? = nil,
+        displayNameMessage: LocalizedMessage? = nil,
+        safetyNoteMessage: LocalizedMessage? = nil,
+        hardProtectionMessage: LocalizedMessage? = nil
     ) {
         let standardized = url.standardizedFileURL
         self.id = "\(clientID)::\(standardized.path)"
@@ -116,8 +140,12 @@ public struct CleanableItem: Identifiable, Hashable, Sendable {
         }
         self.safetyNote = hardProtectionReason ?? safetyNote
         self.hardProtectionReason = hardProtectionReason
+        self.displayNameMessage = displayNameMessage
+        self.safetyNoteMessage = hardProtectionMessage ?? safetyNoteMessage
+        self.hardProtectionMessage = hardProtectionMessage
         self.requiresIndividualSelection = requiresIndividualSelection
         self.sourceBadge = sourceBadge
+        self.sourceBadgeKey = sourceBadgeKey
         self.isRecentlyModified = isRecentlyModified
         self.sizeBytes = sizeBytes
         self.fileCount = fileCount
@@ -128,14 +156,16 @@ public struct CleanableItem: Identifiable, Hashable, Sendable {
 
     func applyingProjectProtection() -> Self {
         let reason = "此条目属于受保护的项目，或包含该项目的数据"
+        let msg = LocalizedMessage(key: "core.projectProtected")
         return CleanableItem(
             clientID: clientID, clientName: clientName, ruleID: ruleID, displayName: displayName,
             fileName: fileName, url: url, category: category, recommendation: recommendation, safetyNote: reason,
             sizeBytes: sizeBytes, fileCount: fileCount, modifiedAt: modifiedAt, isDirectory: isDirectory,
             isCustom: isCustom, hardProtectionReason: reason, requiresIndividualSelection: requiresIndividualSelection,
             sessionTitle: sessionTitle, sessionProjectName: sessionProjectName, sourceBadge: sourceBadge,
-            isRecentlyModified: isRecentlyModified, exactSessionID: exactSessionID, projectEvidence: projectEvidence,
-            isSessionArtifact: isSessionArtifact, cleanupSnapshot: cleanupSnapshot
+            sourceBadgeKey: sourceBadgeKey, isRecentlyModified: isRecentlyModified, exactSessionID: exactSessionID,
+            projectEvidence: projectEvidence, isSessionArtifact: isSessionArtifact, cleanupSnapshot: cleanupSnapshot,
+            displayNameMessage: displayNameMessage, safetyNoteMessage: msg, hardProtectionMessage: msg
         )
     }
 }

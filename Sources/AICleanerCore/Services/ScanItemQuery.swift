@@ -53,17 +53,33 @@ public struct ScanItemFilter: Sendable {
     public let category: ScanCategory?
     public let recommendation: CleanupRecommendation?
     public let age: ScanItemAge
+    /// Optional localized search match hints supplied by the frontend for non-Chinese locales.
+    public let matchingRuleIDs: Set<String>
+    public let matchingClientIDs: Set<String>
+    public let matchingCategories: Set<ScanCategory>
+    public let matchingRecommendations: Set<CleanupRecommendation>
+    public let matchRecentlyModified: Bool
 
     public init(
         search: String = "",
         category: ScanCategory? = nil,
         recommendation: CleanupRecommendation? = nil,
-        age: ScanItemAge = .all
+        age: ScanItemAge = .all,
+        matchingRuleIDs: Set<String> = [],
+        matchingClientIDs: Set<String> = [],
+        matchingCategories: Set<ScanCategory> = [],
+        matchingRecommendations: Set<CleanupRecommendation> = [],
+        matchRecentlyModified: Bool = false
     ) {
         self.search = search.trimmedWhitespaceAndNewlines().lowercased()
         self.category = category
         self.recommendation = recommendation
         self.age = age
+        self.matchingRuleIDs = matchingRuleIDs
+        self.matchingClientIDs = matchingClientIDs
+        self.matchingCategories = matchingCategories
+        self.matchingRecommendations = matchingRecommendations
+        self.matchRecentlyModified = matchRecentlyModified
     }
 
     /// Filtering preserves input order, including when the caller caches a sorted list.
@@ -83,7 +99,15 @@ public struct ScanItemFilter: Sendable {
                 guard let date = modificationDate(item), date < cutoff else { return false }
             }
             if search.isEmpty { return true }
-            return (searchIndex(item.id) ?? Self.searchableText(for: item)).contains(search)
+            if (searchIndex(item.id) ?? Self.searchableText(for: item)).contains(search) {
+                return true
+            }
+            if matchingRuleIDs.contains(item.ruleID) { return true }
+            if matchingClientIDs.contains(item.clientID) { return true }
+            if matchingCategories.contains(item.category) { return true }
+            if matchingRecommendations.contains(item.recommendation) { return true }
+            if matchRecentlyModified && item.isRecentlyModified { return true }
+            return false
         }
     }
 
@@ -129,5 +153,59 @@ public struct ScanItemBuckets: Sendable {
         }
         self.bulkSelectable = bulkSelectable
         self.maximumBytes = maximumBytes
+    }
+}
+
+public enum ScanItemGroupBy: String, CaseIterable, Codable, Sendable {
+    case recommendation
+    case project
+}
+
+public struct ScanItemProjectBuckets: Sendable {
+    public struct Section: Identifiable, Sendable {
+        public let project: SessionProjectID
+        public let items: [CleanableItem]
+        public let totalBytes: Int64
+        public let bulkSelectableCount: Int
+        public let individualOnlyCount: Int
+
+        public var id: SessionProjectID { project }
+    }
+
+    public let sections: [Section]
+
+    /// Groups items by resolved project identity in order of first appearance under the current sort,
+    /// placing `.unidentified` last while preserving each item's relative order within its project group.
+    public init(items: [CleanableItem], catalog: ProjectSessionCatalog) {
+        var order: [SessionProjectID] = []
+        var groups: [SessionProjectID: (items: [CleanableItem], bytes: Int64, bulk: Int, individualOnly: Int)] = [:]
+        for item in items {
+            let project = catalog.projectID(for: item)
+            if project != .unidentified && groups[project] == nil {
+                order.append(project)
+            }
+            var bucket = groups[project] ?? ([], 0, 0, 0)
+            bucket.items.append(item)
+            bucket.bytes += item.sizeBytes
+            if item.isBulkSelectable {
+                bucket.bulk += 1
+            } else if item.isCleanable && item.requiresIndividualSelection {
+                bucket.individualOnly += 1
+            }
+            groups[project] = bucket
+        }
+        if groups[.unidentified] != nil {
+            order.append(.unidentified)
+        }
+        self.sections = order.compactMap { project in
+            guard let bucket = groups[project] else { return nil }
+            return Section(
+                project: project,
+                items: bucket.items,
+                totalBytes: bucket.bytes,
+                bulkSelectableCount: bucket.bulk,
+                individualOnlyCount: bucket.individualOnly
+            )
+        }
     }
 }

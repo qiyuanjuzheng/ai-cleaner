@@ -329,7 +329,8 @@ function createMockTransport(options?: MockTransportOptions) {
       };
     }
     if (method === 'items.query') {
-      const current = visibleItems();
+      const filterObj = (params.filter as { category?: string | null } | undefined) ?? undefined;
+      const current = visibleItems().filter((i) => !filterObj?.category || i.category === filterObj.category);
       const recs = current.filter((i) => i.recommendation === 'recommended');
       const revs = current.filter((i) => i.recommendation === 'reviewSuggested');
       const risks = current.filter((i) => i.recommendation === 'notRecommended');
@@ -338,6 +339,26 @@ function createMockTransport(options?: MockTransportOptions) {
         { recommendation: 'reviewSuggested', itemCount: revs.length, totalBytes: revs.reduce((s, i) => s + i.sizeBytes, 0), allBulkSelected: revs.length > 0 && revs.every((i) => selectedIds.has(i.id)) },
         { recommendation: 'notRecommended', itemCount: risks.length, totalBytes: risks.reduce((s, i) => s + i.sizeBytes, 0), allBulkSelected: false },
       ].filter((g) => g.itemCount > 0);
+      if (params.groupBy === 'project') {
+        const projectGroups = current.length > 0
+          ? [
+              {
+                projectId: 'workspace:/Users/test/ai-cleaner',
+                name: 'ai-cleaner',
+                workspacePath: '/Users/test/ai-cleaner',
+                itemCount: current.length,
+                totalBytes: current.reduce((s, i) => s + i.sizeBytes, 0),
+                bulkSelectableCount: current.filter((i) => i.bulkSelectable && !i.hardProtectionReason).length,
+                individualOnlyCount: 0,
+                allBulkSelected:
+                  current.some((i) => i.bulkSelectable && !i.hardProtectionReason) &&
+                  current.filter((i) => i.bulkSelectable && !i.hardProtectionReason).every((i) => selectedIds.has(i.id)),
+                isProtected: projectProtected,
+              },
+            ]
+          : [];
+        return { reportRevision: 1, total: current.length, groups, projectGroups, items: current };
+      }
       return { reportRevision: 1, total: current.length, groups, items: current };
     }
     if (method === 'items.get') {
@@ -350,6 +371,9 @@ function createMockTransport(options?: MockTransportOptions) {
         selectedIds = new Set();
       } else if (op === 'selectRecommendedInScope') {
         selectedIds.add('item-rec-1');
+      } else if (op === 'toggleProjectGroup') {
+        if (selectedIds.has('item-sess-1')) selectedIds.delete('item-sess-1');
+        else if (!projectProtected) selectedIds.add('item-sess-1');
       } else if (op === 'toggle') {
         for (const id of (params.itemIds as string[]) ?? []) {
           if (selectedIds.has(id)) selectedIds.delete(id);
@@ -1070,6 +1094,50 @@ describe('seasonal invitation through the App', () => {
   });
 });
 
+describe('Sessions default project grouping in ItemListView', () => {
+  it('defaults to project grouping when switching to sessions, supports toggling to recommendation grouping, and toggles project bulk selection', async () => {
+    const { transport, request } = createMockTransport();
+    render(<App client={new CoreClient(transport)} />);
+
+    fireEvent.click(await screen.findByTestId('start-scan-button'));
+    await screen.findByTestId('item-list-view');
+
+    // Switch to 会话 category -> automatically queries with groupBy: 'project'
+    fireEvent.click(screen.getByTestId('cat-filter-sessions'));
+    await waitFor(() => {
+      expect(request).toHaveBeenCalledWith(
+        'items.query',
+        expect.objectContaining({
+          filter: expect.objectContaining({ category: 'sessions' }),
+          groupBy: 'project',
+        }),
+      );
+    });
+
+    // Options menu shows 会话分组 and defaults to 按项目会话分组
+    fireEvent.click(screen.getByTestId('control-options-btn'));
+    const projectOption = screen.getByTestId('menu-session-group-project');
+    const recOption = screen.getByTestId('menu-session-group-recommendation');
+    expect(projectOption).toHaveTextContent('✓');
+    expect(recOption).not.toHaveTextContent('✓');
+
+    // Switch to 按清理建议 -> queries without groupBy: 'project'
+    fireEvent.click(recOption);
+    await waitFor(() => {
+      const lastQuery = [...request.mock.calls].reverse().find(([m]) => m === 'items.query');
+      expect(lastQuery?.[1]).not.toHaveProperty('groupBy');
+    });
+
+    // Switch back to 按项目会话分组 -> queries with groupBy: 'project' again
+    fireEvent.click(screen.getByTestId('control-options-btn'));
+    fireEvent.click(screen.getByTestId('menu-session-group-project'));
+    await waitFor(() => {
+      const lastQuery = [...request.mock.calls].reverse().find(([m]) => m === 'items.query');
+      expect(lastQuery?.[1]).toMatchObject({ groupBy: 'project' });
+    });
+  });
+});
+
 describe('更新提醒：列出当前版本与最新版本的差异', () => {
   beforeEach(() => {
     tauriInvoke.mockReset();
@@ -1117,14 +1185,14 @@ describe('更新提醒：列出当前版本与最新版本的差异', () => {
     await act(async () => finishInstall());
   });
 
-  it('已是最新版本时用 toast 提示，不弹窗', async () => {
-    tauriInvoke.mockResolvedValue({ status: 'up-to-date' });
+  it('已是最新版本时用 toast 提示当前版本号，不弹窗', async () => {
+    tauriInvoke.mockResolvedValue({ status: 'up-to-date', currentVersion: '1.5.0' });
     const { transport, triggerMenu } = createMockTransport();
     render(<App client={new CoreClient(transport)} />);
 
     act(() => triggerMenu('app.checkForUpdates'));
 
-    expect(await screen.findByText('当前已是最新版本。')).toBeVisible();
+    expect(await screen.findByText('当前已是最新版本（v1.5.0）。')).toBeVisible();
     expect(screen.queryByTestId('update-modal')).not.toBeInTheDocument();
   });
 

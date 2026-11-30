@@ -1,5 +1,6 @@
 import { AlertTriangle, FolderOpen, FolderPlus, ShieldOff } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useI18n } from '../i18n';
 import { categoryDisplayName } from '../lib/format';
 import type { CustomDirValidateResponse, PlatformKind, ScanCategory, ScanTargetMode } from '../rpc/types';
 import type { PresenceInjectedProps } from './Presence';
@@ -28,6 +29,7 @@ export function AddCustomDirectoryModal({
   'data-state': dataState,
   onAnimationEnd,
 }: AddCustomDirectoryModalProps) {
+  const { locale, t, translator, localizeError } = useI18n();
   const [pathText, setPathText] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [category, setCategory] = useState<ScanCategory>('custom');
@@ -56,7 +58,7 @@ export function AddCustomDirectoryModal({
           if (!cancelled) {
             setValidation({
               allowed: false,
-              reason: err instanceof Error ? err.message : '路径校验失败',
+              reason: err instanceof Error ? localizeError(err) : t('customDirModal.validateFailed'),
             });
           }
         })
@@ -69,7 +71,7 @@ export function AddCustomDirectoryModal({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [pathText, onValidate]);
+  }, [pathText, onValidate, localizeError, t]);
 
   const handlePick = async () => {
     const picked = await onPickDirectory();
@@ -99,7 +101,7 @@ export function AddCustomDirectoryModal({
       });
       onClose();
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : '添加失败');
+      setSubmitError(err instanceof Error ? localizeError(err) : t('customDirModal.submitFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -107,10 +109,15 @@ export function AddCustomDirectoryModal({
 
   const placeholder =
     platform === 'windows'
-      ? '例如：C:\\Users\\you\\AppData\\Local\\my-ai-tool\\cache'
+      ? t('customDirModal.placeholder.windows')
       : platform === 'linux'
-        ? '例如：/home/you/.cache/my-ai-tool'
-        : '例如：/Users/you/Library/Caches/my-ai-tool';
+        ? t('customDirModal.placeholder.linux')
+        : t('customDirModal.placeholder.macos');
+
+  const validationErrorText =
+    validation && !validation.allowed
+      ? translator.resolveLocalizedMessage(validation.reasonMessage, validation.reason ?? '')
+      : '';
 
   return (
     <div
@@ -139,15 +146,15 @@ export function AddCustomDirectoryModal({
             <FolderPlus size={19} />
           </div>
           <div>
-            <h3 style={{ margin: '0 0 2px', fontSize: 17, fontWeight: 700 }}>添加自定义目录</h3>
+            <h3 style={{ margin: '0 0 2px', fontSize: 17, fontWeight: 700 }}>{t('customDirModal.title')}</h3>
             <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-              自动校验路径安全性，拦截系统目录与敏感位置。
+              {t('customDirModal.subtitle')}
             </div>
           </div>
         </div>
 
         <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <span style={{ fontWeight: 600, fontSize: 12.5 }}>目录路径</span>
+          <span style={{ fontWeight: 600, fontSize: 12.5 }}>{t('customDirModal.pathLabel')}</span>
           <div style={{ display: 'flex', gap: 8 }}>
             <input
               type="text"
@@ -170,12 +177,12 @@ export function AddCustomDirectoryModal({
             />
             <button type="button" className="btn-subtle-pill" style={{ height: 34 }} onClick={handlePick}>
               <FolderOpen size={13} />
-              <span>选择文件夹…</span>
+              <span>{t('customDirModal.browse')}</span>
             </button>
           </div>
         </label>
 
-        {validation && !validation.allowed && validation.reason && (
+        {validation && !validation.allowed && validationErrorText && (
           <div
             style={{
               padding: '8px 10px',
@@ -190,17 +197,17 @@ export function AddCustomDirectoryModal({
             data-testid="custom-dir-validation-error"
           >
             <ShieldOff size={14} style={{ flexShrink: 0, marginTop: 1 }} />
-            <span>{validation.reason}</span>
+            <span>{validationErrorText}</span>
           </div>
         )}
 
         <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <span style={{ fontWeight: 600, fontSize: 12.5 }}>显示名称（可选）</span>
+          <span style={{ fontWeight: 600, fontSize: 12.5 }}>{t('customDirModal.nameLabel')}</span>
           <input
             type="text"
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
-            placeholder="默认使用文件夹名称"
+            placeholder={t('customDirModal.namePlaceholder')}
             style={{
               height: 34,
               padding: '0 10px',
@@ -215,7 +222,7 @@ export function AddCustomDirectoryModal({
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.4fr', gap: 12 }}>
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span style={{ fontWeight: 600, fontSize: 12.5 }}>类别</span>
+            <span style={{ fontWeight: 600, fontSize: 12.5 }}>{t('customDirModal.categoryLabel')}</span>
             <select
               value={category}
               onChange={(e) => setCategory(e.target.value as ScanCategory)}
@@ -230,14 +237,14 @@ export function AddCustomDirectoryModal({
             >
               {USER_CATEGORIES.map((cat) => (
                 <option key={cat} value={cat}>
-                  {categoryDisplayName(cat)}
+                  {categoryDisplayName(cat, locale)}
                 </option>
               ))}
             </select>
           </label>
 
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span style={{ fontWeight: 600, fontSize: 12.5 }}>扫描方式</span>
+            <span style={{ fontWeight: 600, fontSize: 12.5 }}>{t('customDirModal.modeLabel')}</span>
             <select
               value={mode}
               onChange={(e) => setMode(e.target.value as ScanTargetMode)}
@@ -250,8 +257,8 @@ export function AddCustomDirectoryModal({
                 color: 'var(--text-primary)',
               }}
             >
-              <option value="children">显示文件夹中的一级条目</option>
-              <option value="directory">将整个文件夹作为一项</option>
+              <option value="children">{t('customDirModal.mode.children')}</option>
+              <option value="directory">{t('customDirModal.mode.directory')}</option>
             </select>
           </label>
         </div>
@@ -267,10 +274,10 @@ export function AddCustomDirectoryModal({
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
           <button type="button" className="btn-subtle-pill" onClick={onClose}>
-            取消
+            {t('common.cancel')}
           </button>
           <button type="submit" className="btn-glow-primary" disabled={!canSubmit} data-testid="submit-custom-dir-btn">
-            {submitting ? '正在添加…' : '添加并扫描'}
+            {submitting ? t('customDirModal.submitting') : t('customDirModal.submit')}
           </button>
         </div>
       </form>

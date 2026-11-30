@@ -1,6 +1,7 @@
 import { Sparkles } from 'lucide-react';
 import { useRef } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
+import { useI18n } from '../i18n';
 import { trashName } from '../lib/format';
 import { prefersReducedMotion } from '../lib/motion';
 import { formatShortcut } from '../lib/shortcuts';
@@ -102,6 +103,7 @@ export function ScanReadyHero({
   themeKey,
   effectiveTheme,
 }: ScanReadyHeroProps) {
+  const { locale, t } = useI18n();
   const kiroween = themeKey === 'kiroween';
   const resolvedScheme: 'light' | 'dark' =
     effectiveTheme ?? (themeKey === 'dark' || themeKey === 'kiroween' ? 'dark' : 'light');
@@ -129,7 +131,7 @@ export function ScanReadyHero({
     node.style.removeProperty('--spec-y');
   };
 
-  const trash = trashName(platform);
+  const trash = trashName(platform, locale);
   const scanShortcut = formatShortcut(platform, 'R');
   const centerIdx = (SHOWCASE_CLIENTS.length - 1) / 2;
 
@@ -138,9 +140,9 @@ export function ScanReadyHero({
       <div className="ready-backdrop-grid" aria-hidden="true" />
 
       <div className="ready-hero-head">
-        <h1 className="ready-hero-title">扫描本机 AI 客户端空间</h1>
+        <h1 className="ready-hero-title">{t('hero.ready.title')}</h1>
         <p className="ready-hero-desc">
-          精准识别缓存、日志、会话记录与临时文件，高风险项默认保护，清理仅移入系统{trash}。
+          {t('hero.ready.subtitle', { trash })}
         </p>
       </div>
 
@@ -174,7 +176,7 @@ export function ScanReadyHero({
               <span className="kw-ready-label">
                 <span className="kw-ready-pill">
                   <Sparkles size={15} />
-                  <span style={{ fontSize: 16, fontWeight: 700 }}>开始扫描</span>
+                  <span style={{ fontSize: 16, fontWeight: 700 }}>{t('hero.ready.cta')}</span>
                 </span>
               </span>
             ) : (
@@ -187,7 +189,7 @@ export function ScanReadyHero({
                 <span className="ready-orb-icon" aria-hidden="true">
                   <Sparkles size={26} strokeWidth={2.1} />
                 </span>
-                <span className="ready-orb-label">开始扫描</span>
+                <span className="ready-orb-label">{t('hero.ready.cta')}</span>
                 <span className="ready-orb-kbd" aria-hidden="true">
                   {scanShortcut}
                 </span>
@@ -198,7 +200,7 @@ export function ScanReadyHero({
       </div>
 
       <div className="ready-ecosystem">
-        <div className="ready-client-dock" aria-label="支持的主流 AI 客户端">
+        <div className="ready-client-dock" aria-label={t('hero.ready.clientsDockAria')}>
           {SHOWCASE_CLIENTS.map((client, idx) => {
             const distFromCenter = Math.abs(idx - centerIdx);
             return (
@@ -225,21 +227,21 @@ export function ScanReadyHero({
           <div
             className="ready-client-chip is-more"
             style={{ '--chip-order': (centerIdx + 1).toFixed(1) } as CSSProperties}
-            aria-label={`及其他 ${EXTRA_CLIENT_COUNT} 款 AI 客户端`}
+            aria-label={t('hero.ready.moreClientsAria', { count: EXTRA_CLIENT_COUNT })}
           >
             <span className="ready-client-more-num mono-num">+{EXTRA_CLIENT_COUNT}</span>
             <span className="ready-client-tooltip" aria-hidden="true">
-              共支持 42 款客户端
+              {t('hero.ready.moreClientsTooltip')}
             </span>
           </div>
         </div>
 
-        <p className="ready-footnote">
-          <span>支持 42 款 AI 客户端</span>
+        <p className="ready-footnote" aria-label={t('hero.ready.highlightsAria')}>
+          <span>{t('hero.ready.highlight.clients')}</span>
           <span className="ready-footnote-dot" aria-hidden="true" />
-          <span>三级风险分级</span>
+          <span>{t('hero.ready.highlight.tiers')}</span>
           <span className="ready-footnote-dot" aria-hidden="true" />
-          <span>仅移入系统{trash}</span>
+          <span>{t('hero.ready.highlight.trashOnly', { trash })}</span>
         </p>
       </div>
     </section>

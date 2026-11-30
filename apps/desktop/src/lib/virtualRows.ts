@@ -1,4 +1,4 @@
-import type { CleanupRecommendation, ItemGroupDTO } from '../rpc/types';
+import type { CleanupRecommendation, ItemGroupDTO, ProjectItemGroupDTO } from '../rpc/types';
 
 export const ITEMS_PAGE_SIZE = 200;
 
@@ -12,22 +12,85 @@ export type VirtualRowDescriptor =
       allBulkSelected: boolean;
     }
   | {
+      kind: 'projectHeader';
+      key: string;
+      projectId: string;
+      name: string;
+      workspacePath?: string;
+      itemCount: number;
+      totalBytes: number;
+      bulkSelectableCount: number;
+      individualOnlyCount: number;
+      allBulkSelected: boolean;
+      isProtected: boolean;
+      isCollapsed: boolean;
+    }
+  | {
       kind: 'item';
       key: string;
       globalItemIndex: number;
-      recommendation: CleanupRecommendation;
+      recommendation?: CleanupRecommendation;
+      projectId?: string;
       isFirstInSection: boolean;
       isLastInSection: boolean;
     };
 
 /**
- * Builds the complete flat row model (section headers + indexed item placeholders)
- * from `items.query`'s `groups[]`. Supports 5,000+ rows in O(N) with zero DOM bloat,
+ * Builds the complete flat row model (section/project headers + indexed item placeholders)
+ * from `items.query`'s `groups[]` or `projectGroups[]`. Supports 5,000+ rows in O(N) with zero DOM bloat,
  * while individual item payloads are fetched lazily per 200-item page.
+ *
+ * `collapsedProjectIds` hides a project's item rows (header row stays, with `isCollapsed: true`)
+ * without shifting other groups' `globalItemIndex`, so re-expanding fetches pages normally.
  */
-export function buildVirtualRows(groups: ItemGroupDTO[]): VirtualRowDescriptor[] {
+export function buildVirtualRows(
+  groups: ItemGroupDTO[],
+  projectGroups?: ProjectItemGroupDTO[],
+  collapsedProjectIds?: ReadonlySet<string>
+): VirtualRowDescriptor[] {
   const rows: VirtualRowDescriptor[] = [];
   let itemIndex = 0;
+
+  if (projectGroups) {
+    for (const group of projectGroups) {
+      if (group.itemCount <= 0) continue;
+      const isCollapsed = collapsedProjectIds?.has(group.projectId) ?? false;
+      rows.push({
+        kind: 'projectHeader',
+        key: `project-${group.projectId}`,
+        projectId: group.projectId,
+        name: group.name,
+        workspacePath: group.workspacePath,
+        itemCount: group.itemCount,
+        totalBytes: group.totalBytes,
+        bulkSelectableCount: group.bulkSelectableCount,
+        individualOnlyCount: group.individualOnlyCount,
+        allBulkSelected: group.allBulkSelected,
+        isProtected: group.isProtected,
+        isCollapsed,
+      });
+
+      if (isCollapsed) {
+        // 折叠的分组不渲染条目行，但 globalItemIndex 仍按完整顺序前进，
+        // 保持分页（pageItems）下标与后续分组对齐；展开后按常规懒加载拉取。
+        itemIndex += group.itemCount;
+        continue;
+      }
+
+      for (let i = 0; i < group.itemCount; i += 1) {
+        rows.push({
+          kind: 'item',
+          key: `item-${itemIndex}`,
+          globalItemIndex: itemIndex,
+          projectId: group.projectId,
+          isFirstInSection: i === 0,
+          isLastInSection: i === group.itemCount - 1,
+        });
+        itemIndex += 1;
+      }
+    }
+    return rows;
+  }
 
   for (const group of groups) {
     if (group.itemCount <= 0) continue;

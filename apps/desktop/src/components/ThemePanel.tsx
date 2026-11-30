@@ -7,9 +7,11 @@ import type {
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
 } from 'react';
+import { useI18n } from '../i18n';
 import { prefersReducedMotion } from '../lib/motion';
 import {
   THEME_OPTIONS,
+  themeOptionLabel,
   type ColorScheme,
   type ThemeChoice,
   type ThemeKey,
@@ -219,6 +221,7 @@ export function ThemePanel({
   onSelect,
   onClose,
 }: ThemePanelProps) {
+  const { locale, t } = useI18n();
   const panelRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const position = useAnchorPosition(open, anchor);
@@ -361,9 +364,11 @@ export function ThemePanel({
 
   const headerBadge =
     selectedChoice === 'system' && effectiveScheme
-      ? `当前 · ${effectiveScheme === 'dark' ? '深色' : '浅色'}`
+      ? effectiveScheme === 'dark'
+        ? t('theme.panel.badgeSystemDark')
+        : t('theme.panel.badgeSystemLight')
       : selectedChoice === 'kiroween'
-        ? '万圣限定'
+        ? t('theme.panel.badgeKiroween')
         : null;
 
   return (
@@ -376,7 +381,7 @@ export function ThemePanel({
       className="theme-panel motion-popover"
       role="dialog"
       aria-modal={false}
-      aria-label="选择主题"
+      aria-label={t('theme.panel.ariaLabel')}
       style={position}
       data-testid="theme-panel"
       onKeyDown={handlePanelKeyDown}
@@ -384,7 +389,7 @@ export function ThemePanel({
       onBlur={handlePanelBlur}
     >
       <div className="theme-panel-header">
-        <div className="theme-panel-title">主题</div>
+        <div className="theme-panel-title">{t('theme.panel.title')}</div>
         {headerBadge && (
           <span className={`theme-panel-badge${selectedChoice === 'kiroween' ? ' is-kiroween' : ''}`}>
             {headerBadge}
@@ -394,12 +399,14 @@ export function ThemePanel({
       <div
         className="theme-panel-grid"
         role="radiogroup"
-        aria-label="主题"
+        aria-label={t('theme.panel.title')}
         onKeyDown={handleGroupKeyDown}
       >
         {options.map((option, index) => {
           const checked = option.choice === selectedChoice;
           const labelId = `${idPrefix}-${option.choice}-label`;
+          const displayLabel =
+            options === THEME_OPTIONS ? themeOptionLabel(option.choice, options, locale) : option.label;
           return (
             <button
               key={option.choice}
@@ -432,7 +439,7 @@ export function ThemePanel({
                 )}
               </span>
               <span id={labelId} className="theme-card-label">
-                {option.label}
+                {displayLabel}
               </span>
             </button>
           );

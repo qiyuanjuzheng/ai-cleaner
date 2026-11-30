@@ -1,6 +1,8 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   Check,
+  ChevronDown,
+  ChevronRight,
   Copy,
   EyeOff,
   FileText,
@@ -15,11 +17,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { MiddleEllipsisPath } from './MiddleEllipsisPath';
 import { Presence, useRetainedValue } from './Presence';
+import { localizeItem, useI18n } from '../i18n';
 import {
   abbreviatePath,
   categoryDisplayName,
   formatBytes,
-  formatDateTime,
+  formatShortDateTime,
   recommendationDisplayName,
   revealActionTitle,
 } from '../lib/format';
@@ -31,17 +34,20 @@ import type {
   CleanupRecommendation,
   ItemGroupDTO,
   PlatformKind,
+  ProjectItemGroupDTO,
 } from '../rpc/types';
 
 interface VirtualizedItemListProps {
   header: ReactNode;
   groups: ItemGroupDTO[];
+  projectGroups?: ProjectItemGroupDTO[];
   total: number;
   pageItems: Map<number, CleanableItemDTO[]>;
   inFlightPages: ReadonlySet<number>;
   onRequestPage: (pageIndex: number) => void;
   onToggleItem: (item: CleanableItemDTO) => void;
   onToggleSection: (recommendation: 'recommended' | 'reviewSuggested') => void;
+  onToggleProjectGroup?: (projectId: string) => void;
   onExcludeItem: (item: CleanableItemDTO) => void;
   onRevealItem: (item: CleanableItemDTO) => void;
   onCopyPath: (path: string) => void;
@@ -69,8 +75,19 @@ interface RowEnterState {
 }
 
 /** 可见集合签名：视图范围/筛选/搜索键加各分组的数量与大小。滚动与勾选不影响它。 */
-export function listSignatureOf(viewportKey: string, total: number, groups: ItemGroupDTO[]): string {
+export function listSignatureOf(
+  viewportKey: string,
+  total: number,
+  groups: ItemGroupDTO[],
+  projectGroups?: ProjectItemGroupDTO[],
+): string {
   let signature = `${viewportKey}|${total}`;
+  if (projectGroups) {
+    for (const group of projectGroups) {
+      signature += `|p:${group.projectId}:${group.itemCount}:${group.totalBytes}:${group.isProtected ? 1 : 0}`;
+    }
+    return signature;
+  }
   for (const group of groups) {
     signature += `|${group.recommendation}:${group.itemCount}:${group.totalBytes}`;
   }
@@ -201,19 +218,22 @@ interface ContextMenuState {
   y: number;
 }
 
-function isLongOrSessionTitle(item: CleanableItemDTO): boolean {
-  return Boolean(item.sessionTitle) || item.preferredTitle.length > 42;
+function isLongOrSessionTitle(item: CleanableItemDTO, displayTitle?: string): boolean {
+  const title = displayTitle ?? item.preferredTitle;
+  return Boolean(item.sessionTitle) || title.length > 42;
 }
 
 export function VirtualizedItemList({
   header,
   groups,
+  projectGroups,
   total,
   pageItems,
   inFlightPages,
   onRequestPage,
   onToggleItem,
   onToggleSection,
+  onToggleProjectGroup,
   onExcludeItem,
   onRevealItem,
   onCopyPath,
@@ -227,6 +247,7 @@ export function VirtualizedItemList({
   onOpenExcluded,
   viewportKey,
 }: VirtualizedItemListProps) {
+  const { t, locale, translator } = useI18n();
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLDivElement | null>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
@@ -244,12 +265,38 @@ export function VirtualizedItemList({
     return () => observer.disconnect();
   }, []);
 
-  const rows = useMemo(() => buildVirtualRows(groups), [groups]);
+  const [collapsedProjectIds, setCollapsedProjectIds] = useState<Set<string>>(() => new Set());
+  const toggleProjectCollapse = (projectId: string) => {
+    setCollapsedProjectIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(projectId)) next.delete(projectId);
+      else next.add(projectId);
+      return next;
+    });
+  };
+  // 切换视图范围/筛选时重置折叠状态，避免带着上一个列表的折叠记忆进入新视图。
+  useEffect(() => {
+    setCollapsedProjectIds(new Set());
+  }, [viewportKey]);
+
+  const rows = useMemo(
+    () => buildVirtualRows(groups, projectGroups, collapsedProjectIds),
+    [groups, projectGroups, collapsedProjectIds]
+  );
+  const projectNameCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    if (!projectGroups) return counts;
+    for (const group of projectGroups) {
+      counts.set(group.name, (counts.get(group.name) ?? 0) + 1);
+    }
+    return counts;
+  }, [projectGroups]);
 
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: (index) => (rows[index]?.kind === 'sectionHeader' ? 40 : 62),
+    estimateSize: (index) =>
+      rows[index]?.kind === 'sectionHeader' || rows[index]?.kind === 'projectHeader' ? 40 : 62,
     scrollMargin: headerHeight,
     scrollPaddingStart: headerHeight,
     overscan: 12,
@@ -265,7 +312,7 @@ export function VirtualizedItemList({
 
   // listEpoch（需求 9.7）：可见集合因筛选、搜索、排除或清理而变化时递增，滚动不递增。
   // 签名只取视图范围/筛选键与各分组的数量和大小，勾选状态变化不会改变它。
-  const listSignature = listSignatureOf(viewportKey, total, groups);
+  const listSignature = listSignatureOf(viewportKey, total, groups, projectGroups);
   const [epochState, setEpochState] = useState({ signature: listSignature, epoch: 0 });
   if (epochState.signature !== listSignature) {
     setEpochState({ signature: listSignature, epoch: epochState.epoch + 1 });
@@ -409,27 +456,27 @@ export function VirtualizedItemList({
         <div className="hero-center-stage" data-testid="empty-items-state">
           {hasActiveFilters ? (
             <>
-              <h3 style={{ margin: 0, fontSize: 16 }}>没有匹配的条目</h3>
-              <p style={{ margin: 0, color: 'var(--text-secondary)' }}>调整搜索词或筛选条件后重试。</p>
+              <h3 style={{ margin: 0, fontSize: 16 }}>{t('items.empty.noMatchesTitle')}</h3>
+              <p style={{ margin: 0, color: 'var(--text-secondary)' }}>{t('items.empty.noMatchesHint')}</p>
               <button type="button" className="btn-glow-primary" onClick={onResetFilters}>
-                重置筛选
+                {t('items.resetFilters')}
               </button>
             </>
           ) : (
             <>
-              <h3 style={{ margin: 0, fontSize: 16 }}>未找到可清理条目</h3>
+              <h3 style={{ margin: 0, fontSize: 16 }}>{t('items.empty.noItemsTitle')}</h3>
               {excludedCount > 0 && (
                 <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
-                  当前有 {excludedCount} 项在已排除列表中被自动跳过。
+                  {t('items.empty.excludedSkipped', { count: excludedCount })}
                 </p>
               )}
               <div style={{ display: 'flex', gap: 10 }}>
                 <button type="button" className="btn-subtle-pill" onClick={onRescan}>
-                  重新扫描
+                  {t('toolbar.rescan')}
                 </button>
                 {excludedCount > 0 && (
                   <button type="button" className="btn-subtle-pill" onClick={onOpenExcluded}>
-                    查看已排除（{excludedCount}）
+                    {t('items.empty.viewExcluded', { count: excludedCount })}
                   </button>
                 )}
               </div>
@@ -492,7 +539,11 @@ export function VirtualizedItemList({
                         className={`check-btn ${desc.allBulkSelected ? 'checked' : ''}`}
                         style={{ '--check-color': tint } as React.CSSProperties}
                         disabled={isBusy}
-                        aria-label={`${desc.allBulkSelected ? '取消全选' : '全选'}${recommendationDisplayName(rec)}`}
+                        aria-label={
+                          desc.allBulkSelected
+                            ? t('items.section.toggleDeselectAria', { name: recommendationDisplayName(rec, locale) })
+                            : t('items.section.toggleSelectAria', { name: recommendationDisplayName(rec, locale) })
+                        }
                         onClick={() => onToggleSection(rec)}
                         data-testid={`section-toggle-${rec}`}
                       >
@@ -502,15 +553,139 @@ export function VirtualizedItemList({
                       <ShieldAlert size={15} style={{ color: textTint }} />
                     )}
                     <span style={{ fontWeight: 700, fontSize: 12.5, color: textTint }}>
-                      {recommendationDisplayName(rec)}
+                      {recommendationDisplayName(rec, locale)}
                     </span>
                     <span className="mono-num" style={{ fontSize: 11.5, color: 'var(--text-tertiary)' }}>
-                      {desc.itemCount} 项
+                      {t('common.itemsCount', { count: desc.itemCount })}
                     </span>
                   </div>
                   <span className="mono-num" style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>
                     {formatBytes(desc.totalBytes)}
                   </span>
+                </div>
+              </div>
+            );
+          }
+
+          if (desc.kind === 'projectHeader') {
+            const canBulk = desc.bulkSelectableCount > 0;
+            const selectTooltip = desc.allBulkSelected
+              ? t('items.project.deselectTooltip', { name: desc.name })
+              : desc.individualOnlyCount > 0
+                ? t('items.project.selectTooltipWithIndividual', {
+                    bulk: desc.bulkSelectableCount,
+                    individual: desc.individualOnlyCount,
+                  })
+                : t('items.project.selectTooltip', { bulk: desc.bulkSelectableCount });
+            const duplicateName = (projectNameCounts.get(desc.name) ?? 0) > 1;
+            const abbrWorkspacePath = desc.workspacePath ? abbreviatePath(desc.workspacePath, platform) : null;
+
+            return (
+              <div
+                key={desc.key}
+                className="virtual-row"
+                data-row-key={desc.key}
+                data-enter={enterAttr}
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  width: '100%',
+                  transform: rowPosition,
+                  ...enterStyle,
+                }}
+              >
+                <div
+                  className="section-header-row project-header-row"
+                  data-testid="project-group-header"
+                  data-project-id={desc.projectId}
+                  data-collapsed={desc.isCollapsed ? 'true' : 'false'}
+                >
+                  <div className="section-header-left" style={{ flex: 1 }}>
+                    <button
+                      type="button"
+                      className="project-group-collapse-btn"
+                      title={desc.isCollapsed ? `展开「${desc.name}」` : `收起「${desc.name}」`}
+                      aria-label={desc.isCollapsed ? `展开项目 ${desc.name}` : `收起项目 ${desc.name}`}
+                      aria-expanded={!desc.isCollapsed}
+                      onClick={() => toggleProjectCollapse(desc.projectId)}
+                      data-testid="project-group-collapse-toggle"
+                    >
+                      {desc.isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+                    </button>
+                    {canBulk ? (
+                      <button
+                        type="button"
+                        className={`check-btn ${desc.allBulkSelected ? 'checked' : ''}`}
+                        style={{ '--check-color': 'var(--fill-link)' } as React.CSSProperties}
+                        disabled={isBusy}
+                        title={selectTooltip}
+                        aria-label={selectTooltip}
+                        aria-checked={desc.allBulkSelected}
+                        role="checkbox"
+                        onClick={() => onToggleProjectGroup?.(desc.projectId)}
+                        data-testid="project-group-toggle"
+                      >
+                        {desc.allBulkSelected && <Check size={12} strokeWidth={3} />}
+                      </button>
+                    ) : desc.isProtected ? (
+                      <span
+                        className="check-btn locked"
+                        title={t('items.project.protectedTooltip')}
+                        aria-label={t('items.project.protectedAria')}
+                        data-testid="project-group-locked"
+                      >
+                        <Lock size={11} />
+                      </span>
+                    ) : null}
+                    <Folder
+                      size={14}
+                      style={{
+                        color: desc.isProtected ? 'var(--text-risk)' : 'var(--text-secondary)',
+                        flexShrink: 0,
+                      }}
+                    />
+                    <span className="project-header-title" title={desc.workspacePath ?? desc.name}>
+                      {desc.name}
+                    </span>
+                    {duplicateName && abbrWorkspacePath && (
+                      <span className="project-header-path mono-path" title={desc.workspacePath}>
+                        {abbrWorkspacePath}
+                      </span>
+                    )}
+                    {desc.isProtected && (
+                      <span
+                        className="badge-pill"
+                        style={{
+                          background: 'color-mix(in srgb, var(--fill-risk) 16%, transparent)',
+                          color: 'var(--text-risk)',
+                        }}
+                      >
+                        {t('items.project.protectedBadge')}
+                      </span>
+                    )}
+                    <span className="mono-num" style={{ fontSize: 11.5, color: 'var(--text-tertiary)', flexShrink: 0 }}>
+                      {t('common.itemsCount', { count: desc.itemCount })}
+                    </span>
+                  </div>
+
+                  <div className="project-header-right">
+                    <span className="mono-num" style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>
+                      {formatBytes(desc.totalBytes)}
+                    </span>
+                    {canBulk && (
+                      <button
+                        type="button"
+                        className="project-group-bulk-btn"
+                        disabled={isBusy}
+                        title={selectTooltip}
+                        onClick={() => onToggleProjectGroup?.(desc.projectId)}
+                        data-testid="project-group-select-all-btn"
+                      >
+                        {desc.allBulkSelected ? t('items.section.deselectGroup') : t('items.section.selectGroup')}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             );
@@ -546,12 +721,13 @@ export function VirtualizedItemList({
             );
           }
 
-          const isLocked = Boolean(item.hardProtectionReason);
+          const localized = localizeItem(item, translator);
+          const isLocked = Boolean(localized.hardProtectionReason);
           const recColor = RECOMMENDATION_FILL[item.recommendation];
           const catColor = CATEGORY_COLORS[item.category];
           const abbrPath = abbreviatePath(item.path, platform);
-          const safetyText = item.hardProtectionReason || item.safetyNote;
-          const hasLongOrSessionTitle = isLongOrSessionTitle(item);
+          const safetyText = localized.hardProtectionReason || localized.safetyNote;
+          const hasLongOrSessionTitle = isLongOrSessionTitle(item, localized.preferredTitle);
 
           return (
             <div
@@ -581,8 +757,8 @@ export function VirtualizedItemList({
                 {isLocked ? (
                   <span
                     className="check-btn locked"
-                    title={item.hardProtectionReason}
-                    aria-label="已锁定，不可清理"
+                    title={localized.hardProtectionReason}
+                    aria-label={t('items.row.lockedAria')}
                     data-testid="item-locked-badge"
                   >
                     <Lock size={11} />
@@ -593,7 +769,11 @@ export function VirtualizedItemList({
                     className={`check-btn ${item.selected ? 'checked' : ''}`}
                     style={{ '--check-color': recColor } as React.CSSProperties}
                     disabled={isBusy}
-                    aria-label={`${item.selected ? '取消勾选' : '勾选'} ${item.preferredTitle}`}
+                    aria-label={
+                      item.selected
+                        ? t('items.row.deselectItemAria', { title: localized.preferredTitle })
+                        : t('items.row.selectItemAria', { title: localized.preferredTitle })
+                    }
                     aria-checked={item.selected}
                     role="checkbox"
                     onClick={() => onToggleItem(item)}
@@ -609,8 +789,8 @@ export function VirtualizedItemList({
 
                 <div className="item-row-main">
                   <div className="item-row-top">
-                    <span className="item-row-title" title={item.preferredTitle}>
-                      {item.preferredTitle}
+                    <span className="item-row-title" title={localized.preferredTitle}>
+                      {localized.preferredTitle}
                     </span>
 
                     <span
@@ -620,10 +800,10 @@ export function VirtualizedItemList({
                         color: catColor,
                       }}
                     >
-                      {categoryDisplayName(item.category)}
+                      {categoryDisplayName(item.category, locale)}
                     </span>
 
-                    {item.sessionProjectName && (
+                    {item.sessionProjectName && (!desc.projectId || desc.projectId === 'unidentified') && (
                       <span
                         className="badge-pill badge-shrink"
                         style={{ background: 'var(--surface-muted)', color: 'var(--text-secondary)' }}
@@ -632,12 +812,12 @@ export function VirtualizedItemList({
                       </span>
                     )}
 
-                    {item.sourceBadge && (
+                    {localized.sourceBadge && (
                       <span
                         className="badge-pill badge-shrink"
                         style={{ background: 'var(--surface-muted)', color: 'var(--text-secondary)' }}
                       >
-                        {item.sourceBadge}
+                        {localized.sourceBadge}
                       </span>
                     )}
 
@@ -649,7 +829,7 @@ export function VirtualizedItemList({
                           color: 'var(--text-review)',
                         }}
                       >
-                        近期活跃
+                        {t('items.row.recentActive')}
                       </span>
                     )}
 
@@ -661,7 +841,7 @@ export function VirtualizedItemList({
                           color: 'var(--text-risk)',
                         }}
                       >
-                        已锁定
+                        {t('items.row.lockedBadge')}
                       </span>
                     )}
                   </div>
@@ -671,7 +851,7 @@ export function VirtualizedItemList({
                       path={abbrPath}
                       fullPath={item.path}
                       suffix={safetyText}
-                      title={`${safetyText}\n路径：${item.path}`}
+                      title={t('items.row.pathTooltip', { note: safetyText, path: item.path })}
                     />
                   </div>
                 </div>
@@ -690,8 +870,8 @@ export function VirtualizedItemList({
                     <button
                       type="button"
                       className="row-action-btn"
-                      title="查看完整标题与详情"
-                      aria-label="查看完整标题"
+                      title={t('items.row.viewFullTitleDetail')}
+                      aria-label={t('items.row.viewFullTitleAria')}
                       onClick={() => onInspectFullTitle(item)}
                       data-testid="item-full-title-btn"
                     >
@@ -702,8 +882,8 @@ export function VirtualizedItemList({
                   <button
                     type="button"
                     className="row-action-btn"
-                    title={`${revealActionTitle(platform)}：${abbrPath}`}
-                    aria-label={revealActionTitle(platform)}
+                    title={`${revealActionTitle(platform, locale)}${locale === 'zh-CN' ? '：' : ': '}${abbrPath}`}
+                    aria-label={revealActionTitle(platform, locale)}
                     onClick={() => onRevealItem(item)}
                     data-testid="item-reveal-btn"
                   >
@@ -713,8 +893,8 @@ export function VirtualizedItemList({
                   <button
                     type="button"
                     className="row-action-btn"
-                    title="更多操作"
-                    aria-label="更多操作"
+                    title={t('items.row.moreActions')}
+                    aria-label={t('items.row.moreActions')}
                     onClick={(e) => {
                       e.stopPropagation();
                       const rect = e.currentTarget.getBoundingClientRect();
@@ -731,7 +911,7 @@ export function VirtualizedItemList({
                       {formatBytes(item.sizeBytes)}
                     </div>
                     <div className="mono-num" style={{ fontSize: 10.5, color: 'var(--text-tertiary)' }}>
-                      {formatDateTime(item.modifiedAt).slice(5, 16)}
+                      {formatShortDateTime(item.modifiedAt, locale)}
                     </div>
                   </div>
                 </div>
@@ -750,7 +930,7 @@ export function VirtualizedItemList({
           onClick={(e) => e.stopPropagation()}
           data-testid="item-context-menu"
         >
-          {!isLongOrSessionTitle(shownMenu.item) && (
+          {!isLongOrSessionTitle(shownMenu.item, localizeItem(shownMenu.item, translator).preferredTitle) && (
             <button
               type="button"
               className="popover-menu-item"
@@ -760,7 +940,7 @@ export function VirtualizedItemList({
               }}
             >
               <MessageSquareText size={13} />
-              <span>查看完整标题与详情</span>
+              <span>{t('items.row.viewFullTitleDetail')}</span>
             </button>
           )}
 
@@ -774,7 +954,7 @@ export function VirtualizedItemList({
             data-testid="ctx-exclude-item"
           >
             <EyeOff size={13} />
-            <span>排除此项</span>
+            <span>{t('items.row.excludeThis')}</span>
           </button>
 
           <button
@@ -786,7 +966,7 @@ export function VirtualizedItemList({
             }}
           >
             <Copy size={13} />
-            <span>复制完整路径</span>
+            <span>{t('items.row.copyFullPath')}</span>
           </button>
         </div>
         )}

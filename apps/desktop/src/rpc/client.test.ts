@@ -26,31 +26,36 @@ describe('CoreClient handshake', () => {
 });
 
 describe('CoreClient settings', () => {
-  it('defaults a missing themeId to default and year to null (legacy sidecar)', async () => {
+  it('defaults a missing themeId to default, year to null, and language to system (legacy sidecar)', async () => {
     const { client, request } = makeClient({ appearanceMode: 'dark' });
     await expect(client.getSettings()).resolves.toEqual({
       appearanceMode: 'dark',
       themeId: 'default',
       seasonalPromptYear: null,
+      language: 'system',
     });
     expect(request).toHaveBeenCalledWith('settings.get', {});
   });
 
-  it('normalizes an unknown themeId to default', async () => {
-    const { client } = makeClient({ appearanceMode: 'light', themeId: 'halloween' });
-    expect((await client.getSettings()).themeId).toBe('default');
+  it('normalizes an unknown themeId to default and unknown language to system', async () => {
+    const { client } = makeClient({ appearanceMode: 'light', themeId: 'halloween', language: 'xx' });
+    const settings = await client.getSettings();
+    expect(settings.themeId).toBe('default');
+    expect(settings.language).toBe('system');
   });
 
-  it('keeps kiroween and a numeric seasonalPromptYear', async () => {
+  it('keeps kiroween, numeric seasonalPromptYear, and valid language', async () => {
     const { client } = makeClient({
       appearanceMode: 'system',
       themeId: 'kiroween',
       seasonalPromptYear: 2025,
+      language: 'en',
     });
     await expect(client.getSettings()).resolves.toEqual({
       appearanceMode: 'system',
       themeId: 'kiroween',
       seasonalPromptYear: 2025,
+      language: 'en',
     });
   });
 

@@ -1,6 +1,8 @@
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+#[cfg(target_os = "linux")]
+use tauri::Manager;
 use tauri::{AppHandle, Config, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 

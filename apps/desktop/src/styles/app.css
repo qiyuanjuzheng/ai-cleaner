@@ -268,8 +268,19 @@ button:disabled {
 }
 
 .sidebar-tile.selected {
-  background: color-mix(in srgb, var(--tile-tint, var(--fill-recommended)) 15%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tile-tint, var(--fill-recommended)) 28%, transparent);
+  background: color-mix(in srgb, var(--tile-tint, var(--fill-recommended)) 14%, var(--card-bg));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--tile-tint, var(--fill-recommended)) 28%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    var(--shadow-pill);
+}
+
+:root[data-theme='dark'] .sidebar-tile.selected {
+  background: color-mix(in srgb, var(--tile-tint, var(--fill-recommended)) 16%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--tile-tint, var(--fill-recommended)) 30%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    var(--shadow-pill);
 }
 
 .sidebar-tile.selected::before {
@@ -495,7 +506,9 @@ button:disabled {
   padding: 0 11px;
   border-radius: 9px;
   border: 1px solid var(--border-rim);
-  background: var(--card-bg);
+  background: color-mix(in srgb, var(--card-bg) 88%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   color: var(--text-primary);
   display: inline-flex;
   align-items: center;
@@ -504,8 +517,12 @@ button:disabled {
   font-weight: 500;
   white-space: nowrap;
   flex-shrink: 0;
-  box-shadow: var(--shadow-pill);
+  box-shadow: var(--shadow-pill), inset 0 1px 0 rgba(255, 255, 255, 0.42);
   transition: transform var(--dur-hover) var(--ease-standard), background-color var(--dur-hover) var(--ease-standard);
+}
+
+:root[data-theme='dark'] .toolbar-btn {
+  box-shadow: var(--shadow-pill), inset 0 1px 0 rgba(255, 255, 255, 0.09);
 }
 
 .toolbar-btn:hover:not(:disabled) {
@@ -1334,48 +1351,74 @@ button:disabled {
 
 /* Scan Ready & Orbital Scanner Heroes */
 .hero-center-stage {
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 32px 24px;
-  gap: 28px;
+  padding: 28px 24px 36px;
+  gap: 24px;
   overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* 精密微点阵光学台面背景：仅在舞台中央柔和可见，边缘自然融入画布。 */
+.ready-backdrop-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--text-tertiary) 30%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 24px 24px;
+  -webkit-mask-image: radial-gradient(ellipse 58% 58% at 50% 48%, black 8%, transparent 74%);
+  mask-image: radial-gradient(ellipse 58% 58% at 50% 48%, black 8%, transparent 74%);
+  opacity: 0.52;
+}
+
+:root[data-theme='dark'] .ready-backdrop-grid {
+  opacity: 0.36;
 }
 
 .ready-hero-head {
+  position: relative;
+  z-index: 1;
   text-align: center;
-  max-width: 620px;
+  max-width: 560px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   animation: hero-fade-rise var(--dur-emphasis) var(--ease-enter) backwards;
 }
 
 .ready-hero-title {
   margin: 0;
-  font-size: 25px;
+  font-size: 26px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
 }
 
 .ready-hero-desc {
   margin: 0;
-  font-size: 13.5px;
+  font-size: 13px;
   line-height: 1.6;
   color: var(--text-secondary);
 }
 
 .ready-orb-stage {
   position: relative;
-  width: 244px;
-  height: 244px;
+  z-index: 1;
+  width: 284px;
+  height: 284px;
   display: flex;
   align-items: center;
   justify-content: center;
   animation: hero-orb-enter var(--dur-emphasis) var(--ease-spring) backwards;
-  animation-delay: 0.06s;
+  animation-delay: 0.05s;
 }
 
 .ready-orb-stage.is-kiroween {
@@ -1383,19 +1426,78 @@ button:disabled {
   height: auto;
 }
 
-.ready-orb-aura {
+/* 双层玻璃焦散折射光斑：营造光球悬浮在光学台面上的立体景深。 */
+.ready-orb-caustic {
   position: absolute;
-  inset: 14px;
   border-radius: 50%;
+  pointer-events: none;
+}
+
+.ready-orb-caustic.caustic-a {
+  width: 236px;
+  height: 236px;
   background: radial-gradient(
     circle,
-    color-mix(in srgb, var(--orb-glow) 65%, transparent) 0%,
-    color-mix(in srgb, var(--fill-link) 16%, transparent) 52%,
+    color-mix(in srgb, var(--fill-recommended) 28%, transparent) 0%,
+    color-mix(in srgb, var(--fill-link) 12%, transparent) 48%,
     transparent 74%
   );
-  opacity: 0.72;
+  animation: ready-caustic-a 6.8s ease-in-out infinite alternate;
+}
+
+.ready-orb-caustic.caustic-b {
+  width: 224px;
+  height: 224px;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--fill-link) 24%, transparent) 0%,
+    color-mix(in srgb, var(--fill-excluded) 12%, transparent) 46%,
+    transparent 74%
+  );
+  animation: ready-caustic-b 8.4s ease-in-out infinite alternate;
+}
+
+/* 60 格精密光学表盘 SVG */
+.ready-dial-svg {
+  position: absolute;
+  width: 272px;
+  height: 272px;
   pointer-events: none;
-  animation: ready-aura-breathe 4.4s ease-in-out infinite;
+  opacity: 0.78;
+  transition: transform var(--dur-emphasis) var(--ease-spring), opacity var(--dur-enter) var(--ease-standard);
+}
+
+.ready-orb-stage:hover .ready-dial-svg {
+  transform: scale(1.035);
+  opacity: 1;
+}
+
+.ready-dial-ticks {
+  transform-origin: 136px 136px;
+  animation: spin-orbital 96s linear infinite;
+}
+
+.ready-dial-tick {
+  stroke: color-mix(in srgb, var(--text-tertiary) 30%, transparent);
+  stroke-width: 1;
+  stroke-linecap: round;
+}
+
+.ready-dial-tick.is-major {
+  stroke: color-mix(in srgb, var(--fill-link) 50%, var(--text-tertiary));
+  stroke-width: 1.4;
+}
+
+.ready-dial-arc {
+  stroke: color-mix(in srgb, var(--fill-recommended) 62%, transparent);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  transform-origin: 136px 136px;
+  animation: spin-orbital-reverse 26s linear infinite;
+}
+
+.ready-dial-arc.is-secondary {
+  stroke: color-mix(in srgb, var(--fill-link) 52%, transparent);
 }
 
 .ready-orb-ring {
@@ -1406,37 +1508,72 @@ button:disabled {
 }
 
 .ready-orb-ring-outer {
-  inset: 6px;
-  border: 1px solid color-mix(in srgb, var(--fill-link) 22%, transparent);
-  animation: spin-orbital 18s linear infinite;
+  inset: 28px;
+  border: 1px solid color-mix(in srgb, var(--fill-link) 18%, transparent);
+  animation: spin-orbital 16s linear infinite;
 }
 
 .ready-orb-ring-outer::after {
   content: '';
   position: absolute;
-  top: -3px;
+  top: -3.5px;
   left: 50%;
-  width: 6px;
-  height: 6px;
-  margin-left: -3px;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
   border-radius: 50%;
   background: var(--fill-recommended);
-  box-shadow: 0 0 10px var(--fill-recommended);
-}
-
-.ready-orb-ring-inner {
-  inset: 22px;
-  border: 1px dashed color-mix(in srgb, var(--fill-recommended) 28%, transparent);
-  animation: ready-ring-pulse 3.6s ease-in-out infinite;
-}
-
-.ready-orb-stage:hover .ready-orb-ring-inner {
-  opacity: 0.95;
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--fill-recommended) 25%, transparent),
+    0 0 12px var(--fill-recommended);
 }
 
 .ready-orb-magnet {
-  transform: translate3d(var(--mag-x, 0px), var(--mag-y, 0px), 0);
-  transition: transform var(--dur-emphasis) var(--ease-spring);
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 磨砂玻璃金属环托座：赋予扫描球真实的精密仪器底座感。 */
+.ready-orb-bezel {
+  position: absolute;
+  width: 192px;
+  height: 192px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--card-bg) 88%, #fff),
+    color-mix(in srgb, var(--surface-muted) 72%, transparent)
+  );
+  border: 1px solid color-mix(in srgb, #fff 68%, var(--border-rim));
+  box-shadow:
+    0 2px 6px rgba(15, 23, 42, 0.06),
+    0 18px 44px -10px color-mix(in srgb, var(--orb-glow) 75%, rgba(15, 23, 42, 0.14)),
+    inset 0 2px 2px rgba(255, 255, 255, 0.78),
+    inset 0 -2px 4px rgba(15, 23, 42, 0.06);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition: transform var(--dur-enter) var(--ease-spring);
+}
+
+:root[data-theme='dark'] .ready-orb-bezel {
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--surface-2) 86%, rgba(255, 255, 255, 0.08)),
+    color-mix(in srgb, var(--surface-1) 70%, transparent)
+  );
+  border-color: color-mix(in srgb, #fff 16%, transparent);
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.36),
+    0 20px 48px -8px color-mix(in srgb, var(--orb-glow) 85%, rgba(0, 0, 0, 0.45)),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.16),
+    inset 0 -2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.ready-orb-stage:hover .ready-orb-bezel {
+  transform: scale(1.03);
 }
 
 .ready-orb-btn {
@@ -1444,15 +1581,19 @@ button:disabled {
   width: 164px;
   height: 164px;
   border-radius: 50%;
-  border: 1px solid var(--orb-border);
+  border: 1px solid color-mix(in srgb, #fff 36%, var(--orb-border));
   background: var(--orb-gradient);
   color: #ffffff;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  box-shadow: 0 14px 40px var(--orb-glow), inset 0 1px 1px rgba(255, 255, 255, 0.45);
+  gap: 5px;
+  box-shadow:
+    0 12px 30px -4px var(--orb-glow),
+    0 3px 10px rgba(15, 23, 42, 0.14),
+    inset 0 2px 3px rgba(255, 255, 255, 0.56),
+    inset 0 -8px 18px rgba(10, 22, 48, 0.22);
   transition: transform var(--dur-enter) var(--ease-spring);
 }
 
@@ -1469,14 +1610,17 @@ button:disabled {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  box-shadow: 0 18px 46px var(--orb-glow), 0 6px 18px var(--orb-glow), inset 0 1px 2px rgba(255, 255, 255, 0.65);
+  box-shadow:
+    0 18px 46px var(--orb-glow),
+    0 6px 18px var(--orb-glow),
+    inset 0 2px 4px rgba(255, 255, 255, 0.72);
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--dur-enter) var(--ease-standard);
 }
 
 .ready-orb-btn:hover {
-  transform: scale(1.05);
+  transform: scale(1.045);
 }
 
 .ready-orb-btn:hover::after {
@@ -1484,8 +1628,69 @@ button:disabled {
 }
 
 .ready-orb-btn:active {
-  transform: scale(0.955);
+  transform: scale(0.945);
   transition: transform var(--dur-press) var(--ease-standard);
+}
+
+/* 球体内部慢旋折射光层 */
+.ready-orb-refraction {
+  position: absolute;
+  inset: -18%;
+  pointer-events: none;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    rgba(255, 255, 255, 0.26) 65deg,
+    transparent 135deg,
+    rgba(255, 255, 255, 0.14) 220deg,
+    transparent 360deg
+  );
+  opacity: 0.48;
+  animation: spin-orbital 14s linear infinite;
+}
+
+/* 顶部曲面弯月玻璃高光 */
+.ready-orb-dome-gloss {
+  position: absolute;
+  inset: 3px 10px 44%;
+  border-radius: 50%;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.54) 0%,
+    rgba(255, 255, 255, 0.14) 55%,
+    transparent 100%
+  );
+}
+
+/* 跟随光标的镜面追光亮点 */
+.ready-orb-specular {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    circle 66px at var(--spec-x, 38%) var(--spec-y, 26%),
+    rgba(255, 255, 255, 0.42),
+    transparent 72%
+  );
+  opacity: 0.85;
+}
+
+/* 底部环境反光弧，拉出晶体球立体厚重感 */
+.ready-orb-rim-bounce {
+  position: absolute;
+  left: 16%;
+  right: 16%;
+  bottom: 5px;
+  height: 26%;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 72% 48% at 50% 96%,
+    rgba(255, 255, 255, 0.42),
+    transparent 74%
+  );
 }
 
 .ready-orb-sheen {
@@ -1495,7 +1700,7 @@ button:disabled {
   background: linear-gradient(
     115deg,
     transparent 32%,
-    rgba(255, 255, 255, 0.36) 50%,
+    rgba(255, 255, 255, 0.4) 50%,
     transparent 68%
   );
   transform: translateX(-120%);
@@ -1507,70 +1712,189 @@ button:disabled {
 }
 
 .ready-orb-icon {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.18));
   transition: transform var(--dur-enter) var(--ease-spring);
 }
 
 .ready-orb-btn:hover .ready-orb-icon {
-  transform: translateY(-2px) scale(1.12) rotate(10deg);
+  transform: translateY(-2px) scale(1.12) rotate(12deg);
 }
 
 .ready-orb-label {
-  font-size: 16px;
+  position: relative;
+  z-index: 1;
+  font-size: 16.5px;
   font-weight: 700;
-  letter-spacing: 0.01em;
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
 }
 
-.ready-highlights {
+.ready-orb-kbd {
+  position: relative;
+  z-index: 1;
+  margin-top: 1px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  background: rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.35);
+  opacity: 0.82;
+  transition: opacity var(--dur-hover) var(--ease-standard), transform var(--dur-hover) var(--ease-spring);
+}
+
+.ready-orb-btn:hover .ready-orb-kbd {
+  opacity: 1;
+  transform: translateY(1px);
+}
+
+/* 真实 AI 客户端玻璃徽章列（macOS Dock 风格微放大与品牌色光晕） */
+.ready-ecosystem {
+  position: relative;
+  z-index: 1;
   display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.ready-client-dock {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
   gap: 8px;
+  padding: 8px 12px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--card-bg) 72%, transparent);
+  border: 1px solid color-mix(in srgb, #fff 48%, var(--border-rim));
+  box-shadow:
+    var(--shadow-card),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
 }
 
-.ready-highlight-pill {
+:root[data-theme='dark'] .ready-client-dock {
+  background: color-mix(in srgb, var(--surface-1) 74%, transparent);
+  border-color: var(--border-rim);
+  box-shadow:
+    var(--shadow-card),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.ready-client-chip {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 12px;
-  border-radius: 999px;
-  border: 1px solid var(--border-rim);
-  background: color-mix(in srgb, var(--card-bg) 82%, transparent);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 500;
-  box-shadow: var(--shadow-pill);
-  transition:
-    transform var(--dur-hover) var(--ease-spring),
-    background-color var(--dur-hover) var(--ease-standard),
-    color var(--dur-hover) var(--ease-standard);
-  animation: hero-fade-rise var(--dur-enter) var(--ease-enter) backwards;
-  animation-delay: calc(0.12s + var(--pill-index, 0) * 0.05s);
-}
-
-.ready-highlight-pill:hover {
-  transform: translateY(-2px);
-  background: var(--elevated-bg);
-  color: var(--text-primary);
-}
-
-.ready-highlight-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--pill-tint, var(--fill-recommended));
-  transition: transform var(--dur-hover) var(--ease-spring);
+  background: var(--elevated-bg);
+  border: 1px solid var(--border-subtle);
+  box-shadow:
+    var(--shadow-pill),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  cursor: default;
+  transition:
+    transform var(--dur-enter) var(--ease-spring),
+    background-color var(--dur-hover) var(--ease-standard);
+  animation: hero-fade-rise var(--dur-enter) var(--ease-enter) backwards;
+  animation-delay: calc(0.12s + var(--chip-order, 0) * 0.032s);
 }
 
-.ready-highlight-pill:hover .ready-highlight-icon {
-  transform: scale(1.18);
+:root[data-theme='dark'] .ready-client-chip {
+  background: color-mix(in srgb, var(--surface-2) 92%, transparent);
+  box-shadow:
+    var(--shadow-pill),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.ready-client-chip:hover {
+  z-index: 3;
+  transform: translateY(-6px) scale(1.15);
+}
+
+.ready-client-chip-glow {
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    circle at 50% 60%,
+    color-mix(in srgb, var(--chip-tint, var(--fill-link)) 34%, transparent),
+    transparent 74%
+  );
+  box-shadow: 0 6px 16px -2px color-mix(in srgb, var(--chip-tint, var(--fill-link)) 42%, transparent);
+  transition: opacity var(--dur-hover) var(--ease-standard);
+}
+
+.ready-client-chip:hover .ready-client-chip-glow {
+  opacity: 1;
+}
+
+.ready-client-chip.is-more {
+  width: auto;
+  padding: 0 9px;
+  background: var(--surface-muted);
+}
+
+.ready-client-more-num {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.ready-client-tooltip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: var(--elevated-bg);
+  border: 1px solid var(--border-rim);
+  box-shadow: var(--shadow-elevated);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 4px) scale(0.92);
+  transition:
+    opacity var(--dur-hover) var(--ease-standard),
+    transform var(--dur-enter) var(--ease-spring);
+}
+
+.ready-client-chip:hover .ready-client-tooltip {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
+.ready-footnote {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+  animation: hero-fade-rise var(--dur-enter) var(--ease-enter) backwards;
+  animation-delay: 0.24s;
+}
+
+.ready-footnote-dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text-tertiary) 55%, transparent);
 }
 
 .orbital-ring-wrap {
@@ -2164,6 +2488,28 @@ button:disabled {
   to {
     opacity: 1;
     transform: none;
+  }
+}
+
+@keyframes ready-caustic-a {
+  from {
+    opacity: 0.62;
+    transform: translate(-18px, -14px) scale(0.94);
+  }
+  to {
+    opacity: 0.95;
+    transform: translate(12px, 10px) scale(1.06);
+  }
+}
+
+@keyframes ready-caustic-b {
+  from {
+    opacity: 0.55;
+    transform: translate(16px, 14px) scale(1.04);
+  }
+  to {
+    opacity: 0.88;
+    transform: translate(-14px, -10px) scale(0.96);
   }
 }
 

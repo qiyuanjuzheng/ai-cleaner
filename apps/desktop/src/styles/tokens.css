@@ -231,11 +231,22 @@
   --aurora-opacity: 0.14;
   --backdrop: color-mix(in srgb, var(--p-abyss) 44%, transparent);
 
-  /* 阴影 */
-  --shadow-card: 0 3px 12px rgba(15, 23, 42, 0.05);
-  --shadow-elevated: 0 12px 32px rgba(15, 23, 42, 0.14);
-  --shadow-popover: 0 16px 40px rgba(15, 23, 42, 0.18);
-  --shadow-pill: 0 1px 3px rgba(15, 23, 42, 0.09);
+  /* 阴影（多层接触阴影 + 柔和环境投影） */
+  --shadow-card:
+    0 0.5px 1px rgba(15, 23, 42, 0.04),
+    0 3px 10px -2px rgba(15, 23, 42, 0.06),
+    0 10px 26px -8px rgba(15, 23, 42, 0.05);
+  --shadow-elevated:
+    0 1px 2px rgba(15, 23, 42, 0.06),
+    0 10px 28px -4px rgba(15, 23, 42, 0.14),
+    0 22px 48px -12px rgba(15, 23, 42, 0.1);
+  --shadow-popover:
+    0 1px 2px rgba(15, 23, 42, 0.07),
+    0 14px 36px -6px rgba(15, 23, 42, 0.16),
+    0 24px 52px -12px rgba(15, 23, 42, 0.12);
+  --shadow-pill:
+    0 0.5px 1px rgba(15, 23, 42, 0.06),
+    0 2px 6px -1px rgba(15, 23, 42, 0.08);
 }
 
 /* ---------------------------------------------------------------- 深色极光 */
@@ -457,11 +468,19 @@
   --aurora-opacity: 0.22;
   --backdrop: color-mix(in srgb, var(--p-abyss) 44%, transparent);
 
-  /* 阴影 */
-  --shadow-card: 0 4px 14px rgba(0, 0, 0, 0.28);
-  --shadow-elevated: 0 14px 36px rgba(0, 0, 0, 0.5);
-  --shadow-popover: 0 18px 44px rgba(0, 0, 0, 0.55);
-  --shadow-pill: 0 1px 3px rgba(0, 0, 0, 0.28);
+  /* 阴影（多层接触阴影 + 深空环境投影） */
+  --shadow-card:
+    0 1px 2px rgba(0, 0, 0, 0.3),
+    0 6px 18px -4px rgba(0, 0, 0, 0.34);
+  --shadow-elevated:
+    0 2px 4px rgba(0, 0, 0, 0.36),
+    0 14px 36px -4px rgba(0, 0, 0, 0.54);
+  --shadow-popover:
+    0 2px 5px rgba(0, 0, 0, 0.4),
+    0 18px 44px -6px rgba(0, 0, 0, 0.6);
+  --shadow-pill:
+    0 1px 2px rgba(0, 0, 0, 0.34),
+    0 3px 8px -2px rgba(0, 0, 0, 0.28);
 }
 
 /* ---------------------------------------------------------------- Kiroween（仅深色） */

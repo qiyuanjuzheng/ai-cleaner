@@ -880,6 +880,209 @@
           "tier": "credentials"
         }
       ]
+    },
+    {
+      "profileId": "goose",
+      "apps": [
+        {
+          "id": "win-goose-app",
+          "displayName": "Goose 桌面版",
+          "paths": [
+            "{localAppData}/Programs/Goose"
+          ],
+          "processNames": [
+            "Goose"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-goose-block",
+          "displayName": "Goose 配置与会话数据",
+          "path": "{appData}/Block/goose",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-goose-appdata",
+          "displayName": "Goose 桌面版数据",
+          "path": "{appData}/Goose",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "qwen-code",
+      "dataRoots": [
+        {
+          "id": "win-qwen-code-home",
+          "displayName": "Qwen Code 配置与数据 (.qwen)",
+          "path": "{home}/.qwen",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "openclaw",
+      "dataRoots": [
+        {
+          "id": "win-openclaw-home",
+          "displayName": "OpenClaw 配置与凭据 (.openclaw)",
+          "path": "{home}/.openclaw",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "aider",
+      "dataRoots": [
+        {
+          "id": "win-aider-home",
+          "displayName": "Aider 全局数据与凭据 (.aider)",
+          "path": "{home}/.aider",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-aider-conf",
+          "displayName": "Aider 全局配置 (.aider.conf.yml)",
+          "path": "{home}/.aider.conf.yml",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "warp",
+      "apps": [
+        {
+          "id": "win-warp-app",
+          "displayName": "Warp",
+          "paths": [
+            "{localAppData}/Programs/Warp"
+          ],
+          "processNames": [
+            "warp"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-warp-local",
+          "displayName": "Warp 应用数据",
+          "path": "{localAppData}/warp",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-warp-home",
+          "displayName": "Warp 共享配置 (.warp)",
+          "path": "{home}/.warp",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "msty",
+      "apps": [
+        {
+          "id": "win-msty-app",
+          "displayName": "Msty Studio",
+          "paths": [
+            "{localAppData}/Programs/MstyStudio",
+            "{localAppData}/Programs/Msty Studio"
+          ],
+          "processNames": [
+            "Msty Studio",
+            "MstyStudio"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-msty-appdata",
+          "displayName": "Msty Studio 数据与模型",
+          "path": "{appData}/MstyStudio",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "gpt4all",
+      "apps": [
+        {
+          "id": "win-gpt4all-app",
+          "displayName": "GPT4All",
+          "paths": [
+            "{localAppData}/Programs/GPT4All"
+          ],
+          "processNames": [
+            "chat",
+            "gpt4all"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-gpt4all-local",
+          "displayName": "GPT4All 模型与数据",
+          "path": "{localAppData}/nomic.ai/GPT4All",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-gpt4all-roaming",
+          "displayName": "GPT4All 配置",
+          "path": "{appData}/nomic.ai",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "lobehub",
+      "apps": [
+        {
+          "id": "win-lobehub-app",
+          "displayName": "LobeHub",
+          "paths": [
+            "{localAppData}/Programs/LobeHub"
+          ],
+          "processNames": [
+            "LobeHub"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-lobehub-appdata",
+          "displayName": "LobeHub 应用数据",
+          "path": "{appData}/LobeHub",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "continue",
+      "dataRoots": [
+        {
+          "id": "win-continue-home",
+          "displayName": "Continue 配置与全部数据 (.continue)",
+          "path": "{home}/.continue",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "amp",
+      "dataRoots": [
+        {
+          "id": "win-amp-config",
+          "displayName": "Amp 配置 (.config/amp)",
+          "path": "{home}/.config/amp",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-amp-share",
+          "displayName": "Amp 凭据与数据 (.local/share/amp)",
+          "path": "{home}/.local/share/amp",
+          "tier": "credentials"
+        }
+      ]
     }
   ]
 }

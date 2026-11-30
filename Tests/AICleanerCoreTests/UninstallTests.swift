@@ -483,7 +483,7 @@ final class UninstallTests: XCTestCase {
         let specs = InstallRuleCatalog.specs(for: winPlatform)
         let profileIDs = Set(BuiltInClientRules.profiles(for: winPlatform).map(\.id))
         XCTAssertEqual(Set(specs.keys), profileIDs, "每个 Windows 内置客户端都应声明安装规则")
-        XCTAssertEqual(specs.count, 31)
+        XCTAssertEqual(specs.count, 41)
 
         let winGuard = SafetyGuard(platform: winPlatform)
         XCTAssertTrue(winGuard.validateUninstallTarget(sandbox.homeURL.appendingPathComponent("AppData/Local/Programs/cursor")).isAllowed)
@@ -525,7 +525,7 @@ final class UninstallTests: XCTestCase {
         let specs = InstallRuleCatalog.specs(for: linuxPlatform)
         let profileIDs = Set(BuiltInClientRules.profiles(for: linuxPlatform).map(\.id))
         XCTAssertEqual(Set(specs.keys), profileIDs, "每个 Linux 内置客户端都应声明安装规则")
-        XCTAssertEqual(specs.count, 25)
+        XCTAssertEqual(specs.count, 35)
 
         let linuxGuard = SafetyGuard(platform: linuxPlatform)
         XCTAssertTrue(linuxGuard.validateUninstallTarget(sandbox.homeURL.appendingPathComponent(".local/zed.app")).isAllowed)

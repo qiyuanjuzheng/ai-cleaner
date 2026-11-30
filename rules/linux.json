@@ -2129,6 +2129,498 @@
           "explanation": "Flathub 版 Zed 核心配置与已安装扩展目录，已锁定保护。"
         }
       ]
+    },
+    {
+      "accentToken": "goose",
+      "description": "Block / Linux Foundation 开源 AI 编程与自动化 Agent 的运行日志、会话与桌面缓存",
+      "id": "goose",
+      "name": "Goose",
+      "protectedSummary": "已锁定保护 config.yaml、secrets.yaml 与 sessions.db 会话数据库",
+      "symbolName": "bird",
+      "platforms": [
+        "linux"
+      ],
+      "rules": [
+        {
+          "id": "goose-logs",
+          "displayName": "Goose 运行日志",
+          "path": "{home}/.local/state/goose/logs",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "Goose CLI 与守护进程运行日志，建议清理。",
+          "verification": "source",
+          "evidence": "block/goose"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "goose",
+            "root": "{xdgConfig}/Goose",
+            "includeCachedData": true
+          },
+          "verification": "source",
+          "evidence": "block/goose"
+        },
+        {
+          "id": "goose-protected-config",
+          "displayName": "核心配置 (config.yaml)",
+          "path": "{xdgConfig}/goose/config.yaml",
+          "explanation": "保存模型与 MCP 扩展配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "goose-protected-secrets",
+          "displayName": "密钥配置 (secrets.yaml)",
+          "path": "{xdgConfig}/goose/secrets.yaml",
+          "explanation": "保存本地 API Key 凭据，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "goose-protected-sessions-db",
+          "displayName": "会话主数据库 (sessions.db)",
+          "path": "{xdgData}/goose/sessions/sessions.db",
+          "explanation": "Goose 历史对话 SQLite 主库，已锁定保护。",
+          "protected": true
+        }
+      ]
+    },
+    {
+      "accentToken": "qwenCode",
+      "description": "阿里通义千问开源终端编程 Agent 的会话记录、运行日志与临时缓存",
+      "id": "qwen-code",
+      "name": "Qwen Code",
+      "protectedSummary": "已锁定保护 ~/.qwen/settings.json 与 oauth_creds.json 登录凭据",
+      "symbolName": "terminal",
+      "platforms": [
+        "linux"
+      ],
+      "rules": [
+        {
+          "id": "qwen-code-projects",
+          "displayName": "项目会话记录",
+          "path": "{home}/.qwen/projects",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "按项目保存的 Qwen Code 对话记录，请按需勾选。",
+          "verification": "source",
+          "evidence": "QwenLM/qwen-code"
+        },
+        {
+          "id": "qwen-code-tmp",
+          "displayName": "临时目录 (tmp)",
+          "path": "{home}/.qwen/tmp",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "Qwen Code 运行产生的临时文件，建议清理。",
+          "verification": "source",
+          "evidence": "QwenLM/qwen-code"
+        },
+        {
+          "id": "qwen-code-cache",
+          "displayName": "运行缓存 (cache)",
+          "path": "{home}/.qwen/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Qwen Code 本地运行缓存，清理后自动重建。",
+          "verification": "source",
+          "evidence": "QwenLM/qwen-code"
+        },
+        {
+          "id": "qwen-code-logs",
+          "displayName": "诊断日志 (logs)",
+          "path": "{home}/.qwen/logs",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "Qwen Code 守护进程与执行日志，建议清理。",
+          "verification": "source",
+          "evidence": "QwenLM/qwen-code"
+        },
+        {
+          "id": "qwen-code-protected-settings",
+          "displayName": "核心配置 (settings.json)",
+          "path": "{home}/.qwen/settings.json",
+          "explanation": "保存全局模型与工具偏好配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "qwen-code-protected-oauth",
+          "displayName": "登录凭据 (oauth_creds.json)",
+          "path": "{home}/.qwen/oauth_creds.json",
+          "explanation": "保存 Qwen 账号 OAuth 登录态，已锁定保护。",
+          "protected": true
+        }
+      ]
+    },
+    {
+      "accentToken": "openclaw",
+      "description": "本地优先多渠道 AI Agent 网关的会话记录、网关日志与缓存",
+      "id": "openclaw",
+      "name": "OpenClaw",
+      "protectedSummary": "已锁定保护 ~/.openclaw/openclaw.json 配置与 credentials 凭据目录",
+      "symbolName": "sparkles",
+      "platforms": [
+        "linux"
+      ],
+      "rules": [
+        {
+          "id": "openclaw-sessions",
+          "displayName": "对话会话记录",
+          "path": "{home}/.openclaw/sessions",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "OpenClaw 本地保存的对话与任务会话记录，请按需勾选。",
+          "verification": "source",
+          "evidence": "openclaw/openclaw"
+        },
+        {
+          "id": "openclaw-logs",
+          "displayName": "网关与代理日志",
+          "path": "{home}/.openclaw/logs",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "OpenClaw Gateway 与 Agent 运行日志，建议清理。",
+          "verification": "source",
+          "evidence": "openclaw/openclaw"
+        },
+        {
+          "id": "openclaw-cache",
+          "displayName": "本地缓存 (cache)",
+          "path": "{home}/.openclaw/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "OpenClaw 运行缓存，清理后可自动重建。",
+          "verification": "source",
+          "evidence": "openclaw/openclaw"
+        },
+        {
+          "id": "openclaw-protected-config",
+          "displayName": "核心配置 (openclaw.json)",
+          "path": "{home}/.openclaw/openclaw.json",
+          "explanation": "保存网关、渠道与技能核心配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "openclaw-protected-credentials",
+          "displayName": "认证凭据目录 (credentials)",
+          "path": "{home}/.openclaw/credentials",
+          "explanation": "保存模型 API Key 与各消息渠道 Token，已锁定保护。",
+          "protected": true
+        }
+      ]
+    },
+    {
+      "accentToken": "aider",
+      "description": "开源终端结对编程助手的全局缓存与输入历史（不触碰项目工作区）",
+      "id": "aider",
+      "name": "Aider",
+      "protectedSummary": "已锁定保护 ~/.aider/oauth-keys.env 凭据与 ~/.aider.conf.yml 全局配置",
+      "symbolName": "terminal",
+      "platforms": [
+        "linux"
+      ],
+      "rules": [
+        {
+          "id": "aider-caches",
+          "displayName": "全局运行缓存 (caches)",
+          "path": "{home}/.aider/caches",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Aider 全局模型元数据与提示缓存，清理后自动重建。",
+          "verification": "source",
+          "evidence": "Aider-AI/aider"
+        },
+        {
+          "id": "aider-input-history",
+          "displayName": "全局输入历史 (input.history)",
+          "path": "{home}/.aider/input.history",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Aider 命令行输入历史记录，可按需清理。",
+          "verification": "source",
+          "evidence": "Aider-AI/aider"
+        },
+        {
+          "id": "aider-protected-oauth",
+          "displayName": "认证凭据 (oauth-keys.env)",
+          "path": "{home}/.aider/oauth-keys.env",
+          "explanation": "保存 Aider 登录密钥与 API 凭据，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "aider-protected-conf",
+          "displayName": "全局配置文件 (.aider.conf.yml)",
+          "path": "{home}/.aider.conf.yml",
+          "explanation": "保存用户默认模型与行为配置，已锁定保护。",
+          "protected": true
+        }
+      ]
+    },
+    {
+      "accentToken": "warp",
+      "description": "集成 Warp Agent 的现代 AI 终端的运行日志、网络缓存与临时数据",
+      "id": "warp",
+      "name": "Warp",
+      "protectedSummary": "已锁定保护 settings.toml 配置、自定义主题与系统钥匙串凭据",
+      "symbolName": "rectangle.and.text.magnifyingglass",
+      "platforms": [
+        "linux"
+      ],
+      "rules": [
+        {
+          "id": "warp-cache",
+          "displayName": "Warp 运行缓存",
+          "path": "{xdgCache}/warp-terminal",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Warp Linux 端缓存目录，清理后自动重建。",
+          "verification": "docs",
+          "evidence": "warp.dev docs"
+        },
+        {
+          "id": "warp-state-logs",
+          "displayName": "Warp 状态与日志",
+          "path": "{home}/.local/state/warp-terminal",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "Warp Linux 端运行日志与状态记录。",
+          "verification": "docs",
+          "evidence": "warp.dev docs"
+        },
+        {
+          "id": "warp-protected-settings",
+          "displayName": "核心配置 (settings.toml)",
+          "path": "{xdgConfig}/warp-terminal/settings.toml",
+          "explanation": "保存 Warp 终端与 Agent 全局偏好，已锁定保护。",
+          "protected": true
+        }
+      ]
+    },
+    {
+      "accentToken": "msty",
+      "description": "本地与云端大模型桌面工作台的 Electron 渲染缓存、更新包与日志",
+      "id": "msty",
+      "name": "Msty Studio",
+      "protectedSummary": "已锁定保护本地模型权重（models/models-mlx）、Gifnoc.nosj 配置与本地对话数据库",
+      "symbolName": "cube.fill",
+      "platforms": [
+        "linux"
+      ],
+      "rules": [
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "msty",
+            "root": "{xdgConfig}/MstyStudio",
+            "includeCachedData": true
+          },
+          "verification": "source",
+          "evidence": "msty.ai"
+        },
+        {
+          "id": "msty-protected-models",
+          "displayName": "本地模型权重 (models)",
+          "path": "{xdgConfig}/MstyStudio/models",
+          "explanation": "本地大模型权重文件，删除后需重新下载，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "msty-protected-config",
+          "displayName": "服务配置 (Gifnoc.nosj)",
+          "path": "{xdgConfig}/MstyStudio/Gifnoc.nosj",
+          "explanation": "保存 Msty Studio 本地服务配置，已锁定保护。",
+          "protected": true
+        }
+      ]
+    },
+    {
+      "accentToken": "gpt4all",
+      "description": "Nomic AI 开源本地大模型客户端的运行缓存与模型存储透明展示",
+      "id": "gpt4all",
+      "name": "GPT4All",
+      "protectedSummary": "已锁定保护已下载的 GGUF 模型目录与用户配置文件",
+      "symbolName": "cpu",
+      "platforms": [
+        "linux"
+      ],
+      "rules": [
+        {
+          "id": "gpt4all-cache",
+          "displayName": "运行缓存 (gpt4all)",
+          "path": "{xdgCache}/gpt4all",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "GPT4All 缓存目录，清理后可按需重建。",
+          "recommendation": "reviewSuggested",
+          "verification": "docs",
+          "evidence": "nomic-ai/gpt4all"
+        },
+        {
+          "id": "gpt4all-protected-models",
+          "displayName": "模型与对话目录 (GPT4All)",
+          "path": "{xdgData}/nomic.ai/GPT4All",
+          "explanation": "保存本地 GGUF 模型权重与 LocalDocs 数据库，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "gpt4all-protected-config",
+          "displayName": "配置文件目录 (nomic.ai)",
+          "path": "{xdgConfig}/nomic.ai",
+          "explanation": "保存 GPT4All 应用配置与偏好设置，已锁定保护。",
+          "protected": true
+        }
+      ]
+    },
+    {
+      "accentToken": "lobehub",
+      "description": "开源 AI 桌面工作台（LobeChat Desktop）的渲染缓存、日志与本地存储状态",
+      "id": "lobehub",
+      "name": "LobeHub",
+      "protectedSummary": "已锁定保护 Local Storage、IndexedDB 登录态与本地数据库",
+      "symbolName": "bubble.left.and.bubble.right.fill",
+      "platforms": [
+        "linux"
+      ],
+      "rules": [
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "lobehub",
+            "root": "{xdgConfig}/LobeHub",
+            "includeCachedData": true
+          },
+          "verification": "source",
+          "evidence": "lobehub/lobe-chat"
+        },
+        {
+          "id": "lobehub-protected-local-storage",
+          "displayName": "本地状态 (Local Storage)",
+          "path": "{xdgConfig}/LobeHub/Local Storage",
+          "explanation": "保存登录态与偏好配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "lobehub-protected-indexeddb",
+          "displayName": "本地数据库 (IndexedDB)",
+          "path": "{xdgConfig}/LobeHub/IndexedDB",
+          "explanation": "保存本地会话与助手配置，已锁定保护。",
+          "protected": true
+        }
+      ]
+    },
+    {
+      "accentToken": "continue",
+      "description": "开源 AI 编程助手的聊天会话、可重建代码库索引、运行缓存与日志",
+      "id": "continue",
+      "name": "Continue",
+      "protectedSummary": "已锁定保护 ~/.continue/config.yaml 与 config.json 核心配置",
+      "symbolName": "chevron.left.forwardslash.chevron.right",
+      "platforms": [
+        "linux"
+      ],
+      "rules": [
+        {
+          "id": "continue-sessions",
+          "displayName": "聊天会话记录 (sessions)",
+          "path": "{home}/.continue/sessions",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Continue 保存的历史聊天线程，请按需勾选。",
+          "verification": "source",
+          "evidence": "continuedev/continue"
+        },
+        {
+          "id": "continue-index",
+          "displayName": "代码库索引缓存 (index)",
+          "path": "{home}/.continue/index",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "代码库与文档向量索引缓存，清理后下次在 IDE 中会自动重建。",
+          "recommendation": "reviewSuggested",
+          "verification": "source",
+          "evidence": "continuedev/continue"
+        },
+        {
+          "id": "continue-cache",
+          "displayName": "通用运行缓存 (cache)",
+          "path": "{home}/.continue/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Continue 网络与资源缓存，清理后自动重建。",
+          "verification": "source",
+          "evidence": "continuedev/continue"
+        },
+        {
+          "id": "continue-logs",
+          "displayName": "扩展运行日志 (logs)",
+          "path": "{home}/.continue/logs",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "Continue 核心与扩展诊断日志，建议清理。",
+          "verification": "source",
+          "evidence": "continuedev/continue"
+        },
+        {
+          "id": "continue-protected-yaml",
+          "displayName": "核心配置 (config.yaml)",
+          "path": "{home}/.continue/config.yaml",
+          "explanation": "保存模型、提示词与上下文提供者配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "continue-protected-json",
+          "displayName": "旧版配置 (config.json)",
+          "path": "{home}/.continue/config.json",
+          "explanation": "保存 Continue 兼容配置文件，已锁定保护。",
+          "protected": true
+        }
+      ]
+    },
+    {
+      "accentToken": "amp",
+      "description": "Sourcegraph Amp 终端编程 Agent 的运行缓存与诊断日志",
+      "id": "amp",
+      "name": "Amp",
+      "protectedSummary": "已锁定保护 amp settings.json 配置与 secrets.json 登录凭据",
+      "symbolName": "bolt.fill",
+      "platforms": [
+        "linux"
+      ],
+      "rules": [
+        {
+          "id": "amp-cache",
+          "displayName": "运行与下载缓存 (cache)",
+          "path": "{xdgCache}/amp",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Sourcegraph Amp 临时与下载缓存，建议清理。",
+          "verification": "source",
+          "evidence": "ampcode.com"
+        },
+        {
+          "id": "amp-logs",
+          "displayName": "运行诊断日志 (logs)",
+          "path": "{xdgData}/amp/logs",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "Amp CLI 诊断日志，建议清理。",
+          "verification": "source",
+          "evidence": "ampcode.com"
+        },
+        {
+          "id": "amp-protected-settings",
+          "displayName": "核心配置 (settings.json)",
+          "path": "{xdgConfig}/amp/settings.json",
+          "explanation": "保存 Amp 权限与 MCP 服务配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "amp-protected-secrets",
+          "displayName": "登录凭据 (secrets.json)",
+          "path": "{xdgData}/amp/secrets.json",
+          "explanation": "保存 Amp 登录态与密钥，已锁定保护。",
+          "protected": true
+        }
+      ]
     }
   ]
 }

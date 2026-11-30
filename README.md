@@ -1,6 +1,6 @@
 # AI Cleaner
 
-AI Cleaner 的 Tauri 桌面版面向 macOS、Windows 和 Linux，可扫描 32 款 AI 客户端的会话、缓存、日志和临时文件。
+AI Cleaner 的 Tauri 桌面版面向 macOS、Windows 和 Linux，可扫描 42 款 AI 客户端的会话、缓存、日志和临时文件。
 
 ## 下载安装
 
@@ -67,8 +67,8 @@ Tauri 版在工具栏提供「检查更新」。macOS、Windows 和 Linux AppIma
 
 ## 支持的客户端
 
-- **国内客户端**　WorkBuddy（腾讯 WorkBuddy / CodeBuddy）、豆包工作伙伴 / 豆包（Doubao / DoubaoWork）、WorkDaddy、DeepSeek Harness、Trae / Trae CN、Qoder、通义灵码（Lingma）、ZCode / 智谱清言（ChatGLM）、阶跃星辰（StepFun）、Kimi、腾讯元宝。
-- **其他客户端**　Claude Code、Codex、Cursor、Windsurf、Claude Desktop、ChatGPT Desktop、OpenCode、Pi、Gemini / Antigravity、Kiro、KiroCrew、GitHub Copilot、Multica、Cherry Studio、AnythingLLM、T3 Code、Ollama、LM Studio、Chatbox、Jan、Zed。
+- **国内客户端**　WorkBuddy（腾讯 WorkBuddy / CodeBuddy）、豆包工作伙伴 / 豆包（Doubao / DoubaoWork）、WorkDaddy、DeepSeek Harness、Trae / Trae CN、Qoder、通义灵码（Lingma）、Qwen Code、ZCode / 智谱清言（ChatGLM）、阶跃星辰（StepFun）、Kimi、腾讯元宝。
+- **其他客户端**　Claude Code、Codex、Cursor、Windsurf、Claude Desktop、ChatGPT Desktop、OpenCode、Pi、Gemini / Antigravity、Kiro、KiroCrew、Goose、OpenClaw、Aider、Warp、Msty Studio、GPT4All、LobeHub、Continue、Amp、GitHub Copilot、Multica、Cherry Studio、AnythingLLM、T3 Code、Ollama、LM Studio、Chatbox、Jan、Zed。
 
 ## macOS 源码构建环境
 

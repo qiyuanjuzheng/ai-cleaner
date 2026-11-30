@@ -613,6 +613,300 @@
           "tier": "credentials"
         }
       ]
+    },
+    {
+      "profileId": "goose",
+      "packages": [
+        {
+          "id": "lnx-goose-brew",
+          "displayName": "Goose CLI (Homebrew)",
+          "manager": "brew",
+          "name": "block-goose-cli",
+          "kind": "formula",
+          "processNames": [
+            "goose"
+          ]
+        }
+      ],
+      "binaries": [
+        {
+          "id": "lnx-goose-bin",
+          "displayName": "Goose CLI 本地安装",
+          "paths": [
+            "{home}/.local/bin/goose"
+          ],
+          "processNames": [
+            "goose"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "lnx-goose-config",
+          "displayName": "Goose 配置",
+          "path": "{xdgConfig}/goose",
+          "tier": "credentials"
+        },
+        {
+          "id": "lnx-goose-data",
+          "displayName": "Goose 会话与数据",
+          "path": "{xdgData}/goose",
+          "tier": "credentials"
+        },
+        {
+          "id": "lnx-goose-desktop-config",
+          "displayName": "Goose 桌面版数据",
+          "path": "{xdgConfig}/Goose",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "qwen-code",
+      "packages": [
+        {
+          "id": "lnx-qwen-code-npm",
+          "displayName": "Qwen Code (npm)",
+          "manager": "npm",
+          "name": "@qwen-code/qwen-code",
+          "processNames": [
+            "qwen"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "lnx-qwen-code-home",
+          "displayName": "Qwen Code 配置与数据 (~/.qwen)",
+          "path": "{home}/.qwen",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "openclaw",
+      "packages": [
+        {
+          "id": "lnx-openclaw-npm",
+          "displayName": "OpenClaw (npm)",
+          "manager": "npm",
+          "name": "openclaw",
+          "processNames": [
+            "openclaw"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "lnx-openclaw-home",
+          "displayName": "OpenClaw 配置与凭据 (~/.openclaw)",
+          "path": "{home}/.openclaw",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "aider",
+      "packages": [
+        {
+          "id": "lnx-aider-pipx",
+          "displayName": "Aider (pipx)",
+          "manager": "pipx",
+          "name": "aider-chat",
+          "processNames": [
+            "aider"
+          ]
+        },
+        {
+          "id": "lnx-aider-uv",
+          "displayName": "Aider (uv)",
+          "manager": "uv",
+          "name": "aider-chat",
+          "processNames": [
+            "aider"
+          ]
+        },
+        {
+          "id": "lnx-aider-brew",
+          "displayName": "Aider (Homebrew)",
+          "manager": "brew",
+          "name": "aider",
+          "kind": "formula",
+          "processNames": [
+            "aider"
+          ]
+        }
+      ],
+      "binaries": [
+        {
+          "id": "lnx-aider-bin",
+          "displayName": "Aider 本地二进制",
+          "paths": [
+            "{home}/.local/bin/aider"
+          ],
+          "processNames": [
+            "aider"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "lnx-aider-home",
+          "displayName": "Aider 全局数据与凭据 (~/.aider)",
+          "path": "{home}/.aider",
+          "tier": "credentials"
+        },
+        {
+          "id": "lnx-aider-conf",
+          "displayName": "Aider 全局配置 (~/.aider.conf.yml)",
+          "path": "{home}/.aider.conf.yml",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "warp",
+      "dataRoots": [
+        {
+          "id": "lnx-warp-config",
+          "displayName": "Warp 配置",
+          "path": "{xdgConfig}/warp-terminal",
+          "tier": "credentials"
+        },
+        {
+          "id": "lnx-warp-home",
+          "displayName": "Warp 共享配置 (~/.warp)",
+          "path": "{home}/.warp",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "msty",
+      "binaries": [
+        {
+          "id": "lnx-msty-appimage",
+          "displayName": "Msty Studio (用户级 AppImage)",
+          "paths": [
+            "{home}/Applications/MstyStudio.AppImage"
+          ],
+          "processNames": [
+            "mstystudio"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "lnx-msty-config",
+          "displayName": "Msty Studio 数据与模型",
+          "path": "{xdgConfig}/MstyStudio",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "gpt4all",
+      "binaries": [
+        {
+          "id": "lnx-gpt4all-bin",
+          "displayName": "GPT4All 用户级安装",
+          "paths": [
+            "{home}/gpt4all"
+          ],
+          "processNames": [
+            "chat",
+            "gpt4all"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "lnx-gpt4all-data",
+          "displayName": "GPT4All 模型与数据",
+          "path": "{xdgData}/nomic.ai/GPT4All",
+          "tier": "credentials"
+        },
+        {
+          "id": "lnx-gpt4all-config",
+          "displayName": "GPT4All 配置",
+          "path": "{xdgConfig}/nomic.ai",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "lobehub",
+      "binaries": [
+        {
+          "id": "lnx-lobehub-appimage",
+          "displayName": "LobeHub (用户级 AppImage)",
+          "paths": [
+            "{home}/Applications/LobeHub.AppImage"
+          ],
+          "processNames": [
+            "lobehub"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "lnx-lobehub-config",
+          "displayName": "LobeHub 应用数据",
+          "path": "{xdgConfig}/LobeHub",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "continue",
+      "dataRoots": [
+        {
+          "id": "lnx-continue-home",
+          "displayName": "Continue 配置与全部数据 (~/.continue)",
+          "path": "{home}/.continue",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "amp",
+      "packages": [
+        {
+          "id": "lnx-amp-npm",
+          "displayName": "Amp (npm)",
+          "manager": "npm",
+          "name": "@sourcegraph/amp",
+          "processNames": [
+            "amp"
+          ]
+        }
+      ],
+      "binaries": [
+        {
+          "id": "lnx-amp-bin",
+          "displayName": "Amp 本地安装",
+          "paths": [
+            "{home}/.local/bin/amp"
+          ],
+          "processNames": [
+            "amp"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "lnx-amp-config",
+          "displayName": "Amp 配置",
+          "path": "{xdgConfig}/amp",
+          "tier": "credentials"
+        },
+        {
+          "id": "lnx-amp-data",
+          "displayName": "Amp 凭据与数据",
+          "path": "{xdgData}/amp",
+          "tier": "credentials"
+        }
+      ]
     }
   ]
 }

@@ -16,7 +16,7 @@ final class PortableRulePackTests: XCTestCase {
         let profiles = BuiltInClientRules.profiles(for: platform, safetyGuard: safetyGuard)
 
         // 30 of 31 macOS clients apply to Windows (chatgpt-desktop is MSIX-only under locked Packages).
-        XCTAssertEqual(profiles.count, 31)
+        XCTAssertEqual(profiles.count, 41)
         XCTAssertFalse(profiles.contains { $0.id == "chatgpt-desktop" })
 
         var seenRuleIDs: Set<String> = []
@@ -92,7 +92,7 @@ final class PortableRulePackTests: XCTestCase {
         let profiles = BuiltInClientRules.profiles(for: platform, safetyGuard: safetyGuard)
 
         // 24 of 31 macOS clients apply to Linux (7 domestic/MSIX Windows/macOS-only clients excluded).
-        XCTAssertEqual(profiles.count, 25)
+        XCTAssertEqual(profiles.count, 35)
 
         var seenRuleIDs: Set<String> = []
         var rulesByID: [String: ScanRule] = [:]

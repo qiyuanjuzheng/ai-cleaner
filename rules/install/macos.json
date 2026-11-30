@@ -1299,6 +1299,423 @@
           "tier": "credentials"
         }
       ]
+    },
+    {
+      "profileId": "goose",
+      "apps": [
+        {
+          "id": "goose-app",
+          "displayName": "Goose 桌面版",
+          "paths": [
+            "{applications}/Goose.app",
+            "{home}/Applications/Goose.app"
+          ],
+          "processNames": [
+            "Goose"
+          ]
+        }
+      ],
+      "packages": [
+        {
+          "id": "goose-brew-cask",
+          "displayName": "Goose 桌面版 (Homebrew)",
+          "manager": "brew",
+          "name": "block-goose",
+          "kind": "cask",
+          "processNames": [
+            "Goose"
+          ]
+        },
+        {
+          "id": "goose-brew-cli",
+          "displayName": "Goose CLI (Homebrew)",
+          "manager": "brew",
+          "name": "block-goose-cli",
+          "kind": "formula",
+          "processNames": [
+            "goose"
+          ]
+        }
+      ],
+      "binaries": [
+        {
+          "id": "goose-local-bin",
+          "displayName": "Goose CLI 本地安装",
+          "paths": [
+            "{home}/.local/bin/goose"
+          ],
+          "processNames": [
+            "goose"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "goose-config",
+          "displayName": "Goose 配置 (~/.config/goose)",
+          "path": "{home}/.config/goose",
+          "tier": "credentials"
+        },
+        {
+          "id": "goose-share",
+          "displayName": "Goose 会话与数据 (~/.local/share/goose)",
+          "path": "{home}/.local/share/goose",
+          "tier": "credentials"
+        },
+        {
+          "id": "goose-app-support",
+          "displayName": "Goose 桌面版数据",
+          "path": "{appSupport}/Goose",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "qwen-code",
+      "packages": [
+        {
+          "id": "qwen-code-npm",
+          "displayName": "Qwen Code (npm)",
+          "manager": "npm",
+          "name": "@qwen-code/qwen-code",
+          "processNames": [
+            "qwen"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "qwen-code-home",
+          "displayName": "Qwen Code 配置与数据 (~/.qwen)",
+          "path": "{home}/.qwen",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "openclaw",
+      "apps": [
+        {
+          "id": "openclaw-app",
+          "displayName": "OpenClaw",
+          "paths": [
+            "{applications}/OpenClaw.app",
+            "{home}/Applications/OpenClaw.app"
+          ],
+          "processNames": [
+            "OpenClaw"
+          ]
+        }
+      ],
+      "packages": [
+        {
+          "id": "openclaw-npm",
+          "displayName": "OpenClaw (npm)",
+          "manager": "npm",
+          "name": "openclaw",
+          "processNames": [
+            "openclaw"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "openclaw-home",
+          "displayName": "OpenClaw 配置与凭据 (~/.openclaw)",
+          "path": "{home}/.openclaw",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "aider",
+      "packages": [
+        {
+          "id": "aider-pipx",
+          "displayName": "Aider (pipx)",
+          "manager": "pipx",
+          "name": "aider-chat",
+          "processNames": [
+            "aider"
+          ]
+        },
+        {
+          "id": "aider-uv",
+          "displayName": "Aider (uv)",
+          "manager": "uv",
+          "name": "aider-chat",
+          "processNames": [
+            "aider"
+          ]
+        },
+        {
+          "id": "aider-brew",
+          "displayName": "Aider (Homebrew)",
+          "manager": "brew",
+          "name": "aider",
+          "kind": "formula",
+          "processNames": [
+            "aider"
+          ]
+        }
+      ],
+      "binaries": [
+        {
+          "id": "aider-local-bin",
+          "displayName": "Aider 本地二进制",
+          "paths": [
+            "{home}/.local/bin/aider"
+          ],
+          "processNames": [
+            "aider"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "aider-home",
+          "displayName": "Aider 全局数据与凭据 (~/.aider)",
+          "path": "{home}/.aider",
+          "tier": "credentials"
+        },
+        {
+          "id": "aider-conf",
+          "displayName": "Aider 全局配置 (~/.aider.conf.yml)",
+          "path": "{home}/.aider.conf.yml",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "warp",
+      "apps": [
+        {
+          "id": "warp-app",
+          "displayName": "Warp",
+          "paths": [
+            "{applications}/Warp.app",
+            "{home}/Applications/Warp.app",
+            "{applications}/WarpPreview.app",
+            "{home}/Applications/WarpPreview.app"
+          ],
+          "bundleId": "dev.warp.Warp-Stable",
+          "processNames": [
+            "stable",
+            "Warp"
+          ]
+        }
+      ],
+      "packages": [
+        {
+          "id": "warp-brew",
+          "displayName": "Warp (Homebrew)",
+          "manager": "brew",
+          "name": "warp",
+          "kind": "cask"
+        }
+      ],
+      "residues": [
+        {
+          "id": "warp-prefs",
+          "displayName": "偏好设置 (plist)",
+          "path": "{home}/Library/Preferences/dev.warp.Warp-Stable.plist"
+        },
+        {
+          "id": "warp-saved-state",
+          "displayName": "窗口恢复状态",
+          "path": "{home}/Library/Saved Application State/dev.warp.Warp-Stable.savedState"
+        },
+        {
+          "id": "warp-http-storage",
+          "displayName": "HTTP 存储",
+          "path": "{home}/Library/HTTPStorages/dev.warp.Warp-Stable"
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "warp-home",
+          "displayName": "Warp 配置与主题 (~/.warp)",
+          "path": "{home}/.warp",
+          "tier": "credentials"
+        },
+        {
+          "id": "warp-preview-home",
+          "displayName": "Warp Preview 配置 (~/.warp-preview)",
+          "path": "{home}/.warp-preview",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "msty",
+      "apps": [
+        {
+          "id": "msty-app",
+          "displayName": "Msty Studio",
+          "paths": [
+            "{applications}/Msty Studio.app",
+            "{home}/Applications/Msty Studio.app",
+            "{applications}/Msty.app",
+            "{home}/Applications/Msty.app"
+          ],
+          "bundleId": "com.msty.studio",
+          "processNames": [
+            "Msty Studio",
+            "Msty"
+          ]
+        }
+      ],
+      "packages": [
+        {
+          "id": "msty-brew",
+          "displayName": "Msty Studio (Homebrew)",
+          "manager": "brew",
+          "name": "mstystudio",
+          "kind": "cask"
+        }
+      ],
+      "residues": [
+        {
+          "id": "msty-prefs",
+          "displayName": "偏好设置 (plist)",
+          "path": "{home}/Library/Preferences/com.msty.studio.plist"
+        },
+        {
+          "id": "msty-saved-state",
+          "displayName": "窗口恢复状态",
+          "path": "{home}/Library/Saved Application State/com.msty.studio.savedState"
+        },
+        {
+          "id": "msty-http-storage",
+          "displayName": "HTTP 存储",
+          "path": "{home}/Library/HTTPStorages/com.msty.studio"
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "msty-app-support",
+          "displayName": "Msty Studio 数据与模型",
+          "path": "{appSupport}/MstyStudio",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "gpt4all",
+      "apps": [
+        {
+          "id": "gpt4all-app",
+          "displayName": "GPT4All",
+          "paths": [
+            "{applications}/gpt4all.app",
+            "{home}/Applications/gpt4all.app",
+            "{applications}/GPT4All.app",
+            "{home}/Applications/GPT4All.app"
+          ],
+          "processNames": [
+            "gpt4all",
+            "chat"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "gpt4all-app-support",
+          "displayName": "GPT4All 模型与数据",
+          "path": "{appSupport}/nomic.ai/GPT4All",
+          "tier": "credentials"
+        },
+        {
+          "id": "gpt4all-config",
+          "displayName": "GPT4All 配置 (~/.config/gpt4all.io)",
+          "path": "{home}/.config/gpt4all.io",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "lobehub",
+      "apps": [
+        {
+          "id": "lobehub-app",
+          "displayName": "LobeHub",
+          "paths": [
+            "{applications}/LobeHub.app",
+            "{home}/Applications/LobeHub.app",
+            "{applications}/LobeChat.app",
+            "{home}/Applications/LobeChat.app"
+          ],
+          "processNames": [
+            "LobeHub",
+            "LobeChat"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "lobehub-app-support",
+          "displayName": "LobeHub 应用数据",
+          "path": "{appSupport}/LobeHub",
+          "tier": "credentials"
+        },
+        {
+          "id": "lobehub-legacy-storage",
+          "displayName": "LobeHub 本地数据库",
+          "path": "{appSupport}/lobehub-storage",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "continue",
+      "dataRoots": [
+        {
+          "id": "continue-home",
+          "displayName": "Continue 配置与全部数据 (~/.continue)",
+          "path": "{home}/.continue",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "amp",
+      "packages": [
+        {
+          "id": "amp-npm",
+          "displayName": "Amp (npm)",
+          "manager": "npm",
+          "name": "@sourcegraph/amp",
+          "processNames": [
+            "amp"
+          ]
+        }
+      ],
+      "binaries": [
+        {
+          "id": "amp-local-bin",
+          "displayName": "Amp 本地安装",
+          "paths": [
+            "{home}/.local/bin/amp"
+          ],
+          "processNames": [
+            "amp"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "amp-config",
+          "displayName": "Amp 配置 (~/.config/amp)",
+          "path": "{home}/.config/amp",
+          "tier": "credentials"
+        },
+        {
+          "id": "amp-share",
+          "displayName": "Amp 凭据与数据 (~/.local/share/amp)",
+          "path": "{home}/.local/share/amp",
+          "tier": "credentials"
+        }
+      ]
     }
   ]
 }

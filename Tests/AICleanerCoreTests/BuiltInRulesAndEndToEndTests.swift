@@ -63,7 +63,17 @@ final class BuiltInRulesAndEndToEndTests: XCTestCase {
             "lm-studio",
             "chatbox",
             "jan",
-            "zed"
+            "zed",
+            "goose",
+            "qwen-code",
+            "openclaw",
+            "aider",
+            "warp",
+            "msty",
+            "gpt4all",
+            "lobehub",
+            "continue",
+            "amp"
         ]
         XCTAssertEqual(profiles.count, expectedCoreIDs.count)
         XCTAssertEqual(Set(profiles.map(\.id)), expectedCoreIDs)
@@ -150,7 +160,7 @@ final class BuiltInRulesAndEndToEndTests: XCTestCase {
             return "\(item.ruleID)|\(path)|\(item.category.rawValue)|\(item.recommendation.rawValue)|\(item.sizeBytes)|\(item.isBulkSelectable)"
         }.sorted()
 
-        XCTAssertEqual(report.totalBuiltInProfilesCount, 32)
+        XCTAssertEqual(report.totalBuiltInProfilesCount, 42)
         XCTAssertEqual(report.detectedBuiltInClientsCount, 5)
         XCTAssertEqual(snapshot, [
             "claude-code-debug|.claude/debug/example.log|logs|recommended|101|true",

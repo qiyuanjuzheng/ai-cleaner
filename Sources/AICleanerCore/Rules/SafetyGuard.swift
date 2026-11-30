@@ -633,6 +633,20 @@ public struct SafetyGuard: Sendable {
         ".t3",
         ".multica",
         ".multica/pi-sessions",
+        ".qwen",
+        ".qwen/projects",
+        ".openclaw",
+        ".openclaw/sessions",
+        ".aider",
+        ".warp",
+        ".warp-preview",
+        ".continue",
+        ".continue/sessions",
+        ".config/goose",
+        ".local/share/goose",
+        ".config/amp",
+        ".local/share/amp",
+        ".config/gpt4all.io",
         "Library/Application Support/Claude",
         "Library/Application Support/Claude/local-agent-mode-sessions",
         "Library/Application Support/Claude/claude-code-sessions",
@@ -664,7 +678,12 @@ public struct SafetyGuard: Sendable {
         "Library/Application Support/Kimi",
         "Library/Application Support/Tencent Yuanbao",
         "Library/Application Support/xyz.chatboxapp.app",
-        "Library/Application Support/Jan"
+        "Library/Application Support/Jan",
+        "Library/Application Support/Goose",
+        "Library/Application Support/MstyStudio",
+        "Library/Application Support/LobeHub",
+        "Library/Application Support/lobehub-storage",
+        "Library/Application Support/nomic.ai/GPT4All"
     ]
 
     private static let systemProtectedStorageNames: Set<String> = [

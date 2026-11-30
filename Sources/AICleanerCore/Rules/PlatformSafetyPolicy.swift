@@ -244,7 +244,8 @@ struct PlatformSafetyPolicy: Sendable {
         "@deepseek-ai", "@deepseek-ai/dsh-desktop", "Trae", "Trae CN", "Qoder", "Kiro", "KiroCrew",
         "ZCode", "ZCode/session", "chatglm", "Antigravity", "Multica", "CherryStudio",
         "anythingllm-desktop", "LM Studio", "stepfun-desktop", "t3code-v2", "T3 Code (Beta)",
-        "Kimi", "Tencent Yuanbao", "xyz.chatboxapp.app", "xyz.chatboxapp.ce", "Jan", "Jan/data", "Zed"
+        "Kimi", "Tencent Yuanbao", "xyz.chatboxapp.app", "xyz.chatboxapp.ce", "Jan", "Jan/data", "Zed",
+        "Goose", "Block/goose", "MstyStudio", "LobeHub", "nomic.ai"
     ]
     private static let windowsRoamingContainerRoots = [
         "Claude/local-agent-mode-sessions",
@@ -256,7 +257,7 @@ struct PlatformSafetyPolicy: Sendable {
         "Cursor/User", "Windsurf/User", "Trae/User", "Trae CN/User", "Qoder/User", "Kiro/User"
     ]
     private static let windowsLocalClientRoots = [
-        "Zed", "AnthropicClaude"
+        "Zed", "AnthropicClaude", "warp", "nomic.ai/GPT4All"
     ]
     private static let windowsLocalContainerRoots = [
         "Ollama"
@@ -287,7 +288,8 @@ struct PlatformSafetyPolicy: Sendable {
     private static let linuxConfigClientRoots = [
         "Claude", "Cursor", "Windsurf", "WorkBuddy", "WorkDaddy", "@deepseek-ai", "@deepseek-ai/dsh-desktop",
         "Kiro", "KiroCrew", "ZCode", "ZCode/session", "Antigravity", "Multica", "CherryStudio", "anythingllm-desktop",
-        "LM Studio", "t3code-v2", "T3 Code (Beta)", "xyz.chatboxapp.app", "xyz.chatboxapp.ce", "Jan"
+        "LM Studio", "t3code-v2", "T3 Code (Beta)", "xyz.chatboxapp.app", "xyz.chatboxapp.ce", "Jan",
+        "Goose", "goose", "warp-terminal", "MstyStudio", "nomic.ai", "LobeHub", "amp"
     ]
     private static let linuxConfigContainerRoots = [
         "Claude/local-agent-mode-sessions",
@@ -301,7 +303,7 @@ struct PlatformSafetyPolicy: Sendable {
         "Cursor/User", "Windsurf/User", "Kiro/User"
     ]
     private static let linuxDataClientRoots = [
-        "Jan", "Jan/data", "opencode", "zed"
+        "Jan", "Jan/data", "opencode", "zed", "goose", "nomic.ai/GPT4All", "amp"
     ]
     private static let linuxDataContainerRoots = [
         "opencode/storage", "opencode/storage/session", "Jan/data/threads"

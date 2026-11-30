@@ -16,8 +16,12 @@ import {
   type TransitionOrigin,
 } from './themeTransition';
 
-/** 揭示边缘与光环共用的缓动，保证光环始终贴着裁剪边缘。 */
+/** 揭示边缘与主光环共用的缓动，保证主光环始终贴着裁剪边缘。 */
 export const CIRCLE_EASING = 'cubic-bezier(0.65, 0, 0.35, 1)';
+/** 次级拖尾光环缓动：略微滞后于主光环，营造柔和的液态光波景深。 */
+export const CIRCLE_ECHO_EASING = 'cubic-bezier(0.52, 0, 0.24, 1)';
+/** 原点微光爆发时长（ms），远小于总时长预算。 */
+export const CIRCLE_FLARE_MS = 280;
 /** 旧快照最终缩放比例。 */
 export const CIRCLE_OLD_SCALE = 0.985;
 /** 旧快照最终亮度。 */
@@ -34,9 +38,11 @@ export interface CircleKeyframes {
   reveal: Keyframe[];
   recede: Keyframe[];
   ring: Keyframe[];
+  echoRing: Keyframe[];
+  flare: Keyframe[];
 }
 
-/** 生成三组关键帧；纯函数，便于测试。 */
+/** 生成五组关键帧（新旧快照 + 主光环 + 次级尾迹环 + 原点微光点）；纯函数，便于测试。 */
 export function circleKeyframes(origin: TransitionOrigin, radius: number): CircleKeyframes {
   const at = `${origin.x}px ${origin.y}px`;
   return {
@@ -49,6 +55,17 @@ export function circleKeyframes(origin: TransitionOrigin, radius: number): Circl
       { transform: 'scale(0)', opacity: 1, offset: 0 },
       { transform: 'scale(0.85)', opacity: 1, offset: 0.85 },
       { transform: 'scale(1)', opacity: 0, offset: 1 },
+    ],
+    echoRing: [
+      { transform: 'scale(0)', opacity: 0, offset: 0 },
+      { transform: 'scale(0.18)', opacity: 0.58, offset: 0.16 },
+      { transform: 'scale(0.82)', opacity: 0.42, offset: 0.8 },
+      { transform: 'scale(1.03)', opacity: 0, offset: 1 },
+    ],
+    flare: [
+      { transform: 'scale(0.25)', opacity: 0.9, offset: 0 },
+      { transform: 'scale(1.1)', opacity: 0.55, offset: 0.45 },
+      { transform: 'scale(1.75)', opacity: 0, offset: 1 },
     ],
   };
 }
@@ -67,7 +84,7 @@ export const circleAnimator: TransitionAnimator = async (ctx) => {
     fill: 'both',
   };
 
-  // 光环：直径 2R、圆心在原点，从 scale(0) 放大，与裁剪圆半径同步。
+  // 主光环：直径 2R、圆心在原点，从 scale(0) 放大，与裁剪圆半径同步。
   const ring = root.ownerDocument.createElement('div');
   ring.className = 'theme-fx-ring';
   ring.style.left = `${origin.x - radius}px`;
@@ -76,10 +93,34 @@ export const circleAnimator: TransitionAnimator = async (ctx) => {
   ring.style.height = `${radius * 2}px`;
   fx.appendChild(ring);
 
+  // 次级拖尾柔光环：略微滞后于主光环扩散，增强光波质感。
+  const echoRing = root.ownerDocument.createElement('div');
+  echoRing.className = 'theme-fx-ring-echo';
+  echoRing.style.left = `${origin.x - radius}px`;
+  echoRing.style.top = `${origin.y - radius}px`;
+  echoRing.style.width = `${radius * 2}px`;
+  echoRing.style.height = `${radius * 2}px`;
+  fx.appendChild(echoRing);
+
+  // 原点微光爆发点：点击卡片中心瞬时点亮，强化触发反馈。
+  const flare = root.ownerDocument.createElement('div');
+  flare.className = 'theme-fx-flare';
+  flare.style.left = `${origin.x}px`;
+  flare.style.top = `${origin.y}px`;
+  fx.appendChild(flare);
+
   const animations = [
     track(root.animate(frames.reveal, { ...timing, pseudoElement: '::view-transition-new(root)' })),
     track(root.animate(frames.recede, { ...timing, pseudoElement: '::view-transition-old(root)' })),
     track(ring.animate(frames.ring, timing)),
+    track(echoRing.animate(frames.echoRing, { duration: spec.durationMs, easing: CIRCLE_ECHO_EASING, fill: 'both' })),
+    track(
+      flare.animate(frames.flare, {
+        duration: Math.min(CIRCLE_FLARE_MS, spec.durationMs),
+        easing: 'cubic-bezier(0.05, 0.7, 0.1, 1)',
+        fill: 'both',
+      }),
+    ),
   ];
 
   try {

@@ -38,7 +38,7 @@ describe('circleKeyframes', () => {
   it('only animates compositor-friendly properties', () => {
     const frames = circleKeyframes({ x: 0, y: 0 }, 10);
     const allowed = new Set(['clipPath', 'transform', 'opacity', 'filter', 'offset']);
-    for (const frame of [...frames.reveal, ...frames.recede, ...frames.ring]) {
+    for (const frame of [...frames.reveal, ...frames.recede, ...frames.ring, ...frames.echoRing, ...frames.flare]) {
       for (const key of Object.keys(frame)) expect(allowed.has(key)).toBe(true);
     }
   });
@@ -78,17 +78,23 @@ describe('circle animator', () => {
     vi.restoreAllMocks();
   });
 
-  it('drives both root snapshots and the FX ring for 680 ms, then cleans up', async () => {
+  it('drives both root snapshots and the layered FX rings/flare within 680 ms, then cleans up', async () => {
     const commit = vi.fn();
     const handle = runThemeTransition({ kind: 'circle', origin: { x: 40, y: 60 }, commit });
     expect(await handle.finished).toBe('animated');
     expect(commit).toHaveBeenCalledTimes(1);
 
     const pseudo = calls.map((call) => call.options.pseudoElement ?? null);
-    expect(pseudo).toEqual(['::view-transition-new(root)', '::view-transition-old(root)', null]);
-    expect(calls.every((call) => call.options.duration === CIRCLE_TRANSITION.durationMs)).toBe(true);
+    expect(pseudo).toEqual(['::view-transition-new(root)', '::view-transition-old(root)', null, null, null]);
+    expect(calls[0].options.duration).toBe(CIRCLE_TRANSITION.durationMs);
+    expect(calls[1].options.duration).toBe(CIRCLE_TRANSITION.durationMs);
+    expect(calls[2].options.duration).toBe(CIRCLE_TRANSITION.durationMs);
+    expect(calls[3].options.duration).toBe(CIRCLE_TRANSITION.durationMs);
+    expect(Number(calls[4].options.duration)).toBeLessThanOrEqual(CIRCLE_TRANSITION.durationMs);
     expect(calls[0].target).toBe(document.documentElement);
     expect((calls[2].target as HTMLElement).className).toBe('theme-fx-ring');
+    expect((calls[3].target as HTMLElement).className).toBe('theme-fx-ring-echo');
+    expect((calls[4].target as HTMLElement).className).toBe('theme-fx-flare');
 
     expect(document.getElementById(FX_LAYER_ID)?.childElementCount ?? 0).toBe(0);
     expect(document.documentElement.dataset.themeTransition).toBeUndefined();

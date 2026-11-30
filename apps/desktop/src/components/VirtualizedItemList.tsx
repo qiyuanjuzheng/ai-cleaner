@@ -1,6 +1,8 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   Check,
+  ChevronDown,
+  ChevronRight,
   Copy,
   EyeOff,
   FileText,
@@ -263,7 +265,24 @@ export function VirtualizedItemList({
     return () => observer.disconnect();
   }, []);
 
-  const rows = useMemo(() => buildVirtualRows(groups, projectGroups), [groups, projectGroups]);
+  const [collapsedProjectIds, setCollapsedProjectIds] = useState<Set<string>>(() => new Set());
+  const toggleProjectCollapse = (projectId: string) => {
+    setCollapsedProjectIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(projectId)) next.delete(projectId);
+      else next.add(projectId);
+      return next;
+    });
+  };
+  // 切换视图范围/筛选时重置折叠状态，避免带着上一个列表的折叠记忆进入新视图。
+  useEffect(() => {
+    setCollapsedProjectIds(new Set());
+  }, [viewportKey]);
+
+  const rows = useMemo(
+    () => buildVirtualRows(groups, projectGroups, collapsedProjectIds),
+    [groups, projectGroups, collapsedProjectIds]
+  );
   const projectNameCounts = useMemo(() => {
     const counts = new Map<string, number>();
     if (!projectGroups) return counts;
@@ -580,8 +599,20 @@ export function VirtualizedItemList({
                   className="section-header-row project-header-row"
                   data-testid="project-group-header"
                   data-project-id={desc.projectId}
+                  data-collapsed={desc.isCollapsed ? 'true' : 'false'}
                 >
                   <div className="section-header-left" style={{ flex: 1 }}>
+                    <button
+                      type="button"
+                      className="project-group-collapse-btn"
+                      title={desc.isCollapsed ? `展开「${desc.name}」` : `收起「${desc.name}」`}
+                      aria-label={desc.isCollapsed ? `展开项目 ${desc.name}` : `收起项目 ${desc.name}`}
+                      aria-expanded={!desc.isCollapsed}
+                      onClick={() => toggleProjectCollapse(desc.projectId)}
+                      data-testid="project-group-collapse-toggle"
+                    >
+                      {desc.isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+                    </button>
                     {canBulk ? (
                       <button
                         type="button"

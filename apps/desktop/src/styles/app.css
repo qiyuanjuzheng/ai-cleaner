@@ -1069,6 +1069,26 @@ button:disabled {
   min-width: 0;
 }
 
+.project-group-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color var(--dur-hover) var(--ease-standard), color var(--dur-hover) var(--ease-standard);
+}
+
+.project-group-collapse-btn:hover {
+  background: var(--surface-muted);
+  color: var(--text-primary);
+}
+
 .project-header-title {
   font-weight: 700;
   font-size: 12.5px;

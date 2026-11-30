@@ -23,6 +23,7 @@ export type VirtualRowDescriptor =
       individualOnlyCount: number;
       allBulkSelected: boolean;
       isProtected: boolean;
+      isCollapsed: boolean;
     }
   | {
       kind: 'item';
@@ -38,10 +39,14 @@ export type VirtualRowDescriptor =
  * Builds the complete flat row model (section/project headers + indexed item placeholders)
  * from `items.query`'s `groups[]` or `projectGroups[]`. Supports 5,000+ rows in O(N) with zero DOM bloat,
  * while individual item payloads are fetched lazily per 200-item page.
+ *
+ * `collapsedProjectIds` hides a project's item rows (header row stays, with `isCollapsed: true`)
+ * without shifting other groups' `globalItemIndex`, so re-expanding fetches pages normally.
  */
 export function buildVirtualRows(
   groups: ItemGroupDTO[],
-  projectGroups?: ProjectItemGroupDTO[]
+  projectGroups?: ProjectItemGroupDTO[],
+  collapsedProjectIds?: ReadonlySet<string>
 ): VirtualRowDescriptor[] {
   const rows: VirtualRowDescriptor[] = [];
   let itemIndex = 0;
@@ -49,6 +54,7 @@ export function buildVirtualRows(
   if (projectGroups) {
     for (const group of projectGroups) {
       if (group.itemCount <= 0) continue;
+      const isCollapsed = collapsedProjectIds?.has(group.projectId) ?? false;
       rows.push({
         kind: 'projectHeader',
         key: `project-${group.projectId}`,
@@ -61,7 +67,15 @@ export function buildVirtualRows(
         individualOnlyCount: group.individualOnlyCount,
         allBulkSelected: group.allBulkSelected,
         isProtected: group.isProtected,
+        isCollapsed,
       });
+
+      if (isCollapsed) {
+        // 折叠的分组不渲染条目行，但 globalItemIndex 仍按完整顺序前进，
+        // 保持分页（pageItems）下标与后续分组对齐；展开后按常规懒加载拉取。
+        itemIndex += group.itemCount;
+        continue;
+      }
 
       for (let i = 0; i < group.itemCount; i += 1) {
         rows.push({

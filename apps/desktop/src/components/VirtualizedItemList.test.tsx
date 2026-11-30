@@ -436,4 +436,65 @@ describe('VirtualizedItemList project grouping', () => {
     const toggled = [{ ...projectGroups[0], allBulkSelected: true }, projectGroups[1]];
     expect(listSignatureOf('k', 2, groupsFor(2), toggled)).toBe(listSignatureOf('k', 2, groupsFor(2), projectGroups));
   });
+
+  it('collapses and re-expands a project group on toggle click, hiding/restoring its item rows', () => {
+    const projectGroups: ProjectItemGroupDTO[] = [
+      {
+        projectId: 'workspace:/Users/me/work/app',
+        name: 'app',
+        workspacePath: '/Users/me/work/app',
+        itemCount: 2,
+        totalBytes: 4096,
+        bulkSelectableCount: 2,
+        individualOnlyCount: 0,
+        allBulkSelected: false,
+        isProtected: false,
+      },
+    ];
+
+    render(
+      <VirtualizedItemList
+        header={<div />}
+        groups={groupsFor(2)}
+        projectGroups={projectGroups}
+        total={2}
+        pageItems={new Map([[0, [makeItem(0), makeItem(1)]]])}
+        inFlightPages={new Set()}
+        onRequestPage={noop}
+        onToggleItem={noop}
+        onToggleSection={noop}
+        onToggleProjectGroup={noop}
+        onExcludeItem={noop}
+        onRevealItem={noop}
+        onCopyPath={noop}
+        onInspectFullTitle={noop}
+        isBusy={false}
+        platform="macos"
+        hasActiveFilters={false}
+        excludedCount={0}
+        onResetFilters={noop}
+        onRescan={noop}
+        onOpenExcluded={noop}
+        viewportKey="sessions-project"
+      />,
+    );
+
+    const header = screen.getByTestId('project-group-header');
+    expect(header).toHaveAttribute('data-collapsed', 'false');
+    expect(screen.getAllByTestId('scan-item-row')).toHaveLength(2);
+
+    const toggle = screen.getByTestId('project-group-collapse-toggle');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.click(toggle);
+    expect(header).toHaveAttribute('data-collapsed', 'true');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryAllByTestId('scan-item-row')).toHaveLength(0);
+    // 全选本组等批量入口仍可见，折叠不影响批量选择
+    expect(screen.getByTestId('project-group-select-all-btn')).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(header).toHaveAttribute('data-collapsed', 'false');
+    expect(screen.getAllByTestId('scan-item-row')).toHaveLength(2);
+  });
 });

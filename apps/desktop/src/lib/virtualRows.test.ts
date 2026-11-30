@@ -45,11 +45,45 @@ describe('virtualRows for 5,000+ items', () => {
     ];
     const rows = buildVirtualRows(largeGroups, projectGroups);
     expect(rows).toHaveLength(5);
-    expect(rows[0]).toMatchObject({ kind: 'projectHeader', projectId: 'workspace:/Users/test/alpha', name: 'alpha', itemCount: 2 });
+    expect(rows[0]).toMatchObject({ kind: 'projectHeader', projectId: 'workspace:/Users/test/alpha', name: 'alpha', itemCount: 2, isCollapsed: false });
     expect(rows[1]).toMatchObject({ kind: 'item', globalItemIndex: 0, projectId: 'workspace:/Users/test/alpha', isFirstInSection: true, isLastInSection: false });
     expect(rows[2]).toMatchObject({ kind: 'item', globalItemIndex: 1, projectId: 'workspace:/Users/test/alpha', isFirstInSection: false, isLastInSection: true });
-    expect(rows[3]).toMatchObject({ kind: 'projectHeader', projectId: 'unidentified', name: '未识别项目', allBulkSelected: true });
+    expect(rows[3]).toMatchObject({ kind: 'projectHeader', projectId: 'unidentified', name: '未识别项目', allBulkSelected: true, isCollapsed: false });
     expect(rows[4]).toMatchObject({ kind: 'item', globalItemIndex: 2, projectId: 'unidentified', isFirstInSection: true, isLastInSection: true });
+  });
+
+  it('collapses a project group: hides its item rows but keeps its header, and preserves globalItemIndex for later groups', () => {
+    const projectGroups: ProjectItemGroupDTO[] = [
+      {
+        projectId: 'workspace:/Users/test/alpha',
+        name: 'alpha',
+        workspacePath: '/Users/test/alpha',
+        itemCount: 2,
+        totalBytes: 8192,
+        bulkSelectableCount: 2,
+        individualOnlyCount: 0,
+        allBulkSelected: false,
+        isProtected: false,
+      },
+      {
+        projectId: 'unidentified',
+        name: '未识别项目',
+        itemCount: 1,
+        totalBytes: 1024,
+        bulkSelectableCount: 1,
+        individualOnlyCount: 0,
+        allBulkSelected: true,
+        isProtected: false,
+      },
+    ];
+    const collapsed = new Set(['workspace:/Users/test/alpha']);
+    const rows = buildVirtualRows(largeGroups, projectGroups, collapsed);
+    // alpha 分组头部保留，但不再输出它的两条条目行；unidentified 分组仍完整展开。
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toMatchObject({ kind: 'projectHeader', projectId: 'workspace:/Users/test/alpha', isCollapsed: true });
+    expect(rows[1]).toMatchObject({ kind: 'projectHeader', projectId: 'unidentified', isCollapsed: false });
+    // globalItemIndex 延续了 alpha 隐藏掉的 2 条，所以 unidentified 的条目仍从 2 开始。
+    expect(rows[2]).toMatchObject({ kind: 'item', globalItemIndex: 2, projectId: 'unidentified' });
   });
 
   it('computes visible and prefetch pages without duplicating loaded or in-flight pages', () => {

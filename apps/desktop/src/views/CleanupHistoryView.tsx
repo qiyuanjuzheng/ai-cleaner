@@ -549,6 +549,21 @@ export function CleanupHistoryView({
                           <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                             {rec.trashedCount} 项
                           </span>
+                          {rec.kind === 'uninstall' && (
+                            <span
+                              style={{
+                                fontSize: 10.5,
+                                fontWeight: 600,
+                                padding: '1px 6px',
+                                borderRadius: 999,
+                                background: 'var(--surface-selected-risk)',
+                                color: RECOMMENDATION_TEXT.notRecommended,
+                              }}
+                              data-testid="history-uninstall-badge"
+                            >
+                              卸载
+                            </span>
+                          )}
                           <span className="mono-num" style={{ fontSize: 11.5, color: 'var(--text-tertiary)' }}>
                             {formatDateTime(rec.timestamp)}
                           </span>

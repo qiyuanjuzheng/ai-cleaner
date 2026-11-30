@@ -57,9 +57,16 @@ actor SidecarServer {
         let summary: CleanupSelectionSummary
     }
 
+    private struct UninstallPreview {
+        let token: String
+        let plan: UninstallPlan
+    }
+
     private let platform: any PlatformAdapter
     private let scanner: any ScanPerforming
     private let cleaner: TrashCleaner
+    private let uninstallPlanner: UninstallPlanner
+    private let uninstallExecutor: UninstallExecutor
     private let directories: CustomDirectoryStore
     private let exclusions: ExcludedItemStore
     private let history: CleanupHistoryStore
@@ -79,18 +86,27 @@ actor SidecarServer {
     private var selectionRevision = 0
     private var selectedIDs: Set<String> = []
     private var preview: Preview?
+    private var uninstallPreview: UninstallPreview?
 
     init(platform: any PlatformAdapter = HostPlatformAdapter.shared, scanner: (any ScanPerforming)? = nil,
+         uninstallPlanner: UninstallPlanner? = nil, uninstallExecutor: UninstallExecutor? = nil,
          legacyAppearance: @escaping @Sendable () -> AppearanceMode? = SettingsStore.installedAppearance,
          emit: @escaping @Sendable (RPCValue) -> Void) {
         let scanner = scanner ?? ScanEngine(platform: platform)
+        let projectProtection = ProjectProtectionStore(platform: platform)
         self.scanner = scanner
         self.platform = platform
         self.cleaner = TrashCleaner(safetyGuard: scanner.safetyGuard)
+        self.uninstallPlanner = uninstallPlanner ?? UninstallPlanner(
+            platform: platform, safetyGuard: scanner.safetyGuard, projectProtection: projectProtection
+        )
+        self.uninstallExecutor = uninstallExecutor ?? UninstallExecutor(
+            platform: platform, safetyGuard: scanner.safetyGuard, projectProtection: projectProtection
+        )
         self.directories = CustomDirectoryStore(platform: platform, safetyGuard: scanner.safetyGuard)
         self.exclusions = ExcludedItemStore(platform: platform)
         self.history = CleanupHistoryStore(platform: platform)
-        self.projectProtection = ProjectProtectionStore(platform: platform)
+        self.projectProtection = projectProtection
         self.settings = SettingsStore(directory: platform.userDataDirectory(), legacyAppearance: legacyAppearance)
         self.emit = emit
     }
@@ -163,7 +179,7 @@ actor SidecarServer {
                 "protocolVersion": .string(Self.protocolVersion), "coreVersion": .string(Self.protocolVersion),
                 "platform": .string(platform.platform.rawValue),
                 "capabilities": .array([
-                    "scan", "scan.progress", "items", "selection", "trash", "customDirs", "history", "excluded", "projects", "settings"
+                    "scan", "scan.progress", "items", "selection", "trash", "uninstall", "customDirs", "history", "excluded", "projects", "settings"
                 ].map(RPCValue.string))
             ])
         }
@@ -184,7 +200,10 @@ actor SidecarServer {
         case "report.summary": return RPCWire.summary(try requiredSession(params).report)
         case "clients.list":
             let scan = try requiredSession(params)
-            return .object(["clients": .array(scan.report.clientSummaries.map(RPCWire.client))])
+            let statuses = uninstallPlanner.installStatuses()
+            return .object(["clients": .array(scan.report.clientSummaries.map { client in
+                RPCWire.client(client, installStatus: statuses[client.id])
+            })])
         case "items.query": return try queryItems(params, scan: requiredSession(params))
         case "items.get":
             let scan = try requiredSession(params)
@@ -204,6 +223,8 @@ actor SidecarServer {
             return selectionResult(scan)
         case "trash.preview": return try makePreview(requiredSession(params))
         case "trash.execute": return try executeTrash(params, scan: requiredSession(params))
+        case "uninstall.preview": return try previewUninstall(params)
+        case "uninstall.execute": return try executeUninstall(params)
         case "history.list": return try .object(["records": .model(withStorage { try history.loadChecked() })])
         case "history.delete":
             let id = try requiredUUID("id", in: params)
@@ -284,6 +305,7 @@ actor SidecarServer {
         session = nil
         replaceSelection([])
         preview = nil
+        uninstallPreview = nil
         scanTask = Task.detached(priority: .utility) { [weak self] in
             let isCancelled: @Sendable () -> Bool = {
                 cancelFlag.withLock { $0 }
@@ -531,6 +553,68 @@ actor SidecarServer {
             if let record = try history.record(result: result) { reply["historyRecord"] = try .model(record) }
         } catch {
             // Cleanup already happened. Preserve its result so the client cannot retry the same operation.
+            reply["historyError"] = RPCError.storage(error).value
+        }
+        return .object(reply)
+    }
+
+    private func previewUninstall(_ params: [String: RPCValue]) throws -> RPCValue {
+        let clientID = try requiredString("clientId", in: params)
+        let includeUserData = try optionalBool("includeUserData", in: params) ?? false
+        let includeCredentials = try optionalBool("includeCredentials", in: params) ?? false
+        let plan: UninstallPlan
+        do {
+            plan = try uninstallPlanner.plan(
+                clientID: clientID,
+                includeUserData: includeUserData,
+                includeCredentials: includeCredentials
+            )
+        } catch UninstallError.unknownClient {
+            throw RPCError.invalidParams
+        }
+        let token: String?
+        if plan.isExecutable {
+            let issued = UUID().uuidString
+            uninstallPreview = UninstallPreview(token: issued, plan: plan)
+            token = issued
+        } else {
+            uninstallPreview = nil
+            token = nil
+        }
+        return .object([
+            "confirmationToken": token.map(RPCValue.string) ?? .null,
+            "plan": RPCWire.uninstallPlan(plan)
+        ])
+    }
+
+    private func executeUninstall(_ params: [String: RPCValue]) throws -> RPCValue {
+        let token = try requiredString("confirmationToken", in: params)
+        guard let current = uninstallPreview, current.token == token else {
+            throw RPCError.invalidConfirmation
+        }
+        let acknowledged = try optionalBool("acknowledgedDataLoss", in: params) ?? false
+        if current.plan.includeCredentials && !acknowledged {
+            throw RPCError.riskConfirmation
+        }
+        uninstallPreview = nil
+        let result = uninstallExecutor.execute(plan: current.plan)
+        let cleanupResult = result.asCleanupResult()
+        if let scan = session, !cleanupResult.trashedItems.isEmpty {
+            let protectedPaths = (try? withStorage { try projectProtection.load() }) ?? scan.protectedPaths
+            let excludedItems = (try? withStorage { try exclusions.loadChecked() }) ?? []
+            let report = scan.rawReport.removing(trashedRecords: cleanupResult.trashedItems)
+            refreshSession(scan, report: report, protectedPaths: protectedPaths, excludedItems: excludedItems)
+        }
+        var reply: [String: RPCValue] = [
+            "result": RPCWire.uninstallResult(result),
+            "reportRevision": .count(reportRevision)
+        ]
+        do {
+            if let record = try history.record(result: cleanupResult, kind: .uninstall) {
+                reply["historyRecord"] = try .model(record)
+            }
+        } catch {
+            // Uninstall already happened. Preserve its result so the client cannot retry the same operation.
             reply["historyError"] = RPCError.storage(error).value
         }
         return .object(reply)

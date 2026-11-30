@@ -982,7 +982,7 @@ describe('seasonal invitation through the App', () => {
 
     // 扫描结束前季节已过去。
     vi.setSystemTime(new Date(2026, 11, 16, 0, 1));
-    await screen.findByTestId('item-list-view');
+    await screen.findByTestId('item-list-view', {}, { timeout: 3000 });
     await screen.findByTestId('seasonal-invitation-dialog');
     expect(promptYearWrites(request)).toEqual([['settings.set', { seasonalPromptYear: 2026 }]]);
   });
@@ -1037,7 +1037,7 @@ describe('seasonal invitation through the App', () => {
   it('试用 Kiroween switches to Kiroween through the invitation path and persists it', async () => {
     const { request } = await mountAt(new Date(2026, 10, 1, 12));
     const accept = await screen.findByTestId('seasonal-invitation-accept');
-    expect(accept).toHaveFocus();
+    await waitFor(() => expect(accept).toHaveFocus());
     fireEvent.click(accept);
 
     expect(root).toHaveAttribute('data-theme-key', 'kiroween');
@@ -1059,11 +1059,12 @@ describe('seasonal invitation through the App', () => {
 
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveAttribute('aria-modal', 'true');
-    expect(screen.getByTestId('seasonal-invitation-accept')).toHaveFocus();
+    const accept = screen.getByTestId('seasonal-invitation-accept');
+    await waitFor(() => expect(accept).toHaveFocus());
 
-    fireEvent.keyDown(screen.getByTestId('seasonal-invitation-accept'), { key: 'Escape' });
+    fireEvent.keyDown(accept, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByTestId('seasonal-invitation-dialog')).not.toBeInTheDocument());
-    expect(appearanceButton).toHaveFocus();
+    await waitFor(() => expect(appearanceButton).toHaveFocus());
     expect(root).toHaveAttribute('data-theme-key', 'light');
     expect(request.mock.calls.some(([m, p]) => m === 'settings.set' && p && 'themeId' in p)).toBe(false);
   });

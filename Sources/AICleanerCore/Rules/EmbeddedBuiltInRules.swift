@@ -237,6 +237,32 @@ enum EmbeddedBuiltInRules {
       {"id":"kiro-protected-extensions","displayName":"已安装扩展目录 (extensions)","explanation":"包含 Kiro 已安装的编辑器扩展，体积较大但删除后需全部重装，不建议清理。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".kiro/extensions"},
       {"id":"kiro-protected-steering","displayName":"规则与技能目录 (steering)","explanation":"保存自定义项目引导规则，不建议清理。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".kiro/steering"}
     ]},
+    {"accentToken":"kiro","description":"KiroCrew 多智能体工作台的聊天会话、网关日志、构建缓存与 Electron 渲染缓存","id":"kirocrew","name":"KiroCrew","protectedSummary":"已锁定保护 ~/.kiro/crew/config.json、workspace/memory、knowledge.db、memory_stores 与 members","symbolName":"person.3.fill","rules":[
+      {"id":"kirocrew-sessions","displayName":"聊天会话记录","category":"sessions","mode":"recursiveFiles","allowedFileSuffixes":[".jsonl"],"explanation":"按单条对话展示 KiroCrew 历史会话文件（.jsonl），请按需勾选。","root":"home","relativePath":".kiro/crew/sessions"},
+      {"id":"kirocrew-gateway-log","displayName":"网关运行日志 (gateway.log)","category":"logs","mode":"children","explanation":"KiroCrew Gateway 守护进程输出日志，建议清理。","root":"home","relativePath":".kiro/crew/gateway.log"},
+      {"id":"kirocrew-build-cache","displayName":"构建与 CLI 缓存 (kirocrew-build)","category":"cache","mode":"directory","explanation":"KiroCrew 下载与构建临时缓存，清理后可自动重建。","root":"home","relativePath":".cache/kirocrew-build"},
+      {"id":"kirocrew-sys-cache","displayName":"系统级应用缓存","category":"cache","mode":"directory","explanation":"macOS Caches 目录下的 KiroCrew 缓存，建议清理。","root":"caches","relativePath":"KiroCrew"},
+      {"id":"kirocrew-bundle-cache","displayName":"应用包标识缓存","category":"cache","mode":"directory","explanation":"macOS 应用容器网络与资源缓存，建议清理。","root":"caches","relativePath":"com.amazon.kiro.crew"},
+      {"id":"kirocrew-shipit-cache","displayName":"自动更新缓存 (ShipIt)","category":"temporary","mode":"directory","explanation":"桌面端自动更新下载的临时安装包缓存，建议清理。","root":"caches","relativePath":"com.amazon.kiro.crew.ShipIt"},
+      {"id":"kirocrew-sys-logs","displayName":"系统运行日志","category":"logs","mode":"directory","explanation":"macOS Logs 目录下的 KiroCrew 日志。","root":"logs","relativePath":"KiroCrew"},
+      {"id":"kirocrew-cache","displayName":"应用网络缓存 (Cache)","category":"cache","mode":"directory","explanation":"应用静态资源与网络缓存，清理后按需自动重建，不影响登录。","root":"appSupport","relativePath":"KiroCrew/Cache"},
+      {"id":"kirocrew-code-cache","displayName":"脚本编译缓存 (Code Cache)","category":"cache","mode":"directory","explanation":"JS/WASM 编译缓存，下次启动时自动重建。","root":"appSupport","relativePath":"KiroCrew/Code Cache"},
+      {"id":"kirocrew-gpu-cache","displayName":"GPU 渲染缓存","category":"cache","mode":"directory","explanation":"图形渲染管线缓存，重启自动重建。","root":"appSupport","relativePath":"KiroCrew/GPUCache"},
+      {"id":"kirocrew-gpu-persistent-cache","displayName":"GPU 持久缓存","category":"cache","mode":"directory","explanation":"持久化图形渲染缓存，清理后按需重建。","root":"appSupport","relativePath":"KiroCrew/GPUPersistentCache"},
+      {"id":"kirocrew-shader-cache","displayName":"着色器缓存 (GrShaderCache)","category":"cache","mode":"directory","explanation":"Skia 图形着色器编译缓存，清理后按需重建。","root":"appSupport","relativePath":"KiroCrew/GrShaderCache"},
+      {"id":"kirocrew-graphite-dawn-cache","displayName":"Graphite Dawn 缓存","category":"cache","mode":"directory","explanation":"图形引擎着色器缓存，清理后按需重建。","root":"appSupport","relativePath":"KiroCrew/GraphiteDawnCache"},
+      {"id":"kirocrew-dawn-graphite","displayName":"Dawn Graphite 缓存","category":"cache","mode":"directory","explanation":"图形后端着色器缓存，清理后按需重建。","root":"appSupport","relativePath":"KiroCrew/DawnGraphiteCache"},
+      {"id":"kirocrew-dawn-webgpu","displayName":"Dawn WebGPU 缓存","category":"cache","mode":"directory","explanation":"WebGPU 图形缓存，清理后按需重建。","root":"appSupport","relativePath":"KiroCrew/DawnWebGPUCache"},
+      {"id":"kirocrew-crashpad","displayName":"崩溃转储日志 (Crashpad)","category":"logs","mode":"directory","explanation":"应用异常退出时生成的崩溃诊断日志。","root":"appSupport","relativePath":"KiroCrew/Crashpad"},
+      {"id":"kirocrew-app-logs","displayName":"应用运行日志","category":"logs","mode":"directory","explanation":"按日期归档的客户端运行日志，清理不影响业务数据。","root":"appSupport","relativePath":"KiroCrew/logs"},
+      {"id":"kirocrew-cached-data","displayName":"字节码缓存 (CachedData)","category":"cache","mode":"directory","explanation":"V8 字节码与内置脚本缓存，体积常较大，启动后自动重建。","root":"appSupport","relativePath":"KiroCrew/CachedData"},
+      {"id":"kirocrew-cached-vsix","displayName":"扩展安装包缓存 (CachedExtensionVSIXs)","category":"temporary","mode":"directory","explanation":"插件安装/更新后遗留的 VSIX 压缩包，不影响已安装扩展。","root":"appSupport","relativePath":"KiroCrew/CachedExtensionVSIXs"},
+      {"id":"kirocrew-protected-config","displayName":"核心配置文件 (config.json)","explanation":"保存 KiroCrew 网关与远端主机配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".kiro/crew/config.json"},
+      {"id":"kirocrew-protected-memory","displayName":"工作区记忆目录 (workspace/memory)","explanation":"保存用户偏好、项目记忆与历史摘要，不建议清理。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".kiro/crew/workspace/memory"},
+      {"id":"kirocrew-protected-knowledge","displayName":"知识库数据库 (workspace/knowledge)","explanation":"包含 knowledge.db（FTS5 索引与向量知识图谱），不建议清理。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".kiro/crew/workspace/knowledge"},
+      {"id":"kirocrew-protected-memory-stores","displayName":"成员记忆库 (memory_stores)","explanation":"保存各智能体成员的 SQLite 记忆与经验库，不建议清理。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".kiro/crew/memory_stores"},
+      {"id":"kirocrew-protected-members","displayName":"成员定义目录 (members)","explanation":"保存自定义 Crew 成员身份与角色定义，不建议清理。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".kiro/crew/members"}
+    ]},
     {"accentToken":"zcode","description":"智谱 ZCode 与智谱清言桌面端的会话工作区、操作产物、缓存与日志","id":"zcode","name":"ZCode / 智谱清言","protectedSummary":"已锁定保护 ~/.zcode/{agents, cli, bundled-agents} 与 ai.z.zcode 密钥存储","symbolName":"z.square.fill","rules":[
       {"id":"zcode-workspace","displayName":"ZCode 会话工作区 (workspace)","category":"sessions","mode":"children","explanation":"按任务/会话保存的 ZCode 工作产物，确认一次性任务完成后可清理。","root":"home","relativePath":".zcode/workspace"},
       {"id":"zcode-projects","displayName":"ZCode 项目会话 (projects)","category":"sessions","mode":"children","explanation":"项目维度保存的会话目录，按需勾选清理。","root":"home","relativePath":".zcode/projects"},
@@ -519,6 +545,114 @@ enum EmbeddedBuiltInRules {
       {"id":"zed-sys-cache","displayName":"Zed 系统缓存","category":"cache","mode":"directory","explanation":"Zed 编辑器运行缓存，清理后按需自动重建。","root":"caches","relativePath":"dev.zed.Zed"},
       {"id":"zed-sys-logs","displayName":"Zed 运行日志","category":"logs","mode":"directory","explanation":"Zed 运行与诊断日志，建议清理。","root":"logs","relativePath":"Zed"},
       {"id":"zed-protected-config","displayName":"Zed 核心配置 (~/.config/zed)","explanation":"保存编辑器设置、快捷键与 AI 模型配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".config/zed"}
+    ]},
+    {"accentToken":"goose","description":"Block / Linux Foundation 开源 AI 编程与自动化 Agent 的运行日志、会话与桌面缓存","id":"goose","name":"Goose","protectedSummary":"已锁定保护 config.yaml、secrets.yaml 与 sessions.db 会话数据库","symbolName":"bird","rules":[
+      {"id":"goose-logs","displayName":"Goose 运行日志","category":"logs","mode":"children","explanation":"Goose CLI 与守护进程运行日志，建议清理。","root":"home","relativePath":".local/state/goose/logs"},
+      {"id":"goose-sys-cache","displayName":"系统级应用缓存","category":"cache","mode":"directory","explanation":"macOS Caches 目录下的 Goose 桌面端缓存，建议清理。","root":"caches","relativePath":"Goose"},
+      {"id":"goose-sys-logs","displayName":"系统运行日志","category":"logs","mode":"directory","explanation":"macOS Logs 目录下的 Goose 日志。","root":"logs","relativePath":"Goose"},
+      {"id":"goose-cache","displayName":"应用网络缓存 (Cache)","category":"cache","mode":"directory","explanation":"应用静态资源与网络缓存，清理后按需自动重建，不影响登录。","root":"appSupport","relativePath":"Goose/Cache"},
+      {"id":"goose-code-cache","displayName":"脚本编译缓存 (Code Cache)","category":"cache","mode":"directory","explanation":"JS/WASM 编译缓存，下次启动时自动重建。","root":"appSupport","relativePath":"Goose/Code Cache"},
+      {"id":"goose-gpu-cache","displayName":"GPU 渲染缓存","category":"cache","mode":"directory","explanation":"图形渲染管线缓存，重启自动重建。","root":"appSupport","relativePath":"Goose/GPUCache"},
+      {"id":"goose-gpu-persistent-cache","displayName":"GPU 持久缓存","category":"cache","mode":"directory","explanation":"持久化图形渲染缓存，清理后按需重建。","root":"appSupport","relativePath":"Goose/GPUPersistentCache"},
+      {"id":"goose-shader-cache","displayName":"着色器缓存 (GrShaderCache)","category":"cache","mode":"directory","explanation":"Skia 图形着色器编译缓存，清理后按需重建。","root":"appSupport","relativePath":"Goose/GrShaderCache"},
+      {"id":"goose-graphite-dawn-cache","displayName":"Graphite Dawn 缓存","category":"cache","mode":"directory","explanation":"图形引擎着色器缓存，清理后按需重建。","root":"appSupport","relativePath":"Goose/GraphiteDawnCache"},
+      {"id":"goose-dawn-graphite","displayName":"Dawn Graphite 缓存","category":"cache","mode":"directory","explanation":"图形后端着色器缓存，清理后按需重建。","root":"appSupport","relativePath":"Goose/DawnGraphiteCache"},
+      {"id":"goose-dawn-webgpu","displayName":"Dawn WebGPU 缓存","category":"cache","mode":"directory","explanation":"WebGPU 图形缓存，清理后按需重建。","root":"appSupport","relativePath":"Goose/DawnWebGPUCache"},
+      {"id":"goose-crashpad","displayName":"崩溃转储日志 (Crashpad)","category":"logs","mode":"directory","explanation":"应用异常退出时生成的崩溃诊断日志。","root":"appSupport","relativePath":"Goose/Crashpad"},
+      {"id":"goose-app-logs","displayName":"应用运行日志","category":"logs","mode":"directory","explanation":"按日期归档的客户端运行日志，清理不影响业务数据。","root":"appSupport","relativePath":"Goose/logs"},
+      {"id":"goose-cached-data","displayName":"字节码缓存 (CachedData)","category":"cache","mode":"directory","explanation":"V8 字节码与内置脚本缓存，体积常较大，启动后自动重建。","root":"appSupport","relativePath":"Goose/CachedData"},
+      {"id":"goose-cached-vsix","displayName":"扩展安装包缓存 (CachedExtensionVSIXs)","category":"temporary","mode":"directory","explanation":"插件安装/更新后遗留的 VSIX 压缩包，不影响已安装扩展。","root":"appSupport","relativePath":"Goose/CachedExtensionVSIXs"},
+      {"id":"goose-protected-config","displayName":"核心配置 (config.yaml)","explanation":"保存模型与 MCP 扩展配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".config/goose/config.yaml"},
+      {"id":"goose-protected-secrets","displayName":"密钥配置 (secrets.yaml)","explanation":"保存本地 API Key 凭据，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".config/goose/secrets.yaml"},
+      {"id":"goose-protected-sessions-db","displayName":"会话主数据库 (sessions.db)","explanation":"Goose 历史对话 SQLite 主库，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".local/share/goose/sessions/sessions.db"}
+    ]},
+    {"accentToken":"qwenCode","description":"阿里通义千问开源终端编程 Agent 的会话记录、运行日志与临时缓存","id":"qwen-code","name":"Qwen Code","protectedSummary":"已锁定保护 ~/.qwen/settings.json 与 oauth_creds.json 登录凭据","symbolName":"terminal","rules":[
+      {"id":"qwen-code-projects","displayName":"项目会话记录","category":"sessions","mode":"children","explanation":"按项目保存的 Qwen Code 对话记录，请按需勾选。","root":"home","relativePath":".qwen/projects"},
+      {"id":"qwen-code-tmp","displayName":"临时目录 (tmp)","category":"temporary","mode":"directory","explanation":"Qwen Code 运行产生的临时文件，建议清理。","root":"home","relativePath":".qwen/tmp"},
+      {"id":"qwen-code-cache","displayName":"运行缓存 (cache)","category":"cache","mode":"directory","explanation":"Qwen Code 本地运行缓存，清理后自动重建。","root":"home","relativePath":".qwen/cache"},
+      {"id":"qwen-code-logs","displayName":"诊断日志 (logs)","category":"logs","mode":"children","explanation":"Qwen Code 守护进程与执行日志，建议清理。","root":"home","relativePath":".qwen/logs"},
+      {"id":"qwen-code-protected-settings","displayName":"核心配置 (settings.json)","explanation":"保存全局模型与工具偏好配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".qwen/settings.json"},
+      {"id":"qwen-code-protected-oauth","displayName":"登录凭据 (oauth_creds.json)","explanation":"保存 Qwen 账号 OAuth 登录态，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".qwen/oauth_creds.json"}
+    ]},
+    {"accentToken":"openclaw","description":"本地优先多渠道 AI Agent 网关的会话记录、网关日志与缓存","id":"openclaw","name":"OpenClaw","protectedSummary":"已锁定保护 ~/.openclaw/openclaw.json 配置与 credentials 凭据目录","symbolName":"sparkles","rules":[
+      {"id":"openclaw-sessions","displayName":"对话会话记录","category":"sessions","mode":"children","explanation":"OpenClaw 本地保存的对话与任务会话记录，请按需勾选。","root":"home","relativePath":".openclaw/sessions"},
+      {"id":"openclaw-logs","displayName":"网关与代理日志","category":"logs","mode":"children","explanation":"OpenClaw Gateway 与 Agent 运行日志，建议清理。","root":"home","relativePath":".openclaw/logs"},
+      {"id":"openclaw-cache","displayName":"本地缓存 (cache)","category":"cache","mode":"directory","explanation":"OpenClaw 运行缓存，清理后可自动重建。","root":"home","relativePath":".openclaw/cache"},
+      {"id":"openclaw-protected-config","displayName":"核心配置 (openclaw.json)","explanation":"保存网关、渠道与技能核心配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".openclaw/openclaw.json"},
+      {"id":"openclaw-protected-credentials","displayName":"认证凭据目录 (credentials)","explanation":"保存模型 API Key 与各消息渠道 Token，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".openclaw/credentials"}
+    ]},
+    {"accentToken":"aider","description":"开源终端结对编程助手的全局缓存与输入历史（不触碰项目工作区）","id":"aider","name":"Aider","protectedSummary":"已锁定保护 ~/.aider/oauth-keys.env 凭据与 ~/.aider.conf.yml 全局配置","symbolName":"terminal","rules":[
+      {"id":"aider-caches","displayName":"全局运行缓存 (caches)","category":"cache","mode":"directory","explanation":"Aider 全局模型元数据与提示缓存，清理后自动重建。","root":"home","relativePath":".aider/caches"},
+      {"id":"aider-input-history","displayName":"全局输入历史 (input.history)","category":"sessions","mode":"children","explanation":"Aider 命令行输入历史记录，可按需清理。","root":"home","relativePath":".aider/input.history"},
+      {"id":"aider-protected-oauth","displayName":"认证凭据 (oauth-keys.env)","explanation":"保存 Aider 登录密钥与 API 凭据，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".aider/oauth-keys.env"},
+      {"id":"aider-protected-conf","displayName":"全局配置文件 (.aider.conf.yml)","explanation":"保存用户默认模型与行为配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".aider.conf.yml"}
+    ]},
+    {"accentToken":"warp","description":"集成 Warp Agent 的现代 AI 终端的运行日志、网络缓存与临时数据","id":"warp","name":"Warp","protectedSummary":"已锁定保护 settings.toml 配置、自定义主题与系统钥匙串凭据","symbolName":"rectangle.and.text.magnifyingglass","rules":[
+      {"id":"warp-sys-cache","displayName":"Warp 稳定版缓存","category":"cache","mode":"directory","explanation":"macOS Caches 目录下的 Warp 应用缓存，建议清理。","root":"caches","relativePath":"dev.warp.Warp-Stable"},
+      {"id":"warp-preview-cache","displayName":"Warp Preview 缓存","category":"cache","mode":"directory","explanation":"macOS Caches 目录下的 Warp Preview 缓存，建议清理。","root":"caches","relativePath":"dev.warp.Warp-Preview"},
+      {"id":"warp-log","displayName":"Warp 运行日志 (warp.log)","category":"logs","mode":"children","explanation":"Warp 桌面端运行日志文件，建议清理。","root":"logs","relativePath":"warp.log"},
+      {"id":"warp-preview-log","displayName":"Warp Preview 日志","category":"logs","mode":"children","explanation":"Warp Preview 诊断日志文件，建议清理。","root":"logs","relativePath":"warp_preview.log"},
+      {"id":"warp-protected-settings","displayName":"核心配置 (settings.toml)","explanation":"保存 Warp 终端与 Agent 全局偏好，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".warp/settings.toml"},
+      {"id":"warp-protected-themes","displayName":"自定义主题目录 (themes)","explanation":"保存个人自定义终端主题，不建议清理。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".warp/themes"}
+    ]},
+    {"accentToken":"msty","description":"本地与云端大模型桌面工作台的 Electron 渲染缓存、更新包与日志","id":"msty","name":"Msty Studio","protectedSummary":"已锁定保护本地模型权重（models/models-mlx）、Gifnoc.nosj 配置与本地对话数据库","symbolName":"cube.fill","rules":[
+      {"id":"msty-sys-cache","displayName":"系统级应用缓存","category":"cache","mode":"directory","explanation":"macOS Caches 目录下的 Msty Studio 缓存，建议清理。","root":"caches","relativePath":"com.msty.studio"},
+      {"id":"msty-shipit-cache","displayName":"自动更新缓存 (ShipIt)","category":"temporary","mode":"directory","explanation":"Msty Studio 自动更新下载的临时安装包，建议清理。","root":"caches","relativePath":"com.msty.studio.ShipIt"},
+      {"id":"msty-sys-logs","displayName":"系统运行日志","category":"logs","mode":"directory","explanation":"macOS Logs 目录下的 Msty Studio 日志。","root":"logs","relativePath":"MstyStudio"},
+      {"id":"msty-cache","displayName":"应用网络缓存 (Cache)","category":"cache","mode":"directory","explanation":"应用静态资源与网络缓存，清理后按需自动重建，不影响登录。","root":"appSupport","relativePath":"MstyStudio/Cache"},
+      {"id":"msty-code-cache","displayName":"脚本编译缓存 (Code Cache)","category":"cache","mode":"directory","explanation":"JS/WASM 编译缓存，下次启动时自动重建。","root":"appSupport","relativePath":"MstyStudio/Code Cache"},
+      {"id":"msty-gpu-cache","displayName":"GPU 渲染缓存","category":"cache","mode":"directory","explanation":"图形渲染管线缓存，重启自动重建。","root":"appSupport","relativePath":"MstyStudio/GPUCache"},
+      {"id":"msty-gpu-persistent-cache","displayName":"GPU 持久缓存","category":"cache","mode":"directory","explanation":"持久化图形渲染缓存，清理后按需重建。","root":"appSupport","relativePath":"MstyStudio/GPUPersistentCache"},
+      {"id":"msty-shader-cache","displayName":"着色器缓存 (GrShaderCache)","category":"cache","mode":"directory","explanation":"Skia 图形着色器编译缓存，清理后按需重建。","root":"appSupport","relativePath":"MstyStudio/GrShaderCache"},
+      {"id":"msty-graphite-dawn-cache","displayName":"Graphite Dawn 缓存","category":"cache","mode":"directory","explanation":"图形引擎着色器缓存，清理后按需重建。","root":"appSupport","relativePath":"MstyStudio/GraphiteDawnCache"},
+      {"id":"msty-dawn-graphite","displayName":"Dawn Graphite 缓存","category":"cache","mode":"directory","explanation":"图形后端着色器缓存，清理后按需重建。","root":"appSupport","relativePath":"MstyStudio/DawnGraphiteCache"},
+      {"id":"msty-dawn-webgpu","displayName":"Dawn WebGPU 缓存","category":"cache","mode":"directory","explanation":"WebGPU 图形缓存，清理后按需重建。","root":"appSupport","relativePath":"MstyStudio/DawnWebGPUCache"},
+      {"id":"msty-crashpad","displayName":"崩溃转储日志 (Crashpad)","category":"logs","mode":"directory","explanation":"应用异常退出时生成的崩溃诊断日志。","root":"appSupport","relativePath":"MstyStudio/Crashpad"},
+      {"id":"msty-app-logs","displayName":"应用运行日志","category":"logs","mode":"directory","explanation":"按日期归档的客户端运行日志，清理不影响业务数据。","root":"appSupport","relativePath":"MstyStudio/logs"},
+      {"id":"msty-cached-data","displayName":"字节码缓存 (CachedData)","category":"cache","mode":"directory","explanation":"V8 字节码与内置脚本缓存，体积常较大，启动后自动重建。","root":"appSupport","relativePath":"MstyStudio/CachedData"},
+      {"id":"msty-cached-vsix","displayName":"扩展安装包缓存 (CachedExtensionVSIXs)","category":"temporary","mode":"directory","explanation":"插件安装/更新后遗留的 VSIX 压缩包，不影响已安装扩展。","root":"appSupport","relativePath":"MstyStudio/CachedExtensionVSIXs"},
+      {"id":"msty-protected-models","displayName":"本地模型权重 (models)","explanation":"体积较大的本地大模型权重文件，删除后需重新下载，不建议清理。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"appSupport","relativePath":"MstyStudio/models"},
+      {"id":"msty-protected-models-mlx","displayName":"MLX 模型权重 (models-mlx)","explanation":"Apple Silicon MLX 本地模型文件，不建议清理。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"appSupport","relativePath":"MstyStudio/models-mlx"},
+      {"id":"msty-protected-config","displayName":"服务配置 (Gifnoc.nosj)","explanation":"保存 Msty Studio 本地服务路由与路径配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"appSupport","relativePath":"MstyStudio/Gifnoc.nosj"}
+    ]},
+    {"accentToken":"gpt4all","description":"Nomic AI 开源本地大模型客户端的运行缓存与模型存储透明展示","id":"gpt4all","name":"GPT4All","protectedSummary":"已锁定保护已下载的 GGUF 模型目录与用户配置文件","symbolName":"cpu","rules":[
+      {"id":"gpt4all-sys-cache","displayName":"系统级应用缓存","category":"cache","mode":"directory","explanation":"macOS Caches 目录下的 GPT4All 缓存，建议清理。","root":"caches","relativePath":"nomic.ai/GPT4All"},
+      {"id":"gpt4all-python-cache","displayName":"Python SDK 模型缓存","category":"cache","mode":"directory","explanation":"GPT4All Python 绑定缓存目录，请确认后清理。","recommendation":"reviewSuggested","root":"home","relativePath":".cache/gpt4all"},
+      {"id":"gpt4all-protected-models","displayName":"模型与对话目录 (GPT4All)","explanation":"保存本地 GGUF 模型权重与 LocalDocs 数据库，不建议清理。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"appSupport","relativePath":"nomic.ai/GPT4All"},
+      {"id":"gpt4all-protected-config","displayName":"配置文件目录 (gpt4all.io)","explanation":"保存 GPT4All 应用配置与偏好设置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".config/gpt4all.io"}
+    ]},
+    {"accentToken":"lobehub","description":"开源 AI 桌面工作台（LobeChat Desktop）的渲染缓存、日志与本地存储状态","id":"lobehub","name":"LobeHub","protectedSummary":"已锁定保护 Local Storage、IndexedDB 登录态与本地数据库","symbolName":"bubble.left.and.bubble.right.fill","rules":[
+      {"id":"lobehub-sys-cache","displayName":"系统级应用缓存","category":"cache","mode":"directory","explanation":"macOS Caches 目录下的 LobeHub 缓存，建议清理。","root":"caches","relativePath":"LobeHub"},
+      {"id":"lobehub-sys-logs","displayName":"系统运行日志","category":"logs","mode":"directory","explanation":"macOS Logs 目录下的 LobeHub 日志。","root":"logs","relativePath":"LobeHub"},
+      {"id":"lobehub-cache","displayName":"应用网络缓存 (Cache)","category":"cache","mode":"directory","explanation":"应用静态资源与网络缓存，清理后按需自动重建，不影响登录。","root":"appSupport","relativePath":"LobeHub/Cache"},
+      {"id":"lobehub-code-cache","displayName":"脚本编译缓存 (Code Cache)","category":"cache","mode":"directory","explanation":"JS/WASM 编译缓存，下次启动时自动重建。","root":"appSupport","relativePath":"LobeHub/Code Cache"},
+      {"id":"lobehub-gpu-cache","displayName":"GPU 渲染缓存","category":"cache","mode":"directory","explanation":"图形渲染管线缓存，重启自动重建。","root":"appSupport","relativePath":"LobeHub/GPUCache"},
+      {"id":"lobehub-gpu-persistent-cache","displayName":"GPU 持久缓存","category":"cache","mode":"directory","explanation":"持久化图形渲染缓存，清理后按需重建。","root":"appSupport","relativePath":"LobeHub/GPUPersistentCache"},
+      {"id":"lobehub-shader-cache","displayName":"着色器缓存 (GrShaderCache)","category":"cache","mode":"directory","explanation":"Skia 图形着色器编译缓存，清理后按需重建。","root":"appSupport","relativePath":"LobeHub/GrShaderCache"},
+      {"id":"lobehub-graphite-dawn-cache","displayName":"Graphite Dawn 缓存","category":"cache","mode":"directory","explanation":"图形引擎着色器缓存，清理后按需重建。","root":"appSupport","relativePath":"LobeHub/GraphiteDawnCache"},
+      {"id":"lobehub-dawn-graphite","displayName":"Dawn Graphite 缓存","category":"cache","mode":"directory","explanation":"图形后端着色器缓存，清理后按需重建。","root":"appSupport","relativePath":"LobeHub/DawnGraphiteCache"},
+      {"id":"lobehub-dawn-webgpu","displayName":"Dawn WebGPU 缓存","category":"cache","mode":"directory","explanation":"WebGPU 图形缓存，清理后按需重建。","root":"appSupport","relativePath":"LobeHub/DawnWebGPUCache"},
+      {"id":"lobehub-crashpad","displayName":"崩溃转储日志 (Crashpad)","category":"logs","mode":"directory","explanation":"应用异常退出时生成的崩溃诊断日志。","root":"appSupport","relativePath":"LobeHub/Crashpad"},
+      {"id":"lobehub-app-logs","displayName":"应用运行日志","category":"logs","mode":"directory","explanation":"按日期归档的客户端运行日志，清理不影响业务数据。","root":"appSupport","relativePath":"LobeHub/logs"},
+      {"id":"lobehub-cached-data","displayName":"字节码缓存 (CachedData)","category":"cache","mode":"directory","explanation":"V8 字节码与内置脚本缓存，体积常较大，启动后自动重建。","root":"appSupport","relativePath":"LobeHub/CachedData"},
+      {"id":"lobehub-cached-vsix","displayName":"扩展安装包缓存 (CachedExtensionVSIXs)","category":"temporary","mode":"directory","explanation":"插件安装/更新后遗留的 VSIX 压缩包，不影响已安装扩展。","root":"appSupport","relativePath":"LobeHub/CachedExtensionVSIXs"},
+      {"id":"lobehub-protected-local-storage","displayName":"本地状态 (Local Storage)","explanation":"保存登录态与偏好配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"appSupport","relativePath":"LobeHub/Local Storage"},
+      {"id":"lobehub-protected-indexeddb","displayName":"本地数据库 (IndexedDB)","explanation":"保存本地会话与助手配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"appSupport","relativePath":"LobeHub/IndexedDB"},
+      {"id":"lobehub-protected-legacy-db","displayName":"历史本地数据库 (lobehub-storage)","explanation":"保存早期版本的本地对话与插件数据，不建议清理。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"appSupport","relativePath":"lobehub-storage"}
+    ]},
+    {"accentToken":"continue","description":"开源 AI 编程助手的聊天会话、可重建代码库索引、运行缓存与日志","id":"continue","name":"Continue","protectedSummary":"已锁定保护 ~/.continue/config.yaml 与 config.json 核心配置","symbolName":"chevron.left.forwardslash.chevron.right","rules":[
+      {"id":"continue-sessions","displayName":"聊天会话记录 (sessions)","category":"sessions","mode":"children","explanation":"Continue 保存的历史聊天线程，请按需勾选。","root":"home","relativePath":".continue/sessions"},
+      {"id":"continue-index","displayName":"代码库索引缓存 (index)","category":"cache","mode":"directory","explanation":"代码库与文档向量索引缓存，清理后下次在 IDE 中会自动重建。","recommendation":"reviewSuggested","root":"home","relativePath":".continue/index"},
+      {"id":"continue-cache","displayName":"通用运行缓存 (cache)","category":"cache","mode":"directory","explanation":"Continue 网络与资源缓存，清理后自动重建。","root":"home","relativePath":".continue/cache"},
+      {"id":"continue-logs","displayName":"扩展运行日志 (logs)","category":"logs","mode":"children","explanation":"Continue 核心与扩展诊断日志，建议清理。","root":"home","relativePath":".continue/logs"},
+      {"id":"continue-protected-yaml","displayName":"核心配置 (config.yaml)","explanation":"保存模型、提示词与上下文提供者配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".continue/config.yaml"},
+      {"id":"continue-protected-json","displayName":"旧版配置 (config.json)","explanation":"保存 Continue 兼容配置文件，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".continue/config.json"}
+    ]},
+    {"accentToken":"amp","description":"Sourcegraph Amp 终端编程 Agent 的运行缓存与诊断日志","id":"amp","name":"Amp","protectedSummary":"已锁定保护 amp settings.json 配置与 secrets.json 登录凭据","symbolName":"bolt.fill","rules":[
+      {"id":"amp-cache","displayName":"运行与下载缓存 (cache)","category":"cache","mode":"directory","explanation":"Sourcegraph Amp 临时与下载缓存，建议清理。","root":"home","relativePath":".cache/amp"},
+      {"id":"amp-logs","displayName":"运行诊断日志 (logs)","category":"logs","mode":"children","explanation":"Amp CLI 诊断日志，建议清理。","root":"home","relativePath":".local/share/amp/logs"},
+      {"id":"amp-protected-settings","displayName":"核心配置 (settings.json)","explanation":"保存 Amp 权限与 MCP 服务配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".config/amp/settings.json"},
+      {"id":"amp-protected-secrets","displayName":"登录凭据 (secrets.json)","explanation":"保存 Amp 登录态与密钥，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".local/share/amp/secrets.json"}
     ]}
     ]
     """#
@@ -739,6 +873,28 @@ enum EmbeddedBuiltInRules {
       {"id":"kiro-cached-vsix","displayName":"扩展安装包缓存 (CachedExtensionVSIXs)","category":"temporary","mode":"directory","explanation":"插件安装/更新后遗留的 VSIX 压缩包，不影响已安装扩展。","recommendation":"reviewSuggested","root":"appData","relativePath":"Kiro/CachedExtensionVSIXs"},
       {"id":"kiro-protected-extensions","displayName":"已安装扩展目录 (extensions)","explanation":"包含 Kiro 已安装的编辑器扩展，体积较大但删除后需全部重装，不建议清理。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".kiro/extensions"},
       {"id":"kiro-protected-steering","displayName":"规则与技能目录 (steering)","explanation":"保存自定义项目引导规则，不建议清理。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".kiro/steering"}
+    ]},
+    {"accentToken":"kiro","description":"KiroCrew 多智能体工作台的聊天会话、网关日志、构建缓存与 Electron 渲染缓存","id":"kirocrew","name":"KiroCrew","protectedSummary":"已锁定保护 ~/.kiro/crew/config.json、workspace/memory、knowledge.db、memory_stores 与 members","symbolName":"person.3.fill","rules":[
+      {"id":"kirocrew-sessions","displayName":"聊天会话记录","category":"sessions","mode":"recursiveFiles","allowedFileSuffixes":[".jsonl"],"explanation":"按单条对话展示 KiroCrew 历史会话文件（.jsonl），请按需勾选。","root":"home","relativePath":".kiro/crew/sessions"},
+      {"id":"kirocrew-gateway-log","displayName":"网关运行日志 (gateway.log)","category":"logs","mode":"children","explanation":"KiroCrew Gateway 守护进程输出日志，建议清理。","root":"home","relativePath":".kiro/crew/gateway.log"},
+      {"id":"kirocrew-build-cache","displayName":"构建与 CLI 缓存 (kirocrew-build)","category":"cache","mode":"directory","explanation":"KiroCrew 下载与构建临时缓存，清理后可自动重建。","root":"home","relativePath":".cache/kirocrew-build"},
+      {"id":"kirocrew-cache","displayName":"应用网络缓存 (Cache)","category":"cache","mode":"directory","explanation":"应用静态资源与网络缓存，清理后按需自动重建，不影响登录。","root":"appData","relativePath":"KiroCrew/Cache"},
+      {"id":"kirocrew-code-cache","displayName":"脚本编译缓存 (Code Cache)","category":"cache","mode":"directory","explanation":"JS/WASM 编译缓存，下次启动时自动重建。","root":"appData","relativePath":"KiroCrew/Code Cache"},
+      {"id":"kirocrew-gpu-cache","displayName":"GPU 渲染缓存","category":"cache","mode":"directory","explanation":"图形渲染管线缓存，重启自动重建。","root":"appData","relativePath":"KiroCrew/GPUCache"},
+      {"id":"kirocrew-gpu-persistent-cache","displayName":"GPU 持久缓存","category":"cache","mode":"directory","explanation":"持久化图形渲染缓存，清理后按需重建。","root":"appData","relativePath":"KiroCrew/GPUPersistentCache"},
+      {"id":"kirocrew-shader-cache","displayName":"着色器缓存 (GrShaderCache)","category":"cache","mode":"directory","explanation":"Skia 图形着色器编译缓存，清理后按需重建。","root":"appData","relativePath":"KiroCrew/GrShaderCache"},
+      {"id":"kirocrew-graphite-dawn-cache","displayName":"Graphite Dawn 缓存","category":"cache","mode":"directory","explanation":"图形引擎着色器缓存，清理后按需重建。","root":"appData","relativePath":"KiroCrew/GraphiteDawnCache"},
+      {"id":"kirocrew-dawn-graphite","displayName":"Dawn Graphite 缓存","category":"cache","mode":"directory","explanation":"图形后端着色器缓存，清理后按需重建。","root":"appData","relativePath":"KiroCrew/DawnGraphiteCache"},
+      {"id":"kirocrew-dawn-webgpu","displayName":"Dawn WebGPU 缓存","category":"cache","mode":"directory","explanation":"WebGPU 图形缓存，清理后按需重建。","root":"appData","relativePath":"KiroCrew/DawnWebGPUCache"},
+      {"id":"kirocrew-crashpad","displayName":"崩溃转储日志 (Crashpad)","category":"logs","mode":"directory","explanation":"应用异常退出时生成的崩溃诊断日志。","root":"appData","relativePath":"KiroCrew/Crashpad"},
+      {"id":"kirocrew-app-logs","displayName":"应用运行日志","category":"logs","mode":"directory","explanation":"按日期归档的客户端运行日志，清理不影响业务数据。","root":"appData","relativePath":"KiroCrew/logs"},
+      {"id":"kirocrew-cached-data","displayName":"字节码缓存 (CachedData)","category":"cache","mode":"directory","explanation":"V8 字节码与内置脚本缓存，体积常较大，启动后自动重建。","root":"appData","relativePath":"KiroCrew/CachedData"},
+      {"id":"kirocrew-cached-vsix","displayName":"扩展安装包缓存 (CachedExtensionVSIXs)","category":"temporary","mode":"directory","explanation":"插件安装/更新后遗留的 VSIX 压缩包，不影响已安装扩展。","root":"appData","relativePath":"KiroCrew/CachedExtensionVSIXs"},
+      {"id":"kirocrew-protected-config","displayName":"核心配置文件 (config.json)","explanation":"保存 KiroCrew 网关与远端主机配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".kiro/crew/config.json"},
+      {"id":"kirocrew-protected-memory","displayName":"工作区记忆目录 (workspace/memory)","explanation":"保存用户偏好、项目记忆与历史摘要，不建议清理。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".kiro/crew/workspace/memory"},
+      {"id":"kirocrew-protected-knowledge","displayName":"知识库数据库 (workspace/knowledge)","explanation":"包含 knowledge.db（FTS5 索引与向量知识图谱），不建议清理。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".kiro/crew/workspace/knowledge"},
+      {"id":"kirocrew-protected-memory-stores","displayName":"成员记忆库 (memory_stores)","explanation":"保存各智能体成员的 SQLite 记忆与经验库，不建议清理。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".kiro/crew/memory_stores"},
+      {"id":"kirocrew-protected-members","displayName":"成员定义目录 (members)","explanation":"保存自定义 Crew 成员身份与角色定义，不建议清理。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".kiro/crew/members"}
     ]},
     {"accentToken":"zcode","description":"智谱 ZCode 与智谱清言桌面端的会话工作区、操作产物、缓存与日志","id":"zcode","name":"ZCode / 智谱清言","protectedSummary":"已锁定保护 ~/.zcode/{agents, cli, bundled-agents} 与 ai.z.zcode 密钥存储","symbolName":"z.square.fill","rules":[
       {"id":"zcode-workspace","displayName":"ZCode 会话工作区 (workspace)","category":"sessions","mode":"children","explanation":"按任务/会话保存的 ZCode 工作产物，确认一次性任务完成后可清理。","recommendation":"reviewSuggested","root":"home","relativePath":".zcode/workspace"},
@@ -1025,6 +1181,100 @@ enum EmbeddedBuiltInRules {
       {"id":"zed-hang-traces","displayName":"Zed 卡顿堆栈跟踪","category":"logs","mode":"directory","explanation":"Zed 无响应时生成的诊断堆栈转储目录。","root":"localAppData","relativePath":"Zed/hang_traces"},
       {"id":"zed-protected-config","displayName":"Zed 核心配置 (~/.config/zed)","explanation":"保存编辑器设置、快捷键与 AI 模型配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"appData","relativePath":"Zed"},
       {"id":"zed-protected-db","displayName":"Zed 本地数据库","explanation":"Zed 工作区与历史记录 SQLite 数据库，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"localAppData","relativePath":"Zed/db"}
+    ]},
+    {"accentToken":"goose","description":"Block / Linux Foundation 开源 AI 编程与自动化 Agent 的运行日志、会话与桌面缓存","id":"goose","name":"Goose","protectedSummary":"已锁定保护 config.yaml、secrets.yaml 与 sessions.db 会话数据库","symbolName":"bird","rules":[
+      {"id":"goose-logs","displayName":"Goose 运行日志","category":"logs","mode":"children","explanation":"Goose 运行日志，建议清理。","root":"appData","relativePath":"Block/goose/data/logs"},
+      {"id":"goose-cache","displayName":"应用网络缓存 (Cache)","category":"cache","mode":"directory","explanation":"应用静态资源与网络缓存，清理后按需自动重建，不影响登录。","root":"appData","relativePath":"Goose/Cache"},
+      {"id":"goose-code-cache","displayName":"脚本编译缓存 (Code Cache)","category":"cache","mode":"directory","explanation":"JS/WASM 编译缓存，下次启动时自动重建。","root":"appData","relativePath":"Goose/Code Cache"},
+      {"id":"goose-gpu-cache","displayName":"GPU 渲染缓存","category":"cache","mode":"directory","explanation":"图形渲染管线缓存，重启自动重建。","root":"appData","relativePath":"Goose/GPUCache"},
+      {"id":"goose-gpu-persistent-cache","displayName":"GPU 持久缓存","category":"cache","mode":"directory","explanation":"持久化图形渲染缓存，清理后按需重建。","root":"appData","relativePath":"Goose/GPUPersistentCache"},
+      {"id":"goose-shader-cache","displayName":"着色器缓存 (GrShaderCache)","category":"cache","mode":"directory","explanation":"Skia 图形着色器编译缓存，清理后按需重建。","root":"appData","relativePath":"Goose/GrShaderCache"},
+      {"id":"goose-graphite-dawn-cache","displayName":"Graphite Dawn 缓存","category":"cache","mode":"directory","explanation":"图形引擎着色器缓存，清理后按需重建。","root":"appData","relativePath":"Goose/GraphiteDawnCache"},
+      {"id":"goose-dawn-graphite","displayName":"Dawn Graphite 缓存","category":"cache","mode":"directory","explanation":"图形后端着色器缓存，清理后按需重建。","root":"appData","relativePath":"Goose/DawnGraphiteCache"},
+      {"id":"goose-dawn-webgpu","displayName":"Dawn WebGPU 缓存","category":"cache","mode":"directory","explanation":"WebGPU 图形缓存，清理后按需重建。","root":"appData","relativePath":"Goose/DawnWebGPUCache"},
+      {"id":"goose-crashpad","displayName":"崩溃转储日志 (Crashpad)","category":"logs","mode":"directory","explanation":"应用异常退出时生成的崩溃诊断日志。","root":"appData","relativePath":"Goose/Crashpad"},
+      {"id":"goose-app-logs","displayName":"应用运行日志","category":"logs","mode":"directory","explanation":"按日期归档的客户端运行日志，清理不影响业务数据。","root":"appData","relativePath":"Goose/logs"},
+      {"id":"goose-cached-data","displayName":"字节码缓存 (CachedData)","category":"cache","mode":"directory","explanation":"V8 字节码与内置脚本缓存，体积常较大，启动后自动重建。","root":"appData","relativePath":"Goose/CachedData"},
+      {"id":"goose-cached-vsix","displayName":"扩展安装包缓存 (CachedExtensionVSIXs)","category":"temporary","mode":"directory","explanation":"插件安装/更新后遗留的 VSIX 压缩包，不影响已安装扩展。","root":"appData","relativePath":"Goose/CachedExtensionVSIXs"},
+      {"id":"goose-protected-config","displayName":"核心配置 (config.yaml)","explanation":"保存模型与 MCP 扩展配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"appData","relativePath":"Block/goose/config/config.yaml"},
+      {"id":"goose-protected-secrets","displayName":"密钥配置 (secrets.yaml)","explanation":"保存本地 API Key 凭据，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"appData","relativePath":"Block/goose/config/secrets.yaml"},
+      {"id":"goose-protected-sessions-db","displayName":"会话主数据库 (sessions.db)","explanation":"Goose 历史对话 SQLite 主库，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"appData","relativePath":"Block/goose/data/sessions/sessions.db"}
+    ]},
+    {"accentToken":"qwenCode","description":"阿里通义千问开源终端编程 Agent 的会话记录、运行日志与临时缓存","id":"qwen-code","name":"Qwen Code","protectedSummary":"已锁定保护 ~/.qwen/settings.json 与 oauth_creds.json 登录凭据","symbolName":"terminal","rules":[
+      {"id":"qwen-code-projects","displayName":"项目会话记录","category":"sessions","mode":"children","explanation":"按项目保存的 Qwen Code 对话记录，请按需勾选。","root":"home","relativePath":".qwen/projects"},
+      {"id":"qwen-code-tmp","displayName":"临时目录 (tmp)","category":"temporary","mode":"directory","explanation":"Qwen Code 运行产生的临时文件，建议清理。","root":"home","relativePath":".qwen/tmp"},
+      {"id":"qwen-code-cache","displayName":"运行缓存 (cache)","category":"cache","mode":"directory","explanation":"Qwen Code 本地运行缓存，清理后自动重建。","root":"home","relativePath":".qwen/cache"},
+      {"id":"qwen-code-logs","displayName":"诊断日志 (logs)","category":"logs","mode":"children","explanation":"Qwen Code 守护进程与执行日志，建议清理。","root":"home","relativePath":".qwen/logs"},
+      {"id":"qwen-code-protected-settings","displayName":"核心配置 (settings.json)","explanation":"保存全局模型与工具偏好配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".qwen/settings.json"},
+      {"id":"qwen-code-protected-oauth","displayName":"登录凭据 (oauth_creds.json)","explanation":"保存 Qwen 账号 OAuth 登录态，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".qwen/oauth_creds.json"}
+    ]},
+    {"accentToken":"openclaw","description":"本地优先多渠道 AI Agent 网关的会话记录、网关日志与缓存","id":"openclaw","name":"OpenClaw","protectedSummary":"已锁定保护 ~/.openclaw/openclaw.json 配置与 credentials 凭据目录","symbolName":"sparkles","rules":[
+      {"id":"openclaw-sessions","displayName":"对话会话记录","category":"sessions","mode":"children","explanation":"OpenClaw 本地保存的对话与任务会话记录，请按需勾选。","root":"home","relativePath":".openclaw/sessions"},
+      {"id":"openclaw-logs","displayName":"网关与代理日志","category":"logs","mode":"children","explanation":"OpenClaw Gateway 与 Agent 运行日志，建议清理。","root":"home","relativePath":".openclaw/logs"},
+      {"id":"openclaw-cache","displayName":"本地缓存 (cache)","category":"cache","mode":"directory","explanation":"OpenClaw 运行缓存，清理后可自动重建。","root":"home","relativePath":".openclaw/cache"},
+      {"id":"openclaw-protected-config","displayName":"核心配置 (openclaw.json)","explanation":"保存网关、渠道与技能核心配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".openclaw/openclaw.json"},
+      {"id":"openclaw-protected-credentials","displayName":"认证凭据目录 (credentials)","explanation":"保存模型 API Key 与各消息渠道 Token，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".openclaw/credentials"}
+    ]},
+    {"accentToken":"aider","description":"开源终端结对编程助手的全局缓存与输入历史（不触碰项目工作区）","id":"aider","name":"Aider","protectedSummary":"已锁定保护 ~/.aider/oauth-keys.env 凭据与 ~/.aider.conf.yml 全局配置","symbolName":"terminal","rules":[
+      {"id":"aider-caches","displayName":"全局运行缓存 (caches)","category":"cache","mode":"directory","explanation":"Aider 全局模型元数据与提示缓存，清理后自动重建。","root":"home","relativePath":".aider/caches"},
+      {"id":"aider-input-history","displayName":"全局输入历史 (input.history)","category":"sessions","mode":"children","explanation":"Aider 命令行输入历史记录，可按需清理。","root":"home","relativePath":".aider/input.history"},
+      {"id":"aider-protected-oauth","displayName":"认证凭据 (oauth-keys.env)","explanation":"保存 Aider 登录密钥与 API 凭据，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".aider/oauth-keys.env"},
+      {"id":"aider-protected-conf","displayName":"全局配置文件 (.aider.conf.yml)","explanation":"保存用户默认模型与行为配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".aider.conf.yml"}
+    ]},
+    {"accentToken":"warp","description":"集成 Warp Agent 的现代 AI 终端的运行日志、网络缓存与临时数据","id":"warp","name":"Warp","protectedSummary":"已锁定保护 settings.toml 配置、自定义主题与系统钥匙串凭据","symbolName":"rectangle.and.text.magnifyingglass","rules":[
+      {"id":"warp-logs","displayName":"Warp 运行日志","category":"logs","mode":"children","explanation":"Warp Windows 端运行日志，建议清理。","recommendation":"reviewSuggested","root":"localAppData","relativePath":"warp/Warp/data/logs"},
+      {"id":"warp-protected-settings","displayName":"核心配置 (settings.toml)","explanation":"保存 Warp 终端与 Agent 全局偏好，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"localAppData","relativePath":"warp/Warp/config/settings.toml"}
+    ]},
+    {"accentToken":"msty","description":"本地与云端大模型桌面工作台的 Electron 渲染缓存、更新包与日志","id":"msty","name":"Msty Studio","protectedSummary":"已锁定保护本地模型权重（models/models-mlx）、Gifnoc.nosj 配置与本地对话数据库","symbolName":"cube.fill","rules":[
+      {"id":"msty-cache","displayName":"应用网络缓存 (Cache)","category":"cache","mode":"directory","explanation":"应用静态资源与网络缓存，清理后按需自动重建，不影响登录。","root":"appData","relativePath":"MstyStudio/Cache"},
+      {"id":"msty-code-cache","displayName":"脚本编译缓存 (Code Cache)","category":"cache","mode":"directory","explanation":"JS/WASM 编译缓存，下次启动时自动重建。","root":"appData","relativePath":"MstyStudio/Code Cache"},
+      {"id":"msty-gpu-cache","displayName":"GPU 渲染缓存","category":"cache","mode":"directory","explanation":"图形渲染管线缓存，重启自动重建。","root":"appData","relativePath":"MstyStudio/GPUCache"},
+      {"id":"msty-gpu-persistent-cache","displayName":"GPU 持久缓存","category":"cache","mode":"directory","explanation":"持久化图形渲染缓存，清理后按需重建。","root":"appData","relativePath":"MstyStudio/GPUPersistentCache"},
+      {"id":"msty-shader-cache","displayName":"着色器缓存 (GrShaderCache)","category":"cache","mode":"directory","explanation":"Skia 图形着色器编译缓存，清理后按需重建。","root":"appData","relativePath":"MstyStudio/GrShaderCache"},
+      {"id":"msty-graphite-dawn-cache","displayName":"Graphite Dawn 缓存","category":"cache","mode":"directory","explanation":"图形引擎着色器缓存，清理后按需重建。","root":"appData","relativePath":"MstyStudio/GraphiteDawnCache"},
+      {"id":"msty-dawn-graphite","displayName":"Dawn Graphite 缓存","category":"cache","mode":"directory","explanation":"图形后端着色器缓存，清理后按需重建。","root":"appData","relativePath":"MstyStudio/DawnGraphiteCache"},
+      {"id":"msty-dawn-webgpu","displayName":"Dawn WebGPU 缓存","category":"cache","mode":"directory","explanation":"WebGPU 图形缓存，清理后按需重建。","root":"appData","relativePath":"MstyStudio/DawnWebGPUCache"},
+      {"id":"msty-crashpad","displayName":"崩溃转储日志 (Crashpad)","category":"logs","mode":"directory","explanation":"应用异常退出时生成的崩溃诊断日志。","root":"appData","relativePath":"MstyStudio/Crashpad"},
+      {"id":"msty-app-logs","displayName":"应用运行日志","category":"logs","mode":"directory","explanation":"按日期归档的客户端运行日志，清理不影响业务数据。","root":"appData","relativePath":"MstyStudio/logs"},
+      {"id":"msty-cached-data","displayName":"字节码缓存 (CachedData)","category":"cache","mode":"directory","explanation":"V8 字节码与内置脚本缓存，体积常较大，启动后自动重建。","root":"appData","relativePath":"MstyStudio/CachedData"},
+      {"id":"msty-cached-vsix","displayName":"扩展安装包缓存 (CachedExtensionVSIXs)","category":"temporary","mode":"directory","explanation":"插件安装/更新后遗留的 VSIX 压缩包，不影响已安装扩展。","root":"appData","relativePath":"MstyStudio/CachedExtensionVSIXs"},
+      {"id":"msty-protected-models","displayName":"本地模型权重 (models)","explanation":"本地大模型权重文件，删除后需重新下载，不建议清理。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"appData","relativePath":"MstyStudio/models"},
+      {"id":"msty-protected-config","displayName":"服务配置 (Gifnoc.nosj)","explanation":"保存 Msty Studio 本地服务配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"appData","relativePath":"MstyStudio/Gifnoc.nosj"}
+    ]},
+    {"accentToken":"gpt4all","description":"Nomic AI 开源本地大模型客户端的运行缓存与模型存储透明展示","id":"gpt4all","name":"GPT4All","protectedSummary":"已锁定保护已下载的 GGUF 模型目录与用户配置文件","symbolName":"cpu","rules":[
+      {"id":"gpt4all-cache","displayName":"运行缓存 (cache)","category":"cache","mode":"directory","explanation":"GPT4All 本地运行缓存，清理后可自动重建。","recommendation":"reviewSuggested","root":"localAppData","relativePath":"nomic.ai/GPT4All/cache"},
+      {"id":"gpt4all-protected-models","displayName":"模型与对话目录 (GPT4All)","explanation":"保存本地 GGUF 模型权重与 LocalDocs 数据库，不建议清理。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"localAppData","relativePath":"nomic.ai/GPT4All"},
+      {"id":"gpt4all-protected-config","displayName":"配置文件目录 (nomic.ai)","explanation":"保存 GPT4All 应用配置与偏好设置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"appData","relativePath":"nomic.ai"}
+    ]},
+    {"accentToken":"lobehub","description":"开源 AI 桌面工作台（LobeChat Desktop）的渲染缓存、日志与本地存储状态","id":"lobehub","name":"LobeHub","protectedSummary":"已锁定保护 Local Storage、IndexedDB 登录态与本地数据库","symbolName":"bubble.left.and.bubble.right.fill","rules":[
+      {"id":"lobehub-cache","displayName":"应用网络缓存 (Cache)","category":"cache","mode":"directory","explanation":"应用静态资源与网络缓存，清理后按需自动重建，不影响登录。","root":"appData","relativePath":"LobeHub/Cache"},
+      {"id":"lobehub-code-cache","displayName":"脚本编译缓存 (Code Cache)","category":"cache","mode":"directory","explanation":"JS/WASM 编译缓存，下次启动时自动重建。","root":"appData","relativePath":"LobeHub/Code Cache"},
+      {"id":"lobehub-gpu-cache","displayName":"GPU 渲染缓存","category":"cache","mode":"directory","explanation":"图形渲染管线缓存，重启自动重建。","root":"appData","relativePath":"LobeHub/GPUCache"},
+      {"id":"lobehub-gpu-persistent-cache","displayName":"GPU 持久缓存","category":"cache","mode":"directory","explanation":"持久化图形渲染缓存，清理后按需重建。","root":"appData","relativePath":"LobeHub/GPUPersistentCache"},
+      {"id":"lobehub-shader-cache","displayName":"着色器缓存 (GrShaderCache)","category":"cache","mode":"directory","explanation":"Skia 图形着色器编译缓存，清理后按需重建。","root":"appData","relativePath":"LobeHub/GrShaderCache"},
+      {"id":"lobehub-graphite-dawn-cache","displayName":"Graphite Dawn 缓存","category":"cache","mode":"directory","explanation":"图形引擎着色器缓存，清理后按需重建。","root":"appData","relativePath":"LobeHub/GraphiteDawnCache"},
+      {"id":"lobehub-dawn-graphite","displayName":"Dawn Graphite 缓存","category":"cache","mode":"directory","explanation":"图形后端着色器缓存，清理后按需重建。","root":"appData","relativePath":"LobeHub/DawnGraphiteCache"},
+      {"id":"lobehub-dawn-webgpu","displayName":"Dawn WebGPU 缓存","category":"cache","mode":"directory","explanation":"WebGPU 图形缓存，清理后按需重建。","root":"appData","relativePath":"LobeHub/DawnWebGPUCache"},
+      {"id":"lobehub-crashpad","displayName":"崩溃转储日志 (Crashpad)","category":"logs","mode":"directory","explanation":"应用异常退出时生成的崩溃诊断日志。","root":"appData","relativePath":"LobeHub/Crashpad"},
+      {"id":"lobehub-app-logs","displayName":"应用运行日志","category":"logs","mode":"directory","explanation":"按日期归档的客户端运行日志，清理不影响业务数据。","root":"appData","relativePath":"LobeHub/logs"},
+      {"id":"lobehub-cached-data","displayName":"字节码缓存 (CachedData)","category":"cache","mode":"directory","explanation":"V8 字节码与内置脚本缓存，体积常较大，启动后自动重建。","root":"appData","relativePath":"LobeHub/CachedData"},
+      {"id":"lobehub-cached-vsix","displayName":"扩展安装包缓存 (CachedExtensionVSIXs)","category":"temporary","mode":"directory","explanation":"插件安装/更新后遗留的 VSIX 压缩包，不影响已安装扩展。","root":"appData","relativePath":"LobeHub/CachedExtensionVSIXs"},
+      {"id":"lobehub-protected-local-storage","displayName":"本地状态 (Local Storage)","explanation":"保存登录态与偏好配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"appData","relativePath":"LobeHub/Local Storage"},
+      {"id":"lobehub-protected-indexeddb","displayName":"本地数据库 (IndexedDB)","explanation":"保存本地会话与助手配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"appData","relativePath":"LobeHub/IndexedDB"}
+    ]},
+    {"accentToken":"continue","description":"开源 AI 编程助手的聊天会话、可重建代码库索引、运行缓存与日志","id":"continue","name":"Continue","protectedSummary":"已锁定保护 ~/.continue/config.yaml 与 config.json 核心配置","symbolName":"chevron.left.forwardslash.chevron.right","rules":[
+      {"id":"continue-sessions","displayName":"聊天会话记录 (sessions)","category":"sessions","mode":"children","explanation":"Continue 保存的历史聊天线程，请按需勾选。","root":"home","relativePath":".continue/sessions"},
+      {"id":"continue-index","displayName":"代码库索引缓存 (index)","category":"cache","mode":"directory","explanation":"代码库与文档向量索引缓存，清理后下次在 IDE 中会自动重建。","recommendation":"reviewSuggested","root":"home","relativePath":".continue/index"},
+      {"id":"continue-cache","displayName":"通用运行缓存 (cache)","category":"cache","mode":"directory","explanation":"Continue 网络与资源缓存，清理后自动重建。","root":"home","relativePath":".continue/cache"},
+      {"id":"continue-logs","displayName":"扩展运行日志 (logs)","category":"logs","mode":"children","explanation":"Continue 核心与扩展诊断日志，建议清理。","root":"home","relativePath":".continue/logs"},
+      {"id":"continue-protected-yaml","displayName":"核心配置 (config.yaml)","explanation":"保存模型、提示词与上下文提供者配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".continue/config.yaml"},
+      {"id":"continue-protected-json","displayName":"旧版配置 (config.json)","explanation":"保存 Continue 兼容配置文件，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".continue/config.json"}
+    ]},
+    {"accentToken":"amp","description":"Sourcegraph Amp 终端编程 Agent 的运行缓存与诊断日志","id":"amp","name":"Amp","protectedSummary":"已锁定保护 amp settings.json 配置与 secrets.json 登录凭据","symbolName":"bolt.fill","rules":[
+      {"id":"amp-cache","displayName":"运行与下载缓存 (cache)","category":"cache","mode":"directory","explanation":"Sourcegraph Amp 临时与下载缓存，建议清理。","root":"home","relativePath":".cache/amp"},
+      {"id":"amp-logs","displayName":"运行诊断日志 (logs)","category":"logs","mode":"children","explanation":"Amp CLI 诊断日志，建议清理。","root":"home","relativePath":".local/share/amp/logs"},
+      {"id":"amp-protected-settings","displayName":"核心配置 (settings.json)","explanation":"保存 Amp 权限与 MCP 服务配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".config/amp/settings.json"},
+      {"id":"amp-protected-secrets","displayName":"登录凭据 (secrets.json)","explanation":"保存 Amp 登录态与密钥，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".local/share/amp/secrets.json"}
     ]}
     ]
     """#
@@ -1158,6 +1408,28 @@ enum EmbeddedBuiltInRules {
       {"id":"kiro-cached-vsix","displayName":"扩展安装包缓存 (CachedExtensionVSIXs)","category":"temporary","mode":"directory","explanation":"插件安装/更新后遗留的 VSIX 压缩包，不影响已安装扩展。","recommendation":"reviewSuggested","root":"xdgConfig","relativePath":"Kiro/CachedExtensionVSIXs"},
       {"id":"kiro-protected-extensions","displayName":"已安装扩展目录 (extensions)","explanation":"包含 Kiro 已安装的编辑器扩展，体积较大但删除后需全部重装，不建议清理。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".kiro/extensions"},
       {"id":"kiro-protected-steering","displayName":"规则与技能目录 (steering)","explanation":"保存自定义项目引导规则，不建议清理。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".kiro/steering"}
+    ]},
+    {"accentToken":"kiro","description":"KiroCrew 多智能体工作台的聊天会话、网关日志、构建缓存与 Electron 渲染缓存","id":"kirocrew","name":"KiroCrew","protectedSummary":"已锁定保护 ~/.kiro/crew/config.json、workspace/memory、knowledge.db、memory_stores 与 members","symbolName":"person.3.fill","rules":[
+      {"id":"kirocrew-sessions","displayName":"聊天会话记录","category":"sessions","mode":"recursiveFiles","allowedFileSuffixes":[".jsonl"],"explanation":"按单条对话展示 KiroCrew 历史会话文件（.jsonl），请按需勾选。","root":"home","relativePath":".kiro/crew/sessions"},
+      {"id":"kirocrew-gateway-log","displayName":"网关运行日志 (gateway.log)","category":"logs","mode":"children","explanation":"KiroCrew Gateway 守护进程输出日志，建议清理。","root":"home","relativePath":".kiro/crew/gateway.log"},
+      {"id":"kirocrew-build-cache","displayName":"构建与 CLI 缓存 (kirocrew-build)","category":"cache","mode":"directory","explanation":"KiroCrew 下载与构建临时缓存，清理后可自动重建。","root":"home","relativePath":".cache/kirocrew-build"},
+      {"id":"kirocrew-cache","displayName":"应用网络缓存 (Cache)","category":"cache","mode":"directory","explanation":"应用静态资源与网络缓存，清理后按需自动重建，不影响登录。","root":"xdgConfig","relativePath":"KiroCrew/Cache"},
+      {"id":"kirocrew-code-cache","displayName":"脚本编译缓存 (Code Cache)","category":"cache","mode":"directory","explanation":"JS/WASM 编译缓存，下次启动时自动重建。","root":"xdgConfig","relativePath":"KiroCrew/Code Cache"},
+      {"id":"kirocrew-gpu-cache","displayName":"GPU 渲染缓存","category":"cache","mode":"directory","explanation":"图形渲染管线缓存，重启自动重建。","root":"xdgConfig","relativePath":"KiroCrew/GPUCache"},
+      {"id":"kirocrew-gpu-persistent-cache","displayName":"GPU 持久缓存","category":"cache","mode":"directory","explanation":"持久化图形渲染缓存，清理后按需重建。","root":"xdgConfig","relativePath":"KiroCrew/GPUPersistentCache"},
+      {"id":"kirocrew-shader-cache","displayName":"着色器缓存 (GrShaderCache)","category":"cache","mode":"directory","explanation":"Skia 图形着色器编译缓存，清理后按需重建。","root":"xdgConfig","relativePath":"KiroCrew/GrShaderCache"},
+      {"id":"kirocrew-graphite-dawn-cache","displayName":"Graphite Dawn 缓存","category":"cache","mode":"directory","explanation":"图形引擎着色器缓存，清理后按需重建。","root":"xdgConfig","relativePath":"KiroCrew/GraphiteDawnCache"},
+      {"id":"kirocrew-dawn-graphite","displayName":"Dawn Graphite 缓存","category":"cache","mode":"directory","explanation":"图形后端着色器缓存，清理后按需重建。","root":"xdgConfig","relativePath":"KiroCrew/DawnGraphiteCache"},
+      {"id":"kirocrew-dawn-webgpu","displayName":"Dawn WebGPU 缓存","category":"cache","mode":"directory","explanation":"WebGPU 图形缓存，清理后按需重建。","root":"xdgConfig","relativePath":"KiroCrew/DawnWebGPUCache"},
+      {"id":"kirocrew-crashpad","displayName":"崩溃转储日志 (Crashpad)","category":"logs","mode":"directory","explanation":"应用异常退出时生成的崩溃诊断日志。","root":"xdgConfig","relativePath":"KiroCrew/Crashpad"},
+      {"id":"kirocrew-app-logs","displayName":"应用运行日志","category":"logs","mode":"directory","explanation":"按日期归档的客户端运行日志，清理不影响业务数据。","root":"xdgConfig","relativePath":"KiroCrew/logs"},
+      {"id":"kirocrew-cached-data","displayName":"字节码缓存 (CachedData)","category":"cache","mode":"directory","explanation":"V8 字节码与内置脚本缓存，体积常较大，启动后自动重建。","root":"xdgConfig","relativePath":"KiroCrew/CachedData"},
+      {"id":"kirocrew-cached-vsix","displayName":"扩展安装包缓存 (CachedExtensionVSIXs)","category":"temporary","mode":"directory","explanation":"插件安装/更新后遗留的 VSIX 压缩包，不影响已安装扩展。","root":"xdgConfig","relativePath":"KiroCrew/CachedExtensionVSIXs"},
+      {"id":"kirocrew-protected-config","displayName":"核心配置文件 (config.json)","explanation":"保存 KiroCrew 网关与远端主机配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".kiro/crew/config.json"},
+      {"id":"kirocrew-protected-memory","displayName":"工作区记忆目录 (workspace/memory)","explanation":"保存用户偏好、项目记忆与历史摘要，不建议清理。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".kiro/crew/workspace/memory"},
+      {"id":"kirocrew-protected-knowledge","displayName":"知识库数据库 (workspace/knowledge)","explanation":"包含 knowledge.db（FTS5 索引与向量知识图谱），不建议清理。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".kiro/crew/workspace/knowledge"},
+      {"id":"kirocrew-protected-memory-stores","displayName":"成员记忆库 (memory_stores)","explanation":"保存各智能体成员的 SQLite 记忆与经验库，不建议清理。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".kiro/crew/memory_stores"},
+      {"id":"kirocrew-protected-members","displayName":"成员定义目录 (members)","explanation":"保存自定义 Crew 成员身份与角色定义，不建议清理。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".kiro/crew/members"}
     ]},
     {"accentToken":"zcode","description":"智谱 ZCode 与智谱清言桌面端的会话工作区、操作产物、缓存与日志","id":"zcode","name":"ZCode / 智谱清言","protectedSummary":"已锁定保护 ~/.zcode/{agents, cli, bundled-agents} 与 ai.z.zcode 密钥存储","symbolName":"z.square.fill","rules":[
       {"id":"zcode-workspace","displayName":"ZCode 会话工作区 (workspace)","category":"sessions","mode":"children","explanation":"按任务/会话保存的 ZCode 工作产物，确认一次性任务完成后可清理。","recommendation":"reviewSuggested","root":"home","relativePath":".zcode/workspace"},
@@ -1425,6 +1697,101 @@ enum EmbeddedBuiltInRules {
       {"id":"zed-protected-config","displayName":"Zed 核心配置 (~/.config/zed)","explanation":"保存编辑器设置、快捷键与 AI 模型配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"xdgConfig","relativePath":"zed"},
       {"id":"zed-protected-db","displayName":"Zed 本地数据库","explanation":"Zed 工作区与历史记录 SQLite 数据库，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"xdgData","relativePath":"zed/db"},
       {"id":"zed-flatpak-protected-config","displayName":"Zed Flatpak 核心配置","explanation":"Flathub 版 Zed 核心配置与已安装扩展目录，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".var/app/dev.zed.Zed/config/zed"}
+    ]},
+    {"accentToken":"goose","description":"Block / Linux Foundation 开源 AI 编程与自动化 Agent 的运行日志、会话与桌面缓存","id":"goose","name":"Goose","protectedSummary":"已锁定保护 config.yaml、secrets.yaml 与 sessions.db 会话数据库","symbolName":"bird","rules":[
+      {"id":"goose-logs","displayName":"Goose 运行日志","category":"logs","mode":"children","explanation":"Goose CLI 与守护进程运行日志，建议清理。","root":"home","relativePath":".local/state/goose/logs"},
+      {"id":"goose-cache","displayName":"应用网络缓存 (Cache)","category":"cache","mode":"directory","explanation":"应用静态资源与网络缓存，清理后按需自动重建，不影响登录。","root":"xdgConfig","relativePath":"Goose/Cache"},
+      {"id":"goose-code-cache","displayName":"脚本编译缓存 (Code Cache)","category":"cache","mode":"directory","explanation":"JS/WASM 编译缓存，下次启动时自动重建。","root":"xdgConfig","relativePath":"Goose/Code Cache"},
+      {"id":"goose-gpu-cache","displayName":"GPU 渲染缓存","category":"cache","mode":"directory","explanation":"图形渲染管线缓存，重启自动重建。","root":"xdgConfig","relativePath":"Goose/GPUCache"},
+      {"id":"goose-gpu-persistent-cache","displayName":"GPU 持久缓存","category":"cache","mode":"directory","explanation":"持久化图形渲染缓存，清理后按需重建。","root":"xdgConfig","relativePath":"Goose/GPUPersistentCache"},
+      {"id":"goose-shader-cache","displayName":"着色器缓存 (GrShaderCache)","category":"cache","mode":"directory","explanation":"Skia 图形着色器编译缓存，清理后按需重建。","root":"xdgConfig","relativePath":"Goose/GrShaderCache"},
+      {"id":"goose-graphite-dawn-cache","displayName":"Graphite Dawn 缓存","category":"cache","mode":"directory","explanation":"图形引擎着色器缓存，清理后按需重建。","root":"xdgConfig","relativePath":"Goose/GraphiteDawnCache"},
+      {"id":"goose-dawn-graphite","displayName":"Dawn Graphite 缓存","category":"cache","mode":"directory","explanation":"图形后端着色器缓存，清理后按需重建。","root":"xdgConfig","relativePath":"Goose/DawnGraphiteCache"},
+      {"id":"goose-dawn-webgpu","displayName":"Dawn WebGPU 缓存","category":"cache","mode":"directory","explanation":"WebGPU 图形缓存，清理后按需重建。","root":"xdgConfig","relativePath":"Goose/DawnWebGPUCache"},
+      {"id":"goose-crashpad","displayName":"崩溃转储日志 (Crashpad)","category":"logs","mode":"directory","explanation":"应用异常退出时生成的崩溃诊断日志。","root":"xdgConfig","relativePath":"Goose/Crashpad"},
+      {"id":"goose-app-logs","displayName":"应用运行日志","category":"logs","mode":"directory","explanation":"按日期归档的客户端运行日志，清理不影响业务数据。","root":"xdgConfig","relativePath":"Goose/logs"},
+      {"id":"goose-cached-data","displayName":"字节码缓存 (CachedData)","category":"cache","mode":"directory","explanation":"V8 字节码与内置脚本缓存，体积常较大，启动后自动重建。","root":"xdgConfig","relativePath":"Goose/CachedData"},
+      {"id":"goose-cached-vsix","displayName":"扩展安装包缓存 (CachedExtensionVSIXs)","category":"temporary","mode":"directory","explanation":"插件安装/更新后遗留的 VSIX 压缩包，不影响已安装扩展。","root":"xdgConfig","relativePath":"Goose/CachedExtensionVSIXs"},
+      {"id":"goose-protected-config","displayName":"核心配置 (config.yaml)","explanation":"保存模型与 MCP 扩展配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"xdgConfig","relativePath":"goose/config.yaml"},
+      {"id":"goose-protected-secrets","displayName":"密钥配置 (secrets.yaml)","explanation":"保存本地 API Key 凭据，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"xdgConfig","relativePath":"goose/secrets.yaml"},
+      {"id":"goose-protected-sessions-db","displayName":"会话主数据库 (sessions.db)","explanation":"Goose 历史对话 SQLite 主库，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"xdgData","relativePath":"goose/sessions/sessions.db"}
+    ]},
+    {"accentToken":"qwenCode","description":"阿里通义千问开源终端编程 Agent 的会话记录、运行日志与临时缓存","id":"qwen-code","name":"Qwen Code","protectedSummary":"已锁定保护 ~/.qwen/settings.json 与 oauth_creds.json 登录凭据","symbolName":"terminal","rules":[
+      {"id":"qwen-code-projects","displayName":"项目会话记录","category":"sessions","mode":"children","explanation":"按项目保存的 Qwen Code 对话记录，请按需勾选。","root":"home","relativePath":".qwen/projects"},
+      {"id":"qwen-code-tmp","displayName":"临时目录 (tmp)","category":"temporary","mode":"directory","explanation":"Qwen Code 运行产生的临时文件，建议清理。","root":"home","relativePath":".qwen/tmp"},
+      {"id":"qwen-code-cache","displayName":"运行缓存 (cache)","category":"cache","mode":"directory","explanation":"Qwen Code 本地运行缓存，清理后自动重建。","root":"home","relativePath":".qwen/cache"},
+      {"id":"qwen-code-logs","displayName":"诊断日志 (logs)","category":"logs","mode":"children","explanation":"Qwen Code 守护进程与执行日志，建议清理。","root":"home","relativePath":".qwen/logs"},
+      {"id":"qwen-code-protected-settings","displayName":"核心配置 (settings.json)","explanation":"保存全局模型与工具偏好配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".qwen/settings.json"},
+      {"id":"qwen-code-protected-oauth","displayName":"登录凭据 (oauth_creds.json)","explanation":"保存 Qwen 账号 OAuth 登录态，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".qwen/oauth_creds.json"}
+    ]},
+    {"accentToken":"openclaw","description":"本地优先多渠道 AI Agent 网关的会话记录、网关日志与缓存","id":"openclaw","name":"OpenClaw","protectedSummary":"已锁定保护 ~/.openclaw/openclaw.json 配置与 credentials 凭据目录","symbolName":"sparkles","rules":[
+      {"id":"openclaw-sessions","displayName":"对话会话记录","category":"sessions","mode":"children","explanation":"OpenClaw 本地保存的对话与任务会话记录，请按需勾选。","root":"home","relativePath":".openclaw/sessions"},
+      {"id":"openclaw-logs","displayName":"网关与代理日志","category":"logs","mode":"children","explanation":"OpenClaw Gateway 与 Agent 运行日志，建议清理。","root":"home","relativePath":".openclaw/logs"},
+      {"id":"openclaw-cache","displayName":"本地缓存 (cache)","category":"cache","mode":"directory","explanation":"OpenClaw 运行缓存，清理后可自动重建。","root":"home","relativePath":".openclaw/cache"},
+      {"id":"openclaw-protected-config","displayName":"核心配置 (openclaw.json)","explanation":"保存网关、渠道与技能核心配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".openclaw/openclaw.json"},
+      {"id":"openclaw-protected-credentials","displayName":"认证凭据目录 (credentials)","explanation":"保存模型 API Key 与各消息渠道 Token，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".openclaw/credentials"}
+    ]},
+    {"accentToken":"aider","description":"开源终端结对编程助手的全局缓存与输入历史（不触碰项目工作区）","id":"aider","name":"Aider","protectedSummary":"已锁定保护 ~/.aider/oauth-keys.env 凭据与 ~/.aider.conf.yml 全局配置","symbolName":"terminal","rules":[
+      {"id":"aider-caches","displayName":"全局运行缓存 (caches)","category":"cache","mode":"directory","explanation":"Aider 全局模型元数据与提示缓存，清理后自动重建。","root":"home","relativePath":".aider/caches"},
+      {"id":"aider-input-history","displayName":"全局输入历史 (input.history)","category":"sessions","mode":"children","explanation":"Aider 命令行输入历史记录，可按需清理。","root":"home","relativePath":".aider/input.history"},
+      {"id":"aider-protected-oauth","displayName":"认证凭据 (oauth-keys.env)","explanation":"保存 Aider 登录密钥与 API 凭据，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".aider/oauth-keys.env"},
+      {"id":"aider-protected-conf","displayName":"全局配置文件 (.aider.conf.yml)","explanation":"保存用户默认模型与行为配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".aider.conf.yml"}
+    ]},
+    {"accentToken":"warp","description":"集成 Warp Agent 的现代 AI 终端的运行日志、网络缓存与临时数据","id":"warp","name":"Warp","protectedSummary":"已锁定保护 settings.toml 配置、自定义主题与系统钥匙串凭据","symbolName":"rectangle.and.text.magnifyingglass","rules":[
+      {"id":"warp-cache","displayName":"Warp 运行缓存","category":"cache","mode":"directory","explanation":"Warp Linux 端缓存目录，清理后自动重建。","recommendation":"reviewSuggested","root":"xdgCache","relativePath":"warp-terminal"},
+      {"id":"warp-state-logs","displayName":"Warp 状态与日志","category":"logs","mode":"children","explanation":"Warp Linux 端运行日志与状态记录。","recommendation":"reviewSuggested","root":"home","relativePath":".local/state/warp-terminal"},
+      {"id":"warp-protected-settings","displayName":"核心配置 (settings.toml)","explanation":"保存 Warp 终端与 Agent 全局偏好，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"xdgConfig","relativePath":"warp-terminal/settings.toml"}
+    ]},
+    {"accentToken":"msty","description":"本地与云端大模型桌面工作台的 Electron 渲染缓存、更新包与日志","id":"msty","name":"Msty Studio","protectedSummary":"已锁定保护本地模型权重（models/models-mlx）、Gifnoc.nosj 配置与本地对话数据库","symbolName":"cube.fill","rules":[
+      {"id":"msty-cache","displayName":"应用网络缓存 (Cache)","category":"cache","mode":"directory","explanation":"应用静态资源与网络缓存，清理后按需自动重建，不影响登录。","root":"xdgConfig","relativePath":"MstyStudio/Cache"},
+      {"id":"msty-code-cache","displayName":"脚本编译缓存 (Code Cache)","category":"cache","mode":"directory","explanation":"JS/WASM 编译缓存，下次启动时自动重建。","root":"xdgConfig","relativePath":"MstyStudio/Code Cache"},
+      {"id":"msty-gpu-cache","displayName":"GPU 渲染缓存","category":"cache","mode":"directory","explanation":"图形渲染管线缓存，重启自动重建。","root":"xdgConfig","relativePath":"MstyStudio/GPUCache"},
+      {"id":"msty-gpu-persistent-cache","displayName":"GPU 持久缓存","category":"cache","mode":"directory","explanation":"持久化图形渲染缓存，清理后按需重建。","root":"xdgConfig","relativePath":"MstyStudio/GPUPersistentCache"},
+      {"id":"msty-shader-cache","displayName":"着色器缓存 (GrShaderCache)","category":"cache","mode":"directory","explanation":"Skia 图形着色器编译缓存，清理后按需重建。","root":"xdgConfig","relativePath":"MstyStudio/GrShaderCache"},
+      {"id":"msty-graphite-dawn-cache","displayName":"Graphite Dawn 缓存","category":"cache","mode":"directory","explanation":"图形引擎着色器缓存，清理后按需重建。","root":"xdgConfig","relativePath":"MstyStudio/GraphiteDawnCache"},
+      {"id":"msty-dawn-graphite","displayName":"Dawn Graphite 缓存","category":"cache","mode":"directory","explanation":"图形后端着色器缓存，清理后按需重建。","root":"xdgConfig","relativePath":"MstyStudio/DawnGraphiteCache"},
+      {"id":"msty-dawn-webgpu","displayName":"Dawn WebGPU 缓存","category":"cache","mode":"directory","explanation":"WebGPU 图形缓存，清理后按需重建。","root":"xdgConfig","relativePath":"MstyStudio/DawnWebGPUCache"},
+      {"id":"msty-crashpad","displayName":"崩溃转储日志 (Crashpad)","category":"logs","mode":"directory","explanation":"应用异常退出时生成的崩溃诊断日志。","root":"xdgConfig","relativePath":"MstyStudio/Crashpad"},
+      {"id":"msty-app-logs","displayName":"应用运行日志","category":"logs","mode":"directory","explanation":"按日期归档的客户端运行日志，清理不影响业务数据。","root":"xdgConfig","relativePath":"MstyStudio/logs"},
+      {"id":"msty-cached-data","displayName":"字节码缓存 (CachedData)","category":"cache","mode":"directory","explanation":"V8 字节码与内置脚本缓存，体积常较大，启动后自动重建。","root":"xdgConfig","relativePath":"MstyStudio/CachedData"},
+      {"id":"msty-cached-vsix","displayName":"扩展安装包缓存 (CachedExtensionVSIXs)","category":"temporary","mode":"directory","explanation":"插件安装/更新后遗留的 VSIX 压缩包，不影响已安装扩展。","root":"xdgConfig","relativePath":"MstyStudio/CachedExtensionVSIXs"},
+      {"id":"msty-protected-models","displayName":"本地模型权重 (models)","explanation":"本地大模型权重文件，删除后需重新下载，不建议清理。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"xdgConfig","relativePath":"MstyStudio/models"},
+      {"id":"msty-protected-config","displayName":"服务配置 (Gifnoc.nosj)","explanation":"保存 Msty Studio 本地服务配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"xdgConfig","relativePath":"MstyStudio/Gifnoc.nosj"}
+    ]},
+    {"accentToken":"gpt4all","description":"Nomic AI 开源本地大模型客户端的运行缓存与模型存储透明展示","id":"gpt4all","name":"GPT4All","protectedSummary":"已锁定保护已下载的 GGUF 模型目录与用户配置文件","symbolName":"cpu","rules":[
+      {"id":"gpt4all-cache","displayName":"运行缓存 (gpt4all)","category":"cache","mode":"directory","explanation":"GPT4All 缓存目录，清理后可按需重建。","recommendation":"reviewSuggested","root":"xdgCache","relativePath":"gpt4all"},
+      {"id":"gpt4all-protected-models","displayName":"模型与对话目录 (GPT4All)","explanation":"保存本地 GGUF 模型权重与 LocalDocs 数据库，不建议清理。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"xdgData","relativePath":"nomic.ai/GPT4All"},
+      {"id":"gpt4all-protected-config","displayName":"配置文件目录 (nomic.ai)","explanation":"保存 GPT4All 应用配置与偏好设置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"xdgConfig","relativePath":"nomic.ai"}
+    ]},
+    {"accentToken":"lobehub","description":"开源 AI 桌面工作台（LobeChat Desktop）的渲染缓存、日志与本地存储状态","id":"lobehub","name":"LobeHub","protectedSummary":"已锁定保护 Local Storage、IndexedDB 登录态与本地数据库","symbolName":"bubble.left.and.bubble.right.fill","rules":[
+      {"id":"lobehub-cache","displayName":"应用网络缓存 (Cache)","category":"cache","mode":"directory","explanation":"应用静态资源与网络缓存，清理后按需自动重建，不影响登录。","root":"xdgConfig","relativePath":"LobeHub/Cache"},
+      {"id":"lobehub-code-cache","displayName":"脚本编译缓存 (Code Cache)","category":"cache","mode":"directory","explanation":"JS/WASM 编译缓存，下次启动时自动重建。","root":"xdgConfig","relativePath":"LobeHub/Code Cache"},
+      {"id":"lobehub-gpu-cache","displayName":"GPU 渲染缓存","category":"cache","mode":"directory","explanation":"图形渲染管线缓存，重启自动重建。","root":"xdgConfig","relativePath":"LobeHub/GPUCache"},
+      {"id":"lobehub-gpu-persistent-cache","displayName":"GPU 持久缓存","category":"cache","mode":"directory","explanation":"持久化图形渲染缓存，清理后按需重建。","root":"xdgConfig","relativePath":"LobeHub/GPUPersistentCache"},
+      {"id":"lobehub-shader-cache","displayName":"着色器缓存 (GrShaderCache)","category":"cache","mode":"directory","explanation":"Skia 图形着色器编译缓存，清理后按需重建。","root":"xdgConfig","relativePath":"LobeHub/GrShaderCache"},
+      {"id":"lobehub-graphite-dawn-cache","displayName":"Graphite Dawn 缓存","category":"cache","mode":"directory","explanation":"图形引擎着色器缓存，清理后按需重建。","root":"xdgConfig","relativePath":"LobeHub/GraphiteDawnCache"},
+      {"id":"lobehub-dawn-graphite","displayName":"Dawn Graphite 缓存","category":"cache","mode":"directory","explanation":"图形后端着色器缓存，清理后按需重建。","root":"xdgConfig","relativePath":"LobeHub/DawnGraphiteCache"},
+      {"id":"lobehub-dawn-webgpu","displayName":"Dawn WebGPU 缓存","category":"cache","mode":"directory","explanation":"WebGPU 图形缓存，清理后按需重建。","root":"xdgConfig","relativePath":"LobeHub/DawnWebGPUCache"},
+      {"id":"lobehub-crashpad","displayName":"崩溃转储日志 (Crashpad)","category":"logs","mode":"directory","explanation":"应用异常退出时生成的崩溃诊断日志。","root":"xdgConfig","relativePath":"LobeHub/Crashpad"},
+      {"id":"lobehub-app-logs","displayName":"应用运行日志","category":"logs","mode":"directory","explanation":"按日期归档的客户端运行日志，清理不影响业务数据。","root":"xdgConfig","relativePath":"LobeHub/logs"},
+      {"id":"lobehub-cached-data","displayName":"字节码缓存 (CachedData)","category":"cache","mode":"directory","explanation":"V8 字节码与内置脚本缓存，体积常较大，启动后自动重建。","root":"xdgConfig","relativePath":"LobeHub/CachedData"},
+      {"id":"lobehub-cached-vsix","displayName":"扩展安装包缓存 (CachedExtensionVSIXs)","category":"temporary","mode":"directory","explanation":"插件安装/更新后遗留的 VSIX 压缩包，不影响已安装扩展。","root":"xdgConfig","relativePath":"LobeHub/CachedExtensionVSIXs"},
+      {"id":"lobehub-protected-local-storage","displayName":"本地状态 (Local Storage)","explanation":"保存登录态与偏好配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"xdgConfig","relativePath":"LobeHub/Local Storage"},
+      {"id":"lobehub-protected-indexeddb","displayName":"本地数据库 (IndexedDB)","explanation":"保存本地会话与助手配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"xdgConfig","relativePath":"LobeHub/IndexedDB"}
+    ]},
+    {"accentToken":"continue","description":"开源 AI 编程助手的聊天会话、可重建代码库索引、运行缓存与日志","id":"continue","name":"Continue","protectedSummary":"已锁定保护 ~/.continue/config.yaml 与 config.json 核心配置","symbolName":"chevron.left.forwardslash.chevron.right","rules":[
+      {"id":"continue-sessions","displayName":"聊天会话记录 (sessions)","category":"sessions","mode":"children","explanation":"Continue 保存的历史聊天线程，请按需勾选。","root":"home","relativePath":".continue/sessions"},
+      {"id":"continue-index","displayName":"代码库索引缓存 (index)","category":"cache","mode":"directory","explanation":"代码库与文档向量索引缓存，清理后下次在 IDE 中会自动重建。","recommendation":"reviewSuggested","root":"home","relativePath":".continue/index"},
+      {"id":"continue-cache","displayName":"通用运行缓存 (cache)","category":"cache","mode":"directory","explanation":"Continue 网络与资源缓存，清理后自动重建。","root":"home","relativePath":".continue/cache"},
+      {"id":"continue-logs","displayName":"扩展运行日志 (logs)","category":"logs","mode":"children","explanation":"Continue 核心与扩展诊断日志，建议清理。","root":"home","relativePath":".continue/logs"},
+      {"id":"continue-protected-yaml","displayName":"核心配置 (config.yaml)","explanation":"保存模型、提示词与上下文提供者配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".continue/config.yaml"},
+      {"id":"continue-protected-json","displayName":"旧版配置 (config.json)","explanation":"保存 Continue 兼容配置文件，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"home","relativePath":".continue/config.json"}
+    ]},
+    {"accentToken":"amp","description":"Sourcegraph Amp 终端编程 Agent 的运行缓存与诊断日志","id":"amp","name":"Amp","protectedSummary":"已锁定保护 amp settings.json 配置与 secrets.json 登录凭据","symbolName":"bolt.fill","rules":[
+      {"id":"amp-cache","displayName":"运行与下载缓存 (cache)","category":"cache","mode":"directory","explanation":"Sourcegraph Amp 临时与下载缓存，建议清理。","root":"xdgCache","relativePath":"amp"},
+      {"id":"amp-logs","displayName":"运行诊断日志 (logs)","category":"logs","mode":"children","explanation":"Amp CLI 诊断日志，建议清理。","root":"xdgData","relativePath":"amp/logs"},
+      {"id":"amp-protected-settings","displayName":"核心配置 (settings.json)","explanation":"保存 Amp 权限与 MCP 服务配置，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"xdgConfig","relativePath":"amp/settings.json"},
+      {"id":"amp-protected-secrets","displayName":"登录凭据 (secrets.json)","explanation":"保存 Amp 登录态与密钥，已锁定保护。","category":"protectedData","mode":"directory","recommendation":"notRecommended","root":"xdgData","relativePath":"amp/secrets.json"}
     ]}
     ]
     """#

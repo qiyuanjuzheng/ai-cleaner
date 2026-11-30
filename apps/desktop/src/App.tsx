@@ -1033,6 +1033,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
           <Toolbar
             themeChoice={themeChoice}
             themeLabel={themeOptionLabel(themeChoice)}
+            effectiveScheme={effectiveTheme}
             onSelectTheme={handleSelectThemeFromPanel}
             onStartScan={() => void handleStartScan()}
             hasScanResults={reportSummary !== null}

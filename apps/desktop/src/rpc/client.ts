@@ -28,6 +28,8 @@ import type {
   SettingsPatch,
   TrashExecuteResponse,
   TrashPreviewResponse,
+  UninstallExecuteResponse,
+  UninstallPreviewResponse,
 } from './types';
 import { CLIENT_VERSION, PROTOCOL_VERSION } from './types';
 import { normalizeThemeId } from '../lib/themeState';
@@ -385,6 +387,21 @@ export class CoreClient {
     acknowledgedNotRecommendedRisk: boolean;
   }): Promise<TrashExecuteResponse> {
     return this.requestForScan('trash.execute', params);
+  }
+
+  previewUninstall(params: {
+    clientId: string;
+    includeUserData: boolean;
+    includeCredentials: boolean;
+  }): Promise<UninstallPreviewResponse> {
+    return this.transport.request('uninstall.preview', params);
+  }
+
+  executeUninstall(params: {
+    confirmationToken: string;
+    acknowledgedDataLoss: boolean;
+  }): Promise<UninstallExecuteResponse> {
+    return this.transport.request('uninstall.execute', params);
   }
 
   listHistory(): Promise<{ records: CleanupHistoryRecordDTO[] }> {

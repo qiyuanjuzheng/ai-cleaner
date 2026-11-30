@@ -76,6 +76,10 @@ describe('motion tokens', () => {
     expect(reduced).toMatch(/\.motion-dock\[data-state='closed'\][\s\S]*?animation:\s*motion-fade-out 100ms/);
     // 侧边栏视图进入在 Reduced_Motion 下改为 100 ms 淡入。
     expect(reduced).toMatch(/\.motion-view-enter\s*\{[^}]*animation:\s*motion-fade-in 100ms/);
+    // 会话详情展开/收起与列表单行退出在 Reduced_Motion 下同样只保留 100 ms 淡入淡出（AICL-43）。
+    expect(reduced).toMatch(/\.session-detail-panel\[data-state='open'\][\s\S]*?animation:\s*motion-fade-in 100ms/);
+    expect(reduced).toMatch(/\.session-detail-panel\[data-state='closed'\][\s\S]*?animation:\s*motion-fade-out 100ms/);
+    expect(reduced).toMatch(/\.row-exit-item\[data-state='closed'\][\s\S]*?animation:\s*motion-fade-out 100ms/);
   });
 });
 

@@ -1,0 +1,1721 @@
+{
+  "$schema": "../../protocol/install-rules-v1.schema.json",
+  "schemaVersion": 1,
+  "clients": [
+    {
+      "profileId": "claude-code",
+      "packages": [
+        {
+          "id": "claude-code-npm",
+          "displayName": "Claude Code (npm)",
+          "manager": "npm",
+          "name": "@anthropic-ai/claude-code",
+          "processNames": [
+            "claude"
+          ]
+        },
+        {
+          "id": "claude-code-brew",
+          "displayName": "Claude Code (Homebrew)",
+          "manager": "brew",
+          "name": "claude-code",
+          "kind": "cask",
+          "processNames": [
+            "claude"
+          ]
+        }
+      ],
+      "binaries": [
+        {
+          "id": "claude-code-native",
+          "displayName": "Claude Code 原生安装",
+          "paths": [
+            "{home}/.local/bin/claude",
+            "{home}/.local/share/claude"
+          ],
+          "processNames": [
+            "claude"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "claude-code-home",
+          "displayName": "Claude Code 配置与全部数据 (~/.claude)",
+          "path": "{home}/.claude",
+          "tier": "credentials"
+        },
+        {
+          "id": "claude-code-json",
+          "displayName": "Claude Code 全局配置 (~/.claude.json)",
+          "path": "{home}/.claude.json",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "codex",
+      "apps": [
+        {
+          "id": "codex-app",
+          "displayName": "Codex 桌面版",
+          "paths": [
+            "{applications}/Codex.app",
+            "{home}/Applications/Codex.app"
+          ],
+          "bundleId": "com.openai.codex"
+        }
+      ],
+      "packages": [
+        {
+          "id": "codex-npm",
+          "displayName": "Codex CLI (npm)",
+          "manager": "npm",
+          "name": "@openai/codex",
+          "processNames": [
+            "codex"
+          ]
+        },
+        {
+          "id": "codex-brew",
+          "displayName": "Codex CLI (Homebrew)",
+          "manager": "brew",
+          "name": "codex",
+          "kind": "formula",
+          "processNames": [
+            "codex"
+          ]
+        }
+      ],
+      "residues": [
+        {
+          "id": "codex-prefs",
+          "displayName": "偏好设置 (plist)",
+          "path": "{home}/Library/Preferences/com.openai.codex.plist"
+        },
+        {
+          "id": "codex-saved-state",
+          "displayName": "窗口恢复状态",
+          "path": "{home}/Library/Saved Application State/com.openai.codex.savedState"
+        },
+        {
+          "id": "codex-http-storage",
+          "displayName": "HTTP 存储",
+          "path": "{home}/Library/HTTPStorages/com.openai.codex"
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "codex-home",
+          "displayName": "Codex 配置与全部数据 (~/.codex)",
+          "path": "{home}/.codex",
+          "tier": "credentials"
+        },
+        {
+          "id": "codex-app-support",
+          "displayName": "Codex 桌面版数据",
+          "path": "{appSupport}/Codex",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "workbuddy",
+      "apps": [
+        {
+          "id": "workbuddy-app",
+          "displayName": "WorkBuddy",
+          "paths": [
+            "{applications}/WorkBuddy.app",
+            "{home}/Applications/WorkBuddy.app",
+            "{applications}/CodeBuddy.app",
+            "{home}/Applications/CodeBuddy.app"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "workbuddy-home",
+          "displayName": "WorkBuddy 数据 (~/.workbuddy)",
+          "path": "{home}/.workbuddy",
+          "tier": "credentials"
+        },
+        {
+          "id": "workbuddy-ai-home",
+          "displayName": "WorkBuddy AI 数据 (~/.workbuddy-ai)",
+          "path": "{home}/.workbuddy-ai",
+          "tier": "credentials"
+        },
+        {
+          "id": "codebuddy-home",
+          "displayName": "CodeBuddy 数据 (~/.codebuddy)",
+          "path": "{home}/.codebuddy",
+          "tier": "credentials"
+        },
+        {
+          "id": "workbuddy-app-support",
+          "displayName": "WorkBuddy 应用数据",
+          "path": "{appSupport}/WorkBuddy",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "doubao",
+      "apps": [
+        {
+          "id": "doubao-app",
+          "displayName": "豆包",
+          "paths": [
+            "{applications}/Doubao.app",
+            "{home}/Applications/Doubao.app",
+            "{applications}/豆包.app",
+            "{home}/Applications/豆包.app",
+            "{applications}/DoubaoWork.app",
+            "{home}/Applications/DoubaoWork.app",
+            "{applications}/豆包工作伙伴.app",
+            "{home}/Applications/豆包工作伙伴.app"
+          ],
+          "bundleId": "com.bytedance.doubao"
+        }
+      ],
+      "residues": [
+        {
+          "id": "doubao-prefs",
+          "displayName": "偏好设置 (plist)",
+          "path": "{home}/Library/Preferences/com.bytedance.doubao.plist"
+        },
+        {
+          "id": "doubao-saved-state",
+          "displayName": "窗口恢复状态",
+          "path": "{home}/Library/Saved Application State/com.bytedance.doubao.savedState"
+        },
+        {
+          "id": "doubao-http-storage",
+          "displayName": "HTTP 存储",
+          "path": "{home}/Library/HTTPStorages/com.bytedance.doubao"
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "doubao-app-support",
+          "displayName": "豆包应用数据",
+          "path": "{appSupport}/Doubao",
+          "tier": "credentials"
+        },
+        {
+          "id": "doubao-agent-support",
+          "displayName": "豆包 Agent 数据",
+          "path": "{appSupport}/jianyin_agent",
+          "tier": "credentials"
+        },
+        {
+          "id": "doubao-dot",
+          "displayName": "豆包数据 (~/.doubao)",
+          "path": "{home}/.doubao",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "workdaddy",
+      "apps": [
+        {
+          "id": "workdaddy-app",
+          "displayName": "WorkDaddy",
+          "paths": [
+            "{applications}/WorkDaddy.app",
+            "{home}/Applications/WorkDaddy.app"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "workdaddy-app-support",
+          "displayName": "WorkDaddy 应用数据",
+          "path": "{appSupport}/WorkDaddy",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "cursor",
+      "apps": [
+        {
+          "id": "cursor-app",
+          "displayName": "Cursor",
+          "paths": [
+            "{applications}/Cursor.app",
+            "{home}/Applications/Cursor.app"
+          ],
+          "bundleId": "com.todesktop.230313mzl4w4u92"
+        }
+      ],
+      "residues": [
+        {
+          "id": "cursor-prefs",
+          "displayName": "偏好设置 (plist)",
+          "path": "{home}/Library/Preferences/com.todesktop.230313mzl4w4u92.plist"
+        },
+        {
+          "id": "cursor-saved-state",
+          "displayName": "窗口恢复状态",
+          "path": "{home}/Library/Saved Application State/com.todesktop.230313mzl4w4u92.savedState"
+        },
+        {
+          "id": "cursor-http-storage",
+          "displayName": "HTTP 存储",
+          "path": "{home}/Library/HTTPStorages/com.todesktop.230313mzl4w4u92"
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "cursor-home",
+          "displayName": "Cursor 配置与扩展 (~/.cursor)",
+          "path": "{home}/.cursor",
+          "tier": "credentials"
+        },
+        {
+          "id": "cursor-app-support",
+          "displayName": "Cursor 应用数据",
+          "path": "{appSupport}/Cursor",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "deepseek",
+      "apps": [
+        {
+          "id": "deepseek-app",
+          "displayName": "DeepSeek Harness",
+          "paths": [
+            "{applications}/DeepSeek Harness.app",
+            "{home}/Applications/DeepSeek Harness.app"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "deepseek-home",
+          "displayName": "DeepSeek Harness 数据 (~/.dsh)",
+          "path": "{home}/.dsh",
+          "tier": "credentials"
+        },
+        {
+          "id": "deepseek-app-support",
+          "displayName": "DeepSeek Harness 应用数据",
+          "path": "{appSupport}/@deepseek-ai",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "trae",
+      "apps": [
+        {
+          "id": "trae-app",
+          "displayName": "Trae",
+          "paths": [
+            "{applications}/Trae.app",
+            "{home}/Applications/Trae.app"
+          ],
+          "bundleId": "com.trae.app"
+        },
+        {
+          "id": "trae-cn-app",
+          "displayName": "Trae CN",
+          "paths": [
+            "{applications}/Trae CN.app",
+            "{home}/Applications/Trae CN.app"
+          ],
+          "bundleId": "cn.trae.app"
+        }
+      ],
+      "residues": [
+        {
+          "id": "trae-prefs",
+          "displayName": "偏好设置 (plist)",
+          "path": "{home}/Library/Preferences/com.trae.app.plist"
+        },
+        {
+          "id": "trae-saved-state",
+          "displayName": "窗口恢复状态",
+          "path": "{home}/Library/Saved Application State/com.trae.app.savedState"
+        },
+        {
+          "id": "trae-http-storage",
+          "displayName": "HTTP 存储",
+          "path": "{home}/Library/HTTPStorages/com.trae.app"
+        },
+        {
+          "id": "trae-cn-prefs",
+          "displayName": "偏好设置 (plist)",
+          "path": "{home}/Library/Preferences/cn.trae.app.plist"
+        },
+        {
+          "id": "trae-cn-saved-state",
+          "displayName": "窗口恢复状态",
+          "path": "{home}/Library/Saved Application State/cn.trae.app.savedState"
+        },
+        {
+          "id": "trae-cn-http-storage",
+          "displayName": "HTTP 存储",
+          "path": "{home}/Library/HTTPStorages/cn.trae.app"
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "trae-home",
+          "displayName": "Trae 配置与扩展 (~/.trae)",
+          "path": "{home}/.trae",
+          "tier": "credentials"
+        },
+        {
+          "id": "trae-cn-home",
+          "displayName": "Trae CN 配置与扩展 (~/.trae-cn)",
+          "path": "{home}/.trae-cn",
+          "tier": "credentials"
+        },
+        {
+          "id": "trae-app-support",
+          "displayName": "Trae 应用数据",
+          "path": "{appSupport}/Trae",
+          "tier": "credentials"
+        },
+        {
+          "id": "trae-cn-app-support",
+          "displayName": "Trae CN 应用数据",
+          "path": "{appSupport}/Trae CN",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "qoder",
+      "apps": [
+        {
+          "id": "qoder-app",
+          "displayName": "Qoder",
+          "paths": [
+            "{applications}/Qoder.app",
+            "{home}/Applications/Qoder.app"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "qoder-home",
+          "displayName": "Qoder 配置与扩展 (~/.qoder)",
+          "path": "{home}/.qoder",
+          "tier": "credentials"
+        },
+        {
+          "id": "qoder-app-support",
+          "displayName": "Qoder 应用数据",
+          "path": "{appSupport}/Qoder",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "lingma",
+      "dataRoots": [
+        {
+          "id": "lingma-home",
+          "displayName": "通义灵码数据 (~/.lingma)",
+          "path": "{home}/.lingma",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "kiro",
+      "apps": [
+        {
+          "id": "kiro-app",
+          "displayName": "Kiro",
+          "paths": [
+            "{applications}/Kiro.app",
+            "{home}/Applications/Kiro.app"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "kiro-home",
+          "displayName": "Kiro 配置与扩展 (~/.kiro)",
+          "path": "{home}/.kiro",
+          "tier": "credentials"
+        },
+        {
+          "id": "kiro-app-support",
+          "displayName": "Kiro 应用数据",
+          "path": "{appSupport}/Kiro",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "kirocrew",
+      "apps": [
+        {
+          "id": "kirocrew-app",
+          "displayName": "KiroCrew",
+          "paths": [
+            "{applications}/KiroCrew.app",
+            "{home}/Applications/KiroCrew.app"
+          ],
+          "bundleId": "com.amazon.kiro.crew",
+          "processNames": [
+            "KiroCrew"
+          ]
+        }
+      ],
+      "residues": [
+        {
+          "id": "kirocrew-prefs",
+          "displayName": "偏好设置 (plist)",
+          "path": "{home}/Library/Preferences/com.amazon.kiro.crew.plist"
+        },
+        {
+          "id": "kirocrew-saved-state",
+          "displayName": "窗口恢复状态",
+          "path": "{home}/Library/Saved Application State/com.amazon.kiro.crew.savedState"
+        },
+        {
+          "id": "kirocrew-http-storage",
+          "displayName": "HTTP 存储",
+          "path": "{home}/Library/HTTPStorages/com.amazon.kiro.crew"
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "kirocrew-home",
+          "displayName": "KiroCrew 工作区与配置 (~/.kiro/crew)",
+          "path": "{home}/.kiro/crew",
+          "tier": "credentials"
+        },
+        {
+          "id": "kirocrew-app-support",
+          "displayName": "KiroCrew 应用数据",
+          "path": "{appSupport}/KiroCrew",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "zcode",
+      "apps": [
+        {
+          "id": "zcode-app",
+          "displayName": "ZCode",
+          "paths": [
+            "{applications}/ZCode.app",
+            "{home}/Applications/ZCode.app"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "zcode-home",
+          "displayName": "ZCode 数据 (~/.zcode)",
+          "path": "{home}/.zcode",
+          "tier": "credentials"
+        },
+        {
+          "id": "zcode-app-support",
+          "displayName": "ZCode 应用数据",
+          "path": "{appSupport}/ZCode",
+          "tier": "credentials"
+        },
+        {
+          "id": "chatglm-app-support",
+          "displayName": "智谱清言应用数据",
+          "path": "{appSupport}/chatglm",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "windsurf",
+      "apps": [
+        {
+          "id": "windsurf-app",
+          "displayName": "Windsurf",
+          "paths": [
+            "{applications}/Windsurf.app",
+            "{home}/Applications/Windsurf.app"
+          ],
+          "bundleId": "com.exafunction.windsurf"
+        }
+      ],
+      "residues": [
+        {
+          "id": "windsurf-prefs",
+          "displayName": "偏好设置 (plist)",
+          "path": "{home}/Library/Preferences/com.exafunction.windsurf.plist"
+        },
+        {
+          "id": "windsurf-saved-state",
+          "displayName": "窗口恢复状态",
+          "path": "{home}/Library/Saved Application State/com.exafunction.windsurf.savedState"
+        },
+        {
+          "id": "windsurf-http-storage",
+          "displayName": "HTTP 存储",
+          "path": "{home}/Library/HTTPStorages/com.exafunction.windsurf"
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "windsurf-codeium",
+          "displayName": "Windsurf 数据 (~/.codeium)",
+          "path": "{home}/.codeium",
+          "tier": "credentials"
+        },
+        {
+          "id": "windsurf-app-support",
+          "displayName": "Windsurf 应用数据",
+          "path": "{appSupport}/Windsurf",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "claude-desktop",
+      "apps": [
+        {
+          "id": "claude-desktop-app",
+          "displayName": "Claude",
+          "paths": [
+            "{applications}/Claude.app",
+            "{home}/Applications/Claude.app"
+          ],
+          "bundleId": "com.anthropic.claudefordesktop"
+        }
+      ],
+      "residues": [
+        {
+          "id": "claude-desktop-prefs",
+          "displayName": "偏好设置 (plist)",
+          "path": "{home}/Library/Preferences/com.anthropic.claudefordesktop.plist"
+        },
+        {
+          "id": "claude-desktop-saved-state",
+          "displayName": "窗口恢复状态",
+          "path": "{home}/Library/Saved Application State/com.anthropic.claudefordesktop.savedState"
+        },
+        {
+          "id": "claude-desktop-http-storage",
+          "displayName": "HTTP 存储",
+          "path": "{home}/Library/HTTPStorages/com.anthropic.claudefordesktop"
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "claude-desktop-app-support",
+          "displayName": "Claude 桌面版数据",
+          "path": "{appSupport}/Claude",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "chatgpt-desktop",
+      "apps": [
+        {
+          "id": "chatgpt-desktop-app",
+          "displayName": "ChatGPT",
+          "paths": [
+            "{applications}/ChatGPT.app",
+            "{home}/Applications/ChatGPT.app"
+          ],
+          "bundleId": "com.openai.chat"
+        }
+      ],
+      "residues": [
+        {
+          "id": "chatgpt-desktop-prefs",
+          "displayName": "偏好设置 (plist)",
+          "path": "{home}/Library/Preferences/com.openai.chat.plist"
+        },
+        {
+          "id": "chatgpt-desktop-saved-state",
+          "displayName": "窗口恢复状态",
+          "path": "{home}/Library/Saved Application State/com.openai.chat.savedState"
+        },
+        {
+          "id": "chatgpt-desktop-http-storage",
+          "displayName": "HTTP 存储",
+          "path": "{home}/Library/HTTPStorages/com.openai.chat"
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "chatgpt-desktop-app-support",
+          "displayName": "ChatGPT 桌面版数据",
+          "path": "{appSupport}/com.openai.chat",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "opencode",
+      "apps": [
+        {
+          "id": "opencode-app",
+          "displayName": "OpenCode 桌面版",
+          "paths": [
+            "{applications}/OpenCode.app",
+            "{home}/Applications/OpenCode.app"
+          ]
+        }
+      ],
+      "packages": [
+        {
+          "id": "opencode-npm",
+          "displayName": "OpenCode (npm)",
+          "manager": "npm",
+          "name": "opencode-ai",
+          "processNames": [
+            "opencode"
+          ]
+        },
+        {
+          "id": "opencode-brew",
+          "displayName": "OpenCode (Homebrew)",
+          "manager": "brew",
+          "name": "opencode",
+          "kind": "formula",
+          "processNames": [
+            "opencode"
+          ]
+        }
+      ],
+      "binaries": [
+        {
+          "id": "opencode-native",
+          "displayName": "OpenCode 原生安装",
+          "paths": [
+            "{home}/.opencode/bin"
+          ],
+          "processNames": [
+            "opencode"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "opencode-home",
+          "displayName": "OpenCode 配置 (~/.opencode)",
+          "path": "{home}/.opencode",
+          "tier": "credentials"
+        },
+        {
+          "id": "opencode-share",
+          "displayName": "OpenCode 数据 (~/.local/share/opencode)",
+          "path": "{home}/.local/share/opencode",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "pi",
+      "packages": [
+        {
+          "id": "pi-npm",
+          "displayName": "Pi (npm)",
+          "manager": "npm",
+          "name": "@mariozechner/pi-coding-agent",
+          "processNames": [
+            "pi"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "pi-home",
+          "displayName": "Pi 数据 (~/.pi)",
+          "path": "{home}/.pi",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "gemini-antigravity",
+      "apps": [
+        {
+          "id": "antigravity-app",
+          "displayName": "Antigravity",
+          "paths": [
+            "{applications}/Antigravity.app",
+            "{home}/Applications/Antigravity.app"
+          ],
+          "bundleId": "com.google.antigravity"
+        }
+      ],
+      "packages": [
+        {
+          "id": "gemini-cli-npm",
+          "displayName": "Gemini CLI (npm)",
+          "manager": "npm",
+          "name": "@google/gemini-cli",
+          "processNames": [
+            "gemini"
+          ]
+        },
+        {
+          "id": "gemini-cli-brew",
+          "displayName": "Gemini CLI (Homebrew)",
+          "manager": "brew",
+          "name": "gemini-cli",
+          "kind": "formula",
+          "processNames": [
+            "gemini"
+          ]
+        }
+      ],
+      "residues": [
+        {
+          "id": "antigravity-prefs",
+          "displayName": "偏好设置 (plist)",
+          "path": "{home}/Library/Preferences/com.google.antigravity.plist"
+        },
+        {
+          "id": "antigravity-saved-state",
+          "displayName": "窗口恢复状态",
+          "path": "{home}/Library/Saved Application State/com.google.antigravity.savedState"
+        },
+        {
+          "id": "antigravity-http-storage",
+          "displayName": "HTTP 存储",
+          "path": "{home}/Library/HTTPStorages/com.google.antigravity"
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "gemini-home",
+          "displayName": "Gemini / Antigravity 数据 (~/.gemini)",
+          "path": "{home}/.gemini",
+          "tier": "credentials"
+        },
+        {
+          "id": "antigravity-app-support",
+          "displayName": "Antigravity 应用数据",
+          "path": "{appSupport}/Antigravity",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "multica",
+      "apps": [
+        {
+          "id": "multica-app",
+          "displayName": "Multica",
+          "paths": [
+            "{applications}/Multica.app",
+            "{home}/Applications/Multica.app"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "multica-home",
+          "displayName": "Multica 数据 (~/.multica)",
+          "path": "{home}/.multica",
+          "tier": "credentials"
+        },
+        {
+          "id": "multica-app-support",
+          "displayName": "Multica 应用数据",
+          "path": "{appSupport}/Multica",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "copilot",
+      "packages": [
+        {
+          "id": "copilot-npm",
+          "displayName": "GitHub Copilot CLI (npm)",
+          "manager": "npm",
+          "name": "@github/copilot",
+          "processNames": [
+            "copilot"
+          ]
+        },
+        {
+          "id": "copilot-brew",
+          "displayName": "GitHub Copilot CLI (Homebrew)",
+          "manager": "brew",
+          "name": "copilot-cli",
+          "kind": "cask",
+          "processNames": [
+            "copilot"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "copilot-home",
+          "displayName": "Copilot CLI 数据 (~/.copilot)",
+          "path": "{home}/.copilot",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "cherry-studio",
+      "apps": [
+        {
+          "id": "cherry-studio-app",
+          "displayName": "Cherry Studio",
+          "paths": [
+            "{applications}/Cherry Studio.app",
+            "{home}/Applications/Cherry Studio.app"
+          ],
+          "bundleId": "com.kangfenmao.CherryStudio"
+        }
+      ],
+      "residues": [
+        {
+          "id": "cherry-studio-prefs",
+          "displayName": "偏好设置 (plist)",
+          "path": "{home}/Library/Preferences/com.kangfenmao.CherryStudio.plist"
+        },
+        {
+          "id": "cherry-studio-saved-state",
+          "displayName": "窗口恢复状态",
+          "path": "{home}/Library/Saved Application State/com.kangfenmao.CherryStudio.savedState"
+        },
+        {
+          "id": "cherry-studio-http-storage",
+          "displayName": "HTTP 存储",
+          "path": "{home}/Library/HTTPStorages/com.kangfenmao.CherryStudio"
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "cherry-studio-home",
+          "displayName": "Cherry Studio 数据 (~/.cherrystudio)",
+          "path": "{home}/.cherrystudio",
+          "tier": "credentials"
+        },
+        {
+          "id": "cherry-studio-app-support",
+          "displayName": "Cherry Studio 应用数据",
+          "path": "{appSupport}/CherryStudio",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "anythingllm",
+      "apps": [
+        {
+          "id": "anythingllm-app",
+          "displayName": "AnythingLLM",
+          "paths": [
+            "{applications}/AnythingLLM.app",
+            "{home}/Applications/AnythingLLM.app"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "anythingllm-app-support",
+          "displayName": "AnythingLLM 应用数据",
+          "path": "{appSupport}/anythingllm-desktop",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "t3-code",
+      "apps": [
+        {
+          "id": "t3-code-app",
+          "displayName": "T3 Code",
+          "paths": [
+            "{applications}/T3 Code.app",
+            "{home}/Applications/T3 Code.app",
+            "{applications}/T3 Code (Beta).app",
+            "{home}/Applications/T3 Code (Beta).app"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "t3-code-home",
+          "displayName": "T3 Code 数据 (~/.t3)",
+          "path": "{home}/.t3",
+          "tier": "credentials"
+        },
+        {
+          "id": "t3-code-app-support",
+          "displayName": "T3 Code 应用数据",
+          "path": "{appSupport}/t3code-v2",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "stepfun",
+      "apps": [
+        {
+          "id": "stepfun-app",
+          "displayName": "阶跃星辰",
+          "paths": [
+            "{applications}/StepFun.app",
+            "{home}/Applications/StepFun.app",
+            "{applications}/阶跃AI.app",
+            "{home}/Applications/阶跃AI.app"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "stepfun-app-support",
+          "displayName": "阶跃星辰应用数据",
+          "path": "{appSupport}/stepfun-desktop",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "kimi",
+      "apps": [
+        {
+          "id": "kimi-app",
+          "displayName": "Kimi",
+          "paths": [
+            "{applications}/Kimi.app",
+            "{home}/Applications/Kimi.app"
+          ],
+          "bundleId": "com.moonshot.kimi"
+        }
+      ],
+      "residues": [
+        {
+          "id": "kimi-prefs",
+          "displayName": "偏好设置 (plist)",
+          "path": "{home}/Library/Preferences/com.moonshot.kimi.plist"
+        },
+        {
+          "id": "kimi-saved-state",
+          "displayName": "窗口恢复状态",
+          "path": "{home}/Library/Saved Application State/com.moonshot.kimi.savedState"
+        },
+        {
+          "id": "kimi-http-storage",
+          "displayName": "HTTP 存储",
+          "path": "{home}/Library/HTTPStorages/com.moonshot.kimi"
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "kimi-app-support",
+          "displayName": "Kimi 应用数据",
+          "path": "{appSupport}/Kimi",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "yuanbao",
+      "apps": [
+        {
+          "id": "yuanbao-app",
+          "displayName": "腾讯元宝",
+          "paths": [
+            "{applications}/Tencent Yuanbao.app",
+            "{home}/Applications/Tencent Yuanbao.app",
+            "{applications}/腾讯元宝.app",
+            "{home}/Applications/腾讯元宝.app"
+          ],
+          "bundleId": "com.tencent.yuanbao"
+        }
+      ],
+      "residues": [
+        {
+          "id": "yuanbao-prefs",
+          "displayName": "偏好设置 (plist)",
+          "path": "{home}/Library/Preferences/com.tencent.yuanbao.plist"
+        },
+        {
+          "id": "yuanbao-saved-state",
+          "displayName": "窗口恢复状态",
+          "path": "{home}/Library/Saved Application State/com.tencent.yuanbao.savedState"
+        },
+        {
+          "id": "yuanbao-http-storage",
+          "displayName": "HTTP 存储",
+          "path": "{home}/Library/HTTPStorages/com.tencent.yuanbao"
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "yuanbao-app-support",
+          "displayName": "腾讯元宝应用数据",
+          "path": "{appSupport}/Tencent Yuanbao",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "ollama",
+      "apps": [
+        {
+          "id": "ollama-app",
+          "displayName": "Ollama",
+          "paths": [
+            "{applications}/Ollama.app",
+            "{home}/Applications/Ollama.app"
+          ],
+          "bundleId": "com.electron.ollama"
+        }
+      ],
+      "packages": [
+        {
+          "id": "ollama-brew",
+          "displayName": "Ollama (Homebrew)",
+          "manager": "brew",
+          "name": "ollama",
+          "kind": "formula",
+          "processNames": [
+            "ollama"
+          ]
+        },
+        {
+          "id": "ollama-brew-cask",
+          "displayName": "Ollama (Homebrew Cask)",
+          "manager": "brew",
+          "name": "ollama",
+          "kind": "cask"
+        }
+      ],
+      "residues": [
+        {
+          "id": "ollama-prefs",
+          "displayName": "偏好设置 (plist)",
+          "path": "{home}/Library/Preferences/com.electron.ollama.plist"
+        },
+        {
+          "id": "ollama-saved-state",
+          "displayName": "窗口恢复状态",
+          "path": "{home}/Library/Saved Application State/com.electron.ollama.savedState"
+        },
+        {
+          "id": "ollama-http-storage",
+          "displayName": "HTTP 存储",
+          "path": "{home}/Library/HTTPStorages/com.electron.ollama"
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "ollama-home",
+          "displayName": "Ollama 数据与模型 (~/.ollama)",
+          "path": "{home}/.ollama",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "lm-studio",
+      "apps": [
+        {
+          "id": "lm-studio-app",
+          "displayName": "LM Studio",
+          "paths": [
+            "{applications}/LM Studio.app",
+            "{home}/Applications/LM Studio.app"
+          ],
+          "bundleId": "ai.elementlabs.lmstudio"
+        }
+      ],
+      "residues": [
+        {
+          "id": "lm-studio-prefs",
+          "displayName": "偏好设置 (plist)",
+          "path": "{home}/Library/Preferences/ai.elementlabs.lmstudio.plist"
+        },
+        {
+          "id": "lm-studio-saved-state",
+          "displayName": "窗口恢复状态",
+          "path": "{home}/Library/Saved Application State/ai.elementlabs.lmstudio.savedState"
+        },
+        {
+          "id": "lm-studio-http-storage",
+          "displayName": "HTTP 存储",
+          "path": "{home}/Library/HTTPStorages/ai.elementlabs.lmstudio"
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "lm-studio-home",
+          "displayName": "LM Studio 数据与模型 (~/.lmstudio)",
+          "path": "{home}/.lmstudio",
+          "tier": "credentials"
+        },
+        {
+          "id": "lm-studio-app-support",
+          "displayName": "LM Studio 应用数据",
+          "path": "{appSupport}/LM Studio",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "chatbox",
+      "apps": [
+        {
+          "id": "chatbox-app",
+          "displayName": "Chatbox",
+          "paths": [
+            "{applications}/Chatbox.app",
+            "{home}/Applications/Chatbox.app"
+          ],
+          "bundleId": "xyz.chatboxapp.app"
+        }
+      ],
+      "residues": [
+        {
+          "id": "chatbox-prefs",
+          "displayName": "偏好设置 (plist)",
+          "path": "{home}/Library/Preferences/xyz.chatboxapp.app.plist"
+        },
+        {
+          "id": "chatbox-saved-state",
+          "displayName": "窗口恢复状态",
+          "path": "{home}/Library/Saved Application State/xyz.chatboxapp.app.savedState"
+        },
+        {
+          "id": "chatbox-http-storage",
+          "displayName": "HTTP 存储",
+          "path": "{home}/Library/HTTPStorages/xyz.chatboxapp.app"
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "chatbox-app-support",
+          "displayName": "Chatbox 应用数据",
+          "path": "{appSupport}/xyz.chatboxapp.app",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "jan",
+      "apps": [
+        {
+          "id": "jan-app",
+          "displayName": "Jan",
+          "paths": [
+            "{applications}/Jan.app",
+            "{home}/Applications/Jan.app"
+          ],
+          "bundleId": "jan.ai.app"
+        }
+      ],
+      "residues": [
+        {
+          "id": "jan-prefs",
+          "displayName": "偏好设置 (plist)",
+          "path": "{home}/Library/Preferences/jan.ai.app.plist"
+        },
+        {
+          "id": "jan-saved-state",
+          "displayName": "窗口恢复状态",
+          "path": "{home}/Library/Saved Application State/jan.ai.app.savedState"
+        },
+        {
+          "id": "jan-http-storage",
+          "displayName": "HTTP 存储",
+          "path": "{home}/Library/HTTPStorages/jan.ai.app"
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "jan-data",
+          "displayName": "Jan 数据与模型 (~/jan)",
+          "path": "{home}/jan",
+          "tier": "credentials"
+        },
+        {
+          "id": "jan-app-support",
+          "displayName": "Jan 应用数据",
+          "path": "{appSupport}/Jan",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "zed",
+      "apps": [
+        {
+          "id": "zed-app",
+          "displayName": "Zed",
+          "paths": [
+            "{applications}/Zed.app",
+            "{home}/Applications/Zed.app"
+          ],
+          "bundleId": "dev.zed.Zed"
+        }
+      ],
+      "packages": [
+        {
+          "id": "zed-brew",
+          "displayName": "Zed (Homebrew)",
+          "manager": "brew",
+          "name": "zed",
+          "kind": "cask"
+        }
+      ],
+      "residues": [
+        {
+          "id": "zed-prefs",
+          "displayName": "偏好设置 (plist)",
+          "path": "{home}/Library/Preferences/dev.zed.Zed.plist"
+        },
+        {
+          "id": "zed-saved-state",
+          "displayName": "窗口恢复状态",
+          "path": "{home}/Library/Saved Application State/dev.zed.Zed.savedState"
+        },
+        {
+          "id": "zed-http-storage",
+          "displayName": "HTTP 存储",
+          "path": "{home}/Library/HTTPStorages/dev.zed.Zed"
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "zed-config",
+          "displayName": "Zed 配置 (~/.config/zed)",
+          "path": "{home}/.config/zed",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "goose",
+      "apps": [
+        {
+          "id": "goose-app",
+          "displayName": "Goose 桌面版",
+          "paths": [
+            "{applications}/Goose.app",
+            "{home}/Applications/Goose.app"
+          ],
+          "processNames": [
+            "Goose"
+          ]
+        }
+      ],
+      "packages": [
+        {
+          "id": "goose-brew-cask",
+          "displayName": "Goose 桌面版 (Homebrew)",
+          "manager": "brew",
+          "name": "block-goose",
+          "kind": "cask",
+          "processNames": [
+            "Goose"
+          ]
+        },
+        {
+          "id": "goose-brew-cli",
+          "displayName": "Goose CLI (Homebrew)",
+          "manager": "brew",
+          "name": "block-goose-cli",
+          "kind": "formula",
+          "processNames": [
+            "goose"
+          ]
+        }
+      ],
+      "binaries": [
+        {
+          "id": "goose-local-bin",
+          "displayName": "Goose CLI 本地安装",
+          "paths": [
+            "{home}/.local/bin/goose"
+          ],
+          "processNames": [
+            "goose"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "goose-config",
+          "displayName": "Goose 配置 (~/.config/goose)",
+          "path": "{home}/.config/goose",
+          "tier": "credentials"
+        },
+        {
+          "id": "goose-share",
+          "displayName": "Goose 会话与数据 (~/.local/share/goose)",
+          "path": "{home}/.local/share/goose",
+          "tier": "credentials"
+        },
+        {
+          "id": "goose-app-support",
+          "displayName": "Goose 桌面版数据",
+          "path": "{appSupport}/Goose",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "qwen-code",
+      "packages": [
+        {
+          "id": "qwen-code-npm",
+          "displayName": "Qwen Code (npm)",
+          "manager": "npm",
+          "name": "@qwen-code/qwen-code",
+          "processNames": [
+            "qwen"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "qwen-code-home",
+          "displayName": "Qwen Code 配置与数据 (~/.qwen)",
+          "path": "{home}/.qwen",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "openclaw",
+      "apps": [
+        {
+          "id": "openclaw-app",
+          "displayName": "OpenClaw",
+          "paths": [
+            "{applications}/OpenClaw.app",
+            "{home}/Applications/OpenClaw.app"
+          ],
+          "processNames": [
+            "OpenClaw"
+          ]
+        }
+      ],
+      "packages": [
+        {
+          "id": "openclaw-npm",
+          "displayName": "OpenClaw (npm)",
+          "manager": "npm",
+          "name": "openclaw",
+          "processNames": [
+            "openclaw"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "openclaw-home",
+          "displayName": "OpenClaw 配置与凭据 (~/.openclaw)",
+          "path": "{home}/.openclaw",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "aider",
+      "packages": [
+        {
+          "id": "aider-pipx",
+          "displayName": "Aider (pipx)",
+          "manager": "pipx",
+          "name": "aider-chat",
+          "processNames": [
+            "aider"
+          ]
+        },
+        {
+          "id": "aider-uv",
+          "displayName": "Aider (uv)",
+          "manager": "uv",
+          "name": "aider-chat",
+          "processNames": [
+            "aider"
+          ]
+        },
+        {
+          "id": "aider-brew",
+          "displayName": "Aider (Homebrew)",
+          "manager": "brew",
+          "name": "aider",
+          "kind": "formula",
+          "processNames": [
+            "aider"
+          ]
+        }
+      ],
+      "binaries": [
+        {
+          "id": "aider-local-bin",
+          "displayName": "Aider 本地二进制",
+          "paths": [
+            "{home}/.local/bin/aider"
+          ],
+          "processNames": [
+            "aider"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "aider-home",
+          "displayName": "Aider 全局数据与凭据 (~/.aider)",
+          "path": "{home}/.aider",
+          "tier": "credentials"
+        },
+        {
+          "id": "aider-conf",
+          "displayName": "Aider 全局配置 (~/.aider.conf.yml)",
+          "path": "{home}/.aider.conf.yml",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "warp",
+      "apps": [
+        {
+          "id": "warp-app",
+          "displayName": "Warp",
+          "paths": [
+            "{applications}/Warp.app",
+            "{home}/Applications/Warp.app",
+            "{applications}/WarpPreview.app",
+            "{home}/Applications/WarpPreview.app"
+          ],
+          "bundleId": "dev.warp.Warp-Stable",
+          "processNames": [
+            "stable",
+            "Warp"
+          ]
+        }
+      ],
+      "packages": [
+        {
+          "id": "warp-brew",
+          "displayName": "Warp (Homebrew)",
+          "manager": "brew",
+          "name": "warp",
+          "kind": "cask"
+        }
+      ],
+      "residues": [
+        {
+          "id": "warp-prefs",
+          "displayName": "偏好设置 (plist)",
+          "path": "{home}/Library/Preferences/dev.warp.Warp-Stable.plist"
+        },
+        {
+          "id": "warp-saved-state",
+          "displayName": "窗口恢复状态",
+          "path": "{home}/Library/Saved Application State/dev.warp.Warp-Stable.savedState"
+        },
+        {
+          "id": "warp-http-storage",
+          "displayName": "HTTP 存储",
+          "path": "{home}/Library/HTTPStorages/dev.warp.Warp-Stable"
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "warp-home",
+          "displayName": "Warp 配置与主题 (~/.warp)",
+          "path": "{home}/.warp",
+          "tier": "credentials"
+        },
+        {
+          "id": "warp-preview-home",
+          "displayName": "Warp Preview 配置 (~/.warp-preview)",
+          "path": "{home}/.warp-preview",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "msty",
+      "apps": [
+        {
+          "id": "msty-app",
+          "displayName": "Msty Studio",
+          "paths": [
+            "{applications}/Msty Studio.app",
+            "{home}/Applications/Msty Studio.app",
+            "{applications}/Msty.app",
+            "{home}/Applications/Msty.app"
+          ],
+          "bundleId": "com.msty.studio",
+          "processNames": [
+            "Msty Studio",
+            "Msty"
+          ]
+        }
+      ],
+      "packages": [
+        {
+          "id": "msty-brew",
+          "displayName": "Msty Studio (Homebrew)",
+          "manager": "brew",
+          "name": "mstystudio",
+          "kind": "cask"
+        }
+      ],
+      "residues": [
+        {
+          "id": "msty-prefs",
+          "displayName": "偏好设置 (plist)",
+          "path": "{home}/Library/Preferences/com.msty.studio.plist"
+        },
+        {
+          "id": "msty-saved-state",
+          "displayName": "窗口恢复状态",
+          "path": "{home}/Library/Saved Application State/com.msty.studio.savedState"
+        },
+        {
+          "id": "msty-http-storage",
+          "displayName": "HTTP 存储",
+          "path": "{home}/Library/HTTPStorages/com.msty.studio"
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "msty-app-support",
+          "displayName": "Msty Studio 数据与模型",
+          "path": "{appSupport}/MstyStudio",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "gpt4all",
+      "apps": [
+        {
+          "id": "gpt4all-app",
+          "displayName": "GPT4All",
+          "paths": [
+            "{applications}/gpt4all.app",
+            "{home}/Applications/gpt4all.app",
+            "{applications}/GPT4All.app",
+            "{home}/Applications/GPT4All.app"
+          ],
+          "processNames": [
+            "gpt4all",
+            "chat"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "gpt4all-app-support",
+          "displayName": "GPT4All 模型与数据",
+          "path": "{appSupport}/nomic.ai/GPT4All",
+          "tier": "credentials"
+        },
+        {
+          "id": "gpt4all-config",
+          "displayName": "GPT4All 配置 (~/.config/gpt4all.io)",
+          "path": "{home}/.config/gpt4all.io",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "lobehub",
+      "apps": [
+        {
+          "id": "lobehub-app",
+          "displayName": "LobeHub",
+          "paths": [
+            "{applications}/LobeHub.app",
+            "{home}/Applications/LobeHub.app",
+            "{applications}/LobeChat.app",
+            "{home}/Applications/LobeChat.app"
+          ],
+          "processNames": [
+            "LobeHub",
+            "LobeChat"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "lobehub-app-support",
+          "displayName": "LobeHub 应用数据",
+          "path": "{appSupport}/LobeHub",
+          "tier": "credentials"
+        },
+        {
+          "id": "lobehub-legacy-storage",
+          "displayName": "LobeHub 本地数据库",
+          "path": "{appSupport}/lobehub-storage",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "continue",
+      "dataRoots": [
+        {
+          "id": "continue-home",
+          "displayName": "Continue 配置与全部数据 (~/.continue)",
+          "path": "{home}/.continue",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "amp",
+      "packages": [
+        {
+          "id": "amp-npm",
+          "displayName": "Amp (npm)",
+          "manager": "npm",
+          "name": "@sourcegraph/amp",
+          "processNames": [
+            "amp"
+          ]
+        }
+      ],
+      "binaries": [
+        {
+          "id": "amp-local-bin",
+          "displayName": "Amp 本地安装",
+          "paths": [
+            "{home}/.local/bin/amp"
+          ],
+          "processNames": [
+            "amp"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "amp-config",
+          "displayName": "Amp 配置 (~/.config/amp)",
+          "path": "{home}/.config/amp",
+          "tier": "credentials"
+        },
+        {
+          "id": "amp-share",
+          "displayName": "Amp 凭据与数据 (~/.local/share/amp)",
+          "path": "{home}/.local/share/amp",
+          "tier": "credentials"
+        }
+      ]
+    }
+  ]
+}

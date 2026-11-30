@@ -127,6 +127,11 @@ export type CoreNotification =
   | { jsonrpc: '2.0'; method: 'scan.progress'; params: ScanProgressNotification }
   | { jsonrpc: '2.0'; method: 'scan.completed'; params: ScanCompletedNotification };
 
+export interface ClientInstallStatusDTO {
+  installed: boolean;
+  running: boolean;
+}
+
 export interface ClientSummaryDTO {
   id: string;
   name: string;
@@ -138,6 +143,7 @@ export interface ClientSummaryDTO {
   recommendedSizeBytes: number;
   reviewSuggestedSizeBytes: number;
   protectedSizeBytes: number;
+  install?: ClientInstallStatusDTO;
 }
 
 export interface CleanableItemDTO {
@@ -243,6 +249,8 @@ export interface CategoryCleanupDeltaDTO {
   itemCount: number;
 }
 
+export type CleanupOperationKind = 'cleanup' | 'uninstall';
+
 export interface CleanupHistoryRecordDTO {
   id: string;
   timestamp: string;
@@ -251,6 +259,90 @@ export interface CleanupHistoryRecordDTO {
   clientBreakdown: ClientCleanupDeltaDTO[];
   categoryBreakdown: CategoryCleanupDeltaDTO[];
   sampleItemNames: string[];
+  kind?: CleanupOperationKind;
+}
+
+export type UninstallTier = 'app' | 'residual' | 'userData' | 'credentials';
+export type UninstallEntryKind = 'appBundle' | 'binary' | 'package' | 'residue' | 'data';
+
+export interface UninstallEntryDTO {
+  id: string;
+  kind: UninstallEntryKind;
+  tier: UninstallTier;
+  displayName: string;
+  path: string | null;
+  commandLine: string | null;
+  sizeBytes: number;
+  fileCount: number;
+  isDirectory: boolean;
+  isPackage: boolean;
+}
+
+export interface UninstallSkippedEntryDTO {
+  displayName: string;
+  path: string;
+  reason: string;
+}
+
+export interface UninstallBlockerDTO {
+  kind: 'running' | 'nothingToUninstall' | 'protectionUnreadable';
+  process?: string;
+  message: string;
+}
+
+export interface UninstallPlanDTO {
+  clientId: string;
+  clientName: string;
+  includeUserData: boolean;
+  includeCredentials: boolean;
+  totalBytes: number;
+  isExecutable: boolean;
+  entries: UninstallEntryDTO[];
+  skipped: UninstallSkippedEntryDTO[];
+  blockers: UninstallBlockerDTO[];
+  warnings: string[];
+}
+
+export interface UninstallPreviewResponse {
+  confirmationToken: string | null;
+  plan: UninstallPlanDTO;
+}
+
+export interface TrashedUninstallRecordDTO {
+  entry: UninstallEntryDTO;
+  resultingTrashPath: string | null;
+  trashedBytes: number;
+}
+
+export interface UninstallPackageOutcomeDTO {
+  entry: UninstallEntryDTO;
+  commandLine: string;
+  success: boolean;
+  message: string;
+}
+
+export interface UninstallFailureDTO {
+  entry: UninstallEntryDTO;
+  reason: string;
+}
+
+export interface UninstallResultDTO {
+  clientId: string;
+  clientName: string;
+  trashed: TrashedUninstallRecordDTO[];
+  packageOutcomes: UninstallPackageOutcomeDTO[];
+  skipped: UninstallFailureDTO[];
+  failed: UninstallFailureDTO[];
+  freedBytes: number;
+  hasFailures: boolean;
+  completedAt: string;
+}
+
+export interface UninstallExecuteResponse {
+  result: UninstallResultDTO;
+  reportRevision?: number;
+  historyRecord?: CleanupHistoryRecordDTO;
+  historyError?: RpcErrorPayload;
 }
 
 export interface TrashExecuteResponse {

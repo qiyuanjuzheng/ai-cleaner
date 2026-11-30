@@ -27,6 +27,8 @@ pub const ALLOWED_METHODS: &[&str] = &[
     "selection.confirmRisk",
     "trash.preview",
     "trash.execute",
+    "uninstall.preview",
+    "uninstall.execute",
     "history.list",
     "history.delete",
     "history.clear",
@@ -359,9 +361,11 @@ impl SidecarManager {
             });
         }
 
-        // Long operations like `trash.execute` or large queries get a generous timeout.
-        let timeout = if method == "trash.execute" {
+        // Long operations like `trash.execute` / `uninstall.execute` get a generous timeout.
+        let timeout = if method == "trash.execute" || method == "uninstall.execute" {
             Duration::from_secs(180)
+        } else if method == "uninstall.preview" {
+            Duration::from_secs(60)
         } else {
             Duration::from_secs(45)
         };
@@ -442,10 +446,12 @@ mod tests {
 
     #[test]
     fn whitelist_enforces_exact_rpc_v1_methods() {
-        assert_eq!(ALLOWED_METHODS.len(), 31);
+        assert_eq!(ALLOWED_METHODS.len(), 33);
         assert!(is_allowed_method("core.handshake"));
         assert!(is_allowed_method("items.resolvePath"));
         assert!(is_allowed_method("trash.execute"));
+        assert!(is_allowed_method("uninstall.preview"));
+        assert!(is_allowed_method("uninstall.execute"));
         assert!(!is_allowed_method("fs.remove"));
         assert!(!is_allowed_method("shell.exec"));
         assert!(!is_allowed_method("core.unknown"));

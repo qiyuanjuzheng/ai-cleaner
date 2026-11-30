@@ -21,6 +21,7 @@
         "core.handshake", "core.ping", "core.shutdown", "scan.start", "scan.cancel",
         "report.summary", "clients.list", "items.query", "items.get", "items.resolvePath",
         "selection.apply", "selection.confirmRisk", "trash.preview", "trash.execute",
+        "uninstall.preview", "uninstall.execute",
         "history.list", "history.delete", "history.clear", "excluded.list", "excluded.add",
         "excluded.restore", "excluded.restoreAll", "customDirs.list", "customDirs.validate",
         "customDirs.add", "customDirs.remove", "projects.list", "projects.sessions",
@@ -64,6 +65,20 @@
           "then": {
             "required": ["params"],
             "properties": { "params": { "$ref": "#/$defs/executeTrashParams" } }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "uninstall.preview" } } },
+          "then": {
+            "required": ["params"],
+            "properties": { "params": { "$ref": "#/$defs/uninstallPreviewParams" } }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "uninstall.execute" } } },
+          "then": {
+            "required": ["params"],
+            "properties": { "params": { "$ref": "#/$defs/uninstallExecuteParams" } }
           }
         },
         {
@@ -208,6 +223,25 @@
       "properties": {
         "scanId": { "type": "string", "minLength": 1 }, "confirmationToken": { "type": "string", "minLength": 1 },
         "acknowledgedNotRecommendedRisk": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "uninstallPreviewParams": {
+      "type": "object",
+      "required": ["clientId"],
+      "properties": {
+        "clientId": { "type": "string", "minLength": 1 },
+        "includeUserData": { "type": "boolean" },
+        "includeCredentials": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "uninstallExecuteParams": {
+      "type": "object",
+      "required": ["confirmationToken"],
+      "properties": {
+        "confirmationToken": { "type": "string", "minLength": 1 },
+        "acknowledgedDataLoss": { "type": "boolean" }
       },
       "additionalProperties": false
     },

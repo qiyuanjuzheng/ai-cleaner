@@ -44,6 +44,7 @@ private struct SandboxOverridePlatformAdapter: PlatformAdapter {
         case (.macos, .appSupport): return homeDirectory.appendingPathComponent("Library/Application Support", isDirectory: true)
         case (.macos, .caches): return homeDirectory.appendingPathComponent("Library/Caches", isDirectory: true)
         case (.macos, .logs): return homeDirectory.appendingPathComponent("Library/Logs", isDirectory: true)
+        case (.macos, .applications): return homeDirectory.appendingPathComponent("SystemApplications", isDirectory: true)
         case (.windows, .appData): return homeDirectory.appendingPathComponent("AppData/Roaming", isDirectory: true)
         case (.windows, .localAppData): return homeDirectory.appendingPathComponent("AppData/Local", isDirectory: true)
         case (.linux, .xdgConfig): return homeDirectory.appendingPathComponent(".config", isDirectory: true)

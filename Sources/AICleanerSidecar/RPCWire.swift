@@ -46,15 +46,22 @@ enum RPCWire {
         ])
     }
 
-    static func client(_ client: ClientScanSummary) -> RPCValue {
-        .object([
+    static func client(_ client: ClientScanSummary, installStatus: ClientInstallStatus? = nil) -> RPCValue {
+        var fields: [String: RPCValue] = [
             "id": .string(client.id), "name": .string(client.profile.name),
             "symbolName": .string(client.profile.symbolName), "accentToken": .string(client.profile.accentToken),
             "kind": .string(client.profile.kind.rawValue), "itemCount": .count(client.itemCount),
             "totalSizeBytes": .integer(client.totalSizeBytes), "recommendedSizeBytes": .integer(client.recommendedSizeBytes),
             "reviewSuggestedSizeBytes": .integer(client.reviewSuggestedSizeBytes),
             "protectedSizeBytes": .integer(client.protectedSizeBytes)
-        ])
+        ]
+        if let installStatus {
+            fields["install"] = .object([
+                "installed": .bool(installStatus.installed),
+                "running": .bool(installStatus.running)
+            ])
+        }
+        return .object(fields)
     }
 
     static func progress(_ event: ScanProgressEvent, scanID: String) -> RPCValue {
@@ -94,6 +101,97 @@ enum RPCWire {
             "failedItems": .array(result.failedItems.map(failure)),
             "trashedCount": .count(result.trashedCount), "freedBytes": .integer(result.freedBytes),
             "completedAt": timestamp(result.completedAt)
+        ])
+    }
+
+    static func uninstallPlan(_ plan: UninstallPlan) -> RPCValue {
+        .object([
+            "clientId": .string(plan.clientID),
+            "clientName": .string(plan.clientName),
+            "includeUserData": .bool(plan.includeUserData),
+            "includeCredentials": .bool(plan.includeCredentials),
+            "totalBytes": .integer(plan.totalBytes),
+            "isExecutable": .bool(plan.isExecutable),
+            "entries": .array(plan.entries.map(uninstallEntry)),
+            "skipped": .array(plan.skipped.map { skipped in
+                .object([
+                    "displayName": .string(skipped.displayName),
+                    "path": .string(skipped.path),
+                    "reason": .string(skipped.reason)
+                ])
+            }),
+            "blockers": .array(plan.blockers.map(uninstallBlocker)),
+            "warnings": .array(plan.warnings.map(RPCValue.string))
+        ])
+    }
+
+    static func uninstallResult(_ result: UninstallResult) -> RPCValue {
+        .object([
+            "clientId": .string(result.clientID),
+            "clientName": .string(result.clientName),
+            "trashed": .array(result.trashed.map { record in
+                .object([
+                    "entry": uninstallEntry(record.entry),
+                    "resultingTrashPath": record.resultingTrashURL.map { .string(PlatformPath.fileSystemPath(for: $0)) } ?? .null,
+                    "trashedBytes": .integer(record.trashedBytes)
+                ])
+            }),
+            "packageOutcomes": .array(result.packageOutcomes.map { outcome in
+                .object([
+                    "entry": uninstallEntry(outcome.entry),
+                    "commandLine": .string(outcome.commandLine),
+                    "success": .bool(outcome.success),
+                    "message": .string(outcome.message)
+                ])
+            }),
+            "skipped": .array(result.skipped.map(uninstallFailure)),
+            "failed": .array(result.failed.map(uninstallFailure)),
+            "freedBytes": .integer(result.freedBytes),
+            "hasFailures": .bool(result.hasFailures),
+            "completedAt": timestamp(result.completedAt)
+        ])
+    }
+
+    private static func uninstallEntry(_ entry: UninstallEntry) -> RPCValue {
+        .object([
+            "id": .string(entry.id),
+            "kind": .string(entry.kind.rawValue),
+            "tier": .string(entry.tier.rawValue),
+            "displayName": .string(entry.displayName),
+            "path": entry.url.map { .string(PlatformPath.fileSystemPath(for: $0)) } ?? .null,
+            "commandLine": entry.packageStep.map { .string($0.commandLine) } ?? .null,
+            "sizeBytes": .integer(entry.sizeBytes),
+            "fileCount": .count(entry.fileCount),
+            "isDirectory": .bool(entry.isDirectory),
+            "isPackage": .bool(entry.isPackage)
+        ])
+    }
+
+    private static func uninstallBlocker(_ blocker: UninstallBlocker) -> RPCValue {
+        switch blocker {
+        case let .running(process):
+            return .object([
+                "kind": .string("running"),
+                "process": .string(process),
+                "message": .string(blocker.message)
+            ])
+        case .nothingToUninstall:
+            return .object([
+                "kind": .string("nothingToUninstall"),
+                "message": .string(blocker.message)
+            ])
+        case .protectionUnreadable:
+            return .object([
+                "kind": .string("protectionUnreadable"),
+                "message": .string(blocker.message)
+            ])
+        }
+    }
+
+    private static func uninstallFailure(_ failure: UninstallFailure) -> RPCValue {
+        .object([
+            "entry": uninstallEntry(failure.entry),
+            "reason": .string(failure.reason)
         ])
     }
 

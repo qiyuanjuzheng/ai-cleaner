@@ -117,6 +117,7 @@ pub fn run() {
         .manage(HostState {
             sidecar: Arc::clone(&sidecar),
         })
+        .manage(updater::PendingUpdate::default())
         .setup(move |app| {
             let handle = app.handle().clone();
             sidecar.set_notification_sink(Arc::new(move |payload| {
@@ -148,7 +149,9 @@ pub fn run() {
             reveal_excluded_item,
             host_platform,
             set_window_scheme,
-            updater::check_for_updates
+            updater::check_for_updates,
+            updater::install_update,
+            updater::open_releases_page
         ])
         .build(context)
         .expect("error while building AI Cleaner Tauri application");

@@ -12,6 +12,7 @@ import { SeasonalInvitationDialog } from './components/SeasonalInvitationDialog'
 import { Sidebar } from './components/Sidebar';
 import { Toolbar } from './components/Toolbar';
 import { TrashConfirmationModal } from './components/TrashConfirmationModal';
+import { UpdateModal, type UpdateAvailableResult, type UpdateCheckStatus } from './components/UpdateModal';
 import { formatTimeShort } from './lib/format';
 import { matchShortcutEvent } from './lib/shortcuts';
 import { accentColorForToken, EXCLUDED_ACCENT_FILL } from './lib/theme';
@@ -139,6 +140,8 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   const [sidebarSelection, setSidebarSelection] = useState<SidebarSelection>({ kind: 'allClients' });
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [isUpdating, setIsUpdating] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateAvailableResult | null>(null);
+  const [isInstallingUpdate, setIsInstallingUpdate] = useState(false);
   const [toastNotice, setToastNotice] = useState<string | null>(null);
 
   // Scan state
@@ -481,17 +484,43 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
 
   // Actions
   const handleCheckUpdates = useCallback(async () => {
-    if (isScanning || isCleaning || isUpdating) return;
+    if (isScanning || isCleaning || isUpdating || isInstallingUpdate) return;
     setErrorBanner(null);
     setIsUpdating(true);
     try {
-      await invoke('check_for_updates');
+      const result = await invoke<UpdateCheckStatus>('check_for_updates');
+      if (result.status === 'update-available') {
+        setUpdateInfo(result);
+      } else if (result.status === 'up-to-date') {
+        showToast('当前已是最新版本。');
+      } else {
+        showToast('当前构建未配置更新源。');
+      }
     } catch (error) {
-      setErrorBanner(typeof error === 'string' ? error : '更新失败，请稍后重试。');
+      setErrorBanner(typeof error === 'string' ? error : '更新检查失败，请稍后重试。');
     } finally {
       setIsUpdating(false);
     }
-  }, [isCleaning, isScanning, isUpdating]);
+  }, [isCleaning, isInstallingUpdate, isScanning, isUpdating, showToast]);
+
+  const handleInstallUpdate = useCallback(async () => {
+    if (!updateInfo || isInstallingUpdate) return;
+    setErrorBanner(null);
+    setIsInstallingUpdate(true);
+    try {
+      if (updateInfo.manualDownload) {
+        await invoke('open_releases_page');
+        setUpdateInfo(null);
+      } else {
+        // 成功时应用会自动重启，不会走到这里之后。
+        await invoke('install_update');
+      }
+    } catch (error) {
+      setErrorBanner(typeof error === 'string' ? error : '安装更新失败，请稍后重试。');
+    } finally {
+      setIsInstallingUpdate(false);
+    }
+  }, [isInstallingUpdate, updateInfo]);
 
   const handleStartScan = useCallback(async () => {
     if (isScanning || isCleaning || isUpdating) return;
@@ -1185,6 +1214,17 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
             onClose={() => setInspectedItem(null)}
             onCopyText={handleCopyText}
             onReveal={handleRevealItem}
+          />
+        )}
+      </Presence>
+
+      <Presence present={updateInfo !== null}>
+        {updateInfo && (
+          <UpdateModal
+            info={updateInfo}
+            isInstalling={isInstallingUpdate}
+            onInstall={() => void handleInstallUpdate()}
+            onClose={() => setUpdateInfo(null)}
           />
         )}
       </Presence>

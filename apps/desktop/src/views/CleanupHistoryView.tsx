@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   formatBytes,
   formatDateTime,
@@ -18,6 +18,7 @@ import { clientAccentById, RECOMMENDATION_FILL, RECOMMENDATION_TEXT } from '../l
 import type { CleanupHistoryRecordDTO, PlatformKind } from '../rpc/types';
 import { ClientLogo } from '../components/ClientLogo';
 import { Presence } from '../components/Presence';
+import { motionDuration } from '../lib/motion';
 
 interface CleanupHistoryViewProps {
   visible: boolean;
@@ -41,6 +42,24 @@ export function CleanupHistoryView({
   const [recentPageNumber, setRecentPageNumber] = useState(1);
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [leavingIds, setLeavingIds] = useState<Set<string>>(new Set());
+  const exitTimersRef = useRef<Map<string, number>>(new Map());
+  const mountedRef = useRef(true);
+
+  const clearPendingExitTimers = useCallback(() => {
+    for (const timer of exitTimersRef.current.values()) {
+      window.clearTimeout(timer);
+    }
+    exitTimersRef.current.clear();
+  }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      clearPendingExitTimers();
+    };
+  }, [clearPendingExitTimers]);
 
   const summary = useMemo(() => summarizeCleanupHistory(records, range), [records, range]);
   const pagedRecent = useMemo(
@@ -52,6 +71,43 @@ export function CleanupHistoryView({
     setRecentPageNumber(1);
     setHoveredIndex(null);
   }, [range]);
+
+  // 删除后不再出现在 records 里的记录，清理掉本地残留的退出标记。
+  useEffect(() => {
+    setLeavingIds((prev) => {
+      if (prev.size === 0) return prev;
+      const stillPresent = new Set(records.map((rec) => rec.id));
+      const next = new Set([...prev].filter((id) => stillPresent.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [records]);
+
+  // 先播放 motion-row-out 退场，再真正调用 onDeleteRecord。
+  const handleDeleteRecord = useCallback(
+    (id: string) => {
+      if (exitTimersRef.current.has(id)) return;
+      setLeavingIds((prev) => {
+        if (prev.has(id)) return prev;
+        const next = new Set(prev);
+        next.add(id);
+        return next;
+      });
+      const timer = window.setTimeout(() => {
+        exitTimersRef.current.delete(id);
+        void Promise.resolve(onDeleteRecord(id)).catch(() => {
+          if (!mountedRef.current) return;
+          setLeavingIds((prev) => {
+            if (!prev.has(id)) return prev;
+            const next = new Set(prev);
+            next.delete(id);
+            return next;
+          });
+        });
+      }, motionDuration('exit'));
+      exitTimersRef.current.set(id, timer);
+    },
+    [onDeleteRecord]
+  );
 
   const tickIndices = useMemo(() => {
     const pts = summary.points;
@@ -287,31 +343,38 @@ export function CleanupHistoryView({
                     );
                   })}
 
-                  {metricMode === 'cumulative' ? (
-                    <>
-                      <path d={areaPath} fill="url(#historyAreaGrad)" />
-                      <path d={linePath} fill="none" style={{ stroke: 'var(--chart-1)' }} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />
-                    </>
-                  ) : (
-                    points.map((pt, idx) => {
-                      const cx = xForIndex(idx);
-                      const y = yForValue(pt.dailyFreedBytes);
-                      const barH = Math.max(0, padTop + plotH - y);
-                      const isHovered = hoveredIndex === idx;
-                      return (
-                        <rect
-                          key={pt.key}
-                          x={cx - barWidth / 2}
-                          y={y}
-                          width={barWidth}
-                          height={barH}
-                          rx={Math.min(4, barWidth / 2)}
-                          style={{ fill: isHovered ? 'var(--chart-1)' : 'var(--chart-2)' }}
-                          opacity={isHovered ? 1 : 0.82}
-                        />
-                      );
-                    })
-                  )}
+                  <g
+                    key={`${range}-${metricMode}`}
+                    className="motion-view-enter"
+                    data-testid="history-trend-series"
+                    data-series-key={`${range}-${metricMode}`}
+                  >
+                    {metricMode === 'cumulative' ? (
+                      <>
+                        <path d={areaPath} fill="url(#historyAreaGrad)" />
+                        <path d={linePath} fill="none" style={{ stroke: 'var(--chart-1)' }} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />
+                      </>
+                    ) : (
+                      points.map((pt, idx) => {
+                        const cx = xForIndex(idx);
+                        const y = yForValue(pt.dailyFreedBytes);
+                        const barH = Math.max(0, padTop + plotH - y);
+                        const isHovered = hoveredIndex === idx;
+                        return (
+                          <rect
+                            key={pt.key}
+                            x={cx - barWidth / 2}
+                            y={y}
+                            width={barWidth}
+                            height={barH}
+                            rx={Math.min(4, barWidth / 2)}
+                            style={{ fill: isHovered ? 'var(--chart-1)' : 'var(--chart-2)' }}
+                            opacity={isHovered ? 1 : 0.82}
+                          />
+                        );
+                      })
+                    )}
+                  </g>
 
                   {hoveredPoint && hoveredIndex !== null && (
                     <g>
@@ -467,6 +530,9 @@ export function CleanupHistoryView({
                   {pagedRecent.slice.map((rec, idx) => (
                     <div
                       key={rec.id}
+                      className="row-exit-item"
+                      data-state={leavingIds.has(rec.id) ? 'closed' : 'open'}
+                      data-testid="history-recent-row"
                       style={{
                         display: 'flex',
                         alignItems: 'center',
@@ -506,7 +572,7 @@ export function CleanupHistoryView({
                         className="row-action-btn"
                         title={`删除这条清理记录（保留${trash}文件）`}
                         aria-label="删除清理记录"
-                        onClick={() => void onDeleteRecord(rec.id)}
+                        onClick={() => handleDeleteRecord(rec.id)}
                       >
                         <Trash2 size={13} />
                       </button>
@@ -534,6 +600,8 @@ export function CleanupHistoryView({
                 type="button"
                 className="btn-glow-danger"
                 onClick={() => {
+                  clearPendingExitTimers();
+                  setLeavingIds(new Set());
                   setConfirmClearOpen(false);
                   void onClearAll();
                 }}

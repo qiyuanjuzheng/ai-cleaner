@@ -419,6 +419,10 @@ html[data-window-hidden] *::after {
   .virtual-row[data-exit] > * {
     animation: motion-fade-out 100ms linear forwards !important;
   }
+  /* 已排除「恢复」/ 清理记录单条删除：同样去掉位移，只保留 100 ms 淡出（AICL-43）。 */
+  .row-exit-item[data-state='closed'] {
+    animation: motion-fade-out 100ms linear forwards !important;
+  }
 
   /* 共享进入/退出模式：去掉位移与缩放，只保留 100 ms 淡入淡出。 */
   .motion-modal-backdrop[data-state='open'],
@@ -431,6 +435,13 @@ html[data-window-hidden] *::after {
   .motion-modal-backdrop[data-state='closed'] .motion-modal-panel,
   .motion-popover[data-state='closed'],
   .motion-dock[data-state='closed'] {
+    animation: motion-fade-out 100ms linear both !important;
+  }
+  /* 会话详情展开/收起：去掉位移，只保留 100 ms 淡入淡出（AICL-43）。 */
+  .session-detail-panel[data-state='open'] {
+    animation: motion-fade-in 100ms linear both !important;
+  }
+  .session-detail-panel[data-state='closed'] {
     animation: motion-fade-out 100ms linear both !important;
   }
 

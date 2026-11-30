@@ -1,8 +1,39 @@
 use std::time::Duration;
 
-use tauri::{Config, Manager, Window};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
-use tauri_plugin_updater::UpdaterExt;
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Config, State};
+use tauri_plugin_updater::{Update, UpdaterExt};
+
+pub const RELEASES_URL: &str = "https://github.com/qiyuanjuzheng/ai-cleaner/releases/latest";
+const API_RELEASES_URL: &str = "https://api.github.com/repos/qiyuanjuzheng/ai-cleaner/releases";
+const MAX_CHANGELOG_ENTRIES: usize = 10;
+
+/// 待确认安装的更新对象；确认后由 `install_update` 执行。
+pub type PendingUpdate = std::sync::Mutex<Option<Update>>;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ReleaseNote {
+    pub version: String,
+    pub notes: String,
+}
+
+/// `check_for_updates` 的结构化结果；弹窗与提示由前端渲染。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase", tag = "status")]
+pub enum UpdateCheckStatus {
+    #[serde(rename = "up-to-date")]
+    UpToDate,
+    #[serde(rename = "no-endpoints")]
+    NoEndpoints,
+    #[serde(rename = "update-available")]
+    UpdateAvailable {
+        current_version: String,
+        version: String,
+        /// DEB/RPM 安装无法原地升级，前端改为引导前往下载页。
+        manual_download: bool,
+        changelog: Vec<ReleaseNote>,
+    },
+}
 
 fn parse_plugin_config(config: &Config) -> Option<tauri_plugin_updater::Config> {
     let raw = config.plugins.0.get("updater")?;
@@ -22,11 +53,14 @@ pub(crate) fn has_update_endpoints(config: &Config) -> bool {
 }
 
 #[tauri::command]
-pub async fn check_for_updates(window: Window) -> Result<(), String> {
-    let app = window.app_handle();
+pub async fn check_for_updates(
+    app: AppHandle,
+    pending: State<'_, PendingUpdate>,
+) -> Result<UpdateCheckStatus, String> {
+    eprintln!("aicleaner-updater: check requested");
     if !has_update_endpoints(app.config()) {
-        show_status(&window, "当前构建未配置更新源。");
-        return Ok(());
+        eprintln!("aicleaner-updater: no endpoints configured");
+        return Ok(UpdateCheckStatus::NoEndpoints);
     }
 
     let builder = app.updater_builder();
@@ -46,69 +80,305 @@ pub async fn check_for_updates(window: Window) -> Result<(), String> {
         .map_err(|_| "检查更新超时，请稍后重试。".to_string())?
         .map_err(|error| format!("检查更新失败：{error}"))?;
     let Some(update) = update else {
-        show_status(&window, "当前已是最新版本。");
-        return Ok(());
+        eprintln!("aicleaner-updater: already up to date");
+        return Ok(UpdateCheckStatus::UpToDate);
     };
+    eprintln!("aicleaner-updater: update {} -> {} found", update.current_version, update.version);
 
     #[cfg(target_os = "linux")]
-    if app.env().appimage.is_none() {
-        let prompt = format!(
-            "发现新版本 {}。请前往 GitHub Releases 下载 DEB 或 RPM 安装包。",
-            update.version
-        );
-        if confirm(&window, prompt, "打开下载页").await {
-            std::process::Command::new("xdg-open")
-                .arg("https://github.com/qiyuanjuzheng/ai-cleaner/releases/latest")
-                .spawn()
-                .map_err(|error| format!("无法打开下载页：{error}"))?;
-        }
-        return Ok(());
-    }
+    let manual_download = app.env().appimage.is_none();
+    #[cfg(not(target_os = "linux"))]
+    let manual_download = false;
 
-    let prompt = format!(
-        "发现新版本 {}。安装更新后将重新启动 AI Cleaner。",
-        update.version
-    );
-    if !confirm(&window, prompt, "下载并安装").await {
-        return Ok(());
+    let status = UpdateCheckStatus::UpdateAvailable {
+        current_version: update.current_version.clone(),
+        version: update.version.clone(),
+        manual_download,
+        changelog: fetch_changelog(
+            &update.current_version,
+            &update.version,
+            update.body.clone(),
+        )
+        .await,
+    };
+    if let Ok(mut guard) = pending.lock() {
+        *guard = Some(update);
     }
-    update
-        .download_and_install(|_, _| {}, || {})
-        .await
-        .map_err(|error| format!("安装更新失败：{error}"))?;
+    Ok(status)
+}
+
+#[tauri::command]
+pub async fn install_update(
+    app: AppHandle,
+    pending: State<'_, PendingUpdate>,
+) -> Result<(), String> {
+    let stored = {
+        let mut guard = pending.lock().map_err(|_| "更新状态锁损坏".to_string())?;
+        guard.take()
+    };
+    let Some(update) = stored else {
+        return Err("尚未发现可用更新，请先检查更新。".into());
+    };
+
+    let result = update.download_and_install(|_, _| {}, || {}).await;
+    if let Err(error) = result {
+        // 保留更新对象，允许用户重试安装。
+        if let Ok(mut guard) = pending.lock() {
+            *guard = Some(update);
+        }
+        return Err(format!("安装更新失败：{error}"));
+    }
     #[cfg(not(windows))]
     app.request_restart();
     Ok(())
 }
 
-fn show_status(window: &Window, message: &str) {
-    window
-        .dialog()
-        .message(message)
-        .title("检查更新")
-        .parent(window)
-        .show(|_| {});
+#[tauri::command]
+pub async fn open_releases_page() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    let program = "open";
+    #[cfg(target_os = "windows")]
+    let program = "cmd";
+    #[cfg(target_os = "linux")]
+    let program = "xdg-open";
+
+    let mut command = std::process::Command::new(program);
+    #[cfg(target_os = "windows")]
+    command.args(["/C", "start", "", RELEASES_URL]);
+    #[cfg(not(target_os = "windows"))]
+    command.arg(RELEASES_URL);
+    command
+        .spawn()
+        .map_err(|error| format!("无法打开下载页：{error}"))?;
+    Ok(())
 }
 
-async fn confirm(window: &Window, message: String, action: &str) -> bool {
-    let (send, receive) = tokio::sync::oneshot::channel();
-    window
-        .dialog()
-        .message(message)
-        .title("检查更新")
-        .parent(window)
-        .buttons(MessageDialogButtons::OkCancelCustom(
-            action.into(),
-            "取消".into(),
-        ))
-        .show(move |confirmed| {
-            let _ = send.send(confirmed);
+/// 列出 `(current, latest]` 之间的发布说明；拉取失败或版本无法解析时退回更新源自带说明。
+async fn fetch_changelog(
+    current: &str,
+    latest: &str,
+    fallback_notes: Option<String>,
+) -> Vec<ReleaseNote> {
+    match fetch_github_releases().await {
+        Ok(releases) => collect_changelog(&releases, current, latest, fallback_notes),
+        Err(_) => fallback_changelog(latest, fallback_notes),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct GithubRelease {
+    tag_name: String,
+    #[serde(default)]
+    body: Option<String>,
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    prerelease: bool,
+}
+
+async fn fetch_github_releases() -> Result<Vec<GithubRelease>, String> {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .map_err(|error| format!("无法创建请求客户端：{error}"))?;
+    let response = client
+        .get(format!("{API_RELEASES_URL}?per_page=30"))
+        .header("Accept", "application/vnd.github+json")
+        .header("User-Agent", "ai-cleaner-desktop")
+        .send()
+        .await
+        .map_err(|error| format!("获取发布列表失败：{error}"))?;
+    let releases = response
+        .json::<Vec<GithubRelease>>()
+        .await
+        .map_err(|error| format!("解析发布列表失败：{error}"))?;
+    if releases.is_empty() {
+        return Err("发布列表为空".into());
+    }
+    Ok(releases)
+}
+
+fn fallback_changelog(latest: &str, notes: Option<String>) -> Vec<ReleaseNote> {
+    vec![ReleaseNote {
+        version: strip_v(latest).to_string(),
+        notes: notes.unwrap_or_else(|| "详见发布页。".to_string()),
+    }]
+}
+
+fn collect_changelog(
+    releases: &[GithubRelease],
+    current: &str,
+    latest: &str,
+    fallback_notes: Option<String>,
+) -> Vec<ReleaseNote> {
+    let (Some(current_version), Some(latest_version)) = (parse_version(current), parse_version(latest)) else {
+        return fallback_changelog(latest, fallback_notes);
+    };
+
+    let mut entries: Vec<(Vec<u64>, ReleaseNote)> = releases
+        .iter()
+        .filter(|release| !release.draft && !release.prerelease)
+        .filter_map(|release| {
+            let version = parse_version(&release.tag_name)?;
+            Some((
+                version,
+                ReleaseNote {
+                    version: strip_v(&release.tag_name).to_string(),
+                    notes: release.body.clone().unwrap_or_default(),
+                },
+            ))
+        })
+        .filter(|(version, _)| {
+            version_gt(version, &current_version) && version_le(version, &latest_version)
+        })
+        .collect();
+    entries.sort_by(|a, b| a.0.cmp(&b.0));
+
+    let start = entries.len().saturating_sub(MAX_CHANGELOG_ENTRIES);
+    let mut changelog: Vec<ReleaseNote> = entries.into_iter().skip(start).map(|(_, note)| note).collect();
+
+    // 更新源自带的说明一定覆盖最新版本；GitHub API 尚未收录时补上，保证最新版有内容。
+    let latest_display = strip_v(latest);
+    if changelog
+        .last()
+        .is_none_or(|entry| entry.version != latest_display)
+    {
+        changelog.push(ReleaseNote {
+            version: latest_display.to_string(),
+            notes: fallback_notes.unwrap_or_default(),
         });
-    receive.await.unwrap_or(false)
+    }
+    changelog
+}
+
+fn strip_v(version: &str) -> &str {
+    version.strip_prefix('v').unwrap_or(version)
+}
+
+/// `v1.2.3` / `1.2.3` → `[1, 2, 3]`；无法解析返回 `None`。
+fn parse_version(version: &str) -> Option<Vec<u64>> {
+    let parts: Vec<&str> = strip_v(version).split('.').collect();
+    if parts.is_empty() {
+        return None;
+    }
+    parts.iter().map(|part| part.parse::<u64>().ok()).collect()
+}
+
+fn version_gt(version: &[u64], other: &[u64]) -> bool {
+    version_compare(version, other) == std::cmp::Ordering::Greater
+}
+
+fn version_le(version: &[u64], other: &[u64]) -> bool {
+    version_compare(version, other) != std::cmp::Ordering::Greater
+}
+
+/// 逐段数值比较，短版本用 0 补齐（`1.0` 视同 `1.0.0`）。
+fn version_compare(version: &[u64], other: &[u64]) -> std::cmp::Ordering {
+    let len = version.max(other).len();
+    let pad = |parts: &[u64]| {
+        let mut padded = parts.to_vec();
+        padded.resize(len, 0);
+        padded
+    };
+    pad(version).cmp(&pad(other))
 }
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    fn release(tag: &str, body: &str) -> GithubRelease {
+        GithubRelease {
+            tag_name: tag.to_string(),
+            body: Some(body.to_string()),
+            draft: false,
+            prerelease: false,
+        }
+    }
+
+    #[test]
+    fn parses_versions_with_optional_v_prefix_and_segments() {
+        assert_eq!(parse_version("v1.2.3"), Some(vec![1, 2, 3]));
+        assert_eq!(parse_version("1.0"), Some(vec![1, 0]));
+        assert_eq!(parse_version("1.0.10.2"), Some(vec![1, 0, 10, 2]));
+        assert_eq!(parse_version("beta"), None);
+        assert_eq!(parse_version(""), None);
+    }
+
+    #[test]
+    fn compares_versions_with_zero_padding() {
+        assert!(version_gt(&[1, 0, 1], &[1, 0]));
+        assert!(version_gt(&[1, 0, 0], &[1, 0, 0, 0]) == false);
+        assert!(version_le(&[1, 0], &[1, 0, 0]));
+        assert!(version_gt(&[1, 10], &[1, 9, 9]));
+        assert!(!version_gt(&[1, 0, 2], &[1, 0, 10]));
+    }
+
+    #[test]
+    fn collects_changelog_between_current_and_latest_ascending() {
+        let releases = vec![
+            release("v1.0.4", "第四版说明"),
+            release("v1.0.2", "第二版说明"),
+            release("v1.0.3", "第三版说明"),
+            release("v1.0.1", "第一版说明"),
+        ];
+        let changelog = collect_changelog(&releases, "1.0.1", "v1.0.4", None);
+        let versions: Vec<&str> = changelog.iter().map(|n| n.version.as_str()).collect();
+        assert_eq!(versions, vec!["1.0.2", "1.0.3", "1.0.4"]);
+        assert_eq!(changelog[0].notes, "第二版说明");
+    }
+
+    #[test]
+    fn skips_drafts_and_prereleases() {
+        let mut draft = release("v1.1.0", "草稿");
+        draft.draft = true;
+        let mut pre = release("v1.0.5", "预发布");
+        pre.prerelease = true;
+        let releases = vec![draft, pre, release("v1.0.4", "正式")];
+        let changelog = collect_changelog(&releases, "1.0.3", "1.0.4", None);
+        let versions: Vec<&str> = changelog.iter().map(|n| n.version.as_str()).collect();
+        assert_eq!(versions, vec!["1.0.4"]);
+    }
+
+    #[test]
+    fn appends_feed_notes_when_latest_release_not_on_github_yet() {
+        let releases = vec![release("v1.0.3", "第三版说明")];
+        let changelog = collect_changelog(&releases, "1.0.2", "1.0.4", Some("第四版说明".into()));
+        let versions: Vec<&str> = changelog.iter().map(|n| n.version.as_str()).collect();
+        assert_eq!(versions, vec!["1.0.3", "1.0.4"]);
+        assert_eq!(changelog[1].notes, "第四版说明");
+    }
+
+    #[test]
+    fn caps_changelog_to_ten_entries_keeping_newest() {
+        let releases: Vec<GithubRelease> = (1..=15)
+            .rev()
+            .map(|i| release(&format!("v1.0.{i}"), &format!("第 {i} 版")))
+            .collect();
+        let changelog = collect_changelog(&releases, "1.0.0", "1.0.15", None);
+        assert_eq!(changelog.len(), MAX_CHANGELOG_ENTRIES);
+        assert_eq!(changelog.first().unwrap().version, "1.0.6");
+        assert_eq!(changelog.last().unwrap().version, "1.0.15");
+    }
+
+    #[test]
+    fn falls_back_to_feed_notes_on_unparseable_versions() {
+        let releases = vec![release("v1.0.4", "说明")];
+        let changelog = collect_changelog(&releases, "dev-build", "v1.0.4", Some("最新说明".into()));
+        assert_eq!(changelog.len(), 1);
+        assert_eq!(changelog[0].version, "1.0.4");
+        assert_eq!(changelog[0].notes, "最新说明");
+    }
+
+    #[test]
+    fn fallback_changelog_uses_notes_or_link_hint() {
+        assert_eq!(fallback_changelog("v1.2.0", None)[0].notes, "详见发布页。");
+        assert_eq!(
+            fallback_changelog("v1.2.0", Some("说明".into()))[0].notes,
+            "说明"
+        );
+    }
+
     use serde_json::{json, Value};
     use tauri::Config;
 

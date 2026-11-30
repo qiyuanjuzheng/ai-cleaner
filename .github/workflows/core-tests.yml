@@ -11,6 +11,9 @@ on:
       - 'rules/**'
       - 'protocol/**'
       - 'scripts/generate-built-in-rules.py'
+      - 'apps/desktop/src/styles/tokens.css'
+      - 'apps/desktop/src/lib/client-branding.generated.ts'
+      - 'apps/desktop/public/client-logos/**'
   push:
     branches: [main]
     paths:
@@ -21,6 +24,9 @@ on:
       - 'rules/**'
       - 'protocol/**'
       - 'scripts/generate-built-in-rules.py'
+      - 'apps/desktop/src/styles/tokens.css'
+      - 'apps/desktop/src/lib/client-branding.generated.ts'
+      - 'apps/desktop/public/client-logos/**'
   workflow_dispatch:
 
 permissions:

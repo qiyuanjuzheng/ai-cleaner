@@ -1,4 +1,7 @@
 import type { CleanupRecommendation, ScanCategory } from '../rpc/types';
+import { ACCENT_TOKENS, CLIENT_ACCENT_TOKEN_BY_ID, CLIENT_LOGOS } from './client-branding.generated';
+
+export { ACCENT_TOKENS };
 
 /**
  * JS/SVG 颜色映射。所有值都是 `var(--token)` 字符串，令牌定义在 `styles/tokens.css`，
@@ -31,44 +34,6 @@ export const CATEGORY_COLORS: Record<ScanCategory, string> = {
   protectedData: 'var(--cat-protectedData)',
 };
 
-/** 每个键在 `styles/tokens.css` 中都有对应的 `--client-accent-<key>` 令牌。 */
-export const ACCENT_TOKENS: ReadonlySet<string> = new Set([
-  'claude',
-  'claudeDesktop',
-  'cursor',
-  'codex',
-  'chatgpt',
-  'workbuddy',
-  'doubao',
-  'workdaddy',
-  'deepseek',
-  'trae',
-  'qoder',
-  'lingma',
-  'kiro',
-  'zcode',
-  'windsurf',
-  'opencode',
-  'pi',
-  'gemini',
-  'multica',
-  'copilot',
-  'cherry',
-  'anythingllm',
-  't3',
-  'stepfun',
-  'kimi',
-  'yuanbao',
-  'ollama',
-  'lmstudio',
-  'chatbox',
-  'jan',
-  'zed',
-  'tempAI',
-  'tempUnattributed',
-  'custom',
-]);
-
 export function accentColorForToken(token: string): string {
   const key = ACCENT_TOKENS.has(token) ? token : 'custom';
   return `var(--client-accent-${key})`;
@@ -78,52 +43,8 @@ export function clientAccentById(clientId: string): string {
   if (clientId.startsWith('custom-')) return accentColorForToken('custom');
   if (clientId === 'other-ai-temp') return accentColorForToken('tempAI');
   if (clientId === 'system-tmp-unattributed') return accentColorForToken('tempUnattributed');
-  const map: Record<string, string> = {
-    'claude-code': 'claude',
-    'claude-desktop': 'claudeDesktop',
-    'chatgpt-desktop': 'chatgpt',
-    'gemini-antigravity': 'gemini',
-    'cherry-studio': 'cherry',
-    't3-code': 't3',
-    'lm-studio': 'lmstudio',
-  };
-  return accentColorForToken(map[clientId] ?? clientId);
+  return accentColorForToken(CLIENT_ACCENT_TOKEN_BY_ID[clientId] ?? clientId);
 }
-
-type LogoSpec = { kind: 'single'; name: string } | { kind: 'themed'; name: string };
-
-const CLIENT_LOGOS: Record<string, LogoSpec> = {
-  'claude-code': { kind: 'single', name: 'claude-code' },
-  codex: { kind: 'single', name: 'codex' },
-  workbuddy: { kind: 'single', name: 'workbuddy' },
-  doubao: { kind: 'single', name: 'doubao' },
-  cursor: { kind: 'themed', name: 'cursor' },
-  deepseek: { kind: 'single', name: 'deepseek' },
-  trae: { kind: 'single', name: 'trae' },
-  qoder: { kind: 'single', name: 'qoder' },
-  lingma: { kind: 'single', name: 'lingma' },
-  kiro: { kind: 'single', name: 'kiro' },
-  zcode: { kind: 'single', name: 'zcode' },
-  windsurf: { kind: 'themed', name: 'windsurf' },
-  'claude-desktop': { kind: 'single', name: 'claude-desktop' },
-  'chatgpt-desktop': { kind: 'themed', name: 'chatgpt-desktop' },
-  opencode: { kind: 'themed', name: 'opencode' },
-  pi: { kind: 'themed', name: 'pi' },
-  'gemini-antigravity': { kind: 'single', name: 'gemini-antigravity' },
-  multica: { kind: 'themed', name: 'multica' },
-  copilot: { kind: 'themed', name: 'copilot' },
-  'cherry-studio': { kind: 'single', name: 'cherry-studio' },
-  anythingllm: { kind: 'single', name: 'anythingllm' },
-  't3-code': { kind: 'single', name: 't3-code' },
-  stepfun: { kind: 'single', name: 'stepfun' },
-  kimi: { kind: 'themed', name: 'kimi' },
-  yuanbao: { kind: 'single', name: 'yuanbao' },
-  ollama: { kind: 'themed', name: 'ollama' },
-  'lm-studio': { kind: 'single', name: 'lm-studio' },
-  chatbox: { kind: 'single', name: 'chatbox' },
-  jan: { kind: 'single', name: 'jan' },
-  zed: { kind: 'themed', name: 'zed' },
-};
 
 export function resolveClientLogoSrc(clientId: string, effectiveTheme: 'light' | 'dark'): string | null {
   const spec = CLIENT_LOGOS[clientId];

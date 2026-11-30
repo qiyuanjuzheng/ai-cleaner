@@ -155,7 +155,7 @@ final class SidecarFlowTests: XCTestCase {
             "message": ["role": "user", "content": "Project protection fixture"]
         ])
         try (json + Data([10])).write(to: sessionURL)
-        let scanner = ScanEngine(builtInProfiles: [BuiltInClientRules.claudeCode], systemTempRoot: nil, platform: fixture.platform)
+        let scanner = ScanEngine(builtInProfiles: [BuiltInClientRules.profile(forID: "claude-code")], systemTempRoot: nil, platform: fixture.platform)
         let client = TestClient(platform: fixture.platform, scanner: scanner)
         let scanID = try await client.scan()
         let projects = try await client.call("projects.list", ["scanId": scanID, "clientId": .string("claude-code")])
@@ -425,7 +425,7 @@ final class SidecarFlowTests: XCTestCase {
             try bytes.write(to: directory.appendingPathComponent(name))
         }
 
-        let scanner = ScanEngine(builtInProfiles: [BuiltInClientRules.claudeCode], systemTempRoot: nil, platform: platform)
+        let scanner = ScanEngine(builtInProfiles: [BuiltInClientRules.profile(forID: "claude-code")], systemTempRoot: nil, platform: platform)
         let client = TestClient(platform: platform, scanner: scanner, legacyAppearance: { .dark })
         let scanID = try await client.scan()
         let history = try await client.call("history.list")

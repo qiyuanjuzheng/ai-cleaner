@@ -120,12 +120,41 @@ final class ProjectSessionTests: XCTestCase {
     }
 
     private func candidate(
-        _ url: URL, directory: Bool = false, recommendation: CleanupRecommendation = .reviewSuggested
+        _ url: URL, directory: Bool = false, recommendation: CleanupRecommendation = .reviewSuggested,
+        sessionTitle: String? = nil, evidence: SessionProjectEvidence? = nil
     ) -> CleanableItem {
         CleanableItem(clientID: "fixture", clientName: "Fixture", ruleID: "fixture", displayName: url.lastPathComponent,
                       fileName: url.lastPathComponent, url: url, category: .sessions, recommendation: recommendation,
                       safetyNote: "", sizeBytes: 4, fileCount: 1, modifiedAt: .now, isDirectory: directory,
-                      isCustom: false, cleanupSnapshot: FileCleanupSnapshot.capture(at: url))
+                      isCustom: false, sessionTitle: sessionTitle, exactSessionID: evidence != nil ? UUID().uuidString : nil,
+                      projectEvidence: evidence, cleanupSnapshot: FileCleanupSnapshot.capture(at: url))
+    }
+
+    func testGeneratedWorkdirProjectsPreferSessionTitleAndStructuralFallback() throws {
+        let workdir = URL(fileURLWithPath: "/Users/demo/multica_workspaces_api.example.com/ai-cleaner-e6d4d93c2628/task-09d5897b8ac1/workdir")
+        let evidence = SessionProjectEvidence.reported(workdir.path)
+        let titled = candidate(workdir.appendingPathComponent("a.jsonl"), sessionTitle: "启动应该要自动检查更新才对", evidence: evidence)
+        let titledCatalog = ProjectSessionCatalog(items: [titled])
+        XCTAssertEqual(titledCatalog.projects.count, 1)
+        XCTAssertEqual(titledCatalog.projects.first?.displayName, "启动应该要自动检查更新才对")
+
+        // 无标题时回退结构名：剥离工作区哈希后缀。
+        let untitled = candidate(workdir.appendingPathComponent("b.jsonl"), evidence: evidence)
+        let structuralCatalog = ProjectSessionCatalog(items: [untitled])
+        XCTAssertEqual(structuralCatalog.projects.first?.displayName, "ai-cleaner · task-09d5897b8ac1")
+    }
+
+    func testGeneratedWorkdirLongTitlesTruncatedAndRealProjectsKeepFolderName() throws {
+        let workdir = URL(fileURLWithPath: "/Users/demo/multica_workspaces_api.example.com/ai-duanju-571da21e1c40/aicl-27-0bafb013c8bf/workdir")
+        let evidence = SessionProjectEvidence.reported(workdir.path)
+        let longTitle = String(repeating: "长", count: 45)
+        let catalog = ProjectSessionCatalog(items: [candidate(workdir.appendingPathComponent("a.jsonl"), sessionTitle: longTitle, evidence: evidence)])
+        XCTAssertEqual(catalog.projects.first?.displayName, String(repeating: "长", count: 40) + "…")
+
+        // 真实项目目录（非生成式 workdir）保持路径末段命名不变。
+        let real = URL(fileURLWithPath: "/work/products/demo")
+        let realCatalog = ProjectSessionCatalog(items: [candidate(real.appendingPathComponent("s.jsonl"), sessionTitle: "标题", evidence: .reported(real.path))])
+        XCTAssertEqual(realCatalog.projects.first?.displayName, "demo")
     }
 
     private func write(_ content: String, _ path: String, in sandbox: TestSandbox) throws -> URL {

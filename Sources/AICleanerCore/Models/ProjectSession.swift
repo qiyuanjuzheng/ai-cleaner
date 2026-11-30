@@ -44,10 +44,59 @@ public enum SessionProjectID: Hashable, Sendable {
 public struct SessionProject: Identifiable, Sendable {
     public let id: SessionProjectID
     public let sessions: [CleanableItem]
+    /// 界面展示名。生成式工作目录（Multica `task-*/workdir`）末段全是同名 `workdir`，
+    /// 此时优先用组内最新会话标题（通常即本机会话语言），否则回退「工作区名 · 任务段」或路径末段。
+    public let displayName: String
 
-    public init(id: SessionProjectID, sessions: [CleanableItem]) {
+    public init(id: SessionProjectID, sessions: [CleanableItem], displayName: String? = nil) {
         self.id = id
         self.sessions = sessions
+        self.displayName = displayName ?? id.name
+    }
+
+    /// 生成式工作目录路径（`…/<工作区>-<哈希>/<task-…|aicl-…>/workdir`）。
+    static func isGeneratedWorkdirPath(_ path: String) -> Bool {
+        let parts = path.split(separator: "/")
+        guard parts.count >= 3 else { return false }
+        let parent = parts[parts.count - 2]
+        return parts[parts.count - 1] == "workdir" && (parent.hasPrefix("task-") || parent.hasPrefix("aicl-"))
+    }
+
+    /// `…/ai-cleaner-e6d4d93c2628/task-09d5897b8ac1/workdir` → `ai-cleaner · task-09d5897b8ac1`。
+    static func structuralWorkdirName(from path: String) -> String? {
+        let parts = path.split(separator: "/").map(String.init)
+        guard parts.count >= 3, parts[parts.count - 1] == "workdir" else { return nil }
+        let task = parts[parts.count - 2]
+        guard task.hasPrefix("task-") || task.hasPrefix("aicl-") else { return nil }
+        let workspace = readableWorkspaceName(parts[parts.count - 3])
+        return workspace.map { "\($0) · \(task)" } ?? task
+    }
+
+    /// 剥离工作区目录名尾部追加的 `-[12 位十六进制]` 哈希：`ai-cleaner-e6d4d93c2628` → `ai-cleaner`。
+    static func readableWorkspaceName(_ segment: String) -> String? {
+        guard let hashRange = segment.range(of: #"-[0-9a-fA-F]{12}$"#, options: .regularExpression) else {
+            return segment.isEmpty ? nil : segment
+        }
+        let base = String(segment[segment.startIndex..<hashRange.lowerBound])
+        return base.isEmpty ? nil : base
+    }
+
+    /// 展示名：仅对生成式工作目录改动命名——内容标题优先（中文对话即中文名），
+    /// 结构名兜底；真实项目目录保持原路径末段不变。
+    static func displayName(for id: SessionProjectID, sessions: [CleanableItem]) -> String {
+        guard let path = id.workspacePath, isGeneratedWorkdirPath(path) else { return id.name }
+        let newestTitle = sessions.lazy
+            .compactMap(\.sessionTitle)
+            .map { $0.trimmedWhitespaceAndNewlines() }
+            .first { !$0.isEmpty }
+        if let newestTitle { return truncated(newestTitle) }
+        return structuralWorkdirName(from: path) ?? id.name
+    }
+
+    static func truncated(_ title: String, limit: Int = 40) -> String {
+        guard title.count > limit else { return title }
+        let cut = title.index(title.startIndex, offsetBy: limit)
+        return String(title[title.startIndex..<cut]) + "…"
     }
 }
 
@@ -118,7 +167,9 @@ public struct ProjectSessionCatalog: Sendable {
         ownedLocations = locations
         projectIDsByItemID = projectIDs
         workspacePaths = ProjectLocationMatcher(urls: locations.keys.map { URL(fileURLWithPath: $0) })
-        projects = groups.map { SessionProject(id: $0.key, sessions: $0.value) }.sorted { lhs, rhs in
+        projects = groups
+            .map { SessionProject(id: $0.key, sessions: $0.value, displayName: SessionProject.displayName(for: $0.key, sessions: $0.value)) }
+            .sorted { lhs, rhs in
             if lhs.id == .unidentified { return false }
             if rhs.id == .unidentified { return true }
             if lhs.id.name.lowercased() != rhs.id.name.lowercased() || lhs.id.name != rhs.id.name {

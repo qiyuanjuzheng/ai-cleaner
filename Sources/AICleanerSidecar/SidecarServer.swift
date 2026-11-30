@@ -463,6 +463,9 @@ actor SidecarServer {
         if groupBy == .project {
             let projectBuckets = ScanItemProjectBuckets(items: items, catalog: scan.catalog)
             orderedItems = projectBuckets.sections.flatMap(\.items)
+            // 生成式 workdir 的展示名（标题优先）来自 catalog 的 SessionProject。
+            let displayNames = Dictionary(scan.catalog.projects.map { ($0.id, $0.displayName) },
+                                          uniquingKeysWith: { first, _ in first })
             projectGroupsPayload = projectBuckets.sections.map { section in
                 let bulkIDs = section.items.lazy.filter(\.isBulkSelectable).map(\.id)
                 let isAllBulkSelected = section.bulkSelectableCount > 0 && bulkIDs.allSatisfy(selectedIDs.contains)
@@ -470,7 +473,7 @@ actor SidecarServer {
                 let isProtected = path.map(scan.protectedPaths.contains) ?? false
                 var fields: [String: RPCValue] = [
                     "projectId": .string(projectID(section.project)),
-                    "name": .string(section.project.name),
+                    "name": .string(displayNames[section.project] ?? section.project.name),
                     "itemCount": .count(section.items.count),
                     "totalBytes": .integer(section.totalBytes),
                     "bulkSelectableCount": .count(section.bulkSelectableCount),

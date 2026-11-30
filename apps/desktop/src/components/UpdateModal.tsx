@@ -17,7 +17,7 @@ export interface UpdateAvailableResult {
 }
 
 export type UpdateCheckStatus =
-  | { status: 'up-to-date' }
+  | { status: 'up-to-date'; currentVersion: string }
   | { status: 'no-endpoints' }
   | UpdateAvailableResult;
 

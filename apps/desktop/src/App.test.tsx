@@ -1185,14 +1185,14 @@ describe('更新提醒：列出当前版本与最新版本的差异', () => {
     await act(async () => finishInstall());
   });
 
-  it('已是最新版本时用 toast 提示，不弹窗', async () => {
-    tauriInvoke.mockResolvedValue({ status: 'up-to-date' });
+  it('已是最新版本时用 toast 提示当前版本号，不弹窗', async () => {
+    tauriInvoke.mockResolvedValue({ status: 'up-to-date', currentVersion: '1.5.0' });
     const { transport, triggerMenu } = createMockTransport();
     render(<App client={new CoreClient(transport)} />);
 
     act(() => triggerMenu('app.checkForUpdates'));
 
-    expect(await screen.findByText('当前已是最新版本。')).toBeVisible();
+    expect(await screen.findByText('当前已是最新版本（v1.5.0）。')).toBeVisible();
     expect(screen.queryByTestId('update-modal')).not.toBeInTheDocument();
   });
 

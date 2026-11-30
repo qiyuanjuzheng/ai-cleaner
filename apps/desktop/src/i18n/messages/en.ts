@@ -108,7 +108,7 @@ export const en = {
   'app.copiedToast': 'Copied to clipboard',
   'app.dismissErrorAria': 'Dismiss error',
   'app.pickDirTitle': 'Select a folder to scan',
-  'app.update.upToDate': 'You are already up to date.',
+  'app.update.upToDate': 'You are already up to date (v{version}).',
   'app.update.noEndpoints': 'Update endpoints are not configured in this build.',
   'app.update.checkFailedFallback': 'Update check failed. Please try again later.',
   'app.update.installFailedFallback': 'Failed to install update. Please try again later.',

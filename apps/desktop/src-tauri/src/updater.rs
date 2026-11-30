@@ -2,9 +2,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-#[cfg(any(windows, target_os = "linux"))]
-use tauri::Manager;
-use tauri::{AppHandle, Config, State};
+use tauri::{AppHandle, Config, Manager, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 use crate::HostError;
@@ -27,11 +25,18 @@ pub struct ReleaseNote {
 }
 
 /// `check_for_updates` 的结构化结果；弹窗与提示由前端渲染。
+///
+/// 注意：enum 上的 `rename_all` 只作用于变体名，字段名由 `rename_all_fields` 负责——
+/// 此前漏了后者，Rust 实际输出 snake_case 字段，前端读到 `currentVersion` 为空，
+/// 弹窗「当前版本」一直显示不出来（单测用 camelCase mock，未暴露此问题）。
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase", tag = "status")]
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "status")]
 pub enum UpdateCheckStatus {
     #[serde(rename = "up-to-date")]
-    UpToDate,
+    UpToDate {
+        /// 应用当前版本，供「已是最新」提示展示。
+        current_version: String,
+    },
     #[serde(rename = "no-endpoints")]
     NoEndpoints,
     #[serde(rename = "update-available")]
@@ -100,7 +105,9 @@ pub async fn check_for_updates(
         })?;
     let Some(update) = update else {
         eprintln!("aicleaner-updater: already up to date");
-        return Ok(UpdateCheckStatus::UpToDate);
+        return Ok(UpdateCheckStatus::UpToDate {
+            current_version: app.package_info().version.to_string(),
+        });
     };
     eprintln!("aicleaner-updater: update {} -> {} found", update.current_version, update.version);
 
@@ -604,7 +611,45 @@ mod tests {
     use serde_json::{json, Value};
     use tauri::Config;
 
-    use super::{has_update_endpoints, is_plugin_configured};
+    use super::{has_update_endpoints, is_plugin_configured, UpdateCheckStatus};
+
+    #[test]
+    fn up_to_date_status_carries_current_version_for_toast() {
+        let status = UpdateCheckStatus::UpToDate {
+            current_version: "1.5.0".to_string(),
+        };
+        let value = serde_json::to_value(&status).expect("serialize UpdateCheckStatus");
+        assert_eq!(
+            value,
+            json!({ "status": "up-to-date", "currentVersion": "1.5.0" })
+        );
+    }
+
+    #[test]
+    fn update_available_status_serializes_fields_as_camel_case() {
+        // 回归：enum 的 rename_all 不重命名变体字段，漏掉 rename_all_fields 时
+        // Rust 输出 current_version / manual_download，前端读到 undefined。
+        let status = UpdateCheckStatus::UpdateAvailable {
+            current_version: "1.4.0".to_string(),
+            version: "1.5.0".to_string(),
+            manual_download: false,
+            changelog: vec![ReleaseNote {
+                version: "1.5.0".to_string(),
+                notes: "变更说明".to_string(),
+            }],
+        };
+        let value = serde_json::to_value(&status).expect("serialize UpdateCheckStatus");
+        assert_eq!(
+            value,
+            json!({
+                "status": "update-available",
+                "currentVersion": "1.4.0",
+                "version": "1.5.0",
+                "manualDownload": false,
+                "changelog": [{ "version": "1.5.0", "notes": "变更说明" }],
+            })
+        );
+    }
 
     fn config_with_updater(updater: Option<Value>) -> Config {
         let mut config: Config =

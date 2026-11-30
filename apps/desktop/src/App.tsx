@@ -38,10 +38,12 @@ import type {
   DiskCapacityDTO,
   ExcludedItemRecordDTO,
   FilterDTO,
+  ItemGroupBy,
   ItemGroupDTO,
   ItemSortOrder,
   MenuActionId,
   PlatformKind,
+  ProjectItemGroupDTO,
   ReportSummaryDTO,
   ScanCategory,
   ScanProgressNotification,
@@ -160,7 +162,9 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   const [filter, setFilter] = useState<FilterDTO>({ age: 'all' });
   const [searchInput, setSearchInput] = useState('');
   const [sortOrder, setSortOrder] = useState<ItemSortOrder>('sizeDesc');
+  const [groupsSessionsByProject, setGroupsSessionsByProject] = useState(true);
   const [groups, setGroups] = useState<ItemGroupDTO[]>([]);
+  const [projectGroups, setProjectGroups] = useState<ProjectItemGroupDTO[] | undefined>(undefined);
   const [totalItems, setTotalItems] = useState(0);
   const [pageItems, setPageItems] = useState<Map<number, CleanableItemDTO[]>>(() => new Map());
   const [inFlightPages, setInFlightPages] = useState<Set<number>>(() => new Set());
@@ -217,6 +221,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
     setReportSummary(null);
     setClients([]);
     setGroups([]);
+    setProjectGroups(undefined);
     setTotalItems(0);
     setPageItems(new Map());
     setInFlightPages(new Set());
@@ -391,8 +396,10 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   }, [sidebarSelection]);
 
   const isListPage = sidebarSelection.kind === 'allClients' || sidebarSelection.kind === 'client';
+  const activeGroupBy: ItemGroupBy =
+    filter.category === 'sessions' && groupsSessionsByProject ? 'project' : 'recommendation';
 
-  // Fetch page 0 and scope stats whenever scanId, scope, filter, sort, reportRevision, or selectionRevision changes
+  // Fetch page 0 and scope stats whenever scanId, scope, filter, sort, groupBy, reportRevision, or selectionRevision changes
   const fetchPage = useCallback(
     async (
       targetScanId: string,
@@ -400,6 +407,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
       scope: ScopeDTO,
       activeFilter: FilterDTO,
       sort: ItemSortOrder,
+      groupBy: ItemGroupBy,
       epoch: number
     ) => {
       setInFlightPages((prev) => new Set(prev).add(pageIndex));
@@ -409,11 +417,13 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
           scope,
           filter: activeFilter,
           sort,
+          ...(groupBy === 'project' ? { groupBy } : {}),
           offset: pageIndex * ITEMS_PAGE_SIZE,
           limit: ITEMS_PAGE_SIZE,
         });
         if (queryEpochRef.current !== epoch) return;
         setGroups(res.groups);
+        setProjectGroups(groupBy === 'project' ? res.projectGroups : undefined);
         setTotalItems(res.total);
         setPageItems((prev) => {
           const next = new Map(prev);
@@ -441,6 +451,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   useEffect(() => {
     if (!scanId || !reportSummary || !isListPage) {
       setGroups([]);
+      setProjectGroups(undefined);
       setTotalItems(0);
       setPageItems(new Map());
       return;
@@ -448,8 +459,8 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
     const epoch = ++queryEpochRef.current;
     setPageItems(new Map());
     setInFlightPages(new Set());
-    void fetchPage(scanId, 0, currentScope, filter, sortOrder, epoch);
-  }, [scanId, reportSummary, isListPage, currentScope, filter, sortOrder, reportRevision, selectionSummary.selectionRevision, fetchPage]);
+    void fetchPage(scanId, 0, currentScope, filter, sortOrder, activeGroupBy, epoch);
+  }, [scanId, reportSummary, isListPage, currentScope, filter, sortOrder, activeGroupBy, reportRevision, selectionSummary.selectionRevision, fetchPage]);
 
   // Keep scope-level unfiltered counts accurate for client dashboard headers
   useEffect(() => {
@@ -480,9 +491,9 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
     (pageIndex: number) => {
       if (!scanId) return;
       const epoch = queryEpochRef.current;
-      void fetchPage(scanId, pageIndex, currentScope, filter, sortOrder, epoch);
+      void fetchPage(scanId, pageIndex, currentScope, filter, sortOrder, activeGroupBy, epoch);
     },
-    [scanId, currentScope, filter, sortOrder, fetchPage]
+    [scanId, currentScope, filter, sortOrder, activeGroupBy, fetchPage]
   );
 
   // Actions
@@ -628,6 +639,25 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
           scope: op === 'clearAll' ? null : currentScope,
           filter: op === 'clearAll' || op === 'selectRecommendedInScope' ? null : filter,
           recommendation,
+        });
+        if (scanIdRef.current === scanId) setSelectionSummary(nextSel);
+      } catch (err) {
+        handleCoreError(err);
+      }
+    },
+    [core, currentScope, filter, handleCoreError, scanId]
+  );
+
+  const handleToggleProjectGroup = useCallback(
+    async (projectId: string) => {
+      if (!scanId) return;
+      try {
+        const nextSel = await core.applySelection({
+          scanId,
+          op: 'toggleProjectGroup',
+          scope: currentScope,
+          filter,
+          projectId,
         });
         if (scanIdRef.current === scanId) setSelectionSummary(nextSel);
       } catch (err) {
@@ -968,7 +998,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   // 详情视图容器以它为 key 重新挂载以播放进入动画。
   const viewKey = `${sidebarSelection.kind}:${'clientId' in sidebarSelection ? sidebarSelection.clientId : ''}`;
 
-  const viewportKey = `${sidebarSelection.kind}-${'clientId' in sidebarSelection ? sidebarSelection.clientId : ''}-${filter.category ?? ''}-${filter.recommendation ?? ''}-${filter.age ?? ''}-${filter.search ?? ''}-${sortOrder}`;
+  const viewportKey = `${sidebarSelection.kind}-${'clientId' in sidebarSelection ? sidebarSelection.clientId : ''}-${filter.category ?? ''}-${filter.recommendation ?? ''}-${filter.age ?? ''}-${filter.search ?? ''}-${sortOrder}-${activeGroupBy}`;
 
   const ThemeDecoration = themeDefinitionForKey(theme.resolved.key)?.decoration;
   return (
@@ -1062,7 +1092,9 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
             filter={filter}
             searchInput={searchInput}
             sortOrder={sortOrder}
+            groupsSessionsByProject={groupsSessionsByProject}
             groups={groups}
+            projectGroups={projectGroups}
             total={totalItems}
             pageItems={pageItems}
             inFlightPages={inFlightPages}
@@ -1084,14 +1116,17 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
             onChangeFilter={(patch) => setFilter((prev) => ({ ...prev, ...patch }))}
             onChangeSearchInput={setSearchInput}
             onChangeSortOrder={setSortOrder}
+            onChangeGroupsSessionsByProject={setGroupsSessionsByProject}
             onResetFilters={() => {
               setSearchInput('');
               setFilter({ age: 'all' });
               setSortOrder('sizeDesc');
+              setGroupsSessionsByProject(true);
             }}
             onRequestPage={handleRequestPage}
             onToggleItem={(item) => void handleToggleItem(item)}
             onToggleSection={(rec) => void handleApplySelectionOp('toggleSection', rec)}
+            onToggleProjectGroup={(projectId) => void handleToggleProjectGroup(projectId)}
             onExcludeItem={(item) => void handleExcludeItem(item)}
             onRevealItem={handleRevealItem}
             onCopyPath={handleCopyText}

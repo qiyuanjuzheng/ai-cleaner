@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildVirtualRows, computeNeededPages, ITEMS_PAGE_SIZE } from './virtualRows';
-import type { ItemGroupDTO } from '../rpc/types';
+import type { ItemGroupDTO, ProjectItemGroupDTO } from '../rpc/types';
 
 describe('virtualRows for 5,000+ items', () => {
   const largeGroups: ItemGroupDTO[] = [
@@ -17,6 +17,39 @@ describe('virtualRows for 5,000+ items', () => {
     expect(rows[3_200]).toMatchObject({ kind: 'item', globalItemIndex: 3_199, isFirstInSection: false, isLastInSection: true });
     expect(rows[3_201]).toMatchObject({ kind: 'sectionHeader', recommendation: 'reviewSuggested' });
     expect(rows[rows.length - 1]).toMatchObject({ kind: 'item', globalItemIndex: 5_499, isLastInSection: true });
+  });
+
+  it('builds project header descriptors when projectGroups are supplied', () => {
+    const projectGroups: ProjectItemGroupDTO[] = [
+      {
+        projectId: 'workspace:/Users/test/alpha',
+        name: 'alpha',
+        workspacePath: '/Users/test/alpha',
+        itemCount: 2,
+        totalBytes: 8192,
+        bulkSelectableCount: 2,
+        individualOnlyCount: 0,
+        allBulkSelected: false,
+        isProtected: false,
+      },
+      {
+        projectId: 'unidentified',
+        name: '未识别项目',
+        itemCount: 1,
+        totalBytes: 1024,
+        bulkSelectableCount: 1,
+        individualOnlyCount: 0,
+        allBulkSelected: true,
+        isProtected: false,
+      },
+    ];
+    const rows = buildVirtualRows(largeGroups, projectGroups);
+    expect(rows).toHaveLength(5);
+    expect(rows[0]).toMatchObject({ kind: 'projectHeader', projectId: 'workspace:/Users/test/alpha', name: 'alpha', itemCount: 2 });
+    expect(rows[1]).toMatchObject({ kind: 'item', globalItemIndex: 0, projectId: 'workspace:/Users/test/alpha', isFirstInSection: true, isLastInSection: false });
+    expect(rows[2]).toMatchObject({ kind: 'item', globalItemIndex: 1, projectId: 'workspace:/Users/test/alpha', isFirstInSection: false, isLastInSection: true });
+    expect(rows[3]).toMatchObject({ kind: 'projectHeader', projectId: 'unidentified', name: '未识别项目', allBulkSelected: true });
+    expect(rows[4]).toMatchObject({ kind: 'item', globalItemIndex: 2, projectId: 'unidentified', isFirstInSection: true, isLastInSection: true });
   });
 
   it('computes visible and prefetch pages without duplicating loaded or in-flight pages', () => {

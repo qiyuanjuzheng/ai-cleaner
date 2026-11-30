@@ -10,6 +10,7 @@ import type {
   ExcludedListResponse,
   FilterDTO,
   HandshakeResult,
+  ItemGroupBy,
   ItemSortOrder,
   ItemsQueryResponse,
   MenuActionId,
@@ -349,6 +350,7 @@ export class CoreClient {
     scope?: ScopeDTO | null;
     filter?: FilterDTO | null;
     sort?: ItemSortOrder | null;
+    groupBy?: ItemGroupBy | null;
     offset?: number;
     limit?: number;
   }): Promise<ItemsQueryResponse> {
@@ -366,6 +368,7 @@ export class CoreClient {
     filter?: FilterDTO | null;
     itemIds?: string[];
     recommendation?: 'recommended' | 'reviewSuggested';
+    projectId?: string;
   }): Promise<SelectionSummaryDTO> {
     return this.requestForScan('selection.apply', params);
   }

@@ -194,6 +194,7 @@
         "scope": { "anyOf": [{ "$ref": "#/$defs/scope" }, { "type": "null" }] },
         "filter": { "anyOf": [{ "$ref": "#/$defs/filter" }, { "type": "null" }] },
         "sort": { "enum": ["sizeDesc", "sizeAsc", "modifiedDesc", "modifiedAsc", "nameAsc", null] },
+        "groupBy": { "enum": ["recommendation", "project", null] },
         "offset": { "anyOf": [{ "$ref": "#/$defs/count" }, { "type": "null" }] },
         "limit": { "type": ["integer", "null"], "minimum": 1, "maximum": 200 }
       }
@@ -203,15 +204,17 @@
       "required": ["scanId", "op"],
       "properties": {
         "scanId": { "type": "string", "minLength": 1 },
-        "op": { "enum": ["toggle", "selectRecommendedInScope", "selectSection", "deselectSection", "toggleSection", "selectAllVisible", "invertVisible", "clearVisible", "clearAll"] },
+        "op": { "enum": ["toggle", "selectRecommendedInScope", "selectSection", "deselectSection", "toggleSection", "selectProjectGroup", "deselectProjectGroup", "toggleProjectGroup", "selectAllVisible", "invertVisible", "clearVisible", "clearAll"] },
         "scope": { "anyOf": [{ "$ref": "#/$defs/scope" }, { "type": "null" }] },
         "filter": { "anyOf": [{ "$ref": "#/$defs/filter" }, { "type": "null" }] },
         "itemIds": { "type": "array", "maxItems": 500, "items": { "type": "string", "minLength": 1 } },
-        "recommendation": { "enum": ["recommended", "reviewSuggested"] }
+        "recommendation": { "enum": ["recommended", "reviewSuggested"] },
+        "projectId": { "type": "string", "minLength": 1 }
       },
       "allOf": [
         { "if": { "properties": { "op": { "const": "toggle" } } }, "then": { "required": ["itemIds"] } },
-        { "if": { "properties": { "op": { "enum": ["selectSection", "deselectSection", "toggleSection"] } } }, "then": { "required": ["recommendation"] } }
+        { "if": { "properties": { "op": { "enum": ["selectSection", "deselectSection", "toggleSection"] } } }, "then": { "required": ["recommendation"] } },
+        { "if": { "properties": { "op": { "enum": ["selectProjectGroup", "deselectProjectGroup", "toggleProjectGroup"] } } }, "then": { "required": ["projectId"] } }
       ]
     },
     "executeTrashParams": {

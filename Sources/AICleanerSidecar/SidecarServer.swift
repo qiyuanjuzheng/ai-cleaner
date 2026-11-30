@@ -431,6 +431,7 @@ actor SidecarServer {
 
     private func queryItems(_ params: [String: RPCValue], scan: Session, project: ProjectScope? = nil) throws -> RPCValue {
         let sort: ScanItemSort = try optionalEnum("sort", in: params) ?? .sizeDescending
+        let groupBy: ScanItemGroupBy = try optionalEnum("groupBy", in: params) ?? .recommendation
         let offset = try optionalInt("offset", in: params) ?? 0
         let limit = try optionalInt("limit", in: params) ?? 200
         guard offset >= 0, (1...200).contains(limit) else { throw RPCError.invalidParams }
@@ -444,8 +445,35 @@ actor SidecarServer {
                 "totalBytes": .integer(section.totalBytes), "allBulkSelected": .bool(fullySelected.contains(section.recommendation))
             ])
         }
-        let page = buckets.sections.lazy.flatMap(\.items).dropFirst(min(offset, items.count)).prefix(limit)
         let selectedIDs = self.selectedIDs
+        let orderedItems: [CleanableItem]
+        let projectGroupsPayload: [RPCValue]?
+        if groupBy == .project {
+            let projectBuckets = ScanItemProjectBuckets(items: items, catalog: scan.catalog)
+            orderedItems = projectBuckets.sections.flatMap(\.items)
+            projectGroupsPayload = projectBuckets.sections.map { section in
+                let bulkIDs = section.items.lazy.filter(\.isBulkSelectable).map(\.id)
+                let isAllBulkSelected = section.bulkSelectableCount > 0 && bulkIDs.allSatisfy(selectedIDs.contains)
+                let path = section.project.workspacePath
+                let isProtected = path.map(scan.protectedPaths.contains) ?? false
+                var fields: [String: RPCValue] = [
+                    "projectId": .string(projectID(section.project)),
+                    "name": .string(section.project.name),
+                    "itemCount": .count(section.items.count),
+                    "totalBytes": .integer(section.totalBytes),
+                    "bulkSelectableCount": .count(section.bulkSelectableCount),
+                    "individualOnlyCount": .count(section.individualOnlyCount),
+                    "allBulkSelected": .bool(isAllBulkSelected),
+                    "isProtected": .bool(isProtected),
+                ]
+                if let path { fields["workspacePath"] = .string(path) }
+                return .object(fields)
+            }
+        } else {
+            orderedItems = buckets.sections.flatMap(\.items)
+            projectGroupsPayload = nil
+        }
+        let page = orderedItems.dropFirst(min(offset, orderedItems.count)).prefix(limit)
         let rows = Array(page.map { item in
             let row = RPCWire.item(item, selected: selectedIDs)
             guard scoped.isProjectScope, var fields = row.object else { return row }
@@ -453,8 +481,14 @@ actor SidecarServer {
             fields["artifacts"] = .array(artifacts.map { RPCWire.item($0, selected: selectedIDs) })
             return .object(fields)
         })
-        return .object(["reportRevision": .count(reportRevision), "total": .count(items.count),
-                        "groups": .array(groups), "items": .array(rows)])
+        var reply: [String: RPCValue] = [
+            "reportRevision": .count(reportRevision), "total": .count(items.count),
+            "groups": .array(groups), "items": .array(rows)
+        ]
+        if let projectGroupsPayload {
+            reply["projectGroups"] = .array(projectGroupsPayload)
+        }
+        return .object(reply)
     }
 
     private func applySelection(_ params: [String: RPCValue], scan: Session) throws -> RPCValue {
@@ -493,6 +527,15 @@ actor SidecarServer {
             next = deselect
                 ? ScanItemSelection.deselecting(scope.filtered, from: next, recommendation: recommendation)
                 : ScanItemSelection.selecting(scope.filtered, from: next, recommendation: recommendation)
+        case "selectProjectGroup", "deselectProjectGroup", "toggleProjectGroup":
+            let targetProjectID = try requiredString("projectId", in: params)
+            let groupItems = scope.filtered.filter { projectID(scan.catalog.projectID(for: $0)) == targetProjectID }
+            let bulkIDs = groupItems.filter(\.isBulkSelectable).map(\.id)
+            let isAllBulkSelected = !bulkIDs.isEmpty && bulkIDs.allSatisfy(next.contains)
+            let deselect = op == "deselectProjectGroup" || (op == "toggleProjectGroup" && isAllBulkSelected)
+            next = deselect
+                ? ScanItemSelection.deselecting(groupItems, from: next)
+                : ScanItemSelection.selecting(groupItems, from: next)
         case "selectAllVisible": next = ScanItemSelection.selecting(scope.filtered, from: next)
         case "invertVisible": next = ScanItemSelection.inverting(scope.filtered, from: next)
         case "clearVisible": next = ScanItemSelection.deselecting(scope.filtered, from: next)

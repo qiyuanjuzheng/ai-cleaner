@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { App } from './App';
+import { App, AUTO_UPDATE_CHECK_DELAY_MS } from './App';
 import { bootTheme, type BootThemeResult } from './lib/bootTheme';
 import type { SelectThemeOptions } from './lib/themeController';
 import type { ThemeChoice } from './lib/themes';
@@ -1194,6 +1194,75 @@ describe('更新提醒：列出当前版本与最新版本的差异', () => {
 
     expect(await screen.findByText('当前已是最新版本（v1.5.0）。')).toBeVisible();
     expect(screen.queryByTestId('update-modal')).not.toBeInTheDocument();
+  });
+
+  it('启动后延迟自动检查：发现新版本时静默弹窗，延迟内不发起请求', async () => {
+    tauriInvoke.mockResolvedValue({
+      status: 'update-available',
+      currentVersion: '1.5.1',
+      version: '1.6.0',
+      manualDownload: false,
+      changelog: [{ version: '1.6.0', notes: '启动时自动检查更新。' }],
+    });
+    const { transport } = createMockTransport();
+    vi.useFakeTimers();
+    try {
+      render(<App client={new CoreClient(transport)} />);
+
+      // 延迟窗口内不发起请求，也不弹任何更新界面。
+      expect(tauriInvoke).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('update-modal')).not.toBeInTheDocument();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(AUTO_UPDATE_CHECK_DELAY_MS);
+      });
+
+      expect(tauriInvoke).toHaveBeenCalledWith('check_for_updates');
+      const modal = screen.getByTestId('update-modal');
+      expect(within(modal).getByTestId('update-version-line')).toHaveTextContent('1.6.0');
+      expect(within(modal).getByText('启动时自动检查更新。')).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('启动自动检查已是最新时保持静默：既不弹 toast 也不弹窗', async () => {
+    tauriInvoke.mockResolvedValue({ status: 'up-to-date', currentVersion: '1.5.1' });
+    const { transport } = createMockTransport();
+    vi.useFakeTimers();
+    try {
+      render(<App client={new CoreClient(transport)} />);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(AUTO_UPDATE_CHECK_DELAY_MS);
+      });
+
+      // 检查照常发起，但结果不打扰用户——与菜单手动检查（会 toast）区分开。
+      expect(tauriInvoke).toHaveBeenCalledWith('check_for_updates');
+      expect(screen.queryByText('当前已是最新版本（v1.5.1）。')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('update-modal')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('启动自动检查失败时保持静默：不弹错误横幅', async () => {
+    tauriInvoke.mockRejectedValue('updater offline');
+    const { transport } = createMockTransport();
+    vi.useFakeTimers();
+    try {
+      render(<App client={new CoreClient(transport)} />);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(AUTO_UPDATE_CHECK_DELAY_MS);
+      });
+
+      expect(tauriInvoke).toHaveBeenCalledWith('check_for_updates');
+      expect(screen.queryByTestId('error-banner')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('update-modal')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('DEB/RPM 手动下载路径：展示差异并打开下载页', async () => {

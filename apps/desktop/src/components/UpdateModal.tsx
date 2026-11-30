@@ -28,6 +28,49 @@ interface UpdateModalProps extends PresenceInjectedProps {
   onClose: () => void;
 }
 
+const NOTE_TEXT_STYLE = {
+  fontSize: 12.5,
+  lineHeight: 1.55,
+  color: 'var(--text-secondary)',
+  wordBreak: 'break-word',
+} as const;
+
+/**
+ * 变更说明按行渲染。Rust 侧已清洗为纯文本并标注行型：
+ * `# ` 开头为分组标题、`• ` 开头为条目，其余为普通说明。
+ */
+function ChangelogNotes({ notes, emptyText }: { notes: string; emptyText: string }) {
+  const lines = notes.split('\n').map((line) => line.trim()).filter(Boolean);
+  if (lines.length === 0) {
+    return <div style={NOTE_TEXT_STYLE}>{emptyText}</div>;
+  }
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      {lines.map((line, index) => {
+        if (line.startsWith('# ')) {
+          return (
+            <div
+              key={index}
+              style={{ ...NOTE_TEXT_STYLE, fontWeight: 600, color: 'var(--text-primary)' }}
+            >
+              {line.slice(2)}
+            </div>
+          );
+        }
+        if (line.startsWith('• ')) {
+          return (
+            <div key={index} style={{ display: 'flex', gap: 7, ...NOTE_TEXT_STYLE }}>
+              <span aria-hidden style={{ flexShrink: 0 }}>•</span>
+              <span>{line.slice(2)}</span>
+            </div>
+          );
+        }
+        return <div key={index} style={NOTE_TEXT_STYLE}>{line}</div>;
+      })}
+    </div>
+  );
+}
+
 /** 检查更新发现新版本时弹出：当前 → 最新，并列出版本之间的变更说明。 */
 export function UpdateModal({
   info,
@@ -118,17 +161,7 @@ export function UpdateModal({
                   </span>
                 )}
               </div>
-              <div
-                style={{
-                  fontSize: 12.5,
-                  lineHeight: 1.55,
-                    color: 'var(--text-secondary)',
-                  whiteSpace: 'pre-wrap',
-                  wordBreak: 'break-word',
-                }}
-              >
-                {entry.notes.trim() || t('updateModal.noNotesShort')}
-              </div>
+              <ChangelogNotes notes={entry.notes} emptyText={t('updateModal.noNotesShort')} />
             </div>
           ))}
         </div>

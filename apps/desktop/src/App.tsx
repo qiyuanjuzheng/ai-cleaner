@@ -1071,6 +1071,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
           <Toolbar
             themeChoice={themeChoice}
             themeLabel={themeOptionLabel(themeChoice, undefined, locale)}
+            effectiveScheme={effectiveTheme}
             onSelectTheme={handleSelectThemeFromPanel}
             onStartScan={() => void handleStartScan()}
             hasScanResults={reportSummary !== null}

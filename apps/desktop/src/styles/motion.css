@@ -341,26 +341,59 @@ html[data-window-hidden] *::after {
   .brand-emblem.scanning,
   .orbital-ring-outer,
   .orbital-ring-inner,
+  .orbital-radar-sweep,
+  .orbital-core-pulse,
+  .orbital-core-badge,
+  .stage-link-fill.active,
+  .ready-orb-aura,
+  .ready-orb-ring-outer,
+  .ready-orb-ring-inner,
+  .ready-orb-sheen,
+  .disk-bar-fill::after,
+  .btn-glow-primary::after,
+  .btn-glow-danger::after,
+  .check-btn.checked,
+  .check-btn.checked svg,
+  .segmented-btn.active,
   .sparkle-dot,
   .stage-capsule,
   .spin-icon,
-  .theme-card-check {
+  .theme-card-check,
+  .theme-card-check::after,
+  .theme-card-check-icon,
+  .theme-trigger-icon.is-entering,
+  .theme-panel[data-state='open'] .theme-card {
     animation: none !important;
   }
-  /* Preview_Card 迷你装饰（需求 10.3、9.15）：悬停也不播放；光泽与蝙蝠保持静止时的隐藏状态。 */
+  /* Preview_Card 迷你装饰（需求 10.3、9.15）：悬停也不播放；光泽、微星、对角光带与蝙蝠保持静止状态。 */
   .theme-mini-gloss,
+  .theme-mini-prism,
   .theme-mini-blob,
+  .theme-mini-star,
+  .theme-mini-spook-glow,
   .theme-mini-ghost,
-  .theme-mini-bat {
+  .theme-mini-bat,
+  .theme-split-glint,
+  .theme-mini-progress-fill::after {
     animation: none !important;
   }
-  /* Kiroween 装饰层：静态显示，不漂浮、不漂移；蝙蝠不飞行（需求 6.15）。 */
+  .theme-card-glare {
+    display: none !important;
+  }
+  /* Kiroween 装饰层与季节邀请弹窗徽章：静态显示，不漂浮、不漂移、不闪烁；蝙蝠不飞行（需求 6.15）。 */
   .kw-sidebar-ghost,
-  .kw-mist-layer {
+  .kw-mist-layer,
+  .seasonal-emblem-aura,
+  .seasonal-ghost-svg,
+  .seasonal-ghost-eyes,
+  .seasonal-accept-btn:hover::after {
     animation: none !important;
   }
   .kw-bat,
-  .kw-ambient-bat {
+  .kw-ambient-bat,
+  .seasonal-sparkle.sp-a,
+  .seasonal-sparkle.sp-b,
+  .seasonal-sparkle.sp-c {
     display: none !important;
   }
   /* 清理成功（需求 6.11、6.15、9.15）：默认粒子不再停留在原位；
@@ -396,6 +429,11 @@ html[data-window-hidden] *::after {
     animation: none !important;
   }
   /* 带位移/缩放的进入动画：改为 100 ms 淡入。 */
+  .ready-hero-head,
+  .ready-orb-stage,
+  .ready-highlight-pill {
+    animation: motion-fade-in 100ms linear backwards !important;
+  }
   .ticker-card {
     animation: motion-fade-in 100ms linear backwards !important;
     transition: none !important;
@@ -447,22 +485,66 @@ html[data-window-hidden] *::after {
 
   /* 带位移/缩放的悬停反馈：直接切换。 */
   .ready-orb-btn,
+  .ready-orb-btn::after,
+  .ready-orb-magnet,
+  .ready-orb-ring,
+  .ready-orb-icon,
+  .ready-highlight-pill,
+  .ready-highlight-icon,
+  .brand-emblem,
+  .sidebar-tile,
+  .sidebar-tile::before,
+  .sidebar-tile > svg,
   .kw-ghost-lift,
   .kw-ghost-ground,
   .kw-ghost-halo,
   .kw-stage-link-fill,
+  .stage-link-fill,
   .toolbar-btn,
+  .theme-trigger-btn::after,
+  .theme-trigger-icon-glyph,
+  .theme-trigger-chevron,
   .btn-glow-primary,
   .btn-glow-danger,
+  .btn-subtle-pill,
+  .segmented-btn,
+  .tier-segment,
+  .tier-dot,
   .disk-bar-fill,
   .stage-capsule,
   .theme-card,
+  .theme-card-frame,
   .theme-card-frame::after,
-  .row-actions {
+  .theme-mini-logo,
+  .theme-mini-nav.is-active,
+  .theme-mini-card,
+  .theme-mini-dot,
+  .theme-mini-progress-fill,
+  .item-row-card::before,
+  .row-actions,
+  .row-action-btn,
+  .check-btn,
+  .popover-menu-item {
     transition: none !important;
   }
   .theme-card:hover,
   .theme-card:focus-visible {
+    transform: none !important;
+  }
+  .ready-orb-magnet,
+  .row-actions,
+  .theme-card-frame,
+  .theme-trigger-btn:hover .theme-trigger-icon-glyph,
+  .theme-card:hover .theme-mini-logo,
+  .theme-card:focus-visible .theme-mini-logo,
+  .theme-card:hover .theme-mini-nav.is-active,
+  .theme-card:focus-visible .theme-mini-nav.is-active,
+  .theme-card:hover .theme-mini-card,
+  .theme-card:focus-visible .theme-mini-card,
+  .theme-card:hover .theme-mini-dot,
+  .theme-card:focus-visible .theme-mini-dot,
+  .theme-card:hover .theme-mini-progress-fill,
+  .theme-card:focus-visible .theme-mini-progress-fill {
     transform: none !important;
   }
 }

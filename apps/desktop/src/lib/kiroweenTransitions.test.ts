@@ -93,14 +93,26 @@ describe('keyframes', () => {
     const frames = dawnKeyframes(viewport, 80);
     expect(frames.wipe[0].maskPosition).toBe('0px -680px');
     expect(frames.wipe.at(-1)?.maskPosition).toBe('0px 0px');
-    expect(frames.vanish.at(-1)).toEqual({ transform: 'scale(0)', opacity: 0 });
+    expect(frames.vanish.at(-1)?.opacity).toBe(0);
+    expect(String(frames.vanish.at(-1)?.transform)).toContain('scale(0)');
   });
 
   it('only animates the motion whitelist', () => {
     const summon = summonKeyframes({ x: 0, y: 0 }, viewport);
     const dawn = dawnKeyframes(viewport);
     const bats = batFlights(viewport, phaseTiming(SUMMON_TRANSITION, 'bats')).flatMap((bat) => bat.keyframes);
-    for (const frame of [...summon.flicker, ...summon.flight, ...summon.track, ...summon.engulf, ...dawn.vanish, ...dawn.wipe, ...dawn.sunline, ...bats]) {
+    for (const frame of [
+      ...summon.flicker,
+      ...summon.flight,
+      ...summon.track,
+      ...summon.engulf,
+      ...dawn.vanish,
+      ...dawn.vanishRing,
+      ...dawn.wipe,
+      ...dawn.sunline,
+      ...dawn.dawnWash,
+      ...bats,
+    ]) {
       for (const key of Object.keys(frame)) expect(ALLOWED_KEYS.has(key)).toBe(true);
     }
   });

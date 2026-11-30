@@ -77,11 +77,18 @@ function StageCapsule({ stage, index, status }: { stage: ScanStage; index: numbe
 function linkState(segment: number, currentIndex: number): 'done' | 'active' | 'pending' {
   return segment < currentIndex ? 'done' : segment === currentIndex ? 'active' : 'pending';
 }
-/** Kiroween：胶囊之间的进度线；填充层用 scaleX 过渡，活动段轻微呼吸。 */
-function StageLink({ state }: { state: 'done' | 'active' | 'pending' }) {
+/** 胶囊之间的进度线：Kiroween 使用紫色主题样式与专属 testid，浅/深色使用品牌渐变进度线。 */
+function StageLink({ state, kiroween }: { state: 'done' | 'active' | 'pending'; kiroween: boolean }) {
+  if (kiroween) {
+    return (
+      <span className="kw-stage-link" aria-hidden="true" data-testid="kw-stage-link" data-state={state}>
+        <span className={`kw-stage-link-fill ${state}`} />
+      </span>
+    );
+  }
   return (
-    <span className="kw-stage-link" aria-hidden="true" data-testid="kw-stage-link" data-state={state}>
-      <span className={`kw-stage-link-fill ${state}`} />
+    <span className="stage-link" aria-hidden="true" data-state={state}>
+      <span className={`stage-link-fill ${state}`} />
     </span>
   );
 }
@@ -151,26 +158,17 @@ export function OrbitalScannerHero({
           <GhostOrbits />
         ) : (
           <>
+            <div className="orbital-radar-sweep" />
             <div className="orbital-ring-outer" />
             <div className="orbital-ring-inner" />
+            <div className="orbital-core-pulse" />
           </>
         )}
-        {!kiroween && <div
-          style={{
-            width: 82,
-            height: 82,
-            borderRadius: '50%',
-            background:
-              'linear-gradient(135deg, color-mix(in srgb, var(--brand-glow) 50%, transparent), color-mix(in srgb, var(--fill-link) 18%, transparent))',
-            border: '1px solid var(--border-rim)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: 'var(--fill-recommended)',
-          }}
-        >
-          <Sparkles size={28} />
-        </div>}
+        {!kiroween && (
+          <div className="orbital-core-badge">
+            <Sparkles size={28} />
+          </div>
+        )}
       </div>
 
       <div style={{ textAlign: 'center' }}>
@@ -186,7 +184,7 @@ export function OrbitalScannerHero({
       <div className="stage-bar" role="status" aria-label={t('hero.scanning.stageAria', { stage: stageDisplayName(currentStage, locale) })}>
         {STAGES.map((stage, idx) => (
           <Fragment key={stage}>
-            {kiroween && idx > 0 ? <StageLink state={linkState(idx - 1, currentIndex)} /> : null}
+            {idx > 0 ? <StageLink state={linkState(idx - 1, currentIndex)} kiroween={kiroween} /> : null}
             <StageCapsule
               stage={stage}
               index={idx}

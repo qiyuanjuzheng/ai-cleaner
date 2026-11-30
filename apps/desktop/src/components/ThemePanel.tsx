@@ -5,11 +5,14 @@ import type {
   FocusEvent as ReactFocusEvent,
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
+  PointerEvent as ReactPointerEvent,
 } from 'react';
 import { useI18n } from '../i18n';
+import { prefersReducedMotion } from '../lib/motion';
 import {
   THEME_OPTIONS,
   themeOptionLabel,
+  type ColorScheme,
   type ThemeChoice,
   type ThemeKey,
   type ThemeOption,
@@ -32,6 +35,8 @@ export interface ThemePanelProps {
   open: boolean;
   /** 当前选中的选项，取 `choiceOf(state)`。 */
   selectedChoice: ThemeChoice;
+  /** 当前实际生效的明暗方案，在「跟随系统」时用于顶栏胶囊提示。 */
+  effectiveScheme?: ColorScheme;
   /** 面板锚定的工具栏按钮：面板贴在其下方右对齐，点击它不算作“点击面板外部”。 */
   anchor?: HTMLElement | null;
   /** 默认为 `THEME_OPTIONS`。 */
@@ -43,6 +48,9 @@ export interface ThemePanelProps {
 
 /** 锚点与面板之间的间距（px）。 */
 const ANCHOR_GAP = 8;
+/** 卡片悬停时最大 3D 倾角（deg）。 */
+const MAX_TILT_X = 5.5;
+const MAX_TILT_Y = 6.5;
 
 type PreviewStyle = CSSProperties & Record<`--pv-${string}`, string>;
 
@@ -59,21 +67,31 @@ function previewStyle(preview: ThemePreview): PreviewStyle {
 
 /**
  * 迷你装饰动画（需求 10.3、10.4）：只在卡片悬停或键盘聚焦时播放，由 themePanel.css 驱动。
- * 浅色为光泽扫过，深色为极光光斑漂移，Kiroween 为幽灵漂浮加一只蝙蝠。
+ * 浅色为光泽扫过加柔和折光点，深色为极光光斑漂移加微星闪烁，Kiroween 为幽灵漂浮加蝙蝠振翅掠过。
  * 整层 `aria-hidden` 且不接收指针事件，点击始终直接落在卡片按钮上，选择立即生效。
  */
 function MiniDecoration({ themeKey }: { themeKey: ThemeKey }) {
   return (
     <span className={`theme-mini-fx theme-mini-fx-${themeKey}`} data-mini-fx={themeKey} aria-hidden="true">
-      {themeKey === 'light' && <span className="theme-mini-gloss" />}
+      {themeKey === 'light' && (
+        <>
+          <span className="theme-mini-gloss" />
+          <span className="theme-mini-prism prism-a" />
+          <span className="theme-mini-prism prism-b" />
+        </>
+      )}
       {themeKey === 'dark' && (
         <>
           <span className="theme-mini-blob blob-a" />
           <span className="theme-mini-blob blob-b" />
+          <span className="theme-mini-star star-a" />
+          <span className="theme-mini-star star-b" />
+          <span className="theme-mini-star star-c" />
         </>
       )}
       {themeKey === 'kiroween' && (
         <>
+          <span className="theme-mini-spook-glow" />
           <svg
             className="theme-mini-ghost"
             viewBox={`0 0 ${GHOST_VIEWBOX.width} ${GHOST_VIEWBOX.height}`}
@@ -109,7 +127,7 @@ function MiniWindow({
         <span className="theme-mini-nav short" />
       </span>
       <span className="theme-mini-main">
-        <span className="theme-mini-card">
+        <span className="theme-mini-card card-top">
           <span className="theme-mini-card-head">
             <span className="theme-mini-dot" />
             <span className="theme-mini-line" />
@@ -118,7 +136,7 @@ function MiniWindow({
             <span className="theme-mini-progress-fill" />
           </span>
         </span>
-        <span className="theme-mini-card">
+        <span className="theme-mini-card card-bottom">
           <span className="theme-mini-line wide" />
           <span className="theme-mini-line" />
         </span>
@@ -136,6 +154,7 @@ function OptionPreview({ option }: { option: ThemeOption }) {
       <MiniWindow preview={first} themeKey={firstKey} />
       {/* 跟随系统：右下半区为第二套（深色）预览，沿对角线拼接（需求 3.4）。 */}
       {second && <MiniWindow preview={second} themeKey={secondKey} className="theme-mini-split" />}
+      {second && <span className="theme-split-glint" />}
     </span>
   );
 }
@@ -196,6 +215,7 @@ export function ThemePanel({
   id,
   open,
   selectedChoice,
+  effectiveScheme,
   anchor,
   options = THEME_OPTIONS,
   onSelect,
@@ -262,6 +282,27 @@ export function ThemePanel({
     cardRefs.current[target]?.focus();
   };
 
+  const handleCardPointerMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (prefersReducedMotion()) return;
+    const card = event.currentTarget;
+    const rect = card.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const ratioX = Math.min(Math.max((event.clientX - rect.left) / rect.width, 0), 1);
+    const ratioY = Math.min(Math.max((event.clientY - rect.top) / rect.height, 0), 1);
+    const rx = (0.5 - ratioY) * 2 * MAX_TILT_X;
+    const ry = (ratioX - 0.5) * 2 * MAX_TILT_Y;
+    card.style.setProperty('--tilt-rx', `${rx.toFixed(2)}deg`);
+    card.style.setProperty('--tilt-ry', `${ry.toFixed(2)}deg`);
+    card.style.setProperty('--glare-x', `${(ratioX * 100).toFixed(1)}%`);
+    card.style.setProperty('--glare-y', `${(ratioY * 100).toFixed(1)}%`);
+  };
+
+  const handleCardPointerLeave = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const card = event.currentTarget;
+    card.style.removeProperty('--tilt-rx');
+    card.style.removeProperty('--tilt-ry');
+  };
+
   const handleCardKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, choice: ThemeChoice) => {
     if (event.key !== 'Enter' && event.key !== ' ') return;
     // 阻止按钮的默认激活，并在 keydown 时立即选择，不等待任何预览动画（需求 10.4）。
@@ -321,6 +362,15 @@ export function ThemePanel({
     return () => document.removeEventListener('pointerdown', handlePointerDown);
   }, [open, anchor, onClose]);
 
+  const headerBadge =
+    selectedChoice === 'system' && effectiveScheme
+      ? effectiveScheme === 'dark'
+        ? t('theme.panel.badgeSystemDark')
+        : t('theme.panel.badgeSystemLight')
+      : selectedChoice === 'kiroween'
+        ? t('theme.panel.badgeKiroween')
+        : null;
+
   return (
     // 共享弹出层模式：关闭时先播放退出动画再卸载（需求 9.6、10.2）。
     // 非模态弹出层：不困住焦点，Tab 会自然离开 radiogroup。
@@ -338,8 +388,20 @@ export function ThemePanel({
       onFocus={handlePanelFocus}
       onBlur={handlePanelBlur}
     >
-      <div className="theme-panel-title">{t('theme.panel.title')}</div>
-      <div className="theme-panel-grid" role="radiogroup" aria-label={t('theme.panel.title')} onKeyDown={handleGroupKeyDown}>
+      <div className="theme-panel-header">
+        <div className="theme-panel-title">{t('theme.panel.title')}</div>
+        {headerBadge && (
+          <span className={`theme-panel-badge${selectedChoice === 'kiroween' ? ' is-kiroween' : ''}`}>
+            {headerBadge}
+          </span>
+        )}
+      </div>
+      <div
+        className="theme-panel-grid"
+        role="radiogroup"
+        aria-label={t('theme.panel.title')}
+        onKeyDown={handleGroupKeyDown}
+      >
         {options.map((option, index) => {
           const checked = option.choice === selectedChoice;
           const labelId = `${idPrefix}-${option.choice}-label`;
@@ -357,8 +419,11 @@ export function ThemePanel({
               aria-labelledby={labelId}
               tabIndex={index === activeIndex ? 0 : -1}
               className={checked ? 'theme-card is-selected' : 'theme-card'}
+              style={{ '--card-index': index } as CSSProperties}
               data-choice={option.choice}
               data-testid={`theme-option-${option.choice}`}
+              onPointerMove={handleCardPointerMove}
+              onPointerLeave={handleCardPointerLeave}
               onFocus={() => setFocusIndex(index)}
               onKeyDown={(event) => handleCardKeyDown(event, option.choice)}
               onKeyUp={handleCardKeyUp}
@@ -366,9 +431,10 @@ export function ThemePanel({
             >
               <span className="theme-card-frame">
                 <OptionPreview option={option} />
+                <span className="theme-card-glare" aria-hidden="true" />
                 {checked && (
                   <span className="theme-card-check" aria-hidden="true">
-                    <Check size={11} strokeWidth={3} />
+                    <Check size={11} strokeWidth={3} className="theme-card-check-icon" />
                   </span>
                 )}
               </span>

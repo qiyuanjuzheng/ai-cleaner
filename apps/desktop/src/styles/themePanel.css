@@ -13,22 +13,51 @@
   z-index: 130;
   padding: 12px 10px 10px;
   border-radius: 16px;
-  background: var(--elevated-bg);
+  background: color-mix(in srgb, var(--elevated-bg) 92%, transparent);
   border: 1px solid var(--border-rim);
-  box-shadow: var(--shadow-popover);
+  box-shadow:
+    var(--shadow-popover),
+    inset 0 1px 0 color-mix(in srgb, #fff 16%, transparent);
+  backdrop-filter: blur(22px) saturate(1.2);
+  -webkit-backdrop-filter: blur(22px) saturate(1.2);
   /* 进入/退出由共享弹出层模式 .motion-popover 驱动；缩放原点指向右上角的锚点按钮。 */
   --motion-origin: top right;
 }
 
-.theme-panel-title {
+.theme-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 0 8px 8px;
+}
+
+.theme-panel-title {
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--text-tertiary);
 }
 
+.theme-panel-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  background: var(--surface-muted);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.theme-panel-badge.is-kiroween {
+  color: var(--text-excluded);
+  background: color-mix(in srgb, var(--fill-excluded) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fill-excluded) 28%, transparent);
+}
+
 .theme-panel-grid {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(2, 162px);
   gap: 4px;
@@ -37,6 +66,8 @@
 /* ---------------------------------------------------------------- Preview_Card */
 
 .theme-card {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -47,15 +78,28 @@
   color: var(--text-primary);
   text-align: left;
   cursor: pointer;
+  perspective: 620px;
   transition:
     transform var(--dur-hover) var(--ease-standard),
     background-color var(--dur-hover) var(--ease-standard);
 }
 
+/* 面板打开时 4 张预览卡按序错峰轻滑入场；不阻塞即时点击。 */
+.theme-panel[data-state='open'] .theme-card {
+  animation: theme-card-stagger-in var(--dur-enter) var(--ease-enter) backwards;
+  animation-delay: calc(var(--card-index, 0) * 0.028s);
+}
+
 .theme-card:hover,
 .theme-card:focus-visible {
   transform: translateY(-2px);
-  background: var(--surface-muted);
+}
+
+.theme-card:active {
+  transform: translateY(-1px) scale(0.975);
+  transition:
+    transform var(--dur-press) var(--ease-standard),
+    background-color var(--dur-press) var(--ease-standard);
 }
 
 .theme-card:focus-visible {
@@ -74,6 +118,9 @@
   height: 96px;
   border-radius: 10px;
   box-shadow: 0 0 0 1px var(--border-rim);
+  transform: rotateX(var(--tilt-rx, 0deg)) rotateY(var(--tilt-ry, 0deg));
+  transform-style: preserve-3d;
+  transition: transform var(--dur-hover) var(--ease-standard);
 }
 
 /* 悬停阴影放在伪元素上，只过渡 opacity（需求 9.13）。 */
@@ -97,6 +144,25 @@
   box-shadow: 0 0 0 2px var(--fill-link);
 }
 
+/* 跟随光标的细腻径向追光高光层，只过渡 opacity。 */
+.theme-card-glare {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    circle 72px at var(--glare-x, 50%) var(--glare-y, 30%),
+    color-mix(in srgb, #fff 26%, transparent),
+    transparent 70%
+  );
+  transition: opacity var(--dur-hover) var(--ease-standard);
+}
+
+.theme-card:hover .theme-card-glare {
+  opacity: 1;
+}
+
 .theme-card-check {
   position: absolute;
   top: 6px;
@@ -109,7 +175,24 @@
   background: var(--fill-link);
   color: var(--surface-1);
   box-shadow: var(--shadow-pill);
-  animation: theme-check-pop var(--dur-exit) var(--ease-enter) both;
+  animation: theme-check-pop var(--dur-emphasis) var(--ease-spring) both;
+}
+
+/* 选中确认扩散光环：一次性轻微扩张后消散，纯 transform + opacity。 */
+.theme-card-check::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 2px var(--fill-link);
+  pointer-events: none;
+  animation: theme-check-ring var(--dur-emphasis) var(--ease-enter) both;
+}
+
+/* 勾选图标左向右渐显绘制（GPU clip-path 合成层动画）。 */
+.theme-card-check-icon {
+  animation: theme-check-draw var(--dur-enter) var(--ease-enter) both;
+  animation-delay: 0.06s;
 }
 
 .theme-card-label {
@@ -118,6 +201,11 @@
   font-size: 12.5px;
   font-weight: 600;
   line-height: 1.3;
+  transition: color var(--dur-hover) var(--ease-standard);
+}
+
+.theme-card.is-selected .theme-card-label {
+  color: var(--text-link);
 }
 
 /* ---------------------------------------------------------------- 迷你窗口 */
@@ -142,6 +230,26 @@
     var(--border-rim) 50%,
     transparent calc(50% + 0.75px)
   );
+}
+
+/* 跟随系统：悬停时沿对角分割线掠过的微光带。 */
+.theme-split-glint {
+  position: absolute;
+  inset: -40%;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    -33deg,
+    transparent 45%,
+    color-mix(in srgb, #fff 55%, transparent) 50%,
+    transparent 55%
+  );
+  transform: translate(-32%, 32%);
+}
+
+.theme-card:hover .theme-split-glint,
+.theme-card:focus-visible .theme-split-glint {
+  animation: theme-split-glint-sweep 1.35s var(--ease-standard) 0.08s infinite;
 }
 
 .theme-mini {
@@ -171,6 +279,12 @@
   margin-bottom: 3px;
   border-radius: 999px;
   background: linear-gradient(135deg, var(--pv-accent), var(--pv-accent-alt));
+  transition: transform var(--dur-enter) var(--ease-spring);
+}
+
+.theme-card:hover .theme-mini-logo,
+.theme-card:focus-visible .theme-mini-logo {
+  transform: scale(1.14) rotate(12deg);
 }
 
 .theme-mini-nav {
@@ -181,6 +295,13 @@
 
 .theme-mini-nav.is-active {
   background: color-mix(in srgb, var(--pv-accent) 60%, var(--pv-sidebar));
+  transform-origin: left center;
+  transition: transform var(--dur-enter) var(--ease-enter);
+}
+
+.theme-card:hover .theme-mini-nav.is-active,
+.theme-card:focus-visible .theme-mini-nav.is-active {
+  transform: scaleX(1.08);
 }
 
 .theme-mini-nav.short {
@@ -206,6 +327,17 @@
   border-radius: 5px;
   background: var(--pv-card);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  transition: transform var(--dur-enter) var(--ease-enter);
+}
+
+.theme-card:hover .theme-mini-card.card-top,
+.theme-card:focus-visible .theme-mini-card.card-top {
+  transform: translateY(-1.5px);
+}
+
+.theme-card:hover .theme-mini-card.card-bottom,
+.theme-card:focus-visible .theme-mini-card.card-bottom {
+  transform: translateY(-0.5px);
 }
 
 .theme-mini-card-head {
@@ -221,6 +353,12 @@
   border-radius: 999px;
   background: var(--pv-accent);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--pv-accent) 22%, transparent);
+  transition: transform var(--dur-enter) var(--ease-spring);
+}
+
+.theme-card:hover .theme-mini-dot,
+.theme-card:focus-visible .theme-mini-dot {
+  transform: scale(1.22);
 }
 
 .theme-mini-line {
@@ -244,11 +382,34 @@
 }
 
 .theme-mini-progress-fill {
+  position: relative;
   display: block;
   width: 64%;
   height: 100%;
   border-radius: inherit;
+  overflow: hidden;
   background: linear-gradient(90deg, var(--pv-accent), var(--pv-accent-alt));
+  transform-origin: left center;
+  transition: transform var(--dur-emphasis) var(--ease-enter);
+}
+
+.theme-card:hover .theme-mini-progress-fill,
+.theme-card:focus-visible .theme-mini-progress-fill {
+  transform: scaleX(1.16);
+}
+
+.theme-mini-progress-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, #fff 55%, transparent), transparent);
+  transform: translateX(-120%);
+  opacity: 0;
+}
+
+.theme-card:hover .theme-mini-progress-fill::after,
+.theme-card:focus-visible .theme-mini-progress-fill::after {
+  animation: theme-mini-bar-shimmer 1.2s var(--ease-standard) 0.1s infinite;
 }
 
 /* ---------------------------------------------------------------- 迷你装饰（需求 10.3、10.4） */
@@ -265,7 +426,7 @@
   pointer-events: none;
 }
 
-/* 浅色：一道光泽从左向右扫过。静止时停在窗口左侧之外。 */
+/* 浅色：一道光泽从左向右扫过，配两枚柔和折光微粒。静止时停在窗口外或隐去。 */
 .theme-mini-gloss {
   position: absolute;
   top: -20%;
@@ -275,14 +436,36 @@
   background: linear-gradient(
     100deg,
     transparent 0%,
-    color-mix(in srgb, var(--pv-card) 75%, transparent) 50%,
+    color-mix(in srgb, var(--pv-card) 82%, transparent) 50%,
     transparent 100%
   );
   transform: translateX(-120%) skewX(-12deg);
   opacity: 0;
 }
 
-/* 深色：两团模糊的极光光斑。模糊是静态声明，只有位移在动画中变化。 */
+.theme-mini-prism {
+  position: absolute;
+  border-radius: 999px;
+  opacity: 0;
+}
+
+.theme-mini-prism.prism-a {
+  top: 12px;
+  right: 26px;
+  width: 14px;
+  height: 14px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--pv-accent) 45%, #fff), transparent 72%);
+}
+
+.theme-mini-prism.prism-b {
+  bottom: 14px;
+  left: 44%;
+  width: 11px;
+  height: 11px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--pv-accent-alt) 45%, #fff), transparent 72%);
+}
+
+/* 深色：两团模糊的极光光斑 + 3 颗微星。模糊是静态声明，只有位移与不透明度在动画中变化。 */
 .theme-mini-blob {
   position: absolute;
   width: 70px;
@@ -304,7 +487,43 @@
   background: var(--pv-accent-alt);
 }
 
-/* Kiroween：右下角一只小幽灵，悬停时漂浮；一只蝙蝠从左上方飞过。 */
+.theme-mini-star {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 0 6px var(--pv-accent-alt);
+  opacity: 0;
+}
+
+.theme-mini-star.star-a {
+  top: 14px;
+  right: 22px;
+}
+
+.theme-mini-star.star-b {
+  top: 36px;
+  left: 52%;
+}
+
+.theme-mini-star.star-c {
+  bottom: 14px;
+  right: 38px;
+}
+
+/* Kiroween：右下角一只小幽灵配柔和紫光晕，悬停时歪头漂浮；一只蝙蝠振翅掠过。 */
+.theme-mini-spook-glow {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--pv-accent) 55%, transparent), transparent 70%);
+  opacity: 0.45;
+}
+
 .theme-mini-ghost {
   position: absolute;
   right: 10px;
@@ -312,7 +531,7 @@
   width: 16px;
   height: 19px;
   color: color-mix(in srgb, var(--pv-accent) 18%, white);
-  opacity: 0.9;
+  opacity: 0.92;
 }
 
 .theme-mini-bat {
@@ -330,6 +549,16 @@
   animation: theme-mini-gloss-sweep 1.4s var(--ease-standard) 0.08s infinite;
 }
 
+.theme-card:hover .theme-mini-prism.prism-a,
+.theme-card:focus-visible .theme-mini-prism.prism-a {
+  animation: theme-mini-twinkle 1.8s ease-in-out 0.12s infinite;
+}
+
+.theme-card:hover .theme-mini-prism.prism-b,
+.theme-card:focus-visible .theme-mini-prism.prism-b {
+  animation: theme-mini-twinkle 2.1s ease-in-out 0.55s infinite;
+}
+
 .theme-card:hover .theme-mini-blob.blob-a,
 .theme-card:focus-visible .theme-mini-blob.blob-a {
   animation: theme-mini-aurora-a 3.2s ease-in-out infinite alternate;
@@ -340,6 +569,26 @@
   animation: theme-mini-aurora-b 3.8s ease-in-out infinite alternate;
 }
 
+.theme-card:hover .theme-mini-star.star-a,
+.theme-card:focus-visible .theme-mini-star.star-a {
+  animation: theme-mini-twinkle 1.6s ease-in-out 0.1s infinite;
+}
+
+.theme-card:hover .theme-mini-star.star-b,
+.theme-card:focus-visible .theme-mini-star.star-b {
+  animation: theme-mini-twinkle 2.0s ease-in-out 0.5s infinite;
+}
+
+.theme-card:hover .theme-mini-star.star-c,
+.theme-card:focus-visible .theme-mini-star.star-c {
+  animation: theme-mini-twinkle 1.8s ease-in-out 0.9s infinite;
+}
+
+.theme-card:hover .theme-mini-spook-glow,
+.theme-card:focus-visible .theme-mini-spook-glow {
+  animation: theme-mini-spook-pulse 1.8s ease-in-out infinite;
+}
+
 .theme-card:hover .theme-mini-ghost,
 .theme-card:focus-visible .theme-mini-ghost {
   animation: theme-mini-ghost-float 1.8s ease-in-out infinite;
@@ -347,10 +596,57 @@
 
 .theme-card:hover .theme-mini-bat,
 .theme-card:focus-visible .theme-mini-bat {
-  animation: theme-mini-bat-fly 2.6s var(--ease-standard) 0.2s infinite;
+  animation: theme-mini-bat-fly 2.4s var(--ease-standard) 0.16s infinite;
 }
 
 /* ---------------------------------------------------------------- 动画 */
+
+@keyframes theme-card-stagger-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes theme-mini-bar-shimmer {
+  0% {
+    opacity: 0;
+    transform: translateX(-120%);
+  }
+  20% {
+    opacity: 0.9;
+  }
+  80% {
+    opacity: 0.9;
+    transform: translateX(160%);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(160%);
+  }
+}
+
+@keyframes theme-split-glint-sweep {
+  0% {
+    opacity: 0;
+    transform: translate(-34%, 34%);
+  }
+  20% {
+    opacity: 0.85;
+  }
+  70% {
+    opacity: 0.85;
+    transform: translate(34%, -34%);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(34%, -34%);
+  }
+}
 
 @keyframes theme-mini-gloss-sweep {
   0% {
@@ -367,6 +663,22 @@
   100% {
     opacity: 0;
     transform: translateX(260%) skewX(-12deg);
+  }
+}
+
+@keyframes theme-mini-twinkle {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  45% {
+    opacity: 0.95;
+    transform: scale(1.15);
+  }
+  75% {
+    opacity: 0.25;
+    transform: scale(0.8);
   }
 }
 
@@ -388,43 +700,86 @@
   }
 }
 
+@keyframes theme-mini-spook-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.18);
+  }
+}
+
 @keyframes theme-mini-ghost-float {
   0%,
   100% {
-    transform: translateY(0);
+    transform: translateY(0) rotate(-4deg);
   }
   50% {
-    transform: translateY(-4px);
+    transform: translateY(-4.5px) rotate(5deg);
   }
 }
 
 @keyframes theme-mini-bat-fly {
   0% {
     opacity: 0;
-    transform: translate(-20px, 8px) scale(0.8);
+    transform: translate(-20px, 8px) rotate(-14deg) scale(0.75, 0.9);
   }
   15% {
     opacity: 1;
+    transform: translate(4px, 2px) rotate(-6deg) scale(0.92, 0.55);
   }
-  60% {
+  35% {
     opacity: 1;
-    transform: translate(70px, -4px) scale(1);
+    transform: translate(34px, -5px) rotate(-2deg) scale(1, 1.05);
+  }
+  55% {
+    opacity: 1;
+    transform: translate(62px, -2px) rotate(6deg) scale(1, 0.55);
   }
   75%,
   100% {
     opacity: 0;
-    transform: translate(90px, -8px) scale(1);
+    transform: translate(92px, -9px) rotate(10deg) scale(0.9, 0.95);
   }
 }
 
 @keyframes theme-check-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes theme-check-ring {
+  0% {
+    opacity: 0.7;
+    transform: scale(0.85);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.85);
+  }
+}
+
+@keyframes theme-check-draw {
   from {
     opacity: 0;
-    transform: scale(0.6);
+    clip-path: inset(0 100% 0 0);
   }
   to {
     opacity: 1;
-    transform: scale(1);
+    clip-path: inset(0 0% 0 0);
   }
 }
 /* Reduced_Motion 规则统一放在 styles/motion.css。 */

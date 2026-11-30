@@ -94,12 +94,14 @@ public struct TrashCleaner: Sendable {
             }
             let isOverride = !item.isCleanable && allowNotRecommendedOverride
             if let reason = item.hardProtectionReason {
-                skippedProtected.append(CleanupFailure(item: item, reason: reason))
+                skippedProtected.append(CleanupFailure(item: item, reason: reason, reasonMessage: item.hardProtectionMessage))
                 continue
             }
             guard item.isCleanable || isOverride else {
                 skippedProtected.append(CleanupFailure(
-                    item: item, reason: "该条目已标记为「不建议清理」，未确认风险覆盖前不可移入废纸篓"
+                    item: item,
+                    reason: "该条目已标记为「不建议清理」，未确认风险覆盖前不可移入废纸篓",
+                    reasonMessage: LocalizedMessage(key: "core.cleanup.notRecommendedBlocked")
                 ))
                 continue
             }
@@ -108,13 +110,17 @@ public struct TrashCleaner: Sendable {
                 ? safetyGuard.validateUserOverrideTarget(url, fileManager: fileManager)
                 : safetyGuard.validateTarget(url, fileManager: fileManager)
             if let reason = targetCheck.blockReason {
-                skippedProtected.append(CleanupFailure(item: item, reason: reason))
+                skippedProtected.append(CleanupFailure(item: item, reason: reason, reasonMessage: targetCheck.localizedReason))
                 continue
             }
 
             // 通过 platform.identity(at:) 原子检测存在性（含悬空符号链接与重解析点，绝不穿透）
             guard (try? platform.identity(at: url)) != nil else {
-                failed.append(CleanupFailure(item: item, reason: "条目不存在或已被外部移除"))
+                failed.append(CleanupFailure(
+                    item: item,
+                    reason: "条目不存在或已被外部移除",
+                    reasonMessage: LocalizedMessage(key: "core.cleanup.missingOrRemoved")
+                ))
                 continue
             }
 
@@ -128,7 +134,7 @@ public struct TrashCleaner: Sendable {
                 allowUserOverride: isOverride
             )
             if let reason = safetyDecision.blockReason {
-                skippedProtected.append(CleanupFailure(item: item, reason: reason))
+                skippedProtected.append(CleanupFailure(item: item, reason: reason, reasonMessage: safetyDecision.localizedReason))
                 continue
             }
 
@@ -139,26 +145,42 @@ public struct TrashCleaner: Sendable {
                     checkedProjectPaths = currentProjectPaths
                 }
             } catch {
-                failed.append(CleanupFailure(item: item, reason: "无法读取项目保护设置，请检查设置后重试"))
+                failed.append(CleanupFailure(
+                    item: item,
+                    reason: "无法读取项目保护设置，请检查设置后重试",
+                    reasonMessage: LocalizedMessage(key: "core.cleanup.projectProtectionUnreadable")
+                ))
                 continue
             }
             if projectProtection.blocks(item, platform: platform) {
-                skippedProtected.append(CleanupFailure(item: item, reason: "此条目属于受保护的项目，或包含该项目的数据"))
+                skippedProtected.append(CleanupFailure(
+                    item: item,
+                    reason: "此条目属于受保护的项目，或包含该项目的数据",
+                    reasonMessage: LocalizedMessage(key: "core.projectProtected")
+                ))
                 continue
             }
             if verifyProjectSelection && catalog.wouldRemoveWorkspace(item, platform: platform) {
-                skippedProtected.append(CleanupFailure(item: item, reason: "此条目是项目工作区，或包含项目工作区"))
+                skippedProtected.append(CleanupFailure(
+                    item: item,
+                    reason: "此条目是项目工作区，或包含项目工作区",
+                    reasonMessage: LocalizedMessage(key: "core.cleanup.containsWorkspace")
+                ))
                 continue
             }
 
             if verifyProjectSelection || scannedSnapshots != nil {
                 let snapshot = scannedSnapshots?[item.id] ?? item.cleanupSnapshot
                 guard let snapshot, snapshot.modifiedAt != nil else {
-                    failed.append(CleanupFailure(item: item, reason: "扫描时无法验证条目的文件身份或修改时间，请重新扫描"))
+                    failed.append(CleanupFailure(
+                        item: item,
+                        reason: "扫描时无法验证条目的文件身份或修改时间，请重新扫描",
+                        reasonMessage: LocalizedMessage(key: "core.cleanup.snapshotUnverifiable")
+                    ))
                     continue
                 }
-                if let reason = snapshot.changeReason(at: url, platform: platform) {
-                    failed.append(CleanupFailure(item: item, reason: reason))
+                if let detail = snapshot.changeReasonDetail(at: url, platform: platform) {
+                    failed.append(CleanupFailure(item: item, reason: detail.reason, reasonMessage: detail.localized))
                     continue
                 }
             }
@@ -173,14 +195,17 @@ public struct TrashCleaner: Sendable {
                 failed.append(
                     CleanupFailure(
                         item: item,
-                        reason: "移入废纸篓失败：\(trashError.description)"
+                        reason: "移入废纸篓失败：\(trashError.description)",
+                        reasonMessage: LocalizedMessage(key: "core.cleanup.trashFailed", params: ["detail": .string(trashError.description)])
                     )
                 )
             } catch {
+                let detail = String(describing: error)
                 failed.append(
                     CleanupFailure(
                         item: item,
-                        reason: "移入废纸篓失败：\(String(describing: error))"
+                        reason: "移入废纸篓失败：\(detail)",
+                        reasonMessage: LocalizedMessage(key: "core.cleanup.trashFailed", params: ["detail": .string(detail)])
                     )
                 )
             }

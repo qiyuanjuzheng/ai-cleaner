@@ -111,6 +111,34 @@ final class ScanItemQueryTests: XCTestCase {
         XCTAssertEqual(buckets.sections[2].bulkSelectableCount, 1)
     }
 
+    func testSearchMatchesLocalizedHintsAcrossRulesCategoriesRecommendationsAndRecentFlag() {
+        let cacheItem = makeItem("应用网络缓存", bytes: 40, category: .cache, recommendation: .recommended)
+        let logItem = makeItem("崩溃日志", bytes: 20, category: .logs, recommendation: .reviewSuggested)
+        let recentItem = CleanableItem(
+            clientID: "other-ai-temp", clientName: "其他 AI 工具临时文件", ruleID: "temp-recent",
+            displayName: "tmp-item", fileName: "tmp-item",
+            url: FileManager.default.temporaryDirectory.appendingPathComponent("tmp-item"),
+            category: .temporary, recommendation: .reviewSuggested, safetyNote: "",
+            sizeBytes: 10, fileCount: 1, modifiedAt: Date(), isDirectory: false, isCustom: false,
+            isRecentlyModified: true
+        )
+
+        let byRule = ScanItemFilter(search: "network cache", matchingRuleIDs: ["fixtures"])
+        XCTAssertEqual(byRule.applying(to: [cacheItem, recentItem]).map(\.id), [cacheItem.id])
+
+        let byClient = ScanItemFilter(search: "other ai temp", matchingClientIDs: ["other-ai-temp"])
+        XCTAssertEqual(byClient.applying(to: [cacheItem, recentItem]).map(\.id), [recentItem.id])
+
+        let byCategory = ScanItemFilter(search: "logs", matchingCategories: [.logs])
+        XCTAssertEqual(byCategory.applying(to: [cacheItem, logItem]).map(\.id), [logItem.id])
+
+        let byRec = ScanItemFilter(search: "review", matchingRecommendations: [.reviewSuggested])
+        XCTAssertEqual(byRec.applying(to: [cacheItem, logItem]).map(\.id), [logItem.id])
+
+        let byRecent = ScanItemFilter(search: "recently modified", matchRecentlyModified: true)
+        XCTAssertEqual(byRecent.applying(to: [cacheItem, recentItem]).map(\.id), [recentItem.id])
+    }
+
     private func makeSession(
         _ name: String,
         bytes: Int64,

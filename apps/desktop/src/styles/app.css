@@ -660,6 +660,8 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: transform var(--dur-hover) var(--ease-spring);
 }
 
@@ -704,6 +706,8 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: transform var(--dur-hover) var(--ease-spring);
 }
 
@@ -729,6 +733,8 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition:
     transform var(--dur-hover) var(--ease-spring),
     background-color var(--dur-hover) var(--ease-standard),

@@ -1,9 +1,11 @@
-import { ChevronDown, Contrast, Ghost, Loader2, Moon, RefreshCw, Sun } from 'lucide-react';
+import { ChevronDown, Contrast, Ghost, Globe, Loader2, Moon, RefreshCw, Sun } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
+import { localeMetaFor, useI18n } from '../i18n';
 import { formatShortcut } from '../lib/shortcuts';
 import type { ColorScheme, ThemeChoice } from '../lib/themes';
 import type { PlatformKind } from '../rpc/types';
+import { LanguageMenu } from './LanguageMenu';
 import { ThemePanel } from './ThemePanel';
 
 const THEME_CHOICE_ICONS = { light: Sun, dark: Moon, system: Contrast, kiroween: Ghost } as const;
@@ -40,9 +42,12 @@ export function Toolbar({
   isUpdating,
   platform,
 }: ToolbarProps) {
+  const { preference, locale, systemLocale, setLanguage, t } = useI18n();
   const AppearanceIcon = THEME_CHOICE_ICONS[themeChoice];
   const themePanelId = useId();
+  const languageMenuId = useId();
   const [themePanelOpen, setThemePanelOpen] = useState(false);
+  const [languageMenuOpen, setLanguageMenuOpen] = useState(false);
   // 首次挂载不触发图标切换动画，只在用户切换主题后播放情境入场。
   const prevChoiceRef = useRef(themeChoice);
   const [iconEpoch, setIconEpoch] = useState(0);
@@ -52,9 +57,11 @@ export function Toolbar({
       setIconEpoch((n) => n + 1);
     }
   }, [themeChoice]);
-  // ThemePanel 需要锚点元素本身（定位、外部点击判断、关闭后归还焦点），因此用回调 ref 存入 state。
+  // ThemePanel / LanguageMenu 需要锚点元素本身（定位、外部点击判断、关闭后归还焦点），因此用回调 ref 存入 state。
   const [appearanceButton, setAppearanceButton] = useState<HTMLButtonElement | null>(null);
+  const [languageButton, setLanguageButton] = useState<HTMLButtonElement | null>(null);
   const closeThemePanel = useCallback(() => setThemePanelOpen(false), []);
+  const closeLanguageMenu = useCallback(() => setLanguageMenuOpen(false), []);
   // 面板被整个卸载（而不是仅 open=false）时没有退出动画。
   const [themePanelSuppressed, setThemePanelSuppressed] = useState(false);
   /**
@@ -79,14 +86,55 @@ export function Toolbar({
     },
     [dismissThemePanelNow, onSelectTheme]
   );
+
+  const activeLocaleMeta = localeMetaFor(locale);
+  const languageCurrentLabel =
+    preference === 'system'
+      ? t('lang.followSystemDetail', { resolved: activeLocaleMeta.nativeLabel })
+      : activeLocaleMeta.nativeLabel;
+
   return (
     <header className="top-toolbar" data-tauri-drag-region>
       <button
         type="button"
+        className="toolbar-btn"
+        ref={setLanguageButton}
+        onClick={() => {
+          setThemePanelOpen(false);
+          setLanguageMenuOpen((open) => !open);
+        }}
+        title={t('lang.switchTitle', { current: languageCurrentLabel })}
+        aria-haspopup="menu"
+        aria-expanded={languageMenuOpen}
+        aria-controls={languageMenuOpen ? languageMenuId : undefined}
+        data-testid="toolbar-language"
+      >
+        <Globe size={14} aria-hidden="true" />
+        <span>{activeLocaleMeta.shortLabel}</span>
+        <ChevronDown size={11} aria-hidden="true" style={{ opacity: 0.7 }} />
+      </button>
+      {createPortal(
+        <LanguageMenu
+          id={languageMenuId}
+          open={languageMenuOpen}
+          preference={preference}
+          systemLocale={systemLocale}
+          anchor={languageButton}
+          onSelect={setLanguage}
+          onClose={closeLanguageMenu}
+        />,
+        document.body
+      )}
+
+      <button
+        type="button"
         className={`toolbar-btn theme-trigger-btn${themePanelOpen ? ' is-open' : ''}`}
         ref={setAppearanceButton}
-        onClick={() => setThemePanelOpen((open) => !open)}
-        title={`选择主题（当前：${themeLabel}）`}
+        onClick={() => {
+          setLanguageMenuOpen(false);
+          setThemePanelOpen((open) => !open);
+        }}
+        title={t('toolbar.themeTitle', { label: themeLabel })}
         aria-haspopup="dialog"
         aria-expanded={themePanelOpen}
         aria-controls={themePanelOpen ? themePanelId : undefined}
@@ -127,8 +175,8 @@ export function Toolbar({
           className="toolbar-btn icon-only"
           onClick={onStartScan}
           disabled={isScanning || isCleaning || isUpdating}
-          aria-label="重新扫描"
-          title={`重新扫描 (${formatShortcut(platform, 'R')})`}
+          aria-label={t('toolbar.rescan')}
+          title={t('toolbar.rescanWithShortcut', { shortcut: formatShortcut(platform, 'R') })}
           data-testid="toolbar-scan"
         >
           {isScanning ? <Loader2 size={14} className="spin-icon" /> : <RefreshCw size={14} />}

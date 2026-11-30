@@ -1,6 +1,7 @@
 import { Cpu, Layers, ShieldCheck, Sparkles } from 'lucide-react';
 import { useRef } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
+import { useI18n } from '../i18n';
 import { trashName } from '../lib/format';
 import { prefersReducedMotion } from '../lib/motion';
 import type { PlatformKind } from '../rpc/types';
@@ -22,6 +23,7 @@ export function ScanReadyHero({
   onStartScan,
   themeKey,
 }: ScanReadyHeroProps) {
+  const { locale, t } = useI18n();
   const kiroween = themeKey === 'kiroween';
   const magnetRef = useRef<HTMLDivElement | null>(null);
 
@@ -44,19 +46,19 @@ export function ScanReadyHero({
     node.style.removeProperty('--mag-y');
   };
 
-  const trash = trashName(platform);
+  const trash = trashName(platform, locale);
   const highlights = [
-    { icon: Cpu, label: '覆盖 42 款 AI 客户端', tint: 'var(--fill-link)' },
-    { icon: Layers, label: '三级风险智能分级', tint: 'var(--fill-excluded)' },
-    { icon: ShieldCheck, label: `仅移入系统${trash}`, tint: 'var(--fill-recommended)' },
+    { icon: Cpu, label: t('hero.ready.highlight.clients'), tint: 'var(--fill-link)' },
+    { icon: Layers, label: t('hero.ready.highlight.tiers'), tint: 'var(--fill-excluded)' },
+    { icon: ShieldCheck, label: t('hero.ready.highlight.trashOnly', { trash }), tint: 'var(--fill-recommended)' },
   ];
 
   return (
     <section className="hero-center-stage ready-hero-stage" data-testid="scan-ready-hero">
       <div className="ready-hero-head">
-        <h1 className="ready-hero-title">扫描本机 AI 客户端空间</h1>
+        <h1 className="ready-hero-title">{t('hero.ready.title')}</h1>
         <p className="ready-hero-desc">
-          识别缓存、日志、会话记录与临时文件，高风险项默认不勾选，清理仅移入系统{trash}。
+          {t('hero.ready.subtitle', { trash })}
         </p>
       </div>
 
@@ -87,7 +89,7 @@ export function ScanReadyHero({
               <span className="kw-ready-label">
                 <span className="kw-ready-pill">
                   <Sparkles size={15} />
-                  <span style={{ fontSize: 16, fontWeight: 700 }}>开始扫描</span>
+                  <span style={{ fontSize: 16, fontWeight: 700 }}>{t('hero.ready.cta')}</span>
                 </span>
               </span>
             ) : (
@@ -96,14 +98,14 @@ export function ScanReadyHero({
                 <span className="ready-orb-icon" aria-hidden="true">
                   <Sparkles size={28} />
                 </span>
-                <span className="ready-orb-label">开始扫描</span>
+                <span className="ready-orb-label">{t('hero.ready.cta')}</span>
               </>
             )}
           </button>
         </div>
       </div>
 
-      <div className="ready-highlights" aria-label="核心特性">
+      <div className="ready-highlights" aria-label={t('hero.ready.highlightsAria')}>
         {highlights.map(({ icon: Icon, label, tint }, idx) => (
           <div
             key={label}

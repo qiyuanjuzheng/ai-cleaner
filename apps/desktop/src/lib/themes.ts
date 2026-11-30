@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react';
-import type { ThemeId } from '../rpc/types';
+import type { ResolvedLocale, ThemeId } from '../rpc/types';
 import type { CelebrationComponent } from '../components/CelebrationBurst';
 import { KiroweenDecorations } from '../components/decorations/KiroweenDecorations';
 import { GhostBurst } from '../components/decorations/GhostBurst';
@@ -191,7 +191,21 @@ export function themeDefinitionForKey(
   return registry.find((definition) => definition.key === key);
 }
 
-/** 选项的显示名称，取自注册表（替代旧的 `appearanceDisplayName`）。 */
-export function themeOptionLabel(choice: ThemeChoice, options: readonly ThemeOption[] = THEME_OPTIONS): string {
+const EN_THEME_CHOICE_LABELS: Readonly<Record<ThemeChoice, string>> = {
+  light: 'Frosted Light',
+  dark: 'Aurora Dark',
+  system: 'Follow System',
+  kiroween: 'Kiroween',
+};
+
+/** 选项的显示名称，按语言本地化（默认简体中文保持注册表原名）。 */
+export function themeOptionLabel(
+  choice: ThemeChoice,
+  options: readonly ThemeOption[] = THEME_OPTIONS,
+  locale: ResolvedLocale = 'zh-CN'
+): string {
+  if (locale === 'en') {
+    return EN_THEME_CHOICE_LABELS[choice] ?? choice;
+  }
   return options.find((option) => option.choice === choice)?.label ?? choice;
 }

@@ -162,6 +162,7 @@ struct SessionItemMetadata {
     var title: String? = nil
     var projectName: String? = nil
     var safetyNoteOverride: String? = nil
+    var safetyNoteOverrideMessage: LocalizedMessage? = nil
     var resolvedRecord: SessionRecord? = nil
     var resolvedSessionID: String? = nil
     var exactSessionID: String? = nil
@@ -1582,7 +1583,8 @@ public struct SessionMetadataReader: Sendable {
         if clientID == "gemini-antigravity", Self.isUUIDNamedEntry(name, isDirectory: true) {
             return SessionItemMetadata(
                 displayName: "会话工作区 (\(Self.extractShortIdentifier(from: name)))",
-                safetyNoteOverride: "未找到关联会话（可能已删除或归档）· 单次对话产生的本地产物与草稿目录。"
+                safetyNoteOverride: "未找到关联会话（可能已删除或归档）· 单次对话产生的本地产物与草稿目录。",
+            safetyNoteOverrideMessage: LocalizedMessage(key: "core.session.orphanArtifact")
             ).applyingOwnership(namedID: namedID, index: sessionIndex)
         }
 

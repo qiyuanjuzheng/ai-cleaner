@@ -1,5 +1,11 @@
+import {
+  DEFAULT_LANGUAGE_PREFERENCE,
+  normalizeLanguagePreference,
+  readSystemLanguages,
+  resolveLocale,
+} from '../i18n/locales';
 import type { CoreClient } from '../rpc/client';
-import type { PlatformKind } from '../rpc/types';
+import type { LanguagePreference, PlatformKind, ResolvedLocale } from '../rpc/types';
 import type { SavedThemeSettings } from './themeController';
 import { applyThemeToRoot } from './themeRoot';
 import { DEFAULT_THEME_ID, resolveTheme, type ThemeState } from './themeState';
@@ -29,6 +35,10 @@ export const BOOT_STYLE_ID = 'boot-style';
 export interface BootThemeResult {
   /** ThemeProvider 的初始状态，已写到根元素。 */
   initialState: ThemeState;
+  /** LocaleProvider 的初始语言偏好。 */
+  initialLanguage: LanguagePreference;
+  /** 首帧已应用到 `<html lang>` 的解析后语言。 */
+  resolvedLocale: ResolvedLocale;
   /** 是否因超时、读取失败或握手失败而使用了默认主题与 `system`。 */
   bootFallback: boolean;
   /**
@@ -41,6 +51,10 @@ export interface BootThemeResult {
    * 设置永不返回时保持挂起。从不 reject。
    */
   lateSettings: Promise<SavedThemeSettings | null>;
+  /**
+   * 回退之后才到达的已保存语言偏好。未回退、读取失败或握手失败时 resolve 为 `null`。
+   */
+  lateLanguage: Promise<LanguagePreference | null>;
   /**
    * 已保存的 `seasonalPromptYear`（未显示过为 `null`），供季节邀请状态机使用（需求 7.1、7.8）。
    * 与超时无关：读取成功即 resolve；握手或读取失败时 resolve 为 `undefined`（未知，不邀请）；
@@ -58,10 +72,13 @@ export interface BootThemeDeps {
   now?: () => number;
   /** 当前系统是否为深色；默认读取 `prefers-color-scheme: dark`，不支持时视为浅色。 */
   systemDark?: () => boolean;
+  /** 当前系统语言列表；默认读取 `navigator.languages`。 */
+  systemLanguages?: () => readonly string[];
   root?: HTMLElement;
 }
 
-type BootClient = Pick<CoreClient, 'handshake' | 'getSettings'>;
+type BootClient = Pick<CoreClient, 'handshake' | 'getSettings'> &
+  Partial<Pick<CoreClient, 'syncAppLocale'>>;
 
 function readSystemDark(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
@@ -81,14 +98,25 @@ const TIMED_OUT = Symbol('boot-timeout');
 export async function bootTheme(core: BootClient, deps: BootThemeDeps = {}): Promise<BootThemeResult> {
   const root = deps.root ?? document.documentElement;
   const systemDark = (deps.systemDark ?? readSystemDark)();
+  const systemLangs = (deps.systemLanguages ?? readSystemLanguages)();
   const fallbackState: ThemeState = { themeId: DEFAULT_THEME_ID, appearanceMode: 'system', systemDark };
-  const fallback = (platform: PlatformKind | null, lateSettings: Promise<SavedThemeSettings | null>) => {
+  const fallbackLocale = resolveLocale(DEFAULT_LANGUAGE_PREFERENCE, systemLangs);
+  const fallback = (
+    platform: PlatformKind | null,
+    lateSettings: Promise<SavedThemeSettings | null>,
+    lateLanguage: Promise<LanguagePreference | null>
+  ) => {
     applyThemeToRoot(resolveTheme(fallbackState.themeId, fallbackState.appearanceMode, systemDark), root);
+    root.lang = fallbackLocale;
+    void core.syncAppLocale?.(fallbackLocale);
     return {
       initialState: fallbackState,
+      initialLanguage: DEFAULT_LANGUAGE_PREFERENCE,
+      resolvedLocale: fallbackLocale,
       bootFallback: true,
       platform: platform ?? readGuessedPlatform(root),
       lateSettings,
+      lateLanguage,
       seasonalPromptYear,
     };
   };
@@ -109,13 +137,14 @@ export async function bootTheme(core: BootClient, deps: BootThemeDeps = {}): Pro
   });
 
   // 握手 → 设置读取串成一条链；握手失败与读取失败都折叠为 null，任何分支都不会出现未处理的 rejection。
-  // 超时之后握手才成功时，这条链照常读取设置，结果经 `lateSettings` 交给 ThemeController。
+  // 超时之后握手才成功时，这条链照常读取设置，结果经 `lateSettings` / `lateLanguage` 交给控制器。
   const boot: { platform: PlatformKind | null; settled: boolean } = { platform: null, settled: false };
   let resolvePromptYear: (year: number | null | undefined) => void = () => {};
   const seasonalPromptYear = new Promise<number | null | undefined>((resolve) => {
     resolvePromptYear = resolve;
   });
-  const settings: Promise<SavedThemeSettings | null> = core.handshake().then(
+  type BootSaved = SavedThemeSettings & { language: LanguagePreference };
+  const settings: Promise<BootSaved | null> = core.handshake().then(
     (hello) => {
       boot.platform = hello.platform;
       // 在取消隐藏之前写入真实平台，首帧即使用正确的平台样式（macOS 透明窗口）。
@@ -124,7 +153,11 @@ export async function bootTheme(core: BootClient, deps: BootThemeDeps = {}): Pro
       return core.getSettings().then(
         (dto) => {
           resolvePromptYear(dto.seasonalPromptYear);
-          return { themeId: dto.themeId, appearanceMode: dto.appearanceMode };
+          return {
+            themeId: dto.themeId,
+            appearanceMode: dto.appearanceMode,
+            language: normalizeLanguagePreference(dto.language),
+          };
         },
         () => {
           resolvePromptYear(undefined);
@@ -137,6 +170,8 @@ export async function bootTheme(core: BootClient, deps: BootThemeDeps = {}): Pro
       return null;
     },
   );
+  const themeOnlyLate = settings.then((s) => (s ? { themeId: s.themeId, appearanceMode: s.appearanceMode } : null));
+  const languageOnlyLate = settings.then((s) => (s ? s.language : null));
   // 记录这条链完成的时刻：让出的那个宏任务内也可能有晚于截止时刻的结果先到，它们同样按超时处理。
   let settledAt = Number.POSITIVE_INFINITY;
   const timedSettings = settings.then((value) => {
@@ -147,14 +182,26 @@ export async function bootTheme(core: BootClient, deps: BootThemeDeps = {}): Pro
   boot.settled = true;
   clearTimer(timer);
 
-  if (winner === TIMED_OUT) return fallback(boot.platform, settings);
-  if (winner === null) return fallback(boot.platform, Promise.resolve(null));
-  // 已读到设置但晚于截止时刻：照常回退，设置作为迟到设置交给 ThemeController。
-  if (settledAt - startedAt > timeoutMs) return fallback(boot.platform, settings);
+  if (winner === TIMED_OUT) return fallback(boot.platform, themeOnlyLate, languageOnlyLate);
+  if (winner === null) return fallback(boot.platform, Promise.resolve(null), Promise.resolve(null));
+  // 已读到设置但晚于截止时刻：照常回退，设置作为迟到设置交给控制器。
+  if (settledAt - startedAt > timeoutMs) return fallback(boot.platform, themeOnlyLate, languageOnlyLate);
 
-  const initialState: ThemeState = { ...winner, systemDark };
+  const initialState: ThemeState = { themeId: winner.themeId, appearanceMode: winner.appearanceMode, systemDark };
+  const resolvedLocale = resolveLocale(winner.language, systemLangs);
   applyThemeToRoot(resolveTheme(initialState.themeId, initialState.appearanceMode, systemDark), root);
-  return { initialState, bootFallback: false, platform: boot.platform, lateSettings: Promise.resolve(null), seasonalPromptYear };
+  root.lang = resolvedLocale;
+  void core.syncAppLocale?.(resolvedLocale);
+  return {
+    initialState,
+    initialLanguage: winner.language,
+    resolvedLocale,
+    bootFallback: false,
+    platform: boot.platform,
+    lateSettings: Promise.resolve(null),
+    lateLanguage: Promise.resolve(null),
+    seasonalPromptYear,
+  };
 }
 
 /** 移除启动样式：取消 `#root` 隐藏，并交还 `html` 背景给 `app.css`。重复调用无副作用。 */

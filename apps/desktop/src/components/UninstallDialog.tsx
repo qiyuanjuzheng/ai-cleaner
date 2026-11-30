@@ -15,6 +15,17 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  localizeError,
+  localizeFailureReason,
+  localizePackageOutcome,
+  localizeSkippedReason,
+  localizeUninstallBlocker,
+  localizeUninstallEntryName,
+  localizeUninstallWarnings,
+  useI18n,
+} from '../i18n';
+import type { MessageKey } from '../i18n';
 import { abbreviatePath, formatBytes, trashName, trashRestoreHint } from '../lib/format';
 import { RECOMMENDATION_TEXT } from '../lib/theme';
 import type {
@@ -45,11 +56,11 @@ interface UninstallDialogProps extends PresenceInjectedProps {
 
 const TIER_ORDER: UninstallTier[] = ['app', 'residual', 'userData', 'credentials'];
 
-const TIER_LABEL: Record<UninstallTier, string> = {
-  app: '应用本体与命令行工具',
-  residual: '缓存、日志与系统残留',
-  userData: '聊天会话与用户数据',
-  credentials: '配置、登录态与主数据库',
+const TIER_LABEL_KEY: Record<UninstallTier, MessageKey> = {
+  app: 'uninstall.tier.app',
+  residual: 'uninstall.tier.residual',
+  userData: 'uninstall.tier.userData',
+  credentials: 'uninstall.tier.credentials',
 };
 
 export function UninstallDialog({
@@ -62,6 +73,7 @@ export function UninstallDialog({
   'data-state': dataState,
   onAnimationEnd,
 }: UninstallDialogProps) {
+  const { t, locale, translator } = useI18n();
   const [includeUserData, setIncludeUserData] = useState(false);
   const [includeCredentials, setIncludeCredentials] = useState(false);
   const [acknowledgedDataLoss, setAcknowledgedDataLoss] = useState(false);
@@ -76,7 +88,7 @@ export function UninstallDialog({
   const [executionResult, setExecutionResult] = useState<UninstallExecuteResponse | null>(null);
 
   const requestSeqRef = useRef(0);
-  const trash = trashName(platform);
+  const trash = trashName(platform, locale);
 
   const loadPreview = useCallback(
     async (userData: boolean, credentials: boolean) => {
@@ -95,14 +107,14 @@ export function UninstallDialog({
       } catch (err) {
         if (seq !== requestSeqRef.current) return;
         setPreview(null);
-        setPreviewError(err instanceof Error ? err.message : String(err));
+        setPreviewError(localizeError(err, translator));
       } finally {
         if (seq === requestSeqRef.current) {
           setLoadingPreview(false);
         }
       }
     },
-    [client.id, onPreview]
+    [client.id, onPreview, translator]
   );
 
   useEffect(() => {
@@ -165,7 +177,7 @@ export function UninstallDialog({
       });
       setExecutionResult(res);
     } catch (err) {
-      setExecuteError(err instanceof Error ? err.message : String(err));
+      setExecuteError(localizeError(err, translator));
     } finally {
       setIsExecuting(false);
     }
@@ -176,6 +188,7 @@ export function UninstallDialog({
       (executionResult.result.trashed.length > 0 ||
         executionResult.result.packageOutcomes.some((o) => o.success))
   );
+  const localizedWarnings = plan ? localizeUninstallWarnings(plan, translator) : [];
 
   return (
     <div
@@ -221,19 +234,23 @@ export function UninstallDialog({
 
           <div style={{ flex: 1, minWidth: 0 }}>
             <h3 style={{ margin: '0 0 3px', fontSize: 17, fontWeight: 700 }}>
-              {executionResult ? `已完成卸载 ${client.name}` : `卸载 ${client.name}`}
+              {executionResult
+                ? t('uninstall.titleDone', { client: client.name })
+                : t('uninstall.title', { client: client.name })}
             </h3>
             <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
               {executionResult ? (
                 <>
-                  已移入{trash}{' '}
-                  <strong className="mono-num">{executionResult.result.trashed.length}</strong> 项，释放{' '}
+                  {t('uninstall.resultTrashedPrefix', { trash })}{' '}
+                  <strong className="mono-num">{executionResult.result.trashed.length}</strong>{' '}
+                  {t('uninstall.resultTrashedMid', { count: executionResult.result.trashed.length })}{' '}
                   <strong className="mono-num" style={{ color: RECOMMENDATION_TEXT.recommended }}>
                     {formatBytes(executionResult.result.freedBytes)}
                   </strong>
                   {executionResult.result.packageOutcomes.length > 0 && (
                     <>
-                      {' · '}包管理器步骤{' '}
+                      {' · '}
+                      {t('uninstall.resultPkgStep')}{' '}
                       <strong className="mono-num">
                         {executionResult.result.packageOutcomes.filter((o) => o.success).length}/
                         {executionResult.result.packageOutcomes.length}
@@ -242,16 +259,18 @@ export function UninstallDialog({
                   )}
                 </>
               ) : loadingPreview ? (
-                <span>正在检查安装位置与运行状态…</span>
+                <span>{t('uninstall.checkingStatus')}</span>
               ) : plan ? (
                 <>
-                  共 <strong className="mono-num">{plan.entries.length}</strong> 项，预计释放{' '}
+                  {t('uninstall.planSummaryPrefix')}{' '}
+                  <strong className="mono-num">{plan.entries.length}</strong>{' '}
+                  {t('uninstall.planSummaryMid', { count: plan.entries.length })}{' '}
                   <strong className="mono-num" style={{ color: RECOMMENDATION_TEXT.recommended }}>
                     {formatBytes(plan.totalBytes)}
                   </strong>
                 </>
               ) : (
-                <span>未能生成卸载计划</span>
+                <span>{t('uninstall.planFailed')}</span>
               )}
             </div>
           </div>
@@ -274,12 +293,12 @@ export function UninstallDialog({
               }}
             >
               <ShieldCheck size={15} style={{ color: RECOMMENDATION_TEXT.recommended, flexShrink: 0 }} />
-              <span>{trashRestoreHint(platform)}</span>
+              <span>{trashRestoreHint(platform, locale)}</span>
             </div>
 
             {executionResult.result.packageOutcomes.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div style={{ fontSize: 12.5, fontWeight: 600 }}>包管理器执行结果</div>
+                <div style={{ fontSize: 12.5, fontWeight: 600 }}>{t('uninstall.pkgOutcomesTitle')}</div>
                 <div className="glass-card" style={{ borderRadius: 10, overflow: 'hidden' }}>
                   {executionResult.result.packageOutcomes.map((outcome, idx) => (
                     <div
@@ -307,17 +326,21 @@ export function UninstallDialog({
                         />
                       )}
                       <div style={{ flex: 1, minWidth: 0, fontSize: 12 }}>
-                        <div style={{ fontWeight: 600 }}>{outcome.entry.displayName}</div>
+                        <div style={{ fontWeight: 600 }}>
+                          {localizeUninstallEntryName(outcome.entry, locale)}
+                        </div>
                         <div className="mono-num" style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
                           {outcome.commandLine}
                         </div>
-                        <div style={{ color: 'var(--text-secondary)', marginTop: 2 }}>{outcome.message}</div>
+                        <div style={{ color: 'var(--text-secondary)', marginTop: 2 }}>
+                          {localizePackageOutcome(outcome, translator)}
+                        </div>
                       </div>
                       {!outcome.success && (
                         <button
                           type="button"
                           className="row-action-btn"
-                          title="复制卸载命令"
+                          title={t('uninstall.copyUninstallCmd')}
                           onClick={() => onCopyText(outcome.commandLine)}
                         >
                           <Copy size={12} />
@@ -332,13 +355,24 @@ export function UninstallDialog({
             {(executionResult.result.failed.length > 0 || executionResult.result.skipped.length > 0) && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <div style={{ fontSize: 12.5, fontWeight: 600, color: RECOMMENDATION_TEXT.notRecommended }}>
-                  未能处理的条目（{executionResult.result.failed.length + executionResult.result.skipped.length}）
+                  {t('uninstall.unprocessedHeading', {
+                    count: executionResult.result.failed.length + executionResult.result.skipped.length,
+                  })}
                 </div>
                 <div
                   className="glass-card"
                   style={{ borderRadius: 10, overflow: 'hidden', maxHeight: 160, overflowY: 'auto' }}
                 >
-                  {[...executionResult.result.failed, ...executionResult.result.skipped].map((item, idx, arr) => (
+                  {[
+                    ...executionResult.result.failed.map((item) => ({
+                      entry: item.entry,
+                      reason: localizeFailureReason(item, translator),
+                    })),
+                    ...executionResult.result.skipped.map((item) => ({
+                      entry: item.entry,
+                      reason: localizeSkippedReason(item, translator),
+                    })),
+                  ].map((item, idx, arr) => (
                     <div
                       key={`${item.entry.id}-${idx}`}
                       style={{
@@ -355,7 +389,9 @@ export function UninstallDialog({
                         style={{ color: RECOMMENDATION_TEXT.notRecommended, flexShrink: 0, marginTop: 2 }}
                       />
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontWeight: 600 }}>{item.entry.displayName}</div>
+                        <div style={{ fontWeight: 600 }}>
+                          {localizeUninstallEntryName(item.entry, locale)}
+                        </div>
                         {item.entry.path && (
                           <div className="mono-num" style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
                             {abbreviatePath(item.entry.path, platform)}
@@ -367,7 +403,7 @@ export function UninstallDialog({
                         <button
                           type="button"
                           className="row-action-btn"
-                          title="复制路径"
+                          title={t('fullTitleModal.copyPath')}
                           onClick={() => onCopyText(item.entry.path!)}
                         >
                           <Copy size={12} />
@@ -386,7 +422,7 @@ export function UninstallDialog({
                 onClick={() => onClose(didUninstall)}
                 data-testid="uninstall-done-btn"
               >
-                {didUninstall ? '完成' : '关闭'}
+                {didUninstall ? t('uninstall.done') : t('common.close')}
               </button>
             </div>
           </>
@@ -413,8 +449,10 @@ export function UninstallDialog({
                 >
                   <Check size={11} strokeWidth={3} />
                 </span>
-                <span style={{ fontWeight: 600 }}>应用本体 + 缓存、日志与系统残留</span>
-                <span style={{ fontSize: 11, color: 'var(--text-tertiary)', marginLeft: 'auto' }}>默认包含</span>
+                <span style={{ fontWeight: 600 }}>{t('uninstall.baseScopeTitle')}</span>
+                <span style={{ fontSize: 11, color: 'var(--text-tertiary)', marginLeft: 'auto' }}>
+                  {t('uninstall.includedByDefault')}
+                </span>
               </div>
 
               <label
@@ -435,9 +473,9 @@ export function UninstallDialog({
                   style={{ marginTop: 2 }}
                 />
                 <span>
-                  <span style={{ fontWeight: 500 }}>同时移走聊天会话与用户数据</span>
+                  <span style={{ fontWeight: 500 }}>{t('uninstall.includeUserDataTitle')}</span>
                   <span style={{ display: 'block', fontSize: 11.5, color: 'var(--text-tertiary)' }}>
-                    默认保留；勾选后将把历史会话与任务记录一并移入{trash}
+                    {t('uninstall.includeUserDataHint', { trash })}
                   </span>
                 </span>
               </label>
@@ -466,10 +504,10 @@ export function UninstallDialog({
                       color: includeCredentials ? RECOMMENDATION_TEXT.notRecommended : 'var(--text-primary)',
                     }}
                   >
-                    彻底清除配置、登录态与主数据库
+                    {t('uninstall.includeCredsTitle')}
                   </span>
                   <span style={{ display: 'block', fontSize: 11.5, color: 'var(--text-tertiary)' }}>
-                    高风险：移走客户端数据根目录，重新安装后需重新登录和配置
+                    {t('uninstall.includeCredsHint')}
                   </span>
                 </span>
               </label>
@@ -498,7 +536,7 @@ export function UninstallDialog({
                   className="btn-subtle-pill"
                   onClick={() => void loadPreview(includeUserData, includeCredentials)}
                 >
-                  重试
+                  {t('common.retry')}
                 </button>
               </div>
             )}
@@ -521,7 +559,9 @@ export function UninstallDialog({
                 {plan.blockers.map((blocker, idx) => (
                   <div key={`${blocker.kind}-${idx}`} style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
                     <AlertTriangle size={15} style={{ color: 'var(--fill-review)', flexShrink: 0, marginTop: 1 }} />
-                    <span style={{ flex: 1 }}>{blocker.message}</span>
+                    <span style={{ flex: 1 }}>
+                      {locale === 'zh-CN' ? blocker.message : localizeUninstallBlocker(blocker, t)}
+                    </span>
                   </div>
                 ))}
                 <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
@@ -533,14 +573,14 @@ export function UninstallDialog({
                     data-testid="uninstall-recheck-btn"
                   >
                     <RefreshCw size={12} />
-                    <span>重新检测</span>
+                    <span>{t('uninstall.repreview')}</span>
                   </button>
                 </div>
               </div>
             )}
 
             {/* Warnings */}
-            {plan && plan.warnings.length > 0 && (
+            {plan && localizedWarnings.length > 0 && (
               <div
                 style={{
                   padding: '9px 12px',
@@ -558,7 +598,7 @@ export function UninstallDialog({
                   color: 'var(--text-secondary)',
                 }}
               >
-                {plan.warnings.map((warning, idx) => (
+                {localizedWarnings.map((warning, idx) => (
                   <div key={idx} style={{ display: 'flex', alignItems: 'flex-start', gap: 7 }}>
                     <ShieldAlert
                       size={14}
@@ -590,7 +630,7 @@ export function UninstallDialog({
                 }}
               >
                 <Loader2 size={15} className="spin" />
-                <span>正在计算卸载清单…</span>
+                <span>{t('uninstall.calculatingPlan')}</span>
               </div>
             ) : (
               plan &&
@@ -602,9 +642,10 @@ export function UninstallDialog({
                   {groupedEntries.map((group) => (
                     <div key={group.tier} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                        <strong>{TIER_LABEL[group.tier]}</strong>
+                        <strong>{t(TIER_LABEL_KEY[group.tier])}</strong>
                         <span className="mono-num" style={{ color: 'var(--text-secondary)' }}>
-                          {group.entries.length} 项{group.bytes > 0 ? ` · ${formatBytes(group.bytes)}` : ''}
+                          {t('common.itemsCount', { count: group.entries.length })}
+                          {group.bytes > 0 ? ` · ${formatBytes(group.bytes)}` : ''}
                         </span>
                       </div>
 
@@ -642,7 +683,9 @@ export function UninstallDialog({
                               </span>
                               <div style={{ flex: 1, minWidth: 0 }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
-                                  <span style={{ fontWeight: 500 }}>{entry.displayName}</span>
+                                  <span style={{ fontWeight: 500 }}>
+                                    {localizeUninstallEntryName(entry, locale)}
+                                  </span>
                                   {entry.isPackage && (
                                     <span
                                       style={{
@@ -653,7 +696,7 @@ export function UninstallDialog({
                                         color: 'var(--text-secondary)',
                                       }}
                                     >
-                                      包管理器
+                                      {t('uninstall.packageTag')}
                                     </span>
                                   )}
                                 </div>
@@ -674,7 +717,7 @@ export function UninstallDialog({
                                     <button
                                       type="button"
                                       className="row-action-btn"
-                                      title="复制命令"
+                                      title={t('uninstall.copyCmd')}
                                       onClick={() => onCopyText(entry.commandLine!)}
                                     >
                                       <Copy size={11} />
@@ -702,7 +745,7 @@ export function UninstallDialog({
                                 className="mono-num"
                                 style={{ fontSize: 12, color: 'var(--text-secondary)', flexShrink: 0 }}
                               >
-                                {entry.isPackage ? '命令行' : formatBytes(entry.sizeBytes)}
+                                {entry.isPackage ? t('uninstall.cliLabel') : formatBytes(entry.sizeBytes)}
                               </span>
                             </div>
                           );
@@ -738,9 +781,7 @@ export function UninstallDialog({
                     data-testid="uninstall-ack-dataloss"
                     style={{ marginTop: 2 }}
                   />
-                  <span>
-                    我已了解配置、登录态与主数据库将被移入{trash}，重新使用需要重新登录与配置
-                  </span>
+                  <span>{t('uninstall.credsAck', { trash })}</span>
                 </label>
 
                 <input
@@ -749,8 +790,8 @@ export function UninstallDialog({
                   value={confirmNameInput}
                   disabled={isExecuting}
                   onChange={(e) => setConfirmNameInput(e.target.value)}
-                  placeholder={`请输入「${client.name}」以确认彻底清除`}
-                  aria-label="输入客户端名称以确认彻底清除"
+                  placeholder={t('uninstall.typeNamePlaceholder', { client: client.name })}
+                  aria-label={t('uninstall.typeNameAria')}
                   data-testid="uninstall-confirm-name-input"
                   style={{ width: '100%' }}
                 />
@@ -765,7 +806,7 @@ export function UninstallDialog({
                 disabled={isExecuting}
                 onClick={() => onClose(false)}
               >
-                取消
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -777,12 +818,12 @@ export function UninstallDialog({
                 {isExecuting ? (
                   <>
                     <Loader2 size={13} className="spin" />
-                    <span>正在卸载…</span>
+                    <span>{t('uninstall.executing')}</span>
                   </>
                 ) : (
                   <>
                     <Trash2 size={13} />
-                    <span>确认卸载</span>
+                    <span>{t('uninstall.confirm')}</span>
                   </>
                 )}
               </button>

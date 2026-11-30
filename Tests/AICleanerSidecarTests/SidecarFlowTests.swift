@@ -430,6 +430,27 @@ final class SidecarFlowTests: XCTestCase {
         XCTAssertEqual(legacyShape["appearanceMode"], .string("light"))
         XCTAssertEqual(legacyShape["themeId"], .string("kiroween"))
         XCTAssertEqual(legacyShape["seasonalPromptYear"], .integer(2026))
+        XCTAssertEqual(legacyShape["language"], .string("system"))
+
+        let languageOnly = try await client.call("settings.set", ["language": .string("en")])
+        XCTAssertEqual(languageOnly["appearanceMode"], .string("light"))
+        XCTAssertEqual(languageOnly["themeId"], .string("kiroween"))
+        XCTAssertEqual(languageOnly["seasonalPromptYear"], .integer(2026))
+        XCTAssertEqual(languageOnly["language"], .string("en"))
+    }
+
+    func testSettingsFileWithUnknownLanguageDecodesAsSystemWithoutCorruptBackup() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let dataDirectory = fixture.platform.userDataDirectory()
+        try FileManager.default.createDirectory(at: dataDirectory, withIntermediateDirectories: true)
+        let json = #"{"appearanceMode":"dark","themeId":"default","language":"xx-FUTURE"}"#
+        try Data(json.utf8).write(to: dataDirectory.appendingPathComponent("settings.json"))
+        try await fixture.client.handshake()
+        let settings = try await fixture.client.call("settings.get")
+        XCTAssertEqual(settings["language"], .string("system"))
+        let names = try FileManager.default.contentsOfDirectory(atPath: dataDirectory.path)
+        XCTAssertFalse(names.contains { $0.hasPrefix("settings.corrupt-") }, "\(names)")
     }
 
     func testSettingsSetRejectsInvalidParamsWithoutChangingStoredSettings() async throws {

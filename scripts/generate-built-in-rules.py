@@ -24,6 +24,9 @@ TOKENS_CSS = REPO / "apps/desktop/src/styles/tokens.css"
 LOGO_DIR = REPO / "apps/desktop/public/client-logos"
 LOGO_SOURCES = LOGO_DIR / "SOURCES.md"
 TS_OUTPUT = REPO / "apps/desktop/src/lib/client-branding.generated.ts"
+RULES_I18N_EN = REPO / "rules/i18n/en.json"
+INSTALL_I18N_EN = REPO / "rules/install/i18n/en.json"
+TS_RULES_EN_OUTPUT = REPO / "apps/desktop/src/i18n/rules.en.generated.ts"
 SYSTEM_TOKENS = {"custom", "tempAI", "tempUnattributed"}
 ROOTS = {
     "macos": {"home", "appSupport", "caches", "logs", "tmp"},
@@ -391,7 +394,152 @@ def install_outputs(catalogs):
             location = ".".join(map(str, error.absolute_path))
             raise ValueError(f"install/{path.name}:{location}: {error.message}") from error
         compiled[platform] = build_install_catalog(platform, pack, {p["id"] for p in catalogs[platform]})
-    return {INSTALL_OUTPUT: install_swift_source(compiled)}
+    return compiled, {INSTALL_OUTPUT: install_swift_source(compiled)}
+
+
+def rules_i18n_ts_source(packs, catalogs, compiled_install):
+    if not RULES_I18N_EN.exists():
+        raise ValueError(f"missing English rule translations file: {RULES_I18N_EN.relative_to(REPO)}")
+    if not INSTALL_I18N_EN.exists():
+        raise ValueError(f"missing English install translations file: {INSTALL_I18N_EN.relative_to(REPO)}")
+
+    rules_i18n = read_json(RULES_I18N_EN)
+    install_i18n = read_json(INSTALL_I18N_EN)
+
+    if rules_i18n.get("schemaVersion") != 1 or rules_i18n.get("locale") != "en":
+        raise ValueError("rules/i18n/en.json must declare schemaVersion=1 and locale='en'")
+    if install_i18n.get("schemaVersion") != 1 or install_i18n.get("locale") != "en":
+        raise ValueError("rules/install/i18n/en.json must declare schemaVersion=1 and locale='en'")
+
+    i18n_templates = rules_i18n.get("templates", {})
+    i18n_profiles = rules_i18n.get("profiles", {})
+    i18n_rules = rules_i18n.get("rules", {})
+    i18n_install = install_i18n.get("entries", {})
+
+    # Track template origins for expanded rule IDs across all packs.
+    template_origin = {}
+    for pack in packs:
+        pack_templates = pack.get("templates", {})
+        for profile in pack["profiles"]:
+            for entry in profile["rules"]:
+                if "use" not in entry:
+                    continue
+                tname = entry["use"]
+                tdef = pack_templates[tname]
+                args = entry["with"]
+                for rule in tdef["rules"]:
+                    if "when" in rule:
+                        param = PARAMETER_PATTERN.fullmatch(rule["when"])[1]
+                        if not args[param]:
+                            continue
+                    expanded_id = render_text(rule["id"], args)
+                    suffix = rule["id"].replace("{{prefix}}", "")
+                    template_origin[expanded_id] = (tname, suffix)
+
+    expected_profiles = {p["id"] for profiles in catalogs.values() for p in profiles}
+    expected_rules = {r["id"] for profiles in catalogs.values() for p in profiles for r in p["rules"]}
+    expected_install = {
+        e["id"]
+        for clients in compiled_install.values()
+        for client in clients
+        for kind in ("apps", "packages", "binaries", "residues", "dataRoots")
+        for e in client.get(kind, [])
+    }
+
+    missing_profiles = sorted(expected_profiles - set(i18n_profiles))
+    if missing_profiles:
+        raise ValueError("rules/i18n/en.json missing profiles: " + ", ".join(missing_profiles))
+    orphan_profiles = sorted(set(i18n_profiles) - expected_profiles)
+    if orphan_profiles:
+        raise ValueError("rules/i18n/en.json has unused profiles: " + ", ".join(orphan_profiles))
+
+    resolved_profiles = {}
+    for pid in sorted(expected_profiles):
+        entry = i18n_profiles[pid]
+        desc = entry.get("description") if isinstance(entry, dict) else None
+        prot = entry.get("protectedSummary") if isinstance(entry, dict) else None
+        if not isinstance(desc, str) or not desc.strip() or not isinstance(prot, str) or not prot.strip():
+            raise ValueError(f"rules/i18n/en.json profile {pid!r} must have non-empty description and protectedSummary")
+        resolved_profiles[pid] = {"description": desc, "protectedSummary": prot}
+
+    used_direct_rules = set()
+    used_template_keys = set()
+    resolved_rules = {}
+    missing_rules = []
+    for rid in sorted(expected_rules):
+        if rid in i18n_rules:
+            entry = i18n_rules[rid]
+            used_direct_rules.add(rid)
+        elif rid in template_origin:
+            tname, suffix = template_origin[rid]
+            entry = i18n_templates.get(tname, {}).get(suffix)
+            if entry is not None:
+                used_template_keys.add((tname, suffix))
+        else:
+            entry = None
+
+        if entry is None:
+            missing_rules.append(rid)
+            continue
+        dn = entry.get("displayName") if isinstance(entry, dict) else None
+        exp = entry.get("explanation") if isinstance(entry, dict) else None
+        if not isinstance(dn, str) or not dn.strip() or not isinstance(exp, str) or not exp.strip():
+            raise ValueError(f"rules/i18n/en.json rule {rid!r} must have non-empty displayName and explanation")
+        resolved_rules[rid] = {"displayName": dn, "explanation": exp}
+
+    if missing_rules:
+        raise ValueError(f"rules/i18n/en.json missing {len(missing_rules)} rules: " + ", ".join(missing_rules[:10]))
+
+    orphan_rules = sorted(set(i18n_rules) - used_direct_rules)
+    if orphan_rules:
+        raise ValueError("rules/i18n/en.json has unused rules: " + ", ".join(orphan_rules[:10]))
+
+    for tname, tmap in i18n_templates.items():
+        if not isinstance(tmap, dict):
+            raise ValueError(f"rules/i18n/en.json template {tname!r} must be an object")
+        for suffix in sorted(tmap):
+            if (tname, suffix) not in used_template_keys:
+                raise ValueError(f"rules/i18n/en.json has unused template rule {tname}:{suffix}")
+
+    missing_install = sorted(expected_install - set(i18n_install))
+    if missing_install:
+        raise ValueError(
+            f"rules/install/i18n/en.json missing {len(missing_install)} entries: " + ", ".join(missing_install[:10])
+        )
+    orphan_install = sorted(set(i18n_install) - expected_install)
+    if orphan_install:
+        raise ValueError("rules/install/i18n/en.json has unused entries: " + ", ".join(orphan_install[:10]))
+
+    resolved_install = {}
+    for eid in sorted(expected_install):
+        val = i18n_install[eid]
+        if not isinstance(val, str) or not val.strip():
+            raise ValueError(f"rules/install/i18n/en.json entry {eid!r} must be a non-empty string")
+        resolved_install[eid] = val
+
+    def encode_map(mapping):
+        return json.dumps(mapping, ensure_ascii=False, indent=2)
+
+    return "\n".join([
+        "// Generated by scripts/generate-built-in-rules.py. Edit rules/i18n/en.json and rules/install/i18n/en.json.",
+        "",
+        "export interface LocalizedProfileCopy {",
+        "  readonly description: string;",
+        "  readonly protectedSummary: string;",
+        "}",
+        "",
+        "export interface LocalizedRuleCopy {",
+        "  readonly displayName: string;",
+        "  readonly explanation: string;",
+        "}",
+        "",
+        f"export const EN_PROFILE_COPY: Readonly<Record<string, LocalizedProfileCopy>> = {encode_map(resolved_profiles)};",
+        "",
+        f"export const EN_RULE_COPY: Readonly<Record<string, LocalizedRuleCopy>> = {encode_map(resolved_rules)};",
+        "",
+        f"export const EN_INSTALL_ENTRY_NAMES: Readonly<Record<string, string>> = {encode_map(resolved_install)};",
+        "",
+    ])
 
 
 def main():
@@ -415,10 +563,12 @@ def main():
             raise ValueError("no built-in rule packs found in rules/")
         catalogs = build_catalog(packs)
         tokens = client_token_map(catalogs)
+        compiled_install, install_files = install_outputs(catalogs)
         outputs = {
             OUTPUT: swift_source(catalogs),
             TS_OUTPUT: ts_source(tokens, css_accent_tokens(tokens), logo_specs(tokens)),
-            **install_outputs(catalogs),
+            TS_RULES_EN_OUTPUT: rules_i18n_ts_source(packs, catalogs, compiled_install),
+            **install_files,
         }
         if args.check:
             for path, expected in outputs.items():

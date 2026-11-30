@@ -13,5 +13,6 @@ export default defineConfig({
   use: {
     viewport: { width: 1200, height: 780 },
     headless: true,
+    locale: 'zh-CN',
   },
 });

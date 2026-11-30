@@ -120,19 +120,45 @@ struct PlatformSafetyPolicy: Sendable {
         allowClientDataOverride: Bool = false,
         allowUninstallClientRoots: Bool = false
     ) -> String? {
+        violationDetail(
+            for: path,
+            allowContainerRoots: allowContainerRoots,
+            allowClientDataOverride: allowClientDataOverride,
+            allowUninstallClientRoots: allowUninstallClientRoots
+        )?.reason
+    }
+
+    func violationDetail(
+        for path: String,
+        allowContainerRoots: Bool = false,
+        allowClientDataOverride: Bool = false,
+        allowUninstallClientRoots: Bool = false
+    ) -> (reason: String, localized: LocalizedMessage)? {
         if kind == .macos { return nil }
         let key = kind == .windows ? path.lowercased() : path
         if alwaysBlockedExactRoots.contains(key) || protectedSubtrees.contains(where: { isWithin(key, root: $0) }) {
-            return "系统、同步目录或用户数据受保护：\(path)"
+            return (
+                "系统、同步目录或用户数据受保护：\(path)",
+                LocalizedMessage(key: "safety.platform.systemOrSyncProtected", params: ["path": .string(path)])
+            )
         }
         if !allowUninstallClientRoots && uninstallableClientRoots.contains(key) {
-            return "系统、同步目录或用户数据受保护：\(path)"
+            return (
+                "系统、同步目录或用户数据受保护：\(path)",
+                LocalizedMessage(key: "safety.platform.systemOrSyncProtected", params: ["path": .string(path)])
+            )
         }
         if !allowClientDataOverride && overridableClientSubtrees.contains(where: { isWithin(key, root: $0) }) {
-            return "客户端核心数据目录受保护：\(path)"
+            return (
+                "客户端核心数据目录受保护：\(path)",
+                LocalizedMessage(key: "safety.platform.clientCoreDataProtected", params: ["path": .string(path)])
+            )
         }
         if !allowContainerRoots && containerOnlyExactRoots.contains(key) {
-            return "不能直接清理整个目录，请仅清理其中的具体日志或会话条目：\(path)"
+            return (
+                "不能直接清理整个目录，请仅清理其中的具体日志或会话条目：\(path)",
+                LocalizedMessage(key: "safety.platform.containerOnly", params: ["path": .string(path)])
+            )
         }
         switch kind {
         case .windows: return windowsViolation(key)
@@ -141,35 +167,39 @@ struct PlatformSafetyPolicy: Sendable {
         }
     }
 
-    private func windowsViolation(_ key: String) -> String? {
-        if key.hasPrefix("//") { return "网络共享和设备路径不支持安全清理" }
+    private func windowsViolation(_ key: String) -> (reason: String, localized: LocalizedMessage)? {
+        if key.hasPrefix("//") {
+            return ("网络共享和设备路径不支持安全清理", LocalizedMessage(key: "safety.windows.networkShare"))
+        }
         let hasDrive = PlatformPath.hasWindowsDrivePrefix(key)
         let components = (hasDrive ? key.dropFirst(3) : key[...]).split(separator: "/")
-        if components.contains(where: Self.invalidWindowsComponent) { return "无效或保留的 Windows 路径" }
+        if components.contains(where: Self.invalidWindowsComponent) {
+            return ("无效或保留的 Windows 路径", LocalizedMessage(key: "safety.windows.invalidPath"))
+        }
         if let last = components.last, Self.windowsRegistryHives.contains(String(last)) {
-            return "Windows 用户注册表配置单元受保护"
+            return ("Windows 用户注册表配置单元受保护", LocalizedMessage(key: "safety.windows.registryHive"))
         }
         if hasDrive, let first = components.first, Self.windowsVolumeDirectories.contains(String(first)) {
-            return "Windows 系统目录受保护"
+            return ("Windows 系统目录受保护", LocalizedMessage(key: "safety.windows.systemDir"))
         }
         if hasDrive, components.first == "users", !isWithinAnyHome(key) {
-            return "其他 Windows 用户配置受保护"
+            return ("其他 Windows 用户配置受保护", LocalizedMessage(key: "safety.windows.otherUserProfile"))
         }
         if let relative = relativeToHome(key),
            let first = relative.split(separator: "/").first,
            first == "onedrive" || first.hasPrefix("onedrive - ") {
-            return "OneDrive 同步目录受保护"
+            return ("OneDrive 同步目录受保护", LocalizedMessage(key: "safety.windows.oneDrive"))
         }
         return nil
     }
 
-    private func linuxViolation(_ key: String) -> String? {
+    private func linuxViolation(_ key: String) -> (reason: String, localized: LocalizedMessage)? {
         if Self.linuxExactSystemRoots.contains(key)
             || Self.linuxSystemRoots.contains(where: { isWithin(key, root: $0) }) {
-            return "Linux 系统目录受保护"
+            return ("Linux 系统目录受保护", LocalizedMessage(key: "safety.linux.systemDir"))
         }
         if key.hasPrefix("/home/"), !isWithinAnyHome(key) {
-            return "其他 Linux 用户主目录受保护"
+            return ("其他 Linux 用户主目录受保护", LocalizedMessage(key: "safety.linux.otherUserHome"))
         }
         guard let relative = relativeToHome(key) else { return nil }
         let components = relative.split(separator: "/")
@@ -179,12 +209,12 @@ struct PlatformSafetyPolicy: Sendable {
                 || (components.count == 5 && components[3] == ".local" && components[4] == "share")
             let isProtectedSnap = components.count >= 2 && Self.snapProtectedApps.contains(String(components[1]))
             if isRootBoundary || isProtectedSnap {
-                return "Snap 应用数据或浏览器配置受保护"
+                return ("Snap 应用数据或浏览器配置受保护", LocalizedMessage(key: "safety.linux.snapProtected"))
             }
         }
         if components.prefix(2).elementsEqual([".var", "app"]), components.count >= 3 {
             if components.count <= 4 || Self.flatpakProtectedApps.contains(String(components[2])) {
-                return "Flatpak 应用数据或浏览器配置受保护"
+                return ("Flatpak 应用数据或浏览器配置受保护", LocalizedMessage(key: "safety.linux.flatpakProtected"))
             }
         }
         return nil

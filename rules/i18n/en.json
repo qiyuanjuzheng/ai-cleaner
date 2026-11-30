@@ -1,0 +1,1404 @@
+{
+  "schemaVersion": 1,
+  "locale": "en",
+  "templates": {
+    "electronCache": {
+      "-cache": {
+        "displayName": "App Network Cache (Cache)",
+        "explanation": "Static assets and network cache. Rebuilt automatically on demand after cleanup without affecting sign-in."
+      },
+      "-code-cache": {
+        "displayName": "Script Compilation Cache (Code Cache)",
+        "explanation": "JS/WASM compilation cache. Rebuilt automatically on next launch."
+      },
+      "-gpu-cache": {
+        "displayName": "GPU Render Cache",
+        "explanation": "Graphics rendering pipeline cache. Rebuilt automatically on restart."
+      },
+      "-gpu-persistent-cache": {
+        "displayName": "GPU Persistent Cache",
+        "explanation": "Persistent graphics rendering cache. Rebuilt automatically on demand after cleanup."
+      },
+      "-shader-cache": {
+        "displayName": "Shader Cache (GrShaderCache)",
+        "explanation": "Compiled Skia graphics shader cache. Rebuilt automatically on demand after cleanup."
+      },
+      "-graphite-dawn-cache": {
+        "displayName": "Graphite Dawn Cache",
+        "explanation": "Graphics engine shader cache. Rebuilt automatically on demand after cleanup."
+      },
+      "-dawn-graphite": {
+        "displayName": "Dawn Graphite Cache",
+        "explanation": "Graphics backend shader cache. Rebuilt automatically on demand after cleanup."
+      },
+      "-dawn-webgpu": {
+        "displayName": "Dawn WebGPU Cache",
+        "explanation": "WebGPU graphics cache. Rebuilt automatically on demand after cleanup."
+      },
+      "-crashpad": {
+        "displayName": "Crash Dump Logs (Crashpad)",
+        "explanation": "Diagnostic crash dump logs generated when the app exits unexpectedly."
+      },
+      "-app-logs": {
+        "displayName": "Application Runtime Logs",
+        "explanation": "Date-archived client runtime logs. Cleaning them does not affect user data."
+      },
+      "-cached-data": {
+        "displayName": "Bytecode Cache (CachedData)",
+        "explanation": "V8 bytecode and built-in script cache. Often large, and rebuilt automatically on next launch."
+      },
+      "-cached-vsix": {
+        "displayName": "Extension Package Cache (CachedExtensionVSIXs)",
+        "explanation": "Leftover VSIX archives from extension installs or updates. Does not affect installed extensions."
+      }
+    }
+  },
+  "profiles": {
+    "claude-code": {
+      "description": "Chat sessions, transcripts, debug logs, and runtime caches for Anthropic's command-line coding assistant",
+      "protectedSummary": "Protected: ~/.claude.json, settings.json, CLAUDE.md, per-project memory/, sessions-index.json, skills, plugins, hooks, and history.jsonl"
+    },
+    "codex": {
+      "description": "Chat sessions, temporary artifacts, render caches, and logs for OpenAI Codex CLI and Desktop",
+      "protectedSummary": "Protected: auth.json, config.toml, AGENTS.md, memories, worktrees, plugins, and primary SQLite database"
+    },
+    "workbuddy": {
+      "description": "Chat sessions, one-off task workspaces, trace logs, and caches for Tencent WorkBuddy / CodeBuddy",
+      "protectedSummary": "Protected: binaries runtime, plugins, skills, security credentials, and workbuddy.db"
+    },
+    "workdaddy": {
+      "description": "Runtime logs, updater packages, and state caches for the WorkDaddy desktop assistant",
+      "protectedSummary": "Protected: accounts credentials, credit-usage.db, and automations.json"
+    },
+    "cursor": {
+      "description": "Chat sessions, render caches, updater packages, and runtime logs for the Cursor AI editor",
+      "protectedSummary": "Protected: User/settings.json, globalStorage, workspaceStorage, Cookies, Local Storage, extensions, and ~/.cursor/mcp.json"
+    },
+    "deepseek": {
+      "description": "Chat sessions, render caches, and logs for DeepSeek Harness Desktop and CLI",
+      "protectedSummary": "Protected: ~/.dsh/electron runtime, profiles, settings.yaml, .credentials.yaml, and .env"
+    },
+    "lingma": {
+      "description": "Extension caches, runtime logs, and local code search indexes for Alibaba Cloud Lingma",
+      "protectedSummary": "Protected: ~/.lingma/bin language server, model files, lingma_mcp.json, and skills"
+    },
+    "kiro": {
+      "description": "App caches, updater packages, and runtime logs for the AWS Kiro AI IDE",
+      "protectedSummary": "Protected: ~/.kiro/extensions, skills, steering, and settings"
+    },
+    "kirocrew": {
+      "description": "Chat sessions, gateway logs, build caches, and Electron render caches for the KiroCrew multi-agent workbench",
+      "protectedSummary": "Protected: ~/.kiro/crew/config.json, workspace/memory, knowledge.db, memory_stores, and members"
+    },
+    "zcode": {
+      "description": "Session workspaces, task artifacts, caches, and logs for Zhipu ZCode and ChatGLM Desktop",
+      "protectedSummary": "Protected: ~/.zcode/{agents, cli, bundled-agents} and ai.z.zcode credential store"
+    },
+    "windsurf": {
+      "description": "Chat sessions, editor caches, extension caches, and runtime logs for Windsurf / Codeium",
+      "protectedSummary": "Protected: ~/.codeium/database, memories, User/settings.json, Cookies, and Local Storage"
+    },
+    "claude-desktop": {
+      "description": "Local sessions, caches, updater packages, and crash logs for the Claude Desktop app",
+      "protectedSummary": "Protected: claude_desktop_config.json, config.json, Cookies, Local Storage, and Session Storage"
+    },
+    "opencode": {
+      "description": "Session files, runtime logs, and temporary cache directories for OpenCode CLI",
+      "protectedSummary": "Protected: ~/.local/share/opencode/opencode.db primary database, ~/.opencode/bin, and auth configuration"
+    },
+    "pi": {
+      "description": "Local per-workspace chat session logs for Pi Coding Agent",
+      "protectedSummary": "Protected: ~/.pi/agent/auth.json, settings.json, models.json, mcp.json, skills, and extensions"
+    },
+    "gemini-antigravity": {
+      "description": "Session workspaces, caches, and temporary directories for Gemini CLI and Antigravity Desktop/CLI",
+      "protectedSummary": "Protected: oauth_creds.json, google_accounts.json, settings.json, skills, and conversation_summaries.db primary database"
+    },
+    "multica": {
+      "description": "Desktop caches, auto-updater packages, and local agent session records for Multica",
+      "protectedSummary": "Protected: IndexedDB, Local Storage, Session Storage, ~/.multica/profiles, and daemon.id"
+    },
+    "copilot": {
+      "description": "Session state, caches, and runtime logs for GitHub Copilot CLI and local agents",
+      "protectedSummary": "Protected: ~/.copilot/mcp-config.json, skills, and installed-plugins"
+    },
+    "cherry-studio": {
+      "description": "Caches and logs for the Cherry Studio multi-model desktop client",
+      "protectedSummary": "Protected: IndexedDB chat database, Local Storage, ~/.cherrystudio/bin, and MCP configuration"
+    },
+    "anythingllm": {
+      "description": "Render caches and logs for the AnythingLLM local knowledge base desktop app",
+      "protectedSummary": "Protected: storage vector knowledge base, databases, Local Storage, and Cookies"
+    },
+    "t3-code": {
+      "description": "Desktop and runtime caches for the T3 Code coding assistant",
+      "protectedSummary": "Protected: ~/.t3/tools, userdata, worktrees, and desktop sign-in state"
+    },
+    "ollama": {
+      "description": "Runtime logs for the Ollama local LLM runner (automatically protects downloaded model weights and keys)",
+      "protectedSummary": "Protected: ~/.ollama/models local model weights and SSH key pair (id_ed25519)"
+    },
+    "lm-studio": {
+      "description": "Caches and runtime logs for the LM Studio local LLM client",
+      "protectedSummary": "Protected: ~/.lmstudio/models and ~/.cache/lm-studio/models local model weights"
+    },
+    "chatbox": {
+      "description": "Caches and logs for the Chatbox multi-model desktop client",
+      "protectedSummary": "Protected: Local Storage, IndexedDB chat history, and API key configuration"
+    },
+    "jan": {
+      "description": "Caches, logs, and historical chat threads for the Jan offline AI client",
+      "protectedSummary": "Protected: ~/jan/models local model weights and core settings"
+    },
+    "zed": {
+      "description": "System caches and runtime logs for the Zed AI editor",
+      "protectedSummary": "Protected: ~/.config/zed core settings and installed extensions"
+    },
+    "goose": {
+      "description": "Runtime logs, sessions, and desktop caches for Goose, the open-source AI coding and automation agent",
+      "protectedSummary": "Protected: config.yaml, secrets.yaml, and sessions.db session database"
+    },
+    "qwen-code": {
+      "description": "Session records, runtime logs, and temporary caches for Alibaba Qwen Code, the open-source terminal coding agent",
+      "protectedSummary": "Protected: ~/.qwen/settings.json and oauth_creds.json sign-in credentials"
+    },
+    "openclaw": {
+      "description": "Session records, gateway logs, and caches for the local-first multi-channel OpenClaw AI agent gateway",
+      "protectedSummary": "Protected: ~/.openclaw/openclaw.json configuration and credentials directory"
+    },
+    "aider": {
+      "description": "Global caches and input history for the open-source Aider terminal pair-programming assistant (project workspaces untouched)",
+      "protectedSummary": "Protected: ~/.aider/oauth-keys.env credentials and ~/.aider.conf.yml global configuration"
+    },
+    "warp": {
+      "description": "Runtime logs, network caches, and temporary data for the Warp AI terminal with integrated Warp Agent",
+      "protectedSummary": "Protected: settings.toml configuration, custom themes, and system keychain credentials"
+    },
+    "msty": {
+      "description": "Electron render caches, updater packages, and logs for the Msty Studio local and cloud LLM workbench",
+      "protectedSummary": "Protected: local model weights (models/models-mlx), Gifnoc.nosj config, and local chat database"
+    },
+    "gpt4all": {
+      "description": "Runtime caches and transparent model storage inspection for Nomic AI's open-source GPT4All client",
+      "protectedSummary": "Protected: downloaded GGUF model directory and user configuration files"
+    },
+    "lobehub": {
+      "description": "Render caches, logs, and local storage state for the open-source LobeHub (LobeChat Desktop) workbench",
+      "protectedSummary": "Protected: Local Storage, IndexedDB sign-in state, and local databases"
+    },
+    "continue": {
+      "description": "Chat sessions, rebuildable codebase indexes, runtime caches, and logs for the open-source Continue AI coding assistant",
+      "protectedSummary": "Protected: ~/.continue/config.yaml and config.json core configuration"
+    },
+    "amp": {
+      "description": "Runtime caches and diagnostic logs for the Sourcegraph Amp terminal coding agent",
+      "protectedSummary": "Protected: Amp settings.json configuration and secrets.json sign-in credentials"
+    },
+    "doubao": {
+      "description": "Task workspaces, Lark chat archives, and render caches for Doubao Work, Doubao Desktop, and Doubao Agent",
+      "protectedSummary": "Protected: ~/Doubao/skills, ~/DoubaoWork/skills, public_config.json, Cookies, and Local Storage"
+    },
+    "trae": {
+      "description": "Editor caches, updater packages, and runtime logs for ByteDance Trae and Trae CN",
+      "protectedSummary": "Protected: ~/.trae and ~/.trae-cn extensions, plugins, memory, user_rules, skills, and trae-jwt-token"
+    },
+    "qoder": {
+      "description": "Caches, updater packages, and runtime logs for the Alibaba Qoder AI IDE",
+      "protectedSummary": "Protected: ~/.qoder/extensions and skills"
+    },
+    "chatgpt-desktop": {
+      "description": "App caches, helper process logs, and updater packages for ChatGPT Desktop",
+      "protectedSummary": "Protected: Keychain credentials, HTTPStorages, Cookies, Preferences, and app pairing extension settings"
+    },
+    "stepfun": {
+      "description": "Render caches and logs for the StepFun desktop client",
+      "protectedSummary": "Protected: Cookies, Local Storage, Session Storage, and setting.json"
+    },
+    "kimi": {
+      "description": "Caches and runtime logs for the Moonshot AI Kimi desktop client",
+      "protectedSummary": "Protected: Cookies, Local Storage, Session Storage, and user configuration"
+    },
+    "yuanbao": {
+      "description": "Caches and runtime logs for the Tencent Yuanbao desktop client",
+      "protectedSummary": "Protected: Cookies, Local Storage, Session Storage, and account configuration"
+    }
+  },
+  "rules": {
+    "claude-code-project-sessions": {
+      "displayName": "Project Chat Sessions",
+      "explanation": "Local conversation logs and session artifacts."
+    },
+    "claude-code-transcripts": {
+      "displayName": "Session Transcripts (transcripts)",
+      "explanation": "Automatically retained copies of historical conversation transcripts."
+    },
+    "claude-code-cli-cache": {
+      "displayName": "CLI & MCP Runtime Cache",
+      "explanation": "Runtime cache and logs for Claude Code and MCP servers. Recommended to clean; rebuilt automatically on next run."
+    },
+    "claude-code-debug": {
+      "displayName": "Debug Logs",
+      "explanation": "Session debug output logs. Moving to Trash does not affect chat history or settings."
+    },
+    "claude-code-paste-cache": {
+      "displayName": "Clipboard Paste Cache",
+      "explanation": "Temporary cache created when pasting long text into the terminal."
+    },
+    "claude-code-shell-snapshots": {
+      "displayName": "Shell Environment Snapshots",
+      "explanation": "One-off terminal environment snapshots. Recaptured automatically on next launch."
+    },
+    "claude-code-downloads": {
+      "displayName": "Temporary Downloads",
+      "explanation": "Temporary packages downloaded while running the client. Recommended to clean."
+    },
+    "claude-code-session-env": {
+      "displayName": "Temporary Session Environment",
+      "explanation": "Per-session temporary environment variable files. Recommended to clean."
+    },
+    "claude-code-backups": {
+      "displayName": "Auto-Backup Temporary Files",
+      "explanation": "Historical backup copies saved during config updates. Does not affect the active settings.json."
+    },
+    "claude-code-file-history": {
+      "displayName": "Session File Undo Snapshots (file-history)",
+      "explanation": "Snapshots used to roll back file edits made during sessions. Safe to select once rollback is no longer needed."
+    },
+    "claude-code-protected-plugins": {
+      "displayName": "Installed Plugins (plugins)",
+      "explanation": "Installed Claude Code plugins and MCP marketplace packages. Deleting requires reinstalling them; not recommended to clean."
+    },
+    "claude-code-protected-skills": {
+      "displayName": "Custom Skills (skills)",
+      "explanation": "Personal or team custom skill prompts and scripts. Not recommended to clean."
+    },
+    "claude-code-protected-history": {
+      "displayName": "Command Input History (history.jsonl)",
+      "explanation": "Cross-session command history index. Not recommended to clean."
+    },
+    "claude-code-protected-settings": {
+      "displayName": "Core Settings (settings.json)",
+      "explanation": "Core permissions, model, and hook settings. Locked and protected."
+    },
+    "codex-sessions": {
+      "displayName": "Chat Sessions",
+      "explanation": "Individual local conversation records (.jsonl and .jsonl.zst)."
+    },
+    "codex-archived-sessions": {
+      "displayName": "Archived Chat Sessions",
+      "explanation": "Archived historical conversation files."
+    },
+    "codex-multica-sessions": {
+      "displayName": "Workspace Agent Sessions",
+      "explanation": "One-off session directories created by automated agent tasks. Recommended to clean once tasks finish."
+    },
+    "codex-cli-tmp": {
+      "displayName": "Codex Temp Directory (tmp)",
+      "explanation": "Temporary files created during session execution."
+    },
+    "codex-cli-hidden-tmp": {
+      "displayName": "Codex Hidden Temp Directory (.tmp)",
+      "explanation": "Temporary working items created at runtime with sensitive files automatically filtered out. Recommended to clean."
+    },
+    "codex-cli-cache": {
+      "displayName": "Codex CLI Cache",
+      "explanation": "Command-line runtime cache. Rebuilt automatically on demand after cleanup."
+    },
+    "codex-cli-log": {
+      "displayName": "Codex Runtime Logs",
+      "explanation": "Plain-text log files written by Codex CLI. Recommended to clean."
+    },
+    "codex-shell-snapshots": {
+      "displayName": "Shell Environment Snapshots",
+      "explanation": "One-off terminal environment snapshots. Recaptured automatically on next launch."
+    },
+    "codex-generated-images": {
+      "displayName": "Generated Image Artifacts",
+      "explanation": "Local cached images generated during chats. Safe to clean if exported or no longer needed."
+    },
+    "codex-protected-thread-db": {
+      "displayName": "Primary Thread Database (thread_history_1.sqlite)",
+      "explanation": "Primary SQLite session index for Codex Desktop and CLI. Deleting loses the entire thread list; not recommended to clean."
+    },
+    "codex-protected-plugins": {
+      "displayName": "Installed Plugins & Skills (plugins)",
+      "explanation": "Installed plugins and extension runtimes. Deleting requires reinstallation; not recommended to clean."
+    },
+    "codex-protected-worktrees": {
+      "displayName": "Git Worktrees (worktrees)",
+      "explanation": "Per-task Git worktree branch copies that may contain unmerged or uncommitted changes. Not recommended to clean directly."
+    },
+    "codex-protected-memories": {
+      "displayName": "Long-Term Memories (memories)",
+      "explanation": "Long-term preferences and project memories saved across sessions. Not recommended to clean."
+    },
+    "codex-protected-auth": {
+      "displayName": "Sign-In Credentials (auth.json)",
+      "explanation": "Account authentication tokens. Deleting requires signing in again; locked and protected."
+    },
+    "workbuddy-project-sessions": {
+      "displayName": "Project Chat Sessions",
+      "explanation": "Individual WorkBuddy per-project .jsonl sessions and companion artifacts."
+    },
+    "workbuddy-ai-project-sessions": {
+      "displayName": "WorkBuddy AI Chat Sessions",
+      "explanation": "Individual WorkBuddy AI conversation records."
+    },
+    "workbuddy-task-folders": {
+      "displayName": "One-Off Task Workspaces (~/WorkBuddy)",
+      "explanation": "Timestamped workspaces created per task (e.g., 2026-11-...). Directories containing .git or sensitive credentials are skipped automatically."
+    },
+    "workbuddy-workspace-sessions": {
+      "displayName": "Session Rollback Snapshots (workspace/sessions)",
+      "explanation": "File backups created when sessions modify files. Safe to select once recovery is no longer needed."
+    },
+    "workbuddy-traces": {
+      "displayName": "Execution Traces (traces)",
+      "explanation": "Historical task execution trace logs that grow quickly. Recommended to clean regularly."
+    },
+    "workbuddy-blobs": {
+      "displayName": "Temporary Object Cache (blobs)",
+      "explanation": "Temporary files cached during sessions."
+    },
+    "workbuddy-logs": {
+      "displayName": "Runtime Logs (logs)",
+      "explanation": "WorkBuddy client runtime logs. Recommended to clean."
+    },
+    "workbuddy-cache": {
+      "displayName": "Local Cache (cache)",
+      "explanation": "Client runtime cache. Rebuilt automatically on demand after cleanup."
+    },
+    "workbuddy-file-tree-manifests": {
+      "displayName": "File Tree Index Cache (file-tree-manifests)",
+      "explanation": "Cached project directory structure snapshots. Recommended to clean; refreshed automatically when reopening a project."
+    },
+    "workbuddy-pending-telemetry": {
+      "displayName": "Pending Telemetry Cache",
+      "explanation": "Temporary telemetry log queue. Recommended to clean."
+    },
+    "workbuddy-ai-logs": {
+      "displayName": "WorkBuddy AI Logs",
+      "explanation": "Runtime logs for the WorkBuddy AI module. Recommended to clean."
+    },
+    "workbuddy-ai-traces": {
+      "displayName": "WorkBuddy AI Trace Logs",
+      "explanation": "Execution trace log files. Recommended to clean."
+    },
+    "workbuddy-ai-blobs": {
+      "displayName": "WorkBuddy AI Object Cache",
+      "explanation": "Temporary binary cache. Recommended to clean."
+    },
+    "workbuddy-ai-cache": {
+      "displayName": "WorkBuddy AI Local Cache",
+      "explanation": "Runtime cache. Rebuilt automatically after cleanup."
+    },
+    "workbuddy-ai-audit-log": {
+      "displayName": "WorkBuddy AI Audit Logs",
+      "explanation": "Historical audit log files. Recommended to clean."
+    },
+    "codebuddy-logs": {
+      "displayName": "CodeBuddy Runtime Logs",
+      "explanation": "CodeBuddy extension logs. Recommended to clean."
+    },
+    "codebuddy-diagnostics": {
+      "displayName": "CodeBuddy Diagnostic Reports",
+      "explanation": "One-off diagnostic report files. Recommended to clean."
+    },
+    "workbuddy-protected-binaries": {
+      "displayName": "Built-In Runtime Components (binaries)",
+      "explanation": "Core WorkBuddy runtime binaries. Deleting breaks task execution and requires re-downloading hundreds of MB; not recommended to clean."
+    },
+    "workbuddy-protected-plugins": {
+      "displayName": "Installed Plugins (plugins)",
+      "explanation": "Installed plugins and extension packages. Deleting requires reinstalling all plugins; not recommended to clean."
+    },
+    "workbuddy-protected-skills": {
+      "displayName": "Skills Library (skills)",
+      "explanation": "Custom and imported Skills workflows. Not recommended to clean."
+    },
+    "workbuddy-protected-security": {
+      "displayName": "Security & Credentials (security)",
+      "explanation": "Local authentication and security verification data. Locked and protected."
+    },
+    "workbuddy-ai-protected-binaries": {
+      "displayName": "WorkBuddy AI Runtime (binaries)",
+      "explanation": "Core runtime binaries. Deleting requires re-downloading; not recommended to clean."
+    },
+    "workbuddy-ai-protected-plugins": {
+      "displayName": "WorkBuddy AI Plugins (plugins)",
+      "explanation": "Installed extension plugins. Not recommended to clean."
+    },
+    "workbuddy-ai-protected-db": {
+      "displayName": "WorkBuddy Primary Database (workbuddy.db)",
+      "explanation": "Core structured database. Locked and protected."
+    },
+    "workdaddy-daemon-log": {
+      "displayName": "Daemon Log (daemon.log)",
+      "explanation": "WorkDaddy background daemon runtime log. Recommended to clean regularly."
+    },
+    "workdaddy-launcher-log": {
+      "displayName": "Launcher Log (launcher.log)",
+      "explanation": "Launcher diagnostic log. Recommended to clean."
+    },
+    "workdaddy-update": {
+      "displayName": "Auto-Update Cache (update)",
+      "explanation": "Update check and temporary installer cache. Recommended to clean."
+    },
+    "workdaddy-discovery-cache": {
+      "displayName": "Automation Discovery Cache",
+      "explanation": "Rebuildable cached index files. Recommended to clean."
+    },
+    "workdaddy-protected-accounts": {
+      "displayName": "Accounts & Credentials (accounts)",
+      "explanation": "Signed-in accounts and authorization data. Locked and protected."
+    },
+    "workdaddy-protected-db": {
+      "displayName": "Usage Database (credit-usage.db)",
+      "explanation": "Local usage tracking database. Not recommended to clean."
+    },
+    "workdaddy-protected-automations": {
+      "displayName": "Automation Config (automations.json)",
+      "explanation": "User-configured automation tasks. Locked and protected."
+    },
+    "cursor-chats": {
+      "displayName": "CLI Chat Sessions",
+      "explanation": "Individual local chat sessions saved by Cursor CLI. Safe to move to Trash once no longer needed."
+    },
+    "cursor-projects": {
+      "displayName": "Project Sessions & MCP Cache",
+      "explanation": "Per-project Cursor session records and MCP cache directories. Moving to Trash does not affect source code or editor settings."
+    },
+    "cursor-updater": {
+      "displayName": "Client Updater Cache",
+      "explanation": "Installer packages cached by the auto-updater. Recommended to clean."
+    },
+    "cursor-protected-extensions": {
+      "displayName": "Installed Editor Extensions (extensions)",
+      "explanation": "All installed VSCode/Cursor extensions. Deleting requires reinstalling every extension; not recommended to clean."
+    },
+    "cursor-protected-skills": {
+      "displayName": "Custom Skills (skills)",
+      "explanation": "Custom AI skills and workflow rules. Not recommended to clean."
+    },
+    "cursor-protected-mcp": {
+      "displayName": "MCP Configuration (mcp.json)",
+      "explanation": "MCP server connections and credential settings. Locked and protected."
+    },
+    "cursor-protected-cookies": {
+      "displayName": "Sign-In State & Cookies (Cookies)",
+      "explanation": "Account sign-in session data. Deleting signs you out; locked and protected."
+    },
+    "deepseek-sessions": {
+      "displayName": "Chat Sessions",
+      "explanation": "Individual DeepSeek Harness chat sessions grouped by workspace."
+    },
+    "deepseek-protected-electron": {
+      "displayName": "Built-In Electron Runtime (electron)",
+      "explanation": "Embedded runtime framework required by the client. Deleting prevents the app from launching; not recommended to clean."
+    },
+    "deepseek-protected-profiles": {
+      "displayName": "Runtime Profiles (profiles)",
+      "explanation": "Model and sandbox runtime configurations. Not recommended to clean."
+    },
+    "deepseek-protected-creds": {
+      "displayName": "Auth Credentials (.credentials.yaml)",
+      "explanation": "Account and API credentials. Locked and protected."
+    },
+    "lingma-cache": {
+      "displayName": "Runtime Cache (cache)",
+      "explanation": "Local Lingma cache. Rebuilt automatically on demand; recommended to clean."
+    },
+    "lingma-logs": {
+      "displayName": "Runtime Logs (logs)",
+      "explanation": "Lingma extension diagnostic logs. Recommended to clean."
+    },
+    "lingma-tmp": {
+      "displayName": "Temporary Files (tmp)",
+      "explanation": "Temporary files created at runtime. Recommended to clean."
+    },
+    "lingma-index": {
+      "displayName": "Local Code Search Index (index)",
+      "explanation": "Local project search index. Rebuilt automatically the next time you open the project."
+    },
+    "lingma-protected-bin": {
+      "displayName": "Language Server Binaries (bin)",
+      "explanation": "Core Lingma language server executables. Deleting forces the extension to re-download them; not recommended to clean."
+    },
+    "lingma-protected-model": {
+      "displayName": "Local Completion Model (model)",
+      "explanation": "Lightweight model files used for code completion. Not recommended to clean."
+    },
+    "lingma-protected-mcp": {
+      "displayName": "MCP Config (lingma_mcp.json)",
+      "explanation": "Configured MCP server connections. Locked and protected."
+    },
+    "kiro-protected-extensions": {
+      "displayName": "Installed Extensions (extensions)",
+      "explanation": "Editor extensions installed in Kiro. Can be large, but deleting requires reinstalling all extensions; not recommended to clean."
+    },
+    "kiro-protected-steering": {
+      "displayName": "Rules & Steering (steering)",
+      "explanation": "Custom project steering rules. Not recommended to clean."
+    },
+    "kirocrew-sessions": {
+      "displayName": "Chat Sessions",
+      "explanation": "Individual KiroCrew historical session files (.jsonl). Review and select as needed."
+    },
+    "kirocrew-gateway-log": {
+      "displayName": "Gateway Log (gateway.log)",
+      "explanation": "KiroCrew Gateway daemon output log. Recommended to clean."
+    },
+    "kirocrew-build-cache": {
+      "displayName": "Build & CLI Cache (kirocrew-build)",
+      "explanation": "Temporary download and build cache for KiroCrew. Rebuilt automatically after cleanup."
+    },
+    "kirocrew-protected-config": {
+      "displayName": "Core Config (config.json)",
+      "explanation": "KiroCrew gateway and remote host configuration. Locked and protected."
+    },
+    "kirocrew-protected-memory": {
+      "displayName": "Workspace Memory (workspace/memory)",
+      "explanation": "User preferences, project memory, and historical summaries. Not recommended to clean."
+    },
+    "kirocrew-protected-knowledge": {
+      "displayName": "Knowledge Database (workspace/knowledge)",
+      "explanation": "Contains knowledge.db (FTS5 index and vector knowledge graph). Not recommended to clean."
+    },
+    "kirocrew-protected-memory-stores": {
+      "displayName": "Member Memory Stores (memory_stores)",
+      "explanation": "Per-agent SQLite memory and experience stores. Not recommended to clean."
+    },
+    "kirocrew-protected-members": {
+      "displayName": "Member Definitions (members)",
+      "explanation": "Custom Crew member identities and role definitions. Not recommended to clean."
+    },
+    "zcode-workspace": {
+      "displayName": "ZCode Session Workspaces (workspace)",
+      "explanation": "Per-task and per-session ZCode working artifacts. Safe to clean once one-off tasks are complete."
+    },
+    "zcode-projects": {
+      "displayName": "ZCode Project Sessions (projects)",
+      "explanation": "Per-project session directories. Select as needed."
+    },
+    "zcode-computer-use": {
+      "displayName": "Computer Use Artifacts (computer-use)",
+      "explanation": "Screenshots and artifacts saved during Computer Use runs. Safe to select once no longer needed."
+    },
+    "zcode-logs": {
+      "displayName": "ZCode Runtime Logs (logs)",
+      "explanation": "ZCode runtime log files. Recommended to clean."
+    },
+    "zcode-cache": {
+      "displayName": "ZCode Local Cache (cache)",
+      "explanation": "Runtime cache. Recommended to clean."
+    },
+    "zcode-backup": {
+      "displayName": "ZCode Historical Backups (backup)",
+      "explanation": "Historical auto-backup temporary directories. Recommended to clean."
+    },
+    "zcode-protected-agents": {
+      "displayName": "Built-In Agent Engine (agents)",
+      "explanation": "Core ZCode agent runtime. Deleting requires re-downloading hundreds of MB; not recommended to clean."
+    },
+    "zcode-protected-cli": {
+      "displayName": "Built-In CLI Runtime (cli)",
+      "explanation": "Bundled command-line toolchain required for operation. Not recommended to clean."
+    },
+    "zcode-protected-bundled": {
+      "displayName": "Bundled Agent Components (bundled-agents)",
+      "explanation": "Core bundled client components. Not recommended to clean."
+    },
+    "zcode-protected-auth": {
+      "displayName": "Auth & Key Store (ai.z.zcode)",
+      "explanation": "API keys and sign-in credential storage. Locked and protected."
+    },
+    "windsurf-cascade-sessions": {
+      "displayName": "Cascade Chat Sessions",
+      "explanation": "Individual Windsurf Cascade conversation files. Safe to move to Trash once no longer needed."
+    },
+    "windsurf-codeium-logs": {
+      "displayName": "Codeium Engine Logs",
+      "explanation": "Codeium language server logs. Recommended to clean."
+    },
+    "windsurf-codeium-cache": {
+      "displayName": "Codeium Temp Cache",
+      "explanation": "Local temporary Codeium cache. Recommended to clean."
+    },
+    "windsurf-protected-database": {
+      "displayName": "Codeium Index Database (database)",
+      "explanation": "Semantic codebase index and context database. Deleting forces full re-indexing; not recommended to clean."
+    },
+    "windsurf-protected-memories": {
+      "displayName": "User Memories (memories)",
+      "explanation": "Memories and rules saved across sessions. Not recommended to clean."
+    },
+    "claude-desktop-local-agent-sessions": {
+      "displayName": "Local Agent Sessions",
+      "explanation": "Per-session directories created by Claude Desktop local agent mode. Safe to clean once no longer needed."
+    },
+    "claude-desktop-code-sessions": {
+      "displayName": "Desktop Code Sessions",
+      "explanation": "Built-in Claude Desktop coding assistant session directories. Moving to Trash does not affect app settings."
+    },
+    "claude-desktop-protected-config": {
+      "displayName": "MCP & Desktop Config (claude_desktop_config.json)",
+      "explanation": "Configured MCP servers and environment variables. Locked and protected."
+    },
+    "claude-desktop-protected-storage": {
+      "displayName": "Local Storage & Sign-In State (Local Storage)",
+      "explanation": "Desktop sign-in state and preferences. Deleting requires signing in again; not recommended to clean."
+    },
+    "opencode-file-sessions": {
+      "displayName": "File-Based Chat Sessions",
+      "explanation": "Individual OpenCode file-backed session records. Cleaning does not affect the primary opencode.db database."
+    },
+    "opencode-logs": {
+      "displayName": "OpenCode Runtime Logs",
+      "explanation": "OpenCode CLI session and debug logs. Matches .log files only and leaves the primary history database untouched."
+    },
+    "opencode-tmp": {
+      "displayName": "Temporary Directory",
+      "explanation": "Temporary files created while running OpenCode."
+    },
+    "opencode-protected-db": {
+      "displayName": "OpenCode Primary Database (opencode.db)",
+      "explanation": "Primary SQLite database storing all conversation history. Deleting erases all chats; not recommended to clean."
+    },
+    "opencode-protected-bin": {
+      "displayName": "OpenCode Runtime Binaries (bin)",
+      "explanation": "Core CLI binaries. Deleting requires re-downloading; not recommended to clean."
+    },
+    "pi-agent-sessions": {
+      "displayName": "Workspace Chat Sessions",
+      "explanation": "Individual Pi chat sessions (.jsonl) grouped by workspace, with auto-extracted project names and opening prompts."
+    },
+    "pi-debug-log": {
+      "displayName": "Pi Debug Logs",
+      "explanation": "Pi Coding Agent diagnostic logs. Cleaning does not affect settings, sessions, or sign-in state."
+    },
+    "pi-protected-auth": {
+      "displayName": "Auth Credentials (auth.json)",
+      "explanation": "Model API authentication credentials. Locked and protected."
+    },
+    "pi-protected-extensions": {
+      "displayName": "Custom Extensions (extensions)",
+      "explanation": "Locally installed Pi extension scripts. Not recommended to clean."
+    },
+    "pi-protected-skills": {
+      "displayName": "Skills Library (skills)",
+      "explanation": "Custom skill prompts and tools. Not recommended to clean."
+    },
+    "gemini-antigravity-brain": {
+      "displayName": "Antigravity Session Workspaces",
+      "explanation": "Local artifacts and draft directories created per conversation."
+    },
+    "gemini-antigravity-cli-brain": {
+      "displayName": "Antigravity CLI Session Workspaces",
+      "explanation": "Isolated temporary workspace directories created by CLI sessions. Safe to select once tasks finish."
+    },
+    "gemini-antigravity-cache": {
+      "displayName": "Antigravity Runtime Cache",
+      "explanation": "Antigravity runtime cache directory. Recommended to clean; rebuilt automatically on demand."
+    },
+    "gemini-cli-tmp": {
+      "displayName": "Gemini CLI Temp Sessions",
+      "explanation": "Temporary directories and intermediate files created while running Gemini CLI. Recommended to clean."
+    },
+    "gemini-cli-cache-tmp": {
+      "displayName": "Gemini CLI Sandbox Temp",
+      "explanation": "Temporary directories generated during Gemini CLI sandbox execution."
+    },
+    "gemini-protected-summaries-db": {
+      "displayName": "Conversation Summaries DB (conversation_summaries.db)",
+      "explanation": "Primary SQLite database storing conversation indexes and summaries. Not recommended to clean."
+    },
+    "gemini-protected-oauth": {
+      "displayName": "Google Sign-In Credentials (oauth_creds.json)",
+      "explanation": "Google OAuth authentication tokens. Deleting requires signing in again; locked and protected."
+    },
+    "multica-pi-sessions": {
+      "displayName": "Local Agent Sessions (pi-sessions)",
+      "explanation": "Per-session directories created by local agent runs. Safe to move to Trash once tasks are complete."
+    },
+    "multica-updater-cache": {
+      "displayName": "Desktop Updater Cache",
+      "explanation": "Temporary installer packages downloaded by the auto-updater. Recommended to clean."
+    },
+    "multica-protected-profiles": {
+      "displayName": "Workspace Profiles & Identity (profiles)",
+      "explanation": "Workspace runtime settings and auth details. Deleting requires reconfiguring the daemon; not recommended to clean."
+    },
+    "multica-protected-indexeddb": {
+      "displayName": "Local App State (IndexedDB)",
+      "explanation": "Desktop sign-in state and local UI data. Not recommended to clean."
+    },
+    "copilot-session-state": {
+      "displayName": "Copilot Session State",
+      "explanation": "Individual local session states saved by Copilot CLI. Safe to move to Trash once no longer needed."
+    },
+    "copilot-logs": {
+      "displayName": "Copilot Runtime Logs",
+      "explanation": "Copilot diagnostic logs. Recommended to clean."
+    },
+    "copilot-sys-cache": {
+      "displayName": "System Copilot Cache",
+      "explanation": "Copilot cache under macOS Caches. Recommended to clean."
+    },
+    "copilot-protected-mcp": {
+      "displayName": "MCP Config (mcp-config.json)",
+      "explanation": "MCP server configuration. Locked and protected."
+    },
+    "copilot-protected-plugins": {
+      "displayName": "Installed Plugins (installed-plugins)",
+      "explanation": "Installed Copilot plugins. Not recommended to clean."
+    },
+    "cherry-protected-bin": {
+      "displayName": "Built-In Tool Binaries (bin)",
+      "explanation": "Bundled Cherry Studio runtime tools (such as uv and bun). Deleting requires re-downloading; not recommended to clean."
+    },
+    "cherry-protected-indexeddb": {
+      "displayName": "Local Chats & Knowledge Base (IndexedDB)",
+      "explanation": "All local chat history, API keys, and assistant settings. Locked and protected."
+    },
+    "cherry-flatpak-protected-indexeddb": {
+      "displayName": "Cherry Studio Flatpak Chat Database",
+      "explanation": "Local IndexedDB chat database for the Flathub build of Cherry Studio. Locked and protected."
+    },
+    "anythingllm-dawn-cache": {
+      "displayName": "Dawn Graphics Cache",
+      "explanation": "Graphics rendering cache. Recommended to clean."
+    },
+    "anythingllm-protected-storage": {
+      "displayName": "Knowledge Base & Vector Store (storage)",
+      "explanation": "Uploaded documents, vector indexes, and chat databases. Deleting erases the entire knowledge base; locked and protected."
+    },
+    "t3-cli-caches": {
+      "displayName": "T3 Local Cache (caches)",
+      "explanation": "T3 runtime cache. Recommended to clean."
+    },
+    "t3-userdata-logs": {
+      "displayName": "T3 Code Server Logs",
+      "explanation": "T3 Code local server runtime logs and terminal trace logs. Does not affect databases or workspace state."
+    },
+    "t3-protected-tools": {
+      "displayName": "Built-In Runtime Tools (tools)",
+      "explanation": "Bundled CLI toolchain. Deleting requires re-downloading; not recommended to clean."
+    },
+    "t3-protected-userdata": {
+      "displayName": "Core User Data (userdata)",
+      "explanation": "Local settings and project metadata. Not recommended to clean."
+    },
+    "ollama-logs": {
+      "displayName": "Ollama Runtime Logs",
+      "explanation": "Ollama inference server runtime logs. Recommended to clean; does not affect downloaded models."
+    },
+    "ollama-snap-logs": {
+      "displayName": "Ollama Snap Runtime Logs",
+      "explanation": "User runtime logs for the Snap build of Ollama. Does not affect downloaded model weights."
+    },
+    "ollama-protected-models": {
+      "displayName": "Local LLM Weights (models)",
+      "explanation": "Downloaded Ollama model weights. Moving to Trash requires re-downloading before use."
+    },
+    "ollama-protected-key": {
+      "displayName": "Node Identity Private Key (id_ed25519)",
+      "explanation": "Ollama authentication private key. Locked and protected."
+    },
+    "lmstudio-logs": {
+      "displayName": "Inference & Server Logs",
+      "explanation": "LM Studio local server logs. Recommended to clean."
+    },
+    "lmstudio-protected-models": {
+      "displayName": "Local Model Weights (models)",
+      "explanation": "Downloaded GGUF and MLX model files. Deleting requires re-downloading; not recommended to clean directly."
+    },
+    "lmstudio-protected-cache-models": {
+      "displayName": "Local Model Cache (cache/models)",
+      "explanation": "Downloaded local model weight files. Not recommended to clean directly."
+    },
+    "chatbox-protected-storage": {
+      "displayName": "Local Chats & API Keys (Local Storage)",
+      "explanation": "Chat history and model API keys. Locked and protected."
+    },
+    "chatbox-ce-protected-storage": {
+      "displayName": "Chatbox CE Local Storage & Settings",
+      "explanation": "Core settings and chat storage for Chatbox Community Edition. Locked and protected."
+    },
+    "jan-data-logs": {
+      "displayName": "Jan Data Directory Logs",
+      "explanation": "Runtime logs (including app.log) in Jan's official data directory. Cleaning does not affect models or settings."
+    },
+    "jan-data-threads": {
+      "displayName": "Jan Chat Threads",
+      "explanation": "Historical conversation threads in Jan's official data directory."
+    },
+    "jan-flatpak-logs": {
+      "displayName": "Jan Flatpak Runtime Logs",
+      "explanation": "Runtime logs in the sandboxed data directory for the Flathub build of Jan."
+    },
+    "jan-flatpak-threads": {
+      "displayName": "Jan Flatpak Chat Threads",
+      "explanation": "Historical conversation threads for the Flathub build of Jan."
+    },
+    "jan-threads": {
+      "displayName": "Jan Chat Threads (threads)",
+      "explanation": "Individual local conversation thread directories saved by Jan. Safe to move to Trash once no longer needed."
+    },
+    "jan-logs": {
+      "displayName": "Jan Runtime Logs",
+      "explanation": "Jan runtime log files. Recommended to clean."
+    },
+    "jan-data-protected-models": {
+      "displayName": "Jan Local Model Weights (Data Directory)",
+      "explanation": "Downloaded local LLM weights in Jan's official data directory. Large and costly to re-download; locked and protected."
+    },
+    "jan-flatpak-protected-models": {
+      "displayName": "Jan Flatpak Local Model Weights",
+      "explanation": "Local LLM weights directory for the Flathub build of Jan. Locked and protected."
+    },
+    "jan-protected-models": {
+      "displayName": "Jan Local Models (models)",
+      "explanation": "Local LLM weight files. Not recommended to clean directly."
+    },
+    "zed-logs": {
+      "displayName": "Zed Editor Logs",
+      "explanation": "Official Zed diagnostic log directory (Zed.log and Zed.log.old)."
+    },
+    "zed-hang-traces": {
+      "displayName": "Zed Hang Stack Traces",
+      "explanation": "Diagnostic stack trace dumps generated when Zed becomes unresponsive."
+    },
+    "zed-sys-cache": {
+      "displayName": "Zed System Cache",
+      "explanation": "Zed editor runtime cache. Rebuilt automatically on demand after cleanup."
+    },
+    "zed-flatpak-logs": {
+      "displayName": "Zed Flatpak Editor Logs",
+      "explanation": "Editor logs in the isolated XDG data directory for the Flathub build of Zed."
+    },
+    "zed-flatpak-hang-traces": {
+      "displayName": "Zed Flatpak Hang Traces",
+      "explanation": "Diagnostic stack trace dumps for the Flathub build of Zed."
+    },
+    "zed-flatpak-cache": {
+      "displayName": "Zed Flatpak Cache",
+      "explanation": "Isolated XDG cache directory for the Flathub build of Zed."
+    },
+    "zed-snap-logs": {
+      "displayName": "Zed Snap Editor Logs",
+      "explanation": "Runtime log directory for the Snap build of Zed."
+    },
+    "zed-snap-cache": {
+      "displayName": "Zed Snap Cache",
+      "explanation": "Cache directory for the Snap build of Zed."
+    },
+    "zed-protected-config": {
+      "displayName": "Zed Core Config (~/.config/zed)",
+      "explanation": "Editor settings, keybindings, and AI model configuration. Locked and protected."
+    },
+    "zed-protected-db": {
+      "displayName": "Zed Local Database",
+      "explanation": "SQLite database storing Zed workspaces and history. Locked and protected."
+    },
+    "zed-flatpak-protected-config": {
+      "displayName": "Zed Flatpak Core Config",
+      "explanation": "Core settings and installed extensions for the Flathub build of Zed. Locked and protected."
+    },
+    "goose-logs": {
+      "displayName": "Goose Runtime Logs",
+      "explanation": "Goose runtime logs. Recommended to clean."
+    },
+    "goose-protected-config": {
+      "displayName": "Core Config (config.yaml)",
+      "explanation": "Model and MCP extension settings. Locked and protected."
+    },
+    "goose-protected-secrets": {
+      "displayName": "Secrets Config (secrets.yaml)",
+      "explanation": "Local API key credentials. Locked and protected."
+    },
+    "goose-protected-sessions-db": {
+      "displayName": "Primary Sessions Database (sessions.db)",
+      "explanation": "Primary SQLite database storing Goose chat history. Locked and protected."
+    },
+    "qwen-code-projects": {
+      "displayName": "Project Chat Sessions",
+      "explanation": "Per-project Qwen Code conversation logs. Select as needed."
+    },
+    "qwen-code-tmp": {
+      "displayName": "Temporary Directory (tmp)",
+      "explanation": "Temporary files generated while running Qwen Code. Recommended to clean."
+    },
+    "qwen-code-cache": {
+      "displayName": "Runtime Cache (cache)",
+      "explanation": "Local Qwen Code runtime cache. Rebuilt automatically after cleanup."
+    },
+    "qwen-code-logs": {
+      "displayName": "Diagnostic Logs (logs)",
+      "explanation": "Qwen Code daemon and execution logs. Recommended to clean."
+    },
+    "qwen-code-protected-settings": {
+      "displayName": "Core Config (settings.json)",
+      "explanation": "Global model and tool preferences. Locked and protected."
+    },
+    "qwen-code-protected-oauth": {
+      "displayName": "Sign-In Credentials (oauth_creds.json)",
+      "explanation": "Qwen account OAuth sign-in session. Locked and protected."
+    },
+    "openclaw-sessions": {
+      "displayName": "Chat Sessions",
+      "explanation": "Locally saved OpenClaw conversation and task session records. Select as needed."
+    },
+    "openclaw-logs": {
+      "displayName": "Gateway & Agent Logs",
+      "explanation": "OpenClaw Gateway and agent runtime logs. Recommended to clean."
+    },
+    "openclaw-cache": {
+      "displayName": "Local Cache (cache)",
+      "explanation": "OpenClaw runtime cache. Rebuilt automatically after cleanup."
+    },
+    "openclaw-protected-config": {
+      "displayName": "Core Config (openclaw.json)",
+      "explanation": "Core gateway, channel, and skill settings. Locked and protected."
+    },
+    "openclaw-protected-credentials": {
+      "displayName": "Auth Credentials (credentials)",
+      "explanation": "Model API keys and messaging channel tokens. Locked and protected."
+    },
+    "aider-caches": {
+      "displayName": "Global Runtime Cache (caches)",
+      "explanation": "Aider global model metadata and prompt cache. Rebuilt automatically after cleanup."
+    },
+    "aider-input-history": {
+      "displayName": "Global Input History (input.history)",
+      "explanation": "Aider command-line input history. Clean as needed."
+    },
+    "aider-protected-oauth": {
+      "displayName": "Auth Credentials (oauth-keys.env)",
+      "explanation": "Aider sign-in keys and API credentials. Locked and protected."
+    },
+    "aider-protected-conf": {
+      "displayName": "Global Config (.aider.conf.yml)",
+      "explanation": "Default model and behavior configuration. Locked and protected."
+    },
+    "warp-cache": {
+      "displayName": "Warp Runtime Cache",
+      "explanation": "Warp Linux cache directory. Rebuilt automatically after cleanup."
+    },
+    "warp-state-logs": {
+      "displayName": "Warp State & Logs",
+      "explanation": "Warp Linux runtime logs and state records."
+    },
+    "warp-protected-settings": {
+      "displayName": "Core Config (settings.toml)",
+      "explanation": "Global Warp terminal and Agent preferences. Locked and protected."
+    },
+    "msty-protected-models": {
+      "displayName": "Local Model Weights (models)",
+      "explanation": "Local LLM weight files. Deleting requires re-downloading; not recommended to clean."
+    },
+    "msty-protected-config": {
+      "displayName": "Service Config (Gifnoc.nosj)",
+      "explanation": "Local Msty Studio service configuration. Locked and protected."
+    },
+    "gpt4all-cache": {
+      "displayName": "Runtime Cache (cache)",
+      "explanation": "Local GPT4All runtime cache. Rebuilt automatically after cleanup."
+    },
+    "gpt4all-protected-models": {
+      "displayName": "Models & Chats (GPT4All)",
+      "explanation": "Local GGUF model weights and LocalDocs databases. Not recommended to clean."
+    },
+    "gpt4all-protected-config": {
+      "displayName": "Config Directory (nomic.ai)",
+      "explanation": "GPT4All app settings and preferences. Locked and protected."
+    },
+    "lobehub-protected-local-storage": {
+      "displayName": "Local State (Local Storage)",
+      "explanation": "Sign-in state and preferences. Locked and protected."
+    },
+    "lobehub-protected-indexeddb": {
+      "displayName": "Local Database (IndexedDB)",
+      "explanation": "Local conversations and assistant settings. Locked and protected."
+    },
+    "continue-sessions": {
+      "displayName": "Chat Sessions (sessions)",
+      "explanation": "Historical chat threads saved by Continue. Select as needed."
+    },
+    "continue-index": {
+      "displayName": "Codebase Index Cache (index)",
+      "explanation": "Codebase and documentation vector index cache. Rebuilt automatically the next time you open the IDE."
+    },
+    "continue-cache": {
+      "displayName": "General Runtime Cache (cache)",
+      "explanation": "Continue network and resource cache. Rebuilt automatically after cleanup."
+    },
+    "continue-logs": {
+      "displayName": "Extension Logs (logs)",
+      "explanation": "Continue core and extension diagnostic logs. Recommended to clean."
+    },
+    "continue-protected-yaml": {
+      "displayName": "Core Config (config.yaml)",
+      "explanation": "Model, prompt, and context provider configuration. Locked and protected."
+    },
+    "continue-protected-json": {
+      "displayName": "Legacy Config (config.json)",
+      "explanation": "Continue legacy compatibility configuration file. Locked and protected."
+    },
+    "amp-cache": {
+      "displayName": "Runtime & Download Cache (cache)",
+      "explanation": "Sourcegraph Amp temporary and download cache. Recommended to clean."
+    },
+    "amp-logs": {
+      "displayName": "Diagnostic Logs (logs)",
+      "explanation": "Amp CLI diagnostic logs. Recommended to clean."
+    },
+    "amp-protected-settings": {
+      "displayName": "Core Config (settings.json)",
+      "explanation": "Amp permissions and MCP server configuration. Locked and protected."
+    },
+    "amp-protected-secrets": {
+      "displayName": "Sign-In Credentials (secrets.json)",
+      "explanation": "Amp sign-in state and keys. Locked and protected."
+    },
+    "codex-sys-cache": {
+      "displayName": "System App Cache (Codex)",
+      "explanation": "Codex browser and code caches under macOS Caches. Recommended to clean."
+    },
+    "codex-bundle-cache": {
+      "displayName": "System Network & Update Cache",
+      "explanation": "URLCache and Sparkle auto-update installer cache. Recommended to clean."
+    },
+    "codex-sys-logs": {
+      "displayName": "System Runtime Logs",
+      "explanation": "Codex logs under macOS Logs."
+    },
+    "doubao-workspace-tasks": {
+      "displayName": "Doubao Task Workspaces (~/Doubao)",
+      "explanation": "Per-task and document output directories generated by Doubao (skills/ excluded automatically). Safe to move to Trash when no longer needed."
+    },
+    "doubao-work-tasks": {
+      "displayName": "Doubao Work Task Folders (~/DoubaoWork)",
+      "explanation": "Task output directories generated by Doubao Work (skills/ excluded automatically). Safe to clean once one-off tasks finish."
+    },
+    "doubao-lark-chats": {
+      "displayName": "Lark Collaborative Chats (lark-chats)",
+      "explanation": "Date-organized Doubao collaborative chat archives."
+    },
+    "doubao-sys-cache": {
+      "displayName": "Doubao System Cache",
+      "explanation": "Doubao cache under macOS Caches. Recommended to clean."
+    },
+    "doubao-named-cache": {
+      "displayName": "Doubao Named System Cache",
+      "explanation": "System cache directory. Rebuilt automatically after cleanup."
+    },
+    "doubao-sys-logs": {
+      "displayName": "Doubao Runtime Logs",
+      "explanation": "Client runtime log files. Recommended to clean."
+    },
+    "doubao-protected-skills": {
+      "displayName": "Doubao Skills (~/Doubao/skills)",
+      "explanation": "Custom Doubao skills. Locked and protected."
+    },
+    "doubao-work-protected-skills": {
+      "displayName": "Doubao Work Skills (~/DoubaoWork/skills)",
+      "explanation": "Custom Doubao Work skills. Locked and protected."
+    },
+    "doubao-protected-config": {
+      "displayName": "Doubao Base Config (public_config.json)",
+      "explanation": "Client runtime configuration file. Locked and protected."
+    },
+    "jianyin-agent-protected-storage": {
+      "displayName": "Agent Local Storage & Sign-In (Local Storage)",
+      "explanation": "Sign-in state and local preferences. Deleting signs you out; locked and protected."
+    },
+    "cursor-sys-cache": {
+      "displayName": "System App Cache",
+      "explanation": "Temporary Cursor cache under macOS Caches. Recommended to clean."
+    },
+    "cursor-shipit-cache": {
+      "displayName": "ShipIt Update Cache",
+      "explanation": "Incremental update cache downloaded by the desktop auto-updater. Recommended to clean."
+    },
+    "cursor-sys-logs": {
+      "displayName": "System Runtime Logs",
+      "explanation": "Cursor log files under macOS Logs."
+    },
+    "deepseek-sys-logs": {
+      "displayName": "System Runtime Logs",
+      "explanation": "DeepSeek Harness diagnostic logs. Recommended to clean."
+    },
+    "trae-sys-cache": {
+      "displayName": "Trae System Cache",
+      "explanation": "Trae cache under macOS Caches. Recommended to clean."
+    },
+    "trae-cn-sys-cache": {
+      "displayName": "Trae CN System Cache",
+      "explanation": "Trae CN cache under macOS Caches. Recommended to clean."
+    },
+    "trae-sys-logs": {
+      "displayName": "Trae Runtime Logs",
+      "explanation": "Trae runtime logs. Recommended to clean."
+    },
+    "trae-cn-sys-logs": {
+      "displayName": "Trae CN Runtime Logs",
+      "explanation": "Trae CN runtime logs. Recommended to clean."
+    },
+    "trae-protected-extensions": {
+      "displayName": "Trae Installed Extensions (extensions)",
+      "explanation": "All installed editor extensions. Deleting requires reinstalling them one by one; not recommended to clean."
+    },
+    "trae-cn-protected-extensions": {
+      "displayName": "Trae CN Installed Extensions (extensions)",
+      "explanation": "All installed Trae CN extensions. Often exceeds 2 GB, but deleting requires reinstallation; not recommended to clean directly."
+    },
+    "trae-protected-plugins": {
+      "displayName": "Trae Plugins (plugins)",
+      "explanation": "Installed built-in and extension plugins. Not recommended to clean."
+    },
+    "trae-protected-memory": {
+      "displayName": "Trae Long-Term Memory (memory)",
+      "explanation": "Cross-session project memories and preferences. Not recommended to clean."
+    },
+    "trae-protected-token": {
+      "displayName": "Sign-In Token (trae-jwt-token)",
+      "explanation": "Account sign-in token. Locked and protected."
+    },
+    "trae-cn-protected-token": {
+      "displayName": "Trae CN Sign-In Token (trae-jwt-token)",
+      "explanation": "Account sign-in token. Locked and protected."
+    },
+    "qoder-sys-cache": {
+      "displayName": "Qoder System Cache",
+      "explanation": "Qoder cache under macOS Caches. Recommended to clean."
+    },
+    "qoder-sys-logs": {
+      "displayName": "Qoder Runtime Logs",
+      "explanation": "Qoder runtime logs. Recommended to clean."
+    },
+    "qoder-protected-extensions": {
+      "displayName": "Installed Extensions (extensions)",
+      "explanation": "All installed Qoder editor extensions. Deleting requires re-downloading and reinstalling them; not recommended to clean."
+    },
+    "qoder-protected-skills": {
+      "displayName": "Custom Skills (skills)",
+      "explanation": "Custom skills and rules. Not recommended to clean."
+    },
+    "kiro-sys-cache": {
+      "displayName": "System App Cache",
+      "explanation": "Kiro cache under macOS Caches. Recommended to clean."
+    },
+    "kiro-sys-logs": {
+      "displayName": "System Runtime Logs",
+      "explanation": "Kiro logs under macOS Logs."
+    },
+    "kirocrew-sys-cache": {
+      "displayName": "System App Cache",
+      "explanation": "KiroCrew cache under macOS Caches. Recommended to clean."
+    },
+    "kirocrew-bundle-cache": {
+      "displayName": "App Bundle Cache",
+      "explanation": "macOS app container network and resource cache. Recommended to clean."
+    },
+    "kirocrew-shipit-cache": {
+      "displayName": "Auto-Update Cache (ShipIt)",
+      "explanation": "Temporary installer cache downloaded by the desktop auto-updater. Recommended to clean."
+    },
+    "kirocrew-sys-logs": {
+      "displayName": "System Runtime Logs",
+      "explanation": "KiroCrew logs under macOS Logs."
+    },
+    "chatglm-dawn-cache": {
+      "displayName": "ChatGLM Dawn Cache",
+      "explanation": "Graphics shader cache. Recommended to clean."
+    },
+    "windsurf-sys-cache": {
+      "displayName": "System App Cache",
+      "explanation": "Windsurf cache under macOS Caches. Recommended to clean."
+    },
+    "windsurf-shipit-cache": {
+      "displayName": "ShipIt Update Cache",
+      "explanation": "Installer cache retained by the auto-updater. Recommended to clean."
+    },
+    "windsurf-sys-logs": {
+      "displayName": "System Runtime Logs",
+      "explanation": "Windsurf logs under macOS Logs."
+    },
+    "claude-desktop-sys-cache": {
+      "displayName": "System App Cache",
+      "explanation": "Claude Desktop cache under macOS Caches. Recommended to clean."
+    },
+    "claude-desktop-shipit": {
+      "displayName": "ShipIt Update Cache",
+      "explanation": "Temporary update packages downloaded by the desktop auto-updater. Recommended to clean."
+    },
+    "claude-desktop-logs": {
+      "displayName": "Application Runtime Logs",
+      "explanation": "MCP and main desktop process runtime logs. Recommended to clean."
+    },
+    "chatgpt-sys-cache": {
+      "displayName": "App System Cache",
+      "explanation": "Network and asset cache for ChatGPT Desktop. Recommended to clean; does not affect sign-in state."
+    },
+    "chatgpt-shipit": {
+      "displayName": "ShipIt Update Cache",
+      "explanation": "Temporary update files downloaded by the client updater. Recommended to clean."
+    },
+    "chatgpt-helper-cache": {
+      "displayName": "ChatGPTHelper Cache & Diagnostics",
+      "explanation": "Async logs and diagnostic cache created by the helper process. Recommended to clean."
+    },
+    "chatgpt-app-cache": {
+      "displayName": "Local App Cache",
+      "explanation": "Local static asset cache directory. Recommended to clean."
+    },
+    "chatgpt-app-logs": {
+      "displayName": "Local Runtime Logs",
+      "explanation": "Local diagnostic logs for the desktop app. Recommended to clean."
+    },
+    "chatgpt-sys-logs": {
+      "displayName": "System Logs (com.openai.chat)",
+      "explanation": "ChatGPT runtime logs under macOS Logs."
+    },
+    "chatgpt-named-logs": {
+      "displayName": "System Logs (ChatGPT)",
+      "explanation": "Auxiliary ChatGPT logs under macOS Logs."
+    },
+    "chatgpt-protected-pairing": {
+      "displayName": "App Pairing Extensions (app_pairing_extensions)",
+      "explanation": "Desktop extension authorizations for \"Work with Apps\" editor pairing. Not recommended to clean."
+    },
+    "opencode-xdg-cache": {
+      "displayName": "OpenCode Cache Directory",
+      "explanation": "Download and build cache in the XDG cache directory. Recommended to clean."
+    },
+    "opencode-mac-cache": {
+      "displayName": "System Cache",
+      "explanation": "OpenCode cache under macOS Caches."
+    },
+    "cherry-sys-cache": {
+      "displayName": "System App Cache",
+      "explanation": "Cherry Studio cache under macOS Caches. Recommended to clean."
+    },
+    "cherry-sys-logs": {
+      "displayName": "System Runtime Logs",
+      "explanation": "Cherry Studio runtime logs. Recommended to clean."
+    },
+    "anythingllm-sys-logs": {
+      "displayName": "Runtime Logs",
+      "explanation": "Desktop diagnostic logs. Recommended to clean."
+    },
+    "stepfun-protected-storage": {
+      "displayName": "Sign-In & Local Storage (Local Storage)",
+      "explanation": "Desktop sign-in state and personal preferences. Not recommended to clean."
+    },
+    "stepfun-protected-cookies": {
+      "displayName": "Cookie Credentials (Cookies)",
+      "explanation": "Account sign-in session cookies. Locked and protected."
+    },
+    "kimi-sys-cache": {
+      "displayName": "Kimi System Cache",
+      "explanation": "Kimi cache under macOS Caches. Recommended to clean."
+    },
+    "kimi-sys-logs": {
+      "displayName": "Kimi Runtime Logs",
+      "explanation": "Kimi client diagnostic logs. Recommended to clean."
+    },
+    "kimi-protected-storage": {
+      "displayName": "Sign-In & Local Storage (Local Storage)",
+      "explanation": "Account sign-in and local state. Locked and protected."
+    },
+    "yuanbao-sys-cache": {
+      "displayName": "Yuanbao System Cache",
+      "explanation": "Yuanbao cache under macOS Caches. Recommended to clean."
+    },
+    "yuanbao-sys-logs": {
+      "displayName": "Yuanbao Runtime Logs",
+      "explanation": "Yuanbao runtime logs. Recommended to clean."
+    },
+    "yuanbao-protected-storage": {
+      "displayName": "Sign-In & Local Storage (Local Storage)",
+      "explanation": "Account sign-in state. Locked and protected."
+    },
+    "zed-sys-logs": {
+      "displayName": "Zed Runtime Logs",
+      "explanation": "Zed runtime and diagnostic logs. Recommended to clean."
+    },
+    "goose-sys-cache": {
+      "displayName": "System App Cache",
+      "explanation": "Goose Desktop cache under macOS Caches. Recommended to clean."
+    },
+    "goose-sys-logs": {
+      "displayName": "System Runtime Logs",
+      "explanation": "Goose logs under macOS Logs."
+    },
+    "warp-sys-cache": {
+      "displayName": "Warp Stable Cache",
+      "explanation": "Warp app cache under macOS Caches. Recommended to clean."
+    },
+    "warp-preview-cache": {
+      "displayName": "Warp Preview Cache",
+      "explanation": "Warp Preview cache under macOS Caches. Recommended to clean."
+    },
+    "warp-log": {
+      "displayName": "Warp Runtime Log (warp.log)",
+      "explanation": "Warp desktop runtime log file. Recommended to clean."
+    },
+    "warp-preview-log": {
+      "displayName": "Warp Preview Log",
+      "explanation": "Warp Preview diagnostic log file. Recommended to clean."
+    },
+    "warp-protected-themes": {
+      "displayName": "Custom Themes (themes)",
+      "explanation": "Personal custom terminal themes. Not recommended to clean."
+    },
+    "msty-sys-cache": {
+      "displayName": "System App Cache",
+      "explanation": "Msty Studio cache under macOS Caches. Recommended to clean."
+    },
+    "msty-shipit-cache": {
+      "displayName": "Auto-Update Cache (ShipIt)",
+      "explanation": "Temporary installer packages downloaded by the Msty Studio auto-updater. Recommended to clean."
+    },
+    "msty-sys-logs": {
+      "displayName": "System Runtime Logs",
+      "explanation": "Msty Studio logs under macOS Logs."
+    },
+    "msty-protected-models-mlx": {
+      "displayName": "MLX Model Weights (models-mlx)",
+      "explanation": "Local Apple Silicon MLX model files. Not recommended to clean."
+    },
+    "gpt4all-sys-cache": {
+      "displayName": "System App Cache",
+      "explanation": "GPT4All cache under macOS Caches. Recommended to clean."
+    },
+    "gpt4all-python-cache": {
+      "displayName": "Python SDK Model Cache",
+      "explanation": "GPT4All Python bindings cache directory. Review before cleaning."
+    },
+    "lobehub-sys-cache": {
+      "displayName": "System App Cache",
+      "explanation": "LobeHub cache under macOS Caches. Recommended to clean."
+    },
+    "lobehub-sys-logs": {
+      "displayName": "System Runtime Logs",
+      "explanation": "LobeHub logs under macOS Logs."
+    },
+    "lobehub-protected-legacy-db": {
+      "displayName": "Legacy Local Database (lobehub-storage)",
+      "explanation": "Local conversations and plugin data from earlier versions. Not recommended to clean."
+    },
+    "opencode-windows-local-logs": {
+      "displayName": "OpenCode Local Runtime Logs",
+      "explanation": "OpenCode diagnostic logs under Windows LocalAppData. Cleans .log files only."
+    },
+    "ollama-windows-logs": {
+      "displayName": "Ollama Runtime & Update Logs",
+      "explanation": "Official Ollama Windows diagnostic logs (app.log / server.log / server-#.log / upgrade.log). Matches .log files only without touching models or settings."
+    },
+    "warp-logs": {
+      "displayName": "Warp Runtime Logs",
+      "explanation": "Warp Windows runtime logs. Recommended to clean."
+    }
+  }
+}

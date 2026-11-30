@@ -56,6 +56,14 @@ public struct UninstallSkippedEntry: Hashable, Sendable {
     public let displayName: String
     public let path: String
     public let reason: String
+    public let reasonMessage: LocalizedMessage?
+
+    public init(displayName: String, path: String, reason: String, reasonMessage: LocalizedMessage? = nil) {
+        self.displayName = displayName
+        self.path = path
+        self.reason = reason
+        self.reasonMessage = reasonMessage
+    }
 }
 
 /// 阻止卸载继续的原因。
@@ -89,6 +97,7 @@ public struct UninstallPlan: Sendable {
     public let skipped: [UninstallSkippedEntry]
     public let blockers: [UninstallBlocker]
     public let warnings: [String]
+    public let warningMessages: [LocalizedMessage]
     /// 执行前再次检测运行中进程所需的匹配信息。
     let runningCheck: RunningCheck
 
@@ -123,6 +132,13 @@ public struct ClientInstallStatus: Hashable, Sendable {
 public struct UninstallFailure: Hashable, Sendable {
     public let entry: UninstallEntry
     public let reason: String
+    public let reasonMessage: LocalizedMessage?
+
+    public init(entry: UninstallEntry, reason: String, reasonMessage: LocalizedMessage? = nil) {
+        self.entry = entry
+        self.reason = reason
+        self.reasonMessage = reasonMessage
+    }
 }
 
 public struct UninstallPackageOutcome: Hashable, Sendable {
@@ -130,6 +146,15 @@ public struct UninstallPackageOutcome: Hashable, Sendable {
     public let commandLine: String
     public let success: Bool
     public let message: String
+    public let messageDetail: LocalizedMessage?
+
+    public init(entry: UninstallEntry, commandLine: String, success: Bool, message: String, messageDetail: LocalizedMessage? = nil) {
+        self.entry = entry
+        self.commandLine = commandLine
+        self.success = success
+        self.message = message
+        self.messageDetail = messageDetail
+    }
 }
 
 /// 一次卸载执行的结果。

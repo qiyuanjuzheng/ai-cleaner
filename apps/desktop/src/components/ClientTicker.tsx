@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { TransitionEvent } from 'react';
+import { useI18n } from '../i18n';
 import { formatBytes } from '../lib/format';
 import { motionDuration, prefersReducedMotion } from '../lib/motion';
 import { ClientLogo } from './ClientLogo';
@@ -58,6 +59,7 @@ export function ClientTicker({
   clients: TickerClient[];
   effectiveTheme: 'light' | 'dark';
 }) {
+  const { t, localizeClientName } = useI18n();
   const [items, setItems] = useState<Item[]>([]);
   const itemsRef = useRef<Item[]>([]);
   const known = useRef(new Set<string>());
@@ -137,7 +139,7 @@ export function ClientTicker({
   };
 
   return (
-    <div className="ticker-row" aria-label="已发现客户端" data-testid="client-ticker">
+    <div className="ticker-row" aria-label={t('hero.ticker.aria')} data-testid="client-ticker">
       <div
         className="ticker-track"
         aria-live="off"
@@ -166,7 +168,7 @@ export function ClientTicker({
                   whiteSpace: 'nowrap',
                 }}
               >
-                {client.name}
+                {localizeClientName(client.id, client.name)}
               </span>
               <span className="mono-num" style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--text-recommended)' }}>
                 {formatBytes(client.cleanableBytes)}

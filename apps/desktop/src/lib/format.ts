@@ -3,6 +3,7 @@ import type {
   ItemAgeFilter,
   ItemSortOrder,
   PlatformKind,
+  ResolvedLocale,
   ScanCategory,
   ScanStage,
 } from '../rpc/types';
@@ -29,11 +30,14 @@ export function formatBytes(bytes: number): string {
   return `${formatted} ${units[unitIndex]}`;
 }
 
-export function formatDateTime(iso: string | Date | null | undefined): string {
+export function formatDateTime(
+  iso: string | Date | null | undefined,
+  locale: ResolvedLocale = 'zh-CN'
+): string {
   if (!iso) return '—';
   const date = typeof iso === 'string' ? new Date(iso) : iso;
   if (Number.isNaN(date.getTime())) return '—';
-  return new Intl.DateTimeFormat('zh-CN', {
+  return new Intl.DateTimeFormat(locale, {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -43,11 +47,33 @@ export function formatDateTime(iso: string | Date | null | undefined): string {
   }).format(date);
 }
 
-export function formatTimeShort(iso: string | Date | null | undefined): string {
+export function formatShortDateTime(
+  iso: string | Date | null | undefined,
+  locale: ResolvedLocale = 'zh-CN'
+): string {
+  if (!iso) return '—';
+  const date = typeof iso === 'string' ? new Date(iso) : iso;
+  if (Number.isNaN(date.getTime())) return '—';
+  if (locale === 'zh-CN') {
+    return formatDateTime(date, 'zh-CN').slice(5, 16);
+  }
+  return new Intl.DateTimeFormat('en', {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(date);
+}
+
+export function formatTimeShort(
+  iso: string | Date | null | undefined,
+  locale: ResolvedLocale = 'zh-CN'
+): string {
   if (!iso) return '';
   const date = typeof iso === 'string' ? new Date(iso) : iso;
   if (Number.isNaN(date.getTime())) return '';
-  return new Intl.DateTimeFormat('zh-CN', {
+  return new Intl.DateTimeFormat(locale, {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
@@ -55,15 +81,15 @@ export function formatTimeShort(iso: string | Date | null | undefined): string {
   }).format(date);
 }
 
-export function formatShortMonthDay(date: Date): string {
-  return new Intl.DateTimeFormat('zh-CN', {
-    month: 'numeric',
-    day: 'numeric',
-  }).format(date);
+export function formatShortMonthDay(date: Date, locale: ResolvedLocale = 'zh-CN'): string {
+  if (locale === 'en') {
+    return new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' }).format(date);
+  }
+  return new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric' }).format(date);
 }
 
-export function formatFullDate(date: Date): string {
-  return new Intl.DateTimeFormat('zh-CN', {
+export function formatFullDate(date: Date, locale: ResolvedLocale = 'zh-CN'): string {
+  return new Intl.DateTimeFormat(locale, {
     year: 'numeric',
     month: 'long',
     day: 'numeric',
@@ -86,18 +112,40 @@ export function abbreviatePath(rawPath: string, platform: PlatformKind): string 
   return rawPath;
 }
 
-export function trashName(platform: PlatformKind): string {
+export function trashName(platform: PlatformKind, locale: ResolvedLocale = 'zh-CN'): string {
+  if (locale === 'en') {
+    return platform === 'windows' ? 'Recycle Bin' : 'Trash';
+  }
   return platform === 'macos' ? '废纸篓' : '回收站';
 }
 
-export function trashRestoreHint(platform: PlatformKind): string {
+export function trashRestoreHint(platform: PlatformKind, locale: ResolvedLocale = 'zh-CN'): string {
+  if (locale === 'en') {
+    if (platform === 'macos') {
+      return 'To restore, open Trash and choose "Put Back".';
+    }
+    if (platform === 'windows') {
+      return 'To restore, open the Recycle Bin and restore the file.';
+    }
+    return 'To restore, open your system Trash and restore the file.';
+  }
   if (platform === 'macos') {
     return '如需恢复，请在废纸篓中选择「放回原处」。';
   }
   return '如需恢复，可在系统回收站中还原对应文件。';
 }
 
-export function revealActionTitle(platform: PlatformKind): string {
+export function revealActionTitle(platform: PlatformKind, locale: ResolvedLocale = 'zh-CN'): string {
+  if (locale === 'en') {
+    switch (platform) {
+      case 'macos':
+        return 'Reveal in Finder';
+      case 'windows':
+        return 'Show in File Explorer';
+      case 'linux':
+        return 'Show in File Manager';
+    }
+  }
   switch (platform) {
     case 'macos':
       return '在 Finder 中显示';
@@ -108,13 +156,31 @@ export function revealActionTitle(platform: PlatformKind): string {
   }
 }
 
-export function diskLabel(platform: PlatformKind): string {
+export function diskLabel(platform: PlatformKind, locale: ResolvedLocale = 'zh-CN'): string {
+  if (locale === 'en') {
+    if (platform === 'windows') return 'System Drive';
+    if (platform === 'linux') return 'System Disk';
+    return 'Startup Disk';
+  }
   if (platform === 'windows') return '系统磁盘';
   if (platform === 'linux') return '系统磁盘';
   return '启动磁盘';
 }
 
-export function recommendationDisplayName(rec: CleanupRecommendation): string {
+export function recommendationDisplayName(
+  rec: CleanupRecommendation,
+  locale: ResolvedLocale = 'zh-CN'
+): string {
+  if (locale === 'en') {
+    switch (rec) {
+      case 'recommended':
+        return 'Recommended';
+      case 'reviewSuggested':
+        return 'Review Suggested';
+      case 'notRecommended':
+        return 'Not Recommended';
+    }
+  }
   switch (rec) {
     case 'recommended':
       return '建议清理';
@@ -125,7 +191,26 @@ export function recommendationDisplayName(rec: CleanupRecommendation): string {
   }
 }
 
-export function categoryDisplayName(category: ScanCategory): string {
+export function categoryDisplayName(
+  category: ScanCategory,
+  locale: ResolvedLocale = 'zh-CN'
+): string {
+  if (locale === 'en') {
+    switch (category) {
+      case 'sessions':
+        return 'Chat Sessions';
+      case 'cache':
+        return 'Cache';
+      case 'temporary':
+        return 'Temporary Files';
+      case 'logs':
+        return 'Logs';
+      case 'custom':
+        return 'Custom Directories';
+      case 'protectedData':
+        return 'Protected Data';
+    }
+  }
   switch (category) {
     case 'sessions':
       return '会话记录';
@@ -142,7 +227,26 @@ export function categoryDisplayName(category: ScanCategory): string {
   }
 }
 
-export function categoryShortTitle(category: ScanCategory): string {
+export function categoryShortTitle(
+  category: ScanCategory,
+  locale: ResolvedLocale = 'zh-CN'
+): string {
+  if (locale === 'en') {
+    switch (category) {
+      case 'sessions':
+        return 'Sessions';
+      case 'cache':
+        return 'Cache';
+      case 'temporary':
+        return 'Temp';
+      case 'logs':
+        return 'Logs';
+      case 'custom':
+        return 'Custom';
+      case 'protectedData':
+        return 'Protected';
+    }
+  }
   switch (category) {
     case 'sessions':
       return '会话';
@@ -159,7 +263,17 @@ export function categoryShortTitle(category: ScanCategory): string {
   }
 }
 
-export function stageDisplayName(stage: ScanStage): string {
+export function stageDisplayName(stage: ScanStage, locale: ResolvedLocale = 'zh-CN'): string {
+  if (locale === 'en') {
+    switch (stage) {
+      case 'scanningClients':
+        return 'Scanning clients';
+      case 'analyzingCacheFiles':
+        return 'Analyzing cache files';
+      case 'tallyingCleanableSpace':
+        return 'Tallying cleanable space';
+    }
+  }
   switch (stage) {
     case 'scanningClients':
       return '扫描客户端';
@@ -170,7 +284,19 @@ export function stageDisplayName(stage: ScanStage): string {
   }
 }
 
-export function ageFilterDisplayName(age: ItemAgeFilter): string {
+export function ageFilterDisplayName(age: ItemAgeFilter, locale: ResolvedLocale = 'zh-CN'): string {
+  if (locale === 'en') {
+    switch (age) {
+      case 'all':
+        return 'Any time';
+      case 'olderThan7Days':
+        return 'Older than 7 days';
+      case 'olderThan30Days':
+        return 'Older than 30 days';
+      case 'olderThan90Days':
+        return 'Older than 90 days';
+    }
+  }
   switch (age) {
     case 'all':
       return '全部时间';
@@ -183,7 +309,21 @@ export function ageFilterDisplayName(age: ItemAgeFilter): string {
   }
 }
 
-export function sortOrderDisplayName(sort: ItemSortOrder): string {
+export function sortOrderDisplayName(sort: ItemSortOrder, locale: ResolvedLocale = 'zh-CN'): string {
+  if (locale === 'en') {
+    switch (sort) {
+      case 'sizeDesc':
+        return 'Size: Largest First';
+      case 'sizeAsc':
+        return 'Size: Smallest First';
+      case 'modifiedDesc':
+        return 'Modified: Newest First';
+      case 'modifiedAsc':
+        return 'Modified: Oldest First';
+      case 'nameAsc':
+        return 'Name A–Z';
+    }
+  }
   switch (sort) {
     case 'sizeDesc':
       return '体积从大到小';

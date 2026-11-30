@@ -74,7 +74,8 @@ public struct UninstallExecutor: Sendable {
             if isCancelled() { break }
             let outcome = runner.uninstall(step)
             packageOutcomes.append(UninstallPackageOutcome(
-                entry: entry, commandLine: step.commandLine, success: outcome.success, message: outcome.message
+                entry: entry, commandLine: step.commandLine, success: outcome.success,
+                message: outcome.message, messageDetail: outcome.messageDetail
             ))
         }
 
@@ -83,30 +84,44 @@ public struct UninstallExecutor: Sendable {
             guard let url = entry.url else { continue }
             let normalized = PlatformPath.normalize(url)
 
-            if let reason = safetyGuard.validateUninstallTarget(url).blockReason {
-                skipped.append(UninstallFailure(entry: entry, reason: reason))
+            let targetCheck = safetyGuard.validateUninstallTarget(url)
+            if let reason = targetCheck.blockReason {
+                skipped.append(UninstallFailure(entry: entry, reason: reason, reasonMessage: targetCheck.localizedReason))
                 continue
             }
             if protectionUnreadable {
-                failed.append(UninstallFailure(entry: entry, reason: "无法读取项目保护设置，请检查设置后重试"))
+                failed.append(UninstallFailure(
+                    entry: entry,
+                    reason: "无法读取项目保护设置，请检查设置后重试",
+                    reasonMessage: LocalizedMessage(key: "core.cleanup.projectProtectionUnreadable")
+                ))
                 continue
             }
-            if let reason = UninstallPlanner.projectProtectionReason(
+            if let detail = UninstallPlanner.projectProtectionReasonDetail(
                 tier: entry.tier, path: normalized, protectedPaths: protectedPaths, caseInsensitive: caseInsensitive
             ) {
-                skipped.append(UninstallFailure(entry: entry, reason: reason))
+                skipped.append(UninstallFailure(entry: entry, reason: detail.reason, reasonMessage: detail.localized))
                 continue
             }
             guard let identity = try? platform.identity(at: url) else {
-                failed.append(UninstallFailure(entry: entry, reason: "条目不存在或已被外部移除"))
+                failed.append(UninstallFailure(
+                    entry: entry,
+                    reason: "条目不存在或已被外部移除",
+                    reasonMessage: LocalizedMessage(key: "core.cleanup.missingOrRemoved")
+                ))
                 continue
             }
             if let token = entry.identityToken, token != FileIdentityToken(identity) {
-                failed.append(UninstallFailure(entry: entry, reason: "条目在预览后被替换，请重新预览"))
+                failed.append(UninstallFailure(
+                    entry: entry,
+                    reason: "条目在预览后被替换，请重新预览",
+                    reasonMessage: LocalizedMessage(key: "core.uninstall.replacedAfterPreview")
+                ))
                 continue
             }
-            if let reason = safetyGuard.validateUninstallTargetRecursively(url, isCancelled: isCancelled).blockReason {
-                skipped.append(UninstallFailure(entry: entry, reason: reason))
+            let recursiveCheck = safetyGuard.validateUninstallTargetRecursively(url, isCancelled: isCancelled)
+            if let reason = recursiveCheck.blockReason {
+                skipped.append(UninstallFailure(entry: entry, reason: reason, reasonMessage: recursiveCheck.localizedReason))
                 continue
             }
 
@@ -117,7 +132,14 @@ public struct UninstallExecutor: Sendable {
             } catch {
                 let detail = (error as? TrashError)?.description ?? String(describing: error)
                 let hint = entry.kind == .appBundle ? "（若应用由管理员安装，请在访达中手动移除）" : ""
-                failed.append(UninstallFailure(entry: entry, reason: "移入废纸篓失败：\(detail)\(hint)"))
+                failed.append(UninstallFailure(
+                    entry: entry,
+                    reason: "移入废纸篓失败：\(detail)\(hint)",
+                    reasonMessage: LocalizedMessage(
+                        key: entry.kind == .appBundle ? "core.uninstall.trashAppFailed" : "core.cleanup.trashFailed",
+                        params: ["detail": .string(detail)]
+                    )
+                ))
             }
         }
         return finish()

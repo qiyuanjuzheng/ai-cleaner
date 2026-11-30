@@ -1,5 +1,6 @@
 import { EyeOff, FolderPlus, Shield, Sparkles, TrendingUp, X } from 'lucide-react';
 import type { CSSProperties } from 'react';
+import { useI18n } from '../i18n';
 import { extractCustomDirectoryId, formatBytes } from '../lib/format';
 import { accentColorForToken, EXCLUDED_ACCENT_FILL, EXCLUDED_ACCENT_TEXT, RECOMMENDATION_TEXT } from '../lib/theme';
 import type {
@@ -48,6 +49,7 @@ export function Sidebar({
   platform,
   effectiveTheme,
 }: SidebarProps) {
+  const { t, localizeClientName } = useI18n();
   const builtInClients = clients.filter((c) => c.kind === 'builtInClient');
   const tempClients = clients.filter((c) => c.kind === 'otherAITemp' || c.kind === 'unattributedTemp');
   const customClients = clients.filter((c) => c.kind === 'customDirectory');
@@ -65,7 +67,7 @@ export function Sidebar({
   );
 
   return (
-    <aside className="sidebar" aria-label="主导航侧栏">
+    <aside className="sidebar" aria-label={t('sidebar.ariaLabel')}>
       <div className="sidebar-header" data-tauri-drag-region>
         <div className={`brand-emblem ${isScanning ? 'scanning' : ''}`} aria-hidden="true" style={{ pointerEvents: 'none' }}>
           <Sparkles size={13} />
@@ -75,7 +77,7 @@ export function Sidebar({
 
       <nav className="sidebar-scroll">
         <div className="sidebar-section-header">
-          <span>总览</span>
+          <span>{t('sidebar.section.overview')}</span>
         </div>
 
         <button
@@ -86,9 +88,9 @@ export function Sidebar({
           data-testid="nav-all-clients"
         >
           <Sparkles size={16} style={{ color: 'var(--fill-recommended)', flexShrink: 0 }} />
-          <span className="sidebar-tile-title">空间总览</span>
+          <span className="sidebar-tile-title">{t('sidebar.nav.allClients')}</span>
           {overviewProtectedOnly ? (
-            <Shield size={13} style={{ color: 'var(--fill-risk)' }} aria-label="仅受保护数据" />
+            <Shield size={13} style={{ color: 'var(--fill-risk)' }} aria-label={t('sidebar.nav.protectedOnlyAria')} />
           ) : overviewBytesText ? (
             <span className="sidebar-tile-meta mono-num">{overviewBytesText}</span>
           ) : null}
@@ -100,15 +102,15 @@ export function Sidebar({
           style={{ '--tile-tint': 'var(--chart-2)' } as CSSProperties}
           onClick={() => onSelect({ kind: 'history' })}
           data-testid="nav-history"
-          title={`累计已清理 ${formatBytes(historicalFreedBytes)}`}
+          title={t('sidebar.nav.historyTitle', { size: formatBytes(historicalFreedBytes) })}
         >
           <TrendingUp size={16} style={{ color: 'var(--chart-2)', flexShrink: 0 }} />
-          <span className="sidebar-tile-title">清理记录</span>
+          <span className="sidebar-tile-title">{t('sidebar.nav.history')}</span>
           <span
             className="sidebar-tile-meta mono-num"
             style={historicalFreedBytes > 0 ? { color: RECOMMENDATION_TEXT.recommended, fontWeight: 600 } : undefined}
           >
-            {historicalFreedBytes > 0 ? formatBytes(historicalFreedBytes) : '暂无'}
+            {historicalFreedBytes > 0 ? formatBytes(historicalFreedBytes) : t('sidebar.nav.noneYet')}
           </span>
         </button>
 
@@ -118,22 +120,26 @@ export function Sidebar({
           style={{ '--tile-tint': EXCLUDED_ACCENT_FILL } as CSSProperties}
           onClick={() => onSelect({ kind: 'excluded' })}
           data-testid="nav-excluded"
-          title={excludedCount > 0 ? `已排除 ${excludedCount} 项，扫描时自动跳过` : '查看已排除的清理条目'}
+          title={
+            excludedCount > 0
+              ? t('sidebar.nav.excludedTitleSome', { count: excludedCount })
+              : t('sidebar.nav.excludedTitleNone')
+          }
         >
           <EyeOff size={16} style={{ color: EXCLUDED_ACCENT_TEXT, flexShrink: 0 }} />
-          <span className="sidebar-tile-title">已排除</span>
+          <span className="sidebar-tile-title">{t('sidebar.nav.excluded')}</span>
           <span
             className="sidebar-tile-meta mono-num"
             style={excludedCount > 0 ? { color: EXCLUDED_ACCENT_TEXT, fontWeight: 600 } : undefined}
           >
-            {excludedCount > 0 ? `${excludedCount} 项` : '0'}
+            {excludedCount > 0 ? t('sidebar.nav.excludedCount', { count: excludedCount }) : '0'}
           </span>
         </button>
 
         <div className="sidebar-section-header">
-          <span>AI 客户端</span>
+          <span>{t('sidebar.section.clients')}</span>
           {isScanning ? (
-            <span className="mono-num">扫描中</span>
+            <span className="mono-num">{t('hero.scanning.detecting')}</span>
           ) : reportSummary ? (
             <span className="mono-num">{reportSummary.detectedBuiltInClientsCount}</span>
           ) : null}
@@ -142,10 +148,10 @@ export function Sidebar({
         {/* 首次扫描前的引导提示（需求 11.11）。扫描进行中不显示：分组标题已显示“扫描中”。 */}
         {!reportSummary && !isScanning && builtInClients.length === 0 ? (
           <div className="sidebar-empty-hint" data-testid="sidebar-clients-pre-scan-hint">
-            扫描后将列出检测到的 AI 客户端
+            {t('sidebar.clients.preScanHint')}
           </div>
         ) : reportSummary && !isScanning && builtInClients.length === 0 ? (
-          <div className="sidebar-empty-hint">未检测到已安装的 AI 客户端</div>
+          <div className="sidebar-empty-hint">{t('sidebar.clients.noneDetected')}</div>
         ) : (
           builtInClients.map((client) => {
             const isSelected =
@@ -163,9 +169,9 @@ export function Sidebar({
                 data-testid={`nav-client-${client.id}`}
               >
                 <ClientLogo clientId={client.id} effectiveTheme={effectiveTheme} size={18} />
-                <span className="sidebar-tile-title">{client.name}</span>
+                <span className="sidebar-tile-title">{localizeClientName(client.id, client.name)}</span>
                 {protectedOnly ? (
-                  <Shield size={13} style={{ color: 'var(--fill-risk)' }} aria-label="仅受保护数据" />
+                  <Shield size={13} style={{ color: 'var(--fill-risk)' }} aria-label={t('sidebar.nav.protectedOnlyAria')} />
                 ) : (
                   <span className="sidebar-tile-meta mono-num">
                     {formatBytes(client.totalSizeBytes)}
@@ -179,7 +185,7 @@ export function Sidebar({
         {tempClients.length > 0 && (
           <>
             <div className="sidebar-section-header">
-              <span>系统临时目录</span>
+              <span>{t('sidebar.section.temp')}</span>
             </div>
             {tempClients.map((client) => {
               const isSelected = selection.kind === 'client' && selection.clientId === client.id;
@@ -194,7 +200,7 @@ export function Sidebar({
                   data-testid={`nav-client-${client.id}`}
                 >
                   <ClientLogo clientId={client.id} effectiveTheme={effectiveTheme} size={18} />
-                  <span className="sidebar-tile-title">{client.name}</span>
+                  <span className="sidebar-tile-title">{localizeClientName(client.id, client.name)}</span>
                   <span className="sidebar-tile-meta mono-num">{formatBytes(client.totalSizeBytes)}</span>
                 </button>
               );
@@ -203,7 +209,7 @@ export function Sidebar({
         )}
 
         <div className="sidebar-section-header">
-          <span>自定义目录</span>
+          <span>{t('sidebar.section.custom')}</span>
           {customDirs.length > 0 && <span className="mono-num">{customDirs.length}</span>}
         </div>
 
@@ -228,8 +234,8 @@ export function Sidebar({
                     <button
                       type="button"
                       className="sidebar-tile-remove"
-                      title="从扫描列表移除目录（保留文件）"
-                      aria-label={`移除自定义目录 ${client.name}`}
+                      title={t('sidebar.action.removeCustom')}
+                      aria-label={t('sidebar.action.removeCustomAria', { name: client.name })}
                       onClick={() => onRemoveCustomDir(customId)}
                     >
                       <X size={12} />
@@ -247,8 +253,8 @@ export function Sidebar({
                 <button
                   type="button"
                   className="sidebar-tile-remove"
-                  title="从扫描列表移除目录（保留文件）"
-                  aria-label={`移除自定义目录 ${dir.displayName}`}
+                  title={t('sidebar.action.removeCustom')}
+                  aria-label={t('sidebar.action.removeCustomAria', { name: dir.displayName })}
                   onClick={() => onRemoveCustomDir(dir.id)}
                 >
                   <X size={12} />
@@ -264,7 +270,7 @@ export function Sidebar({
           data-testid="sidebar-add-custom"
         >
           <FolderPlus size={15} style={{ flexShrink: 0 }} />
-          <span className="sidebar-tile-title">添加目录…</span>
+          <span className="sidebar-tile-title">{t('sidebar.action.addCustom')}</span>
         </button>
       </nav>
 

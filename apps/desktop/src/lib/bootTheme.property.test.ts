@@ -104,12 +104,12 @@ describe('boot sequence properties', () => {
 
         const setSettings = vi.fn(
           (patch: SettingsPatch): Promise<NormalizedSettingsDTO> =>
-            Promise.resolve({ ...saved, ...patch, seasonalPromptYear: null }),
+            Promise.resolve({ ...saved, seasonalPromptYear: null, language: 'system' as const, ...patch }),
         );
         const core = {
           handshake: vi.fn(() => delayed(timing.handshake, () => HELLO)),
           getSettings: vi.fn(() =>
-            delayed<NormalizedSettingsDTO>(timing.settings, () => ({ ...saved, seasonalPromptYear: null })),
+            delayed<NormalizedSettingsDTO>(timing.settings, () => ({ ...saved, seasonalPromptYear: null, language: 'system' })),
           ),
           setSettings,
         };

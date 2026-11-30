@@ -1,4 +1,5 @@
 import { Copy, FolderOpen, X } from 'lucide-react';
+import { useI18n } from '../i18n';
 import {
   categoryDisplayName,
   formatBytes,
@@ -26,7 +27,9 @@ export function FullTitleModal({
   'data-state': dataState,
   onAnimationEnd,
 }: FullTitleModalProps) {
-  const fullTitle = item.sessionTitle || item.preferredTitle;
+  const { locale, t, localizeItem } = useI18n();
+  const localized = localizeItem(item);
+  const fullTitle = item.sessionTitle || localized.preferredTitle;
 
   return (
     <div
@@ -38,8 +41,8 @@ export function FullTitleModal({
     >
       <div className="modal-panel motion-modal-panel" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>条目完整标题与详情</h3>
-          <button type="button" className="row-action-btn" onClick={onClose} aria-label="关闭">
+          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>{t('fullTitleModal.title')}</h3>
+          <button type="button" className="row-action-btn" onClick={onClose} aria-label={t('common.close')}>
             <X size={15} />
           </button>
         </div>
@@ -71,8 +74,8 @@ export function FullTitleModal({
             type="button"
             className="row-action-btn"
             style={{ flexShrink: 0 }}
-            title="复制标题"
-            aria-label="复制标题"
+            title={t('fullTitleModal.copyTitle')}
+            aria-label={t('fullTitleModal.copyTitle')}
             onClick={() => onCopyText(fullTitle)}
           >
             <Copy size={13} />
@@ -80,30 +83,30 @@ export function FullTitleModal({
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '8px 14px', fontSize: 12.5 }}>
-          <span style={{ color: 'var(--text-secondary)' }}>所属客户端</span>
-          <span>{item.clientName}</span>
+          <span style={{ color: 'var(--text-secondary)' }}>{t('fullTitleModal.client')}</span>
+          <span>{localized.clientName}</span>
 
           {item.sessionProjectName && (
             <>
-              <span style={{ color: 'var(--text-secondary)' }}>所属项目</span>
+              <span style={{ color: 'var(--text-secondary)' }}>{t('fullTitleModal.project')}</span>
               <span>{item.sessionProjectName}</span>
             </>
           )}
 
-          <span style={{ color: 'var(--text-secondary)' }}>分类 / 建议</span>
+          <span style={{ color: 'var(--text-secondary)' }}>{t('fullTitleModal.categoryRec')}</span>
           <span>
-            {categoryDisplayName(item.category)} · {recommendationDisplayName(item.recommendation)}
+            {categoryDisplayName(item.category, locale)} · {recommendationDisplayName(item.recommendation, locale)}
           </span>
 
-          <span style={{ color: 'var(--text-secondary)' }}>体积 / 修改时间</span>
+          <span style={{ color: 'var(--text-secondary)' }}>{t('fullTitleModal.sizeModified')}</span>
           <span className="mono-num">
-            {formatBytes(item.sizeBytes)} · {formatDateTime(item.modifiedAt)}
+            {formatBytes(item.sizeBytes)} · {formatDateTime(item.modifiedAt, locale)}
           </span>
 
-          <span style={{ color: 'var(--text-secondary)' }}>安全说明</span>
-          <span style={{ userSelect: 'text' }}>{item.hardProtectionReason || item.safetyNote}</span>
+          <span style={{ color: 'var(--text-secondary)' }}>{t('fullTitleModal.note')}</span>
+          <span style={{ userSelect: 'text' }}>{localized.hardProtectionReason || localized.safetyNote}</span>
 
-          <span style={{ color: 'var(--text-secondary)' }}>完整路径</span>
+          <span style={{ color: 'var(--text-secondary)' }}>{t('fullTitleModal.path')}</span>
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6, minWidth: 0 }}>
             <span className="mono-path" style={{ flex: 1, fontSize: 11.5, wordBreak: 'break-all', userSelect: 'text' }}>
               {item.path}
@@ -112,8 +115,8 @@ export function FullTitleModal({
               type="button"
               className="row-action-btn"
               style={{ flexShrink: 0 }}
-              title="复制路径"
-              aria-label="复制路径"
+              title={t('fullTitleModal.copyPath')}
+              aria-label={t('fullTitleModal.copyPath')}
               onClick={() => onCopyText(item.path)}
             >
               <Copy size={13} />
@@ -124,7 +127,7 @@ export function FullTitleModal({
         <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 4 }}>
           <button type="button" className="btn-subtle-pill" onClick={() => onReveal(item)}>
             <FolderOpen size={13} />
-            <span>{revealActionTitle(platform)}</span>
+            <span>{revealActionTitle(platform, locale)}</span>
           </button>
         </div>
       </div>

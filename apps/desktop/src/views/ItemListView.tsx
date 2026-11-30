@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
+import { localizeClientName, useI18n } from '../i18n';
 import {
   ageFilterDisplayName,
   categoryShortTitle,
@@ -145,6 +146,7 @@ export function ItemListView({
   onCopyPath,
   onInspectFullTitle,
 }: ItemListViewProps) {
+  const { t, locale } = useI18n();
   const [hoveredTier, setHoveredTier] = useState<CleanupRecommendation | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuAnchorRef = useRef<HTMLButtonElement | null>(null);
@@ -224,17 +226,28 @@ export function ItemListView({
       (filter.category === 'sessions' && !groupsSessionsByProject)
   );
 
-  const headerTitle = activeClient ? activeClient.name : '空间总览';
+  const headerTitle = activeClient
+    ? localizeClientName(activeClient.id, activeClient.name, t)
+    : t('sidebar.nav.allClients');
   const totalCleanableCount = scopeStats.recommendedCount + scopeStats.reviewCount;
   const headerSubtitle = activeClient
-    ? `共 ${totalCleanableCount} 项可清理${scopeStats.protectedCount > 0 ? ` · ${scopeStats.protectedCount} 项不建议清理` : ''}`
-    : `已检测 ${reportSummary.detectedBuiltInClientsCount} / ${reportSummary.totalBuiltInProfilesCount} 款客户端 · 共 ${reportSummary.totalItemCount} 项可清理`;
+    ? scopeStats.protectedCount > 0
+      ? t('items.clientSubtitleWithProtected', {
+          count: totalCleanableCount,
+          protected: scopeStats.protectedCount,
+        })
+      : t('items.clientSubtitle', { count: totalCleanableCount })
+    : t('items.overviewSubtitle', {
+        detected: reportSummary.detectedBuiltInClientsCount,
+        total: reportSummary.totalBuiltInProfilesCount,
+        count: reportSummary.totalItemCount,
+      });
 
   const noticeText =
     activeClient?.kind === 'unattributedTemp'
-      ? '系统临时目录未归属项已跳过其他用户文件、符号链接与活跃锁文件，所有条目均需手动单选确认。'
+      ? t('items.unattributedHint')
       : !activeClient && reportSummary.skippedProtectedCount > 0
-        ? `已自动跳过 ${reportSummary.skippedProtectedCount} 项系统与敏感路径。`
+        ? t('items.skippedProtectedHint', { count: reportSummary.skippedProtectedCount })
         : null;
 
   const tiers: Array<{ tier: CleanupRecommendation; bytes: number; count: number }> = [
@@ -285,10 +298,10 @@ export function ItemListView({
                           disabled={isCleaning || isScanning}
                           onClick={() => onRequestUninstall(activeClient)}
                           data-testid="uninstall-client-btn"
-                          title={`卸载 ${activeClient.name}`}
+                          title={t('items.uninstallTitle', { client: headerTitle })}
                         >
                           <Trash2 size={13} style={{ color: RECOMMENDATION_TEXT.notRecommended }} />
-                          <span>卸载…</span>
+                          <span>{t('items.uninstallShort')}</span>
                         </button>
                       )}
 
@@ -302,7 +315,7 @@ export function ItemListView({
                       >
                         <Sparkles size={13} />
                         <span className="mono-num">
-                          勾选建议清理项 · {formatBytes(scopeStats.recommendedBytes)}
+                          {t('items.selectRecommendedCta', { size: formatBytes(scopeStats.recommendedBytes) })}
                         </span>
                       </button>
                     )}
@@ -331,11 +344,19 @@ export function ItemListView({
                       >
                         <span className="tier-dot" style={{ background: tint }} />
                         <div style={{ minWidth: 0 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11.5 }}>
-                            <span style={{ color: isSelected ? 'var(--text-primary)' : 'var(--text-secondary)', fontWeight: isSelected ? 600 : 500 }}>
-                              {recommendationDisplayName(tier)}
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11.5, minWidth: 0 }}>
+                            <span
+                              style={{
+                                color: isSelected ? 'var(--text-primary)' : 'var(--text-secondary)',
+                                fontWeight: isSelected ? 600 : 500,
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {recommendationDisplayName(tier, locale)}
                             </span>
-                            <span className="mono-num" style={{ fontSize: 10.5, color: 'var(--text-tertiary)' }}>
+                            <span className="mono-num" style={{ fontSize: 10.5, color: 'var(--text-tertiary)', flexShrink: 0 }}>
                               ({count})
                             </span>
                           </div>
@@ -361,14 +382,14 @@ export function ItemListView({
       </div>
 
       <div className="control-bar">
-        <div className="segmented-track" role="tablist" aria-label="按类别筛选">
+        <div className="segmented-track" role="tablist" aria-label={t('items.filterByCategoryAria')}>
           <button
             type="button"
             className={`segmented-btn ${!filter.category ? 'active' : ''}`}
             onClick={() => onChangeFilter({ category: null })}
             data-testid="cat-filter-all"
           >
-            全部
+            {t('common.all')}
           </button>
           {ALL_CATEGORIES.map((category) => (
             <button
@@ -378,7 +399,7 @@ export function ItemListView({
               onClick={() => onChangeFilter({ category })}
               data-testid={`cat-filter-${category}`}
             >
-              {categoryShortTitle(category)}
+              {categoryShortTitle(category, locale)}
             </button>
           ))}
         </div>
@@ -392,7 +413,7 @@ export function ItemListView({
             onClick={onResetFilters}
             data-testid="reset-filters-btn"
           >
-            重置筛选
+            {t('items.resetFilters')}
           </button>
         )}
 
@@ -401,12 +422,12 @@ export function ItemListView({
             type="button"
             className="toolbar-btn control-bar-collapsible"
             onClick={() => onOpenClientProjects(selection.clientId)}
-            title="查看当前客户端的项目会话"
-            aria-label="项目会话"
+            title={t('items.projectSessionsTitle')}
+            aria-label={t('items.projectSessionsLabel')}
             data-testid="open-project-sessions-btn"
           >
             <FolderKanban size={13} />
-            <span className="control-bar-collapsible-label">项目会话</span>
+            <span className="control-bar-collapsible-label">{t('items.projectSessionsLabel')}</span>
           </button>
         )}
 
@@ -416,8 +437,8 @@ export function ItemListView({
             type="text"
             value={searchInput}
             onChange={(e) => onChangeSearchInput(e.target.value)}
-            placeholder="搜索条目、项目或路径…"
-            aria-label="搜索条目"
+            placeholder={t('items.searchPlaceholder')}
+            aria-label={t('items.searchAria')}
             data-testid="items-search-input"
           />
           {searchInput && (
@@ -425,7 +446,7 @@ export function ItemListView({
               type="button"
               style={{ border: 'none', background: 'transparent', padding: 0, color: 'var(--text-tertiary)' }}
               onClick={() => onChangeSearchInput('')}
-              aria-label="清空搜索"
+              aria-label={t('items.clearSearchAria')}
             >
               <X size={13} />
             </button>
@@ -438,8 +459,8 @@ export function ItemListView({
           className="toolbar-btn icon-only"
           style={{ position: 'relative' }}
           onClick={openOptionsMenu}
-          aria-label="排序、时间筛选与批量操作"
-          title="排序、时间筛选与批量操作"
+          aria-label={t('items.controlsMenuAria')}
+          title={t('items.controlsMenuAria')}
           data-testid="control-options-btn"
         >
           <SlidersHorizontal size={14} />
@@ -474,8 +495,8 @@ export function ItemListView({
             data-testid="control-options-menu"
           >
             {/* 窄容器（< 640 px）下分类分段控件收入此分组，显隐由 app.css 的容器查询控制（需求 11.3）。 */}
-            <div className="control-menu-category" role="group" aria-label="分类" data-testid="control-menu-category">
-              <div className="popover-menu-label">分类</div>
+            <div className="control-menu-category" role="group" aria-label={t('items.filter.category')} data-testid="control-menu-category">
+              <div className="popover-menu-label">{t('items.filter.category')}</div>
               {([null, ...ALL_CATEGORIES] as Array<ScanCategory | null>).map((category) => (
                 <button
                   key={category ?? 'all'}
@@ -488,13 +509,13 @@ export function ItemListView({
                   data-testid={`menu-cat-filter-${category ?? 'all'}`}
                 >
                   <span style={{ width: 12 }}>{(filter.category ?? null) === category ? '✓' : ''}</span>
-                  <span>{category ? categoryShortTitle(category) : '全部'}</span>
+                  <span>{category ? categoryShortTitle(category, locale) : t('common.all')}</span>
                 </button>
               ))}
               <div className="popover-menu-sep" />
             </div>
 
-            <div className="popover-menu-label">修改时间筛选</div>
+            <div className="popover-menu-label">{t('items.filter.ageHeading')}</div>
             {AGE_OPTIONS.map((age) => (
               <button
                 key={age}
@@ -506,12 +527,12 @@ export function ItemListView({
                 }}
               >
                 <span style={{ width: 12 }}>{(filter.age ?? 'all') === age ? '✓' : ''}</span>
-                <span>{ageFilterDisplayName(age)}</span>
+                <span>{ageFilterDisplayName(age, locale)}</span>
               </button>
             ))}
 
             <div className="popover-menu-sep" />
-            <div className="popover-menu-label">排序方式</div>
+            <div className="popover-menu-label">{t('items.filter.sortHeading')}</div>
             {SORT_OPTIONS.map((sort) => (
               <button
                 key={sort}
@@ -523,14 +544,14 @@ export function ItemListView({
                 }}
               >
                 <span style={{ width: 12 }}>{sortOrder === sort ? '✓' : ''}</span>
-                <span>{sortOrderDisplayName(sort)}</span>
+                <span>{sortOrderDisplayName(sort, locale)}</span>
               </button>
             ))}
 
             {filter.category === 'sessions' && (
               <>
                 <div className="popover-menu-sep" />
-                <div className="popover-menu-label">会话分组</div>
+                <div className="popover-menu-label">{t('items.filter.groupHeading')}</div>
                 <button
                   type="button"
                   className="popover-menu-item"
@@ -541,7 +562,7 @@ export function ItemListView({
                   data-testid="menu-session-group-project"
                 >
                   <span style={{ width: 12 }}>{groupsSessionsByProject ? '✓' : ''}</span>
-                  <span>按项目会话分组</span>
+                  <span>{t('items.groupBy.projectSessions')}</span>
                 </button>
                 <button
                   type="button"
@@ -553,13 +574,13 @@ export function ItemListView({
                   data-testid="menu-session-group-recommendation"
                 >
                   <span style={{ width: 12 }}>{!groupsSessionsByProject ? '✓' : ''}</span>
-                  <span>按清理建议</span>
+                  <span>{t('items.groupBy.recommendation')}</span>
                 </button>
               </>
             )}
 
             <div className="popover-menu-sep" />
-            <div className="popover-menu-label">批量选择</div>
+            <div className="popover-menu-label">{t('items.bulkHeading')}</div>
             <button
               type="button"
               className="popover-menu-item"
@@ -568,7 +589,7 @@ export function ItemListView({
                 setMenuOpen(false);
               }}
             >
-              全选当前列表
+              {t('items.bulk.selectAllVisible')}
             </button>
             <button
               type="button"
@@ -578,7 +599,7 @@ export function ItemListView({
                 setMenuOpen(false);
               }}
             >
-              反选
+              {t('items.bulk.invert')}
             </button>
           </div>
         </Presence>

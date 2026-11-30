@@ -12,6 +12,7 @@ import { SeasonalInvitationDialog } from './components/SeasonalInvitationDialog'
 import { Sidebar } from './components/Sidebar';
 import { Toolbar } from './components/Toolbar';
 import { TrashConfirmationModal } from './components/TrashConfirmationModal';
+import { UninstallDialog } from './components/UninstallDialog';
 import { formatTimeShort } from './lib/format';
 import { matchShortcutEvent } from './lib/shortcuts';
 import { accentColorForToken, EXCLUDED_ACCENT_FILL } from './lib/theme';
@@ -188,10 +189,12 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   // Modals
   const [showingAddCustom, setShowingAddCustom] = useState(false);
   const [inspectedItem, setInspectedItem] = useState<CleanableItemDTO | null>(null);
+  const [uninstallTargetClient, setUninstallTargetClient] = useState<ClientSummaryDTO | null>(null);
   // 模态框关闭时数据立即清空；保留最后的内容供退出动画期间显示。
   const retainedRiskItem = useRetainedValue(pendingRiskItem);
   const retainedTrashPreview = useRetainedValue(trashPreview);
   const retainedInspectedItem = useRetainedValue(inspectedItem);
+  const retainedUninstallClient = useRetainedValue(uninstallTargetClient);
 
   useEffect(() => {
     document.documentElement.dataset.platform = platform;
@@ -1045,6 +1048,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
               void refreshExcluded();
             }}
             onOpenClientProjects={(clientId) => setSidebarSelection({ kind: 'clientProjects', clientId })}
+            onRequestUninstall={(client) => setUninstallTargetClient(client)}
             onSelectRecommendedInScope={() => void handleApplySelectionOp('selectRecommendedInScope')}
             onSelectAllVisible={() => void handleApplySelectionOp('selectAllVisible')}
             onInvertVisible={() => void handleApplySelectionOp('invertVisible')}
@@ -1185,6 +1189,35 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
             onClose={() => setInspectedItem(null)}
             onCopyText={handleCopyText}
             onReveal={handleRevealItem}
+          />
+        )}
+      </Presence>
+
+      <Presence present={uninstallTargetClient !== null}>
+        {retainedUninstallClient && (
+          <UninstallDialog
+            client={retainedUninstallClient}
+            platform={platform}
+            onPreview={(params) => core.previewUninstall(params)}
+            onExecute={async (params) => {
+              const res = await core.executeUninstall(params);
+              if (typeof res.reportRevision === 'number') {
+                setReportRevision(res.reportRevision);
+              }
+              if (res.historyError) {
+                handleCoreError(new CoreRpcError(res.historyError));
+              }
+              if (scanId) {
+                void refreshReportSnapshot(scanId);
+              }
+              void refreshHistory();
+              void refreshDiskCapacity();
+              return res;
+            }}
+            onCopyText={handleCopyText}
+            onClose={() => {
+              setUninstallTargetClient(null);
+            }}
           />
         )}
       </Presence>

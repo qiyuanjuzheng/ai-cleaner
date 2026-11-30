@@ -15,6 +15,7 @@ public enum PlatformKind: String, Codable, Hashable, Sendable {
 public enum PathPlaceholder: String, CaseIterable, Hashable, Sendable {
     case home, tmp                                   // 三端
     case appSupport, caches, logs                    // macOS
+    case applications                                // macOS 系统级应用目录 /Applications（仅卸载规则使用）
     case appData, localAppData                       // Windows
     case xdgConfig, xdgCache, xdgData                // Linux
 }
@@ -410,6 +411,9 @@ public struct SandboxPlatformAdapter: PlatformAdapter {
             return homeDirectory.appendingPathComponent("Library/Caches", isDirectory: true)
         case (.macos, .logs):
             return homeDirectory.appendingPathComponent("Library/Logs", isDirectory: true)
+        case (.macos, .applications):
+            // 沙箱测试不得触碰真实 /Applications：映射到沙箱主目录下的独立目录。
+            return homeDirectory.appendingPathComponent("SystemApplications", isDirectory: true)
         case (.windows, .appData):
             return homeDirectory.appendingPathComponent("AppData/Roaming", isDirectory: true)
         case (.windows, .localAppData):

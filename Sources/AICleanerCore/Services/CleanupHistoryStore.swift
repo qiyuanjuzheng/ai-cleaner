@@ -29,8 +29,12 @@ public struct CleanupHistoryStore: Sendable {
 
     /// 将一次成功的 `CleanupResult` 追加写入历史统计（若本次无实际移入条目则不写入）
     @discardableResult
-    public func record(result: CleanupResult, at timestamp: Date? = nil) throws -> CleanupHistoryRecord? {
-        guard let entry = CleanupHistoryRecord.from(result: result, at: timestamp) else {
+    public func record(
+        result: CleanupResult,
+        at timestamp: Date? = nil,
+        kind: CleanupOperationKind? = nil
+    ) throws -> CleanupHistoryRecord? {
+        guard let entry = CleanupHistoryRecord.from(result: result, at: timestamp, kind: kind) else {
             return nil
         }
         try append(entry)

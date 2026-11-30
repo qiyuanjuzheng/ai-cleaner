@@ -790,3 +790,106 @@ public struct SafetyGuard: Sendable {
         "keychain", "keychain-db", "pem", "p12", "pfx", "key", "jks", "keystore", "kdbx"
     ]
 }
+
+// MARK: - 卸载专用校验
+
+extension SafetyGuard {
+    /// 卸载时允许移走的 `~/Library` 敏感目录的直接子项（偏好 plist、HTTP 存储、Cookie），仅限声明过的精确路径。
+    private static let uninstallResidueParents: [String] = [
+        "Library/Preferences", "Library/HTTPStorages", "Library/Cookies"
+    ]
+
+    /// 卸载模式下仍绝不允许整体移除的通用目录（精确匹配）。客户端自身的根目录（如 `~/.cursor`）在卸载模式下允许。
+    private static let uninstallForbiddenUserRoots: [String] = [
+        "Desktop", "Documents", "Downloads", "Pictures", "Movies", "Music", "Public",
+        "Applications", "Library", "Library/Application Support", "Library/Caches", "Library/Logs",
+        ".config", ".local", ".local/share", ".cache"
+    ]
+
+    /// 校验卸载计划中的单个目标。目标必须来自规则声明（由 `UninstallPlanner` 保证），此处是纵深防御：
+    /// - 系统目录、`/Applications` 根、用户主目录、通用用户目录与 `.ssh` / `.gnupg` / `Keychains` 永远拒绝；
+    /// - 允许客户端根目录、凭据与主库（由用户在卸载对话框中显式勾选）；
+    /// - 符号链接只移除链接本身，绝不穿透；特殊系统节点（Socket/FIFO/设备）拒绝。
+    public func validateUninstallTarget(_ url: URL) -> SafetyDecision {
+        guard url.isFileURL else { return .blocked(reason: "仅支持本地文件路径") }
+        let raw = PlatformPath.normalize(url)
+        guard !raw.isEmpty else { return .blocked(reason: "无效的路径") }
+        if platform.platform == .windows, let reason = windowsReparseBoundary(for: url) {
+            return .blocked(reason: reason)
+        }
+
+        let caseInsensitive = platform.pathsAreCaseInsensitive
+        for path in pathCandidates(for: url) {
+            let hard = validateHardProtection(path: path, allowContainerRoots: true, allowUserOverride: true)
+            guard hard.isAllowed else { return hard }
+
+            if path.isEmpty || PlatformPath.isRoot(path) || Self.blockedExactSystemPaths.contains(path) {
+                return .blocked(reason: "系统根目录或核心路径不允许操作：\(path)")
+            }
+            for prefix in Self.blockedSystemPrefixes where path.hasPrefix(prefix) {
+                return .blocked(reason: "系统受保护目录不允许操作：\(path)")
+            }
+
+            let comparablePath = caseInsensitive ? path.lowercased() : path
+            let homes = caseInsensitive ? lowerHomePathVariants : homePathVariants
+            if homes.contains(comparablePath) {
+                return .blocked(reason: "用户主目录不允许作为卸载目标")
+            }
+            for home in homes {
+                for relative in Self.blockedSensitiveUserSubtrees {
+                    let rel = caseInsensitive ? relative.lowercased() : relative
+                    let full = "\(home)/\(rel)"
+                    guard comparablePath == full || comparablePath.hasPrefix(full + "/") else { continue }
+                    let isResidueParent = Self.uninstallResidueParents.contains(relative)
+                    let remainder = comparablePath.dropFirst(full.count + 1)
+                    let isDirectChild = comparablePath != full && !remainder.isEmpty && !remainder.contains("/")
+                    if isResidueParent && isDirectChild { continue }
+                    return .blocked(reason: "系统或隐私敏感目录受保护，禁止卸载清理：~/\(relative)")
+                }
+                for relative in Self.uninstallForbiddenUserRoots {
+                    let rel = caseInsensitive ? relative.lowercased() : relative
+                    if comparablePath == "\(home)/\(rel)" {
+                        return .blocked(reason: "不能整体移除通用目录：~/\(relative)")
+                    }
+                }
+            }
+        }
+
+        guard let identity = try? platform.identity(at: url) else { return .allowed }
+        return Self.validateSpecialNode(identity: identity, url: url)
+    }
+
+    /// 移入前复核目标及目录后代：绝不进入符号链接或重解析点，后代中出现系统凭据目录（`.ssh` 等）即拒绝。
+    /// 与普通清理不同，客户端自身的凭据与主库属于用户显式勾选的卸载内容，不在此拦截。
+    public func validateUninstallTargetRecursively(
+        _ url: URL,
+        isCancelled: @Sendable () -> Bool = { false }
+    ) -> SafetyDecision {
+        let base = validateUninstallTarget(url)
+        guard base.isAllowed else { return base }
+        guard let rootIdentity = try? platform.identity(at: url), rootIdentity.kind == .directory else {
+            return .allowed
+        }
+        var stack: [URL] = [url]
+        while let directory = stack.popLast() {
+            if isCancelled() { return .allowed }
+            guard let children = try? platform.contentsOfDirectory(at: directory) else {
+                return .blocked(reason: "无法检查目录内容")
+            }
+            for child in children {
+                let name = PlatformPath.lastPathComponent(PlatformPath.normalize(child)).lowercased()
+                if Self.systemProtectedStorageNames.contains(name) {
+                    return .blocked(reason: "目录内包含系统凭据目录：\(name)")
+                }
+                guard let identity = try? platform.identity(at: child) else {
+                    return .blocked(reason: "无法检查目录内的条目：\(child.lastPathComponent)")
+                }
+                if platform.platform == .windows, identity.kind.isLinkOrReparsePoint {
+                    return .blocked(reason: "Windows 符号链接或重解析点受保护")
+                }
+                if identity.kind == .directory { stack.append(child) }
+            }
+        }
+        return .allowed
+    }
+}

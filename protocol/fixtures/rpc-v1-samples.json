@@ -73,6 +73,18 @@
       "id": 10,
       "method": "settings.set",
       "params": { "appearanceMode": "system", "themeId": "default", "seasonalPromptYear": 2026 }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 11,
+      "method": "uninstall.preview",
+      "params": { "clientId": "cursor", "includeUserData": false, "includeCredentials": false }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 12,
+      "method": "uninstall.execute",
+      "params": { "confirmationToken": "UNINSTALL-TOKEN-1", "acknowledgedDataLoss": false }
     }
   ],
   "settingsResponses": [

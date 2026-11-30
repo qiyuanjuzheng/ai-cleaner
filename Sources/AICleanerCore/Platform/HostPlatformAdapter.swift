@@ -79,6 +79,7 @@ public struct HostPlatformAdapter: PlatformAdapter {
         case (.macos, .appSupport): return homeDirectory.appendingPathComponent("Library/Application Support", isDirectory: true)
         case (.macos, .caches): return homeDirectory.appendingPathComponent("Library/Caches", isDirectory: true)
         case (.macos, .logs): return homeDirectory.appendingPathComponent("Library/Logs", isDirectory: true)
+        case (.macos, .applications): return URL(fileURLWithPath: "/Applications", isDirectory: true)
         case (.windows, .appData): return Self.knownPath(AICL_KNOWN_PATH_WIN_ROAMING_APPDATA)
         case (.windows, .localAppData): return Self.knownPath(AICL_KNOWN_PATH_WIN_LOCAL_APPDATA)
         case (.linux, .xdgConfig): return xdgPath("XDG_CONFIG_HOME", fallback: ".config")

@@ -67,8 +67,61 @@ Tauri 版在工具栏提供「检查更新」。macOS、Windows 和 Linux AppIma
 
 ## 支持的客户端
 
-- **国内客户端**　WorkBuddy（腾讯 WorkBuddy / CodeBuddy）、豆包工作伙伴 / 豆包（Doubao / DoubaoWork）、WorkDaddy、DeepSeek Harness、Trae / Trae CN、Qoder、通义灵码（Lingma）、Qwen Code、ZCode / 智谱清言（ChatGLM）、阶跃星辰（StepFun）、Kimi、腾讯元宝。
-- **其他客户端**　Claude Code、Codex、Cursor、Windsurf、Claude Desktop、ChatGPT Desktop、OpenCode、Pi、Gemini / Antigravity、Kiro、KiroCrew、Goose、OpenClaw、Aider、Warp、Msty Studio、GPT4All、LobeHub、Continue、Amp、GitHub Copilot、Multica、Cherry Studio、AnythingLLM、T3 Code、Ollama、LM Studio、Chatbox、Jan、Zed。
+当前共内置 **42 款** AI 客户端（macOS 42 款 / Windows 41 款 / Linux 35 款）。
+
+> 说明：**支持（含卸载）** 表示同时支持空间扫描清理与应用/CLI 卸载；**支持（仅扫描）** 表示 IDE 插件、Windows/Linux 系统级包或纯数据目录形态，仅提供扫描清理与数据清除；**—** 表示该平台暂无官方客户端或暂未收录规则。Windows 卸载仅处理 `%LOCALAPPDATA%\Programs` 等用户级安装目录，Linux 卸载仅处理用户级 AppImage / `~/.local` 及用户级包管理器安装。
+
+### 国内客户端（12 款）
+
+| 客户端 | 形态 | macOS | Windows | Linux |
+| --- | --- | :---: | :---: | :---: |
+| WorkBuddy（腾讯 WorkBuddy / CodeBuddy） | 桌面 Agent | 支持（含卸载） | 支持（含卸载） | 支持（仅扫描） |
+| 豆包工作伙伴 / 豆包（Doubao / DoubaoWork） | 桌面 Agent | 支持（含卸载） | 支持（含卸载） | — |
+| WorkDaddy | 桌面 Agent | 支持（含卸载） | 支持（含卸载） | 支持（仅扫描） |
+| DeepSeek Harness | 桌面 / CLI | 支持（含卸载） | 支持（含卸载） | 支持（仅扫描） |
+| Trae / Trae CN | AI IDE | 支持（含卸载） | 支持（含卸载） | — |
+| Qoder | AI IDE | 支持（含卸载） | 支持（含卸载） | — |
+| 通义灵码（Lingma） | IDE 插件 | 支持（仅扫描） | 支持（仅扫描） | 支持（仅扫描） |
+| Qwen Code | CLI Agent | 支持（含卸载） | 支持（仅扫描） | 支持（含卸载） |
+| ZCode / 智谱清言（ChatGLM） | AI IDE / 桌面 | 支持（含卸载） | 支持（含卸载） | 支持（仅扫描） |
+| 阶跃星辰（StepFun） | 桌面端 | 支持（含卸载） | 支持（含卸载） | — |
+| Kimi | 桌面端 | 支持（含卸载） | 支持（含卸载） | — |
+| 腾讯元宝 | 桌面端 | 支持（含卸载） | 支持（含卸载） | — |
+
+### 国际与开源客户端（30 款）
+
+| 客户端 | 形态 | macOS | Windows | Linux |
+| --- | --- | :---: | :---: | :---: |
+| Claude Code | CLI Agent | 支持（含卸载） | 支持（含卸载） | 支持（含卸载） |
+| Codex | 桌面 / CLI | 支持（含卸载） | 支持（含卸载） | 支持（含卸载） |
+| Cursor | AI IDE | 支持（含卸载） | 支持（含卸载） | 支持（含卸载） |
+| Windsurf | AI IDE | 支持（含卸载） | 支持（含卸载） | 支持（仅扫描） |
+| Claude Desktop | 桌面端 | 支持（含卸载） | 支持（含卸载） | 支持（仅扫描） |
+| ChatGPT Desktop | 桌面端 | 支持（含卸载） | — | — |
+| OpenCode | 桌面 / CLI | 支持（含卸载） | 支持（含卸载） | 支持（含卸载） |
+| Pi | CLI Agent | 支持（含卸载） | 支持（仅扫描） | 支持（含卸载） |
+| Gemini / Antigravity | 桌面 / CLI | 支持（含卸载） | 支持（含卸载） | 支持（含卸载） |
+| Kiro | AI IDE | 支持（含卸载） | 支持（含卸载） | 支持（仅扫描） |
+| KiroCrew | 桌面 Agent | 支持（含卸载） | 支持（含卸载） | 支持（含卸载） |
+| Goose | 桌面 / CLI | 支持（含卸载） | 支持（含卸载） | 支持（含卸载） |
+| OpenClaw | 本地 Agent 网关 | 支持（含卸载） | 支持（仅扫描） | 支持（含卸载） |
+| Aider | CLI Agent | 支持（含卸载） | 支持（仅扫描） | 支持（含卸载） |
+| Warp | AI 终端 | 支持（含卸载） | 支持（含卸载） | 支持（仅扫描） |
+| Msty Studio | 本地模型桌面端 | 支持（含卸载） | 支持（含卸载） | 支持（含卸载） |
+| GPT4All | 本地模型桌面端 | 支持（含卸载） | 支持（含卸载） | 支持（含卸载） |
+| LobeHub | 桌面端 | 支持（含卸载） | 支持（含卸载） | 支持（含卸载） |
+| Continue | IDE 插件 | 支持（仅扫描） | 支持（仅扫描） | 支持（仅扫描） |
+| Amp | CLI Agent | 支持（含卸载） | 支持（仅扫描） | 支持（含卸载） |
+| GitHub Copilot | CLI Agent | 支持（含卸载） | 支持（仅扫描） | 支持（含卸载） |
+| Multica | 桌面 Agent | 支持（含卸载） | 支持（含卸载） | 支持（仅扫描） |
+| Cherry Studio | 桌面端 | 支持（含卸载） | 支持（含卸载） | 支持（含卸载） |
+| AnythingLLM | 本地模型桌面端 | 支持（含卸载） | 支持（含卸载） | 支持（含卸载） |
+| T3 Code | AI IDE | 支持（含卸载） | 支持（含卸载） | 支持（仅扫描） |
+| Ollama | 本地模型引擎 | 支持（含卸载） | 支持（含卸载） | 支持（含卸载） |
+| LM Studio | 本地模型桌面端 | 支持（含卸载） | 支持（含卸载） | 支持（含卸载） |
+| Chatbox | 桌面端 | 支持（含卸载） | 支持（含卸载） | 支持（含卸载） |
+| Jan | 本地模型桌面端 | 支持（含卸载） | 支持（含卸载） | 支持（仅扫描） |
+| Zed | AI 编辑器 | 支持（含卸载） | 支持（含卸载） | 支持（含卸载） |
 
 ## macOS 源码构建环境
 

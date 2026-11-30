@@ -3,216 +3,707 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f4fbfb">
-  <meta name="description" content="AI Cleaner 是一款 macOS 原生清理工具。只读扫描 AI 客户端的会话、缓存和日志，确认后将选定文件移入废纸篓。">
-  <title>AI Cleaner — 给 AI 客户端腾出空间</title>
+  <meta name="theme-color" content="#070b14">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="AI Cleaner 是一款面向 macOS、Windows 与 Linux 的跨平台 AI 客户端清理与安全卸载工具。只读扫描 42 款 AI 客户端的会话、缓存、日志与 /tmp 临时文件，确认后移入系统废纸篓。">
+  <meta property="og:title" content="AI Cleaner — 为 42 款 AI 客户端精准释放空间">
+  <meta property="og:description" content="跨平台只读扫描、三档安全边界、/tmp 双层隔离与白名单分级卸载。全程可见，全程可逆。">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://qiyuanjuzheng.github.io/ai-cleaner/">
+  <title>AI Cleaner — 为 42 款 AI 客户端精准释放空间</title>
   <link rel="icon" href="./assets/app-icon.png" type="image/png">
-  <link rel="stylesheet" href="./assets/site.css?v=3">
-  <script src="./assets/site.js?v=3" defer></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./assets/site.css?v=4">
+  <script src="./assets/site.js?v=4" defer></script>
 </head>
 <body id="top">
   <a class="skip-link" href="#main">跳到正文</a>
-  <header class="site-header">
+
+  <!-- Ambient Deep-Space Aurora Layer -->
+  <div class="ambient-bg" aria-hidden="true">
+    <canvas id="aurora-canvas" class="ambient-canvas"></canvas>
+    <div class="ambient-orb ambient-orb-mint"></div>
+    <div class="ambient-orb ambient-orb-sky"></div>
+    <div class="ambient-orb ambient-orb-violet"></div>
+    <div class="ambient-grid"></div>
+  </div>
+
+  <!-- Floating Glass Header -->
+  <header class="site-header" data-header>
     <div class="wrap header-inner">
-      <a class="brand" href="#top">
-        <img src="./assets/app-icon.png" width="42" height="42" alt="">
-        <span>AI Cleaner</span>
+      <a class="brand" href="#top" aria-label="AI Cleaner 首页">
+        <img src="./assets/app-icon.png" width="38" height="38" alt="" class="brand-icon">
+        <span class="brand-name">AI Cleaner</span>
+        <span class="brand-version mono" data-version-pill>v1.2+</span>
       </a>
-      <nav aria-label="主导航">
-        <a href="#how-it-works">清理流程</a>
-        <a href="#clients">支持的客户端</a>
-        <a class="nav-install" href="#install">下载安装</a>
+
+      <nav class="site-nav" aria-label="主导航">
+        <a href="#preview">界面实拍</a>
+        <a href="#architecture">安全边界</a>
+        <a href="#uninstaller">分级卸载</a>
+        <a href="#clients">42 款客户端</a>
+        <a href="#install">下载安装</a>
       </nav>
+
+      <div class="header-actions">
+        <a class="icon-link" href="https://github.com/qiyuanjuzheng/ai-cleaner" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <a class="btn btn-sm btn-aurora" href="#install">立即下载</a>
+      </div>
     </div>
   </header>
 
   <main id="main" tabindex="-1">
+    <!-- HERO: Orbital Telemetry Stage -->
     <section class="hero" aria-labelledby="hero-title">
-      <div class="wrap hero-inner">
+      <div class="wrap hero-grid">
         <div class="hero-copy">
-          <p class="platform"><span aria-hidden="true"></span>macOS 原生应用</p>
-          <h1 id="hero-title"><span>给 AI 客户端</span><span>腾出空间。</span></h1>
-          <p class="intro">扫描 Mac 上 AI 客户端积累的会话、缓存和日志。按建议挑选要清理的文件，确认后移入废纸篓。</p>
-          <div class="hero-actions">
-            <a class="button button-primary" data-download hidden>
-              <span class="download-icon" aria-hidden="true"></span>下载 macOS 版
+          <div class="platform-pill">
+            <span class="pulse-dot" aria-hidden="true"></span>
+            <span>macOS · Windows · Linux 跨平台桌面端</span>
+          </div>
+
+          <h1 id="hero-title" class="hero-title">
+            扫清 AI 冗余占用，<br>
+            留住核心数据。
+          </h1>
+
+          <p class="hero-lead">
+            只读扫描 42 款 AI 客户端积累的缓存、日志、历史会话与 <code class="mono">/tmp</code> 临时目录。按三档安全边界逐项核对后移入系统废纸篓，并支持白名单分级安全卸载——全程可见、全程可逆。
+          </p>
+
+          <div class="hero-cta-group">
+            <a class="btn btn-lg btn-aurora" data-hero-download href="#install">
+              <svg class="btn-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v12"/>
+                <path d="m7 10 5 5 5-5"/>
+                <path d="M5 20h14"/>
+              </svg>
+              <span data-hero-download-label>下载 macOS 通用版</span>
             </a>
-            <span class="button button-pending" data-download-placeholder>
-              <span class="download-icon" aria-hidden="true"></span>下载 macOS 版
-            </span>
-            <a class="button button-secondary" href="#how-it-works">了解清理流程</a>
+            <a class="btn btn-lg btn-ghost" href="#clients">查看 42 款客户端</a>
           </div>
-          <div class="release-line">
-            <p class="release-status" role="status" data-release-status>查看正式安装包状态</p>
-            <a data-release-notes href="https://github.com/qiyuanjuzheng/ai-cleaner/releases">GitHub 发布记录</a>
+
+          <div class="hero-meta">
+            <div class="os-quick-switch" role="group" aria-label="快速切换下载平台">
+              <button type="button" class="os-chip is-active" data-os-switch="macos">macOS</button>
+              <button type="button" class="os-chip" data-os-switch="windows">Windows</button>
+              <button type="button" class="os-chip" data-os-switch="linux">Linux</button>
+            </div>
+            <div class="release-telemetry">
+              <span class="release-dot" aria-hidden="true"></span>
+              <span class="mono" role="status" data-release-status>正在检查 GitHub 最新版本…</span>
+              <a class="inline-link" data-release-notes href="https://github.com/qiyuanjuzheng/ai-cleaner/releases" target="_blank" rel="noopener noreferrer">发布记录</a>
+            </div>
           </div>
-          <p class="compatibility">macOS 14 Sonoma 或更新版本 <span aria-hidden="true">·</span> Apple Silicon / Intel</p>
+
+          <dl class="hero-stats" aria-label="核心能力指标">
+            <div>
+              <dt>内置 AI 客户端规则</dt>
+              <dd class="mono">42 <span class="stat-unit">款</span></dd>
+            </div>
+            <div>
+              <dt>跨平台原生分发</dt>
+              <dd class="mono">3 <span class="stat-unit">大系统</span></dd>
+            </div>
+            <div>
+              <dt>不可逆永久删除</dt>
+              <dd class="mono">0 <span class="stat-unit">次</span></dd>
+            </div>
+          </dl>
         </div>
 
-        <figure class="product-figure">
-          <div class="product-stage">
-            <a class="screenshot-link" href="./assets/scan-results.webp" aria-label="查看扫描结果原图">
-              <img src="./assets/scan-results.webp" width="1180" height="760" alt="AI Cleaner 应用的空间总览，列出检测到的客户端、占用大小、清理等级和文件明细。" fetchpriority="high">
-            </a>
+        <!-- Signature Centerpiece: Interactive Orbital Telemetry Radar -->
+        <div class="telemetry-deck" aria-label="交互式磁盘扫描遥测演示">
+          <div class="deck-topbar">
+            <div class="deck-lights" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </div>
+            <div class="deck-title mono">aicleaner-core // telemetry.scan</div>
+            <div class="deck-status">
+              <span class="status-badge mono" id="radar-state-badge">READY</span>
+              <button type="button" class="deck-action-btn" id="radar-scan-btn">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+                  <path d="M21 3v6h-6"/>
+                </svg>
+                <span>试扫演示</span>
+              </button>
+            </div>
           </div>
-          <figcaption><strong>空间总览</strong><span>应用实拍 · 隔离样例数据</span></figcaption>
-        </figure>
 
-        <div class="client-strip" aria-label="部分支持的客户端">
-          <a href="#clients">覆盖 31 款客户端 <span aria-hidden="true">↗</span></a>
-          <ul role="list">
-            <li><img src="./assets/clients/claude-code.webp" width="24" height="24" alt="">Claude Code</li>
-            <li><img src="./assets/clients/codex.webp" width="24" height="24" alt="">Codex</li>
-            <li><img src="./assets/clients/cursor-light.webp" width="24" height="24" alt="">Cursor</li>
-            <li><img src="./assets/clients/chatgpt-desktop-light.webp" width="24" height="24" alt="">ChatGPT</li>
-            <li><img src="./assets/clients/ollama-light.webp" width="24" height="24" alt="">Ollama</li>
-            <li><img src="./assets/clients/doubao.webp" width="24" height="24" alt="">豆包</li>
+          <div class="radar-stage" id="radar-stage">
+            <div class="radar-visual">
+              <svg class="radar-svg" viewBox="0 0 360 360" role="img" aria-label="AI 客户端存储轨道雷达">
+                <defs>
+                  <linearGradient id="arc-mint" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#1fdb94"/>
+                    <stop offset="100%" stop-color="#1aaec7"/>
+                  </linearGradient>
+                  <linearGradient id="arc-sky" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#1aaec7"/>
+                    <stop offset="100%" stop-color="#389eff"/>
+                  </linearGradient>
+                  <linearGradient id="sweep-grad" x1="50%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#1fdb94" stop-opacity="0.42"/>
+                    <stop offset="55%" stop-color="#389eff" stop-opacity="0.14"/>
+                    <stop offset="100%" stop-color="#389eff" stop-opacity="0"/>
+                  </linearGradient>
+                  <filter id="glow-soft" x="-30%" y="-30%" width="160%" height="160%">
+                    <feGaussianBlur stdDeviation="4" result="blur"/>
+                    <feMerge>
+                      <feMergeNode in="blur"/>
+                      <feMergeNode in="SourceGraphic"/>
+                    </feMerge>
+                  </filter>
+                </defs>
+
+                <!-- Concentric orbital guides -->
+                <circle cx="180" cy="180" r="158" class="orbit-ring orbit-outer"/>
+                <circle cx="180" cy="180" r="130" class="orbit-ring orbit-dashed"/>
+                <circle cx="180" cy="180" r="96" class="orbit-ring orbit-track"/>
+                <circle cx="180" cy="180" r="64" class="orbit-ring orbit-inner"/>
+
+                <!-- Crosshair ticks -->
+                <g class="orbit-ticks">
+                  <line x1="180" y1="14" x2="180" y2="28"/>
+                  <line x1="180" y1="332" x2="180" y2="346"/>
+                  <line x1="14" y1="180" x2="28" y2="180"/>
+                  <line x1="332" y1="180" x2="346" y2="180"/>
+                </g>
+
+                <!-- Rotating radar sweep wedge -->
+                <g class="radar-sweep-group">
+                  <path d="M180,180 L180,22 A158,158 0 0,1 305,84 Z" fill="url(#sweep-grad)"/>
+                  <line x1="180" y1="180" x2="180" y2="22" stroke="#1fdb94" stroke-width="1.5" stroke-opacity="0.8"/>
+                </g>
+
+                <!-- Segmented Storage Gauge Arcs (circumference for r=96 is ~603.19) -->
+                <g transform="rotate(-90 180 180)" filter="url(#glow-soft)">
+                  <!-- Recommended: ~68% = 408 -->
+                  <circle cx="180" cy="180" r="96" class="gauge-arc gauge-mint" data-arc="recommended"
+                    stroke="url(#arc-mint)" stroke-dasharray="385 604" stroke-dashoffset="0"/>
+                  <!-- On-demand: ~11% = 66 -->
+                  <circle cx="180" cy="180" r="96" class="gauge-arc gauge-amber" data-arc="review"
+                    stroke="#faa838" stroke-dasharray="68 604" stroke-dashoffset="-400"/>
+                  <!-- Protected: ~21% = 118 -->
+                  <circle cx="180" cy="180" r="96" class="gauge-arc gauge-rose" data-arc="protected"
+                    stroke="#f55766" stroke-dasharray="116 604" stroke-dashoffset="-482"/>
+                </g>
+
+                <!-- Orbiting Client Nodes -->
+                <g class="orbit-nodes">
+                  <circle cx="282" cy="96" r="5" fill="#1fdb94" filter="url(#glow-soft)"/>
+                  <circle cx="308" cy="202" r="4.5" fill="#389eff" filter="url(#glow-soft)"/>
+                  <circle cx="222" cy="303" r="4" fill="#a594ff" filter="url(#glow-soft)"/>
+                  <circle cx="72" cy="248" r="4.5" fill="#faa838" filter="url(#glow-soft)"/>
+                  <circle cx="64" cy="128" r="4.5" fill="#3ddbc8" filter="url(#glow-soft)"/>
+                  <circle cx="152" cy="52" r="4" fill="#f08a57" filter="url(#glow-soft)"/>
+                </g>
+              </svg>
+
+              <!-- Floating Client Satellite Chips -->
+              <div class="radar-satellites" aria-hidden="true">
+                <span class="sat-chip sat-1"><img src="./assets/clients/claude-code.webp" width="16" height="16" alt="">Claude Code</span>
+                <span class="sat-chip sat-2"><img src="./assets/clients/codex.webp" width="16" height="16" alt="">Codex</span>
+                <span class="sat-chip sat-3"><img src="./assets/clients/cursor.webp" width="16" height="16" alt="">Cursor</span>
+                <span class="sat-chip sat-4"><img src="./assets/clients/doubao.webp" width="16" height="16" alt="">豆包</span>
+              </div>
+
+              <!-- Center Readout -->
+              <div class="radar-readout">
+                <span class="readout-label" id="radar-readout-label">可安全释放</span>
+                <strong class="readout-value mono" id="radar-readout-value">2.81 GB</strong>
+                <span class="readout-sub mono" id="radar-readout-sub">已扫 3.64 GB · 12 项</span>
+              </div>
+            </div>
+
+            <!-- Interactive Tier Tabs + Live Entry Inspector -->
+            <div class="deck-inspector">
+              <div class="tier-tabs" role="tablist" aria-label="按清理等级查看样例扫描条目">
+                <button type="button" class="tier-tab is-active" role="tab" aria-selected="true" data-tier="recommended">
+                  <span class="tier-dot dot-mint" aria-hidden="true"></span>
+                  <span>建议清理</span>
+                  <strong class="mono" data-tier-size="recommended">2.46 GB</strong>
+                </button>
+                <button type="button" class="tier-tab" role="tab" aria-selected="false" data-tier="review">
+                  <span class="tier-dot dot-amber" aria-hidden="true"></span>
+                  <span>按需清理</span>
+                  <strong class="mono" data-tier-size="review">346 MB</strong>
+                </button>
+                <button type="button" class="tier-tab" role="tab" aria-selected="false" data-tier="protected">
+                  <span class="tier-dot dot-rose" aria-hidden="true"></span>
+                  <span>锁定保护</span>
+                  <strong class="mono" data-tier-size="protected">833 MB</strong>
+                </button>
+              </div>
+
+              <ul class="telemetry-list" id="telemetry-list" aria-live="polite">
+                <!-- Populated dynamically by site.js -->
+              </ul>
+
+              <div class="deck-footer">
+                <span class="deck-note mono" id="deck-footer-note">仅调用系统废纸篓，不执行永久删除</span>
+                <button type="button" class="deck-trash-btn" id="simulate-trash-btn">模拟移入废纸篓</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: Product Preview & 3-Step Workflow -->
+    <section class="section preview-section" id="preview" aria-labelledby="preview-title">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <h2 id="preview-title">先看清每一字节，再决定去留</h2>
+            <p>所有界面均来自 AI Cleaner 真实应用实拍。从全局空间总览到废纸篓二次复核，再到长期释放趋势，每一步都透明可控。</p>
+          </div>
+          <div class="showcase-tabs" role="tablist" aria-label="切换产品界面截图">
+            <button type="button" class="showcase-tab is-active" role="tab" aria-selected="true" data-shot="scan">空间总览</button>
+            <button type="button" class="showcase-tab" role="tab" aria-selected="false" data-shot="trash">废纸篓复核</button>
+            <button type="button" class="showcase-tab" role="tab" aria-selected="false" data-shot="trends">清理趋势</button>
+          </div>
+        </div>
+
+        <div class="showcase-stage">
+          <figure class="showcase-frame">
+            <div class="frame-chrome" aria-hidden="true">
+              <div class="deck-lights"><span></span><span></span><span></span></div>
+              <span class="frame-caption mono" id="shot-caption">空间总览 · 隔离样例数据</span>
+              <a class="frame-raw-link mono" id="shot-raw-link" href="./assets/scan-results.webp" target="_blank" rel="noopener noreferrer">查看原图 ↗</a>
+            </div>
+            <div class="frame-viewport">
+              <img id="shot-image" src="./assets/scan-results.webp" width="1180" height="760" alt="AI Cleaner 空间总览界面，展示各 AI 客户端占用大小、三档清理分级和具体文件明细。" loading="lazy">
+            </div>
+          </figure>
+        </div>
+
+        <ol class="workflow-rail" aria-label="三步安全清理流程">
+          <li>
+            <span class="rail-step mono">01</span>
+            <h3>只读扫描与精准归类</h3>
+            <p>按 <kbd class="mono">⌘R</kbd> 或点击扫描按钮，Swift Core 引擎以只读模式遍历 42 款客户端路径、会话标题摘要与自定义目录，不改动任何文件。</p>
+          </li>
+          <li>
+            <span class="rail-step mono">02</span>
+            <h3>分级筛选与精准勾选</h3>
+            <p>缓存与过期临时文件可一键勾选；历史会话支持按组全选并与搜索/时间联动；<code class="mono">/tmp</code> 未归属项和 24h 内活跃项强制逐条手选。</p>
+          </li>
+          <li>
+            <span class="rail-step mono">03</span>
+            <h3>路径复核后移入废纸篓</h3>
+            <p>清理前再次校验真实路径并拦截符号链接越界，所有条目统一移入系统废纸篓。清空前随时可「放回原处」，释放记录自动计入趋势图。</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- SECTION 3: Precision Safety Architecture & /tmp Isolation -->
+    <section class="section architecture-section" id="architecture" aria-labelledby="architecture-title">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <h2 id="architecture-title">为开发者打造的防御级安全边界</h2>
+            <p>AI 工具把 API 密钥、SQLite 主库和运行锁文件藏在各种隐蔽目录里。AI Cleaner 用代码级白名单与双层校验替你守住底线。</p>
+          </div>
+        </div>
+
+        <div class="arch-grid">
+          <!-- Left primary column: 3-tier safety matrix -->
+          <article class="panel panel-tiers">
+            <div class="panel-head">
+              <h3>三档清理安全闸门</h3>
+              <span class="panel-tag mono">HARD-LOCKED GUARDRAILS</span>
+            </div>
+            <p class="panel-desc">无论普通清理还是强制清理，核心凭据、登录态及主数据库及其 <code class="mono">-wal / -shm / -journal</code> 附属文件始终硬锁定，不可误删。</p>
+
+            <div class="tier-cards">
+              <div class="tier-row tier-row-mint">
+                <div class="tier-row-head">
+                  <span class="tier-pill pill-mint">建议清理</span>
+                  <span class="mono tier-rule">支持一键勾选</span>
+                </div>
+                <p>运行缓存、调试日志、更新安装包，以及超过 24 小时未修改且无活跃占用的 AI 临时文件。</p>
+                <div class="code-chips mono">
+                  <span>~/Library/Caches/*</span>
+                  <span>*.log</span>
+                  <span>/tmp/claude-* (&gt;24h)</span>
+                </div>
+              </div>
+
+              <div class="tier-row tier-row-amber">
+                <div class="tier-row-head">
+                  <span class="tier-pill pill-amber">按需清理</span>
+                  <span class="mono tier-rule">分组勾选 / 近期项仅手选</span>
+                </div>
+                <p>历史聊天会话（含 14 天前旧会话与归档）、任务产出、快照、可重建索引，以及 24h 内修改的临时项。</p>
+                <div class="code-chips mono">
+                  <span>sessions/*.jsonl</span>
+                  <span>snapshots/</span>
+                  <span>/tmp 未归属项 (仅手选)</span>
+                </div>
+              </div>
+
+              <div class="tier-row tier-row-rose">
+                <div class="tier-row-head">
+                  <span class="tier-pill pill-rose">不建议清理</span>
+                  <span class="mono tier-rule">凭据硬锁定 / 权重二次确认</span>
+                </div>
+                <p>账号凭据、主数据库默认彻底锁定；体积较大的本地模型权重与插件目录须显式解锁并通过两次风险确认。</p>
+                <div class="code-chips mono">
+                  <span>auth.json</span>
+                  <span>Cookies</span>
+                  <span>opencode.db</span>
+                  <span>state.vscdb</span>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Right stacked modules -->
+          <div class="arch-side">
+            <article class="panel panel-tmp">
+              <div class="panel-head">
+                <h3><code class="mono">/tmp</code> 双层隔离扫描</h3>
+                <span class="panel-tag mono">UID + LOCK AWARE</span>
+              </div>
+              <div class="tmp-layers">
+                <div class="tmp-layer">
+                  <span class="layer-index mono">L1</span>
+                  <div>
+                    <strong>AI 特征精准归属</strong>
+                    <p>解析 <code class="mono">/private/tmp</code> 与用户临时目录，识别 <code class="mono">claude-*</code>、<code class="mono">codex-*</code>、<code class="mono">cursor-*</code>、<code class="mono">workbuddy-*</code> 等命名特征并自动归入对应客户端。</p>
+                  </div>
+                </div>
+                <div class="tmp-layer">
+                  <span class="layer-index mono">L2</span>
+                  <div>
+                    <strong>未归属临时项独立隔离</strong>
+                    <p>单独列出当前用户的非空顶层临时项，批量全选与反选均自动跳过，必须核对路径后逐条手动勾选。</p>
+                  </div>
+                </div>
+              </div>
+              <ul class="guard-list mono">
+                <li>严格限定 uid == getuid()，跳过 root 及其他用户</li>
+                <li>绝对拦截 *.sock、FIFO、设备节点与越界符号链接</li>
+                <li>自动避开当前 TMPDIR、.task_lock 与活跃 OS 文件锁</li>
+              </ul>
+            </article>
+
+            <article class="panel panel-themes">
+              <div class="panel-head">
+                <h3>三套桌面主题与统一动效</h3>
+                <span class="panel-tag mono">VIBRANCY SYNC</span>
+              </div>
+              <p class="panel-desc">内置浅色磨砂、深色极光及限时 Kiroween 主题，切换时呈现圆形扩散揭示过渡，窗口隐藏自动暂停动画。</p>
+              <div class="theme-swatches" role="group" aria-label="客户端内置主题预览">
+                <div class="swatch-card swatch-dark">
+                  <span class="swatch-dots"><i></i><i></i><i></i></span>
+                  <strong>深色极光</strong>
+                  <span class="mono">Dark Aurora</span>
+                </div>
+                <div class="swatch-card swatch-light">
+                  <span class="swatch-dots"><i></i><i></i><i></i></span>
+                  <strong>浅色磨砂</strong>
+                  <span class="mono">Light Frosted</span>
+                </div>
+                <div class="swatch-card swatch-kiroween">
+                  <span class="swatch-dots"><i></i><i></i><i></i></span>
+                  <strong>Kiroween</strong>
+                  <span class="mono">10/25 – 12/15</span>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: Whitelist Tiered AI Client Uninstaller -->
+    <section class="section uninstaller-section" id="uninstaller" aria-labelledby="uninstaller-title">
+      <div class="wrap uninstaller-grid">
+        <div class="uninstaller-copy">
+          <div class="section-kicker mono">rules/install/ // 白名单驱动</div>
+          <h2 id="uninstaller-title">卸载 AI 客户端，<br>同样安全克制</h2>
+          <p>
+            市面上的 AI 客户端散落在应用程序目录、用户级目录以及 <code class="mono">npm / pnpm / brew / pipx / uv</code> 等包管理器中。AI Cleaner 由 Core 引擎依据白名单规则统一生成卸载计划，前端绝不传入任意路径或 Shell 命令。
+          </p>
+          <ul class="uninstaller-points">
+            <li>
+              <strong>运行中自动阻断</strong>
+              <span>检测到客户端进程仍在运行时立即暂停卸载，绝不粗暴强杀进程。</span>
+            </li>
+            <li>
+              <strong>受控包管理器执行</strong>
+              <span>先验证确由该包管理器安装，再通过固定参数模板直接调用，不经 Shell 拼接、不使用 <code class="mono">sudo</code>。</span>
+            </li>
+            <li>
+              <strong>受保护项目自动跳过</strong>
+              <span>若已配置受保护项目，涉及聊天会话与用户数据的卸载条目将自动跳过。</span>
+            </li>
           </ul>
         </div>
+
+        <!-- Interactive 3-Layer Uninstall Plan Preview -->
+        <div class="uninstall-console" aria-label="分级卸载向导交互预览">
+          <div class="console-header">
+            <div class="console-client">
+              <img src="./assets/clients/claude-code.webp" width="28" height="28" alt="">
+              <div>
+                <strong>分级卸载计划预览</strong>
+                <span class="mono">Claude Code · macOS / Win / Linux</span>
+              </div>
+            </div>
+            <span class="console-badge mono">白名单校验通过</span>
+          </div>
+
+          <div class="uninstall-layers" id="uninstall-layers">
+            <label class="u-layer is-checked" data-ulayer="app">
+              <input type="checkbox" checked data-ucheck="app">
+              <div class="u-layer-body">
+                <div class="u-layer-top">
+                  <strong>第 1 层 · 应用本体与受控 CLI 包</strong>
+                  <span class="u-tag u-tag-cyan mono">默认勾选</span>
+                </div>
+                <p>移走主程序本体（移入系统废纸篓），或经由校验后的 <code class="mono">npm / brew / uv</code> 固定模板移除 CLI 包。</p>
+              </div>
+            </label>
+
+            <label class="u-layer is-checked" data-ulayer="cache">
+              <input type="checkbox" checked data-ucheck="cache">
+              <div class="u-layer-body">
+                <div class="u-layer-top">
+                  <strong>第 2 层 · 缓存、日志与系统残留</strong>
+                  <span class="u-tag u-tag-mint mono">默认勾选</span>
+                </div>
+                <p>一并清理 <code class="mono">Caches</code>、<code class="mono">Logs</code> 与关联临时目录，全部安全移入系统废纸篓。</p>
+              </div>
+            </label>
+
+            <label class="u-layer" data-ulayer="creds">
+              <input type="checkbox" data-ucheck="creds">
+              <div class="u-layer-body">
+                <div class="u-layer-top">
+                  <strong>第 3 层 · 会话记录、配置与登录凭据</strong>
+                  <span class="u-tag u-tag-rose mono">默认保留</span>
+                </div>
+                <p>默认完整保留；如需彻底抹除凭据与主数据库，须勾选并手动输入客户端名称完成二次确认。</p>
+              </div>
+            </label>
+          </div>
+
+          <div class="console-summary mono" id="uninstall-summary">
+            <span>预计执行：移除应用本体 + 清理缓存残留 · <strong>完整保留会话与登录凭据</strong></span>
+          </div>
+        </div>
       </div>
     </section>
 
-    <section class="wrap section flow" id="how-it-works" aria-labelledby="flow-title">
-      <div class="section-intro">
-        <h2 id="flow-title">先看清，再清理</h2>
-        <p>从一次只读扫描开始。看清文件来自哪里、占了多少空间，再决定哪些要留。</p>
-      </div>
-      <ol class="flow-steps" role="list">
-        <li>
-          <span class="step-number" aria-hidden="true">01</span>
-          <h3>扫描空间占用</h3>
-          <p>点击应用首页图标或按 <kbd>⌘ R</kbd>。结果按客户端归类，可搜索会话摘要和路径，也可添加自定义目录。</p>
-        </li>
-        <li>
-          <span class="step-number" aria-hidden="true">02</span>
-          <h3>按建议勾选</h3>
-          <p>缓存等建议项可一键勾选，「按需清理」历史会话与归档支持按组全选或取消；<code>/tmp</code> 未归属与近期修改项仍须逐条勾选。</p>
-        </li>
-        <li>
-          <span class="step-number" aria-hidden="true">03</span>
-          <h3>确认后移入废纸篓</h3>
-          <p>在确认窗口核对文件、路径和大小。需要恢复时，清空废纸篓前可在 Finder 选择「放回原处」。</p>
-        </li>
-      </ol>
-
-      <div class="safety-panel">
-        <div>
-          <h3>清理分级</h3>
-          <p>凭据和主数据库及其附属文件始终锁定。可解锁的插件、模型权重等条目需要两次确认。</p>
+    <!-- SECTION 5: 42 AI Clients Interactive Matrix -->
+    <section class="section clients-section" id="clients" aria-labelledby="clients-title">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <h2 id="clients-title">全面覆盖 42 款主流 AI 客户端</h2>
+            <p>内置 12 款国内生态客户端与 30 款国际及开源工具的专属规则（macOS 42 款 · Windows 41 款 · Linux 35 款），新增客户端仅需配置数据规则。</p>
+          </div>
+          <div class="clients-counter mono" id="clients-counter" aria-live="polite">显示 42 / 42 款</div>
         </div>
-        <dl class="level-list">
-          <div>
-            <dt><span class="level-dot green" aria-hidden="true"></span>建议清理</dt>
-            <dd>缓存、日志、临时文件和更新包</dd>
-          </div>
-          <div>
-            <dt><span class="level-dot amber" aria-hidden="true"></span>按需清理</dt>
-            <dd>会话、任务产出和回滚快照</dd>
-          </div>
-          <div>
-            <dt><span class="level-dot rose" aria-hidden="true"></span>不建议清理</dt>
-            <dd>凭据、主数据库、插件和模型权重</dd>
-          </div>
-        </dl>
-      </div>
-    </section>
 
-    <section class="trash-section" aria-labelledby="trash-title">
-      <div class="wrap trash-inner">
-        <div class="trash-copy">
-          <h2 id="trash-title">文件移到哪里，<br>始终看得见</h2>
-          <p>AI Cleaner 使用 macOS 系统废纸篓。移入前会复核路径，拦截受保护的目录和越界的符号链接。</p>
-          <p>在应用的「清理记录」中，可查看成功移入的累计大小、单日变化和客户端排行。</p>
+        <div class="clients-toolbar">
+          <div class="search-box">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/>
+              <path d="m21 21-4.3-4.3"/>
+            </svg>
+            <input type="search" id="client-search" placeholder="搜索客户端名称或形态，例如 Cursor、豆包、CLI、本地模型…" aria-label="搜索支持的 AI 客户端">
+          </div>
+
+          <div class="filter-group" role="group" aria-label="按地区生态筛选">
+            <button type="button" class="filter-pill is-active" data-filter-region="all">全部 42</button>
+            <button type="button" class="filter-pill" data-filter-region="intl">国际与开源 30</button>
+            <button type="button" class="filter-pill" data-filter-region="cn">国内客户端 12</button>
+          </div>
+
+          <div class="filter-group" role="group" aria-label="按平台筛选">
+            <button type="button" class="filter-pill is-active" data-filter-os="all">全平台</button>
+            <button type="button" class="filter-pill" data-filter-os="mac">macOS</button>
+            <button type="button" class="filter-pill" data-filter-os="win">Windows</button>
+            <button type="button" class="filter-pill" data-filter-os="linux">Linux</button>
+          </div>
         </div>
-        <figure class="trash-figure">
-          <a class="screenshot-link" href="./assets/trash-confirmation.webp" aria-label="查看移入废纸篓确认窗口原图">
-            <img src="./assets/trash-confirmation.webp" width="580" height="524" alt="移入系统废纸篓前的确认窗口，列出条目、路径和预计清理空间。" loading="lazy">
-          </a>
-          <figcaption>移入废纸篓前的确认窗口</figcaption>
-        </figure>
+
+        <div class="client-legend mono">
+          <span><i class="legend-dot dot-full"></i>支持扫描与安全卸载</span>
+          <span><i class="legend-dot dot-scan"></i>仅扫描清理（IDE 插件 / 系统包 / 纯数据目录）</span>
+          <span><i class="legend-dot dot-none"></i>该平台暂无规则</span>
+        </div>
+
+        <ul class="clients-grid" id="clients-grid" role="list">
+          <!-- Populated dynamically by site.js from exact 42-client table -->
+        </ul>
+
+        <div class="clients-expand-wrap" id="clients-expand-wrap">
+          <button type="button" class="btn btn-ghost" id="clients-expand-btn">展开全部 42 款客户端</button>
+        </div>
       </div>
     </section>
 
-    <section class="wrap section clients" id="clients" aria-labelledby="clients-title">
-      <div class="section-intro">
-        <h2 id="clients-title">支持的客户端</h2>
-        <p>内置 31 套扫描规则。实际扫描范围取决于客户端规则和本机目录。</p>
-      </div>
-      <details class="client-directory">
-        <summary>查看全部 31 款客户端</summary>
-        <div class="client-groups">
-          <div>
-            <h3>编程助手、桌面应用与本地模型工具</h3>
-            <ul class="client-list" role="list">
-              <li>Claude Code</li><li>Codex</li><li>Cursor</li><li>Windsurf</li><li>Claude Desktop</li>
-              <li>ChatGPT Desktop</li><li>OpenCode</li><li>Pi</li><li>Gemini / Antigravity</li><li>Kiro</li>
-              <li>GitHub Copilot</li><li>Multica</li><li>Cherry Studio</li><li>AnythingLLM</li><li>T3 Code</li>
-              <li>Ollama</li><li>LM Studio</li><li>Chatbox</li><li>Jan</li><li>Zed</li>
-            </ul>
-          </div>
-          <div>
-            <h3>国内客户端与工作伙伴</h3>
-            <ul class="client-list" role="list">
-              <li>WorkBuddy</li><li>豆包工作伙伴 / 豆包</li><li>WorkDaddy</li><li>DeepSeek Harness</li>
-              <li>Trae / Trae CN</li><li>Qoder</li><li>通义灵码</li><li>ZCode / 智谱清言</li>
-              <li>阶跃星辰</li><li>Kimi</li><li>腾讯元宝</li>
-            </ul>
-          </div>
-        </div>
-      </details>
-    </section>
+    <!-- SECTION 6: Cross-Platform Download & Source Build Hub -->
+    <section class="section install-section" id="install" aria-labelledby="install-title">
+      <div class="wrap">
+        <div class="install-hub">
+          <div class="install-header">
+            <div class="install-brand-row">
+              <img src="./assets/app-icon.png" width="56" height="56" alt="" loading="lazy">
+              <div>
+                <h2 id="install-title">下载 AI Cleaner</h2>
+                <p class="mono" data-release-status>正在从 GitHub Releases 读取最新正式版…</p>
+              </div>
+            </div>
 
-    <section class="wrap install-wrap" id="install" aria-labelledby="install-title">
-      <div class="install">
-        <div class="install-copy">
-          <img src="./assets/app-icon.png" width="76" height="76" alt="" loading="lazy">
-          <h2 id="install-title">在 Mac 上安装</h2>
-          <p>macOS 14 Sonoma 或更新版本。通用安装包支持 Apple Silicon 和 Intel Mac。</p>
-          <a class="button button-primary" data-download hidden>
-            <span class="download-icon" aria-hidden="true"></span>下载 macOS 版
-          </a>
-          <p class="release-status" data-release-status>正式安装包以 GitHub 发布记录为准</p>
-          <ul class="release-links" role="list">
-            <li><a data-release-notes href="https://github.com/qiyuanjuzheng/ai-cleaner/releases">GitHub 发布记录</a></li>
-            <li hidden><a data-platform-downloads>Windows 和 Linux 安装包</a></li>
-            <li hidden><a data-checksums>SHA-256 校验值</a></li>
-          </ul>
-        </div>
-        <div class="install-guide">
-          <h3>通过 DMG 安装</h3>
-          <ol>
-            <li>下载并打开 <code>.dmg</code> 文件。</li>
-            <li>将 <strong>AI Cleaner.app</strong> 拖入「应用程序」。</li>
-            <li>前往「应用程序」打开 AI Cleaner。</li>
-          </ol>
-          <p>若 macOS 拦截首次打开，请先确认下载来源并核对发布方的 SHA-256。对尚未经过 Apple 公证的版本，可在尝试打开后前往「系统设置 → 隐私与安全性」，选择「仍要打开」。</p>
-          <details class="source-guide">
-            <summary>从源码构建</summary>
-            <p>源码构建需要 Xcode 16 或更新版本、Node.js 22 和 Rust 1.90 或更新版本。</p>
-            <button class="copy-command" type="button" id="copy-command" hidden>复制命令</button>
-            <pre><code id="install-command">git clone https://github.com/qiyuanjuzheng/ai-cleaner.git
+            <div class="os-tabs" role="tablist" aria-label="选择操作系统安装包">
+              <button type="button" class="os-tab is-active" role="tab" aria-selected="true" data-install-tab="macos">macOS</button>
+              <button type="button" class="os-tab" role="tab" aria-selected="false" data-install-tab="windows">Windows</button>
+              <button type="button" class="os-tab" role="tab" aria-selected="false" data-install-tab="linux">Linux</button>
+            </div>
+          </div>
+
+          <div class="install-panels">
+            <!-- macOS Panel -->
+            <div class="install-panel is-active" role="tabpanel" data-install-panel="macos">
+              <div class="install-main">
+                <div class="install-badge mono">macOS 14 Sonoma+ · Apple Silicon &amp; Intel 通用版</div>
+                <h3>Universal DMG 安装包</h3>
+                <p>内含 Apple Silicon 与 Intel 双架构二进制，支持应用内验签自动更新。</p>
+                <div class="download-buttons">
+                  <a class="btn btn-lg btn-aurora" data-asset-link="dmg" href="https://github.com/qiyuanjuzheng/ai-cleaner/releases/latest">
+                    下载 macOS DMG
+                  </a>
+                  <a class="btn btn-ghost" data-checksums-link href="https://github.com/qiyuanjuzheng/ai-cleaner/releases/latest" target="_blank" rel="noopener noreferrer">
+                    SHA256SUMS.txt
+                  </a>
+                </div>
+              </div>
+              <div class="install-steps">
+                <h4>安装与首次打开说明</h4>
+                <ol>
+                  <li>下载并双击打开 <code class="mono">.dmg</code> 镜像。</li>
+                  <li>将 <strong>AI Cleaner.app</strong> 拖入「应用程序」文件夹。</li>
+                  <li>正式包采用 ad-hoc 签名：首次打开若被拦截，核对 SHA-256 后前往「系统设置 → 隐私与安全性」点击「仍要打开」。</li>
+                </ol>
+              </div>
+            </div>
+
+            <!-- Windows Panel -->
+            <div class="install-panel" role="tabpanel" data-install-panel="windows" hidden>
+              <div class="install-main">
+                <div class="install-badge mono">Windows x64 · 支持应用内验签更新</div>
+                <h3>NSIS (.exe) 与 MSI 安装包</h3>
+                <p>默认推荐使用 NSIS 安装程序，完整支持工具栏「检查更新」自动验签升级；企业部署可选用 MSI。</p>
+                <div class="download-buttons">
+                  <a class="btn btn-lg btn-aurora" data-asset-link="nsis" href="https://github.com/qiyuanjuzheng/ai-cleaner/releases/latest">
+                    下载 Windows NSIS (.exe)
+                  </a>
+                  <a class="btn btn-ghost" data-asset-link="msi" href="https://github.com/qiyuanjuzheng/ai-cleaner/releases/latest">
+                    下载 MSI 安装包
+                  </a>
+                </div>
+              </div>
+              <div class="install-steps">
+                <h4>安装与安全提示</h4>
+                <ol>
+                  <li>下载对应安装包并核对 <code class="mono">SHA256SUMS.txt</code> 校验和。</li>
+                  <li>Windows 安装包跳过 Authenticode 商业证书，系统可能提示未知发布者；Smart App Control 开启时需确认来源后放行。</li>
+                  <li>Windows 卸载规则仅作用于 <code class="mono">%LOCALAPPDATA%\Programs</code> 等用户级目录。</li>
+                </ol>
+              </div>
+            </div>
+
+            <!-- Linux Panel -->
+            <div class="install-panel" role="tabpanel" data-install-panel="linux" hidden>
+              <div class="install-main">
+                <div class="install-badge mono">Linux x64 · AppImage / DEB / RPM</div>
+                <h3>多发行版原生格式</h3>
+                <p>AppImage 支持应用内自动下载并验签升级；Ubuntu/Debian 与 Fedora/RHEL 用户可直接选用 DEB 或 RPM。</p>
+                <div class="download-buttons">
+                  <a class="btn btn-lg btn-aurora" data-asset-link="appimage" href="https://github.com/qiyuanjuzheng/ai-cleaner/releases/latest">
+                    下载 AppImage
+                  </a>
+                  <a class="btn btn-ghost" data-asset-link="deb" href="https://github.com/qiyuanjuzheng/ai-cleaner/releases/latest">
+                    .deb
+                  </a>
+                  <a class="btn btn-ghost" data-asset-link="rpm" href="https://github.com/qiyuanjuzheng/ai-cleaner/releases/latest">
+                    .rpm
+                  </a>
+                </div>
+              </div>
+              <div class="install-steps">
+                <h4>安装与权限说明</h4>
+                <ol>
+                  <li>AppImage 下载后执行 <code class="mono">chmod +x AI-Cleaner-*.AppImage</code> 即可运行。</li>
+                  <li>DEB / RPM 安装后若检测到新版本，工具栏「检查更新」将引导跳转 GitHub Releases 下载。</li>
+                  <li>Linux 卸载规则仅处理用户级 AppImage、<code class="mono">~/.local</code> 及用户级包管理器安装。</li>
+                </ol>
+              </div>
+            </div>
+          </div>
+
+          <div class="install-footer-links">
+            <a data-release-notes href="https://github.com/qiyuanjuzheng/ai-cleaner/releases" target="_blank" rel="noopener noreferrer">查看 GitHub 全部发布版本 ↗</a>
+            <a data-checksums-link href="https://github.com/qiyuanjuzheng/ai-cleaner/releases/latest" target="_blank" rel="noopener noreferrer">核对 SHA-256 校验文件 ↗</a>
+          </div>
+
+          <details class="source-build">
+            <summary>
+              <span class="mono">$</span> 从源码本地构建（Swift 6 + Rust 1.90 + Node.js 22）
+            </summary>
+            <div class="source-build-body">
+              <div class="code-topbar">
+                <span class="mono">macOS Universal Build</span>
+                <button type="button" class="copy-btn mono" id="copy-command">复制命令</button>
+              </div>
+              <pre class="mono"><code id="install-command">git clone https://github.com/qiyuanjuzheng/ai-cleaner.git
 cd ai-cleaner
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
 (cd apps/desktop &amp;&amp; npm ci)
 ./scripts/build-tauri-macos-assets.sh --tag v1.0.0 --local
 open "dist/tauri-local/v1.0.0/AI-Cleaner-v1.0.0-macOS.dmg"</code></pre>
-            <p class="copy-status" id="copy-status" role="status"></p>
-            <a href="https://github.com/qiyuanjuzheng/ai-cleaner#构建测试与运行">完整构建说明</a>
+              <div class="source-build-foot">
+                <span class="copy-status mono" id="copy-status" role="status"></span>
+                <a href="https://github.com/qiyuanjuzheng/ai-cleaner#构建测试与运行" target="_blank" rel="noopener noreferrer">阅读完整构建与隔离沙盒运行说明 ↗</a>
+              </div>
+            </div>
           </details>
         </div>
       </div>
     </section>
   </main>
 
-  <footer class="site-footer wrap">
-    <a class="brand" href="#top">
-      <img src="./assets/app-icon.png" width="36" height="36" alt="" loading="lazy">
-      <span>AI Cleaner</span>
-    </a>
-    <ul role="list">
-      <li><a href="https://github.com/qiyuanjuzheng/ai-cleaner">GitHub 源码</a></li>
-      <li><a href="https://github.com/qiyuanjuzheng/ai-cleaner/releases">发布记录</a></li>
-    </ul>
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <a class="brand" href="#top">
+          <img src="./assets/app-icon.png" width="32" height="32" alt="" loading="lazy">
+          <span class="brand-name">AI Cleaner</span>
+        </a>
+        <p>面向 macOS、Windows 与 Linux 的开源 AI 客户端空间管理与安全卸载工具。</p>
+      </div>
+      <ul class="footer-links" role="list">
+        <li><a href="https://github.com/qiyuanjuzheng/ai-cleaner" target="_blank" rel="noopener noreferrer">GitHub 源码</a></li>
+        <li><a href="https://github.com/qiyuanjuzheng/ai-cleaner/releases" target="_blank" rel="noopener noreferrer">发布记录</a></li>
+        <li><a href="https://github.com/qiyuanjuzheng/ai-cleaner/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">更新日志</a></li>
+        <li><a href="./assets/clients/NOTICE.txt">图标许可声明</a></li>
+      </ul>
+    </div>
   </footer>
 </body>
 </html>

@@ -1,87 +1,89 @@
+**[English](README.md) | [简体中文](README.zh-CN.md)**
+
 # AI Cleaner
 
-AI Cleaner 的 Tauri 桌面版面向 macOS、Windows 和 Linux，可扫描 31 款 AI 客户端的会话、缓存、日志和临时文件。
+The Tauri desktop edition of AI Cleaner targets macOS, Windows, and Linux, and can scan session, cache, log, and temporary files for 31 AI clients.
 
-## 下载安装
+## Download & Install
 
-从 GitHub Releases 下载适用于当前系统的安装包。macOS 14.0 或更新版本使用 Universal DMG，将 **AI Cleaner.app** 拖入「应用程序」。Windows x64 使用 NSIS 安装程序（`.exe`）或 MSI。Linux x64 可按发行版选择 DEB、RPM 或 AppImage。各版本页面提供该版本附件的 `SHA256SUMS.txt`。[下载最新版](https://github.com/qiyuanjuzheng/ai-cleaner/releases/latest)
+Download the installer for your system from GitHub Releases. macOS 14.0 or later uses a Universal DMG — drag **AI Cleaner.app** into Applications. Windows x64 uses an NSIS installer (`.exe`) or MSI. Linux x64 can use a DEB, RPM, or AppImage depending on distribution. Each release page provides a `SHA256SUMS.txt` for its attachments. [Download the latest release](https://github.com/qiyuanjuzheng/ai-cleaner/releases/latest)
 
-Tauri 版在工具栏提供「检查更新」。macOS、Windows 和 Linux AppImage 用户确认后，客户端会下载并验签安装。Linux DEB 和 RPM 用户会跳转 GitHub Releases 下载新版安装包。
+The Tauri build offers "Check for Updates" in the toolbar. macOS, Windows, and Linux AppImage users will have the update downloaded and signature-verified after confirming. Linux DEB and RPM users are redirected to GitHub Releases to download the new installer.
 
-## 界面截图
+## Screenshots
 
-### 扫描结果
+### Scan Results
 
-![空间总览与按需清理会话](docs/screenshots/scan-results.png)
+![Space overview and on-demand cleanup sessions](docs/screenshots/scan-results.png)
 
-### 移入废纸篓确认
+### Move to Trash Confirmation
 
-![待移入条目和恢复提示](docs/screenshots/trash-confirmation.png)
+![Items to be trashed and recovery notice](docs/screenshots/trash-confirmation.png)
 
-### 清理记录
+### Cleanup History
 
-![清理记录与客户端排行](docs/screenshots/cleanup-trends.png)
+![Cleanup history and client ranking](docs/screenshots/cleanup-trends.png)
 
-## 使用流程
+## Usage
 
-1. 打开应用，点击首页居中图标（或使用工具栏扫描按钮 / `⌘R`）开始扫描。扫描结束后，在「空间总览」查看扫描项及占用大小，也可切换到单个客户端。需要刷新结果时点击「重新扫描」。
-2. 按类别、时间或清理等级缩小范围，或搜索条目名称、会话标题、摘要、项目或路径。会话行优先显示客户端保存的标题，可点击「查看完整会话标题」查看被截断的文字。需要检查其他文件时，选择「添加自定义目录」，可添加缓存、导出文件或日志所在的文件夹。
-3. 可一键勾选建议清理项，在「按需清理」分组头使用「全选本组 / 取消本组」批量勾选历史会话与归档，或逐条勾选需要处理的条目。点击「移入废纸篓」后，核对条目、路径和拟移入的大小，再确认。需要恢复文件时，在 macOS 废纸篓中选择「放回原处」。
-4. 在「清理记录」中查看累计、单日和客户端排行。统计仅计入成功移入的条目。查看超过 180 天的全部历史时，非累计图表按周汇总。
+1. Open the app and click the centered icon on the home page (or use the toolbar scan button / `⌘R`) to start a scan. When the scan finishes, review scanned items and their size in "Space Overview," or switch to a single client. Click "Rescan" to refresh results.
+2. Narrow down by category, time, or cleanup tier, or search by item name, session title, summary, project, or path. Session rows prefer the title saved by the client; click "View full session title" to see truncated text. To check other files, choose "Add Custom Directory" to add folders containing caches, exports, or logs.
+3. Use one-click selection for recommended cleanup items, use "Select All / Deselect All" in the "On-Demand Cleanup" group header to batch-select historical sessions and archives, or check individual items one by one. After clicking "Move to Trash," review the items, paths, and the size to be trashed, then confirm. To restore files, choose "Put Back" from the macOS Trash.
+4. View cumulative, daily, and per-client rankings in "Cleanup History." Statistics only count items successfully trashed. When viewing the full history beyond 180 days, non-cumulative charts are aggregated weekly.
 
-## 外观与布局
+## Appearance & Layout
 
-- **主题**：浅色磨砂、深色极光、跟随系统三种外观，以及限时的 Kiroween 主题（每年 10 月 25 日至 12 月 15 日自动开放）。主题面板提供预览卡片直观切换，原生菜单「外观」同步支持单选切换；macOS 窗口外观（vibrancy 材质）随主题自动同步，选择经本地设置持久化。
-- **过渡与动效**：切换主题播放圆形扩散揭示过渡（Kiroween 使用专属的召唤 / 破晓过渡），系统不支持时自动降级为交叉淡入淡出；开启系统「减少动态效果」时直接切换、跳过动画。统一动效令牌覆盖进出场、视图切换、列表行动画、数字滚动统计与扫描/清理动画；应用窗口隐藏时自动暂停动画。
-- **Kiroween 装饰**：扫描与清理界面叠加官方 Kiro 幽灵标识、扫描轨道装饰，清理成功以幽灵迸发特效取代默认粒子效果；季节窗口内最多弹出一次主题邀请，可随时关闭并保留当前主题。
-- **布局**：磁盘空间状态栏常驻底部，控制栏随窗口宽度自适应收放，长路径居中省略并在悬停行上显示操作按钮，仪表头更紧凑，列表留白适配系统 Dock；1020×660 最小窗口尺寸下所有内容不溢出。
+- **Themes**: Light Frost, Dark Aurora, and Follow System appearances, plus the time-limited Kiroween theme (automatically available every year from October 25 to December 15). The theme panel offers preview cards for intuitive switching, and the native "Appearance" menu supports the same single-select switching; macOS window appearance (vibrancy material) syncs automatically with the theme, and the choice persists via local settings.
+- **Transitions & motion**: Switching themes plays a circular reveal transition (Kiroween uses dedicated summon / dawn transitions), automatically degrading to a cross-fade when unsupported; enabling the system's "Reduce Motion" switches instantly, skipping animation. Unified motion tokens cover enter/exit presence, view switching, list row animations, count-up number stats, and scan/cleanup animations; animations pause automatically while the app window is hidden.
+- **Kiroween decorations**: The scan and cleanup screens overlay the official Kiro ghost mark and scan-track decorations; successful cleanups replace the default particle burst with a ghost burst effect. At most one seasonal theme invitation pops up within the seasonal window, and it can be dismissed at any time while keeping the current theme.
+- **Layout**: The disk space status bar stays docked at the bottom, the control bar adapts responsively to window width, long paths are center-truncated, row actions appear on hover, the dashboard header is more compact, and list padding adapts to the system Dock; nothing overflows at the 1020×660 minimum window size.
 
-## 清理分级
+## Cleanup Tiers
 
-| 等级 | 常见条目 | 如何选择 |
+| Tier | Common Items | How to Choose |
 | --- | --- | --- |
-| 建议清理 | 缓存、日志、超过 24 小时未修改的 AI 临时文件、更新包 | 「勾选建议清理项」作用于当前客户端或目录。空间总览中的按钮覆盖全部客户端、系统临时目录和自定义目录。 |
-| 按需清理 | 聊天会话（含超过 14 天旧会话与归档）、任务产出、快照、可重建索引、24 小时内修改的临时项、`/tmp` 未归属临时项 | 支持在分组头一键「全选本组 / 取消本组」（与搜索和时间筛选联动），也可通过批量菜单全选或反选；24 小时内近期修改的临时项及 `/tmp 未归属临时项` 仍须逐条手动勾选，所有批量勾选操作均会自动跳过它们。 |
-| 不建议清理 | 凭据、主数据库、插件、模型权重 | 查看条目旁的保护原因。凭据和主库锁定。可覆盖的插件、模型权重等条目须通过两次风险确认。 |
+| Recommended | Caches, logs, AI temp files unmodified for over 24 hours, update packages | "Select Recommended Items" applies to the current client or directory. The button in Space Overview covers all clients, system temp directories, and custom directories. |
+| On-Demand | Chat sessions (including sessions and archives older than 14 days), task outputs, snapshots, rebuildable indexes, temp items modified within 24 hours, unattributed `/tmp` temp items | Supports one-click "Select All / Deselect All" in the group header (linked with search and time filters), or batch select-all/invert via the batch menu; temp items recently modified within 24 hours and unattributed `/tmp` items still require manual per-item selection — all batch-select operations automatically skip them. |
+| Not Recommended | Credentials, primary databases, plugins, model weights | Check the protection reason next to each item. Credentials and primary databases are locked. Overridable items like plugins and model weights require two risk confirmations. |
 
-## 扫描与保护
+## Scanning & Protection
 
-- 扫描仅读取文件。非压缩 JSONL 会话的头部和尾部各读取最多 64 KB，用于提取标题、项目名和首条提问摘要。Codex 会话及压缩归档也可从本地会话索引读取标题。
-- **`/tmp` 分层扫描与仅手选边界**：
-  - **第一层（AI 特征精准归属）**：扫描规范化后的 `/private/tmp`（自动解析 `/tmp` 符号链接）与 macOS 用户临时目录（`DARWIN_USER_TEMP_DIR` / `NSTemporaryDirectory()`）中明确带有 AI 客户端或 Agent 命名特征的顶层条目（如 `claude-*`、`claude-desktop*`、`codex-*`、`.com.openai.codex.*`、`com.openai.sky.CUAService`、`opencode*`、`cursor-*`、`windsurf-*`、`com.lbjlaq.antigravity-tools`、`workbuddy-*`、`multica-task-*`、`pi-bash-*.log`、`t3code*`、`magpie-*` 等），优先归入对应已有客户端分组，未单独建组的归入「其他 AI 临时文件（/tmp）」并标注来源标签。超过 24 小时未修改且无活跃占用的条目归为「建议清理」；24 小时内有修改的条目降级为「按需清理（仅手选）」并显示「近期修改」提示。
-  - **第二层（`/tmp` 未归属临时项）**：仅扫描 `/private/tmp` 顶层未被第一层命中的当前用户非空普通文件/目录（不混入 `/var/folders/.../T/` 中的无关缓存，自动忽略 `.sboxcache_*` 等隐藏缓存与 0 字节占位），在侧边栏以独立分组「/tmp 未归属临时项」展示，全部强制归为「按需清理（仅手选）」。一键勾选建议清理、全选本组、全选与反选均会跳过这些条目，只能核对路径后逐条手动勾选。
-- **活跃进程与通用安全防护**：
-  - `/tmp` 扫描严格限定为当前用户拥有（`uid == getuid()`），绝对跳过 `root` 及其他用户的条目；
-  - 绝对跳过 Unix Domain Socket（`*.sock`、`S_IFSOCK`）、FIFO、设备节点及特殊符号链接，不展示且在移入废纸篓前双重拦截；
-  - 自动跳过当前应用自身、匹配或包含当前运行环境 `TMPDIR` 的目录，以及包含 `.task_lock`、24 小时内近期锁文件或持有活跃 OS 文件锁的目录；
-  - 普通和强制清理均保护已知凭据、密钥、登录态目录、客户端主库及其 `-wal`、`-shm`、`-journal` 附属文件，例如 `auth.json`、`Cookies`、`opencode.db`、`thread_history_1.sqlite` 和 `state.vscdb`。移入前会重新检查目标和目录后代。`~/Library/Caches/` 下可重建的 URLCache `Cache.db` 及其附属文件可按缓存规则清理。
-  - 系统和敏感目录、`/tmp` 与 `/private/tmp` 根目录、用户主目录、客户端根目录及会话总目录受保护。扫描目录时不会穿透符号链接。所有清理统一调用 macOS 的系统废纸篓接口（`FileManager.trashItem`），绝不执行永久删除。
+- Scanning only reads files. For uncompressed JSONL sessions, up to 64 KB is read from the head and tail each to extract the title, project name, and first question summary. Codex sessions and compressed archives can also read titles from the local session index.
+- **Tiered `/tmp` scanning with manual-only boundaries**:
+  - **Tier 1 (precise AI-signature attribution)**: Scans normalized `/private/tmp` (automatically resolving the `/tmp` symlink) and the macOS user temp directory (`DARWIN_USER_TEMP_DIR` / `NSTemporaryDirectory()`) for top-level entries with clear AI client or agent naming signatures (such as `claude-*`, `claude-desktop*`, `codex-*`, `.com.openai.codex.*`, `com.openai.sky.CUAService`, `opencode*`, `cursor-*`, `windsurf-*`, `com.lbjlaq.antigravity-tools`, `workbuddy-*`, `multica-task-*`, `pi-bash-*.log`, `t3code*`, `magpie-*`, etc.), preferentially grouping them under an existing client group, with others going into "Other AI Temp Files (/tmp)" tagged with a source label. Items unmodified for over 24 hours with no active usage are marked "Recommended"; items modified within 24 hours are downgraded to "On-Demand (manual-only)" with a "recently modified" indicator.
+  - **Tier 2 (unattributed `/tmp` temp items)**: Only scans top-level, non-empty regular files/directories under `/private/tmp` owned by the current user that weren't matched by Tier 1 (excluding unrelated caches under `/var/folders/.../T/`, and automatically ignoring hidden caches like `.sboxcache_*` and zero-byte placeholders), shown in the sidebar as a separate "Unattributed /tmp Temp Items" group, all forcibly categorized as "On-Demand (manual-only)." One-click select recommended, select-all-in-group, and select-all/invert all skip these items — they can only be checked individually after reviewing their paths.
+- **Active process & general safety protections**:
+  - `/tmp` scanning is strictly limited to entries owned by the current user (`uid == getuid()`), absolutely skipping `root` and other users' entries;
+  - Unix domain sockets (`*.sock`, `S_IFSOCK`), FIFOs, device nodes, and special symlinks are absolutely skipped — never shown, and double-blocked before moving to trash;
+  - Automatically skips the app itself, directories matching or containing the current runtime's `TMPDIR`, and directories containing `.task_lock`, recent lock files within 24 hours, or an active OS file lock;
+  - Both normal and forced cleanup protect known credentials, keys, login-state directories, client primary databases and their `-wal`, `-shm`, `-journal` sidecar files, e.g. `auth.json`, `Cookies`, `opencode.db`, `thread_history_1.sqlite`, and `state.vscdb`. Targets and their descendants are rechecked before moving. Rebuildable URLCache `Cache.db` files and sidecars under `~/Library/Caches/` can be cleaned per cache rules.
+  - System and sensitive directories, the `/tmp` and `/private/tmp` roots, the user's home directory, client root directories, and the overall session directory are protected. Symlinks are never traversed when scanning directories. All cleanup uniformly calls macOS's system Trash API (`FileManager.trashItem`) — never permanent deletion.
 
-## 支持的客户端
+## Supported Clients
 
-- **国内客户端**　WorkBuddy（腾讯 WorkBuddy / CodeBuddy）、豆包工作伙伴 / 豆包（Doubao / DoubaoWork）、WorkDaddy、DeepSeek Harness、Trae / Trae CN、Qoder、通义灵码（Lingma）、ZCode / 智谱清言（ChatGLM）、阶跃星辰（StepFun）、Kimi、腾讯元宝。
-- **其他客户端**　Claude Code、Codex、Cursor、Windsurf、Claude Desktop、ChatGPT Desktop、OpenCode、Pi、Gemini / Antigravity、Kiro、GitHub Copilot、Multica、Cherry Studio、AnythingLLM、T3 Code、Ollama、LM Studio、Chatbox、Jan、Zed。
+- **China-market clients**: WorkBuddy (Tencent WorkBuddy / CodeBuddy), Doubao Work Companion / Doubao (DoubaoWork), WorkDaddy, DeepSeek Harness, Trae / Trae CN, Qoder, Tongyi Lingma, ZCode / Zhipu Qingyan (ChatGLM), StepFun, Kimi, Tencent Yuanbao.
+- **Other clients**: Claude Code, Codex, Cursor, Windsurf, Claude Desktop, ChatGPT Desktop, OpenCode, Pi, Gemini / Antigravity, Kiro, GitHub Copilot, Multica, Cherry Studio, AnythingLLM, T3 Code, Ollama, LM Studio, Chatbox, Jan, Zed.
 
-## macOS 源码构建环境
+## macOS Build Environment
 
-- macOS 14.0（Sonoma）或更新版本，Xcode 16 或更新版本（Swift 6+）
-- Node.js 22、Rust 1.90 或更新版本，以及 `aarch64-apple-darwin` 和 `x86_64-apple-darwin` Rust 目标
+- macOS 14.0 (Sonoma) or later, Xcode 16 or later (Swift 6+)
+- Node.js 22, Rust 1.90 or later, plus the `aarch64-apple-darwin` and `x86_64-apple-darwin` Rust targets
 
 ---
 
-## 构建、测试与运行
+## Build, Test & Run
 
 ```bash
-# 测试 Swift Core 与 sidecar
+# Test the Swift Core and sidecar
 swift test
 
-# 构建并打开本地 macOS 通用安装包
+# Build and open a local macOS universal installer
 (cd apps/desktop && npm ci)
 ./scripts/build-tauri-macos-assets.sh --tag v1.0.0 --local
 open "dist/tauri-local/v1.0.0/AI-Cleaner-v1.0.0-macOS.dmg"
 ```
 
-如需在隔离目录中运行，解开同版本 ZIP，并通过 `open --env` 将 `AI_CLEANER_HOME` 和 `AI_CLEANER_SYSTEM_TMP` 指向空目录。
+To run in an isolated directory, unzip the same-version ZIP and point `AI_CLEANER_HOME` and `AI_CLEANER_SYSTEM_TMP` at empty directories via `open --env`.
 
 ```bash
 sandbox="$(mktemp -d)"
@@ -91,91 +93,90 @@ open -n "$sandbox/AI Cleaner.app" --env "AI_CLEANER_HOME=$sandbox/home" \
   --env "AI_CLEANER_SYSTEM_TMP=$sandbox/tmp"
 ```
 
-内置清理规则定义在 `rules/`。编辑规则后，用装有 `jsonschema==4.23.0` 的 Python 环境运行
-`python3 scripts/generate-built-in-rules.py`，并提交生成的 Swift 与 TypeScript 文件。CI 会校验规则格式和生成结果。
+Built-in cleanup rules are defined in `rules/`. After editing rules, run `python3 scripts/generate-built-in-rules.py` with a Python environment that has `jsonschema==4.23.0` installed, and commit the generated Swift and TypeScript files. CI validates the rule format and generated output.
 
-新增一个 AI 客户端只需要改数据，不需要改代码：
+Adding a new AI client only requires changing data, not code:
 
-1. 在 `rules/` 各平台 JSON 包中添加该客户端的 profile（含 `accentToken`）；
-2. 在 `apps/desktop/src/styles/tokens.css` 的各主题块中为该 token 添加 `--client-accent-<token>` 颜色变量（随主题浅色/深色自动切换）；
-3. 可选：在 `apps/desktop/public/client-logos/` 放置 `<id>.png`（或 `<id>-light.png` + `<id>-dark.png` 双主题），并在 `SOURCES.md` 登记来源与许可；
-4. 运行 `python3 scripts/generate-built-in-rules.py` 并提交生成物。
+1. Add that client's profile (including `accentToken`) to the platform-specific JSON packs in `rules/`;
+2. Add the `--client-accent-<token>` color variable to each theme block in `apps/desktop/src/styles/tokens.css` (automatically switching with light/dark theme);
+3. Optionally, place `<id>.png` (or `<id>-light.png` + `<id>-dark.png` for dual themes) under `apps/desktop/public/client-logos/`, and register the source and license in `SOURCES.md`;
+4. Run `python3 scripts/generate-built-in-rules.py` and commit the generated output.
 
-Swift 侧通过 `BuiltInClientRules.profile(forID:)` 按需查找；前端 accent token 集合、客户端映射与 logo 表由脚本从规则包、`tokens.css` 和 logo 目录生成，漏配会在 CI 的 `--check` 中报错。
+The Swift side looks things up on demand via `BuiltInClientRules.profile(forID:)`; the frontend's accent token set, client mapping, and logo table are generated by the script from the rule packs, `tokens.css`, and the logo directory — missing configuration is flagged as an error in CI's `--check`.
 
-## 后续发版流程
+## Release Process
 
-仓库采用 **Release PR 自动发版**。日常合入 `main` 时累计更新日志。成员审阅并合并 Release PR 后，GitHub Actions 创建版本标签、构建三端安装包并发布 GitHub Release。
+The repository uses **automated Release PR** releases. Changes merged into `main` accumulate in the changelog. After a member reviews and merges the Release PR, GitHub Actions creates the version tag, builds the three-platform installers, and publishes the GitHub Release.
 
-### 首次启用前必须开启的仓库权限
+### Required Repository Permissions (First-Time Setup)
 
-在 GitHub 仓库中确认开启以下选项，否则工作流无法自动创建 Release PR：
+Confirm these options are enabled in the GitHub repository, or the workflow won't be able to auto-create the Release PR:
 
-- **Settings → Actions → General → Workflow permissions → 勾选 `Allow GitHub Actions to create and approve pull requests`**
+- **Settings → Actions → General → Workflow permissions → check `Allow GitHub Actions to create and approve pull requests`**
 
-### 日常发版流程（Release PR）
+### Routine Release Flow (Release PR)
 
-1. **正常合并功能或修复 PR 到 `main`**：`Release PR automation` 工作流（`.github/workflows/release-pr.yml`）会自动扫描自上一个 `vX.Y.Z` 标签以来的未发布改动，在固定分支 `release-pr/main` 上创建或原地更新唯一的 Release PR（标题形如 `chore(release): 发布 v0.2.0`），并累计更新 `CHANGELOG.md`。此阶段**不会**运行耗时的 macOS 编译打包任务。
-2. **审阅与可选微调**：合并前可直接在该 Release PR 中编辑 `CHANGELOG.md` 润色中文说明或调整目标版本号。若期间 `main` 继续合入新 PR，工作流会保留你此前对 `CHANGELOG.md` 的手动编辑，并仅增量追加新提交。
-3. **合并 Release PR 触发发布**。工作流读取 `CHANGELOG.md` 确认版本，在合并提交上创建标签，再调用 `.github/workflows/release.yml` 构建三端安装包、更新包、`latest.json` 和校验和。所有附件上传到草稿后，工作流发布 GitHub Release 并回帖链接。官网从 GitHub Releases API 读取最新版本。
+1. **Merge feature or fix PRs into `main` normally**: The `Release PR automation` workflow (`.github/workflows/release-pr.yml`) automatically scans unreleased changes since the last `vX.Y.Z` tag, creates or updates the single Release PR in place on the fixed branch `release-pr/main` (titled like `chore(release): release v0.2.0`), and accumulates `CHANGELOG.md`. This stage does **not** run the time-consuming macOS build/packaging job.
+2. **Review and optional tweaks**: Before merging, you can edit `CHANGELOG.md` directly in the Release PR to polish the notes or adjust the target version. If new PRs continue merging into `main` meanwhile, the workflow preserves your manual edits to `CHANGELOG.md` and only appends new commits incrementally.
+3. **Merging the Release PR triggers the release.** The workflow reads `CHANGELOG.md` to confirm the version, tags the merge commit, then invokes `.github/workflows/release.yml` to build the three-platform installers, update packages, `latest.json`, and checksums. Once all assets are uploaded to the draft, the workflow publishes the GitHub Release and comments back with the link. The website reads the latest version from the GitHub Releases API.
 
-### 版本号递增规则、手动覆盖与跳过
+### Version Bump Rules, Manual Overrides & Skipping
 
-- **自动推算规则**（兼容 Conventional Commits 与中文 / `AICL-XX` 标题，避免非标准提交静默漏触发）：
-  - **主版本（Major，`vX+1.0.0`）**：提交含 `feat!:` / `fix!:`、`BREAKING CHANGE:`、`破坏性变更` / `不兼容变更`，或显式标记 `[release:major]`。
-  - **次版本（Minor，`vX.Y+1.0`）**：提交含 `feat:`，或（去除 `AICL-XX` 任务前缀后）以 `新增`、`支持`、`添加`、`增加`、`引入`、`接入`、`实现`、`提供`、`上线`、`add`、`support`、`introduce`、`implement`、`enable` 开头，或显式标记 `[release:minor]`。
-  - **修订版本（Patch，`vX.Y.Z+1`）**：`fix:` / `修复` / `恢复` 等修复类提交，以及其余所有应用/构建脚本变更均默认纳入并至少递增 Patch（也可通过 `[release:patch]` 显式指定）。
-- **手动覆盖版本号**：
-  - 方式一（推荐）：直接编辑 Release PR 中的 `CHANGELOG.md` 顶部版本标题（例如将 `## [v0.2.0] - YYYY-MM-DD` 改为 `## [v0.1.1] - YYYY-MM-DD` 或 `## [v1.0.0] - YYYY-MM-DD`），合并后将以该最终版本号打标并发布。
-  - 方式二：在提交或 PR 标题/正文中加入 `[release:major]`、`[release:minor]` 或 `[release:patch]`。
-- **跳过自动发版（噪音过滤）**：
-  - 仅修改 `site/`、`docs/`、`.github/`、根目录 `*.md`、`LICENSE*`、`.gitignore` 或 Release PR 自身辅助脚本的提交会自动跳过，不触发空发客户端版本。
-  - 如需让某次代码提交也不触发或纳入 Release PR，在提交或 PR 标题/正文中加入 `[skip release]` 即可。
+- **Automatic inference rules** (compatible with Conventional Commits and Chinese / `AICL-XX` titles, to avoid silently missing non-standard commits):
+  - **Major (`vX+1.0.0`)**: Commit contains `feat!:` / `fix!:`, `BREAKING CHANGE:`, or an explicit `[release:major]` tag.
+  - **Minor (`vX.Y+1.0`)**: Commit contains `feat:`, or (after stripping an `AICL-XX` task prefix) starts with `add`, `support`, `introduce`, `implement`, `enable`, or their Chinese equivalents, or an explicit `[release:minor]` tag.
+  - **Patch (`vX.Y.Z+1`)**: `fix:` / fix-type commits, plus all other app/build script changes default to being included and bump at least the patch version (can also be explicitly set via `[release:patch]`).
+- **Manually overriding the version**:
+  - Option one (recommended): Edit the version heading at the top of `CHANGELOG.md` directly in the Release PR (e.g. change `## [v0.2.0] - YYYY-MM-DD` to `## [v0.1.1] - YYYY-MM-DD` or `## [v1.0.0] - YYYY-MM-DD`); after merging, it will be tagged and released under that final version.
+  - Option two: Add `[release:major]`, `[release:minor]`, or `[release:patch]` in the commit or PR title/body.
+- **Skipping automated releases (noise filtering)**:
+  - Commits that only modify `site/`, `docs/`, `.github/`, root-level `*.md` files, `LICENSE*`, `.gitignore`, or the Release PR's own helper scripts are automatically skipped and won't trigger an empty client release.
+  - To also skip or include a code commit, add `[skip release]` in the commit or PR title/body.
 
-### 手动兜底发版与本地打包
+### Manual Fallback Release & Local Packaging
 
-- **手动打标签发版**：在已包含对应 `CHANGELOG.md` 章节的 `main` 提交上执行 `git tag -a vX.Y.Z -m "AI Cleaner vX.Y.Z"` 并 `git push origin vX.Y.Z`，将直接触发 `Build and publish AI Cleaner`（`.github/workflows/release.yml`）完成测试、打包与发布。
-- **重试发布**：在 GitHub Actions 的 `Build and publish AI Cleaner` 工作流中点击 **Run workflow**（`workflow_dispatch`），输入待发布的 `vX.Y.Z` 标签即可重试构建和发布。修正已发布的安装包时请发新版本。
-- **本地预演 Tauri macOS 安装包**。见[构建、测试与运行](#构建测试与运行)。本地打包使用临时 Tauri 更新密钥和 ad-hoc 签名，生成 Universal DMG、ZIP、签名更新包和校验和。
-- **下载三端 Tauri 预览包**。在 GitHub Actions 的 `Tauri installer preview` 运行记录中下载构建产物。工作流从各类安装包提取 Swift sidecar 并检查 JSON-RPC 握手。
+- **Manually tagging a release**: On a `main` commit that already includes the corresponding `CHANGELOG.md` section, run `git tag -a vX.Y.Z -m "AI Cleaner vX.Y.Z"` and `git push origin vX.Y.Z`, which directly triggers `Build and publish AI Cleaner` (`.github/workflows/release.yml`) to test, package, and publish.
+- **Retrying a release**: In the `Build and publish AI Cleaner` workflow in GitHub Actions, click **Run workflow** (`workflow_dispatch`) and enter the `vX.Y.Z` tag to retry the build and publish. To fix an already-published installer, cut a new version instead.
+- **Dry-running a local Tauri macOS installer**. See [Build, Test & Run](#build-test--run). Local packaging uses a temporary Tauri update key and ad-hoc signing, producing a Universal DMG, ZIP, signed update package, and checksums.
+- **Downloading three-platform Tauri preview builds**. Download build artifacts from the `Tauri installer preview` run in GitHub Actions. The workflow extracts the Swift sidecar from each installer type and verifies the JSON-RPC handshake.
 
-### 配置发布签名
+### Configuring Release Signing
 
-在 `apps/desktop` 运行 `npm run tauri -- signer generate --write-keys /安全目录/ai-cleaner-updater.key`。将私钥文件内容保存到 Actions Secret `TAURI_SIGNING_PRIVATE_KEY`，将密钥密码保存到 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`，将 `.pub` 文件内容保存到仓库变量 `TAURI_UPDATER_PUBLIC_KEY`。备份私钥，后续发布继续使用同一密钥。
+Run `npm run tauri -- signer generate --write-keys /secure-dir/ai-cleaner-updater.key` from `apps/desktop`. Save the private key file's contents to the Actions Secret `TAURI_SIGNING_PRIVATE_KEY`, the key password to `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, and the `.pub` file's contents to the repository variable `TAURI_UPDATER_PUBLIC_KEY`. Back up the private key — subsequent releases continue using the same key.
 
-macOS 安装包统一使用 ad-hoc 签名，首次打开时可能需要在「系统设置 → 隐私与安全性」确认。Windows 安装包跳过 Authenticode，可能提示未知发布者，启用 Smart App Control 的设备可能拦截安装包。
+macOS installers all use ad-hoc signing; on first launch, confirmation may be required under System Settings → Privacy & Security. Windows installers skip Authenticode and may show an "unknown publisher" warning; devices with Smart App Control enabled may block the installer.
 
-正式构建将更新公钥嵌入客户端。发布工作流从签名更新包生成 `latest.json`，应用通过 `releases/latest/download/latest.json` 检查更新，并验证签名与公告版本是否匹配。
-
----
-
-## 官网
-
-- [AI Cleaner 官网](https://qiyuanjuzheng.github.io/ai-cleaner/)
-- 站点源码位于 `site/`。在仓库根目录运行 `python3 -m http.server --directory site` 后，打开 `http://localhost:8000/` 预览。
-- GitHub Pages 的发布源为 GitHub Actions。`main` 分支上的站点或发布工作流有变更时自动部署，也可从 Actions 手动运行 `Deploy AI Cleaner website`。
-- 站点图标来自 `scripts/generate-icon.swift`。更新图标时，用该脚本生成 PNG，再缩放为 256 × 256，保存到 `site/assets/app-icon.png`。
+Official builds embed the update public key into the client. The release workflow generates `latest.json` from the signed update package, and the app checks for updates via `releases/latest/download/latest.json`, verifying the signature and announced version match.
 
 ---
 
-## 项目结构
+## Website
+
+- [AI Cleaner Website](https://qiyuanjuzheng.github.io/ai-cleaner/)
+- Site source lives in `site/`. From the repository root, run `python3 -m http.server --directory site` and open `http://localhost:8000/` to preview.
+- GitHub Pages is published via GitHub Actions. It deploys automatically when changes land on `main` affecting the site or release workflow, or can be run manually from Actions via `Deploy AI Cleaner website`.
+- The site icon comes from `scripts/generate-icon.swift`. To update the icon, generate a PNG with that script, resize it to 256×256, and save it to `site/assets/app-icon.png`.
+
+---
+
+## Project Structure
 
 ```text
 ai-cleaner/
-├── Package.swift                 # Swift Core 与 sidecar 构建目标
+├── Package.swift                 # Swift Core and sidecar build targets
 ├── Sources/
-│   ├── AICleanerCore/            # 扫描、规则、安全校验和用户数据存储
-│   ├── AICleanerSidecar/         # aicleaner-core 的 JSON-RPC 服务
-│   ├── CPlatformSupport/        # 平台系统调用
-│   └── CSQLite/                 # 随包构建的 SQLite
-├── Tests/                        # Swift Core 和 sidecar 的隔离测试
+│   ├── AICleanerCore/            # Scanning, rules, safety checks, and user data storage
+│   ├── AICleanerSidecar/         # JSON-RPC service for aicleaner-core
+│   ├── CPlatformSupport/        # Platform system calls
+│   └── CSQLite/                 # SQLite built as part of the package
+├── Tests/                        # Isolated tests for the Swift Core and sidecar
 ├── apps/desktop/
-│   ├── src/                     # React + TypeScript 桌面界面
-│   ├── src-tauri/               # Rust 宿主和应用内更新
-│   └── e2e/                     # 桌面端与真实 sidecar 的端到端测试
-├── rules/                       # 分平台清理规则
-├── protocol/                    # 规则、JSON-RPC 契约与测试夹具
-├── scripts/                      # 构建、打包和发布脚本
-├── .github/workflows/            # 三端测试、打包与自动发布
-└── site/                         # 官网
+│   ├── src/                     # React + TypeScript desktop UI
+│   ├── src-tauri/               # Rust host and in-app updates
+│   └── e2e/                     # End-to-end tests for the desktop app with the real sidecar
+├── rules/                       # Per-platform cleanup rules
+├── protocol/                    # Rules, JSON-RPC contract, and test fixtures
+├── scripts/                      # Build, packaging, and release scripts
+├── .github/workflows/            # Three-platform testing, packaging, and automated release
+└── site/                         # Website
 ```

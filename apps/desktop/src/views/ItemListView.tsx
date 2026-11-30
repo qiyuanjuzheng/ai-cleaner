@@ -207,6 +207,7 @@ export function ItemListView({
     ) : (
       <ScanReadyHero
         themeKey={themeKey}
+        effectiveTheme={effectiveTheme}
         platform={platform}
         onStartScan={onStartScan}
       />

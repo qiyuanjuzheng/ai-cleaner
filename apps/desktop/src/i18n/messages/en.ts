@@ -71,6 +71,9 @@ export const en = {
   'hero.ready.highlight.clients': 'Covers 42 AI clients',
   'hero.ready.highlight.tiers': '3-tier safety classification',
   'hero.ready.highlight.trashOnly': 'Moves to {trash} only',
+  'hero.ready.clientsDockAria': 'Supported AI clients',
+  'hero.ready.moreClientsAria': 'And {count} more AI clients',
+  'hero.ready.moreClientsTooltip': '42 supported clients total',
   'hero.scanning.title': 'Scanning AI Client Storage…',
   'hero.scanning.scannedPrefix': {
     one: 'Scanned {count} file · Found cleanable',

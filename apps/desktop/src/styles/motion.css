@@ -345,9 +345,11 @@ html[data-window-hidden] *::after {
   .orbital-core-pulse,
   .orbital-core-badge,
   .stage-link-fill.active,
-  .ready-orb-aura,
+  .ready-orb-caustic,
+  .ready-dial-ticks,
+  .ready-dial-arc,
   .ready-orb-ring-outer,
-  .ready-orb-ring-inner,
+  .ready-orb-refraction,
   .ready-orb-sheen,
   .disk-bar-fill::after,
   .btn-glow-primary::after,
@@ -431,7 +433,8 @@ html[data-window-hidden] *::after {
   /* 带位移/缩放的进入动画：改为 100 ms 淡入。 */
   .ready-hero-head,
   .ready-orb-stage,
-  .ready-highlight-pill {
+  .ready-client-chip,
+  .ready-footnote {
     animation: motion-fade-in 100ms linear backwards !important;
   }
   .ticker-card {
@@ -486,11 +489,14 @@ html[data-window-hidden] *::after {
   /* 带位移/缩放的悬停反馈：直接切换。 */
   .ready-orb-btn,
   .ready-orb-btn::after,
-  .ready-orb-magnet,
+  .ready-orb-bezel,
   .ready-orb-ring,
   .ready-orb-icon,
-  .ready-highlight-pill,
-  .ready-highlight-icon,
+  .ready-orb-kbd,
+  .ready-dial-svg,
+  .ready-client-chip,
+  .ready-client-chip-glow,
+  .ready-client-tooltip,
   .brand-emblem,
   .sidebar-tile,
   .sidebar-tile::before,
@@ -531,7 +537,7 @@ html[data-window-hidden] *::after {
   .theme-card:focus-visible {
     transform: none !important;
   }
-  .ready-orb-magnet,
+  .ready-client-chip:hover,
   .row-actions,
   .theme-card-frame,
   .theme-trigger-btn:hover .theme-trigger-icon-glyph,

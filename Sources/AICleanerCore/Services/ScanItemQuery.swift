@@ -131,3 +131,57 @@ public struct ScanItemBuckets: Sendable {
         self.maximumBytes = maximumBytes
     }
 }
+
+public enum ScanItemGroupBy: String, CaseIterable, Codable, Sendable {
+    case recommendation
+    case project
+}
+
+public struct ScanItemProjectBuckets: Sendable {
+    public struct Section: Identifiable, Sendable {
+        public let project: SessionProjectID
+        public let items: [CleanableItem]
+        public let totalBytes: Int64
+        public let bulkSelectableCount: Int
+        public let individualOnlyCount: Int
+
+        public var id: SessionProjectID { project }
+    }
+
+    public let sections: [Section]
+
+    /// Groups items by resolved project identity in order of first appearance under the current sort,
+    /// placing `.unidentified` last while preserving each item's relative order within its project group.
+    public init(items: [CleanableItem], catalog: ProjectSessionCatalog) {
+        var order: [SessionProjectID] = []
+        var groups: [SessionProjectID: (items: [CleanableItem], bytes: Int64, bulk: Int, individualOnly: Int)] = [:]
+        for item in items {
+            let project = catalog.projectID(for: item)
+            if project != .unidentified && groups[project] == nil {
+                order.append(project)
+            }
+            var bucket = groups[project] ?? ([], 0, 0, 0)
+            bucket.items.append(item)
+            bucket.bytes += item.sizeBytes
+            if item.isBulkSelectable {
+                bucket.bulk += 1
+            } else if item.isCleanable && item.requiresIndividualSelection {
+                bucket.individualOnly += 1
+            }
+            groups[project] = bucket
+        }
+        if groups[.unidentified] != nil {
+            order.append(.unidentified)
+        }
+        self.sections = order.compactMap { project in
+            guard let bucket = groups[project] else { return nil }
+            return Section(
+                project: project,
+                items: bucket.items,
+                totalBytes: bucket.bytes,
+                bulkSelectableCount: bucket.bulk,
+                individualOnlyCount: bucket.individualOnly
+            )
+        }
+    }
+}

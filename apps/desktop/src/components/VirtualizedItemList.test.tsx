@@ -9,7 +9,7 @@ import {
   VirtualizedItemList,
 } from './VirtualizedItemList';
 import { ITEMS_PAGE_SIZE } from '../lib/virtualRows';
-import type { CleanableItemDTO, ItemGroupDTO } from '../rpc/types';
+import type { CleanableItemDTO, ItemGroupDTO, ProjectItemGroupDTO } from '../rpc/types';
 
 // jsdom 不做布局：给列表视口一个 620 px 的高度，其余元素为 0。
 const VIEWPORT_HEIGHT = 620;
@@ -360,5 +360,80 @@ describe('row actions (11.9, 11.10)', () => {
     expect(longMenu).not.toHaveTextContent('查看完整标题与详情');
     expect(longMenu).toHaveTextContent('排除此项');
     expect(longMenu).toHaveTextContent('复制完整路径');
+  });
+});
+
+describe('VirtualizedItemList project grouping', () => {
+  it('renders project headers with select-all toggle, hides bulk controls on protected projects, and disambiguates duplicate names', () => {
+    const onToggleProjectGroup = vi.fn();
+    const projectGroups: ProjectItemGroupDTO[] = [
+      {
+        projectId: 'workspace:/Users/me/work/app',
+        name: 'app',
+        workspacePath: '/Users/me/work/app',
+        itemCount: 1,
+        totalBytes: 4096,
+        bulkSelectableCount: 1,
+        individualOnlyCount: 1,
+        allBulkSelected: false,
+        isProtected: false,
+      },
+      {
+        projectId: 'workspace:/Users/me/personal/app',
+        name: 'app',
+        workspacePath: '/Users/me/personal/app',
+        itemCount: 1,
+        totalBytes: 2048,
+        bulkSelectableCount: 0,
+        individualOnlyCount: 0,
+        allBulkSelected: false,
+        isProtected: true,
+      },
+    ];
+
+    render(
+      <VirtualizedItemList
+        header={<div />}
+        groups={groupsFor(2)}
+        projectGroups={projectGroups}
+        total={2}
+        pageItems={new Map([[0, [makeItem(0), makeItem(1)]]])}
+        inFlightPages={new Set()}
+        onRequestPage={noop}
+        onToggleItem={noop}
+        onToggleSection={noop}
+        onToggleProjectGroup={onToggleProjectGroup}
+        onExcludeItem={noop}
+        onRevealItem={noop}
+        onCopyPath={noop}
+        onInspectFullTitle={noop}
+        isBusy={false}
+        platform="macos"
+        hasActiveFilters={false}
+        excludedCount={0}
+        onResetFilters={noop}
+        onRescan={noop}
+        onOpenExcluded={noop}
+        viewportKey="sessions-project"
+      />,
+    );
+
+    const headers = screen.getAllByTestId('project-group-header');
+    expect(headers).toHaveLength(2);
+    expect(headers[0]).toHaveTextContent('app');
+    expect(headers[0]).toHaveTextContent('~/work/app');
+    expect(headers[0]).toHaveTextContent('全选本组');
+    expect(headers[1]).toHaveTextContent('~/personal/app');
+    expect(headers[1]).toHaveTextContent('已保护');
+    expect(headers[1]).not.toHaveTextContent('全选本组');
+
+    const bulkBtn = screen.getByTestId('project-group-select-all-btn');
+    expect(bulkBtn).toHaveAttribute('title', expect.stringContaining('自动跳过 1 条'));
+    fireEvent.click(bulkBtn);
+    expect(onToggleProjectGroup).toHaveBeenCalledWith('workspace:/Users/me/work/app');
+
+    // listSignatureOf ignores allBulkSelected changes
+    const toggled = [{ ...projectGroups[0], allBulkSelected: true }, projectGroups[1]];
+    expect(listSignatureOf('k', 2, groupsFor(2), toggled)).toBe(listSignatureOf('k', 2, groupsFor(2), projectGroups));
   });
 });

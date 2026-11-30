@@ -20,6 +20,7 @@
         "scope": { "kind": "client", "clientId": "codex" },
         "filter": { "search": "rollout", "category": "sessions", "recommendation": "reviewSuggested", "age": "olderThan30Days" },
         "sort": "sizeDesc",
+        "groupBy": "project",
         "offset": 0,
         "limit": 200
       }
@@ -33,6 +34,18 @@
         "op": "toggleSection",
         "scope": { "kind": "all" },
         "recommendation": "recommended"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 11,
+      "method": "selection.apply",
+      "params": {
+        "scanId": "SCAN-1",
+        "op": "toggleProjectGroup",
+        "scope": { "kind": "client", "clientId": "codex" },
+        "filter": { "category": "sessions" },
+        "projectId": "workspace:/Users/test/ai-cleaner"
       }
     },
     {

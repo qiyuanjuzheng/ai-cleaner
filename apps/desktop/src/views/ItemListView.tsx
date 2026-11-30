@@ -26,6 +26,7 @@ import type {
   ItemGroupDTO,
   ItemSortOrder,
   PlatformKind,
+  ProjectItemGroupDTO,
   ReportSummaryDTO,
   ScanCategory,
   ScanProgressNotification,
@@ -60,7 +61,9 @@ interface ItemListViewProps {
   filter: FilterDTO;
   searchInput: string;
   sortOrder: ItemSortOrder;
+  groupsSessionsByProject: boolean;
   groups: ItemGroupDTO[];
+  projectGroups?: ProjectItemGroupDTO[];
   total: number;
   pageItems: Map<number, CleanableItemDTO[]>;
   inFlightPages: ReadonlySet<number>;
@@ -79,10 +82,12 @@ interface ItemListViewProps {
   onChangeFilter: (patch: Partial<FilterDTO>) => void;
   onChangeSearchInput: (value: string) => void;
   onChangeSortOrder: (sort: ItemSortOrder) => void;
+  onChangeGroupsSessionsByProject: (grouped: boolean) => void;
   onResetFilters: () => void;
   onRequestPage: (pageIndex: number) => void;
   onToggleItem: (item: CleanableItemDTO) => void;
   onToggleSection: (recommendation: 'recommended' | 'reviewSuggested') => void;
+  onToggleProjectGroup: (projectId: string) => void;
   onExcludeItem: (item: CleanableItemDTO) => void;
   onRevealItem: (item: CleanableItemDTO) => void;
   onCopyPath: (path: string) => void;
@@ -106,7 +111,9 @@ export function ItemListView({
   filter,
   searchInput,
   sortOrder,
+  groupsSessionsByProject,
   groups,
+  projectGroups,
   total,
   pageItems,
   inFlightPages,
@@ -124,10 +131,12 @@ export function ItemListView({
   onChangeFilter,
   onChangeSearchInput,
   onChangeSortOrder,
+  onChangeGroupsSessionsByProject,
   onResetFilters,
   onRequestPage,
   onToggleItem,
   onToggleSection,
+  onToggleProjectGroup,
   onExcludeItem,
   onRevealItem,
   onCopyPath,
@@ -206,7 +215,11 @@ export function ItemListView({
       filter.recommendation ||
       (filter.age && filter.age !== 'all')
   );
-  const hasCustomOptions = Boolean((filter.age && filter.age !== 'all') || sortOrder !== 'sizeDesc');
+  const hasCustomOptions = Boolean(
+    (filter.age && filter.age !== 'all') ||
+      sortOrder !== 'sizeDesc' ||
+      (filter.category === 'sessions' && !groupsSessionsByProject)
+  );
 
   const headerTitle = activeClient ? activeClient.name : '空间总览';
   const totalCleanableCount = scopeStats.recommendedCount + scopeStats.reviewCount;
@@ -493,6 +506,37 @@ export function ItemListView({
               </button>
             ))}
 
+            {filter.category === 'sessions' && (
+              <>
+                <div className="popover-menu-sep" />
+                <div className="popover-menu-label">会话分组</div>
+                <button
+                  type="button"
+                  className="popover-menu-item"
+                  onClick={() => {
+                    onChangeGroupsSessionsByProject(true);
+                    setMenuOpen(false);
+                  }}
+                  data-testid="menu-session-group-project"
+                >
+                  <span style={{ width: 12 }}>{groupsSessionsByProject ? '✓' : ''}</span>
+                  <span>按项目会话分组</span>
+                </button>
+                <button
+                  type="button"
+                  className="popover-menu-item"
+                  onClick={() => {
+                    onChangeGroupsSessionsByProject(false);
+                    setMenuOpen(false);
+                  }}
+                  data-testid="menu-session-group-recommendation"
+                >
+                  <span style={{ width: 12 }}>{!groupsSessionsByProject ? '✓' : ''}</span>
+                  <span>按清理建议</span>
+                </button>
+              </>
+            )}
+
             <div className="popover-menu-sep" />
             <div className="popover-menu-label">批量选择</div>
             <button
@@ -537,12 +581,14 @@ export function ItemListView({
       <VirtualizedItemList
         header={header}
         groups={groups}
+        projectGroups={projectGroups}
         total={total}
         pageItems={pageItems}
         inFlightPages={inFlightPages}
         onRequestPage={onRequestPage}
         onToggleItem={onToggleItem}
         onToggleSection={onToggleSection}
+        onToggleProjectGroup={onToggleProjectGroup}
         onExcludeItem={onExcludeItem}
         onRevealItem={onRevealItem}
         onCopyPath={onCopyPath}

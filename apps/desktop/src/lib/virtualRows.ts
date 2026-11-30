@@ -1,4 +1,4 @@
-import type { CleanupRecommendation, ItemGroupDTO } from '../rpc/types';
+import type { CleanupRecommendation, ItemGroupDTO, ProjectItemGroupDTO } from '../rpc/types';
 
 export const ITEMS_PAGE_SIZE = 200;
 
@@ -12,22 +12,71 @@ export type VirtualRowDescriptor =
       allBulkSelected: boolean;
     }
   | {
+      kind: 'projectHeader';
+      key: string;
+      projectId: string;
+      name: string;
+      workspacePath?: string;
+      itemCount: number;
+      totalBytes: number;
+      bulkSelectableCount: number;
+      individualOnlyCount: number;
+      allBulkSelected: boolean;
+      isProtected: boolean;
+    }
+  | {
       kind: 'item';
       key: string;
       globalItemIndex: number;
-      recommendation: CleanupRecommendation;
+      recommendation?: CleanupRecommendation;
+      projectId?: string;
       isFirstInSection: boolean;
       isLastInSection: boolean;
     };
 
 /**
- * Builds the complete flat row model (section headers + indexed item placeholders)
- * from `items.query`'s `groups[]`. Supports 5,000+ rows in O(N) with zero DOM bloat,
+ * Builds the complete flat row model (section/project headers + indexed item placeholders)
+ * from `items.query`'s `groups[]` or `projectGroups[]`. Supports 5,000+ rows in O(N) with zero DOM bloat,
  * while individual item payloads are fetched lazily per 200-item page.
  */
-export function buildVirtualRows(groups: ItemGroupDTO[]): VirtualRowDescriptor[] {
+export function buildVirtualRows(
+  groups: ItemGroupDTO[],
+  projectGroups?: ProjectItemGroupDTO[]
+): VirtualRowDescriptor[] {
   const rows: VirtualRowDescriptor[] = [];
   let itemIndex = 0;
+
+  if (projectGroups) {
+    for (const group of projectGroups) {
+      if (group.itemCount <= 0) continue;
+      rows.push({
+        kind: 'projectHeader',
+        key: `project-${group.projectId}`,
+        projectId: group.projectId,
+        name: group.name,
+        workspacePath: group.workspacePath,
+        itemCount: group.itemCount,
+        totalBytes: group.totalBytes,
+        bulkSelectableCount: group.bulkSelectableCount,
+        individualOnlyCount: group.individualOnlyCount,
+        allBulkSelected: group.allBulkSelected,
+        isProtected: group.isProtected,
+      });
+
+      for (let i = 0; i < group.itemCount; i += 1) {
+        rows.push({
+          kind: 'item',
+          key: `item-${itemIndex}`,
+          globalItemIndex: itemIndex,
+          projectId: group.projectId,
+          isFirstInSection: i === 0,
+          isLastInSection: i === group.itemCount - 1,
+        });
+        itemIndex += 1;
+      }
+    }
+    return rows;
+  }
 
   for (const group of groups) {
     if (group.itemCount <= 0) continue;

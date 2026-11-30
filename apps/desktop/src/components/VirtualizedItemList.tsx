@@ -31,17 +31,20 @@ import type {
   CleanupRecommendation,
   ItemGroupDTO,
   PlatformKind,
+  ProjectItemGroupDTO,
 } from '../rpc/types';
 
 interface VirtualizedItemListProps {
   header: ReactNode;
   groups: ItemGroupDTO[];
+  projectGroups?: ProjectItemGroupDTO[];
   total: number;
   pageItems: Map<number, CleanableItemDTO[]>;
   inFlightPages: ReadonlySet<number>;
   onRequestPage: (pageIndex: number) => void;
   onToggleItem: (item: CleanableItemDTO) => void;
   onToggleSection: (recommendation: 'recommended' | 'reviewSuggested') => void;
+  onToggleProjectGroup?: (projectId: string) => void;
   onExcludeItem: (item: CleanableItemDTO) => void;
   onRevealItem: (item: CleanableItemDTO) => void;
   onCopyPath: (path: string) => void;
@@ -69,8 +72,19 @@ interface RowEnterState {
 }
 
 /** 可见集合签名：视图范围/筛选/搜索键加各分组的数量与大小。滚动与勾选不影响它。 */
-export function listSignatureOf(viewportKey: string, total: number, groups: ItemGroupDTO[]): string {
+export function listSignatureOf(
+  viewportKey: string,
+  total: number,
+  groups: ItemGroupDTO[],
+  projectGroups?: ProjectItemGroupDTO[],
+): string {
   let signature = `${viewportKey}|${total}`;
+  if (projectGroups) {
+    for (const group of projectGroups) {
+      signature += `|p:${group.projectId}:${group.itemCount}:${group.totalBytes}:${group.isProtected ? 1 : 0}`;
+    }
+    return signature;
+  }
   for (const group of groups) {
     signature += `|${group.recommendation}:${group.itemCount}:${group.totalBytes}`;
   }
@@ -208,12 +222,14 @@ function isLongOrSessionTitle(item: CleanableItemDTO): boolean {
 export function VirtualizedItemList({
   header,
   groups,
+  projectGroups,
   total,
   pageItems,
   inFlightPages,
   onRequestPage,
   onToggleItem,
   onToggleSection,
+  onToggleProjectGroup,
   onExcludeItem,
   onRevealItem,
   onCopyPath,
@@ -244,12 +260,21 @@ export function VirtualizedItemList({
     return () => observer.disconnect();
   }, []);
 
-  const rows = useMemo(() => buildVirtualRows(groups), [groups]);
+  const rows = useMemo(() => buildVirtualRows(groups, projectGroups), [groups, projectGroups]);
+  const projectNameCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    if (!projectGroups) return counts;
+    for (const group of projectGroups) {
+      counts.set(group.name, (counts.get(group.name) ?? 0) + 1);
+    }
+    return counts;
+  }, [projectGroups]);
 
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: (index) => (rows[index]?.kind === 'sectionHeader' ? 40 : 62),
+    estimateSize: (index) =>
+      rows[index]?.kind === 'sectionHeader' || rows[index]?.kind === 'projectHeader' ? 40 : 62,
     scrollMargin: headerHeight,
     scrollPaddingStart: headerHeight,
     overscan: 12,
@@ -265,7 +290,7 @@ export function VirtualizedItemList({
 
   // listEpoch（需求 9.7）：可见集合因筛选、搜索、排除或清理而变化时递增，滚动不递增。
   // 签名只取视图范围/筛选键与各分组的数量和大小，勾选状态变化不会改变它。
-  const listSignature = listSignatureOf(viewportKey, total, groups);
+  const listSignature = listSignatureOf(viewportKey, total, groups, projectGroups);
   const [epochState, setEpochState] = useState({ signature: listSignature, epoch: 0 });
   if (epochState.signature !== listSignature) {
     setEpochState({ signature: listSignature, epoch: epochState.epoch + 1 });
@@ -516,6 +541,115 @@ export function VirtualizedItemList({
             );
           }
 
+          if (desc.kind === 'projectHeader') {
+            const canBulk = desc.bulkSelectableCount > 0;
+            const selectTooltip = desc.allBulkSelected
+              ? `取消勾选「${desc.name}」当前可见条目`
+              : desc.individualOnlyCount > 0
+                ? `全选本项目当前可见的 ${desc.bulkSelectableCount} 条可批量会话（自动跳过 ${desc.individualOnlyCount} 条近期修改或仅手选项）`
+                : `全选本项目当前可见的 ${desc.bulkSelectableCount} 条会话`;
+            const duplicateName = (projectNameCounts.get(desc.name) ?? 0) > 1;
+            const abbrWorkspacePath = desc.workspacePath ? abbreviatePath(desc.workspacePath, platform) : null;
+
+            return (
+              <div
+                key={desc.key}
+                className="virtual-row"
+                data-row-key={desc.key}
+                data-enter={enterAttr}
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  width: '100%',
+                  transform: rowPosition,
+                  ...enterStyle,
+                }}
+              >
+                <div
+                  className="section-header-row project-header-row"
+                  data-testid="project-group-header"
+                  data-project-id={desc.projectId}
+                >
+                  <div className="section-header-left" style={{ flex: 1 }}>
+                    {canBulk ? (
+                      <button
+                        type="button"
+                        className={`check-btn ${desc.allBulkSelected ? 'checked' : ''}`}
+                        style={{ '--check-color': 'var(--fill-link)' } as React.CSSProperties}
+                        disabled={isBusy}
+                        title={selectTooltip}
+                        aria-label={selectTooltip}
+                        aria-checked={desc.allBulkSelected}
+                        role="checkbox"
+                        onClick={() => onToggleProjectGroup?.(desc.projectId)}
+                        data-testid="project-group-toggle"
+                      >
+                        {desc.allBulkSelected && <Check size={12} strokeWidth={3} />}
+                      </button>
+                    ) : desc.isProtected ? (
+                      <span
+                        className="check-btn locked"
+                        title="此项目已受保护，会话与关联文件已锁定"
+                        aria-label="项目已受保护"
+                        data-testid="project-group-locked"
+                      >
+                        <Lock size={11} />
+                      </span>
+                    ) : null}
+                    <Folder
+                      size={14}
+                      style={{
+                        color: desc.isProtected ? 'var(--text-risk)' : 'var(--text-secondary)',
+                        flexShrink: 0,
+                      }}
+                    />
+                    <span className="project-header-title" title={desc.workspacePath ?? desc.name}>
+                      {desc.name}
+                    </span>
+                    {duplicateName && abbrWorkspacePath && (
+                      <span className="project-header-path mono-path" title={desc.workspacePath}>
+                        {abbrWorkspacePath}
+                      </span>
+                    )}
+                    {desc.isProtected && (
+                      <span
+                        className="badge-pill"
+                        style={{
+                          background: 'color-mix(in srgb, var(--fill-risk) 16%, transparent)',
+                          color: 'var(--text-risk)',
+                        }}
+                      >
+                        已保护
+                      </span>
+                    )}
+                    <span className="mono-num" style={{ fontSize: 11.5, color: 'var(--text-tertiary)', flexShrink: 0 }}>
+                      {desc.itemCount} 项
+                    </span>
+                  </div>
+
+                  <div className="project-header-right">
+                    <span className="mono-num" style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>
+                      {formatBytes(desc.totalBytes)}
+                    </span>
+                    {canBulk && (
+                      <button
+                        type="button"
+                        className="project-group-bulk-btn"
+                        disabled={isBusy}
+                        title={selectTooltip}
+                        onClick={() => onToggleProjectGroup?.(desc.projectId)}
+                        data-testid="project-group-select-all-btn"
+                      >
+                        {desc.allBulkSelected ? '取消本组' : '全选本组'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          }
+
           const item = lookupItem(desc.globalItemIndex);
           const cornerClasses = `${desc.isFirstInSection ? 'first' : ''} ${desc.isLastInSection ? 'last' : ''}`;
 
@@ -623,7 +757,7 @@ export function VirtualizedItemList({
                       {categoryDisplayName(item.category)}
                     </span>
 
-                    {item.sessionProjectName && (
+                    {item.sessionProjectName && (!desc.projectId || desc.projectId === 'unidentified') && (
                       <span
                         className="badge-pill badge-shrink"
                         style={{ background: 'var(--surface-muted)', color: 'var(--text-secondary)' }}

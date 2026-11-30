@@ -26,6 +26,8 @@ export type ItemAgeFilter = 'all' | 'olderThan7Days' | 'olderThan30Days' | 'olde
 
 export type ItemSortOrder = 'sizeDesc' | 'sizeAsc' | 'modifiedDesc' | 'modifiedAsc' | 'nameAsc';
 
+export type ItemGroupBy = 'recommendation' | 'project';
+
 export type ScanStage = 'scanningClients' | 'analyzingCacheFiles' | 'tallyingCleanableSpace';
 
 export type ScanClientDetectionState = 'detecting' | 'measured';
@@ -36,6 +38,9 @@ export type SelectionOp =
   | 'selectSection'
   | 'deselectSection'
   | 'toggleSection'
+  | 'selectProjectGroup'
+  | 'deselectProjectGroup'
+  | 'toggleProjectGroup'
   | 'selectAllVisible'
   | 'invertVisible'
   | 'clearVisible'
@@ -171,10 +176,23 @@ export interface ItemGroupDTO {
   allBulkSelected: boolean;
 }
 
+export interface ProjectItemGroupDTO {
+  projectId: string;
+  name: string;
+  workspacePath?: string;
+  itemCount: number;
+  totalBytes: number;
+  bulkSelectableCount: number;
+  individualOnlyCount: number;
+  allBulkSelected: boolean;
+  isProtected: boolean;
+}
+
 export interface ItemsQueryResponse {
   reportRevision: number;
   total: number;
   groups: ItemGroupDTO[];
+  projectGroups?: ProjectItemGroupDTO[];
   items: CleanableItemDTO[];
 }
 

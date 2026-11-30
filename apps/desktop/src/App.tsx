@@ -72,6 +72,9 @@ const EMPTY_SELECTION: SelectionSummaryDTO = {
   hasNotRecommended: false,
 };
 
+/** 启动后延迟自动检查更新的等待时长：让首帧与 Kiroween 邀请弹窗先落定，避免弹窗叠加。 */
+export const AUTO_UPDATE_CHECK_DELAY_MS = 4000;
+
 interface AppProps {
   client?: CoreClient;
   /**
@@ -523,31 +526,48 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   );
 
   // Actions
-  const handleCheckUpdates = useCallback(async () => {
-    if (isScanning || isCleaning || isUpdating || isInstallingUpdate) return;
-    setErrorBanner(null);
-    setIsUpdating(true);
-    try {
-      const result = await invoke<UpdateCheckStatus>('check_for_updates');
-      if (result.status === 'update-available') {
-        setUpdateInfo(result);
-      } else if (result.status === 'up-to-date') {
-        showToast(t('app.update.upToDate', { version: result.currentVersion }));
-      } else {
-        showToast(t('app.update.noEndpoints'));
+  const handleCheckUpdates = useCallback(
+    async ({ silent = false }: { silent?: boolean } = {}) => {
+      if (isScanning || isCleaning || isUpdating || isInstallingUpdate) return;
+      setErrorBanner(null);
+      setIsUpdating(true);
+      try {
+        const result = await invoke<UpdateCheckStatus>('check_for_updates');
+        if (result.status === 'update-available') {
+          setUpdateInfo(result);
+        } else if (result.status === 'up-to-date') {
+          // 启动自动检查走静默路径：无新版本时不打扰用户。
+          if (!silent) showToast(t('app.update.upToDate', { version: result.currentVersion }));
+        } else if (!silent) {
+          showToast(t('app.update.noEndpoints'));
+        }
+      } catch (error) {
+        if (silent) return;
+        setErrorBanner(
+          typeof error === 'object' && error !== null && 'code' in error
+            ? localizeError(error)
+            : typeof error === 'string'
+              ? error
+              : t('app.update.checkFailedFallback')
+        );
+      } finally {
+        setIsUpdating(false);
       }
-    } catch (error) {
-      setErrorBanner(
-        typeof error === 'object' && error !== null && 'code' in error
-          ? localizeError(error)
-          : typeof error === 'string'
-            ? error
-            : t('app.update.checkFailedFallback')
-      );
-    } finally {
-      setIsUpdating(false);
-    }
-  }, [isCleaning, isInstallingUpdate, isScanning, isUpdating, localizeError, showToast, t]);
+    },
+    [isCleaning, isInstallingUpdate, isScanning, isUpdating, localizeError, showToast, t]
+  );
+
+  // 启动后静默检查一次更新：有新版本才弹窗，其余结果（含失败）不打扰用户。
+  const autoUpdateCheckFiredRef = useRef(false);
+  useEffect(() => {
+    if (autoUpdateCheckFiredRef.current) return;
+    const timer = setTimeout(() => {
+      if (autoUpdateCheckFiredRef.current) return;
+      autoUpdateCheckFiredRef.current = true;
+      void handleCheckUpdates({ silent: true });
+    }, AUTO_UPDATE_CHECK_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [handleCheckUpdates]);
 
   const handleInstallUpdate = useCallback(async () => {
     if (!updateInfo || isInstallingUpdate) return;

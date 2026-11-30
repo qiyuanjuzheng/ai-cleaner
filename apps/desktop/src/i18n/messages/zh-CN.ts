@@ -101,7 +101,7 @@ export const zhCN = {
   'app.copiedToast': '已复制到剪贴板',
   'app.dismissErrorAria': '关闭错误提示',
   'app.pickDirTitle': '选择要扫描的文件夹',
-  'app.update.upToDate': '当前已是最新版本。',
+  'app.update.upToDate': '当前已是最新版本（v{version}）。',
   'app.update.noEndpoints': '当前构建未配置更新源。',
   'app.update.checkFailedFallback': '更新检查失败，请稍后重试。',
   'app.update.installFailedFallback': '安装更新失败，请稍后重试。',

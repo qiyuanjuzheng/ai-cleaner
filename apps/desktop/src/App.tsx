@@ -532,7 +532,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
       if (result.status === 'update-available') {
         setUpdateInfo(result);
       } else if (result.status === 'up-to-date') {
-        showToast(t('app.update.upToDate'));
+        showToast(t('app.update.upToDate', { version: result.currentVersion }));
       } else {
         showToast(t('app.update.noEndpoints'));
       }

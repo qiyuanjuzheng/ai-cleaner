@@ -2,6 +2,8 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+#[cfg(any(windows, target_os = "linux"))]
+use tauri::Manager;
 use tauri::{AppHandle, Config, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
@@ -73,7 +75,6 @@ pub async fn check_for_updates(
     let builder = app.updater_builder();
     #[cfg(windows)]
     let builder = {
-        use tauri::Manager;
         let app = app.clone();
         builder.on_before_exit(move || {
             app.state::<crate::HostState>().sidecar.shutdown_blocking();

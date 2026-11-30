@@ -38,15 +38,19 @@ jobs:
 
       - name: Install tools and static Linux SDK
         run: |
-          # 容器不走 VM 预配置的 Azure 镜像源，原始 http://*.ubuntu.com 的 80 端口
-          # 链路时常整段超时：改走 HTTPS 并重试。
-          grep -rlZ 'http://archive\.ubuntu\.com\|http://security\.ubuntu\.com' \
+          # 容器不继承 VM 预配置的 Azure 镜像源，archive.ubuntu.com 直连在本网络
+          # 80/443 都多次整段超时（2026-11-30 连续多轮 CI 失败）：统一切到与 VM 同源的
+          # Azure 镜像。apt 对「部分索引下载失败」只警告且退出码为 0（容器内没有旧索引
+          # 可回退，等于索引缺失），所以除重试外还必须校验 update 输出。
+          grep -rlZ '://archive\.ubuntu\.com\|://security\.ubuntu\.com' \
             /etc/apt/sources.list /etc/apt/sources.list.d/ 2>/dev/null \
-            | xargs -0 -r sed -i 's|http://archive\.ubuntu\.com|https://archive.ubuntu.com|g; s|http://security\.ubuntu\.com|https://security.ubuntu.com|g'
+            | xargs -0 -r sed -i -E 's|(https?)://(archive|security)\.ubuntu\.com|http://azure.archive.ubuntu.com|g'
           apt_update_ok=0
           for attempt in 1 2 3; do
-            if apt-get update -qq; then apt_update_ok=1; break; fi
-            echo "::warning::apt-get update failed (attempt $attempt/3), retrying in 30s"
+            if out=$(apt-get update 2>&1) && ! grep -q "Some index files failed" <<<"$out"; then
+              apt_update_ok=1; break
+            fi
+            echo "::warning::apt-get update incomplete (attempt $attempt/3), retrying in 30s"
             sleep 30
           done
           [ "$apt_update_ok" = 1 ] || { echo "apt-get update failed after 3 attempts" >&2; exit 1; }

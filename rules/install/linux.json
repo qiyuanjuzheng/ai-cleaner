@@ -1,0 +1,587 @@
+{
+  "$schema": "../../protocol/install-rules-v1.schema.json",
+  "schemaVersion": 1,
+  "clients": [
+    {
+      "profileId": "claude-code",
+      "packages": [
+        {
+          "id": "lnx-claude-code-npm",
+          "displayName": "Claude Code (npm)",
+          "manager": "npm",
+          "name": "@anthropic-ai/claude-code",
+          "processNames": [
+            "claude"
+          ]
+        }
+      ],
+      "binaries": [
+        {
+          "id": "lnx-claude-code-native",
+          "displayName": "Claude Code 原生安装",
+          "paths": [
+            "{home}/.local/bin/claude",
+            "{home}/.local/share/claude"
+          ],
+          "processNames": [
+            "claude"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "lnx-claude-code-home",
+          "displayName": "Claude Code 配置与全部数据 (~/.claude)",
+          "path": "{home}/.claude",
+          "tier": "credentials"
+        },
+        {
+          "id": "lnx-claude-code-json",
+          "displayName": "Claude Code 全局配置 (~/.claude.json)",
+          "path": "{home}/.claude.json",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "codex",
+      "packages": [
+        {
+          "id": "lnx-codex-npm",
+          "displayName": "Codex CLI (npm)",
+          "manager": "npm",
+          "name": "@openai/codex",
+          "processNames": [
+            "codex"
+          ]
+        },
+        {
+          "id": "lnx-codex-brew",
+          "displayName": "Codex CLI (Homebrew)",
+          "manager": "brew",
+          "name": "codex",
+          "kind": "formula",
+          "processNames": [
+            "codex"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "lnx-codex-home",
+          "displayName": "Codex 配置与全部数据 (~/.codex)",
+          "path": "{home}/.codex",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "workbuddy",
+      "dataRoots": [
+        {
+          "id": "lnx-workbuddy-home",
+          "displayName": "WorkBuddy 数据 (~/.workbuddy)",
+          "path": "{home}/.workbuddy",
+          "tier": "credentials"
+        },
+        {
+          "id": "lnx-workbuddy-ai-home",
+          "displayName": "WorkBuddy AI 数据 (~/.workbuddy-ai)",
+          "path": "{home}/.workbuddy-ai",
+          "tier": "credentials"
+        },
+        {
+          "id": "lnx-codebuddy-home",
+          "displayName": "CodeBuddy 数据 (~/.codebuddy)",
+          "path": "{home}/.codebuddy",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "workdaddy",
+      "dataRoots": [
+        {
+          "id": "lnx-workdaddy-config",
+          "displayName": "WorkDaddy 配置数据",
+          "path": "{xdgConfig}/WorkDaddy",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "cursor",
+      "binaries": [
+        {
+          "id": "lnx-cursor-appimage",
+          "displayName": "Cursor (用户级 AppImage)",
+          "paths": [
+            "{home}/Applications/cursor.AppImage",
+            "{home}/Applications/Cursor.AppImage",
+            "{home}/.local/bin/cursor"
+          ],
+          "processNames": [
+            "cursor"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "lnx-cursor-home",
+          "displayName": "Cursor 配置与扩展 (~/.cursor)",
+          "path": "{home}/.cursor",
+          "tier": "credentials"
+        },
+        {
+          "id": "lnx-cursor-config",
+          "displayName": "Cursor 应用数据",
+          "path": "{xdgConfig}/Cursor",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "deepseek",
+      "dataRoots": [
+        {
+          "id": "lnx-deepseek-home",
+          "displayName": "DeepSeek Harness 数据 (~/.dsh)",
+          "path": "{home}/.dsh",
+          "tier": "credentials"
+        },
+        {
+          "id": "lnx-deepseek-config",
+          "displayName": "DeepSeek Harness 应用数据",
+          "path": "{xdgConfig}/@deepseek-ai",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "lingma",
+      "dataRoots": [
+        {
+          "id": "lnx-lingma-home",
+          "displayName": "通义灵码数据 (~/.lingma)",
+          "path": "{home}/.lingma",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "kiro",
+      "dataRoots": [
+        {
+          "id": "lnx-kiro-home",
+          "displayName": "Kiro 配置与扩展 (~/.kiro)",
+          "path": "{home}/.kiro",
+          "tier": "credentials"
+        },
+        {
+          "id": "lnx-kiro-config",
+          "displayName": "Kiro 应用数据",
+          "path": "{xdgConfig}/Kiro",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "zcode",
+      "dataRoots": [
+        {
+          "id": "lnx-zcode-home",
+          "displayName": "ZCode 数据 (~/.zcode)",
+          "path": "{home}/.zcode",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "windsurf",
+      "dataRoots": [
+        {
+          "id": "lnx-windsurf-codeium",
+          "displayName": "Windsurf 数据 (~/.codeium)",
+          "path": "{home}/.codeium",
+          "tier": "credentials"
+        },
+        {
+          "id": "lnx-windsurf-config",
+          "displayName": "Windsurf 应用数据",
+          "path": "{xdgConfig}/Windsurf",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "claude-desktop",
+      "dataRoots": [
+        {
+          "id": "lnx-claude-desktop-config",
+          "displayName": "Claude 桌面版数据",
+          "path": "{xdgConfig}/Claude",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "opencode",
+      "packages": [
+        {
+          "id": "lnx-opencode-npm",
+          "displayName": "OpenCode (npm)",
+          "manager": "npm",
+          "name": "opencode-ai",
+          "processNames": [
+            "opencode"
+          ]
+        },
+        {
+          "id": "lnx-opencode-brew",
+          "displayName": "OpenCode (Homebrew)",
+          "manager": "brew",
+          "name": "opencode",
+          "kind": "formula",
+          "processNames": [
+            "opencode"
+          ]
+        }
+      ],
+      "binaries": [
+        {
+          "id": "lnx-opencode-native",
+          "displayName": "OpenCode 原生安装",
+          "paths": [
+            "{home}/.opencode/bin"
+          ],
+          "processNames": [
+            "opencode"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "lnx-opencode-home",
+          "displayName": "OpenCode 配置 (~/.opencode)",
+          "path": "{home}/.opencode",
+          "tier": "credentials"
+        },
+        {
+          "id": "lnx-opencode-data",
+          "displayName": "OpenCode 数据",
+          "path": "{xdgData}/opencode",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "pi",
+      "packages": [
+        {
+          "id": "lnx-pi-npm",
+          "displayName": "Pi (npm)",
+          "manager": "npm",
+          "name": "@mariozechner/pi-coding-agent",
+          "processNames": [
+            "pi"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "lnx-pi-home",
+          "displayName": "Pi 数据 (~/.pi)",
+          "path": "{home}/.pi",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "gemini-antigravity",
+      "packages": [
+        {
+          "id": "lnx-gemini-cli-npm",
+          "displayName": "Gemini CLI (npm)",
+          "manager": "npm",
+          "name": "@google/gemini-cli",
+          "processNames": [
+            "gemini"
+          ]
+        },
+        {
+          "id": "lnx-gemini-cli-brew",
+          "displayName": "Gemini CLI (Homebrew)",
+          "manager": "brew",
+          "name": "gemini-cli",
+          "kind": "formula",
+          "processNames": [
+            "gemini"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "lnx-gemini-home",
+          "displayName": "Gemini / Antigravity 数据 (~/.gemini)",
+          "path": "{home}/.gemini",
+          "tier": "credentials"
+        },
+        {
+          "id": "lnx-antigravity-config",
+          "displayName": "Antigravity 应用数据",
+          "path": "{xdgConfig}/Antigravity",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "multica",
+      "dataRoots": [
+        {
+          "id": "lnx-multica-home",
+          "displayName": "Multica 数据 (~/.multica)",
+          "path": "{home}/.multica",
+          "tier": "credentials"
+        },
+        {
+          "id": "lnx-multica-config",
+          "displayName": "Multica 应用数据",
+          "path": "{xdgConfig}/Multica",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "copilot",
+      "packages": [
+        {
+          "id": "lnx-copilot-npm",
+          "displayName": "GitHub Copilot CLI (npm)",
+          "manager": "npm",
+          "name": "@github/copilot",
+          "processNames": [
+            "copilot"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "lnx-copilot-home",
+          "displayName": "Copilot CLI 数据 (~/.copilot)",
+          "path": "{home}/.copilot",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "cherry-studio",
+      "binaries": [
+        {
+          "id": "lnx-cherry-appimage",
+          "displayName": "Cherry Studio (用户级 AppImage)",
+          "paths": [
+            "{home}/Applications/Cherry-Studio.AppImage"
+          ],
+          "processNames": [
+            "cherry-studio"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "lnx-cherry-home",
+          "displayName": "Cherry Studio 数据 (~/.cherrystudio)",
+          "path": "{home}/.cherrystudio",
+          "tier": "credentials"
+        },
+        {
+          "id": "lnx-cherry-config",
+          "displayName": "Cherry Studio 应用数据",
+          "path": "{xdgConfig}/CherryStudio",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "anythingllm",
+      "binaries": [
+        {
+          "id": "lnx-anythingllm-appimage",
+          "displayName": "AnythingLLM (用户级 AppImage)",
+          "paths": [
+            "{home}/Applications/AnythingLLMDesktop.AppImage"
+          ],
+          "processNames": [
+            "anythingllm-desktop"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "lnx-anythingllm-config",
+          "displayName": "AnythingLLM 应用数据",
+          "path": "{xdgConfig}/anythingllm-desktop",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "t3-code",
+      "dataRoots": [
+        {
+          "id": "lnx-t3-code-home",
+          "displayName": "T3 Code 数据 (~/.t3)",
+          "path": "{home}/.t3",
+          "tier": "credentials"
+        },
+        {
+          "id": "lnx-t3-code-config",
+          "displayName": "T3 Code 应用数据",
+          "path": "{xdgConfig}/t3code-v2",
+          "tier": "credentials"
+        },
+        {
+          "id": "lnx-t3-code-beta-config",
+          "displayName": "T3 Code (Beta) 应用数据",
+          "path": "{xdgConfig}/T3 Code (Beta)",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "ollama",
+      "binaries": [
+        {
+          "id": "lnx-ollama-local",
+          "displayName": "Ollama 用户级安装",
+          "paths": [
+            "{home}/.local/bin/ollama"
+          ],
+          "processNames": [
+            "ollama"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "lnx-ollama-home",
+          "displayName": "Ollama 数据与模型 (~/.ollama)",
+          "path": "{home}/.ollama",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "lm-studio",
+      "binaries": [
+        {
+          "id": "lnx-lm-studio-appimage",
+          "displayName": "LM Studio (用户级 AppImage)",
+          "paths": [
+            "{home}/Applications/LM-Studio.AppImage"
+          ],
+          "processNames": [
+            "lm-studio"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "lnx-lm-studio-home",
+          "displayName": "LM Studio 数据与模型 (~/.lmstudio)",
+          "path": "{home}/.lmstudio",
+          "tier": "credentials"
+        },
+        {
+          "id": "lnx-lm-studio-config",
+          "displayName": "LM Studio 应用数据",
+          "path": "{xdgConfig}/LM Studio",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "chatbox",
+      "binaries": [
+        {
+          "id": "lnx-chatbox-appimage",
+          "displayName": "Chatbox (用户级 AppImage)",
+          "paths": [
+            "{home}/Applications/Chatbox.AppImage"
+          ],
+          "processNames": [
+            "chatbox"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "lnx-chatbox-config",
+          "displayName": "Chatbox 应用数据",
+          "path": "{xdgConfig}/xyz.chatboxapp.app",
+          "tier": "credentials"
+        },
+        {
+          "id": "lnx-chatbox-ce-config",
+          "displayName": "Chatbox CE 应用数据",
+          "path": "{xdgConfig}/xyz.chatboxapp.ce",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "jan",
+      "dataRoots": [
+        {
+          "id": "lnx-jan-data",
+          "displayName": "Jan 数据与模型 (~/jan)",
+          "path": "{home}/jan",
+          "tier": "credentials"
+        },
+        {
+          "id": "lnx-jan-config",
+          "displayName": "Jan 配置数据",
+          "path": "{xdgConfig}/Jan",
+          "tier": "credentials"
+        },
+        {
+          "id": "lnx-jan-local-data",
+          "displayName": "Jan 应用数据",
+          "path": "{xdgData}/Jan",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "zed",
+      "binaries": [
+        {
+          "id": "lnx-zed-local",
+          "displayName": "Zed 用户级安装",
+          "paths": [
+            "{home}/.local/zed.app",
+            "{home}/.local/bin/zed"
+          ],
+          "processNames": [
+            "zed-editor",
+            "zed"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "lnx-zed-config",
+          "displayName": "Zed 配置 (~/.config/zed)",
+          "path": "{xdgConfig}/zed",
+          "tier": "credentials"
+        },
+        {
+          "id": "lnx-zed-data",
+          "displayName": "Zed 本地数据",
+          "path": "{xdgData}/zed",
+          "tier": "credentials"
+        }
+      ]
+    }
+  ]
+}

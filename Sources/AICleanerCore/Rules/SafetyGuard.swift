@@ -289,13 +289,15 @@ public struct SafetyGuard: Sendable {
     private func validateHardProtection(
         path: String,
         allowContainerRoots: Bool = false,
-        allowUserOverride: Bool = false
+        allowUserOverride: Bool = false,
+        allowUninstallClientRoots: Bool = false
     ) -> SafetyDecision {
         let normalizedPath = PlatformPath.normalize(path)
         if let reason = platformPolicy.violation(
             for: normalizedPath,
             allowContainerRoots: allowContainerRoots,
-            allowClientDataOverride: allowUserOverride
+            allowClientDataOverride: allowUserOverride,
+            allowUninstallClientRoots: allowUninstallClientRoots
         ) {
             return .blocked(reason: reason)
         }
@@ -820,7 +822,12 @@ extension SafetyGuard {
 
         let caseInsensitive = platform.pathsAreCaseInsensitive
         for path in pathCandidates(for: url) {
-            let hard = validateHardProtection(path: path, allowContainerRoots: true, allowUserOverride: true)
+            let hard = validateHardProtection(
+                path: path,
+                allowContainerRoots: true,
+                allowUserOverride: true,
+                allowUninstallClientRoots: true
+            )
             guard hard.isAllowed else { return hard }
 
             if path.isEmpty || PlatformPath.isRoot(path) || Self.blockedExactSystemPaths.contains(path) {

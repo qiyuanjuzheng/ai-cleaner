@@ -1,0 +1,856 @@
+{
+  "$schema": "../../protocol/install-rules-v1.schema.json",
+  "schemaVersion": 1,
+  "clients": [
+    {
+      "profileId": "claude-code",
+      "binaries": [
+        {
+          "id": "win-claude-code-native",
+          "displayName": "Claude Code 原生安装",
+          "paths": [
+            "{home}/.local/bin/claude.exe",
+            "{home}/.local/share/claude"
+          ],
+          "processNames": [
+            "claude"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-claude-code-home",
+          "displayName": "Claude Code 配置与全部数据 (.claude)",
+          "path": "{home}/.claude",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-claude-code-json",
+          "displayName": "Claude Code 全局配置 (.claude.json)",
+          "path": "{home}/.claude.json",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "codex",
+      "apps": [
+        {
+          "id": "win-codex-app",
+          "displayName": "Codex 桌面版",
+          "paths": [
+            "{localAppData}/Programs/Codex"
+          ],
+          "processNames": [
+            "Codex"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-codex-home",
+          "displayName": "Codex 配置与全部数据 (.codex)",
+          "path": "{home}/.codex",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-codex-appdata",
+          "displayName": "Codex 桌面版数据",
+          "path": "{appData}/Codex",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "workbuddy",
+      "apps": [
+        {
+          "id": "win-workbuddy-app",
+          "displayName": "WorkBuddy",
+          "paths": [
+            "{localAppData}/Programs/WorkBuddy",
+            "{localAppData}/Programs/CodeBuddy"
+          ],
+          "processNames": [
+            "WorkBuddy",
+            "CodeBuddy"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-workbuddy-home",
+          "displayName": "WorkBuddy 数据 (.workbuddy)",
+          "path": "{home}/.workbuddy",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-workbuddy-ai-home",
+          "displayName": "WorkBuddy AI 数据 (.workbuddy-ai)",
+          "path": "{home}/.workbuddy-ai",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-codebuddy-home",
+          "displayName": "CodeBuddy 数据 (.codebuddy)",
+          "path": "{home}/.codebuddy",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-workbuddy-appdata",
+          "displayName": "WorkBuddy 应用数据",
+          "path": "{appData}/WorkBuddy",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "doubao",
+      "apps": [
+        {
+          "id": "win-doubao-app",
+          "displayName": "豆包",
+          "paths": [
+            "{localAppData}/Programs/Doubao",
+            "{localAppData}/Programs/DoubaoWork"
+          ],
+          "processNames": [
+            "Doubao",
+            "DoubaoWork"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-doubao-appdata",
+          "displayName": "豆包应用数据",
+          "path": "{appData}/Doubao",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-doubao-agent-appdata",
+          "displayName": "豆包 Agent 数据",
+          "path": "{appData}/jianyin_agent",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-doubao-dot",
+          "displayName": "豆包数据 (.doubao)",
+          "path": "{home}/.doubao",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "workdaddy",
+      "apps": [
+        {
+          "id": "win-workdaddy-app",
+          "displayName": "WorkDaddy",
+          "paths": [
+            "{localAppData}/Programs/WorkDaddy"
+          ],
+          "processNames": [
+            "WorkDaddy"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-workdaddy-appdata",
+          "displayName": "WorkDaddy 应用数据",
+          "path": "{appData}/WorkDaddy",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "cursor",
+      "apps": [
+        {
+          "id": "win-cursor-app",
+          "displayName": "Cursor",
+          "paths": [
+            "{localAppData}/Programs/cursor"
+          ],
+          "processNames": [
+            "Cursor"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-cursor-home",
+          "displayName": "Cursor 配置与扩展 (.cursor)",
+          "path": "{home}/.cursor",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-cursor-appdata",
+          "displayName": "Cursor 应用数据",
+          "path": "{appData}/Cursor",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "deepseek",
+      "apps": [
+        {
+          "id": "win-deepseek-app",
+          "displayName": "DeepSeek Harness",
+          "paths": [
+            "{localAppData}/Programs/DeepSeek Harness",
+            "{localAppData}/Programs/dsh-desktop"
+          ],
+          "processNames": [
+            "DeepSeek Harness"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-deepseek-home",
+          "displayName": "DeepSeek Harness 数据 (.dsh)",
+          "path": "{home}/.dsh",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-deepseek-appdata",
+          "displayName": "DeepSeek Harness 应用数据",
+          "path": "{appData}/@deepseek-ai",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "trae",
+      "apps": [
+        {
+          "id": "win-trae-app",
+          "displayName": "Trae",
+          "paths": [
+            "{localAppData}/Programs/Trae"
+          ],
+          "processNames": [
+            "Trae"
+          ]
+        },
+        {
+          "id": "win-trae-cn-app",
+          "displayName": "Trae CN",
+          "paths": [
+            "{localAppData}/Programs/Trae CN"
+          ],
+          "processNames": [
+            "Trae CN"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-trae-home",
+          "displayName": "Trae 配置与扩展 (.trae)",
+          "path": "{home}/.trae",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-trae-cn-home",
+          "displayName": "Trae CN 配置与扩展 (.trae-cn)",
+          "path": "{home}/.trae-cn",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-trae-appdata",
+          "displayName": "Trae 应用数据",
+          "path": "{appData}/Trae",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-trae-cn-appdata",
+          "displayName": "Trae CN 应用数据",
+          "path": "{appData}/Trae CN",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "qoder",
+      "apps": [
+        {
+          "id": "win-qoder-app",
+          "displayName": "Qoder",
+          "paths": [
+            "{localAppData}/Programs/Qoder"
+          ],
+          "processNames": [
+            "Qoder"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-qoder-home",
+          "displayName": "Qoder 配置与扩展 (.qoder)",
+          "path": "{home}/.qoder",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-qoder-appdata",
+          "displayName": "Qoder 应用数据",
+          "path": "{appData}/Qoder",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "lingma",
+      "dataRoots": [
+        {
+          "id": "win-lingma-home",
+          "displayName": "通义灵码数据 (.lingma)",
+          "path": "{home}/.lingma",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "kiro",
+      "apps": [
+        {
+          "id": "win-kiro-app",
+          "displayName": "Kiro",
+          "paths": [
+            "{localAppData}/Programs/Kiro"
+          ],
+          "processNames": [
+            "Kiro"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-kiro-home",
+          "displayName": "Kiro 配置与扩展 (.kiro)",
+          "path": "{home}/.kiro",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-kiro-appdata",
+          "displayName": "Kiro 应用数据",
+          "path": "{appData}/Kiro",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "zcode",
+      "apps": [
+        {
+          "id": "win-zcode-app",
+          "displayName": "ZCode",
+          "paths": [
+            "{localAppData}/Programs/ZCode"
+          ],
+          "processNames": [
+            "ZCode"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-zcode-home",
+          "displayName": "ZCode 数据 (.zcode)",
+          "path": "{home}/.zcode",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-zcode-appdata",
+          "displayName": "ZCode 应用数据",
+          "path": "{appData}/ZCode",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-chatglm-appdata",
+          "displayName": "智谱清言应用数据",
+          "path": "{appData}/chatglm",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "windsurf",
+      "apps": [
+        {
+          "id": "win-windsurf-app",
+          "displayName": "Windsurf",
+          "paths": [
+            "{localAppData}/Programs/Windsurf"
+          ],
+          "processNames": [
+            "Windsurf"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-windsurf-codeium",
+          "displayName": "Windsurf 数据 (.codeium)",
+          "path": "{home}/.codeium",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-windsurf-appdata",
+          "displayName": "Windsurf 应用数据",
+          "path": "{appData}/Windsurf",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "claude-desktop",
+      "apps": [
+        {
+          "id": "win-claude-desktop-app",
+          "displayName": "Claude",
+          "paths": [
+            "{localAppData}/AnthropicClaude"
+          ],
+          "processNames": [
+            "claude"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-claude-desktop-appdata",
+          "displayName": "Claude 桌面版数据",
+          "path": "{appData}/Claude",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "opencode",
+      "apps": [
+        {
+          "id": "win-opencode-app",
+          "displayName": "OpenCode 桌面版",
+          "paths": [
+            "{localAppData}/Programs/OpenCode"
+          ],
+          "processNames": [
+            "OpenCode"
+          ]
+        }
+      ],
+      "binaries": [
+        {
+          "id": "win-opencode-native",
+          "displayName": "OpenCode 原生安装",
+          "paths": [
+            "{home}/.opencode/bin"
+          ],
+          "processNames": [
+            "opencode"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-opencode-home",
+          "displayName": "OpenCode 配置 (.opencode)",
+          "path": "{home}/.opencode",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-opencode-share",
+          "displayName": "OpenCode 数据 (.local/share/opencode)",
+          "path": "{home}/.local/share/opencode",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "pi",
+      "dataRoots": [
+        {
+          "id": "win-pi-home",
+          "displayName": "Pi 数据 (.pi)",
+          "path": "{home}/.pi",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "gemini-antigravity",
+      "apps": [
+        {
+          "id": "win-antigravity-app",
+          "displayName": "Antigravity",
+          "paths": [
+            "{localAppData}/Programs/Antigravity"
+          ],
+          "processNames": [
+            "Antigravity"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-gemini-home",
+          "displayName": "Gemini / Antigravity 数据 (.gemini)",
+          "path": "{home}/.gemini",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-antigravity-appdata",
+          "displayName": "Antigravity 应用数据",
+          "path": "{appData}/Antigravity",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "multica",
+      "apps": [
+        {
+          "id": "win-multica-app",
+          "displayName": "Multica",
+          "paths": [
+            "{localAppData}/Programs/Multica"
+          ],
+          "processNames": [
+            "Multica"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-multica-home",
+          "displayName": "Multica 数据 (.multica)",
+          "path": "{home}/.multica",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-multica-appdata",
+          "displayName": "Multica 应用数据",
+          "path": "{appData}/Multica",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "copilot",
+      "dataRoots": [
+        {
+          "id": "win-copilot-home",
+          "displayName": "Copilot CLI 数据 (.copilot)",
+          "path": "{home}/.copilot",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "cherry-studio",
+      "apps": [
+        {
+          "id": "win-cherry-studio-app",
+          "displayName": "Cherry Studio",
+          "paths": [
+            "{localAppData}/Programs/Cherry Studio",
+            "{localAppData}/Programs/CherryStudio"
+          ],
+          "processNames": [
+            "Cherry Studio"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-cherry-studio-home",
+          "displayName": "Cherry Studio 数据 (.cherrystudio)",
+          "path": "{home}/.cherrystudio",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-cherry-studio-appdata",
+          "displayName": "Cherry Studio 应用数据",
+          "path": "{appData}/CherryStudio",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "anythingllm",
+      "apps": [
+        {
+          "id": "win-anythingllm-app",
+          "displayName": "AnythingLLM",
+          "paths": [
+            "{localAppData}/Programs/anythingllm-desktop",
+            "{localAppData}/Programs/AnythingLLM"
+          ],
+          "processNames": [
+            "AnythingLLM"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-anythingllm-appdata",
+          "displayName": "AnythingLLM 应用数据",
+          "path": "{appData}/anythingllm-desktop",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "t3-code",
+      "apps": [
+        {
+          "id": "win-t3-code-app",
+          "displayName": "T3 Code",
+          "paths": [
+            "{localAppData}/Programs/T3 Code",
+            "{localAppData}/Programs/T3 Code (Beta)"
+          ],
+          "processNames": [
+            "T3 Code"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-t3-code-home",
+          "displayName": "T3 Code 数据 (.t3)",
+          "path": "{home}/.t3",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-t3-code-appdata",
+          "displayName": "T3 Code 应用数据",
+          "path": "{appData}/t3code-v2",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-t3-code-beta-appdata",
+          "displayName": "T3 Code (Beta) 应用数据",
+          "path": "{appData}/T3 Code (Beta)",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "stepfun",
+      "apps": [
+        {
+          "id": "win-stepfun-app",
+          "displayName": "阶跃星辰",
+          "paths": [
+            "{localAppData}/Programs/StepFun",
+            "{localAppData}/Programs/stepfun-desktop"
+          ],
+          "processNames": [
+            "StepFun"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-stepfun-appdata",
+          "displayName": "阶跃星辰应用数据",
+          "path": "{appData}/stepfun-desktop",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "kimi",
+      "apps": [
+        {
+          "id": "win-kimi-app",
+          "displayName": "Kimi",
+          "paths": [
+            "{localAppData}/Programs/Kimi"
+          ],
+          "processNames": [
+            "Kimi"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-kimi-appdata",
+          "displayName": "Kimi 应用数据",
+          "path": "{appData}/Kimi",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "yuanbao",
+      "apps": [
+        {
+          "id": "win-yuanbao-app",
+          "displayName": "腾讯元宝",
+          "paths": [
+            "{localAppData}/Programs/Tencent Yuanbao",
+            "{localAppData}/Programs/Yuanbao"
+          ],
+          "processNames": [
+            "Yuanbao"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-yuanbao-appdata",
+          "displayName": "腾讯元宝应用数据",
+          "path": "{appData}/Tencent Yuanbao",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "ollama",
+      "apps": [
+        {
+          "id": "win-ollama-app",
+          "displayName": "Ollama",
+          "paths": [
+            "{localAppData}/Programs/Ollama"
+          ],
+          "processNames": [
+            "ollama",
+            "ollama app"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-ollama-home",
+          "displayName": "Ollama 数据与模型 (.ollama)",
+          "path": "{home}/.ollama",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "lm-studio",
+      "apps": [
+        {
+          "id": "win-lm-studio-app",
+          "displayName": "LM Studio",
+          "paths": [
+            "{localAppData}/Programs/LM Studio"
+          ],
+          "processNames": [
+            "LM Studio"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-lm-studio-home",
+          "displayName": "LM Studio 数据与模型 (.lmstudio)",
+          "path": "{home}/.lmstudio",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-lm-studio-appdata",
+          "displayName": "LM Studio 应用数据",
+          "path": "{appData}/LM Studio",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "chatbox",
+      "apps": [
+        {
+          "id": "win-chatbox-app",
+          "displayName": "Chatbox",
+          "paths": [
+            "{localAppData}/Programs/Chatbox"
+          ],
+          "processNames": [
+            "Chatbox"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-chatbox-appdata",
+          "displayName": "Chatbox 应用数据",
+          "path": "{appData}/xyz.chatboxapp.app",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-chatbox-ce-appdata",
+          "displayName": "Chatbox CE 应用数据",
+          "path": "{appData}/xyz.chatboxapp.ce",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "jan",
+      "apps": [
+        {
+          "id": "win-jan-app",
+          "displayName": "Jan",
+          "paths": [
+            "{localAppData}/Programs/Jan"
+          ],
+          "processNames": [
+            "Jan"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-jan-data",
+          "displayName": "Jan 数据与模型 (jan)",
+          "path": "{home}/jan",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-jan-appdata",
+          "displayName": "Jan 应用数据",
+          "path": "{appData}/Jan",
+          "tier": "credentials"
+        }
+      ]
+    },
+    {
+      "profileId": "zed",
+      "apps": [
+        {
+          "id": "win-zed-app",
+          "displayName": "Zed",
+          "paths": [
+            "{localAppData}/Programs/Zed"
+          ],
+          "processNames": [
+            "Zed"
+          ]
+        }
+      ],
+      "dataRoots": [
+        {
+          "id": "win-zed-appdata",
+          "displayName": "Zed 配置数据",
+          "path": "{appData}/Zed",
+          "tier": "credentials"
+        },
+        {
+          "id": "win-zed-local",
+          "displayName": "Zed 本地数据",
+          "path": "{localAppData}/Zed",
+          "tier": "credentials"
+        }
+      ]
+    }
+  ]
+}

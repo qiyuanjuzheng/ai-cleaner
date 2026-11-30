@@ -11,6 +11,7 @@ struct PlatformSafetyPolicy: Sendable {
     private let protectedSubtrees: [String]
     private let overridableClientSubtrees: [String]
     private let alwaysBlockedExactRoots: Set<String>
+    private let uninstallableClientRoots: Set<String>
     private let containerOnlyExactRoots: Set<String>
 
     init(platform: any PlatformAdapter, home: URL) {
@@ -48,6 +49,7 @@ struct PlatformSafetyPolicy: Sendable {
         var sensitive: [URL] = []
         var clientSubtrees: [URL] = []
         var exact: [URL] = []
+        var clientRoots: [URL] = []
         var containerRoots: [URL] = []
         switch kind {
         case .macos:
@@ -65,14 +67,15 @@ struct PlatformSafetyPolicy: Sendable {
             sensitive.append(home.appendingPathComponent("AppData/LocalLow/Microsoft", isDirectory: true))
             if let roaming = platform.resolve(.appData) {
                 exact.append(roaming)
-                exact += directories(Self.windowsRoamingClientRoots, under: roaming)
+                clientRoots += directories(Self.windowsRoamingClientRoots, under: roaming)
                 containerRoots += directories(Self.windowsRoamingContainerRoots, under: roaming)
                 sensitive += directories(Self.windowsAppDataSubtrees, under: roaming)
                 clientSubtrees += directories(Self.windowsRoamingSensitiveSubtrees, under: roaming)
             }
             if let local = platform.resolve(.localAppData) {
                 exact.append(local)
-                exact += directories(Self.windowsLocalClientRoots, under: local)
+                exact.append(local.appendingPathComponent("Programs", isDirectory: true))
+                clientRoots += directories(Self.windowsLocalClientRoots, under: local)
                 containerRoots += directories(Self.windowsLocalContainerRoots, under: local)
                 sensitive += directories(Self.windowsAppDataSubtrees, under: local)
                 clientSubtrees += directories(Self.windowsLocalSensitiveSubtrees, under: local)
@@ -81,18 +84,18 @@ struct PlatformSafetyPolicy: Sendable {
             sensitive = directories(Self.linuxHomeSubtrees, under: home)
             sensitive += environmentURLs(["GNUPGHOME"])
             sensitive.append(platform.userDataDirectory())
-            exact += directories(Self.linuxHomeExactRoots, under: home)
+            clientRoots += directories(Self.linuxHomeExactRoots, under: home)
             containerRoots += directories(Self.linuxHomeContainerRoots, under: home)
             if let config = platform.resolve(.xdgConfig) {
                 exact.append(config)
-                exact += directories(Self.linuxConfigClientRoots, under: config)
+                clientRoots += directories(Self.linuxConfigClientRoots, under: config)
                 containerRoots += directories(Self.linuxConfigContainerRoots, under: config)
                 sensitive += directories(Self.linuxBrowserProfiles + Self.linuxConfigSystemSubtrees, under: config)
                 clientSubtrees += directories(Self.linuxConfigClientSubtrees, under: config)
             }
             if let data = platform.resolve(.xdgData) {
                 exact.append(data)
-                exact += directories(Self.linuxDataClientRoots, under: data)
+                clientRoots += directories(Self.linuxDataClientRoots, under: data)
                 containerRoots += directories(Self.linuxDataContainerRoots, under: data)
                 sensitive += directories(Self.linuxDataSystemSubtrees, under: data)
                 clientSubtrees += directories(Self.linuxDataClientSubtrees, under: data)
@@ -107,17 +110,22 @@ struct PlatformSafetyPolicy: Sendable {
         self.protectedSubtrees = Array(Set(sensitive.flatMap(keys)))
         self.overridableClientSubtrees = Array(Set(clientSubtrees.flatMap(keys)))
         self.alwaysBlockedExactRoots = Set(exact.flatMap(keys))
+        self.uninstallableClientRoots = Set(clientRoots.flatMap(keys))
         self.containerOnlyExactRoots = Set(containerRoots.flatMap(keys))
     }
 
     func violation(
         for path: String,
         allowContainerRoots: Bool = false,
-        allowClientDataOverride: Bool = false
+        allowClientDataOverride: Bool = false,
+        allowUninstallClientRoots: Bool = false
     ) -> String? {
         if kind == .macos { return nil }
         let key = kind == .windows ? path.lowercased() : path
         if alwaysBlockedExactRoots.contains(key) || protectedSubtrees.contains(where: { isWithin(key, root: $0) }) {
+            return "系统、同步目录或用户数据受保护：\(path)"
+        }
+        if !allowUninstallClientRoots && uninstallableClientRoots.contains(key) {
             return "系统、同步目录或用户数据受保护：\(path)"
         }
         if !allowClientDataOverride && overridableClientSubtrees.contains(where: { isWithin(key, root: $0) }) {
@@ -248,7 +256,7 @@ struct PlatformSafetyPolicy: Sendable {
         "Cursor/User", "Windsurf/User", "Trae/User", "Trae CN/User", "Qoder/User", "Kiro/User"
     ]
     private static let windowsLocalClientRoots = [
-        "Zed", "AnthropicClaude", "Programs"
+        "Zed", "AnthropicClaude"
     ]
     private static let windowsLocalContainerRoots = [
         "Ollama"

@@ -468,4 +468,89 @@ final class UninstallTests: XCTestCase {
         XCTAssertEqual(launcher.calls.last?.arguments, ["uninstall", "-g", "@openai/codex"])
         XCTAssertTrue(result.trashed.contains { $0.entry.url?.lastPathComponent == "cache" })
     }
+
+    // MARK: Windows & Linux user-level install rules
+
+    func testWindowsEveryProfileHasInstallSpecAndSafetyEnforcesUserLevelBoundary() throws {
+        let winPlatform = SandboxPlatformAdapter(
+            wrapping: HostPlatformAdapter.shared,
+            platform: .windows,
+            homeDirectory: sandbox.homeURL,
+            userDataDirectory: sandbox.rootURL.appendingPathComponent("WinUserData", isDirectory: true)
+        )
+        let specs = InstallRuleCatalog.specs(for: winPlatform)
+        let profileIDs = Set(BuiltInClientRules.profiles(for: winPlatform).map(\.id))
+        XCTAssertEqual(Set(specs.keys), profileIDs, "每个 Windows 内置客户端都应声明安装规则")
+        XCTAssertEqual(specs.count, 30)
+
+        let winGuard = SafetyGuard(platform: winPlatform)
+        XCTAssertTrue(winGuard.validateUninstallTarget(sandbox.homeURL.appendingPathComponent("AppData/Local/Programs/cursor")).isAllowed)
+        XCTAssertTrue(winGuard.validateUninstallTarget(sandbox.homeURL.appendingPathComponent("AppData/Roaming/Cursor")).isAllowed)
+        XCTAssertTrue(winGuard.validateUninstallTarget(sandbox.homeURL.appendingPathComponent(".cursor")).isAllowed)
+
+        // Generic / system roots must stay blocked even in uninstall mode.
+        XCTAssertFalse(winGuard.validateUninstallTarget(sandbox.homeURL.appendingPathComponent("AppData/Local/Programs")).isAllowed)
+        XCTAssertFalse(winGuard.validateUninstallTarget(sandbox.homeURL.appendingPathComponent("AppData/Local")).isAllowed)
+        XCTAssertFalse(winGuard.validateUninstallTarget(sandbox.homeURL.appendingPathComponent("AppData/Roaming")).isAllowed)
+        XCTAssertFalse(winGuard.validateUninstallTarget(sandbox.homeURL.appendingPathComponent("Documents")).isAllowed)
+
+        // End-to-end Windows user-level app + credentials plan & execute.
+        try sandbox.createFile(relativeToHome: "AppData/Local/Programs/cursor/Cursor.exe", byteCount: 2048)
+        try sandbox.createFile(relativeToHome: "AppData/Roaming/Cursor/Cache/entry", byteCount: 512)
+        try sandbox.createFile(relativeToHome: "AppData/Roaming/Cursor/User/settings.json", byteCount: 64)
+
+        let planner = UninstallPlanner(
+            platform: winPlatform,
+            runner: PackageManagerRunner(platform: winPlatform, searchDirectories: []),
+            processLister: FakeProcessLister()
+        )
+        let defaultPlan = try planner.plan(clientID: "cursor", includeUserData: false, includeCredentials: false)
+        XCTAssertTrue(defaultPlan.isExecutable)
+        XCTAssertTrue(defaultPlan.entries.contains { $0.tier == .app && $0.url?.lastPathComponent == "cursor" })
+        XCTAssertFalse(defaultPlan.entries.contains { $0.tier == .credentials })
+
+        let fullPlan = try planner.plan(clientID: "cursor", includeUserData: true, includeCredentials: true)
+        XCTAssertTrue(fullPlan.entries.contains { $0.tier == .credentials && $0.url?.lastPathComponent == "Cursor" })
+    }
+
+    func testLinuxEveryProfileHasInstallSpecAndSafetyEnforcesUserLevelBoundary() throws {
+        let linuxPlatform = SandboxPlatformAdapter(
+            wrapping: HostPlatformAdapter.shared,
+            platform: .linux,
+            homeDirectory: sandbox.homeURL,
+            userDataDirectory: sandbox.rootURL.appendingPathComponent("LinuxUserData", isDirectory: true)
+        )
+        let specs = InstallRuleCatalog.specs(for: linuxPlatform)
+        let profileIDs = Set(BuiltInClientRules.profiles(for: linuxPlatform).map(\.id))
+        XCTAssertEqual(Set(specs.keys), profileIDs, "每个 Linux 内置客户端都应声明安装规则")
+        XCTAssertEqual(specs.count, 24)
+
+        let linuxGuard = SafetyGuard(platform: linuxPlatform)
+        XCTAssertTrue(linuxGuard.validateUninstallTarget(sandbox.homeURL.appendingPathComponent(".local/zed.app")).isAllowed)
+        XCTAssertTrue(linuxGuard.validateUninstallTarget(sandbox.homeURL.appendingPathComponent(".config/Cursor")).isAllowed)
+        XCTAssertTrue(linuxGuard.validateUninstallTarget(sandbox.homeURL.appendingPathComponent(".cursor")).isAllowed)
+
+        // Generic / system roots must stay blocked even in uninstall mode.
+        XCTAssertFalse(linuxGuard.validateUninstallTarget(sandbox.homeURL.appendingPathComponent(".config")).isAllowed)
+        XCTAssertFalse(linuxGuard.validateUninstallTarget(sandbox.homeURL.appendingPathComponent(".local/share")).isAllowed)
+        XCTAssertFalse(linuxGuard.validateUninstallTarget(sandbox.homeURL.appendingPathComponent(".ssh")).isAllowed)
+        XCTAssertFalse(linuxGuard.validateUninstallTarget(URL(fileURLWithPath: "/usr/bin/zed")).isAllowed)
+
+        // End-to-end Linux user-level Zed install plan & execute.
+        try sandbox.createFile(relativeToHome: ".local/zed.app/bin/zed", byteCount: 1024)
+        try sandbox.createFile(relativeToHome: ".config/zed/settings.json", byteCount: 64)
+
+        let planner = UninstallPlanner(
+            platform: linuxPlatform,
+            runner: PackageManagerRunner(platform: linuxPlatform, searchDirectories: []),
+            processLister: FakeProcessLister()
+        )
+        let plan = try planner.plan(clientID: "zed", includeUserData: false, includeCredentials: false)
+        XCTAssertTrue(plan.isExecutable)
+        XCTAssertTrue(plan.entries.contains { $0.tier == .app && $0.url?.lastPathComponent == "zed.app" })
+        XCTAssertFalse(plan.entries.contains { $0.tier == .credentials })
+
+        let fullPlan = try planner.plan(clientID: "zed", includeUserData: true, includeCredentials: true)
+        XCTAssertTrue(fullPlan.entries.contains { $0.tier == .credentials && $0.url?.lastPathComponent == "zed" })
+    }
 }

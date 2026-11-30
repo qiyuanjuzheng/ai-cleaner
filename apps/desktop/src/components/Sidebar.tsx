@@ -68,7 +68,23 @@ export function Sidebar({
     <aside className="sidebar" aria-label="主导航侧栏">
       <div className="sidebar-header" data-tauri-drag-region>
         <div className={`brand-emblem ${isScanning ? 'scanning' : ''}`} aria-hidden="true" style={{ pointerEvents: 'none' }}>
-          <Sparkles size={13} />
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" focusable="false">
+            <path
+              d="M 6.4 3.9 Q 7.25 5.75 9.1 6.6 Q 7.25 7.45 6.4 9.3 Q 5.55 7.45 3.7 6.6 Q 5.55 5.75 6.4 3.9 Z"
+              fill="currentColor"
+            />
+            <g transform="rotate(38 12.6 12.2)">
+              <rect x="10.9" y="2.8" width="3" height="7.6" rx="1.5" fill="currentColor" fillOpacity="0.92" />
+              <rect x="8.8" y="9.6" width="7.2" height="2.3" rx="1.15" fill="currentColor" />
+              <path
+                d="M 9.1 13.1 C 9.1 12.7 9.5 12.4 10 12.4 L 14.8 12.4 C 15.3 12.4 15.7 12.7 15.7 13.1 L 17.3 18.1 C 17.6 19 16.9 19.7 15.9 19.7 L 13.9 19.7 L 13.5 16.8 C 13.4 16.2 12.9 16 12.4 16 C 11.9 16 11.4 16.2 11.3 16.8 L 10.9 19.7 L 8.9 19.7 C 7.9 19.7 7.2 19 7.5 18.1 Z"
+                fill="currentColor"
+                fillOpacity="0.95"
+              />
+            </g>
+            <rect x="16.2" y="16.4" width="3.4" height="3.4" rx="1" fill="currentColor" fillOpacity="0.88" transform="rotate(14 17.9 18.1)" />
+            <rect x="18.6" y="13.4" width="2.3" height="2.3" rx="0.7" fill="currentColor" fillOpacity="0.72" transform="rotate(-12 19.75 14.55)" />
+          </svg>
         </div>
         <span className="brand-title" style={{ pointerEvents: 'none' }}>AI Cleaner</span>
       </div>

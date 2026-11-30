@@ -11,33 +11,80 @@ guard CommandLine.arguments.count >= 2 else {
 let outputPath = CommandLine.arguments[1]
 let canvasSize: CGFloat = 1024
 
-func makeSquirclePath(in rect: CGRect, radius: CGFloat) -> CGPath {
-    NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).cgPath
+// Map 256x256 design-space coordinates (224x224 squircle) onto 1024x1024 (824x824 squircle).
+let designScale: CGFloat = 824.0 / 224.0
+let designCenter: CGFloat = 128.0
+let canvasCenter: CGFloat = canvasSize / 2.0
+
+func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+    CGPoint(
+        x: canvasCenter + (x - designCenter) * designScale,
+        y: canvasCenter + (y - designCenter) * designScale
+    )
+}
+
+func sz(_ v: CGFloat) -> CGFloat {
+    v * designScale
+}
+
+func makeRoundedRectPath(_ rect: CGRect, radius: CGFloat) -> CGPath {
+    CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+}
+
+func makeDesignRect(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect {
+    let origin = pt(x, y)
+    return CGRect(x: origin.x, y: origin.y, width: sz(w), height: sz(h))
 }
 
 func makeFourPointSparkle(center: CGPoint, outerRadius: CGFloat, innerRadius: CGFloat) -> CGPath {
     let path = CGMutablePath()
-    let points: [CGPoint] = [
-        CGPoint(x: center.x, y: center.y + outerRadius),
-        CGPoint(x: center.x + outerRadius, y: center.y),
+    let tips: [CGPoint] = [
         CGPoint(x: center.x, y: center.y - outerRadius),
+        CGPoint(x: center.x + outerRadius, y: center.y),
+        CGPoint(x: center.x, y: center.y + outerRadius),
         CGPoint(x: center.x - outerRadius, y: center.y)
     ]
     let controls: [CGPoint] = [
-        CGPoint(x: center.x + innerRadius, y: center.y + innerRadius),
         CGPoint(x: center.x + innerRadius, y: center.y - innerRadius),
-        CGPoint(x: center.x - innerRadius, y: center.y - innerRadius),
-        CGPoint(x: center.x - innerRadius, y: center.y + innerRadius)
+        CGPoint(x: center.x + innerRadius, y: center.y + innerRadius),
+        CGPoint(x: center.x - innerRadius, y: center.y + innerRadius),
+        CGPoint(x: center.x - innerRadius, y: center.y - innerRadius)
     ]
 
-    path.move(to: points[0])
+    path.move(to: tips[0])
     for i in 0..<4 {
-        let next = points[(i + 1) % 4]
-        let ctrl = controls[i]
-        path.addQuadCurve(to: next, control: ctrl)
+        path.addQuadCurve(to: tips[(i + 1) % 4], control: controls[i])
     }
     path.closeSubpath()
     return path
+}
+
+func makeColor(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1.0, space: CGColorSpace) -> CGColor {
+    CGColor(colorSpace: space, components: [r / 255.0, g / 255.0, b / 255.0, a])
+        ?? CGColor(red: r / 255.0, green: g / 255.0, blue: b / 255.0, alpha: a)
+}
+
+func fillPathWithLinearGradient(
+    ctx: CGContext,
+    path: CGPath,
+    colors: [CGColor],
+    locations: [CGFloat],
+    start: CGPoint,
+    end: CGPoint,
+    space: CGColorSpace
+) {
+    ctx.saveGState()
+    ctx.addPath(path)
+    ctx.clip()
+    if let grad = CGGradient(colorsSpace: space, colors: colors as CFArray, locations: locations) {
+        ctx.drawLinearGradient(
+            grad,
+            start: start,
+            end: end,
+            options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
+        )
+    }
+    ctx.restoreGState()
 }
 
 let colorSpace = CGColorSpace(name: CGColorSpace.displayP3) ?? CGColorSpaceCreateDeviceRGB()
@@ -58,256 +105,209 @@ ctx.setAllowsAntialiasing(true)
 ctx.setShouldAntialias(true)
 ctx.interpolationQuality = .high
 
-// macOS Big Sur+ icon proportion: 824x824 centered inside 1024x1024 with ~185px corner radius
-let iconInset: CGFloat = 100
-let iconRect = CGRect(x: iconInset, y: iconInset, width: canvasSize - iconInset * 2, height: canvasSize - iconInset * 2)
-let cornerRadius: CGFloat = 186
-let squircle = makeSquirclePath(in: iconRect, radius: cornerRadius)
+// Use top-left origin so SVG design coordinates map 1:1 without Y-axis inversion.
+ctx.translateBy(x: 0, y: canvasSize)
+ctx.scaleBy(x: 1, y: -1)
 
-// 1. Soft outer drop shadow
+// macOS Big Sur / Sequoia icon proportions: 824x824 centered inside 1024x1024, corner radius ~186px.
+let iconInset: CGFloat = 100
+let iconRect = CGRect(
+    x: iconInset,
+    y: iconInset,
+    width: canvasSize - iconInset * 2,
+    height: canvasSize - iconInset * 2
+)
+let cornerRadius: CGFloat = 186
+let squircle = makeRoundedRectPath(iconRect, radius: cornerRadius)
+
+// 1. Soft Apple-style daylight outer drop shadow
 ctx.saveGState()
-ctx.setShadow(offset: CGSize(width: 0, height: -20), blur: 36, color: CGColor(red: 0, green: 0, blue: 0, alpha: 0.48))
+ctx.setShadow(
+    offset: CGSize(width: 0, height: -20),
+    blur: 34,
+    color: makeColor(15, 23, 42, 0.22, space: colorSpace)
+)
 ctx.addPath(squircle)
-ctx.setFillColor(CGColor(red: 0.04, green: 0.06, blue: 0.11, alpha: 1.0))
+ctx.setFillColor(makeColor(255, 255, 255, 1.0, space: colorSpace))
 ctx.fillPath()
 ctx.restoreGState()
 
-// 2. Clipped icon interior
+// 2. Clipped Porcelain White icon interior
 ctx.saveGState()
 ctx.addPath(squircle)
 ctx.clip()
 
-// 2a. Deep obsidian-navy linear base gradient
+// 2a. Crisp porcelain-white diagonal daylight gradient
 if let baseGrad = CGGradient(
     colorsSpace: colorSpace,
     colors: [
-        CGColor(red: 0.09, green: 0.13, blue: 0.22, alpha: 1.0),
-        CGColor(red: 0.05, green: 0.07, blue: 0.13, alpha: 1.0),
-        CGColor(red: 0.03, green: 0.05, blue: 0.09, alpha: 1.0)
+        makeColor(255, 255, 255, 1.0, space: colorSpace),
+        makeColor(246, 249, 253, 1.0, space: colorSpace),
+        makeColor(231, 239, 248, 1.0, space: colorSpace)
     ] as CFArray,
-    locations: [0.0, 0.55, 1.0]
+    locations: [0.0, 0.68, 1.0]
 ) {
     ctx.drawLinearGradient(
         baseGrad,
-        start: CGPoint(x: iconRect.minX, y: iconRect.maxY),
-        end: CGPoint(x: iconRect.maxX, y: iconRect.minY),
-        options: []
+        start: CGPoint(x: iconRect.minX + 28, y: iconRect.minY),
+        end: CGPoint(x: iconRect.maxX - 28, y: iconRect.maxY),
+        options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
     )
 }
 
-func drawRadialGlow(center: CGPoint, radius: CGFloat, color: CGColor) {
-    let transparent = color.copy(alpha: 0.0) ?? CGColor(red: 0, green: 0, blue: 0, alpha: 0)
-    if let grad = CGGradient(
-        colorsSpace: colorSpace,
-        colors: [color, transparent] as CFArray,
-        locations: [0.0, 1.0]
-    ) {
-        ctx.drawRadialGradient(
-            grad,
-            startCenter: center,
-            startRadius: 0,
-            endCenter: center,
-            endRadius: radius,
-            options: []
-        )
-    }
-}
-
-// 2b. Multi-layered aurora nebula
-drawRadialGlow(
-    center: CGPoint(x: iconRect.minX + iconRect.width * 0.26, y: iconRect.maxY - iconRect.height * 0.24),
-    radius: 470,
-    color: CGColor(red: 0.10, green: 0.88, blue: 0.62, alpha: 0.46)
-)
-drawRadialGlow(
-    center: CGPoint(x: iconRect.maxX - iconRect.width * 0.18, y: iconRect.maxY - iconRect.height * 0.34),
-    radius: 430,
-    color: CGColor(red: 0.20, green: 0.58, blue: 1.00, alpha: 0.40)
-)
-drawRadialGlow(
-    center: CGPoint(x: iconRect.midX + 60, y: iconRect.minY + iconRect.height * 0.16),
-    radius: 420,
-    color: CGColor(red: 0.48, green: 0.38, blue: 0.98, alpha: 0.38)
-)
-
-// 2c. Top frosted glass sheen arc
+// 3. Translucent Multiply Layered Motif: Broom + AI Token Blocks + Top-Left 4-Point Sparkle
 ctx.saveGState()
-let glassArcCenter = CGPoint(x: iconRect.midX, y: iconRect.maxY + 260)
-drawRadialGlow(
-    center: glassArcCenter,
-    radius: 620,
-    color: CGColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 0.16)
+ctx.setBlendMode(.multiply)
+
+// 3a. Top-left 4-point sparkle (crisp warm golden-amber -> coral, balances diagonal broom)
+let sparkleCenter = pt(80, 82)
+let sparklePath = makeFourPointSparkle(
+    center: sparkleCenter,
+    outerRadius: sz(24.5),
+    innerRadius: sz(7.2)
 )
-ctx.restoreGState()
-
-// 3. Precision orbital radar rings
-let center = CGPoint(x: canvasSize / 2, y: canvasSize / 2)
-
-// Outer dashed ring
-ctx.saveGState()
-ctx.setStrokeColor(CGColor(red: 0.30, green: 0.92, blue: 0.72, alpha: 0.32))
-ctx.setLineWidth(5)
-ctx.setLineDash(phase: 0, lengths: [22, 16])
-ctx.addArc(center: center, radius: 298, startAngle: 0, endAngle: .pi * 2, clockwise: false)
-ctx.strokePath()
-ctx.restoreGState()
-
-// Middle solid subtle track ring
-ctx.saveGState()
-ctx.setStrokeColor(CGColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 0.13))
-ctx.setLineWidth(18)
-ctx.addArc(center: center, radius: 226, startAngle: 0, endAngle: .pi * 2, clockwise: false)
-ctx.strokePath()
-ctx.restoreGState()
-
-// Active glowing storage arc 1 (emerald-cyan sweep, ~205 deg)
-ctx.saveGState()
-ctx.setShadow(offset: .zero, blur: 24, color: CGColor(red: 0.14, green: 0.90, blue: 0.64, alpha: 0.75))
-let arc1 = CGMutablePath()
-arc1.addArc(center: center, radius: 226, startAngle: .pi * 0.55, endAngle: -.pi * 0.62, clockwise: true)
-let strokedArc1 = arc1.copy(strokingWithWidth: 22, lineCap: .round, lineJoin: .round, miterLimit: 10)
-ctx.addPath(strokedArc1)
-ctx.clip()
-if let arcGrad = CGGradient(
-    colorsSpace: colorSpace,
+fillPathWithLinearGradient(
+    ctx: ctx,
+    path: sparklePath,
     colors: [
-        CGColor(red: 0.14, green: 0.94, blue: 0.64, alpha: 1.0),
-        CGColor(red: 0.16, green: 0.74, blue: 0.98, alpha: 1.0),
-        CGColor(red: 0.44, green: 0.52, blue: 1.00, alpha: 1.0)
-    ] as CFArray,
-    locations: [0.0, 0.55, 1.0]
-) {
-    ctx.drawLinearGradient(
-        arcGrad,
-        start: CGPoint(x: center.x - 240, y: center.y + 240),
-        end: CGPoint(x: center.x + 240, y: center.y - 240),
-        options: []
-    )
-}
-ctx.restoreGState()
+        makeColor(255, 194, 71, 0.92, space: colorSpace),
+        makeColor(255, 118, 104, 0.92, space: colorSpace)
+    ],
+    locations: [0.0, 1.0],
+    start: CGPoint(x: sparkleCenter.x - sz(20), y: sparkleCenter.y - sz(20)),
+    end: CGPoint(x: sparkleCenter.x + sz(20), y: sparkleCenter.y + sz(20)),
+    space: colorSpace
+)
 
-// Secondary glowing storage arc 2 (amber accent, ~70 deg)
+// 3b. Translucent Broom rotated +38 deg around design (134, 128)
 ctx.saveGState()
-ctx.setShadow(offset: .zero, blur: 18, color: CGColor(red: 1.00, green: 0.68, blue: 0.22, alpha: 0.65))
-let arc2 = CGMutablePath()
-arc2.addArc(center: center, radius: 226, startAngle: -.pi * 0.74, endAngle: -.pi * 1.14, clockwise: true)
-let strokedArc2 = arc2.copy(strokingWithWidth: 22, lineCap: .round, lineJoin: .round, miterLimit: 10)
-ctx.addPath(strokedArc2)
-ctx.clip()
-if let amberGrad = CGGradient(
-    colorsSpace: colorSpace,
+let pivot = pt(134, 128)
+ctx.translateBy(x: pivot.x, y: pivot.y)
+ctx.rotate(by: 38.0 * .pi / 180.0)
+ctx.translateBy(x: -pivot.x, y: -pivot.y)
+
+// Handle: Sky Blue -> Iris Violet
+let handleRect = makeDesignRect(114, 42, 28, 86)
+let handlePath = makeRoundedRectPath(handleRect, radius: sz(14))
+fillPathWithLinearGradient(
+    ctx: ctx,
+    path: handlePath,
     colors: [
-        CGColor(red: 1.00, green: 0.76, blue: 0.24, alpha: 1.0),
-        CGColor(red: 0.98, green: 0.46, blue: 0.20, alpha: 1.0)
-    ] as CFArray,
-    locations: [0.0, 1.0]
-) {
-    ctx.drawLinearGradient(
-        amberGrad,
-        start: CGPoint(x: center.x - 240, y: center.y - 180),
-        end: CGPoint(x: center.x - 160, y: center.y + 180),
-        options: []
-    )
-}
+        makeColor(88, 191, 255, 0.88, space: colorSpace),
+        makeColor(107, 102, 248, 0.88, space: colorSpace)
+    ],
+    locations: [0.0, 1.0],
+    start: pt(128, 42),
+    end: pt(128, 128),
+    space: colorSpace
+)
+
+// Collar: Warm Amber -> Coral (multiply-overlaps handle and brush head)
+let collarRect = makeDesignRect(95, 106, 66, 24)
+let collarPath = makeRoundedRectPath(collarRect, radius: sz(12))
+fillPathWithLinearGradient(
+    ctx: ctx,
+    path: collarPath,
+    colors: [
+        makeColor(255, 180, 84, 0.90, space: colorSpace),
+        makeColor(255, 109, 112, 0.90, space: colorSpace)
+    ],
+    locations: [0.0, 1.0],
+    start: pt(95, 118),
+    end: pt(161, 118),
+    space: colorSpace
+)
+
+// Sweeping Bristle Head: Fresh Mint -> Aqua with two crisp transparent bristle notches
+let headPath = CGMutablePath()
+headPath.move(to: pt(96, 128))
+headPath.addCurve(to: pt(110, 118), control1: pt(96, 121), control2: pt(102, 118))
+headPath.addLine(to: pt(146, 118))
+headPath.addCurve(to: pt(160, 128), control1: pt(154, 118), control2: pt(160, 121))
+headPath.addLine(to: pt(176, 174))
+headPath.addCurve(to: pt(162, 190), control1: pt(179, 183), control2: pt(172, 190))
+headPath.addLine(to: pt(94, 190))
+headPath.addCurve(to: pt(80, 174), control1: pt(84, 190), control2: pt(77, 183))
+headPath.closeSubpath()
+
+// Render head into a transparency layer so the two bristle notches punch cleanly to alpha=0
+// before multiplying onto the porcelain base.
+ctx.saveGState()
+ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+ctx.setBlendMode(.normal)
+fillPathWithLinearGradient(
+    ctx: ctx,
+    path: headPath,
+    colors: [
+        makeColor(63, 235, 169, 0.90, space: colorSpace),
+        makeColor(20, 185, 226, 0.90, space: colorSpace)
+    ],
+    locations: [0.0, 1.0],
+    start: pt(96, 118),
+    end: pt(164, 192),
+    space: colorSpace
+)
+// Punch transparent bristle cuts
+ctx.setBlendMode(.clear)
+ctx.setLineCap(.round)
+ctx.setLineWidth(sz(7.5))
+ctx.move(to: pt(113, 194))
+ctx.addLine(to: pt(117, 165))
+ctx.strokePath()
+ctx.move(to: pt(143, 194))
+ctx.addLine(to: pt(139, 165))
+ctx.strokePath()
+ctx.endTransparencyLayer()
 ctx.restoreGState()
 
-// Orbital detection dots
-let dotAngles: [(CGFloat, CGFloat, CGColor)] = [
-    (0.65, 298, CGColor(red: 0.22, green: 0.96, blue: 0.70, alpha: 0.95)),
-    (2.55, 298, CGColor(red: 0.42, green: 0.72, blue: 1.00, alpha: 0.90)),
-    (-1.05, 298, CGColor(red: 0.72, green: 0.56, blue: 1.00, alpha: 0.85))
-]
-for (angle, radius, color) in dotAngles {
-    let pt = CGPoint(x: center.x + cos(angle) * radius, y: center.y + sin(angle) * radius)
+ctx.restoreGState() // End broom rotation
+
+// 3c. Bottom-right colorful AI cache / token blocks swept tidy
+func drawRotatedBlock(
+    cx: CGFloat,
+    cy: CGFloat,
+    size: CGFloat,
+    radius: CGFloat,
+    angleDeg: CGFloat,
+    color: CGColor
+) {
     ctx.saveGState()
-    ctx.setShadow(offset: .zero, blur: 16, color: color)
+    let center = pt(cx, cy)
+    ctx.translateBy(x: center.x, y: center.y)
+    ctx.rotate(by: angleDeg * .pi / 180.0)
+    let half = sz(size) / 2.0
+    let rect = CGRect(x: -half, y: -half, width: sz(size), height: sz(size))
+    ctx.addPath(makeRoundedRectPath(rect, radius: sz(radius)))
     ctx.setFillColor(color)
-    ctx.fillEllipse(in: CGRect(x: pt.x - 10, y: pt.y - 10, width: 20, height: 20))
+    ctx.fillPath()
     ctx.restoreGState()
 }
 
-// 4. Central luminous glass disc + AI Clean Sparkle
-drawRadialGlow(
-    center: center,
-    radius: 175,
-    color: CGColor(red: 0.16, green: 0.90, blue: 0.68, alpha: 0.34)
+drawRotatedBlock(
+    cx: 162, cy: 176, size: 24, radius: 7.0, angleDeg: 14,
+    color: makeColor(125, 116, 250, 0.86, space: colorSpace)
+)
+drawRotatedBlock(
+    cx: 185, cy: 151, size: 18, radius: 5.5, angleDeg: -12,
+    color: makeColor(255, 140, 90, 0.88, space: colorSpace)
+)
+drawRotatedBlock(
+    cx: 187, cy: 183, size: 14, radius: 4.5, angleDeg: 24,
+    color: makeColor(50, 184, 248, 0.85, space: colorSpace)
 )
 
-// Main 4-point sparkle
-let mainSparkle = makeFourPointSparkle(
-    center: CGPoint(x: center.x - 14, y: center.y - 8),
-    outerRadius: 136,
-    innerRadius: 24
-)
-ctx.saveGState()
-ctx.setShadow(offset: CGSize(width: 0, height: -4), blur: 32, color: CGColor(red: 0.18, green: 0.96, blue: 0.74, alpha: 0.72))
-ctx.addPath(mainSparkle)
-ctx.clip()
-if let starGrad = CGGradient(
-    colorsSpace: colorSpace,
-    colors: [
-        CGColor(red: 1.00, green: 1.00, blue: 1.00, alpha: 1.0),
-        CGColor(red: 0.84, green: 0.99, blue: 0.95, alpha: 1.0),
-        CGColor(red: 0.58, green: 0.90, blue: 1.00, alpha: 1.0)
-    ] as CFArray,
-    locations: [0.0, 0.6, 1.0]
-) {
-    ctx.drawLinearGradient(
-        starGrad,
-        start: CGPoint(x: center.x - 120, y: center.y + 130),
-        end: CGPoint(x: center.x + 120, y: center.y - 130),
-        options: []
-    )
-}
-ctx.restoreGState()
+ctx.restoreGState() // End multiply blend mode
 
-// Secondary companion sparkle (top-right)
-let miniSparkle = makeFourPointSparkle(
-    center: CGPoint(x: center.x + 92, y: center.y + 84),
-    outerRadius: 48,
-    innerRadius: 10
-)
-ctx.saveGState()
-ctx.setShadow(offset: .zero, blur: 18, color: CGColor(red: 0.36, green: 0.88, blue: 1.0, alpha: 0.85))
-ctx.setFillColor(CGColor(red: 0.94, green: 0.99, blue: 1.0, alpha: 0.96))
-ctx.addPath(miniSparkle)
-ctx.fillPath()
-ctx.restoreGState()
+// 4. Subtle crisp inner top highlight + delicate porcelain edge border
+ctx.restoreGState() // End squircle clip
 
-// Tiny accent glint (bottom-right)
-let tinySparkle = makeFourPointSparkle(
-    center: CGPoint(x: center.x + 106, y: center.y - 64),
-    outerRadius: 24,
-    innerRadius: 5
-)
 ctx.saveGState()
-ctx.setFillColor(CGColor(red: 0.56, green: 0.98, blue: 0.84, alpha: 0.88))
-ctx.addPath(tinySparkle)
-ctx.fillPath()
-ctx.restoreGState()
-
-// 5. Crisp inner glass specular rim
-ctx.restoreGState()
-ctx.saveGState()
-let rimStroke = squircle.copy(strokingWithWidth: 4.5, lineCap: .round, lineJoin: .round, miterLimit: 10)
-ctx.addPath(rimStroke)
-ctx.clip()
-if let rimGrad = CGGradient(
-    colorsSpace: colorSpace,
-    colors: [
-        CGColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 0.42),
-        CGColor(red: 0.40, green: 0.92, blue: 0.80, alpha: 0.20),
-        CGColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 0.08)
-    ] as CFArray,
-    locations: [0.0, 0.5, 1.0]
-) {
-    ctx.drawLinearGradient(
-        rimGrad,
-        start: CGPoint(x: iconRect.minX, y: iconRect.maxY),
-        end: CGPoint(x: iconRect.maxX, y: iconRect.minY),
-        options: []
-    )
-}
+let innerBorderRect = iconRect.insetBy(dx: 2.0, dy: 2.0)
+let innerBorderPath = makeRoundedRectPath(innerBorderRect, radius: cornerRadius - 2.0)
+ctx.addPath(innerBorderPath)
+ctx.setStrokeColor(makeColor(15, 23, 42, 0.075, space: colorSpace))
+ctx.setLineWidth(4.0)
+ctx.strokePath()
 ctx.restoreGState()
 
 guard let image = ctx.makeImage() else {

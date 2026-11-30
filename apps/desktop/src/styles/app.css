@@ -1388,6 +1388,54 @@ button:disabled {
   min-width: 0;
 }
 
+/*
+ * 会话详情展开/收起（AICL-43，需求 9.5、9.6、9.17）：由 Presence 驱动 data-state，
+ * 面板是内联展开（非浮层），用 opacity + 轻微 translateY，复用 --dur-enter/--dur-exit
+ * 与 --ease-enter/--ease-exit 令牌。独立类名，Reduced_Motion 降级见 motion.css。
+ */
+.session-detail-panel {
+  transform-origin: top;
+}
+.session-detail-panel[data-state='open'] {
+  animation: session-panel-in var(--dur-enter) var(--ease-enter) both;
+}
+.session-detail-panel[data-state='closed'] {
+  animation: session-panel-out var(--dur-exit) var(--ease-exit) both;
+  pointer-events: none;
+}
+
+@keyframes session-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes session-panel-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/*
+ * 列表单行恢复/删除退场（AICL-43，需求 9.8）：ExcludedItemsView 的「恢复」与
+ * CleanupHistoryView 的单条「删除」，复用 motion.css 已有的 motion-row-out keyframes，
+ * 不新建退场动效语言。量级小，不需要 VirtualizedItemList 那套克隆覆盖层。
+ */
+.row-exit-item[data-state='closed'] {
+  animation: motion-row-out var(--dur-exit) var(--ease-exit) forwards;
+  pointer-events: none;
+}
+
 /* Animations */
 @keyframes spin-orbital {
   from {

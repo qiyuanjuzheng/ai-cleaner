@@ -1,11 +1,12 @@
 import { Copy, EyeOff, FolderOpen, RotateCcw, Search, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   abbreviatePath,
   categoryDisplayName,
   formatDateTime,
   revealActionTitle,
 } from '../lib/format';
+import { motionDuration } from '../lib/motion';
 import { CATEGORY_COLORS, EXCLUDED_ACCENT_TEXT } from '../lib/theme';
 import type { ExcludedItemRecordDTO, PlatformKind } from '../rpc/types';
 import { ClientLogo } from '../components/ClientLogo';
@@ -34,6 +35,61 @@ export function ExcludedItemsView({
   onCopyPath,
 }: ExcludedItemsViewProps) {
   const [search, setSearch] = useState('');
+  const [leavingIds, setLeavingIds] = useState<Set<string>>(new Set());
+  const exitTimersRef = useRef<Map<string, number>>(new Map());
+  const mountedRef = useRef(true);
+
+  const clearPendingExitTimers = useCallback(() => {
+    for (const timer of exitTimersRef.current.values()) {
+      window.clearTimeout(timer);
+    }
+    exitTimersRef.current.clear();
+  }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      clearPendingExitTimers();
+    };
+  }, [clearPendingExitTimers]);
+
+  // 恢复后不再出现在 records 里的条目，清理掉本地残留的退出标记（需求 9.6）。
+  useEffect(() => {
+    setLeavingIds((prev) => {
+      if (prev.size === 0) return prev;
+      const stillPresent = new Set(records.map((rec) => rec.id));
+      const next = new Set([...prev].filter((id) => stillPresent.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [records]);
+
+  // 先播放 motion-row-out 退场，再真正调用 onRestore（需求 9.8）。
+  const handleRestore = useCallback(
+    (id: string) => {
+      if (exitTimersRef.current.has(id)) return;
+      setLeavingIds((prev) => {
+        if (prev.has(id)) return prev;
+        const next = new Set(prev);
+        next.add(id);
+        return next;
+      });
+      const timer = window.setTimeout(() => {
+        exitTimersRef.current.delete(id);
+        void Promise.resolve(onRestore(id)).catch(() => {
+          if (!mountedRef.current) return;
+          setLeavingIds((prev) => {
+            if (!prev.has(id)) return prev;
+            const next = new Set(prev);
+            next.delete(id);
+            return next;
+          });
+        });
+      }, motionDuration('exit'));
+      exitTimersRef.current.set(id, timer);
+    },
+    [onRestore]
+  );
 
   const missingCount = useMemo(
     () => records.filter((rec) => statuses[rec.id] === false).length,
@@ -109,6 +165,8 @@ export function ExcludedItemsView({
               background: 'color-mix(in srgb, var(--fill-excluded) 12%, transparent)',
             }}
             onClick={() => {
+              clearPendingExitTimers();
+              setLeavingIds(new Set());
               setSearch('');
               void onRestoreAll();
             }}
@@ -157,6 +215,8 @@ export function ExcludedItemsView({
               return (
                 <div
                   key={rec.id}
+                  className="row-exit-item"
+                  data-state={leavingIds.has(rec.id) ? 'closed' : 'open'}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -227,7 +287,7 @@ export function ExcludedItemsView({
                     type="button"
                     className="btn-subtle-pill"
                     style={{ height: 28, color: EXCLUDED_ACCENT_TEXT }}
-                    onClick={() => void onRestore(rec.id)}
+                    onClick={() => handleRestore(rec.id)}
                     data-testid="restore-excluded-btn"
                   >
                     <RotateCcw size={12} />

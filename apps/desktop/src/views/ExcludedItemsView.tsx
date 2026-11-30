@@ -1,4 +1,4 @@
-import { Copy, EyeOff, FolderOpen, RotateCcw, Search, Sparkles, X } from 'lucide-react';
+import { Copy, EyeOff, FolderOpen, RotateCcw, Search, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   abbreviatePath,
@@ -6,7 +6,7 @@ import {
   formatDateTime,
   revealActionTitle,
 } from '../lib/format';
-import { CATEGORY_COLORS, EXCLUDED_ACCENT_COLOR } from '../lib/theme';
+import { CATEGORY_COLORS, EXCLUDED_ACCENT_TEXT } from '../lib/theme';
 import type { ExcludedItemRecordDTO, PlatformKind } from '../rpc/types';
 import { ClientLogo } from '../components/ClientLogo';
 
@@ -14,28 +14,24 @@ interface ExcludedItemsViewProps {
   visible: boolean;
   records: ExcludedItemRecordDTO[];
   statuses: Record<string, boolean>;
-  hasScanResults: boolean;
   platform: PlatformKind;
   effectiveTheme: 'light' | 'dark';
   onRestore: (id: string) => Promise<void>;
   onRestoreAll: () => Promise<void>;
   onReveal: (record: ExcludedItemRecordDTO) => void;
   onCopyPath: (path: string) => void;
-  onBackToOverview: () => void;
 }
 
 export function ExcludedItemsView({
   visible,
   records,
   statuses,
-  hasScanResults,
   platform,
   effectiveTheme,
   onRestore,
   onRestoreAll,
   onReveal,
   onCopyPath,
-  onBackToOverview,
 }: ExcludedItemsViewProps) {
   const [search, setSearch] = useState('');
 
@@ -61,7 +57,7 @@ export function ExcludedItemsView({
 
   const subtitle =
     records.length === 0
-      ? '右键任意扫描条目即可将其排除，后续扫描将自动跳过'
+      ? null
       : missingCount > 0
         ? `共 ${records.length} 项在扫描时自动跳过 · ${missingCount} 项路径已不存在`
         : `共 ${records.length} 项在扫描时自动跳过`;
@@ -70,10 +66,12 @@ export function ExcludedItemsView({
     <div className="page-scroll excluded-scroll" data-testid="excluded-items-view">
       <div className="page-scroll-header excluded-header">
         <div>
-          <h1 style={{ margin: '0 0 2px', fontSize: 20, fontWeight: 700 }}>已排除</h1>
-          <div className="mono-num" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-            {subtitle}
-          </div>
+          <h1 style={{ margin: subtitle ? '0 0 2px' : 0, fontSize: 20, fontWeight: 700 }}>已排除</h1>
+          {subtitle && (
+            <div className="mono-num" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+              {subtitle}
+            </div>
+          )}
         </div>
 
         <span style={{ flex: 1 }} />
@@ -106,9 +104,9 @@ export function ExcludedItemsView({
             type="button"
             className="btn-subtle-pill"
             style={{
-              color: EXCLUDED_ACCENT_COLOR,
-              borderColor: 'rgba(143, 128, 245, 0.36)',
-              background: 'rgba(143, 128, 245, 0.12)',
+              color: EXCLUDED_ACCENT_TEXT,
+              borderColor: 'color-mix(in srgb, var(--fill-excluded) 36%, transparent)',
+              background: 'color-mix(in srgb, var(--fill-excluded) 12%, transparent)',
             }}
             onClick={() => {
               setSearch('');
@@ -129,8 +127,8 @@ export function ExcludedItemsView({
               width: 54,
               height: 54,
               borderRadius: '50%',
-              background: 'rgba(143, 128, 245, 0.14)',
-              color: EXCLUDED_ACCENT_COLOR,
+              background: 'color-mix(in srgb, var(--fill-excluded) 14%, transparent)',
+              color: EXCLUDED_ACCENT_TEXT,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -140,12 +138,8 @@ export function ExcludedItemsView({
           </div>
           <h3 style={{ margin: 0 }}>暂无已排除条目</h3>
           <p style={{ margin: 0, maxWidth: 400, textAlign: 'center', color: 'var(--text-secondary)' }}>
-            在待清理列表中右键点击任意条目并选择「排除此条目（不再显示）」，即可将其从扫描结果与统计中隐藏。
+            在扫描列表中右键条目或点击「更多」选择「排除此项」，后续扫描将自动跳过。
           </p>
-          <button type="button" className="btn-glow-primary" onClick={onBackToOverview}>
-            <Sparkles size={13} />
-            <span>{hasScanResults ? '查看扫描结果' : '返回扫描'}</span>
-          </button>
         </div>
       ) : filtered.length === 0 ? (
         <div className="hero-center-stage">
@@ -192,7 +186,7 @@ export function ExcludedItemsView({
                       {!exists && (
                         <span
                           className="badge-pill"
-                          style={{ background: 'rgba(250, 168, 56, 0.16)', color: 'var(--accent-review)' }}
+                          style={{ background: 'color-mix(in srgb, var(--fill-review) 16%, transparent)', color: 'var(--text-review)' }}
                         >
                           路径不存在
                         </span>
@@ -232,7 +226,7 @@ export function ExcludedItemsView({
                   <button
                     type="button"
                     className="btn-subtle-pill"
-                    style={{ height: 28, color: EXCLUDED_ACCENT_COLOR }}
+                    style={{ height: 28, color: EXCLUDED_ACCENT_TEXT }}
                     onClick={() => void onRestore(rec.id)}
                     data-testid="restore-excluded-btn"
                   >

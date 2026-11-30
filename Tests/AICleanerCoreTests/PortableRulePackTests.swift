@@ -177,14 +177,17 @@ final class PortableRulePackTests: XCTestCase {
         let ollamaProtected = Dictionary(uniqueKeysWithValues: ollama.protectedItems.map { ($0.ruleID, $0) })
         XCTAssertNotNil(ollamaProtected["ollama-protected-models"])
         XCTAssertNil(ollamaProtected["ollama-protected-models"]?.hardProtectionReason)
-        XCTAssertNotNil(ollamaProtected["ollama-protected-key"]?.hardProtectionReason)
+        XCTAssertNotNil(ollamaProtected["ollama-protected-key"])
+        XCTAssertEqual(ollamaProtected["ollama-protected-key"]?.recommendation, .notRecommended)
+        XCTAssertNil(ollamaProtected["ollama-protected-key"]?.hardProtectionReason)
         XCTAssertTrue(FileManager.default.fileExists(atPath: adjacent.path))
 
         let cursor = try XCTUnwrap(report.clientSummaries.first { $0.id == "cursor" })
         XCTAssertEqual(cursor.items.map(\.ruleID), ["cursor-cache"])
         XCTAssertEqual(cursor.items.first?.recommendation, .reviewSuggested)
         XCTAssertEqual(cursor.protectedItems.map(\.ruleID), ["cursor-protected-cookies"])
-        XCTAssertNotNil(cursor.protectedItems.first?.hardProtectionReason)
+        XCTAssertEqual(cursor.protectedItems.first?.recommendation, .notRecommended)
+        XCTAssertNil(cursor.protectedItems.first?.hardProtectionReason)
     }
 
     func testLinuxRulePackHonorsXDGAndFindsNativeFlatpakAndSnapEntries() throws {
@@ -212,7 +215,8 @@ final class PortableRulePackTests: XCTestCase {
         let opencode = try XCTUnwrap(report.clientSummaries.first { $0.id == "opencode" })
         XCTAssertEqual(opencode.items.map(\.fileName), ["active.log"])
         XCTAssertEqual(opencode.protectedItems.map(\.ruleID), ["opencode-protected-db"])
-        XCTAssertNotNil(opencode.protectedItems.first?.hardProtectionReason)
+        XCTAssertEqual(opencode.protectedItems.first?.recommendation, .notRecommended)
+        XCTAssertNil(opencode.protectedItems.first?.hardProtectionReason)
 
         let zed = try XCTUnwrap(report.clientSummaries.first { $0.id == "zed" })
         XCTAssertEqual(zed.items.map(\.sizeBytes).sorted(), [12, 14, 16])
@@ -221,6 +225,7 @@ final class PortableRulePackTests: XCTestCase {
         XCTAssertEqual(cherry.items.map(\.ruleID), ["cherry-flatpak-cache"])
         XCTAssertEqual(cherry.items.first?.recommendation, .recommended)
         XCTAssertEqual(cherry.protectedItems.map(\.ruleID), ["cherry-flatpak-protected-indexeddb"])
-        XCTAssertNotNil(cherry.protectedItems.first?.hardProtectionReason)
+        XCTAssertEqual(cherry.protectedItems.first?.recommendation, .notRecommended)
+        XCTAssertNil(cherry.protectedItems.first?.hardProtectionReason)
     }
 }

@@ -1,31 +1,48 @@
 import type { CleanupRecommendation, ScanCategory } from '../rpc/types';
-import { ACCENT_TOKEN_COLORS, CLIENT_ACCENT_TOKEN_BY_ID, CLIENT_LOGOS } from './client-branding.generated';
+import { ACCENT_TOKENS, CLIENT_ACCENT_TOKEN_BY_ID, CLIENT_LOGOS } from './client-branding.generated';
 
-export const EXCLUDED_ACCENT_COLOR = '#8f80f5';
+export { ACCENT_TOKENS };
 
-export const RECOMMENDATION_COLORS: Record<CleanupRecommendation, string> = {
-  recommended: '#29d18a',
-  reviewSuggested: '#faa838',
-  notRecommended: '#e06b7a',
+/**
+ * JS/SVG 颜色映射。所有值都是 `var(--token)` 字符串，令牌定义在 `styles/tokens.css`，
+ * 切换主题时随根元素令牌自动更新，无需重新渲染组件。
+ * `*_FILL` 用于圆点、进度条、图表描边、复选框底色等非文本填充；`*_TEXT` 用于文字与图标。
+ */
+
+export const EXCLUDED_ACCENT_FILL = 'var(--fill-excluded)';
+export const EXCLUDED_ACCENT_TEXT = 'var(--text-excluded)';
+
+export const RECOMMENDATION_FILL: Record<CleanupRecommendation, string> = {
+  recommended: 'var(--fill-recommended)',
+  reviewSuggested: 'var(--fill-review)',
+  notRecommended: 'var(--fill-risk)',
 };
 
+export const RECOMMENDATION_TEXT: Record<CleanupRecommendation, string> = {
+  recommended: 'var(--text-recommended)',
+  reviewSuggested: 'var(--text-review)',
+  notRecommended: 'var(--text-risk)',
+};
+
+/** 分类色在各主题下均满足文本对比度，可同时用作文字色与填充底色。 */
 export const CATEGORY_COLORS: Record<ScanCategory, string> = {
-  sessions: '#8580fa',
-  cache: '#42adff',
-  temporary: '#faa33d',
-  logs: '#bd80f5',
-  custom: '#2ec7bd',
-  protectedData: '#d67080',
+  sessions: 'var(--cat-sessions)',
+  cache: 'var(--cat-cache)',
+  temporary: 'var(--cat-temporary)',
+  logs: 'var(--cat-logs)',
+  custom: 'var(--cat-custom)',
+  protectedData: 'var(--cat-protectedData)',
 };
 
 export function accentColorForToken(token: string): string {
-  return ACCENT_TOKEN_COLORS[token] ?? '#29cc9e';
+  const key = ACCENT_TOKENS.has(token) ? token : 'custom';
+  return `var(--client-accent-${key})`;
 }
 
 export function clientAccentById(clientId: string): string {
-  if (clientId.startsWith('custom-')) return ACCENT_TOKEN_COLORS.custom;
-  if (clientId === 'other-ai-temp') return ACCENT_TOKEN_COLORS.tempAI;
-  if (clientId === 'system-tmp-unattributed') return ACCENT_TOKEN_COLORS.tempUnattributed;
+  if (clientId.startsWith('custom-')) return accentColorForToken('custom');
+  if (clientId === 'other-ai-temp') return accentColorForToken('tempAI');
+  if (clientId === 'system-tmp-unattributed') return accentColorForToken('tempUnattributed');
   return accentColorForToken(CLIENT_ACCENT_TOKEN_BY_ID[clientId] ?? clientId);
 }
 

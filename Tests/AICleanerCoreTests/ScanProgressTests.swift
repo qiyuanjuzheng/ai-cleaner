@@ -197,6 +197,29 @@ final class ScanProgressTests: XCTestCase {
         XCTAssertFalse(finalClients.keys.contains("windsurf"))
     }
 
+    func testMeasuredSeqFollowsCompletionOrderAndIsStable() throws {
+        let collector = makeCollector()
+        let emitter = ScanProgressEmitter(handler: { collector.append($0) })
+        // 检测顺序 a, b, c；完成顺序 c, a, 随后 d 直接插入
+        for id in ["a", "b", "c"] { emitter.detectClient(makeClient(id: id, name: id, state: .detecting)) }
+        func measure(_ id: String, _ bytes: Int64) {
+            emitter.measureClient(
+                id: id, name: id, symbolName: "sparkles", accentToken: "codex", kind: .builtInClient,
+                cleanableBytes: bytes, itemCount: 1
+            )
+        }
+        measure("c", 10)
+        measure("a", 20)
+        measure("d", 30)
+        measure("c", 99) // 仅体积更新
+        let last = try XCTUnwrap(collector.events.last)
+        func seq(_ id: String) -> Int? { last.clients.first { $0.id == id }?.measuredSeq }
+        XCTAssertNil(seq("b"), "未量出的客户端没有序号")
+        XCTAssertEqual(seq("c"), 0)
+        XCTAssertEqual(seq("a"), 1)
+        XCTAssertEqual(seq("d"), 2)
+        XCTAssertEqual(last.clients.first { $0.id == "c" }?.cleanableBytes, 99)
+    }
     // MARK: - Helpers
 
     private func makeClient(

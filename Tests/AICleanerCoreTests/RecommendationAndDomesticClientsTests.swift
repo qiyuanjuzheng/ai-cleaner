@@ -126,32 +126,25 @@ final class RecommendationAndDomesticClientsTests: XCTestCase {
         let report = ScanEngine(homeDirectory: sandbox.homeURL, builtInProfiles: BuiltInClientRules.allProfiles).scan()
         let items = Dictionary(uniqueKeysWithValues: report.allProtectedItems.map { ($0.ruleID, $0) })
 
-        let hardLocked: [String: String] = [
-            "codex-protected-auth": "auth.json",
-            "opencode-protected-db": "opencode.db",
-            "workbuddy-protected-security": "security",
-            "workbuddy-ai-protected-plugins": "auth.json"
+        let ruleIDs = [
+            "codex-protected-auth",
+            "opencode-protected-db",
+            "workbuddy-protected-security",
+            "workbuddy-ai-protected-plugins",
+            "workbuddy-protected-plugins",
+            "ollama-protected-models"
         ]
-        for (ruleID, protectedName) in hardLocked {
-            let item = try XCTUnwrap(items[ruleID])
-            let reason = try XCTUnwrap(item.hardProtectionReason)
-            XCTAssertTrue(reason.contains(protectedName))
-            XCTAssertEqual(item.safetyNote, reason)
-        }
-
-        let plugins = try XCTUnwrap(items["workbuddy-protected-plugins"])
-        let models = try XCTUnwrap(items["ollama-protected-models"])
-        let overridable = [plugins, models]
-        XCTAssertTrue(overridable.allSatisfy { $0.hardProtectionReason == nil && !$0.isCleanable })
+        let overridable = try ruleIDs.map { try XCTUnwrap(items[$0], $0) }
+        XCTAssertTrue(overridable.allSatisfy { $0.hardProtectionReason == nil && !$0.isCleanable && $0.recommendation == .notRecommended })
 
         let spy = GuardedPerformerSpy()
         let cleaner = TrashCleaner(safetyGuard: SafetyGuard(homeDirectory: sandbox.homeURL), performer: spy)
         let normal = cleaner.trash(items: overridable)
-        XCTAssertEqual(normal.skippedProtectedItems.count, 2)
+        XCTAssertEqual(normal.skippedProtectedItems.count, overridable.count)
         XCTAssertTrue(spy.calledPaths.isEmpty)
 
         let override = cleaner.trash(items: overridable, allowNotRecommendedOverride: true)
-        XCTAssertEqual(override.trashedCount, 2)
+        XCTAssertEqual(override.trashedCount, overridable.count)
         XCTAssertEqual(Set(spy.calledPaths), Set(overridable.map { $0.url.path }))
     }
 

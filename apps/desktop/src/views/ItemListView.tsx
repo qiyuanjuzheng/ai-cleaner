@@ -1,5 +1,4 @@
 import {
-  ChevronLeft,
   FolderKanban,
   Search,
   ShieldCheck,
@@ -16,7 +15,8 @@ import {
   recommendationDisplayName,
   sortOrderDisplayName,
 } from '../lib/format';
-import { RECOMMENDATION_COLORS } from '../lib/theme';
+import { RECOMMENDATION_FILL, RECOMMENDATION_TEXT } from '../lib/theme';
+import type { ThemeKey } from '../lib/themes';
 import type {
   CleanableItemDTO,
   CleanupRecommendation,
@@ -32,8 +32,10 @@ import type {
   SidebarSelection,
 } from '../rpc/types';
 import { OrbitalScannerHero } from '../components/OrbitalScannerHero';
+import { CountUp } from '../components/CountUp';
+import { Presence, useRetainedValue } from '../components/Presence';
 import { ScanReadyHero } from '../components/ScanReadyHero';
-import { HairlineStorageBar, StorageRingGauge } from '../components/StorageRingGauge';
+import { StorageRingGauge } from '../components/StorageRingGauge';
 import { VirtualizedItemList } from '../components/VirtualizedItemList';
 
 interface ScopeStats {
@@ -54,7 +56,6 @@ interface ItemListViewProps {
   isScanning: boolean;
   isCleaning: boolean;
   scanProgress: ScanProgressNotification | null;
-  historicalFreedBytes: number;
   excludedCount: number;
   filter: FilterDTO;
   searchInput: string;
@@ -65,18 +66,16 @@ interface ItemListViewProps {
   inFlightPages: ReadonlySet<number>;
   platform: PlatformKind;
   effectiveTheme: 'light' | 'dark';
+  /** 当前 data-theme-key，用于扫描光球与扫描器的 Kiroween 变体（需求 6.9、6.10）。 */
+  themeKey?: ThemeKey;
   viewportKey: string;
   onStartScan: () => void;
   onCancelScan: () => void;
-  onReturnToIdle: () => void;
-  onOpenHistory: () => void;
   onOpenExcluded: () => void;
   onOpenClientProjects: (clientId: string) => void;
   onSelectRecommendedInScope: () => void;
   onSelectAllVisible: () => void;
   onInvertVisible: () => void;
-  onClearVisible: () => void;
-  onClearAllSelection: () => void;
   onChangeFilter: (patch: Partial<FilterDTO>) => void;
   onChangeSearchInput: (value: string) => void;
   onChangeSortOrder: (sort: ItemSortOrder) => void;
@@ -103,7 +102,6 @@ export function ItemListView({
   isScanning,
   isCleaning,
   scanProgress,
-  historicalFreedBytes,
   excludedCount,
   filter,
   searchInput,
@@ -114,18 +112,15 @@ export function ItemListView({
   inFlightPages,
   platform,
   effectiveTheme,
+  themeKey,
   viewportKey,
   onStartScan,
   onCancelScan,
-  onReturnToIdle,
-  onOpenHistory,
   onOpenExcluded,
   onOpenClientProjects,
   onSelectRecommendedInScope,
   onSelectAllVisible,
   onInvertVisible,
-  onClearVisible,
-  onClearAllSelection,
   onChangeFilter,
   onChangeSearchInput,
   onChangeSortOrder,
@@ -143,6 +138,21 @@ export function ItemListView({
   const menuAnchorRef = useRef<HTMLButtonElement | null>(null);
   const [menuPos, setMenuPos] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
 
+  // 扫描完成过渡（需求 9.10）：扫描器先缩放至 0.96 并淡出，结束后结果视图按视图过渡进入。
+  // scanning → exiting（扫描器退出中）→ entering（结果视图带 .motion-view-enter 挂载）。
+  const scannerActive = visible && !reportSummary && isScanning;
+  const [scanFlow, setScanFlow] = useState<'idle' | 'scanning' | 'exiting' | 'entering'>(
+    scannerActive ? 'scanning' : 'idle'
+  );
+  if (scannerActive) {
+    if (scanFlow !== 'scanning') setScanFlow('scanning');
+  } else if (scanFlow === 'scanning') {
+    setScanFlow(visible && reportSummary ? 'exiting' : 'idle');
+  } else if (scanFlow !== 'idle' && (!visible || !reportSummary)) {
+    setScanFlow('idle');
+  }
+  const shownScanProgress = useRetainedValue(scanProgress);
+
   useEffect(() => {
     if (!menuOpen) return;
     const close = () => setMenuOpen(false);
@@ -159,15 +169,32 @@ export function ItemListView({
 
   if (!visible) return null;
 
+  if (scanFlow === 'exiting') {
+    return (
+      <OrbitalScannerHero
+        progress={shownScanProgress}
+        effectiveTheme={effectiveTheme}
+        themeKey={themeKey}
+        onCancel={onCancelScan}
+        exiting
+        onExitComplete={() => setScanFlow('entering')}
+      />
+    );
+  }
+
   if (!reportSummary) {
     return isScanning ? (
-      <OrbitalScannerHero progress={scanProgress} effectiveTheme={effectiveTheme} onCancel={onCancelScan} />
+      <OrbitalScannerHero
+        progress={scanProgress}
+        effectiveTheme={effectiveTheme}
+        themeKey={themeKey}
+        onCancel={onCancelScan}
+      />
     ) : (
       <ScanReadyHero
-        historicalFreedBytes={historicalFreedBytes}
+        themeKey={themeKey}
         platform={platform}
         onStartScan={onStartScan}
-        onOpenHistory={onOpenHistory}
       />
     );
   }
@@ -184,14 +211,14 @@ export function ItemListView({
   const headerTitle = activeClient ? activeClient.name : '空间总览';
   const totalCleanableCount = scopeStats.recommendedCount + scopeStats.reviewCount;
   const headerSubtitle = activeClient
-    ? `共 ${totalCleanableCount} 项可清理${scopeStats.protectedCount > 0 ? ` · ${scopeStats.protectedCount} 项已锁定保护` : ''}`
+    ? `共 ${totalCleanableCount} 项可清理${scopeStats.protectedCount > 0 ? ` · ${scopeStats.protectedCount} 项不建议清理` : ''}`
     : `已检测 ${reportSummary.detectedBuiltInClientsCount} / ${reportSummary.totalBuiltInProfilesCount} 款客户端 · 共 ${reportSummary.totalItemCount} 项可清理`;
 
   const noticeText =
     activeClient?.kind === 'unattributedTemp'
       ? '系统临时目录未归属项已跳过其他用户文件、符号链接与活跃锁文件，所有条目均需手动单选确认。'
       : !activeClient && reportSummary.skippedProtectedCount > 0
-        ? `SafetyGuard 已自动跳过 ${reportSummary.skippedProtectedCount} 项系统/敏感路径；受保护数据仅只读展示，禁止清理。`
+        ? `已自动跳过 ${reportSummary.skippedProtectedCount} 项系统与敏感路径。`
         : null;
 
   const tiers: Array<{ tier: CleanupRecommendation; bytes: number; count: number }> = [
@@ -232,18 +259,6 @@ export function ItemListView({
                     <div className="dashboard-subtitle mono-num">{headerSubtitle}</div>
                   </div>
 
-                  <button
-                    type="button"
-                    className="btn-subtle-pill"
-                    disabled={isCleaning}
-                    onClick={onReturnToIdle}
-                    title="返回扫描并清空本次结果"
-                    data-testid="return-to-idle-btn"
-                  >
-                    <ChevronLeft size={13} />
-                    <span>返回扫描</span>
-                  </button>
-
                   {scopeStats.recommendedCount > 0 && (
                     <button
                       type="button"
@@ -263,7 +278,8 @@ export function ItemListView({
                 <div className="tier-strip">
                   {tiers.map(({ tier, bytes, count }) => {
                     const isSelected = filter.recommendation === tier;
-                    const tint = RECOMMENDATION_COLORS[tier];
+                    const tint = RECOMMENDATION_FILL[tier];
+                    const textTint = RECOMMENDATION_TEXT[tier];
                     return (
                       <button
                         key={tier}
@@ -281,24 +297,24 @@ export function ItemListView({
                       >
                         <span className="tier-dot" style={{ background: tint }} />
                         <div style={{ minWidth: 0 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11.5 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11.5 }}>
                             <span style={{ color: isSelected ? 'var(--text-primary)' : 'var(--text-secondary)', fontWeight: isSelected ? 600 : 500 }}>
                               {recommendationDisplayName(tier)}
                             </span>
                             <span className="mono-num" style={{ fontSize: 10.5, color: 'var(--text-tertiary)' }}>
-                              {count}
+                              ({count})
                             </span>
                           </div>
-                          <div
+                          <CountUp
+                            value={bytes}
                             className="mono-num"
                             style={{
+                              display: 'block',
                               fontSize: 13.5,
                               fontWeight: 700,
-                              color: bytes > 0 ? (isSelected || hoveredTier === tier ? tint : 'var(--text-primary)') : 'var(--text-tertiary)',
+                              color: bytes > 0 ? (isSelected || hoveredTier === tier ? textTint : 'var(--text-primary)') : 'var(--text-tertiary)',
                             }}
-                          >
-                            {formatBytes(bytes)}
-                          </div>
+                          />
                         </div>
                       </button>
                     );
@@ -306,13 +322,6 @@ export function ItemListView({
                 </div>
               </div>
             </div>
-
-            <HairlineStorageBar
-              recommendedBytes={scopeStats.recommendedBytes}
-              reviewBytes={scopeStats.reviewBytes}
-              protectedBytes={scopeStats.protectedBytes}
-              highlightedTier={highlightedTier}
-            />
           </div>
         </div>
       </div>
@@ -340,18 +349,12 @@ export function ItemListView({
           ))}
         </div>
 
-        <span style={{ flex: 1 }} />
+        <span className="control-bar-spacer" />
 
         {hasActiveFilters && (
           <button
             type="button"
-            style={{
-              border: 'none',
-              background: 'transparent',
-              color: 'var(--accent-blue)',
-              fontSize: 12,
-              fontWeight: 500,
-            }}
+            className="control-bar-link"
             onClick={onResetFilters}
             data-testid="reset-filters-btn"
           >
@@ -362,13 +365,14 @@ export function ItemListView({
         {selection.kind === 'client' && activeClient?.kind === 'builtInClient' && (
           <button
             type="button"
-            className="toolbar-btn"
+            className="toolbar-btn control-bar-collapsible"
             onClick={() => onOpenClientProjects(selection.clientId)}
             title="查看当前客户端的项目会话"
+            aria-label="项目会话"
             data-testid="open-project-sessions-btn"
           >
             <FolderKanban size={13} />
-            <span>项目会话</span>
+            <span className="control-bar-collapsible-label">项目会话</span>
           </button>
         )}
 
@@ -414,19 +418,48 @@ export function ItemListView({
                 width: 6,
                 height: 6,
                 borderRadius: '50%',
-                background: 'var(--accent-blue)',
+                background: 'var(--fill-link)',
               }}
             />
           )}
         </button>
 
-        {menuOpen && (
+        <Presence present={menuOpen}>
           <div
-            className="popover-menu"
-            style={{ left: menuPos.left, top: menuPos.top }}
+            className="popover-menu motion-popover"
+            style={
+              {
+                left: menuPos.left,
+                top: menuPos.top,
+                maxHeight: `calc(100vh - ${menuPos.top + 12}px)`,
+                overflowY: 'auto',
+                '--motion-origin': 'top right',
+              } as CSSProperties
+            }
             onClick={(e) => e.stopPropagation()}
             data-testid="control-options-menu"
           >
+            {/* 窄容器（< 640 px）下分类分段控件收入此分组，显隐由 app.css 的容器查询控制（需求 11.3）。 */}
+            <div className="control-menu-category" role="group" aria-label="分类" data-testid="control-menu-category">
+              <div className="popover-menu-label">分类</div>
+              {([null, ...ALL_CATEGORIES] as Array<ScanCategory | null>).map((category) => (
+                <button
+                  key={category ?? 'all'}
+                  type="button"
+                  className="popover-menu-item"
+                  onClick={() => {
+                    onChangeFilter({ category });
+                    setMenuOpen(false);
+                  }}
+                  data-testid={`menu-cat-filter-${category ?? 'all'}`}
+                >
+                  <span style={{ width: 12 }}>{(filter.category ?? null) === category ? '✓' : ''}</span>
+                  <span>{category ? categoryShortTitle(category) : '全部'}</span>
+                </button>
+              ))}
+              <div className="popover-menu-sep" />
+            </div>
+
             <div className="popover-menu-label">修改时间筛选</div>
             {AGE_OPTIONS.map((age) => (
               <button
@@ -470,7 +503,7 @@ export function ItemListView({
                 setMenuOpen(false);
               }}
             >
-              全选可批量勾选项
+              全选当前列表
             </button>
             <button
               type="button"
@@ -480,35 +513,15 @@ export function ItemListView({
                 setMenuOpen(false);
               }}
             >
-              反选可批量勾选项
-            </button>
-            <button
-              type="button"
-              className="popover-menu-item"
-              onClick={() => {
-                onClearVisible();
-                setMenuOpen(false);
-              }}
-            >
-              清空当前可见选择
-            </button>
-            <button
-              type="button"
-              className="popover-menu-item"
-              onClick={() => {
-                onClearAllSelection();
-                setMenuOpen(false);
-              }}
-            >
-              清空全部选择
+              反选
             </button>
           </div>
-        )}
+        </Presence>
       </div>
 
       {noticeText && (
         <div className="scope-notice-banner">
-          <ShieldCheck size={14} style={{ color: 'var(--accent-recommended)', flexShrink: 0 }} />
+          <ShieldCheck size={14} style={{ color: 'var(--fill-recommended)', flexShrink: 0 }} />
           <span>{noticeText}</span>
         </div>
       )}
@@ -516,7 +529,11 @@ export function ItemListView({
   );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }} data-testid="item-list-view">
+    <div
+      className={scanFlow === 'entering' ? 'motion-view-enter' : undefined}
+      style={{ display: 'flex', flexDirection: 'column', flex: '1 1 0px', minHeight: 0 }}
+      data-testid="item-list-view"
+    >
       <VirtualizedItemList
         header={header}
         groups={groups}

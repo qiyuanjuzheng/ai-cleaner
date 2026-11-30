@@ -1,10 +1,11 @@
 import { AlertTriangle, Check, FileText, Folder, Loader2, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { abbreviatePath, formatBytes, trashName, trashRestoreHint } from '../lib/format';
-import { RECOMMENDATION_COLORS } from '../lib/theme';
+import { RECOMMENDATION_FILL, RECOMMENDATION_TEXT } from '../lib/theme';
 import type { CleanableItemDTO, PlatformKind, TrashPreviewResponse } from '../rpc/types';
+import type { PresenceInjectedProps } from './Presence';
 
-interface TrashConfirmationModalProps {
+interface TrashConfirmationModalProps extends PresenceInjectedProps {
   preview: TrashPreviewResponse;
   platform: PlatformKind;
   isExecuting: boolean;
@@ -22,6 +23,8 @@ export function TrashConfirmationModal({
   onCancel,
   onConfirm,
   onRefreshPreview,
+  'data-state': dataState,
+  onAnimationEnd,
 }: TrashConfirmationModalProps) {
   const [acknowledgedRisk, setAcknowledgedRisk] = useState(false);
 
@@ -53,17 +56,23 @@ export function TrashConfirmationModal({
   const canConfirm = !isExecuting && preview.items.length > 0 && (!preview.hasNotRecommended || acknowledgedRisk);
 
   return (
-    <div className="modal-backdrop" onClick={() => !isExecuting && onCancel()} data-testid="trash-confirm-modal">
-      <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+    <div
+      className="modal-backdrop motion-modal-backdrop"
+      onClick={() => !isExecuting && onCancel()}
+      data-testid="trash-confirm-modal"
+      data-state={dataState}
+      onAnimationEnd={onAnimationEnd}
+    >
+      <div className="modal-panel motion-modal-panel" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <div
             style={{
               width: 46,
               height: 46,
               borderRadius: '50%',
-              background: 'rgba(245, 87, 102, 0.16)',
-              border: '1px solid rgba(245, 87, 102, 0.38)',
-              color: '#f55766',
+              background: 'color-mix(in srgb, var(--fill-risk) 16%, transparent)',
+              border: '1px solid var(--danger-glow)',
+              color: 'var(--text-risk)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -79,7 +88,7 @@ export function TrashConfirmationModal({
             </h3>
             <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
               拟移入 <strong className="mono-num">{preview.items.length}</strong> 项，共{' '}
-              <strong className="mono-num" style={{ color: RECOMMENDATION_COLORS.recommended }}>
+              <strong className="mono-num" style={{ color: RECOMMENDATION_TEXT.recommended }}>
                 {formatBytes(preview.totalBytes)}
               </strong>
             </div>
@@ -91,8 +100,9 @@ export function TrashConfirmationModal({
             style={{
               padding: '10px 12px',
               borderRadius: 10,
-              background: 'rgba(250, 168, 56, 0.14)',
-              border: '1px solid rgba(250, 168, 56, 0.4)',
+              background: 'var(--surface-selected-review)',
+              border: '1px solid color-mix(in srgb, var(--fill-review) 40%, transparent)',
+              color: 'var(--text-primary)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
@@ -112,16 +122,16 @@ export function TrashConfirmationModal({
             style={{
               padding: 12,
               borderRadius: 11,
-              background: 'rgba(224, 107, 122, 0.13)',
-              border: '1px solid rgba(224, 107, 122, 0.42)',
+              background: 'var(--surface-selected-risk)',
+              border: '1px solid color-mix(in srgb, var(--fill-risk) 42%, transparent)',
               display: 'flex',
               gap: 9,
               alignItems: 'flex-start',
             }}
           >
-            <ShieldAlert size={16} style={{ color: RECOMMENDATION_COLORS.notRecommended, flexShrink: 0, marginTop: 1 }} />
+            <ShieldAlert size={16} style={{ color: RECOMMENDATION_TEXT.notRecommended, flexShrink: 0, marginTop: 1 }} />
             <div style={{ fontSize: 12 }}>
-              <div style={{ fontWeight: 700, color: RECOMMENDATION_COLORS.notRecommended, marginBottom: 3 }}>
+              <div style={{ fontWeight: 700, color: RECOMMENDATION_TEXT.notRecommended, marginBottom: 3 }}>
                 包含 {riskItems.length} 项「不建议清理」条目（{formatBytes(riskTotalBytes)}）
               </div>
               <div style={{ color: 'var(--text-secondary)' }}>
@@ -134,8 +144,8 @@ export function TrashConfirmationModal({
             style={{
               padding: 10,
               borderRadius: 10,
-              background: 'rgba(41, 209, 138, 0.11)',
-              border: '1px solid rgba(41, 209, 138, 0.28)',
+              background: 'var(--surface-selected-recommended)',
+              border: '1px solid color-mix(in srgb, var(--fill-recommended) 28%, transparent)',
               display: 'flex',
               gap: 8,
               alignItems: 'center',
@@ -143,7 +153,7 @@ export function TrashConfirmationModal({
               color: 'var(--text-secondary)',
             }}
           >
-            <ShieldCheck size={15} style={{ color: RECOMMENDATION_COLORS.recommended, flexShrink: 0 }} />
+            <ShieldCheck size={15} style={{ color: RECOMMENDATION_TEXT.recommended, flexShrink: 0 }} />
             <span>{trashRestoreHint(platform)}</span>
           </div>
         )}
@@ -170,12 +180,12 @@ export function TrashConfirmationModal({
                         gap: 8,
                         padding: '8px 10px',
                         borderBottom: idx < group.items.length - 1 ? '1px solid var(--divider)' : 'none',
-                        background: isRisk ? 'rgba(224, 107, 122, 0.08)' : 'transparent',
+                        background: isRisk ? 'var(--surface-selected-risk)' : 'transparent',
                       }}
                     >
                       <span
                         style={{
-                          color: isRisk ? RECOMMENDATION_COLORS.notRecommended : 'var(--text-secondary)',
+                          color: isRisk ? RECOMMENDATION_TEXT.notRecommended : 'var(--text-secondary)',
                           marginTop: 2,
                           flexShrink: 0,
                         }}
@@ -187,7 +197,7 @@ export function TrashConfirmationModal({
                           <span
                             style={{
                               fontWeight: isRisk ? 600 : 500,
-                              color: isRisk ? RECOMMENDATION_COLORS.notRecommended : 'var(--text-primary)',
+                              color: isRisk ? RECOMMENDATION_TEXT.notRecommended : 'var(--text-primary)',
                               overflow: 'hidden',
                               textOverflow: 'ellipsis',
                               whiteSpace: 'nowrap',
@@ -199,8 +209,8 @@ export function TrashConfirmationModal({
                             <span
                               className="badge-pill"
                               style={{
-                                background: 'rgba(224, 107, 122, 0.18)',
-                                color: RECOMMENDATION_COLORS.notRecommended,
+                                background: 'color-mix(in srgb, var(--fill-risk) 18%, transparent)',
+                                color: RECOMMENDATION_TEXT.notRecommended,
                               }}
                             >
                               不建议清理
@@ -208,7 +218,7 @@ export function TrashConfirmationModal({
                           )}
                         </div>
                         {isRisk && (
-                          <div style={{ fontSize: 11, color: RECOMMENDATION_COLORS.notRecommended, marginTop: 2 }}>
+                          <div style={{ fontSize: 11, color: RECOMMENDATION_TEXT.notRecommended, marginTop: 2 }}>
                             {item.safetyNote}
                           </div>
                         )}
@@ -246,15 +256,18 @@ export function TrashConfirmationModal({
               gap: 9,
               padding: '10px 12px',
               borderRadius: 10,
-              border: `1px solid ${acknowledgedRisk ? 'rgba(224, 107, 122, 0.55)' : 'var(--border-rim)'}`,
-              background: acknowledgedRisk ? 'rgba(224, 107, 122, 0.12)' : 'var(--surface-muted)',
+              border: `1px solid ${
+                acknowledgedRisk ? 'color-mix(in srgb, var(--fill-risk) 55%, transparent)' : 'var(--border-rim)'
+              }`,
+              background: acknowledgedRisk ? 'var(--surface-selected-risk)' : 'var(--surface-muted)',
+              color: 'var(--text-primary)',
               textAlign: 'left',
             }}
             data-testid="risk-ack-checkbox"
           >
             <span
               className={`check-btn ${acknowledgedRisk ? 'checked' : ''}`}
-              style={{ '--check-color': RECOMMENDATION_COLORS.notRecommended } as React.CSSProperties}
+              style={{ '--check-color': RECOMMENDATION_FILL.notRecommended } as React.CSSProperties}
             >
               {acknowledgedRisk && <Check size={12} strokeWidth={3} />}
             </span>

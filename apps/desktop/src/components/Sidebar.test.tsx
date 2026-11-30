@@ -1,0 +1,92 @@
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import type { ClientSummaryDTO, ReportSummaryDTO } from '../rpc/types';
+import { Sidebar } from './Sidebar';
+
+const HINT = '扫描后将列出检测到的 AI 客户端';
+
+const summary: ReportSummaryDTO = {
+  scannedAt: '2024-10-01T00:00:00Z',
+  totalBuiltInProfilesCount: 5,
+  detectedBuiltInClientsCount: 1,
+  skippedProtectedCount: 0,
+  totalSizeBytes: 2048,
+  recommendedSizeBytes: 1024,
+  reviewSuggestedSizeBytes: 1024,
+  protectedSizeBytes: 0,
+  totalDiskFootprintBytes: 2048,
+  totalItemCount: 2,
+  totalRecommendedCount: 1,
+  totalReviewSuggestedCount: 1,
+  totalProtectedItemCount: 0,
+};
+
+const client: ClientSummaryDTO = {
+  id: 'claude',
+  name: 'Claude',
+  symbolName: 'sparkles',
+  accentToken: 'claude',
+  kind: 'builtInClient',
+  itemCount: 2,
+  totalSizeBytes: 2048,
+  recommendedSizeBytes: 1024,
+  reviewSuggestedSizeBytes: 1024,
+  protectedSizeBytes: 0,
+};
+
+function renderSidebar(overrides: Partial<Parameters<typeof Sidebar>[0]> = {}) {
+  const props: Parameters<typeof Sidebar>[0] = {
+    selection: { kind: 'allClients' },
+    onSelect: vi.fn(),
+    isScanning: false,
+    reportSummary: null,
+    clients: [],
+    customDirs: [],
+    onOpenAddCustom: vi.fn(),
+    onRemoveCustomDir: vi.fn(),
+    historicalFreedBytes: 0,
+    excludedCount: 0,
+    diskCapacity: null,
+    diskUnavailable: false,
+    lastScanTime: '',
+    platform: 'linux',
+    effectiveTheme: 'light',
+    ...overrides,
+  };
+  return render(<Sidebar {...props} />);
+}
+
+describe('Sidebar AI 客户端 empty state (11.11)', () => {
+  it('shows the pre-scan hint before the first scan and drops it once clients are listed', () => {
+    const { rerender } = renderSidebar();
+    expect(screen.getByText(HINT)).toHaveClass('sidebar-empty-hint');
+
+    rerender(
+      <Sidebar
+        selection={{ kind: 'allClients' }}
+        onSelect={vi.fn()}
+        isScanning={false}
+        reportSummary={summary}
+        clients={[client]}
+        customDirs={[]}
+        onOpenAddCustom={vi.fn()}
+        onRemoveCustomDir={vi.fn()}
+        historicalFreedBytes={0}
+        excludedCount={0}
+        diskCapacity={null}
+        diskUnavailable={false}
+        lastScanTime=""
+        platform="linux"
+        effectiveTheme="light"
+      />
+    );
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+    expect(screen.getByTestId('nav-client-claude')).toBeInTheDocument();
+  });
+
+  it('hides the hint while the first scan is running, since the header already says 扫描中', () => {
+    renderSidebar({ isScanning: true });
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+    expect(screen.getByText('扫描中')).toBeInTheDocument();
+  });
+});

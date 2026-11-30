@@ -1,0 +1,457 @@
+/*
+ * Motion_System：全应用统一的时长与缓动令牌（需求 9.1–9.3、9.9）。
+ *
+ * 与 `lib/motion.ts` 中的同名 TS 常量保持一致（由 motion.test.ts 校验）。
+ * 组件样式只引用这些令牌，不写时长与缓动字面量。
+ * 主题切换过渡（themeTransition.css）与扫描等专属编排不受 9.3 的时长范围约束。
+ */
+:root {
+  --dur-press: 90ms; /* 按下反馈（9.2：80–160 ms） */
+  --dur-hover: 140ms; /* 悬停反馈（9.2：80–160 ms） */
+  --dur-enter: 220ms; /* 元素进入（9.3：160–320 ms） */
+  --dur-exit: 160ms; /* 元素退出（9.3） */
+  --dur-view: 260ms; /* 视图切换（9.3） */
+  --dur-emphasis: 320ms; /* 强调动效（9.3） */
+  --dur-count: 600ms; /* 数值滚动上限（9.9） */
+  --dur-glide: 450ms; /* 客户端卡片推入滑动：舒缓 */
+  --dur-fade: 600ms; /* 慢速淡入淡出：客户端卡片出场/退场，需肉眼可见 */
+
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-exit: cubic-bezier(0.3, 0, 0.8, 0.15);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1); /* 仅用于按下后的回弹 */
+}
+
+/*
+ * 窗口不可见（需求 6.14、9.16）：useWindowVisibility 依据 document.hidden
+ * 在根元素设置 data-window-hidden，此时暂停所有循环与装饰动画
+ * （极光、扫描徽记脉冲、轨道环、火花、旋转图标及后续的 Kiroween 装饰）。
+ * 用通配选择器覆盖全部元素与伪元素，新增的循环动画无需再登记。
+ */
+html[data-window-hidden],
+html[data-window-hidden] *,
+html[data-window-hidden] *::before,
+html[data-window-hidden] *::after {
+  animation-play-state: paused !important;
+}
+
+/* 进入类动画（含 Reduced_Motion 下的替换）使用的淡入。 */
+@keyframes motion-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes motion-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/*
+ * 共享进入/退出模式（需求 9.5、9.6、9.17、9.18）。
+ *
+ * 由 components/Presence.tsx 驱动：Presence 给直接子元素写 data-state="open|closed"，
+ * 关闭时等待该元素自身的 animationend（或退出令牌 + 50 ms 兜底）后才卸载。
+ * 动画中途再次开关时 data-state 立即翻转，animation-name 改变会让浏览器从头播放反向动画，
+ * 不等待当前动画结束。只动画 transform 与 opacity（需求 9.13）。
+ *
+ * 模态框：  <Presence><div class="motion-modal-backdrop"><div class="motion-modal-panel">…
+ * 弹出层：  <Presence><div class="motion-popover" style="--motion-origin: top right">…
+ * Dock/提示：<Presence><div class="motion-dock">…
+ */
+
+/* 模态框：遮罩淡入淡出；面板 scale(0.96) → 1、translateY(8px) → 0。 */
+@keyframes motion-modal-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes motion-modal-panel-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+}
+
+.motion-modal-backdrop[data-state='open'] {
+  animation: motion-fade-in var(--dur-enter) var(--ease-enter) both;
+}
+.motion-modal-backdrop[data-state='closed'] {
+  animation: motion-fade-out var(--dur-exit) var(--ease-exit) both;
+  pointer-events: none;
+}
+.motion-modal-backdrop[data-state='open'] .motion-modal-panel {
+  animation: motion-modal-panel-in var(--dur-enter) var(--ease-enter) both;
+}
+.motion-modal-backdrop[data-state='closed'] .motion-modal-panel {
+  animation: motion-modal-panel-out var(--dur-exit) var(--ease-exit) both;
+}
+
+/* 弹出层 / 菜单：scale(0.98) 加不透明度，transform-origin 指向锚点（默认上方居中）。 */
+@keyframes motion-popover-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes motion-popover-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+.motion-popover {
+  transform-origin: var(--motion-origin, top center);
+}
+.motion-popover[data-state='open'] {
+  animation: motion-popover-in var(--dur-enter) var(--ease-enter) both;
+}
+.motion-popover[data-state='closed'] {
+  animation: motion-popover-out var(--dur-exit) var(--ease-exit) both;
+  pointer-events: none;
+}
+
+/* Dock / 提示条：translateY(12px) 加不透明度。 */
+@keyframes motion-dock-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes motion-dock-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+.motion-dock[data-state='open'] {
+  animation: motion-dock-in var(--dur-enter) var(--ease-enter) both;
+}
+.motion-dock[data-state='closed'] {
+  animation: motion-dock-out var(--dur-exit) var(--ease-exit) both;
+  pointer-events: none;
+}
+
+/*
+ * 侧边栏视图切换（需求 9.4、9.13）：App.tsx 中的 .detail-view 容器以 key={viewKey}
+ * 在每次侧边栏视图切换时重新挂载，播放 260 ms 的 opacity 0→1、translateY(6px)→0。
+ * 不做退出动画，旧视图瞬时替换。不使用 View Transitions API（仅留给主题切换）。
+ * fill-mode 用 backwards：结束后不保留 transform，避免容器成为 position: fixed
+ * 后代的包含块，也不影响虚拟列表的滚动与吸顶。
+ */
+@keyframes motion-view-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.motion-view-enter {
+  animation: motion-view-in var(--dur-view) var(--ease-enter) backwards;
+}
+
+/*
+ * 列表行进入（需求 9.7、9.13）：VirtualizedItemList 在 listEpoch 变化瞬间，
+ * 给视口内已渲染的前 8 行的定位容器 .virtual-row 写 data-enter="a|b"，
+ * 并以 --row-enter-delay 按 18 ms 错开。动画作用在其子元素上，
+ * 因为 .virtual-row 自身用 transform 定位。滚动挂载的行没有 data-enter。
+ * 两个同构 keyframes 交替使用，连续 epoch 命中同一行时也会重新播放。
+ * fill-mode 用 backwards：延迟期间保持起始帧，结束后不保留 transform。
+ */
+@keyframes motion-row-in-a {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes motion-row-in-b {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.virtual-row[data-enter='a'] > * {
+  animation: motion-row-in-a var(--dur-enter) var(--ease-enter) backwards;
+  animation-delay: var(--row-enter-delay, 0ms);
+}
+.virtual-row[data-enter='b'] > * {
+  animation: motion-row-in-b var(--dur-enter) var(--ease-enter) backwards;
+  animation-delay: var(--row-enter-delay, 0ms);
+}
+
+/*
+ * 列表行退出（需求 9.8、9.13）：被排除或清理的可见行由 VirtualizedItemList 克隆到
+ * .row-exit-layer 覆盖层，原位置播放 160 ms 淡出 + translateX(8px)；列表本身立即
+ * 重新渲染为不含这些行。不做高度动画。克隆在 animationend 或兜底超时后移除。
+ */
+@keyframes motion-row-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+}
+
+.row-exit-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.virtual-row[data-exit] > * {
+  animation: motion-row-out var(--dur-exit) var(--ease-exit) forwards;
+}
+
+/*
+ * 扫描阶段胶囊（需求 9.10）：OrbitalScannerHero 在胶囊状态变化时写入交替的
+ * data-pulse="a|b"，播放 220 ms 缩放脉冲（背景色过渡在 app.css 的 .stage-capsule）。
+ * 两个同构 keyframes 交替使用，连续两次状态变化都会重新播放。
+ */
+@keyframes stage-pulse-a {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes stage-pulse-b {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.stage-capsule[data-pulse='a'] {
+  animation: stage-pulse-a var(--dur-enter) var(--ease-standard);
+}
+.stage-capsule[data-pulse='b'] {
+  animation: stage-pulse-b var(--dur-enter) var(--ease-standard);
+}
+
+/*
+ * 扫描完成（需求 9.10）：扫描器缩放至 0.96 并在 200 ms 内淡出（扫描专属编排，
+ * 时长与 OrbitalScannerHero 的 SCANNER_EXIT_MS 一致），结束后结果视图以 .motion-view-enter 进入。
+ */
+@keyframes scanner-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+.hero-center-stage.scanner-exit {
+  animation: scanner-out 200ms var(--ease-exit) forwards;
+  pointer-events: none;
+}
+
+/*
+ * Reduced_Motion（需求 9.15、9.19）：全应用唯一的降级块。
+ * - 进入/退出/视图/强调时长收至 100 ms，数值滚动直接跳到目标值；
+ * - 位移、缩放类进入动画改为 ≤ 100 ms 的不透明度淡入；
+ * - 持续循环动画（轨道、极光、脉冲、旋转）全部停用；
+ * - 悬停时的位移/缩放反馈改为直接切换。
+ * 应用内不提供动效设置，完整或精简只由操作系统偏好决定。
+ * 主题过渡引擎自行读取同一媒体查询并瞬时提交（themeTransition.ts）。
+ */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-enter: 100ms;
+    --dur-exit: 100ms;
+    --dur-view: 100ms;
+    --dur-emphasis: 100ms;
+    --dur-count: 0ms;
+    --dur-fade: 100ms;
+    --dur-glide: 100ms;
+  }
+
+  /* 持续循环类动画：停用。 */
+  .aurora-blob,
+  .brand-emblem.scanning,
+  .orbital-ring-outer,
+  .orbital-ring-inner,
+  .sparkle-dot,
+  .stage-capsule,
+  .spin-icon,
+  .theme-card-check {
+    animation: none !important;
+  }
+  /* Preview_Card 迷你装饰（需求 10.3、9.15）：悬停也不播放；光泽与蝙蝠保持静止时的隐藏状态。 */
+  .theme-mini-gloss,
+  .theme-mini-blob,
+  .theme-mini-ghost,
+  .theme-mini-bat {
+    animation: none !important;
+  }
+  /* Kiroween 装饰层：静态显示，不漂浮、不漂移；蝙蝠不飞行（需求 6.15）。 */
+  .kw-sidebar-ghost,
+  .kw-mist-layer {
+    animation: none !important;
+  }
+  .kw-bat,
+  .kw-ambient-bat {
+    display: none !important;
+  }
+  /* 清理成功（需求 6.11、6.15、9.15）：默认粒子不再停留在原位；
+     幽灵迸发只保留单个静态幽灵 100 ms 淡入（GhostBurst 渲染时已按偏好只出一只）。 */
+  .sparkle-dot {
+    display: none !important;
+  }
+  .kw-burst-ghost:not(.kw-burst-ghost-static) {
+    display: none !important;
+  }
+  .kw-burst-ghost-static {
+    animation: motion-fade-in 100ms linear both !important;
+  }
+  /* Kiro 幽灵主角、扫描弧与轨道幽灵/蝙蝠（需求 6.9、6.10）：幽灵与蝙蝠静止，扫描弧与轨道小伙伴不转动，
+     轨道小伙伴停在各自轨道的静态位置。 */
+  .kw-ghost-glow,
+  .kw-ghost-float,
+  .kw-ghost-drift,
+  .kw-ghost-sway,
+  .ready-orb-btn:hover .kw-ghost-lift,
+  .kw-orbit-face,
+  .kw-orbit-ghost,
+  .kw-orbit-bat,
+  .kw-bat-wing-l,
+  .kw-bat-wing-r,
+  .kw-ambient-bat-bob,
+  .kw-ghost-shadow,
+  .kw-ghost-eyes,
+  .kw-scan-arc,
+  .kw-orbit-x,
+  .kw-orbit-y,
+  .kw-stage-link-fill.active {
+    animation: none !important;
+  }
+  /* 带位移/缩放的进入动画：改为 100 ms 淡入。 */
+  .ticker-card {
+    animation: motion-fade-in 100ms linear backwards !important;
+    transition: none !important;
+  }
+  /* 发现客户端传送带：不滑动，列表直接更新。 */
+  .ticker-track {
+    transition: none !important;
+  }
+  .motion-view-enter {
+    animation: motion-fade-in 100ms linear backwards !important;
+  }
+  /* 扫描器退出：去掉缩放，只保留 100 ms 淡出。 */
+  .hero-center-stage.scanner-exit {
+    animation: motion-fade-out 100ms linear forwards !important;
+  }
+  /* 列表行进入：去掉位移与错开，只保留 100 ms 淡入。 */
+  .virtual-row[data-enter] > * {
+    animation: motion-fade-in 100ms linear backwards !important;
+  }
+  /* 列表行退出：去掉位移，只保留 100 ms 淡出。 */
+  .virtual-row[data-exit] > * {
+    animation: motion-fade-out 100ms linear forwards !important;
+  }
+
+  /* 共享进入/退出模式：去掉位移与缩放，只保留 100 ms 淡入淡出。 */
+  .motion-modal-backdrop[data-state='open'],
+  .motion-modal-backdrop[data-state='open'] .motion-modal-panel,
+  .motion-popover[data-state='open'],
+  .motion-dock[data-state='open'] {
+    animation: motion-fade-in 100ms linear both !important;
+  }
+  .motion-modal-backdrop[data-state='closed'],
+  .motion-modal-backdrop[data-state='closed'] .motion-modal-panel,
+  .motion-popover[data-state='closed'],
+  .motion-dock[data-state='closed'] {
+    animation: motion-fade-out 100ms linear both !important;
+  }
+
+  /* 带位移/缩放的悬停反馈：直接切换。 */
+  .ready-orb-btn,
+  .kw-ghost-lift,
+  .kw-ghost-ground,
+  .kw-ghost-halo,
+  .kw-stage-link-fill,
+  .toolbar-btn,
+  .btn-glow-primary,
+  .btn-glow-danger,
+  .disk-bar-fill,
+  .stage-capsule,
+  .theme-card,
+  .theme-card-frame::after,
+  .row-actions {
+    transition: none !important;
+  }
+  .theme-card:hover,
+  .theme-card:focus-visible {
+    transform: none !important;
+  }
+}

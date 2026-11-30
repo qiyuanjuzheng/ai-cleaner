@@ -11,7 +11,7 @@ on:
       - 'rules/**'
       - 'protocol/**'
       - 'scripts/generate-built-in-rules.py'
-      - 'apps/desktop/branding.json'
+      - 'apps/desktop/src/styles/tokens.css'
       - 'apps/desktop/src/lib/client-branding.generated.ts'
       - 'apps/desktop/public/client-logos/**'
   push:
@@ -24,7 +24,7 @@ on:
       - 'rules/**'
       - 'protocol/**'
       - 'scripts/generate-built-in-rules.py'
-      - 'apps/desktop/branding.json'
+      - 'apps/desktop/src/styles/tokens.css'
       - 'apps/desktop/src/lib/client-branding.generated.ts'
       - 'apps/desktop/public/client-logos/**'
   workflow_dispatch:

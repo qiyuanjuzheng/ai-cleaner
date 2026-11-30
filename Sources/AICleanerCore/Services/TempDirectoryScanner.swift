@@ -398,7 +398,8 @@ public struct TempDirectoryScanner: Sendable {
         builtInProfiles: [AIClientProfile],
         referenceNow: Date,
         excludedMatcher: ExcludedItemMatcher = ExcludedItemMatcher(),
-        fileManager: FileManager = .default
+        fileManager: FileManager = .default,
+        isCancelled: @Sendable () -> Bool = { Task.isCancelled }
     ) -> TempDirectoryScanResult {
         guard systemTempRoot != nil || userTempRoot != nil else {
             return TempDirectoryScanResult()
@@ -433,13 +434,13 @@ public struct TempDirectoryScanner: Sendable {
         ].compactMap { $0 }
 
         for root in layer1Roots {
-            if Task.isCancelled { break }
+            if isCancelled() { break }
             guard let entries = try? platform.contentsOfDirectory(at: root.url) else {
                 continue
             }
 
             for rawEntryURL in entries {
-                if Task.isCancelled { break }
+                if isCancelled() { break }
                 let entryURL = rawEntryURL.standardizedFileURL
                 let fileName = entryURL.lastPathComponent
                 guard let matchedClientID = Self.classifyAIEntry(named: fileName) else {
@@ -465,7 +466,8 @@ public struct TempDirectoryScanner: Sendable {
                     activeTempCanonicalPath: activeTempCanonicalPath,
                     selfProtectedPaths: selfProtectedPaths,
                     fileManager: fileManager,
-                    skippedProtectedCount: &skippedProtectedCount
+                    skippedProtectedCount: &skippedProtectedCount,
+                    isCancelled: isCancelled
                 ) else {
                     continue
                 }
@@ -518,10 +520,10 @@ public struct TempDirectoryScanner: Sendable {
         }
 
         // MARK: 第二层扫描（仅系统共享临时目录顶层未归属的当前用户非空普通项，严格仅手选）
-        if let systemRoot = canonicalSystemRoot, !Task.isCancelled,
+        if let systemRoot = canonicalSystemRoot, !isCancelled(),
            let entries = try? platform.contentsOfDirectory(at: systemRoot) {
             for rawEntryURL in entries {
-                if Task.isCancelled { break }
+                if isCancelled() { break }
                 let entryURL = rawEntryURL.standardizedFileURL
                 let canonicalKey = PlatformPath.comparisonKey(
                     PlatformPath.normalize(entryURL),
@@ -554,7 +556,8 @@ public struct TempDirectoryScanner: Sendable {
                     activeTempCanonicalPath: activeTempCanonicalPath,
                     selfProtectedPaths: selfProtectedPaths,
                     fileManager: fileManager,
-                    skippedProtectedCount: &skippedProtectedCount
+                    skippedProtectedCount: &skippedProtectedCount,
+                    isCancelled: isCancelled
                 ) else {
                     continue
                 }
@@ -626,8 +629,10 @@ public struct TempDirectoryScanner: Sendable {
         activeTempCanonicalPath: String?,
         selfProtectedPaths: [String],
         fileManager: FileManager,
-        skippedProtectedCount: inout Int
+        skippedProtectedCount: inout Int,
+        isCancelled: @Sendable () -> Bool = { Task.isCancelled }
     ) -> PathInspectionResult? {
+        if isCancelled() { return nil }
         let normalizedPath = PlatformPath.normalize(entryURL)
         let fileName = PlatformPath.lastPathComponent(normalizedPath)
         let lowerName = fileName.lowercased()
@@ -723,7 +728,8 @@ public struct TempDirectoryScanner: Sendable {
                     return "\(childURL.lastPathComponent)：包含活跃锁文件"
                 }
                 return nil
-            }
+            },
+            isCancelled: isCancelled
         ) else {
             return nil
         }

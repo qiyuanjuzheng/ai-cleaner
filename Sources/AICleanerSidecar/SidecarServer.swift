@@ -1,4 +1,5 @@
 import AICleanerCore
+import Dispatch
 #if canImport(FoundationEssentials)
 import FoundationEssentials
 #else
@@ -71,6 +72,7 @@ actor SidecarServer {
     private var lastRequestAt = ContinuousClock.now
     private var lastProgressAt: ContinuousClock.Instant?
     private var activeScanID: String?
+    private var activeScanCancelFlag: CoreLock<Bool>?
     private var scanTask: Task<Void, Never>?
     private var session: Session?
     private var reportRevision = 0
@@ -122,6 +124,8 @@ actor SidecarServer {
 
     func stop() {
         activeScanID = nil
+        activeScanCancelFlag?.withLock { $0 = true }
+        activeScanCancelFlag = nil
         scanTask?.cancel()
         scanTask = nil
     }
@@ -174,6 +178,7 @@ actor SidecarServer {
         case "scan.start": return try startScan()
         case "scan.cancel":
             guard try requiredString("scanId", in: params) == activeScanID else { throw RPCError.scanNotFound }
+            activeScanCancelFlag?.withLock { $0 = true }
             scanTask?.cancel()
             return .object([:])
         case "report.summary": return RPCWire.summary(try requiredSession(params).report)
@@ -221,10 +226,7 @@ actor SidecarServer {
             return try queryItems(params, scan: scan, project: scope)
         case "projects.setProtection": return try setProjectProtection(params)
         case "settings.get": return try .model(withStorage { try settings.load() })
-        case "settings.set":
-            let mode: AppearanceMode? = try optionalEnum("appearanceMode", in: params)
-            guard let mode else { throw RPCError.invalidParams }
-            return try .model(withStorage { try settings.setAppearance(mode) })
+        case "settings.set": return try setSettings(params)
         case "customDirs.list": return try .object(["directories": .model(withStorage { try directories.loadChecked() })])
         case "customDirs.validate": return try validateDirectory(params)
         case "customDirs.add": return try addDirectory(params)
@@ -240,6 +242,30 @@ actor SidecarServer {
         }
     }
 
+    /// Partial patch: only supplied fields change. A supplied field must carry a
+    /// valid value (`null` is rejected), and at least one known field is required.
+    private func setSettings(_ params: [String: RPCValue]) throws -> RPCValue {
+        var mode: AppearanceMode?
+        var theme: ThemeID?
+        var year: Int?
+        if let value = params["appearanceMode"] {
+            guard let raw = value.string, let decoded = AppearanceMode(rawValue: raw) else { throw RPCError.invalidParams }
+            mode = decoded
+        }
+        if let value = params["themeId"] {
+            guard let raw = value.string, let decoded = ThemeID(rawValue: raw) else { throw RPCError.invalidParams }
+            theme = decoded
+        }
+        if let value = params["seasonalPromptYear"] {
+            guard let decoded = value.int, (2000...9999).contains(decoded) else { throw RPCError.invalidParams }
+            year = decoded
+        }
+        guard mode != nil || theme != nil || year != nil else { throw RPCError.invalidParams }
+        return try .model(withStorage {
+            try settings.update(appearanceMode: mode, themeId: theme, seasonalPromptYear: year)
+        })
+    }
+
     private func startScan() throws -> RPCValue {
         guard scanTask == nil else { throw RPCError.scanInProgress }
         let id = UUID().uuidString
@@ -251,29 +277,52 @@ actor SidecarServer {
         let relay = Task { [weak self] in
             for await event in progress.stream { await self?.sendProgress(event, scanID: id) }
         }
+        let cancelFlag = CoreLock(initialState: false)
         activeScanID = id
+        activeScanCancelFlag = cancelFlag
         lastProgressAt = nil
         session = nil
         replaceSelection([])
         preview = nil
         scanTask = Task.detached(priority: .utility) { [weak self] in
-            let report = scanner.scan(customDirectories: customDirectories, excludedItems: excludedItems, now: nil) {
-                progress.continuation.yield($0)
+            let isCancelled: @Sendable () -> Bool = {
+                cancelFlag.withLock { $0 }
             }
-            var snapshots: [String: FileCleanupSnapshot] = [:]
-            for item in report.allDisplayedItems where item.hardProtectionReason == nil {
-                if Task.isCancelled { break }
-                snapshots[item.id] = item.cleanupSnapshot ?? FileCleanupSnapshot.capture(at: item.url, platform: platform)
+            // 在 GCD 后台队列执行同步阻塞的文件系统扫描，避免占用 Swift 协作线程池导致 scan.cancel 无法及时调度。
+            let (report, snapshots): (ScanReport, [String: FileCleanupSnapshot]) = await withCheckedContinuation { continuation in
+                DispatchQueue.global(qos: .utility).async {
+                    let report = scanner.scan(
+                        customDirectories: customDirectories,
+                        excludedItems: excludedItems,
+                        now: nil,
+                        onProgress: { event in
+                            if !isCancelled() {
+                                progress.continuation.yield(event)
+                            }
+                        },
+                        isCancelled: isCancelled
+                    )
+                    var snapshots: [String: FileCleanupSnapshot] = [:]
+                    if !isCancelled() {
+                        for item in report.allDisplayedItems where item.hardProtectionReason == nil {
+                            if isCancelled() { break }
+                            snapshots[item.id] = item.cleanupSnapshot ?? FileCleanupSnapshot.capture(at: item.url, platform: platform)
+                        }
+                    }
+                    continuation.resume(returning: (report, snapshots))
+                }
             }
             progress.continuation.finish()
             await relay.value
-            await self?.finishScan(id: id, report: report, snapshots: snapshots, cancelled: Task.isCancelled)
+            await self?.finishScan(id: id, report: report, snapshots: snapshots, cancelled: isCancelled() || Task.isCancelled)
         }
         return .object(["scanId": .string(id)])
     }
 
     private func sendProgress(_ event: ScanProgressEvent, scanID: String) {
-        guard activeScanID == scanID, scanTask?.isCancelled != true else { return }
+        guard activeScanID == scanID,
+              activeScanCancelFlag?.withLock({ $0 }) != true,
+              scanTask?.isCancelled != true else { return }
         let now = ContinuousClock.now
         if let lastProgressAt, lastProgressAt.duration(to: now) < .milliseconds(150) { return }
         lastProgressAt = now
@@ -282,8 +331,9 @@ actor SidecarServer {
 
     private func finishScan(id: String, report: ScanReport, snapshots: [String: FileCleanupSnapshot], cancelled: Bool) {
         guard activeScanID == id else { return }
-        let wasCancelled = cancelled || scanTask?.isCancelled == true
+        let wasCancelled = cancelled || activeScanCancelFlag?.withLock({ $0 }) == true || scanTask?.isCancelled == true
         activeScanID = nil
+        activeScanCancelFlag = nil
         scanTask = nil
         lastRequestAt = .now
         var params: [String: RPCValue] = ["scanId": .string(id), "status": .string("cancelled"), "summary": .null]

@@ -1,0 +1,184 @@
+/*
+ * 主题切换过渡的运行时样式（需求 8.1、8.6、8.7、8.10、8.14）。
+ * 由 lib/themeTransition.ts 的 runThemeTransition 控制：
+ * - html[data-theme-transition]：View Transition 进行中，关闭 UA 默认动画，具体动画由 animator 驱动；
+ * - html.theme-xfade：降级淡入淡出，时长与 FALLBACK_TRANSITION_MS（320 ms）一致；
+ * - #theme-fx-layer：常驻 FX 容器，子节点每次运行时创建并在结束时移除。
+ */
+
+html[data-theme-transition]::view-transition-old(root),
+html[data-theme-transition]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html[data-theme-transition]::view-transition-group(root) {
+  animation-duration: 0s;
+}
+/*
+ * animator 在 `ready` 之后才挂上动画；在那之前（以及动画之间的空隙）新快照默认是完全可见的，
+ * 可能先露出一帧新主题再开始揭示。这里给新快照一个“完全隐藏”的初始状态，动画的关键帧会覆盖它。
+ */
+html[data-theme-transition='circle']::view-transition-new(root) {
+  clip-path: circle(0px at 50% 50%);
+}
+html[data-theme-transition='summon']::view-transition-new(root),
+html[data-theme-transition='dawn']::view-transition-new(root) {
+  -webkit-mask-image: linear-gradient(transparent, transparent);
+  mask-image: linear-gradient(transparent, transparent);
+}
+
+html.theme-xfade,
+html.theme-xfade *,
+html.theme-xfade *::before,
+html.theme-xfade *::after {
+  transition-property: background-color, color, border-color, fill, stroke !important;
+  transition-duration: 320ms !important;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1) !important;
+  transition-delay: 0s !important;
+}
+
+.theme-fx-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+}
+
+.theme-fx-layer:empty {
+  display: none;
+}
+
+.theme-fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/*
+ * View Transition 期间文档本身被伪元素树遮住，FX 节点必须拥有独立的 view-transition-name
+ * 才能显示在根快照之上。new 伪元素是 FX 节点的实时渲染，animator 之后插入的子节点也可见；
+ * 旧状态的 FX 快照为空，直接隐藏。
+ *
+ * summon 例外：WebKit（WKWebView）不绘制命名子元素的 new 快照，命名的 FX 层整层不可见。
+ * summon 的 FX 节点不命名，作为普通元素绘制在实时的新根快照里，由跟随精灵的遮罩露出
+ * （见 lib/kiroweenTransitions.ts）。
+ */
+html[data-theme-transition] .theme-fx:not(.theme-fx-summon) {
+  view-transition-name: theme-fx;
+}
+
+html[data-theme-transition]::view-transition-group(theme-fx),
+html[data-theme-transition]::view-transition-new(theme-fx) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html[data-theme-transition]::view-transition-old(theme-fx) {
+  display: none;
+}
+
+/*
+ * 过渡期间不让界面元素自己的颜色过渡生效：新快照是实时渲染，data-theme 变化时 hover 等
+ * `transition: background-color …` 会从旧色渐变到新色，揭示区域里的颜色会在揭示之后继续变，看起来像闪一下。
+ *
+ */
+html[data-theme-transition] *,
+html[data-theme-transition] *::before,
+html[data-theme-transition] *::after {
+  transition: none !important;
+}
+/*
+ * macOS 透明窗口（需求 8.12）：侧边栏半透明地叠在原生 vibrancy 材质之上。
+ * 只给新快照铺新主题的不透明画布色，避免揭示区域里透出旧快照；旧快照保持透明，
+ * 过渡开始时侧边栏不会从 vibrancy 跳成不透明底色（以前给根元素铺底色，开始与结束各跳一次）。
+ * 原生材质由 themeController 在过渡结束后才切换，过渡期间旧快照下仍是旧材质。
+ */
+:root[data-platform='macos'][data-theme-transition]::view-transition-new(root) {
+  background: var(--canvas-bg);
+}
+/* circle：沿揭示边缘缩放的发光光环（需求 8.2）。 */
+.theme-fx-ring {
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid var(--fx-ring);
+  box-shadow:
+    0 0 24px 6px var(--fx-ring),
+    inset 0 0 24px 6px var(--fx-ring);
+  transform: scale(0);
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+}
+
+/* summon / dawn：Kiro 幽灵精灵（需求 8.3、8.4、13.7）。位置与尺寸由 animator 写入。 */
+.theme-fx-ghost {
+  position: absolute;
+  color: #fff;
+  filter: drop-shadow(0 0 14px var(--fx-ring)) drop-shadow(0 0 4px rgba(255, 255, 255, 0.55));
+  transform-origin: 50% 42%;
+  will-change: transform, opacity;
+}
+.theme-fx-ghost svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/*
+ * summon：精灵画在新快照里、由同形遮罩露出，外侧的 drop-shadow 会被遮罩裁掉。
+ * 改为在遮罩范围内铺一层同形光晕底（纯黑叠 --fx-ring 的暗紫），白色幽灵自身的光晕落在它上面。
+ */
+.theme-fx-summon .theme-fx-ghost {
+  filter: none;
+}
+.theme-fx-summon .theme-fx-ghost > svg {
+  position: relative;
+  filter: drop-shadow(0 0 10px var(--fx-ring)) drop-shadow(0 0 3px rgba(255, 255, 255, 0.6));
+}
+.theme-fx-ghost-halo {
+  position: absolute;
+  color: var(--fx-ring);
+}
+.theme-fx-ghost-halo svg {
+  position: absolute;
+  inset: 0;
+}
+/* summon：从边缘散开的小蝙蝠，锚点为视口中心，由 transform 推到边缘外。 */
+.theme-fx-bat {
+  position: absolute;
+  width: 28px;
+  height: 14px;
+  margin: -7px 0 0 -14px;
+  color: #000;
+  filter: drop-shadow(0 0 6px var(--fx-ring));
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.theme-fx-bat svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+/* dawn：贴着擦除边缘自上而下移动的浅色日光线。 */
+.theme-fx-sunline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  margin-top: -1px;
+  background: linear-gradient(90deg, transparent, #fff 20%, #fff 80%, transparent);
+  box-shadow: 0 0 28px 8px var(--brand-glow);
+  will-change: transform, opacity;
+}
+@media (prefers-reduced-motion: reduce) {
+  html.theme-xfade,
+  html.theme-xfade *,
+  html.theme-xfade *::before,
+  html.theme-xfade *::after {
+    transition: none !important;
+  }
+}

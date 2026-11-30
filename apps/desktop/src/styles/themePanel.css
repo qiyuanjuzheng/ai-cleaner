@@ -1,0 +1,430 @@
+/*
+ * 主题面板与 Preview_Card（需求 3.2–3.5、10.1）。
+ *
+ * 只引用 Semantic_Token；迷你窗口的配色来自注册表，经内联自定义属性 `--pv-*` 传入
+ * （canvas / sidebar / card / accent / accent-alt）。面板的进入/退出使用
+ * motion.css 中共享的弹出层模式（.motion-popover，由 Presence 驱动）。
+ */
+
+.theme-panel {
+  position: fixed;
+  top: 52px;
+  right: 12px;
+  z-index: 130;
+  padding: 12px 10px 10px;
+  border-radius: 16px;
+  background: var(--elevated-bg);
+  border: 1px solid var(--border-rim);
+  box-shadow: var(--shadow-popover);
+  /* 进入/退出由共享弹出层模式 .motion-popover 驱动；缩放原点指向右上角的锚点按钮。 */
+  --motion-origin: top right;
+}
+
+.theme-panel-title {
+  padding: 0 8px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-tertiary);
+}
+
+.theme-panel-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 162px);
+  gap: 4px;
+}
+
+/* ---------------------------------------------------------------- Preview_Card */
+
+.theme-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 6px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform var(--dur-hover) var(--ease-standard),
+    background-color var(--dur-hover) var(--ease-standard);
+}
+
+.theme-card:hover,
+.theme-card:focus-visible {
+  transform: translateY(-2px);
+  background: var(--surface-muted);
+}
+
+.theme-card:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.theme-card.is-selected {
+  background: color-mix(in srgb, var(--fill-link) 9%, transparent);
+}
+
+.theme-card-frame {
+  position: relative;
+  display: block;
+  width: 150px;
+  height: 96px;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px var(--border-rim);
+}
+
+/* 悬停阴影放在伪元素上，只过渡 opacity（需求 9.13）。 */
+.theme-card-frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--shadow-elevated);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-hover) var(--ease-standard);
+}
+
+.theme-card:hover .theme-card-frame::after,
+.theme-card:focus-visible .theme-card-frame::after {
+  opacity: 1;
+}
+
+.theme-card.is-selected .theme-card-frame {
+  box-shadow: 0 0 0 2px var(--fill-link);
+}
+
+.theme-card-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: var(--fill-link);
+  color: var(--surface-1);
+  box-shadow: var(--shadow-pill);
+  animation: theme-check-pop var(--dur-exit) var(--ease-enter) both;
+}
+
+.theme-card-label {
+  margin-top: 8px;
+  padding: 0 2px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+/* ---------------------------------------------------------------- 迷你窗口 */
+
+.theme-preview {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: inherit;
+  overflow: hidden;
+}
+
+/* 跟随系统：沿右上—左下对角线的分割线。 */
+.theme-preview.is-split::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    to top left,
+    transparent calc(50% - 0.75px),
+    var(--border-rim) 50%,
+    transparent calc(50% + 0.75px)
+  );
+}
+
+.theme-mini {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  background: var(--pv-canvas);
+}
+
+.theme-mini-split {
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+}
+
+.theme-mini-sidebar {
+  width: 30%;
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: var(--pv-sidebar);
+  border-right: 1px solid color-mix(in srgb, var(--pv-accent-alt) 10%, transparent);
+}
+
+.theme-mini-logo {
+  width: 10px;
+  height: 10px;
+  margin-bottom: 3px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--pv-accent), var(--pv-accent-alt));
+}
+
+.theme-mini-nav {
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--pv-accent-alt) 22%, var(--pv-sidebar));
+}
+
+.theme-mini-nav.is-active {
+  background: color-mix(in srgb, var(--pv-accent) 60%, var(--pv-sidebar));
+}
+
+.theme-mini-nav.short {
+  width: 60%;
+}
+
+.theme-mini-main {
+  flex: 1;
+  min-width: 0;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.theme-mini-card {
+  flex: 1;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 5px;
+  background: var(--pv-card);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.theme-mini-card-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.theme-mini-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--pv-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pv-accent) 22%, transparent);
+}
+
+.theme-mini-line {
+  display: block;
+  width: 55%;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--pv-accent-alt) 20%, var(--pv-card));
+}
+
+.theme-mini-line.wide {
+  width: 80%;
+}
+
+.theme-mini-progress {
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--pv-accent) 18%, var(--pv-card));
+}
+
+.theme-mini-progress-fill {
+  display: block;
+  width: 64%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--pv-accent), var(--pv-accent-alt));
+}
+
+/* ---------------------------------------------------------------- 迷你装饰（需求 10.3、10.4） */
+
+/*
+ * 装饰层覆盖迷你窗口，不接收指针事件，点击始终落在卡片按钮上。
+ * 动画只在卡片悬停或键盘聚焦时挂上，因此每次悬停都从头播放；只动画 transform / opacity。
+ * 窗口隐藏时由 motion.css 的 html[data-window-hidden] 规则暂停，Reduced_Motion 在 motion.css 中停用。
+ */
+.theme-mini-fx {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* 浅色：一道光泽从左向右扫过。静止时停在窗口左侧之外。 */
+.theme-mini-gloss {
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: 0;
+  width: 45%;
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    color-mix(in srgb, var(--pv-card) 75%, transparent) 50%,
+    transparent 100%
+  );
+  transform: translateX(-120%) skewX(-12deg);
+  opacity: 0;
+}
+
+/* 深色：两团模糊的极光光斑。模糊是静态声明，只有位移在动画中变化。 */
+.theme-mini-blob {
+  position: absolute;
+  width: 70px;
+  height: 46px;
+  border-radius: 999px;
+  filter: blur(14px);
+  opacity: 0.32;
+}
+
+.theme-mini-blob.blob-a {
+  top: -14px;
+  left: 18px;
+  background: var(--pv-accent);
+}
+
+.theme-mini-blob.blob-b {
+  bottom: -16px;
+  right: -8px;
+  background: var(--pv-accent-alt);
+}
+
+/* Kiroween：右下角一只小幽灵，悬停时漂浮；一只蝙蝠从左上方飞过。 */
+.theme-mini-ghost {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  width: 16px;
+  height: 19px;
+  color: color-mix(in srgb, var(--pv-accent) 18%, white);
+  opacity: 0.9;
+}
+
+.theme-mini-bat {
+  position: absolute;
+  top: 10px;
+  left: 30%;
+  width: 16px;
+  height: 8px;
+  color: var(--pv-accent-alt);
+  opacity: 0;
+}
+
+.theme-card:hover .theme-mini-gloss,
+.theme-card:focus-visible .theme-mini-gloss {
+  animation: theme-mini-gloss-sweep 1.4s var(--ease-standard) 0.08s infinite;
+}
+
+.theme-card:hover .theme-mini-blob.blob-a,
+.theme-card:focus-visible .theme-mini-blob.blob-a {
+  animation: theme-mini-aurora-a 3.2s ease-in-out infinite alternate;
+}
+
+.theme-card:hover .theme-mini-blob.blob-b,
+.theme-card:focus-visible .theme-mini-blob.blob-b {
+  animation: theme-mini-aurora-b 3.8s ease-in-out infinite alternate;
+}
+
+.theme-card:hover .theme-mini-ghost,
+.theme-card:focus-visible .theme-mini-ghost {
+  animation: theme-mini-ghost-float 1.8s ease-in-out infinite;
+}
+
+.theme-card:hover .theme-mini-bat,
+.theme-card:focus-visible .theme-mini-bat {
+  animation: theme-mini-bat-fly 2.6s var(--ease-standard) 0.2s infinite;
+}
+
+/* ---------------------------------------------------------------- 动画 */
+
+@keyframes theme-mini-gloss-sweep {
+  0% {
+    opacity: 0;
+    transform: translateX(-120%) skewX(-12deg);
+  }
+  15% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+    transform: translateX(260%) skewX(-12deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(260%) skewX(-12deg);
+  }
+}
+
+@keyframes theme-mini-aurora-a {
+  from {
+    transform: translate(0, 0) scale(1);
+  }
+  to {
+    transform: translate(46px, 10px) scale(1.15);
+  }
+}
+
+@keyframes theme-mini-aurora-b {
+  from {
+    transform: translate(0, 0) scale(1.1);
+  }
+  to {
+    transform: translate(-52px, -8px) scale(0.95);
+  }
+}
+
+@keyframes theme-mini-ghost-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes theme-mini-bat-fly {
+  0% {
+    opacity: 0;
+    transform: translate(-20px, 8px) scale(0.8);
+  }
+  15% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 1;
+    transform: translate(70px, -4px) scale(1);
+  }
+  75%,
+  100% {
+    opacity: 0;
+    transform: translate(90px, -8px) scale(1);
+  }
+}
+
+@keyframes theme-check-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+/* Reduced_Motion 规则统一放在 styles/motion.css。 */

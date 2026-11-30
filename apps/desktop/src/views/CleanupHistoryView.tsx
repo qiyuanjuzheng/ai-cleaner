@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, MoreHorizontal, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
   formatBytes,
@@ -14,9 +14,10 @@ import {
   TREND_RANGE_OPTIONS,
 } from '../lib/historyAnalytics';
 import type { CleanupTrendMetricMode, CleanupTrendPoint, CleanupTrendRange } from '../lib/historyAnalytics';
-import { clientAccentById, RECOMMENDATION_COLORS } from '../lib/theme';
+import { clientAccentById, RECOMMENDATION_FILL, RECOMMENDATION_TEXT } from '../lib/theme';
 import type { CleanupHistoryRecordDTO, PlatformKind } from '../rpc/types';
 import { ClientLogo } from '../components/ClientLogo';
+import { Presence } from '../components/Presence';
 
 interface CleanupHistoryViewProps {
   visible: boolean;
@@ -39,7 +40,6 @@ export function CleanupHistoryView({
   const [metricMode, setMetricMode] = useState<CleanupTrendMetricMode>('cumulative');
   const [recentPageNumber, setRecentPageNumber] = useState(1);
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
   const summary = useMemo(() => summarizeCleanupHistory(records, range), [records, range]);
@@ -52,13 +52,6 @@ export function CleanupHistoryView({
     setRecentPageNumber(1);
     setHoveredIndex(null);
   }, [range]);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const close = () => setMenuOpen(false);
-    window.addEventListener('click', close);
-    return () => window.removeEventListener('click', close);
-  }, [menuOpen]);
 
   const tickIndices = useMemo(() => {
     const pts = summary.points;
@@ -150,48 +143,26 @@ export function CleanupHistoryView({
         </div>
 
         {!summary.isEmpty && (
-          <div style={{ position: 'relative' }}>
-            <button
-              type="button"
-              className="toolbar-btn icon-only"
-              aria-label="清理记录选项"
-              onClick={(e) => {
-                e.stopPropagation();
-                setMenuOpen((v) => !v);
-              }}
-              data-testid="history-options-btn"
-            >
-              <MoreHorizontal size={14} />
-            </button>
-            {menuOpen && (
-              <div
-                className="popover-menu"
-                style={{ position: 'absolute', right: 0, top: 36, minWidth: 168 }}
-                onClick={(e) => e.stopPropagation()}
-              >
-                <button
-                  type="button"
-                  className="popover-menu-item danger"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setConfirmClearOpen(true);
-                  }}
-                  data-testid="history-clear-menu-btn"
-                >
-                  <Trash2 size={13} />
-                  <span>清空清理记录…</span>
-                </button>
-              </div>
-            )}
-          </div>
+          <button
+            type="button"
+            className="toolbar-btn"
+            onClick={() => setConfirmClearOpen(true)}
+            data-testid="history-clear-btn"
+          >
+            <Trash2 size={13} />
+            <span>清空记录</span>
+          </button>
         )}
       </div>
 
       <div className="history-content">
-        <div className="glass-hero-card kpi-grid">
+        <div
+          className="glass-hero-card kpi-grid"
+          style={range === 'allTime' ? { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' } : undefined}
+        >
           <div className="kpi-cell">
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-secondary)' }}>
-              <span className="tier-dot" style={{ background: RECOMMENDATION_COLORS.recommended }} />
+              <span className="tier-dot" style={{ background: RECOMMENDATION_FILL.recommended }} />
               <span>累计已清理</span>
             </div>
             <div className="mono-num" style={{ fontSize: 24, fontWeight: 700 }} data-testid="history-kpi-total">
@@ -202,24 +173,26 @@ export function CleanupHistoryView({
             </div>
           </div>
 
-          <div className="kpi-cell">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-secondary)' }}>
-              <span className="tier-dot" style={{ background: '#3db8fa' }} />
-              <span>{range === 'allTime' ? '全部时间已清理' : `${rangeLabel}已清理`}</span>
+          {range !== 'allTime' && (
+            <div className="kpi-cell" data-testid="history-kpi-range">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-secondary)' }}>
+                <span className="tier-dot" style={{ background: 'var(--chart-2)' }} />
+                <span>{rangeLabel}已清理</span>
+              </div>
+              <div className="mono-num" style={{ fontSize: 24, fontWeight: 700 }}>
+                {formatBytes(summary.rangeFreedBytes)}
+              </div>
+              <div className="mono-num" style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
+                {summary.rangeRuns > 0
+                  ? `周期内 ${summary.rangeRuns} 次清理 · ${summary.rangeTrashedItems} 项`
+                  : '此时间范围内暂无记录'}
+              </div>
             </div>
-            <div className="mono-num" style={{ fontSize: 24, fontWeight: 700 }}>
-              {formatBytes(summary.rangeFreedBytes)}
-            </div>
-            <div className="mono-num" style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
-              {summary.rangeRuns > 0
-                ? `周期内 ${summary.rangeRuns} 次清理 · ${summary.rangeTrashedItems} 项`
-                : '此时间范围内暂无记录'}
-            </div>
-          </div>
+          )}
 
           <div className="kpi-cell">
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-secondary)' }}>
-              <span className="tier-dot" style={{ background: '#9980fa' }} />
+              <span className="tier-dot" style={{ background: 'var(--chart-3)' }} />
               <span>单次清理最大值</span>
             </div>
             <div className="mono-num" style={{ fontSize: 24, fontWeight: 700 }}>
@@ -239,7 +212,7 @@ export function CleanupHistoryView({
             {summary.usesWeeklyBuckets && (
               <span
                 className="badge-pill"
-                style={{ background: 'rgba(59, 130, 246, 0.14)', color: 'var(--accent-blue)' }}
+                style={{ background: 'color-mix(in srgb, var(--fill-link) 14%, transparent)', color: 'var(--text-link)' }}
                 data-testid="weekly-bucket-badge"
               >
                 按周汇总（跨度超过 180 天）
@@ -283,8 +256,8 @@ export function CleanupHistoryView({
                 >
                   <defs>
                     <linearGradient id="historyAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#29d18a" stopOpacity="0.34" />
-                      <stop offset="100%" stopColor="#29d18a" stopOpacity="0.02" />
+                      <stop offset="0%" style={{ stopColor: 'var(--chart-1)', stopOpacity: 0.34 }} />
+                      <stop offset="100%" style={{ stopColor: 'var(--chart-1)', stopOpacity: 0.02 }} />
                     </linearGradient>
                   </defs>
 
@@ -317,7 +290,7 @@ export function CleanupHistoryView({
                   {metricMode === 'cumulative' ? (
                     <>
                       <path d={areaPath} fill="url(#historyAreaGrad)" />
-                      <path d={linePath} fill="none" stroke="#29d18a" strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />
+                      <path d={linePath} fill="none" style={{ stroke: 'var(--chart-1)' }} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />
                     </>
                   ) : (
                     points.map((pt, idx) => {
@@ -333,7 +306,7 @@ export function CleanupHistoryView({
                           width={barWidth}
                           height={barH}
                           rx={Math.min(4, barWidth / 2)}
-                          fill={isHovered ? '#29d18a' : '#3db8fa'}
+                          style={{ fill: isHovered ? 'var(--chart-1)' : 'var(--chart-2)' }}
                           opacity={isHovered ? 1 : 0.82}
                         />
                       );
@@ -354,8 +327,7 @@ export function CleanupHistoryView({
                         cx={xForIndex(hoveredIndex)}
                         cy={yForValue(metricMode === 'cumulative' ? hoveredPoint.cumulativeFreedBytes : hoveredPoint.dailyFreedBytes)}
                         r="4.5"
-                        fill="#29d18a"
-                        stroke="var(--elevated-bg)"
+                        style={{ fill: 'var(--chart-1)', stroke: 'var(--surface-2)' }}
                         strokeWidth="2"
                       />
                     </g>
@@ -384,7 +356,7 @@ export function CleanupHistoryView({
                       top: 8,
                       right: 12,
                       padding: '8px 12px',
-                      background: 'var(--elevated-bg)',
+                      background: 'var(--surface-2)',
                       fontSize: 11.5,
                       pointerEvents: 'none',
                     }}
@@ -505,7 +477,7 @@ export function CleanupHistoryView({
                     >
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span className="mono-num" style={{ fontWeight: 700, color: RECOMMENDATION_COLORS.recommended }}>
+                          <span className="mono-num" style={{ fontWeight: 700, color: RECOMMENDATION_TEXT.recommended }}>
                             {formatBytes(rec.freedBytes)}
                           </span>
                           <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
@@ -547,9 +519,9 @@ export function CleanupHistoryView({
         )}
       </div>
 
-      {confirmClearOpen && (
-        <div className="modal-backdrop" onClick={() => setConfirmClearOpen(false)}>
-          <div className="modal-panel" style={{ maxWidth: 400 }} onClick={(e) => e.stopPropagation()}>
+      <Presence present={confirmClearOpen}>
+        <div className="modal-backdrop motion-modal-backdrop" onClick={() => setConfirmClearOpen(false)}>
+          <div className="modal-panel motion-modal-panel" style={{ maxWidth: 400 }} onClick={(e) => e.stopPropagation()}>
             <h3 style={{ margin: 0, fontSize: 16 }}>清空清理记录？</h3>
             <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 13 }}>
               此操作会清空清理记录和排行，{trash}中的文件会保留。
@@ -572,7 +544,7 @@ export function CleanupHistoryView({
             </div>
           </div>
         </div>
-      )}
+      </Presence>
     </div>
   );
 }

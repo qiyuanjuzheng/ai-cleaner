@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { abbreviatePath, formatBytes, formatDateTime, revealActionTitle } from '../lib/format';
-import { RECOMMENDATION_COLORS } from '../lib/theme';
+import { RECOMMENDATION_FILL } from '../lib/theme';
 import { ScanNotFoundError, type CoreClient } from '../rpc/client';
 import type {
   CleanableItemDTO,
@@ -170,7 +170,7 @@ export function ProjectSessionsView({
           <strong style={{ fontSize: 14 }}>项目</strong>
           <button
             type="button"
-            style={{ border: 'none', background: 'transparent', color: 'var(--accent-blue)', fontSize: 12 }}
+            style={{ border: 'none', background: 'transparent', color: 'var(--text-link)', fontSize: 12 }}
             onClick={onBackToClient}
             data-testid="back-to-cleanup-items-btn"
           >
@@ -178,7 +178,7 @@ export function ProjectSessionsView({
           </button>
         </div>
 
-        <div style={{ padding: '0 8px 96px', display: 'flex', flexDirection: 'column', gap: 3 }}>
+        <div style={{ padding: '0 8px calc(var(--dock-height, 0px) + 28px)', display: 'flex', flexDirection: 'column', gap: 3 }}>
           {projects.map((project) => {
             const isSelected = project.projectId === selectedProjectId;
             return (
@@ -192,7 +192,7 @@ export function ProjectSessionsView({
                   borderRadius: 8,
                   padding: '8px 9px',
                   textAlign: 'left',
-                  background: isSelected ? 'rgba(59, 130, 246, 0.14)' : 'transparent',
+                  background: isSelected ? 'color-mix(in srgb, var(--fill-link) 14%, transparent)' : 'transparent',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 3,
@@ -201,9 +201,9 @@ export function ProjectSessionsView({
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   {project.isProtected ? (
-                    <Lock size={13} style={{ color: 'var(--accent-risk)', flexShrink: 0 }} />
+                    <Lock size={13} style={{ color: 'var(--fill-risk)', flexShrink: 0 }} />
                   ) : (
-                    <Folder size={13} style={{ color: isSelected ? 'var(--accent-blue)' : 'var(--text-secondary)', flexShrink: 0 }} />
+                    <Folder size={13} style={{ color: isSelected ? 'var(--fill-link)' : 'var(--text-secondary)', flexShrink: 0 }} />
                   )}
                   <span
                     style={{
@@ -287,7 +287,7 @@ export function ProjectSessionsView({
                     alignItems: 'center',
                     gap: 6,
                     fontSize: 12,
-                    color: 'var(--accent-risk)',
+                    color: 'var(--text-risk)',
                   }}
                   data-testid="project-protected-banner"
                 >
@@ -358,7 +358,7 @@ export function ProjectSessionsView({
                 sessions.map((session) => {
                   const isExpanded = expandedSessionId === session.id;
                   const isLocked = Boolean(session.hardProtectionReason);
-                  const recColor = RECOMMENDATION_COLORS[session.recommendation];
+                  const recColor = RECOMMENDATION_FILL[session.recommendation];
                   return (
                     <div
                       key={session.id}
@@ -477,7 +477,7 @@ export function ProjectSessionsView({
                                       <button
                                         type="button"
                                         className={`check-btn ${art.selected ? 'checked' : ''}`}
-                                        style={{ '--check-color': RECOMMENDATION_COLORS[art.recommendation] } as React.CSSProperties}
+                                        style={{ '--check-color': RECOMMENDATION_FILL[art.recommendation] } as React.CSSProperties}
                                         disabled={isBusy}
                                         onClick={() => void onToggleSessionItem(art, activeProject.projectId, showsAllClients)}
                                       >

@@ -1,21 +1,35 @@
 import { ShieldAlert } from 'lucide-react';
 import { formatBytes, trashName } from '../lib/format';
-import { RECOMMENDATION_COLORS } from '../lib/theme';
+import { RECOMMENDATION_TEXT } from '../lib/theme';
 import type { CleanableItemDTO, PlatformKind } from '../rpc/types';
+import type { PresenceInjectedProps } from './Presence';
 
-interface RiskConfirmDialogProps {
+interface RiskConfirmDialogProps extends PresenceInjectedProps {
   item: CleanableItemDTO;
   platform: PlatformKind;
   onCancel: () => void;
   onConfirm: () => void;
 }
 
-export function RiskConfirmDialog({ item, platform, onCancel, onConfirm }: RiskConfirmDialogProps) {
+export function RiskConfirmDialog({
+  item,
+  platform,
+  onCancel,
+  onConfirm,
+  'data-state': dataState,
+  onAnimationEnd,
+}: RiskConfirmDialogProps) {
   return (
-    <div className="modal-backdrop" onClick={onCancel} data-testid="risk-confirm-dialog">
-      <div className="modal-panel" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
+    <div
+      className="modal-backdrop motion-modal-backdrop"
+      onClick={onCancel}
+      data-testid="risk-confirm-dialog"
+      data-state={dataState}
+      onAnimationEnd={onAnimationEnd}
+    >
+      <div className="modal-panel motion-modal-panel" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <ShieldAlert size={22} style={{ color: RECOMMENDATION_COLORS.notRecommended }} />
+          <ShieldAlert size={22} style={{ color: RECOMMENDATION_TEXT.notRecommended }} />
           <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>这项不建议清理，仍要勾选吗？</h3>
         </div>
 

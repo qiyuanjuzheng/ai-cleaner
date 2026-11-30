@@ -9,6 +9,7 @@ struct PlatformSafetyPolicy: Sendable {
     private let kind: PlatformKind
     private let homes: Set<String>
     private let protectedSubtrees: [String]
+    private let overridableClientSubtrees: [String]
     private let alwaysBlockedExactRoots: Set<String>
     private let containerOnlyExactRoots: Set<String>
 
@@ -45,6 +46,7 @@ struct PlatformSafetyPolicy: Sendable {
         }
 
         var sensitive: [URL] = []
+        var clientSubtrees: [URL] = []
         var exact: [URL] = []
         var containerRoots: [URL] = []
         switch kind {
@@ -65,13 +67,15 @@ struct PlatformSafetyPolicy: Sendable {
                 exact.append(roaming)
                 exact += directories(Self.windowsRoamingClientRoots, under: roaming)
                 containerRoots += directories(Self.windowsRoamingContainerRoots, under: roaming)
-                sensitive += directories(Self.windowsAppDataSubtrees + Self.windowsRoamingSensitiveSubtrees, under: roaming)
+                sensitive += directories(Self.windowsAppDataSubtrees, under: roaming)
+                clientSubtrees += directories(Self.windowsRoamingSensitiveSubtrees, under: roaming)
             }
             if let local = platform.resolve(.localAppData) {
                 exact.append(local)
                 exact += directories(Self.windowsLocalClientRoots, under: local)
                 containerRoots += directories(Self.windowsLocalContainerRoots, under: local)
-                sensitive += directories(Self.windowsAppDataSubtrees + Self.windowsLocalSensitiveSubtrees, under: local)
+                sensitive += directories(Self.windowsAppDataSubtrees, under: local)
+                clientSubtrees += directories(Self.windowsLocalSensitiveSubtrees, under: local)
             }
         case .linux:
             sensitive = directories(Self.linuxHomeSubtrees, under: home)
@@ -83,31 +87,41 @@ struct PlatformSafetyPolicy: Sendable {
                 exact.append(config)
                 exact += directories(Self.linuxConfigClientRoots, under: config)
                 containerRoots += directories(Self.linuxConfigContainerRoots, under: config)
-                sensitive += directories(Self.linuxBrowserProfiles + Self.linuxConfigSensitiveSubtrees, under: config)
+                sensitive += directories(Self.linuxBrowserProfiles + Self.linuxConfigSystemSubtrees, under: config)
+                clientSubtrees += directories(Self.linuxConfigClientSubtrees, under: config)
             }
             if let data = platform.resolve(.xdgData) {
                 exact.append(data)
                 exact += directories(Self.linuxDataClientRoots, under: data)
                 containerRoots += directories(Self.linuxDataContainerRoots, under: data)
-                sensitive += directories(Self.linuxDataSensitiveSubtrees, under: data)
+                sensitive += directories(Self.linuxDataSystemSubtrees, under: data)
+                clientSubtrees += directories(Self.linuxDataClientSubtrees, under: data)
             }
             if let cache = platform.resolve(.xdgCache) {
                 exact.append(cache)
             }
-            sensitive += directories(Self.linuxFlatpakSensitiveSubtrees, under: home)
+            clientSubtrees += directories(Self.linuxFlatpakSensitiveSubtrees, under: home)
         }
         self.kind = kind
         self.homes = Set(keys(home))
         self.protectedSubtrees = Array(Set(sensitive.flatMap(keys)))
+        self.overridableClientSubtrees = Array(Set(clientSubtrees.flatMap(keys)))
         self.alwaysBlockedExactRoots = Set(exact.flatMap(keys))
         self.containerOnlyExactRoots = Set(containerRoots.flatMap(keys))
     }
 
-    func violation(for path: String, allowContainerRoots: Bool = false) -> String? {
+    func violation(
+        for path: String,
+        allowContainerRoots: Bool = false,
+        allowClientDataOverride: Bool = false
+    ) -> String? {
         if kind == .macos { return nil }
         let key = kind == .windows ? path.lowercased() : path
         if alwaysBlockedExactRoots.contains(key) || protectedSubtrees.contains(where: { isWithin(key, root: $0) }) {
             return "系统、同步目录或用户数据受保护：\(path)"
+        }
+        if !allowClientDataOverride && overridableClientSubtrees.contains(where: { isWithin(key, root: $0) }) {
+            return "客户端核心数据目录受保护：\(path)"
         }
         if !allowContainerRoots && containerOnlyExactRoots.contains(key) {
             return "不能直接清理整个目录，请仅清理其中的具体日志或会话条目：\(path)"
@@ -271,8 +285,10 @@ struct PlatformSafetyPolicy: Sendable {
         "Claude/local-agent-mode-sessions",
         "Claude/claude-code-sessions"
     ]
-    private static let linuxConfigSensitiveSubtrees = [
-        "keyring", "keyrings", "GnuPG", "systemd", "autostart", "dconf", "pulse", "pipewire",
+    private static let linuxConfigSystemSubtrees = [
+        "keyring", "keyrings", "GnuPG", "systemd", "autostart", "dconf", "pulse", "pipewire"
+    ]
+    private static let linuxConfigClientSubtrees = [
         "WorkDaddy/accounts", "ai.z.zcode", "anythingllm-desktop/storage", "zed",
         "Cursor/User", "Windsurf/User", "Kiro/User"
     ]
@@ -282,9 +298,12 @@ struct PlatformSafetyPolicy: Sendable {
     private static let linuxDataContainerRoots = [
         "opencode/storage", "opencode/storage/session", "Jan/data/threads"
     ]
-    private static let linuxDataSensitiveSubtrees = [
+    private static let linuxDataSystemSubtrees = [
         "keyrings", "Trash", "kwalletd", "gnome-keyring", "flatpak", "applications",
-        "gnupg", "systemd", "gvfs-metadata", "zed/db"
+        "gnupg", "systemd", "gvfs-metadata"
+    ]
+    private static let linuxDataClientSubtrees = [
+        "zed/db"
     ]
     private static let linuxFlatpakSensitiveSubtrees = [
         ".var/app/dev.zed.Zed/config/zed",

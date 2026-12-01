@@ -164,6 +164,61 @@ final class TaskWorkspaceScanAndTrashTests: XCTestCase {
         XCTAssertFalse(safetyGuard.validateTarget(cursorWorktrees, safetyProfile: .ephemeralWorkspace).isAllowed)
     }
 
+    func testWindowsHiddenGitPointerAllowedOnlyForEphemeralWorkspace() throws {
+        let taskDir = try sandbox.createDirectory(relativeToHome: "multica_workspaces/demo/task-win")
+        let workdir = try sandbox.createDirectory(relativeToHome: "multica_workspaces/demo/task-win/workdir")
+        let gitPointer = workdir.appendingPathComponent(".git")
+        try "gitdir: C:/repos/demo.git/worktrees/task-win\n".write(to: gitPointer, atomically: true, encoding: .utf8)
+        try "hello\n".write(to: workdir.appendingPathComponent("README.md"), atomically: true, encoding: .utf8)
+
+        let hiddenPaths = LockPathBox(initial: [PlatformPath.normalize(gitPointer)])
+        let winPlatform = SandboxPlatformAdapter(
+            wrapping: HostPlatformAdapter.shared,
+            platform: .windows,
+            homeDirectory: sandbox.homeURL,
+            identityOverride: { url in
+                let real = try HostPlatformAdapter.shared.identity(at: url)
+                guard hiddenPaths.contains(PlatformPath.normalize(url)) else {
+                    return real
+                }
+                return FileIdentity(
+                    kind: real.kind,
+                    owner: real.owner,
+                    volumeID: real.volumeID,
+                    fileID: real.fileID,
+                    fileIDHigh: real.fileIDHigh,
+                    size: real.size,
+                    modifiedTimestamp: real.modifiedTimestamp,
+                    changedTimestamp: real.changedTimestamp,
+                    createdTimestamp: real.createdTimestamp,
+                    isHiddenOrSystem: true
+                )
+            }
+        )
+        let safetyGuard = SafetyGuard(platform: winPlatform, homeDirectory: sandbox.homeURL)
+        let sizer = DirectorySizer(platform: winPlatform)
+
+        // 1. standard 档位下，Windows 隐藏的 .git 指针文件仍被拦截
+        XCTAssertFalse(safetyGuard.validateTargetRecursively(taskDir, safetyProfile: .standard).isAllowed)
+        XCTAssertNotNil(sizer.inspect(url: taskDir, safetyGuard: safetyGuard, safetyProfile: .standard)?.protectedDescendantReason)
+
+        // 2. ephemeralWorkspace 档位下，允许 Git for Windows 默认标记为 HIDDEN 的常规 `.git` 指针文件
+        XCTAssertTrue(safetyGuard.validateTargetRecursively(taskDir, safetyProfile: .ephemeralWorkspace).isAllowed)
+        XCTAssertNil(sizer.inspect(url: taskDir, safetyGuard: safetyGuard, safetyProfile: .ephemeralWorkspace)?.protectedDescendantReason)
+
+        // 3. 同一目录下其他隐藏/系统文件（如 desktop.ini）在 ephemeralWorkspace 下仍必须硬拦截
+        let desktopIni = workdir.appendingPathComponent("desktop.ini")
+        try "[.ShellClassInfo]\n".write(to: desktopIni, atomically: true, encoding: .utf8)
+        hiddenPaths.insert(PlatformPath.normalize(desktopIni))
+        XCTAssertFalse(safetyGuard.validateTargetRecursively(taskDir, safetyProfile: .ephemeralWorkspace).isAllowed)
+        try FileManager.default.removeItem(at: desktopIni)
+
+        // 4. 隐藏的 `.git/` 目录（而非指针文件）在 ephemeralWorkspace 下仍必须硬拦截
+        try FileManager.default.removeItem(at: gitPointer)
+        try FileManager.default.createDirectory(at: gitPointer, withIntermediateDirectories: true)
+        XCTAssertFalse(safetyGuard.validateTargetRecursively(taskDir, safetyProfile: .ephemeralWorkspace).isAllowed)
+    }
+
     private func resolveTestGitExecutable() throws -> URL {
         #if os(Windows)
         let candidates = [

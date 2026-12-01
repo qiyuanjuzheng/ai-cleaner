@@ -198,7 +198,7 @@ public struct SafetyGuard: Sendable {
         allowUserOverride: Bool = false,
         safetyProfile: RuleSafetyProfile = .standard
     ) -> SafetyDecision {
-        let inspection = validateNode(at: url, identity: identity)
+        let inspection = validateNode(at: url, identity: identity, safetyProfile: safetyProfile)
         guard inspection.isAllowed else { return inspection }
         if allowUserOverride || safetyProfile == .ephemeralWorkspace {
             return validateHardProtection(path: PlatformPath.normalize(url), allowUserOverride: true)
@@ -206,12 +206,22 @@ public struct SafetyGuard: Sendable {
         return validateEntry(url: url, isDirectory: identity.kind == .directory)
     }
 
-    private func validateNode(at url: URL, identity: FileIdentity) -> SafetyDecision {
+    private func validateNode(
+        at url: URL,
+        identity: FileIdentity,
+        safetyProfile: RuleSafetyProfile = .standard
+    ) -> SafetyDecision {
         if platform.platform == .windows {
             if identity.kind.isLinkOrReparsePoint {
                 return .blocked("Windows 符号链接或重解析点受保护", key: "safety.windows.reparseProtected")
             }
-            if identity.isHiddenOrSystem {
+            // Git for Windows 默认对 linked worktree 的 `.git` 指针文件设置 FILE_ATTRIBUTE_HIDDEN（core.hideDotFiles=dotGitOnly）。
+            // 仅在 ephemeralWorkspace 档位下放行常规 `.git` 指针文件，其余隐藏/系统条目及 `.git/` 目录仍一律拦截。
+            let isAllowedWindowsWorktreeGitPointer =
+                safetyProfile == .ephemeralWorkspace
+                && identity.kind == .regular
+                && PlatformPath.lastPathComponent(PlatformPath.normalize(url)).lowercased() == ".git"
+            if identity.isHiddenOrSystem && !isAllowedWindowsWorktreeGitPointer {
                 return .blocked("Windows 隐藏或系统条目受保护", key: "safety.windows.hiddenOrSystem")
             }
             if identity.kind == .regular, platform.hasActiveFileLock(at: url) {

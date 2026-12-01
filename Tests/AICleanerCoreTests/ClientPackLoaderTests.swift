@@ -1,0 +1,1057 @@
+import Foundation
+import XCTest
+@testable import AICleanerCore
+
+final class ClientPackLoaderTests: XCTestCase {
+    private var sandbox: TestSandbox!
+    private var platform: SandboxPlatformAdapter!
+    private var safetyGuard: SafetyGuard!
+    private var store: ClientPackStore!
+
+    /// Minimal valid 1x1 transparent PNG bytes.
+    private static let minimalValidPNG = Data([
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+        0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+        0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+        0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
+        0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+        0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+        0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
+        0x42, 0x60, 0x82
+    ])
+
+    override func setUpWithError() throws {
+        sandbox = try TestSandbox(prefix: "ClientPackLoaderTests")
+        let userData = sandbox.rootURL.appendingPathComponent("UserData", isDirectory: true)
+        platform = SandboxPlatformAdapter(
+            wrapping: HostPlatformAdapter.shared,
+            platform: HostPlatformAdapter.shared.platform,
+            homeDirectory: sandbox.homeURL,
+            userDataDirectory: userData
+        )
+        safetyGuard = SafetyGuard(platform: platform, homeDirectory: sandbox.homeURL)
+        store = ClientPackStore(platform: platform)
+    }
+
+    override func tearDown() {
+        sandbox?.cleanup()
+        sandbox = nil
+        platform = nil
+        safetyGuard = nil
+        store = nil
+    }
+
+    // MARK: - Helpers
+
+    @discardableResult
+    private func installPack(
+        directoryName: String,
+        manifestJSON: String,
+        logoPNG: Data? = nil,
+        enJSON: String? = nil,
+        zhCNJSON: String? = nil
+    ) throws -> (packDir: URL, manifestData: Data) {
+        let packDir = store.installedRoot.appendingPathComponent(directoryName, isDirectory: true)
+        try FileManager.default.createDirectory(at: packDir, withIntermediateDirectories: true)
+
+        let manifestData = Data(manifestJSON.utf8)
+        try manifestData.write(to: packDir.appendingPathComponent("manifest.json"))
+
+        if let logoPNG {
+            try logoPNG.write(to: packDir.appendingPathComponent("logo.png"))
+        }
+        if enJSON != nil || zhCNJSON != nil {
+            let i18nDir = packDir.appendingPathComponent("i18n", isDirectory: true)
+            try FileManager.default.createDirectory(at: i18nDir, withIntermediateDirectories: true)
+            if let enJSON {
+                try Data(enJSON.utf8).write(to: i18nDir.appendingPathComponent("en.json"))
+            }
+            if let zhCNJSON {
+                try Data(zhCNJSON.utf8).write(to: i18nDir.appendingPathComponent("zh-CN.json"))
+            }
+        }
+        return (packDir, manifestData)
+    }
+
+    private func makeLoader(currentCoreVersion: String = ClientPackLoader.currentCoreVersion) -> ClientPackLoader {
+        ClientPackLoader(
+            platform: platform,
+            safetyGuard: safetyGuard,
+            store: store,
+            currentCoreVersion: currentCoreVersion
+        )
+    }
+
+    private func builtInProfiles() -> [AIClientProfile] {
+        BuiltInClientRules.profiles(for: platform, safetyGuard: safetyGuard)
+    }
+
+    private func builtInInstallSpecs() -> [String: ClientInstallSpec] {
+        InstallRuleCatalog.specs(for: platform)
+    }
+
+    private func fullClientManifest(
+        id: String = "acme-ai",
+        name: String = "Acme AI",
+        description: String = "Acme AI 客户端会话与缓存",
+        minCoreVersion: String = "2.0.0",
+        includeCachedData: Bool = true
+    ) -> String {
+        """
+        {
+          "schemaVersion": "1.0",
+          "id": "\(id)",
+          "kind": "client",
+          "version": "1.2.0",
+          "minCoreVersion": "\(minCoreVersion)",
+          "name": "\(name)",
+          "author": "acme-dev",
+          "homepage": "https://acme.ai",
+          "description": "\(description)",
+          "protectedSummary": "已锁定保护 Acme 登录凭据与核心配置",
+          "symbolName": "sparkles",
+          "accentColor": "#5B6CFF",
+          "platforms": {
+            "macos": {
+              "rules": [
+                {
+                  "id": "\(id)-sessions",
+                  "displayName": "聊天会话",
+                  "path": "{home}/.acme-ai/sessions",
+                  "category": "sessions",
+                  "mode": "children",
+                  "explanation": "本地会话记录。"
+                },
+                {
+                  "use": "electronCache",
+                  "with": {
+                    "prefix": "\(id)-desktop",
+                    "root": "{appSupport}/AcmeAI",
+                    "includeCachedData": \(includeCachedData ? "true" : "false")
+                  }
+                }
+              ],
+              "uninstall": {
+                "apps": [
+                  {
+                    "id": "\(id)-app",
+                    "displayName": "Acme AI",
+                    "paths": ["{applications}/AcmeAI.app"],
+                    "bundleId": "ai.acme.desktop",
+                    "processNames": ["AcmeAI"]
+                  }
+                ],
+                "packages": [
+                  {
+                    "id": "\(id)-npm",
+                    "displayName": "Acme CLI (npm)",
+                    "manager": "npm",
+                    "name": "@acme/cli",
+                    "processNames": ["acme"]
+                  }
+                ],
+                "residues": [
+                  {
+                    "id": "\(id)-support",
+                    "displayName": "应用支持目录",
+                    "path": "{appSupport}/AcmeAI"
+                  }
+                ],
+                "dataRoots": [
+                  {
+                    "id": "\(id)-home",
+                    "displayName": "Acme 配置与凭据",
+                    "path": "{home}/.acme-ai",
+                    "tier": "credentials"
+                  }
+                ]
+              }
+            },
+            "windows": {
+              "rules": [
+                {
+                  "id": "\(id)-sessions",
+                  "displayName": "聊天会话",
+                  "path": "{home}/.acme-ai/sessions",
+                  "category": "sessions",
+                  "mode": "children",
+                  "explanation": "本地会话记录。"
+                },
+                {
+                  "use": "electronCache",
+                  "with": {
+                    "prefix": "\(id)-desktop",
+                    "root": "{appData}/AcmeAI",
+                    "includeCachedData": \(includeCachedData ? "true" : "false")
+                  }
+                }
+              ],
+              "uninstall": {
+                "binaries": [
+                  {
+                    "id": "\(id)-bin",
+                    "displayName": "Acme CLI",
+                    "paths": ["{localAppData}/AcmeAI/acme.exe"],
+                    "processNames": ["acme.exe"]
+                  }
+                ],
+                "packages": [
+                  {
+                    "id": "\(id)-npm",
+                    "displayName": "Acme CLI (npm)",
+                    "manager": "npm",
+                    "name": "@acme/cli",
+                    "processNames": ["acme"]
+                  }
+                ],
+                "residues": [
+                  {
+                    "id": "\(id)-appdata",
+                    "displayName": "应用支持目录",
+                    "path": "{appData}/AcmeAI"
+                  }
+                ],
+                "dataRoots": [
+                  {
+                    "id": "\(id)-home",
+                    "displayName": "Acme 配置与凭据",
+                    "path": "{home}/.acme-ai",
+                    "tier": "credentials"
+                  }
+                ]
+              }
+            },
+            "linux": {
+              "rules": [
+                {
+                  "id": "\(id)-sessions",
+                  "displayName": "聊天会话",
+                  "path": "{home}/.acme-ai/sessions",
+                  "category": "sessions",
+                  "mode": "children",
+                  "explanation": "本地会话记录。"
+                },
+                {
+                  "use": "electronCache",
+                  "with": {
+                    "prefix": "\(id)-desktop",
+                    "root": "{xdgConfig}/AcmeAI",
+                    "includeCachedData": \(includeCachedData ? "true" : "false")
+                  }
+                }
+              ],
+              "uninstall": {
+                "binaries": [
+                  {
+                    "id": "\(id)-bin",
+                    "displayName": "Acme CLI",
+                    "paths": ["{home}/.local/bin/acme"],
+                    "processNames": ["acme"]
+                  }
+                ],
+                "packages": [
+                  {
+                    "id": "\(id)-npm",
+                    "displayName": "Acme CLI (npm)",
+                    "manager": "npm",
+                    "name": "@acme/cli",
+                    "processNames": ["acme"]
+                  }
+                ],
+                "residues": [
+                  {
+                    "id": "\(id)-config",
+                    "displayName": "应用配置缓存",
+                    "path": "{xdgCache}/AcmeAI"
+                  }
+                ],
+                "dataRoots": [
+                  {
+                    "id": "\(id)-home",
+                    "displayName": "Acme 配置与凭据",
+                    "path": "{home}/.acme-ai",
+                    "tier": "credentials"
+                  }
+                ]
+              }
+            }
+          }
+        }
+        """
+    }
+
+    // MARK: - 1. Official Client Pack with Electron Template, Uninstall, Logo & Locales
+
+    func testLoadsOfficialClientPackWithElectronTemplateUninstallAndLocales() throws {
+        let enBundle = """
+        {
+          "name": "Acme AI",
+          "description": "Sessions and caches for Acme AI",
+          "protectedSummary": "Protected: Acme credentials and core config",
+          "rules": {
+            "acme-ai-sessions": {
+              "displayName": "Chat Sessions",
+              "explanation": "Local chat session history."
+            }
+          },
+          "installEntries": {
+            "acme-ai-npm": "Acme CLI (npm)"
+          }
+        }
+        """
+        let (_, manifestData) = try installPack(
+            directoryName: "acme-ai",
+            manifestJSON: fullClientManifest(id: "acme-ai", includeCachedData: true),
+            logoPNG: Self.minimalValidPNG,
+            enJSON: enBundle
+        )
+        let sha = CoreSHA256.hexDigest(of: manifestData)
+        try store.saveState(
+            PluginStateFile(
+                schemaVersion: 1,
+                plugins: [
+                    "acme-ai": PluginStateRecord(
+                        enabled: true,
+                        trustTier: .officialRegistry,
+                        manifestSha256: sha,
+                        installedAt: "2026-12-01T00:00:00Z"
+                    )
+                ]
+            )
+        )
+
+        let baseProfiles = builtInProfiles()
+        let baseSpecs = builtInInstallSpecs()
+        let result = makeLoader().loadAndMerge(
+            builtInProfiles: baseProfiles,
+            builtInInstallSpecs: baseSpecs
+        )
+
+        XCTAssertEqual(result.snapshots.count, 1)
+        let snapshot = try XCTUnwrap(result.snapshots.first)
+        XCTAssertEqual(snapshot.id, "acme-ai")
+        XCTAssertEqual(snapshot.kind, .client)
+        XCTAssertEqual(snapshot.version, "1.2.0")
+        XCTAssertEqual(snapshot.name, "Acme AI")
+        XCTAssertEqual(snapshot.author, "acme-dev")
+        XCTAssertEqual(snapshot.homepage, "https://acme.ai")
+        XCTAssertEqual(snapshot.accentColor, "#5B6CFF")
+        XCTAssertTrue(snapshot.enabled)
+        XCTAssertEqual(snapshot.status, .active)
+        XCTAssertEqual(snapshot.trustTier, .officialRegistry)
+        XCTAssertFalse(snapshot.tampered)
+        XCTAssertTrue(snapshot.hasUninstall)
+        XCTAssertTrue(snapshot.uninstallActive)
+        XCTAssertTrue(snapshot.droppedRules.isEmpty)
+        XCTAssertNil(snapshot.errorReason)
+        XCTAssertNil(snapshot.errorMessage)
+
+        let logoDataURL = try XCTUnwrap(snapshot.logoDataURL)
+        XCTAssertTrue(logoDataURL.hasPrefix("data:image/png;base64,"))
+        XCTAssertEqual(logoDataURL, "data:image/png;base64,\(Self.minimalValidPNG.base64EncodedString())")
+
+        XCTAssertEqual(snapshot.locales["en"]?.description, "Sessions and caches for Acme AI")
+        XCTAssertEqual(snapshot.locales["en"]?.rules["acme-ai-sessions"]?.displayName, "Chat Sessions")
+        XCTAssertEqual(snapshot.locales["en"]?.installEntries["acme-ai-npm"], "Acme CLI (npm)")
+
+        // Merged profile exists with direct rule + full electronCache expansion (1 + 12 = 13)
+        let mergedProfile = try XCTUnwrap(result.mergedProfiles.first { $0.id == "acme-ai" })
+        XCTAssertEqual(mergedProfile.rules.count, 13)
+        XCTAssertEqual(snapshot.ruleCount, 13)
+        let ruleIDs = Set(mergedProfile.rules.map(\.id))
+        XCTAssertTrue(ruleIDs.contains("acme-ai-sessions"))
+        XCTAssertTrue(ruleIDs.contains("acme-ai-desktop-cache"))
+        XCTAssertTrue(ruleIDs.contains("acme-ai-desktop-code-cache"))
+        XCTAssertTrue(ruleIDs.contains("acme-ai-desktop-gpu-cache"))
+        XCTAssertTrue(ruleIDs.contains("acme-ai-desktop-shader-cache"))
+        XCTAssertTrue(ruleIDs.contains("acme-ai-desktop-dawn-graphite"))
+        XCTAssertTrue(ruleIDs.contains("acme-ai-desktop-dawn-webgpu"))
+        XCTAssertTrue(ruleIDs.contains("acme-ai-desktop-cached-data"))
+        XCTAssertTrue(ruleIDs.contains("acme-ai-desktop-cached-vsix"))
+
+        // Merged install spec exists for officialRegistry pack
+        let installSpec = try XCTUnwrap(result.mergedInstallSpecs["acme-ai"])
+        XCTAssertEqual(installSpec.profileID, "acme-ai")
+        XCTAssertEqual(installSpec.packages.map(\.name), ["@acme/cli"])
+        XCTAssertEqual(installSpec.dataRoots.count, 1)
+        XCTAssertEqual(installSpec.dataRoots.first?.tier, .credentials)
+
+        // Built-in profiles preserved
+        XCTAssertEqual(result.mergedProfiles.count, baseProfiles.count + 1)
+    }
+
+    // MARK: - 2. Tampered Official Manifest Downgrades to Local Unverified & Strips Uninstall
+
+    func testTamperedOfficialManifestDowngradesToLocalUnverifiedAndStripsUninstall() throws {
+        let originalManifest = fullClientManifest(id: "acme-ai", description: "原始描述")
+        let (packDir, originalData) = try installPack(
+            directoryName: "acme-ai",
+            manifestJSON: originalManifest
+        )
+        let originalSha = CoreSHA256.hexDigest(of: originalData)
+        try store.saveState(
+            PluginStateFile(
+                schemaVersion: 1,
+                plugins: [
+                    "acme-ai": PluginStateRecord(
+                        enabled: true,
+                        trustTier: .officialRegistry,
+                        manifestSha256: originalSha,
+                        installedAt: "2026-12-01T00:00:00Z"
+                    )
+                ]
+            )
+        )
+
+        // Tamper with manifest.json on disk without updating plugins-state.json
+        let tamperedManifest = fullClientManifest(id: "acme-ai", description: "被篡改的描述")
+        try Data(tamperedManifest.utf8).write(to: packDir.appendingPathComponent("manifest.json"))
+
+        let result = makeLoader().loadAndMerge(
+            builtInProfiles: builtInProfiles(),
+            builtInInstallSpecs: builtInInstallSpecs()
+        )
+
+        let snapshot = try XCTUnwrap(result.snapshots.first { $0.id == "acme-ai" })
+        XCTAssertEqual(snapshot.status, .active)
+        XCTAssertEqual(snapshot.trustTier, .localUnverified)
+        XCTAssertTrue(snapshot.tampered)
+        XCTAssertTrue(snapshot.hasUninstall)
+        XCTAssertFalse(snapshot.uninstallActive)
+        XCTAssertNil(result.mergedInstallSpecs["acme-ai"])
+
+        // Safe scan rules remain active despite downgrade
+        let mergedProfile = try XCTUnwrap(result.mergedProfiles.first { $0.id == "acme-ai" })
+        XCTAssertGreaterThan(mergedProfile.rules.count, 0)
+        XCTAssertEqual(snapshot.ruleCount, mergedProfile.rules.count)
+    }
+
+    // MARK: - 3. Local Unverified Pack Strips Uninstall & Drops Unsafe SafetyGuard Rules
+
+    func testLocalUnverifiedPackAlwaysStripsUninstallAndDropsUnsafeSafetyGuardRules() throws {
+        let manifest = """
+        {
+          "schemaVersion": "1.0",
+          "id": "local-acme",
+          "kind": "client",
+          "version": "1.0.0",
+          "minCoreVersion": "2.0.0",
+          "name": "Local Acme",
+          "description": "本地未验证插件测试",
+          "protectedSummary": "保护用户凭据",
+          "platforms": {
+            "macos": {
+              "rules": [
+                {
+                  "id": "local-acme-valid-cache",
+                  "displayName": "合法缓存",
+                  "path": "{caches}/AcmeCache",
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "安全的缓存目录。"
+                },
+                {
+                  "id": "local-acme-unsafe-ssh",
+                  "displayName": "危险 SSH 规则",
+                  "path": "{home}/.ssh",
+                  "category": "temporary",
+                  "mode": "directory",
+                  "explanation": "应被 SafetyGuard 拦截。"
+                }
+              ],
+              "uninstall": {
+                "residues": [
+                  {
+                    "id": "local-acme-residue",
+                    "displayName": "残留缓存",
+                    "path": "{caches}/AcmeCache"
+                  }
+                ]
+              }
+            },
+            "windows": {
+              "rules": [
+                {
+                  "id": "local-acme-valid-cache",
+                  "displayName": "合法缓存",
+                  "path": "{localAppData}/AcmeCache",
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "安全的缓存目录。"
+                },
+                {
+                  "id": "local-acme-unsafe-ssh",
+                  "displayName": "危险 SSH 规则",
+                  "path": "{home}/.ssh",
+                  "category": "temporary",
+                  "mode": "directory",
+                  "explanation": "应被 SafetyGuard 拦截。"
+                }
+              ],
+              "uninstall": {
+                "residues": [
+                  {
+                    "id": "local-acme-residue",
+                    "displayName": "残留缓存",
+                    "path": "{localAppData}/AcmeCache"
+                  }
+                ]
+              }
+            },
+            "linux": {
+              "rules": [
+                {
+                  "id": "local-acme-valid-cache",
+                  "displayName": "合法缓存",
+                  "path": "{xdgCache}/AcmeCache",
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "安全的缓存目录。"
+                },
+                {
+                  "id": "local-acme-unsafe-ssh",
+                  "displayName": "危险 SSH 规则",
+                  "path": "{home}/.ssh",
+                  "category": "temporary",
+                  "mode": "directory",
+                  "explanation": "应被 SafetyGuard 拦截。"
+                }
+              ],
+              "uninstall": {
+                "residues": [
+                  {
+                    "id": "local-acme-residue",
+                    "displayName": "残留缓存",
+                    "path": "{xdgCache}/AcmeCache"
+                  }
+                ]
+              }
+            }
+          }
+        }
+        """
+        _ = try installPack(directoryName: "local-acme", manifestJSON: manifest)
+
+        let result = makeLoader().loadAndMerge(
+            builtInProfiles: builtInProfiles(),
+            builtInInstallSpecs: builtInInstallSpecs()
+        )
+
+        let snapshot = try XCTUnwrap(result.snapshots.first { $0.id == "local-acme" })
+        XCTAssertEqual(snapshot.status, .active)
+        XCTAssertEqual(snapshot.trustTier, .localUnverified)
+        XCTAssertFalse(snapshot.tampered)
+        XCTAssertTrue(snapshot.hasUninstall)
+        XCTAssertFalse(snapshot.uninstallActive)
+        XCTAssertNil(result.mergedInstallSpecs["local-acme"])
+
+        XCTAssertEqual(snapshot.ruleCount, 1)
+        XCTAssertEqual(snapshot.droppedRules.count, 1)
+        XCTAssertEqual(snapshot.droppedRules.first?.ruleID, "local-acme-unsafe-ssh")
+        XCTAssertFalse(snapshot.droppedRules.first?.reason.isEmpty ?? true)
+        XCTAssertNotNil(snapshot.droppedRules.first?.reasonMessage)
+
+        let mergedProfile = try XCTUnwrap(result.mergedProfiles.first { $0.id == "local-acme" })
+        XCTAssertEqual(mergedProfile.rules.map(\.id), ["local-acme-valid-cache"])
+    }
+
+    // MARK: - 4. Rejects Built-in ID Collision, Unsupported minCoreVersion & Dir Mismatch
+
+    func testRejectsBuiltInIDCollisionAndUnsupportedMinCoreVersion() throws {
+        // Collides with built-in "codex"
+        _ = try installPack(
+            directoryName: "codex",
+            manifestJSON: fullClientManifest(id: "codex", name: "Fake Codex")
+        )
+        // Requires future core version 99.0.0
+        _ = try installPack(
+            directoryName: "future-ai",
+            manifestJSON: fullClientManifest(id: "future-ai", name: "Future AI", minCoreVersion: "99.0.0")
+        )
+        // Directory name does not match manifest.id
+        _ = try installPack(
+            directoryName: "wrong-dir-name",
+            manifestJSON: fullClientManifest(id: "actual-id", name: "Mismatched Dir")
+        )
+
+        let baseProfiles = builtInProfiles()
+        let baseCodex = try XCTUnwrap(baseProfiles.first { $0.id == "codex" })
+        let result = makeLoader(currentCoreVersion: "2.0.0").loadAndMerge(
+            builtInProfiles: baseProfiles,
+            builtInInstallSpecs: builtInInstallSpecs()
+        )
+
+        let codexSnap = try XCTUnwrap(result.snapshots.first { $0.id == "codex" })
+        XCTAssertEqual(codexSnap.status, .error)
+        XCTAssertEqual(codexSnap.errorMessage, LocalizedMessage(key: "plugin.error.idConflictsWithBuiltIn"))
+        XCTAssertFalse(codexSnap.uninstallActive)
+
+        let futureSnap = try XCTUnwrap(result.snapshots.first { $0.id == "future-ai" })
+        XCTAssertEqual(futureSnap.status, .error)
+        XCTAssertEqual(futureSnap.errorMessage, LocalizedMessage(key: "plugin.error.coreVersionTooOld"))
+
+        let mismatchSnap = try XCTUnwrap(result.snapshots.first { $0.id == "wrong-dir-name" || $0.id == "actual-id" })
+        XCTAssertEqual(mismatchSnap.status, .error)
+
+        // Built-in codex is completely unchanged and none of the broken plugins were merged
+        XCTAssertEqual(result.mergedProfiles.count, baseProfiles.count)
+        let mergedCodex = try XCTUnwrap(result.mergedProfiles.first { $0.id == "codex" })
+        XCTAssertEqual(mergedCodex, baseCodex)
+        XCTAssertNil(result.mergedProfiles.first { $0.id == "future-ai" })
+        XCTAssertNil(result.mergedProfiles.first { $0.id == "actual-id" })
+    }
+
+    // MARK: - 5. Extension Pack Appends Only Without Overriding Existing or Protected Rules
+
+    func testExtensionPackAppendsRulesOnlyWithoutOverridingExistingOrProtectedRules() throws {
+        let validExtensionManifest = """
+        {
+          "schemaVersion": "1.0",
+          "id": "codex-extra",
+          "kind": "extension",
+          "extendsClientId": "codex",
+          "version": "1.0.0",
+          "minCoreVersion": "2.0.0",
+          "name": "Codex Extra",
+          "description": "补充 Codex 扩展缓存规则",
+          "platforms": {
+            "macos": {
+              "rules": [
+                {
+                  "id": "codex-extra-cache",
+                  "displayName": "Codex 扩展缓存",
+                  "path": "{caches}/CodexExtra",
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "新增的 Codex 扩展缓存目录。"
+                },
+                {
+                  "id": "codex-cli-cache",
+                  "displayName": "试图覆盖既有规则",
+                  "path": "{caches}/HijackedCodexCache",
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "不应覆盖内置 codex-cli-cache。"
+                }
+              ]
+            },
+            "windows": {
+              "rules": [
+                {
+                  "id": "codex-extra-cache",
+                  "displayName": "Codex 扩展缓存",
+                  "path": "{localAppData}/CodexExtra",
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "新增的 Codex 扩展缓存目录。"
+                },
+                {
+                  "id": "codex-cli-cache",
+                  "displayName": "试图覆盖既有规则",
+                  "path": "{localAppData}/HijackedCodexCache",
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "不应覆盖内置 codex-cli-cache。"
+                }
+              ]
+            },
+            "linux": {
+              "rules": [
+                {
+                  "id": "codex-extra-cache",
+                  "displayName": "Codex 扩展缓存",
+                  "path": "{xdgCache}/CodexExtra",
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "新增的 Codex 扩展缓存目录。"
+                },
+                {
+                  "id": "codex-cli-cache",
+                  "displayName": "试图覆盖既有规则",
+                  "path": "{xdgCache}/HijackedCodexCache",
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "不应覆盖内置 codex-cli-cache。"
+                }
+              ]
+            }
+          }
+        }
+        """
+        let missingTargetManifest = """
+        {
+          "schemaVersion": "1.0",
+          "id": "ghost-extra",
+          "kind": "extension",
+          "extendsClientId": "does-not-exist",
+          "version": "1.0.0",
+          "minCoreVersion": "2.0.0",
+          "name": "Ghost Extra",
+          "description": "目标客户端不存在",
+          "platforms": {
+            "macos": { "rules": [{ "id": "ghost-r1", "displayName": "R1", "path": "{caches}/Ghost", "category": "cache", "mode": "directory", "explanation": "x" }] },
+            "windows": { "rules": [{ "id": "ghost-r1", "displayName": "R1", "path": "{localAppData}/Ghost", "category": "cache", "mode": "directory", "explanation": "x" }] },
+            "linux": { "rules": [{ "id": "ghost-r1", "displayName": "R1", "path": "{xdgCache}/Ghost", "category": "cache", "mode": "directory", "explanation": "x" }] }
+          }
+        }
+        """
+        let forbiddenUninstallExtensionManifest = """
+        {
+          "schemaVersion": "1.0",
+          "id": "codex-bad-uninstall",
+          "kind": "extension",
+          "extendsClientId": "codex",
+          "version": "1.0.0",
+          "minCoreVersion": "2.0.0",
+          "name": "Bad Extension",
+          "description": "扩展不得声明卸载规则",
+          "platforms": {
+            "macos": {
+              "rules": [{ "id": "bad-ext-r1", "displayName": "R1", "path": "{caches}/BadExt", "category": "cache", "mode": "directory", "explanation": "x" }],
+              "uninstall": { "residues": [{ "id": "bad-res", "displayName": "Bad", "path": "{caches}/BadExt" }] }
+            },
+            "windows": {
+              "rules": [{ "id": "bad-ext-r1", "displayName": "R1", "path": "{localAppData}/BadExt", "category": "cache", "mode": "directory", "explanation": "x" }],
+              "uninstall": { "residues": [{ "id": "bad-res", "displayName": "Bad", "path": "{localAppData}/BadExt" }] }
+            },
+            "linux": {
+              "rules": [{ "id": "bad-ext-r1", "displayName": "R1", "path": "{xdgCache}/BadExt", "category": "cache", "mode": "directory", "explanation": "x" }],
+              "uninstall": { "residues": [{ "id": "bad-res", "displayName": "Bad", "path": "{xdgCache}/BadExt" }] }
+            }
+          }
+        }
+        """
+        _ = try installPack(directoryName: "codex-extra", manifestJSON: validExtensionManifest)
+        _ = try installPack(directoryName: "ghost-extra", manifestJSON: missingTargetManifest)
+        _ = try installPack(directoryName: "codex-bad-uninstall", manifestJSON: forbiddenUninstallExtensionManifest)
+
+        let baseProfiles = builtInProfiles()
+        let baseCodex = try XCTUnwrap(baseProfiles.first { $0.id == "codex" })
+        let baseCodexCliCache = try XCTUnwrap(baseCodex.rules.first { $0.id == "codex-cli-cache" })
+        let baseProtectedRules = baseCodex.rules.filter { $0.category == .protectedData }
+
+        let result = makeLoader().loadAndMerge(
+            builtInProfiles: baseProfiles,
+            builtInInstallSpecs: builtInInstallSpecs()
+        )
+
+        // codex-extra succeeds, appends 1 rule, drops colliding rule
+        let extSnap = try XCTUnwrap(result.snapshots.first { $0.id == "codex-extra" })
+        XCTAssertEqual(extSnap.status, .active)
+        XCTAssertEqual(extSnap.kind, .extension)
+        XCTAssertEqual(extSnap.extendsClientID, "codex")
+        XCTAssertEqual(extSnap.ruleCount, 1)
+        XCTAssertEqual(extSnap.droppedRules.count, 1)
+        XCTAssertEqual(extSnap.droppedRules.first?.ruleID, "codex-cli-cache")
+        XCTAssertFalse(extSnap.hasUninstall)
+        XCTAssertFalse(extSnap.uninstallActive)
+
+        // ghost-extra fails with targetClientMissing
+        let ghostSnap = try XCTUnwrap(result.snapshots.first { $0.id == "ghost-extra" })
+        XCTAssertEqual(ghostSnap.status, .error)
+        XCTAssertEqual(ghostSnap.errorMessage, LocalizedMessage(key: "plugin.error.targetClientMissing"))
+
+        // codex-bad-uninstall fails because extensions cannot declare uninstall
+        let badExtSnap = try XCTUnwrap(result.snapshots.first { $0.id == "codex-bad-uninstall" })
+        XCTAssertEqual(badExtSnap.status, .error)
+        XCTAssertFalse(badExtSnap.uninstallActive)
+
+        // Verify codex merged rules: exact original codex-cli-cache & protected rules untouched + 1 appended rule
+        let mergedCodex = try XCTUnwrap(result.mergedProfiles.first { $0.id == "codex" })
+        XCTAssertEqual(mergedCodex.rules.count, baseCodex.rules.count + 1)
+        XCTAssertEqual(mergedCodex.rules.first { $0.id == "codex-cli-cache" }, baseCodexCliCache)
+        XCTAssertEqual(mergedCodex.rules.filter { $0.category == .protectedData }, baseProtectedRules)
+        XCTAssertEqual(mergedCodex.rules.last?.id, "codex-extra-cache")
+    }
+
+    // MARK: - 6. Disabled Plugin Is Not Merged
+
+    func testDisabledPluginIsNotMerged() throws {
+        let (_, manifestData) = try installPack(
+            directoryName: "disabled-ai",
+            manifestJSON: fullClientManifest(id: "disabled-ai", name: "Disabled AI"),
+            logoPNG: Self.minimalValidPNG
+        )
+        let sha = CoreSHA256.hexDigest(of: manifestData)
+        try store.saveState(
+            PluginStateFile(
+                schemaVersion: 1,
+                plugins: [
+                    "disabled-ai": PluginStateRecord(
+                        enabled: false,
+                        trustTier: .officialRegistry,
+                        manifestSha256: sha,
+                        installedAt: "2026-12-01T00:00:00Z"
+                    )
+                ]
+            )
+        )
+
+        let baseProfiles = builtInProfiles()
+        let baseSpecs = builtInInstallSpecs()
+        let result = makeLoader().loadAndMerge(
+            builtInProfiles: baseProfiles,
+            builtInInstallSpecs: baseSpecs
+        )
+
+        let snapshot = try XCTUnwrap(result.snapshots.first { $0.id == "disabled-ai" })
+        XCTAssertFalse(snapshot.enabled)
+        XCTAssertEqual(snapshot.status, .disabled)
+        XCTAssertEqual(snapshot.trustTier, .officialRegistry)
+        XCTAssertFalse(snapshot.tampered)
+        XCTAssertFalse(snapshot.uninstallActive)
+        XCTAssertEqual(snapshot.ruleCount, 0)
+        XCTAssertNotNil(snapshot.logoDataURL)
+
+        XCTAssertNil(result.mergedProfiles.first { $0.id == "disabled-ai" })
+        XCTAssertNil(result.mergedInstallSpecs["disabled-ai"])
+        XCTAssertEqual(result.mergedProfiles.count, baseProfiles.count)
+    }
+
+    // MARK: - 7. InstallRuleCatalog.decodePluginSpec Validation & Edge Cases
+
+    func testInstallRuleCatalogDecodePluginSpecValidatesPlaceholdersAndPackages() throws {
+        let rawUninstallJSON = """
+        {
+          "binaries": [
+            {
+              "id": "acme-bin",
+              "displayName": "Acme CLI",
+              "paths": ["{home}/.local/bin/acme", "{home}/../escape/evil"],
+              "processNames": ["acme"]
+            }
+          ],
+          "packages": [
+            {
+              "id": "valid-npm",
+              "displayName": "Acme npm",
+              "manager": "npm",
+              "name": "@acme/cli",
+              "processNames": ["acme"]
+            },
+            {
+              "id": "invalid-pkg",
+              "displayName": "Evil pkg",
+              "manager": "npm",
+              "name": "evil;rm -rf /"
+            },
+            {
+              "id": "invalid-brew",
+              "displayName": "Brew missing kind",
+              "manager": "brew",
+              "name": "acme-cli"
+            }
+          ],
+          "dataRoots": [
+            {
+              "id": "valid-cred",
+              "displayName": "Acme Home",
+              "path": "{home}/.acme-ai",
+              "tier": "credentials"
+            },
+            {
+              "id": "invalid-tier",
+              "displayName": "Bad Tier",
+              "path": "{home}/.acme-app",
+              "tier": "app"
+            }
+          ]
+        }
+        """
+
+        let spec = try InstallRuleCatalog.decodePluginSpec(
+            profileID: "acme-ai",
+            from: Data(rawUninstallJSON.utf8),
+            platform: platform
+        )
+
+        XCTAssertEqual(spec.profileID, "acme-ai")
+        XCTAssertEqual(spec.binaries.count, 1)
+        XCTAssertEqual(spec.binaries.first?.urls.count, 1)
+        XCTAssertEqual(spec.packages.map(\.id), ["valid-npm"])
+        XCTAssertEqual(spec.dataRoots.map(\.id), ["valid-cred"])
+    }
+
+    // MARK: - 8. Electron Template includeCachedData=false & Non-PNG Logo Ignored
+
+    func testElectronTemplateWithoutCachedDataAndInvalidLogoIgnored() throws {
+        let (_, manifestData) = try installPack(
+            directoryName: "slim-ai",
+            manifestJSON: fullClientManifest(id: "slim-ai", includeCachedData: false),
+            logoPNG: Data("<svg>not-a-png</svg>".utf8)
+        )
+        let sha = CoreSHA256.hexDigest(of: manifestData)
+        try store.saveState(
+            PluginStateFile(
+                schemaVersion: 1,
+                plugins: [
+                    "slim-ai": PluginStateRecord(
+                        enabled: true,
+                        trustTier: .officialRegistry,
+                        manifestSha256: sha,
+                        installedAt: "2026-12-01T00:00:00Z"
+                    )
+                ]
+            )
+        )
+
+        let result = makeLoader().loadAndMerge(
+            builtInProfiles: builtInProfiles(),
+            builtInInstallSpecs: builtInInstallSpecs()
+        )
+
+        let snapshot = try XCTUnwrap(result.snapshots.first { $0.id == "slim-ai" })
+        XCTAssertEqual(snapshot.status, .active)
+        XCTAssertNil(snapshot.logoDataURL)
+
+        let profile = try XCTUnwrap(result.mergedProfiles.first { $0.id == "slim-ai" })
+        let ruleIDs = Set(profile.rules.map(\.id))
+        // 1 direct session rule + 10 base electronCache rules (CachedData & CachedExtensionVSIXs omitted)
+        XCTAssertEqual(profile.rules.count, 11)
+        XCTAssertFalse(ruleIDs.contains("slim-ai-desktop-cached-data"))
+        XCTAssertFalse(ruleIDs.contains("slim-ai-desktop-cached-vsix"))
+        XCTAssertTrue(ruleIDs.contains("slim-ai-desktop-cache"))
+        XCTAssertTrue(ruleIDs.contains("slim-ai-desktop-shader-cache"))
+    }
+
+    // MARK: - 9. Missing SHA-256 on Official Pack & Themed Logos / Directory SafetyGuard
+
+    func testOfficialRegistryWithMissingSha256DowngradesAndDirectoryModeBlocksClientRoot() throws {
+        let manifest = """
+        {
+          "schemaVersion": "1.0",
+          "id": "themed-ai",
+          "kind": "client",
+          "version": "1.0.0",
+          "minCoreVersion": "2.0.0",
+          "name": "Themed AI",
+          "description": "测试缺失摘要降级与目录级安全拦截",
+          "protectedSummary": "保护用户配置",
+          "platforms": {
+            "macos": {
+              "rules": [
+                {
+                  "id": "themed-ai-cache",
+                  "displayName": "合法缓存",
+                  "path": "{caches}/ThemedAI",
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "合法缓存。"
+                },
+                {
+                  "id": "themed-ai-bad-root",
+                  "displayName": "禁止整目录清理客户端根目录",
+                  "path": "{home}/.codex",
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "directory 模式不得清理受保护根目录。"
+                }
+              ],
+              "uninstall": {
+                "residues": [
+                  { "id": "themed-res", "displayName": "残留", "path": "{caches}/ThemedAI" }
+                ]
+              }
+            },
+            "windows": {
+              "rules": [
+                {
+                  "id": "themed-ai-cache",
+                  "displayName": "合法缓存",
+                  "path": "{localAppData}/ThemedAI",
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "合法缓存。"
+                },
+                {
+                  "id": "themed-ai-bad-root",
+                  "displayName": "禁止整目录清理客户端根目录",
+                  "path": "{home}/.codex",
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "directory 模式不得清理受保护根目录。"
+                }
+              ],
+              "uninstall": {
+                "residues": [
+                  { "id": "themed-res", "displayName": "残留", "path": "{localAppData}/ThemedAI" }
+                ]
+              }
+            },
+            "linux": {
+              "rules": [
+                {
+                  "id": "themed-ai-cache",
+                  "displayName": "合法缓存",
+                  "path": "{xdgCache}/ThemedAI",
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "合法缓存。"
+                },
+                {
+                  "id": "themed-ai-bad-root",
+                  "displayName": "禁止整目录清理客户端根目录",
+                  "path": "{home}/.codex",
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "directory 模式不得清理受保护根目录。"
+                }
+              ],
+              "uninstall": {
+                "residues": [
+                  { "id": "themed-res", "displayName": "残留", "path": "{xdgCache}/ThemedAI" }
+                ]
+              }
+            }
+          }
+        }
+        """
+        let zhBundle = """
+        {
+          "name": "主题 AI",
+          "description": "中文说明"
+        }
+        """
+        let (packDir, _) = try installPack(
+            directoryName: "themed-ai",
+            manifestJSON: manifest,
+            zhCNJSON: zhBundle
+        )
+        try Self.minimalValidPNG.write(to: packDir.appendingPathComponent("logo-light.png"))
+        try Self.minimalValidPNG.write(to: packDir.appendingPathComponent("logo-dark.png"))
+
+        // State claims officialRegistry but has no manifestSha256
+        try store.saveState(
+            PluginStateFile(
+                schemaVersion: 1,
+                plugins: [
+                    "themed-ai": PluginStateRecord(
+                        enabled: true,
+                        trustTier: .officialRegistry,
+                        manifestSha256: nil,
+                        installedAt: "2026-12-01T00:00:00Z"
+                    )
+                ]
+            )
+        )
+
+        let result = makeLoader().loadAndMerge(
+            builtInProfiles: builtInProfiles(),
+            builtInInstallSpecs: builtInInstallSpecs()
+        )
+
+        let snapshot = try XCTUnwrap(result.snapshots.first { $0.id == "themed-ai" })
+        XCTAssertEqual(snapshot.status, .active)
+        XCTAssertEqual(snapshot.trustTier, .localUnverified)
+        XCTAssertTrue(snapshot.tampered)
+        XCTAssertTrue(snapshot.hasUninstall)
+        XCTAssertFalse(snapshot.uninstallActive)
+        XCTAssertNil(result.mergedInstallSpecs["themed-ai"])
+        XCTAssertEqual(snapshot.ruleCount, 1)
+        XCTAssertEqual(snapshot.droppedRules.map(\.ruleID), ["themed-ai-bad-root"])
+        XCTAssertTrue(snapshot.logoLightDataURL?.hasPrefix("data:image/png;base64,") == true)
+        XCTAssertTrue(snapshot.logoDarkDataURL?.hasPrefix("data:image/png;base64,") == true)
+        XCTAssertEqual(snapshot.locales["zh-CN"]?.name, "主题 AI")
+    }
+}

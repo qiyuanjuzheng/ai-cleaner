@@ -2,6 +2,7 @@
 name = "ai-cleaner-desktop"
 version = "2.0.0"
 description = "AI Cleaner cross-platform desktop host (Tauri 2)"
+license = "MIT"
 edition = "2021"
 publish = false
 

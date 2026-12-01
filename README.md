@@ -241,3 +241,9 @@ ai-cleaner/
 ├── .github/workflows/            # Three-platform testing, packaging, and automated release
 └── site/                         # Website
 ```
+
+---
+
+## License
+
+Released under the [MIT License](LICENSE).

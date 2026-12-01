@@ -242,3 +242,9 @@ ai-cleaner/
 ├── .github/workflows/            # 三端测试、打包与自动发布
 └── site/                         # 官网
 ```
+
+---
+
+## 开源协议
+
+本项目基于 [MIT License](LICENSE) 开源发布。

@@ -78,7 +78,17 @@ final class BuiltInRulesAndEndToEndTests: XCTestCase {
         XCTAssertEqual(profiles.count, expectedCoreIDs.count)
         XCTAssertEqual(Set(profiles.map(\.id)), expectedCoreIDs)
 
-        let safetyGuard = SafetyGuard(homeDirectory: sandbox.homeURL)
+        // BuiltInClientRules.allProfiles 为 macOS 规则包；在 Windows runner 上模拟 macOS 安全策略，
+        // 避免误套用 Windows 的 Documents 子树限制（Linux 与 macOS 均允许 Documents/Codex 规则校验）。
+        let validationPlatform: PlatformKind = HostPlatformAdapter.shared.platform == .windows
+            ? .macos
+            : HostPlatformAdapter.shared.platform
+        let macPlatform = SandboxPlatformAdapter(
+            wrapping: HostPlatformAdapter.shared,
+            platform: validationPlatform,
+            homeDirectory: sandbox.homeURL
+        )
+        let safetyGuard = SafetyGuard(platform: macPlatform, homeDirectory: sandbox.homeURL)
         var seenRuleIDs: Set<String> = []
 
         for profile in profiles {

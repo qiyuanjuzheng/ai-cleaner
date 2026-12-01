@@ -766,6 +766,10 @@ export const EN_RULE_COPY: Readonly<Record<string, LocalizedRuleCopy>> = {
     "displayName": "Shader Cache (GrShaderCache)",
     "explanation": "Compiled Skia graphics shader cache. Rebuilt automatically on demand after cleanup."
   },
+  "codex-document-workspaces": {
+    "displayName": "Chat Workspaces (Documents/Codex)",
+    "explanation": "Scratch workspace folders created by Codex Desktop chats (containing temporary scripts and chat outputs), linked to matching sessions by working path. Review before selecting individually."
+  },
   "codex-generated-images": {
     "displayName": "Generated Image Artifacts",
     "explanation": "Local cached images generated during chats. Safe to clean if exported or no longer needed."

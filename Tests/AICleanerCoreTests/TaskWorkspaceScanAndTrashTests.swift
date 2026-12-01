@@ -728,6 +728,168 @@ final class TaskWorkspaceScanAndTrashTests: XCTestCase {
         let workspaceItem = try XCTUnwrap(items.first { $0.ruleID == "multica-task-workspaces" })
         XCTAssertEqual(workspaceItem.displayName, "ai-cleaner · AICL-27 · 修复 Multica 任务沙箱漏扫问题")
     }
+
+    func testCodexDocumentWorkspacesAssociateWithSessionsGroupByDateAndRespectProtection() throws {
+        // 1. 验证日期分桶分组名格式，避免多个不同日期的 `new-chat` 全部撞名
+        XCTAssertEqual(
+            SessionProjectID.workspace("/Users/test/Documents/Codex/2026-12-01/new-chat").name,
+            "2026-12-01 · new-chat"
+        )
+        XCTAssertEqual(
+            SessionProjectID.workspace("/Users/test/Documents/Codex/2026-11-19/new-chat").name,
+            "2026-11-19 · new-chat"
+        )
+
+        // 2. 构建 ~/Documents/Codex/<YYYY-MM-DD>/<slug> 结构
+        let docsCodexRoot = try sandbox.createDirectory(relativeToHome: "Documents/Codex")
+
+        // (a) 关联活跃会话的对话目录（含 work/、outputs/，并验证包含 .git/ 和 AGENTS.md 时不被误跳过）
+        let chatWorkspace = try sandbox.createDirectory(relativeToHome: "Documents/Codex/2026-12-01/new-chat")
+        let chatWork = try sandbox.createDirectory(relativeToHome: "Documents/Codex/2026-12-01/new-chat/work")
+        let chatOutputs = try sandbox.createDirectory(relativeToHome: "Documents/Codex/2026-12-01/new-chat/outputs")
+        let chatGitDir = try sandbox.createDirectory(relativeToHome: "Documents/Codex/2026-12-01/new-chat/.git")
+        try "ref: refs/heads/main\n".write(to: chatGitDir.appendingPathComponent("HEAD"), atomically: true, encoding: .utf8)
+        try "AGENTS".write(to: chatWorkspace.appendingPathComponent("AGENTS.md"), atomically: true, encoding: .utf8)
+        try Data(repeating: 0x22, count: 4096).write(to: chatWork.appendingPathComponent("scratch.py"))
+        try "report".write(to: chatOutputs.appendingPathComponent("summary.md"), atomically: true, encoding: .utf8)
+
+        // (b) 孤儿对话目录（无对应 .jsonl 会话）
+        let orphanWorkspace = try sandbox.createDirectory(relativeToHome: "Documents/Codex/2026-11-19/new-chat")
+        let orphanWork = try sandbox.createDirectory(relativeToHome: "Documents/Codex/2026-11-19/new-chat/work")
+        _ = try sandbox.createDirectory(relativeToHome: "Documents/Codex/2026-11-19/new-chat/outputs")
+        try "old temp".write(to: orphanWork.appendingPathComponent("draft.txt"), atomically: true, encoding: .utf8)
+
+        // (c) 空壳目录（仅空 work/ + outputs/，应自动跳过不刷屏）
+        _ = try sandbox.createDirectory(relativeToHome: "Documents/Codex/2026-12-01/new-chat-empty/work")
+        _ = try sandbox.createDirectory(relativeToHome: "Documents/Codex/2026-12-01/new-chat-empty/outputs")
+
+        // (d) 无 work/outputs 标记的普通文件夹（应忽略）
+        let randomFolder = try sandbox.createDirectory(relativeToHome: "Documents/Codex/2026-12-01/manual-notes")
+        try "keep".write(to: randomFolder.appendingPathComponent("notes.md"), atomically: true, encoding: .utf8)
+
+        // 3. 构建指向 2026-12-01/new-chat 的 Codex 会话记录
+        let sessionsDir = try sandbox.createDirectory(relativeToHome: ".codex/sessions/2026/12/01")
+        let sessionUUID = "01a22b79-4f70-75f3-9d23-2d77ff4951b8"
+        let sessionFile = sessionsDir.appendingPathComponent("rollout-2026-12-01T08-57-00-\(sessionUUID).jsonl")
+        let sessionJSONL = """
+        {"timestamp":"2026-12-01T08:57:00Z","type":"session_meta","payload":{"id":"\(sessionUUID)","cwd":"\(PlatformPath.normalize(chatWorkspace))"}}
+        {"timestamp":"2026-12-01T08:57:02Z","type":"event_msg","payload":{"type":"user_message","message":"帮我整理插件系统的设计文档"}}
+        """
+        try sessionJSONL.write(to: sessionFile, atomically: true, encoding: .utf8)
+
+        // 在 macOS/Linux 上使用宿主平台（避免 Linux /tmp 被 normalizeTempPath 改写为不存在的 /private/tmp）；
+        // 在 Windows 上模拟 macOS 平台以验证 macOS 专属的 Documents/Codex 规则行为。
+        let simulatedPlatform: PlatformKind = HostPlatformAdapter.shared.platform == .windows
+            ? .macos
+            : HostPlatformAdapter.shared.platform
+        let platform = SandboxPlatformAdapter(
+            wrapping: HostPlatformAdapter.shared,
+            platform: simulatedPlatform,
+            homeDirectory: sandbox.homeURL
+        )
+
+        // 验证 Documents/Codex 容器根本身仍受保护、禁止整体清理
+        let safetyGuard = SafetyGuard(platform: platform, homeDirectory: sandbox.homeURL)
+        XCTAssertTrue(safetyGuard.validateBuiltInContainer(docsCodexRoot).isAllowed)
+        XCTAssertFalse(safetyGuard.validateTarget(docsCodexRoot, safetyProfile: .ephemeralWorkspace).isAllowed)
+
+        let profile = AIClientProfile(
+            id: "codex",
+            name: "Codex",
+            symbolName: "cpu",
+            accentToken: "codex",
+            description: "Codex",
+            protectedSummary: "Protected",
+            rules: [
+                // 故意把 document-workspaces 放在前面，验证优先级保证 codex-sessions 先扫并反哺标题
+                ScanRule(
+                    id: "codex-document-workspaces",
+                    displayName: "对话工作目录 (Documents/Codex)",
+                    path: "Documents/Codex",
+                    category: .sessions,
+                    mode: .taskWorkspaces,
+                    recommendation: .reviewSuggested,
+                    explanation: "Codex 对话工作目录",
+                    safetyProfile: .ephemeralWorkspace,
+                    workspaceMaxDepth: 2,
+                    anyMarkers: ["work", "outputs"]
+                ),
+                ScanRule(
+                    id: "codex-sessions",
+                    displayName: "聊天会话记录",
+                    path: ".codex/sessions",
+                    category: .sessions,
+                    mode: .recursiveFiles,
+                    explanation: "Codex 会话",
+                    allowedFileSuffixes: [".jsonl", ".jsonl.zst"]
+                )
+            ]
+        )
+
+        let engine = ScanEngine(
+            homeDirectory: sandbox.homeURL,
+            builtInProfiles: [profile],
+            systemTempRoot: nil,
+            platform: platform
+        )
+        let report = engine.scan()
+        let items = try XCTUnwrap(report.clientSummaries.first?.items)
+
+        let docItems = items.filter { $0.ruleID == "codex-document-workspaces" }
+        XCTAssertEqual(docItems.count, 2)
+
+        let linkedWorkspaceItem = try XCTUnwrap(docItems.first { PlatformPath.normalize($0.url) == PlatformPath.normalize(chatWorkspace) })
+        XCTAssertEqual(linkedWorkspaceItem.displayName, "2026-12-01 · new-chat · 帮我整理插件系统的设计文档")
+        XCTAssertEqual(linkedWorkspaceItem.sessionProjectName, "2026-12-01 · new-chat")
+        XCTAssertEqual(linkedWorkspaceItem.recommendation, .reviewSuggested)
+        XCTAssertTrue(linkedWorkspaceItem.requiresIndividualSelection)
+
+        let orphanItem = try XCTUnwrap(docItems.first { PlatformPath.normalize($0.url) == PlatformPath.normalize(orphanWorkspace) })
+        XCTAssertEqual(orphanItem.displayName, "2026-11-19 · new-chat")
+        XCTAssertEqual(orphanItem.sessionProjectName, "2026-11-19 · new-chat")
+        XCTAssertTrue(orphanItem.requiresIndividualSelection)
+
+        let sessionItem = try XCTUnwrap(items.first { $0.ruleID == "codex-sessions" })
+        XCTAssertEqual(sessionItem.sessionProjectName, "2026-12-01 · new-chat")
+
+        // 4. 验证工作目录与对应会话文件自动合并到同一个会话分组
+        let catalog = ProjectSessionCatalog(items: items)
+        let chatWorkspaceNormalized = PlatformPath.normalize(chatWorkspace)
+        let group = try XCTUnwrap(catalog.projects.first { $0.id == .workspace(chatWorkspaceNormalized) })
+        XCTAssertEqual(group.id.name, "2026-12-01 · new-chat")
+        XCTAssertEqual(
+            Set(group.sessions.map(\.id)),
+            Set([sessionItem.id, linkedWorkspaceItem.id])
+        )
+
+        // 5. 验证受保护项目拦截 & 取消保护后可安全移入废纸篓（不被 wouldRemoveWorkspace 误拦）
+        let protectionStore = ProjectProtectionStore(
+            storageURL: sandbox.homeURL.appendingPathComponent("protected-projects.json")
+        )
+        try protectionStore.save([chatWorkspaceNormalized])
+        let fakeTrashDir = try sandbox.createDirectory(relativeToHome: "codex-doc-trash")
+        let cleaner = TrashCleaner(platform: platform, performer: SandboxMoveTrashPerformer(trashDir: fakeTrashDir))
+
+        let blocked = cleaner.trash(
+            items: [linkedWorkspaceItem],
+            projectCatalog: catalog,
+            projectProtectionStore: protectionStore,
+            verifyProjectSelection: true
+        )
+        XCTAssertTrue(blocked.trashedItems.isEmpty)
+        XCTAssertEqual(blocked.skippedProtectedItems.first?.reasonMessage?.key, "core.projectProtected")
+
+        try protectionStore.save([])
+        let cleaned = cleaner.trash(
+            items: [linkedWorkspaceItem],
+            projectCatalog: catalog,
+            projectProtectionStore: protectionStore,
+            verifyProjectSelection: true
+        )
+        XCTAssertEqual(cleaned.trashedItems.count, 1)
+        XCTAssertTrue(cleaned.failedItems.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: PlatformPath.fileSystemPath(for: chatWorkspace)))
+    }
 }
 
 private final class LockPathBox: @unchecked Sendable {

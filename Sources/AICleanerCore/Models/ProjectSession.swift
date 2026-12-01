@@ -39,21 +39,39 @@ public enum SessionProjectID: Hashable, Sendable {
     public var name: String {
         guard let workspacePath else { return "未识别项目" }
         let last = PlatformPath.lastPathComponent(workspacePath)
-        guard last.lowercased() == "workdir",
-              let taskDir = PlatformPath.parent(of: workspacePath) else {
-            return last
+        if last.lowercased() == "workdir",
+           let taskDir = PlatformPath.parent(of: workspacePath) {
+            let rawTaskName = PlatformPath.lastPathComponent(taskDir)
+            guard !rawTaskName.isEmpty, rawTaskName != "/" else { return last }
+            let taskLabel = Self.formatTaskLabel(rawTaskName)
+            if let projectDir = PlatformPath.parent(of: taskDir) {
+                let rawProject = PlatformPath.lastPathComponent(projectDir)
+                if let cleanedProject = Self.cleanWorkspaceProjectSlug(rawProject),
+                   cleanedProject.lowercased() != taskLabel.lowercased() {
+                    return "\(cleanedProject) · \(taskLabel)"
+                }
+            }
+            return taskLabel
         }
-        let rawTaskName = PlatformPath.lastPathComponent(taskDir)
-        guard !rawTaskName.isEmpty, rawTaskName != "/" else { return last }
-        let taskLabel = Self.formatTaskLabel(rawTaskName)
-        if let projectDir = PlatformPath.parent(of: taskDir) {
-            let rawProject = PlatformPath.lastPathComponent(projectDir)
-            if let cleanedProject = Self.cleanWorkspaceProjectSlug(rawProject),
-               cleanedProject.lowercased() != taskLabel.lowercased() {
-                return "\(cleanedProject) · \(taskLabel)"
+        // 日期分桶会话工作目录（如 `~/Documents/Codex/2026-12-01/new-chat` → `2026-12-01 · new-chat`）
+        if let parentDir = PlatformPath.parent(of: workspacePath),
+           !PlatformPath.isRoot(parentDir) {
+            let parentName = PlatformPath.lastPathComponent(parentDir)
+            if Self.isDateBucketDirectoryName(parentName) {
+                return "\(parentName) · \(last)"
             }
         }
-        return taskLabel
+        return last
+    }
+
+    /// 判断目录名是否为 `YYYY-MM-DD` 日期分桶（如 `2026-12-01`）。
+    static func isDateBucketDirectoryName(_ name: String) -> Bool {
+        let bytes = Array(name.utf8)
+        guard bytes.count == 10, bytes[4] == UInt8(ascii: "-"), bytes[7] == UInt8(ascii: "-") else {
+            return false
+        }
+        let digitIndices = [0, 1, 2, 3, 5, 6, 8, 9]
+        return digitIndices.allSatisfy { bytes[$0] >= UInt8(ascii: "0") && bytes[$0] <= UInt8(ascii: "9") }
     }
 
     static func formatTaskLabel(_ rawTask: String) -> String {

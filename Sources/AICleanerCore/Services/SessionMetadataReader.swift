@@ -1238,6 +1238,10 @@ public struct SessionMetadataReader: Sendable {
                     )
                     // preferExisting = true，确保绝不覆盖 session_index.jsonl 中的标题
                     index.register(sessionID: id, record: record, preferExisting: true)
+                    if let cwd {
+                        let mergedRecord = index.lookup(sessionID: id) ?? record
+                        index.register(workspacePath: cwd, record: mergedRecord, preferExisting: true)
+                    }
 
                     if let sourceRaw = Self.nonBlank(row[3]),
                        let parentID = Self.extractParentThreadID(fromSourceJSON: sourceRaw) {
@@ -2272,6 +2276,13 @@ public struct SessionMetadataReader: Sendable {
                 }
             }
         }
+        // 日期分桶工作目录（如 `~/Documents/Codex/2026-12-01/new-chat` → `2026-12-01 · new-chat`）
+        if let parentPath = PlatformPath.parent(of: normalized), !PlatformPath.isRoot(parentPath) {
+            let parentName = PlatformPath.lastPathComponent(parentPath)
+            if SessionProjectID.isDateBucketDirectoryName(parentName) {
+                return "\(parentName) · \(last)"
+            }
+        }
         return last
     }
 
@@ -2747,11 +2758,10 @@ public struct SessionMetadataReader: Sendable {
             ? readTaskWorkspaceGCMeta(at: itemURL.appendingPathComponent(".gc_meta.json"))
             : nil
 
-        // 反查同一工作目录（严格按完整路径匹配，避免所有 `workdir` 串名）已解析出的会话标题
-        let indexedSessionTitle: String? = worktreeInfo.flatMap { info in
-            let exactKey = PlatformPath.normalize(info.worktreeURL).lowercased()
-            return sessionIndex.byWorkspacePath[exactKey]?.bestTitle
-        }
+        // 反查同一工作目录（严格按完整路径匹配，避免所有 `workdir` / `new-chat` 串名）已解析出的会话标题
+        let lookupURL = worktreeInfo?.worktreeURL ?? itemURL
+        let exactKey = PlatformPath.normalize(lookupURL).lowercased()
+        let indexedSessionTitle = sessionIndex.byWorkspacePath[exactKey]?.bestTitle
 
         let resolvedSummary = gcMeta?.title ?? indexedSessionTitle
 
@@ -2782,9 +2792,9 @@ public struct SessionMetadataReader: Sendable {
         }
 
         // 若 worktree 指向用户的本地常规主仓库（`<repo>/.git`），记录主仓库路径作为项目证据，使「受保护项目」同样保护对应 worktree；
-        // 若 worktree 指向共享裸仓（如 Multica `.repos/<repo>.git`），则以 worktree 工作目录自身作为项目证据，
-        // 使其与对应 `pi-sessions` 会话自动合并到同一个「项目 · 任务」分组。
-        var evidence: SessionProjectEvidence? = nil
+        // 若指向共享裸仓（如 Multica `.repos/<repo>.git`）或独立对话工作目录（如 `~/Documents/Codex/<date>/<slug>`），
+        // 则以该工作目录自身作为项目证据，使其与对应会话自动合并到同一个会话分组。
+        let evidence: SessionProjectEvidence?
         if let worktreeInfo {
             if worktreeInfo.commonGitDirURL.lastPathComponent == ".git" {
                 let mainRepoPath = PlatformPath.normalize(worktreeInfo.commonGitDirURL.deletingLastPathComponent())
@@ -2794,12 +2804,24 @@ public struct SessionMetadataReader: Sendable {
                 evidence = SessionProjectEvidence.workspacePath(worktreePath)
                     .map(SessionProjectEvidence.reported)
             }
+        } else {
+            let workspacePath = PlatformPath.normalize(itemURL)
+            evidence = SessionProjectEvidence.workspacePath(workspacePath).map(SessionProjectEvidence.reported)
+        }
+
+        let resolvedProjectName: String?
+        if worktreeInfo == nil,
+           let cleanedParent,
+           SessionProjectID.isDateBucketDirectoryName(cleanedParent) {
+            resolvedProjectName = baseLabel
+        } else {
+            resolvedProjectName = projectName
         }
 
         return SessionItemMetadata(
             displayName: displayName,
             title: displayName,
-            projectName: projectName,
+            projectName: resolvedProjectName,
             projectEvidence: evidence
         )
     }

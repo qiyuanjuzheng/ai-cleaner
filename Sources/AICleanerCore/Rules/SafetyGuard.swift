@@ -673,6 +673,7 @@ public struct SafetyGuard: Sendable {
         ".codex/archived_sessions",
         ".codex/multica-sessions",
         ".codex/worktrees",
+        "Documents/Codex",
         ".cursor",
         ".cursor/chats",
         ".cursor/projects",

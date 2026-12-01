@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## [v1.8.0] - 2026-12-01
+
+### 新增
+
+- **codex**：scan Documents/Codex chat workspaces and associate with sessions (#84)
+
 ## [v1.7.0] - 2026-12-01
 
 ### 新增

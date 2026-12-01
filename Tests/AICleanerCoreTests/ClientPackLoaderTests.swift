@@ -1054,4 +1054,325 @@ final class ClientPackLoaderTests: XCTestCase {
         XCTAssertTrue(snapshot.logoDarkDataURL?.hasPrefix("data:image/png;base64,") == true)
         XCTAssertEqual(snapshot.locales["zh-CN"]?.name, "主题 AI")
     }
+
+    // MARK: - 10. Sanitize Unvalidated Homepage URLs Across Disabled, Error & Active Snapshots
+
+    func testSanitizesUnsafeHomepageInDisabledErrorAndActiveSnapshots() throws {
+        func makeManifest(id: String, homepage: String, minCoreVersion: String = "2.0.0") -> String {
+            """
+            {
+              "schemaVersion": "1.0",
+              "id": "\(id)",
+              "kind": "client",
+              "version": "1.0.0",
+              "minCoreVersion": "\(minCoreVersion)",
+              "name": "Homepage Test \(id)",
+              "homepage": "\(homepage)",
+              "description": "测试主页链接校验与清洗",
+              "protectedSummary": "保护用户凭据",
+              "platforms": {
+                "macos": { "rules": [{ "id": "\(id)-r1", "displayName": "Cache", "path": "{caches}/\(id)", "category": "cache", "mode": "directory", "explanation": "x" }] },
+                "windows": { "rules": [{ "id": "\(id)-r1", "displayName": "Cache", "path": "{localAppData}/\(id)", "category": "cache", "mode": "directory", "explanation": "x" }] },
+                "linux": { "rules": [{ "id": "\(id)-r1", "displayName": "Cache", "path": "{xdgCache}/\(id)", "category": "cache", "mode": "directory", "explanation": "x" }] }
+              }
+            }
+            """
+        }
+
+        // 1. Disabled pack with javascript: homepage -> homepage stripped to nil
+        _ = try installPack(
+            directoryName: "disabled-xss",
+            manifestJSON: makeManifest(id: "disabled-xss", homepage: "javascript:alert(1)")
+        )
+        // 2. Disabled pack with valid https:// homepage -> homepage preserved
+        _ = try installPack(
+            directoryName: "disabled-ok",
+            manifestJSON: makeManifest(id: "disabled-ok", homepage: "https://acme.ai/docs")
+        )
+        // 3. Error pack (minCoreVersion too new) with javascript: homepage -> homepage stripped to nil
+        _ = try installPack(
+            directoryName: "error-xss",
+            manifestJSON: makeManifest(id: "error-xss", homepage: "javascript:alert(2)", minCoreVersion: "99.0.0")
+        )
+        // 4. Active pack with whitespace in https:// URL -> rejected as error with homepage nil
+        _ = try installPack(
+            directoryName: "space-url",
+            manifestJSON: makeManifest(id: "space-url", homepage: "https://acme.ai/bad url")
+        )
+
+        try store.saveState(
+            PluginStateFile(
+                schemaVersion: 1,
+                plugins: [
+                    "disabled-xss": PluginStateRecord(enabled: false, trustTier: .localUnverified),
+                    "disabled-ok": PluginStateRecord(enabled: false, trustTier: .localUnverified)
+                ]
+            )
+        )
+
+        let result = makeLoader().loadAndMerge(
+            builtInProfiles: builtInProfiles(),
+            builtInInstallSpecs: builtInInstallSpecs()
+        )
+
+        let disabledXSS = try XCTUnwrap(result.snapshots.first { $0.id == "disabled-xss" })
+        XCTAssertEqual(disabledXSS.status, .disabled)
+        XCTAssertNil(disabledXSS.homepage)
+
+        let disabledOK = try XCTUnwrap(result.snapshots.first { $0.id == "disabled-ok" })
+        XCTAssertEqual(disabledOK.status, .disabled)
+        XCTAssertEqual(disabledOK.homepage, "https://acme.ai/docs")
+
+        let errorXSS = try XCTUnwrap(result.snapshots.first { $0.id == "error-xss" })
+        XCTAssertEqual(errorXSS.status, .error)
+        XCTAssertNil(errorXSS.homepage)
+
+        let spaceURL = try XCTUnwrap(result.snapshots.first { $0.id == "space-url" })
+        XCTAssertEqual(spaceURL.status, .error)
+        XCTAssertNil(spaceURL.homepage)
+    }
+
+    // MARK: - 11. Multi-Path Extension Rule Does Not Self-Collide; Distinct Extensions Still Collide
+
+    func testMultiPathExtensionRuleDoesNotSelfCollideWhileDistinctExtensionsStillCollide() throws {
+        let extAlphaManifest = """
+        {
+          "schemaVersion": "1.0",
+          "id": "codex-ext-alpha",
+          "kind": "extension",
+          "extendsClientId": "codex",
+          "version": "1.0.0",
+          "minCoreVersion": "2.0.0",
+          "name": "Codex Multi-Path Alpha",
+          "description": "测试同规则多路径不自冲突",
+          "platforms": {
+            "macos": {
+              "rules": [
+                {
+                  "id": "codex-multi-cache",
+                  "displayName": "多路径缓存",
+                  "paths": { "macos": ["{caches}/CodexMultiA", "{caches}/CodexMultiB"] },
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "多路径扩展缓存。"
+                }
+              ]
+            },
+            "windows": {
+              "rules": [
+                {
+                  "id": "codex-multi-cache",
+                  "displayName": "多路径缓存",
+                  "paths": { "windows": ["{localAppData}/CodexMultiA", "{localAppData}/CodexMultiB"] },
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "多路径扩展缓存。"
+                }
+              ]
+            },
+            "linux": {
+              "rules": [
+                {
+                  "id": "codex-multi-cache",
+                  "displayName": "多路径缓存",
+                  "paths": { "linux": ["{xdgCache}/CodexMultiA", "{xdgCache}/CodexMultiB"] },
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "多路径扩展缓存。"
+                }
+              ]
+            }
+          }
+        }
+        """
+
+        let extBetaManifest = """
+        {
+          "schemaVersion": "1.0",
+          "id": "codex-ext-beta",
+          "kind": "extension",
+          "extendsClientId": "codex",
+          "version": "1.0.0",
+          "minCoreVersion": "2.0.0",
+          "name": "Codex Colliding Beta",
+          "description": "测试不同扩展包之间的规则 ID 冲突仍被拦截",
+          "platforms": {
+            "macos": {
+              "rules": [
+                {
+                  "id": "codex-multi-cache",
+                  "displayName": "冲突缓存",
+                  "path": "{caches}/CodexMultiEvil",
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "应被拦截。"
+                }
+              ]
+            },
+            "windows": {
+              "rules": [
+                {
+                  "id": "codex-multi-cache",
+                  "displayName": "冲突缓存",
+                  "path": "{localAppData}/CodexMultiEvil",
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "应被拦截。"
+                }
+              ]
+            },
+            "linux": {
+              "rules": [
+                {
+                  "id": "codex-multi-cache",
+                  "displayName": "冲突缓存",
+                  "path": "{xdgCache}/CodexMultiEvil",
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "应被拦截。"
+                }
+              ]
+            }
+          }
+        }
+        """
+
+        _ = try installPack(directoryName: "codex-ext-alpha", manifestJSON: extAlphaManifest)
+        _ = try installPack(directoryName: "codex-ext-beta", manifestJSON: extBetaManifest)
+
+        let baseProfiles = builtInProfiles()
+        let baseCodex = try XCTUnwrap(baseProfiles.first { $0.id == "codex" })
+
+        let result = makeLoader().loadAndMerge(
+            builtInProfiles: baseProfiles,
+            builtInInstallSpecs: builtInInstallSpecs()
+        )
+
+        let alphaSnap = try XCTUnwrap(result.snapshots.first { $0.id == "codex-ext-alpha" })
+        XCTAssertEqual(alphaSnap.status, .active)
+        XCTAssertEqual(alphaSnap.ruleCount, 2)
+        XCTAssertTrue(alphaSnap.droppedRules.isEmpty)
+
+        let betaSnap = try XCTUnwrap(result.snapshots.first { $0.id == "codex-ext-beta" })
+        XCTAssertEqual(betaSnap.status, .active)
+        XCTAssertEqual(betaSnap.ruleCount, 0)
+        XCTAssertEqual(betaSnap.droppedRules.map(\.ruleID), ["codex-multi-cache"])
+        XCTAssertEqual(betaSnap.droppedRules.first?.reasonMessage?.key, "plugin.rule.dropped.idCollision")
+
+        let mergedCodex = try XCTUnwrap(result.mergedProfiles.first { $0.id == "codex" })
+        XCTAssertEqual(mergedCodex.rules.count, baseCodex.rules.count + 2)
+        let multiRules = mergedCodex.rules.filter { $0.id == "codex-multi-cache" }
+        XCTAssertEqual(multiRules.count, 2)
+        XCTAssertTrue(multiRules.contains { $0.path.hasSuffix("CodexMultiA") })
+        XCTAssertTrue(multiRules.contains { $0.path.hasSuffix("CodexMultiB") })
+        XCTAssertFalse(multiRules.contains { $0.path.hasSuffix("CodexMultiEvil") })
+    }
+
+    // MARK: - 12. Sanitize taskWorkspaces Markers, Lock Files & Worktree Subpath
+
+    func testTaskWorkspacesDropsUnsafeMarkersLockFilesAndWorktreeSubpath() throws {
+        func workspaceRulesJSON(root: String) -> String {
+            """
+            [
+              {
+                "id": "ws-valid-subdir",
+                "displayName": "合法任务沙箱",
+                "path": "\(root)/workspaces-a",
+                "category": "sessions",
+                "mode": "taskWorkspaces",
+                "recommendation": "reviewSuggested",
+                "safetyProfile": "ephemeralWorkspace",
+                "anyMarkers": [".task_marker"],
+                "lockFiles": [".task_lock"],
+                "worktreeSubpath": "workdir",
+                "explanation": "合法的任务沙箱规则。"
+              },
+              {
+                "id": "ws-valid-dot",
+                "displayName": "根目录即 worktree",
+                "path": "\(root)/workspaces-b",
+                "category": "sessions",
+                "mode": "taskWorkspaces",
+                "recommendation": "reviewSuggested",
+                "anyMarkers": [".git"],
+                "worktreeSubpath": ".",
+                "explanation": "允许 worktreeSubpath 为单点。"
+              },
+              {
+                "id": "ws-bad-worktree-traversal",
+                "displayName": "越界 worktreeSubpath",
+                "path": "\(root)/workspaces-c",
+                "category": "sessions",
+                "mode": "taskWorkspaces",
+                "recommendation": "reviewSuggested",
+                "safetyProfile": "ephemeralWorkspace",
+                "anyMarkers": [".task_marker"],
+                "worktreeSubpath": "../../unrelated-repo",
+                "explanation": "应被丢弃。"
+              },
+              {
+                "id": "ws-bad-marker-dot",
+                "displayName": "非法点号 marker",
+                "path": "\(root)/workspaces-d",
+                "category": "sessions",
+                "mode": "taskWorkspaces",
+                "recommendation": "reviewSuggested",
+                "safetyProfile": "ephemeralWorkspace",
+                "anyMarkers": ["."],
+                "explanation": "应被丢弃。"
+              },
+              {
+                "id": "ws-bad-lockfile-slash",
+                "displayName": "非法带斜杠锁文件",
+                "path": "\(root)/workspaces-e",
+                "category": "sessions",
+                "mode": "taskWorkspaces",
+                "recommendation": "reviewSuggested",
+                "anyMarkers": [".task_marker"],
+                "lockFiles": ["../escape.lock"],
+                "explanation": "应被丢弃。"
+              }
+            ]
+            """
+        }
+
+        let manifest = """
+        {
+          "schemaVersion": "1.0",
+          "id": "ws-plugin",
+          "kind": "client",
+          "version": "1.0.0",
+          "minCoreVersion": "2.0.0",
+          "name": "Workspace Plugin",
+          "description": "测试 taskWorkspaces 字段消毒",
+          "protectedSummary": "保护用户代码仓",
+          "platforms": {
+            "macos": { "rules": \(workspaceRulesJSON(root: "{home}/.ws-plugin")) },
+            "windows": { "rules": \(workspaceRulesJSON(root: "{home}/.ws-plugin")) },
+            "linux": { "rules": \(workspaceRulesJSON(root: "{home}/.ws-plugin")) }
+          }
+        }
+        """
+
+        _ = try installPack(directoryName: "ws-plugin", manifestJSON: manifest)
+
+        let result = makeLoader().loadAndMerge(
+            builtInProfiles: builtInProfiles(),
+            builtInInstallSpecs: builtInInstallSpecs()
+        )
+
+        let snapshot = try XCTUnwrap(result.snapshots.first { $0.id == "ws-plugin" })
+        XCTAssertEqual(snapshot.status, .active)
+        XCTAssertEqual(snapshot.ruleCount, 2)
+        XCTAssertEqual(
+            snapshot.droppedRules.map(\.ruleID),
+            ["ws-bad-worktree-traversal", "ws-bad-marker-dot", "ws-bad-lockfile-slash"]
+        )
+        for dropped in snapshot.droppedRules {
+            XCTAssertEqual(dropped.reasonMessage?.key, "plugin.rule.dropped.invalidWorkspaceField")
+        }
+
+        let profile = try XCTUnwrap(result.mergedProfiles.first { $0.id == "ws-plugin" })
+        XCTAssertEqual(profile.rules.map(\.id), ["ws-valid-subdir", "ws-valid-dot"])
+    }
 }

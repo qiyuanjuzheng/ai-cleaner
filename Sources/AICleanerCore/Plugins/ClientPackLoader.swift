@@ -196,12 +196,15 @@ public struct ClientPackLoader: Sendable {
                 continue
             case let .success(ruleOutcome):
                 let targetProfile = mergedProfiles[targetIndex]
-                var existingRuleIDs = Set(targetProfile.rules.map(\.id))
+                // Snapshot existing rule IDs before iterating so a single multi-path rule
+                // within this extension pack does not self-collide, while subsequent
+                // extension packs still see IDs claimed by earlier packs via `mergedProfiles`.
+                let targetExistingRuleIDs = Set(targetProfile.rules.map(\.id))
                 var appendedRules: [ScanRule] = []
                 var droppedRules = ruleOutcome.droppedRules
 
                 for rule in ruleOutcome.validRules {
-                    if existingRuleIDs.contains(rule.id) {
+                    if targetExistingRuleIDs.contains(rule.id) {
                         droppedRules.append(
                             DroppedPluginRule(
                                 ruleID: rule.id,
@@ -214,7 +217,6 @@ public struct ClientPackLoader: Sendable {
                             )
                         )
                     } else {
-                        existingRuleIDs.insert(rule.id)
                         appendedRules.append(rule)
                     }
                 }
@@ -429,7 +431,7 @@ public struct ClientPackLoader: Sendable {
                     version: manifest.version,
                     name: manifest.name,
                     author: manifest.author,
-                    homepage: manifest.homepage,
+                    homepage: Self.sanitizedHomepage(manifest.homepage),
                     description: manifest.description,
                     enabled: false,
                     status: .disabled,
@@ -480,8 +482,7 @@ public struct ClientPackLoader: Sendable {
             )
         }
 
-        if let homepage = manifest.homepage,
-           !(homepage.hasPrefix("https://") && homepage.count > "https://".count) {
+        if let homepage = manifest.homepage, !Self.isValidHTTPSURL(homepage) {
             return .finalized(
                 makeErrorSnapshot(
                     from: parsed,
@@ -746,6 +747,25 @@ public struct ClientPackLoader: Sendable {
             let effectiveRecommendation: CleanupRecommendation? =
                 (mode == .taskWorkspaces && recommendation == nil) ? .reviewSuggested : recommendation
 
+            let lockFiles = rawRule.lockFiles ?? []
+            let markersValid = anyMarkers.allSatisfy(Self.isSafeSingleFileName)
+            let lockFilesValid = lockFiles.allSatisfy(Self.isSafeSingleFileName)
+            let worktreeValid = rawRule.worktreeSubpath.map(Self.isSafeWorktreeSubpath) ?? true
+            if !markersValid || !lockFilesValid || !worktreeValid {
+                droppedRules.append(
+                    DroppedPluginRule(
+                        ruleID: rawRule.id,
+                        path: rawPaths.first ?? "",
+                        reason: "规则包含不安全的任务工作区字段（anyMarkers / lockFiles / worktreeSubpath）",
+                        reasonMessage: LocalizedMessage(
+                            key: "plugin.rule.dropped.invalidWorkspaceField",
+                            params: ["ruleID": .string(rawRule.id)]
+                        )
+                    )
+                )
+                continue
+            }
+
             for rawPath in rawPaths {
                 guard let resolvedPath = resolveScanRulePath(rawPath) else {
                     droppedRules.append(
@@ -777,7 +797,7 @@ public struct ClientPackLoader: Sendable {
                     excludeDirNames: rawRule.excludeDirNames ?? [],
                     skipHiddenDirs: rawRule.skipHiddenDirs ?? true,
                     anyMarkers: anyMarkers,
-                    lockFiles: rawRule.lockFiles ?? [],
+                    lockFiles: lockFiles,
                     worktreeSubpath: rawRule.worktreeSubpath,
                     promptExtraction: rawRule.promptExtraction
                 )
@@ -1030,7 +1050,7 @@ public struct ClientPackLoader: Sendable {
             version: m.version,
             name: m.name,
             author: m.author,
-            homepage: m.homepage,
+            homepage: Self.sanitizedHomepage(m.homepage),
             description: m.description,
             enabled: pack.enabled,
             status: .active,
@@ -1062,7 +1082,7 @@ public struct ClientPackLoader: Sendable {
             version: m.version,
             name: m.name,
             author: m.author,
-            homepage: m.homepage,
+            homepage: Self.sanitizedHomepage(m.homepage),
             description: m.description,
             enabled: pack.enabled,
             status: .error,
@@ -1088,6 +1108,59 @@ public struct ClientPackLoader: Sendable {
         !spec.binaries.isEmpty ||
         !spec.residues.isEmpty ||
         !spec.dataRoots.isEmpty
+    }
+
+    /// Validates an HTTPS URL with a non-empty host/path and no whitespace or ASCII control characters.
+    private static func isValidHTTPSURL(_ raw: String) -> Bool {
+        guard raw.hasPrefix("https://"), raw.count > "https://".count else {
+            return false
+        }
+        for byte in raw.utf8 where byte <= 0x20 || byte == 0x7F {
+            return false
+        }
+        return !raw.unicodeScalars.contains { $0.properties.isWhitespace }
+    }
+
+    private static func sanitizedHomepage(_ raw: String?) -> String? {
+        guard let raw, isValidHTTPSURL(raw) else { return nil }
+        return raw
+    }
+
+    /// Validates a single relative filename for `anyMarkers` / `lockFiles` (no path separators, `.`/`..`, or control chars).
+    private static func isSafeSingleFileName(_ name: String) -> Bool {
+        guard !name.isEmpty, name != ".", name != ".." else {
+            return false
+        }
+        for byte in name.utf8 {
+            if byte < 0x20 || byte == 0x7F || byte == 0x2F || byte == 0x5C {
+                return false
+            }
+        }
+        return true
+    }
+
+    /// Validates `worktreeSubpath`: either `"."` or a clean relative subpath with no leading/trailing `/`,
+    /// no `\`, no control chars, and no empty/`.`/`..` segments.
+    private static func isSafeWorktreeSubpath(_ subpath: String) -> Bool {
+        if subpath == "." {
+            return true
+        }
+        guard !subpath.isEmpty, !subpath.hasPrefix("/"), !subpath.hasSuffix("/") else {
+            return false
+        }
+        for byte in subpath.utf8 {
+            if byte < 0x20 || byte == 0x7F || byte == 0x5C {
+                return false
+            }
+        }
+        let segments = subpath.split(separator: "/", omittingEmptySubsequences: false)
+        guard !segments.isEmpty else { return false }
+        for segment in segments {
+            if segment.isEmpty || segment == "." || segment == ".." {
+                return false
+            }
+        }
+        return true
     }
 
     /// Strict SemVer `MAJOR.MINOR.PATCH` parser (`^[0-9]+\.[0-9]+\.[0-9]+$`).

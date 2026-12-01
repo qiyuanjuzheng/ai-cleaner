@@ -19,13 +19,15 @@ final class TaskWorkspaceScanAndTrashTests: XCTestCase {
         let hostedRoot = try sandbox.createDirectory(relativeToHome: "multica_workspaces_desktop-api.multica.ai")
         _ = try sandbox.createDirectory(relativeToHome: "multica_workspaces_desktop-api.multica.ai/.skill-cache")
         _ = try sandbox.createDirectory(relativeToHome: "other_folder")
+        #if !os(Windows)
         let externalTarget = try sandbox.createDirectory(relativeToHome: "external_target")
         let symlinkRoot = sandbox.homeURL.appendingPathComponent("multica_workspaces_symlink")
         try FileManager.default.createSymbolicLink(at: symlinkRoot, withDestinationURL: externalTarget)
+        #endif
 
         let platform = SandboxPlatformAdapter(
             wrapping: HostPlatformAdapter.shared,
-            platform: .macos,
+            platform: HostPlatformAdapter.shared.platform,
             homeDirectory: sandbox.homeURL
         )
 
@@ -76,7 +78,7 @@ final class TaskWorkspaceScanAndTrashTests: XCTestCase {
         _ = try sandbox.createDirectory(relativeToHome: ".hidden_dir")
         let platform = SandboxPlatformAdapter(
             wrapping: HostPlatformAdapter.shared,
-            platform: .macos,
+            platform: HostPlatformAdapter.shared.platform,
             homeDirectory: sandbox.homeURL
         )
 
@@ -117,10 +119,18 @@ final class TaskWorkspaceScanAndTrashTests: XCTestCase {
         try "{}".write(to: workdir.appendingPathComponent("config.json"), atomically: true, encoding: .utf8)
         try "export {}".write(to: workdir.appendingPathComponent("oauth.ts"), atomically: true, encoding: .utf8)
         try Data(repeating: 0x41, count: 1024).write(to: workdir.appendingPathComponent("cache.sqlite"))
+        #if !os(Windows)
         try FileManager.default.createSymbolicLink(
             at: codexHome.appendingPathComponent("auth.json"),
             withDestinationURL: externalAuth
         )
+        #else
+        try "{\"token\":\"ephemeral\"}".write(
+            to: codexHome.appendingPathComponent("auth.json"),
+            atomically: true,
+            encoding: .utf8
+        )
+        #endif
 
         // standard 档位必须拦截（保持既有防线零回归）
         XCTAssertFalse(safetyGuard.validateTargetRecursively(taskDir, safetyProfile: .standard).isAllowed)
@@ -134,6 +144,7 @@ final class TaskWorkspaceScanAndTrashTests: XCTestCase {
         XCTAssertGreaterThan(workspaceInspection.sizeBytes, 0)
 
         // 若目录内混入系统凭据目录（.ssh）或指向 .ssh 的符号链接，ephemeralWorkspace 仍必须硬拦截
+        #if !os(Windows)
         let sshDir = try sandbox.createDirectory(relativeToHome: ".ssh")
         let sshKey = sshDir.appendingPathComponent("id_ed25519")
         try "PRIVATE".write(to: sshKey, atomically: true, encoding: .utf8)
@@ -141,6 +152,7 @@ final class TaskWorkspaceScanAndTrashTests: XCTestCase {
         try FileManager.default.createSymbolicLink(at: evilLink, withDestinationURL: sshKey)
         XCTAssertFalse(safetyGuard.validateTargetRecursively(taskDir, safetyProfile: .ephemeralWorkspace).isAllowed)
         try FileManager.default.removeItem(at: evilLink)
+        #endif
 
         _ = try sandbox.createDirectory(relativeToHome: "multica_workspaces/demo/task-1/.ssh")
         XCTAssertFalse(safetyGuard.validateTargetRecursively(taskDir, safetyProfile: .ephemeralWorkspace).isAllowed)
@@ -152,25 +164,54 @@ final class TaskWorkspaceScanAndTrashTests: XCTestCase {
         XCTAssertFalse(safetyGuard.validateTarget(cursorWorktrees, safetyProfile: .ephemeralWorkspace).isAllowed)
     }
 
+    private func resolveTestGitExecutable() throws -> URL {
+        #if os(Windows)
+        let candidates = [
+            "C:\\Program Files\\Git\\cmd\\git.exe",
+            "C:\\Program Files\\Git\\bin\\git.exe",
+            "C:\\Program Files (x86)\\Git\\cmd\\git.exe"
+        ]
+        #else
+        let candidates = [
+            "/usr/bin/git",
+            "/opt/homebrew/bin/git",
+            "/usr/local/bin/git",
+            "/bin/git"
+        ]
+        #endif
+        for path in candidates where FileManager.default.isExecutableFile(atPath: path) {
+            return URL(fileURLWithPath: path)
+        }
+        throw XCTSkip("git executable not found on test host")
+    }
+
     private func runGit(_ args: [String], in directory: URL? = nil) throws -> String {
-        let gitURL = URL(fileURLWithPath: "/usr/bin/git")
+        let gitURL = try resolveTestGitExecutable()
         var fullArgs = args
         if let directory {
-            fullArgs = ["-C", directory.path] + args
+            fullArgs = ["-C", PlatformPath.fileSystemPath(for: directory)] + args
         }
+        var env: [String: String] = [
+            "LC_ALL": "C",
+            "GIT_TERMINAL_PROMPT": "0",
+            "GIT_AUTHOR_NAME": "Test",
+            "GIT_AUTHOR_EMAIL": "test@example.com",
+            "GIT_COMMITTER_NAME": "Test",
+            "GIT_COMMITTER_EMAIL": "test@example.com"
+        ]
+        #if os(Windows)
+        let processEnv = ProcessInfo.processInfo.environment
+        for key in ["SystemRoot", "COMSPEC", "PATH", "TEMP", "TMP", "USERPROFILE"] {
+            if let value = processEnv[key] { env[key] = value }
+        }
+        #else
+        env["PATH"] = "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin"
+        #endif
         let result = try XCTUnwrap(
             SystemProcessLauncher().run(
                 executable: gitURL,
                 arguments: fullArgs,
-                environment: [
-                    "LC_ALL": "C",
-                    "GIT_TERMINAL_PROMPT": "0",
-                    "GIT_AUTHOR_NAME": "Test",
-                    "GIT_AUTHOR_EMAIL": "test@example.com",
-                    "GIT_COMMITTER_NAME": "Test",
-                    "GIT_COMMITTER_EMAIL": "test@example.com",
-                    "PATH": "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin"
-                ],
+                environment: env,
                 timeout: 15,
                 outputLimit: 32 * 1024
             )
@@ -195,7 +236,8 @@ final class TaskWorkspaceScanAndTrashTests: XCTestCase {
         try "export {}".write(to: seedRepo.appendingPathComponent("oauth.ts"), atomically: true, encoding: .utf8)
         _ = try runGit(["add", "."], in: seedRepo)
         _ = try runGit(["commit", "-m", "initial"], in: seedRepo)
-        _ = try runGit(["clone", "--bare", seedRepo.path, bareRepo.path])
+        let bareRepoFS = PlatformPath.fileSystemPath(for: bareRepo)
+        _ = try runGit(["clone", "--bare", PlatformPath.fileSystemPath(for: seedRepo), bareRepoFS])
 
         // 共享目录（应被排除或单独归类，不当成任务）
         let skillCache = try sandbox.createDirectory(relativeToHome: "multica_workspaces_desktop-api.multica.ai/.skill-cache")
@@ -208,16 +250,24 @@ final class TaskWorkspaceScanAndTrashTests: XCTestCase {
             relativeToHome: "multica_workspaces_desktop-api.multica.ai/ai-cleaner-e6d4d93c2628/task-09d5897b8ac1"
         )
         let completedWorkdir = completedTask.appendingPathComponent("workdir")
-        _ = try runGit(["--git-dir", bareRepo.path, "worktree", "add", "-b", "branch-completed", completedWorkdir.path])
+        _ = try runGit(["--git-dir", bareRepoFS, "worktree", "add", "-b", "branch-completed", PlatformPath.fileSystemPath(for: completedWorkdir)])
         let buildDir = completedWorkdir.appendingPathComponent(".build")
         try FileManager.default.createDirectory(at: buildDir, withIntermediateDirectories: true)
         try Data(repeating: 0x55, count: 4096).write(to: buildDir.appendingPathComponent("artifact.o"))
         let codexHome = completedTask.appendingPathComponent("codex-home")
         try FileManager.default.createDirectory(at: codexHome, withIntermediateDirectories: true)
+        #if !os(Windows)
         try FileManager.default.createSymbolicLink(
             at: codexHome.appendingPathComponent("auth.json"),
             withDestinationURL: externalAuth
         )
+        #else
+        try "{\"token\":\"ephemeral\"}".write(
+            to: codexHome.appendingPathComponent("auth.json"),
+            atomically: true,
+            encoding: .utf8
+        )
+        #endif
         try "{\"completed_at\":\"2026-11-01T00:00:00Z\"}".write(
             to: completedTask.appendingPathComponent(".gc_meta.json"),
             atomically: true,
@@ -230,7 +280,7 @@ final class TaskWorkspaceScanAndTrashTests: XCTestCase {
             relativeToHome: "multica_workspaces_desktop-api.multica.ai/ai-cleaner-e6d4d93c2628/aicl-27-0bafb013c8bf"
         )
         let dirtyWorkdir = dirtyTask.appendingPathComponent("workdir")
-        _ = try runGit(["--git-dir", bareRepo.path, "worktree", "add", "-b", "branch-dirty", dirtyWorkdir.path])
+        _ = try runGit(["--git-dir", bareRepoFS, "worktree", "add", "-b", "branch-dirty", PlatformPath.fileSystemPath(for: dirtyWorkdir)])
         try "uncommitted work".write(to: dirtyWorkdir.appendingPathComponent("WIP.md"), atomically: true, encoding: .utf8)
         try "{\"completed_at\":\"2026-11-02T00:00:00Z\"}".write(
             to: dirtyTask.appendingPathComponent(".gc_meta.json"),
@@ -252,8 +302,8 @@ final class TaskWorkspaceScanAndTrashTests: XCTestCase {
             relativeToHome: "multica_workspaces_desktop-api.multica.ai/ai-cleaner-e6d4d93c2628/task-git-locked"
         )
         let gitLockedWorkdir = gitLockedTask.appendingPathComponent("workdir")
-        _ = try runGit(["--git-dir", bareRepo.path, "worktree", "add", "-b", "branch-locked", gitLockedWorkdir.path])
-        _ = try runGit(["--git-dir", bareRepo.path, "worktree", "lock", gitLockedWorkdir.path])
+        _ = try runGit(["--git-dir", bareRepoFS, "worktree", "add", "-b", "branch-locked", PlatformPath.fileSystemPath(for: gitLockedWorkdir)])
+        _ = try runGit(["--git-dir", bareRepoFS, "worktree", "lock", PlatformPath.fileSystemPath(for: gitLockedWorkdir)])
         try "{}".write(to: gitLockedTask.appendingPathComponent(".gc_meta.json"), atomically: true, encoding: .utf8)
 
         // (e) 无 marker 的普通目录（应被忽略）
@@ -266,7 +316,7 @@ final class TaskWorkspaceScanAndTrashTests: XCTestCase {
 
         let platform = SandboxPlatformAdapter(
             wrapping: HostPlatformAdapter.shared,
-            platform: .macos,
+            platform: HostPlatformAdapter.shared.platform,
             homeDirectory: sandbox.homeURL,
             activeLockOverride: { url in
                 lockBox.contains(PlatformPath.normalize(url))
@@ -356,6 +406,7 @@ final class TaskWorkspaceScanAndTrashTests: XCTestCase {
         let cleaner = TrashCleaner(platform: platform, performer: trashPerformer)
 
         // 模拟存在指向 completedWorkdir 的会话目录，确保 ephemeralWorkspace 不被 wouldRemoveWorkspace 误拦
+        let completedWorkdirNormalized = PlatformPath.normalize(completedWorkdir.standardizedFileURL)
         let syntheticSession = CleanableItem(
             clientID: "codex",
             clientName: "Codex",
@@ -371,10 +422,10 @@ final class TaskWorkspaceScanAndTrashTests: XCTestCase {
             modifiedAt: Date(),
             isDirectory: false,
             isCustom: false,
-            projectEvidence: .reported(completedWorkdir.path)
+            projectEvidence: .reported(completedWorkdirNormalized)
         )
         let catalog = ProjectSessionCatalog(items: [completedItem, dirtyItem, syntheticSession])
-        let completedGroup = try XCTUnwrap(catalog.projects.first { $0.id == .workspace(completedWorkdir.standardizedFileURL.path) })
+        let completedGroup = try XCTUnwrap(catalog.projects.first { $0.id == .workspace(completedWorkdirNormalized) })
         XCTAssertEqual(completedGroup.id.name, "ai-cleaner · task-09d5897b8ac1")
         XCTAssertEqual(
             Set(completedGroup.sessions.map(\.id)),
@@ -391,12 +442,12 @@ final class TaskWorkspaceScanAndTrashTests: XCTestCase {
         XCTAssertTrue(cleanupResult.skippedProtectedItems.isEmpty)
         XCTAssertTrue(cleanupResult.failedItems.isEmpty)
         // 原目录移走，废纸篓里完整保留，且 ~/.codex/auth.json 完好无损
-        XCTAssertFalse(FileManager.default.fileExists(atPath: completedTask.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: PlatformPath.fileSystemPath(for: completedTask)))
         let trashedLocation = try XCTUnwrap(cleanupResult.trashedItems.first?.resultingTrashURL)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: trashedLocation.appendingPathComponent("workdir/.build/artifact.o").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: PlatformPath.fileSystemPath(for: trashedLocation.appendingPathComponent("workdir/.build/artifact.o"))))
         XCTAssertEqual(try String(contentsOf: externalAuth, encoding: .utf8), "{\"token\":\"keep-me\"}")
         // Git worktree 登记已被 prune，分支已解锁可删
-        _ = try runGit(["--git-dir", bareRepo.path, "branch", "-D", "branch-completed"])
+        _ = try runGit(["--git-dir", bareRepoFS, "branch", "-D", "branch-completed"])
 
         // 3. 移入前若锁文件突然变为活跃状态，TrashCleaner 必须二次拦截
         let dirtyLock = dirtyTask.appendingPathComponent(".task_lock")
@@ -409,14 +460,14 @@ final class TaskWorkspaceScanAndTrashTests: XCTestCase {
 
         // 解除锁文件但加 git worktree lock，TrashCleaner 必须二次拦截
         lockBox.remove(PlatformPath.normalize(dirtyLock))
-        _ = try runGit(["--git-dir", bareRepo.path, "worktree", "lock", dirtyWorkdir.path])
+        _ = try runGit(["--git-dir", bareRepoFS, "worktree", "lock", PlatformPath.fileSystemPath(for: dirtyWorkdir)])
 
         let blockedByGitLock = cleaner.trash(items: [dirtyItem])
         XCTAssertTrue(blockedByGitLock.trashedItems.isEmpty)
         XCTAssertEqual(blockedByGitLock.skippedProtectedItems.first?.reasonMessage?.key, "safety.worktree.locked")
 
         // 避免 wsRoot 未使用警告
-        XCTAssertTrue(FileManager.default.fileExists(atPath: wsRoot.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: PlatformPath.fileSystemPath(for: wsRoot)))
     }
 
     func testCodexWorktreeRespectsProtectedMainProjectAndPrunesAfterTrash() throws {
@@ -428,11 +479,11 @@ final class TaskWorkspaceScanAndTrashTests: XCTestCase {
 
         _ = try sandbox.createDirectory(relativeToHome: ".codex/worktrees/2f46")
         let codexWorktree = sandbox.homeURL.appendingPathComponent(".codex/worktrees/2f46/my-app")
-        _ = try runGit(["worktree", "add", "-b", "codex-task", codexWorktree.path], in: mainRepo)
+        _ = try runGit(["worktree", "add", "-b", "codex-task", PlatformPath.fileSystemPath(for: codexWorktree)], in: mainRepo)
 
         let platform = SandboxPlatformAdapter(
             wrapping: HostPlatformAdapter.shared,
-            platform: .macos,
+            platform: HostPlatformAdapter.shared.platform,
             homeDirectory: sandbox.homeURL
         )
         let profile = AIClientProfile(
@@ -476,7 +527,7 @@ final class TaskWorkspaceScanAndTrashTests: XCTestCase {
         let protectionStore = ProjectProtectionStore(
             storageURL: sandbox.homeURL.appendingPathComponent("protected-projects.json")
         )
-        try protectionStore.save([mainRepo.standardizedFileURL.path])
+        try protectionStore.save([PlatformPath.normalize(mainRepo.standardizedFileURL)])
         let fakeTrashDir = try sandbox.createDirectory(relativeToHome: "codex-trash")
         let cleaner = TrashCleaner(platform: platform, performer: SandboxMoveTrashPerformer(trashDir: fakeTrashDir))
         let catalog = ProjectSessionCatalog(items: [item])
@@ -518,13 +569,14 @@ final class TaskWorkspaceScanAndTrashTests: XCTestCase {
         try "hello\n".write(to: seedRepo.appendingPathComponent("README.md"), atomically: true, encoding: .utf8)
         _ = try runGit(["add", "."], in: seedRepo)
         _ = try runGit(["commit", "-m", "init"], in: seedRepo)
-        _ = try runGit(["clone", "--bare", seedRepo.path, bareRepo.path])
+        let bareRepoFS = PlatformPath.fileSystemPath(for: bareRepo)
+        _ = try runGit(["clone", "--bare", PlatformPath.fileSystemPath(for: seedRepo), bareRepoFS])
 
         let issueTask = try sandbox.createDirectory(
             relativeToHome: "multica_workspaces/ai-cleaner-e6d4d93c2628/aicl-27-0bafb013c8bf"
         )
         let issueWorkdir = issueTask.appendingPathComponent("workdir")
-        _ = try runGit(["--git-dir", bareRepo.path, "worktree", "add", "-b", "issue-27", issueWorkdir.path])
+        _ = try runGit(["--git-dir", bareRepoFS, "worktree", "add", "-b", "issue-27", PlatformPath.fileSystemPath(for: issueWorkdir)])
         try "{\"kind\":\"issue\",\"completed_at\":\"2026-11-01T00:00:00Z\"}".write(
             to: issueTask.appendingPathComponent(".gc_meta.json"),
             atomically: true,
@@ -534,7 +586,7 @@ final class TaskWorkspaceScanAndTrashTests: XCTestCase {
         let piDir = try sandbox.createDirectory(relativeToHome: ".multica/pi-sessions")
         let issueSessionFile = piDir.appendingPathComponent("20261125T104419.jsonl")
         let issueJSONL = """
-        {"type":"session","id":"sess-issue-27","cwd":"\(issueWorkdir.path)"}
+        {"type":"session","id":"sess-issue-27","cwd":"\(PlatformPath.normalize(issueWorkdir))"}
         {"type":"message","message":{"role":"user","content":[{"type":"text","text":"You are running as a local coding agent for a Multica workspace.\\n\\nYour assigned issue ID is: abc-123\\nRun multica issue get abc-123 --output json"}]}}
         {"type":"message","message":{"role":"toolResult","toolName":"bash","content":[{"type":"text","text":"{\\"id\\":\\"abc-123\\",\\"identifier\\":\\"AICL-27\\",\\"title\\":\\"修复 Multica 任务沙箱漏扫问题\\"}"}]}}
         """
@@ -544,14 +596,14 @@ final class TaskWorkspaceScanAndTrashTests: XCTestCase {
         let chatWorkdir = sandbox.homeURL
             .appendingPathComponent("multica_workspaces/ai-cleaner-e6d4d93c2628/task-6a508b1e267c/workdir")
         let chatJSONL = """
-        {"type":"session","id":"sess-chat-1","cwd":"\(chatWorkdir.path)"}
+        {"type":"session","id":"sess-chat-1","cwd":"\(PlatformPath.normalize(chatWorkdir))"}
         {"type":"message","message":{"role":"user","content":[{"type":"text","text":"You are running as a chat assistant for a Multica workspace.\\n\\nUser message:\\n帮我排查一下规则引擎漏扫问题"}]}}
         """
         try chatJSONL.write(to: chatSessionFile, atomically: true, encoding: .utf8)
 
         let platform = SandboxPlatformAdapter(
             wrapping: HostPlatformAdapter.shared,
-            platform: .macos,
+            platform: HostPlatformAdapter.shared.platform,
             homeDirectory: sandbox.homeURL
         )
         let profile = AIClientProfile(

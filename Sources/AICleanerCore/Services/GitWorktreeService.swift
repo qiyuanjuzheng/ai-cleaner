@@ -124,7 +124,7 @@ public struct GitWorktreeService: Sendable {
                     "--porcelain",
                     "--untracked-files=normal"
                 ],
-                environment: Self.gitEnvironment(readOnly: true),
+                environment: gitEnvironment(readOnly: true),
                 timeout: Self.statusTimeout,
                 outputLimit: Self.outputLimit
             )
@@ -168,7 +168,7 @@ public struct GitWorktreeService: Sendable {
                 "worktree",
                 "prune"
             ],
-            environment: Self.gitEnvironment(readOnly: false),
+            environment: gitEnvironment(readOnly: false),
             timeout: Self.pruneTimeout,
             outputLimit: Self.outputLimit
         )
@@ -222,7 +222,9 @@ public struct GitWorktreeService: Sendable {
         case .windows:
             candidates = [
                 "C:\\Program Files\\Git\\cmd\\git.exe",
-                "C:\\Program Files (x86)\\Git\\cmd\\git.exe"
+                "C:\\Program Files\\Git\\bin\\git.exe",
+                "C:\\Program Files (x86)\\Git\\cmd\\git.exe",
+                "C:\\Program Files (x86)\\Git\\bin\\git.exe"
             ]
         }
         let fm = FileManager.default
@@ -232,12 +234,20 @@ public struct GitWorktreeService: Sendable {
         return nil
     }
 
-    private static func gitEnvironment(readOnly: Bool) -> [String: String] {
+    private func gitEnvironment(readOnly: Bool) -> [String: String] {
         var env: [String: String] = [
             "LC_ALL": "C",
-            "GIT_TERMINAL_PROMPT": "0",
-            "PATH": "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin"
+            "GIT_TERMINAL_PROMPT": "0"
         ]
+        if platform.platform == .windows {
+            for key in ["SystemRoot", "COMSPEC", "PATH", "TEMP", "TMP", "USERPROFILE"] {
+                if let value = platform.environmentVariable(key), !value.isEmpty {
+                    env[key] = value
+                }
+            }
+        } else {
+            env["PATH"] = "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin"
+        }
         if readOnly {
             env["GIT_OPTIONAL_LOCKS"] = "0"
         }

@@ -2787,10 +2787,11 @@ public struct SessionMetadataReader: Sendable {
         var evidence: SessionProjectEvidence? = nil
         if let worktreeInfo {
             if worktreeInfo.commonGitDirURL.lastPathComponent == ".git" {
-                let mainRepoPath = worktreeInfo.commonGitDirURL.deletingLastPathComponent().standardizedFileURL.path
+                let mainRepoPath = PlatformPath.normalize(worktreeInfo.commonGitDirURL.deletingLastPathComponent())
                 evidence = SessionProjectEvidence.workspacePath(mainRepoPath).map(SessionProjectEvidence.reported)
             } else {
-                evidence = SessionProjectEvidence.workspacePath(worktreeInfo.worktreeURL.standardizedFileURL.path)
+                let worktreePath = PlatformPath.normalize(worktreeInfo.worktreeURL)
+                evidence = SessionProjectEvidence.workspacePath(worktreePath)
                     .map(SessionProjectEvidence.reported)
             }
         }
@@ -2808,7 +2809,7 @@ public struct SessionMetadataReader: Sendable {
         guard let reader = adapter.openReadOnlyRegularFile(at: url) else { return nil }
         defer { reader.close() }
         guard let data = reader.read(upToCount: 16_384), !data.isEmpty,
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+              let json = Self.parseJSON(data) else {
             return nil
         }
         let identifierKeys = ["issue_identifier", "issueIdentifier", "task_identifier", "title", "task_title"]

@@ -328,6 +328,10 @@
       "displayName": "Git Worktrees (worktrees)",
       "explanation": "Isolated Git worktree copies created by Codex tasks. Checks for uncommitted changes and locks; requires individual selection and prunes Git worktree metadata after moving to Trash."
     },
+    "codex-document-workspaces": {
+      "displayName": "Chat Workspaces (Documents/Codex)",
+      "explanation": "Scratch workspace folders created by Codex Desktop chats (containing temporary scripts and chat outputs), linked to matching sessions by working path. Review before selecting individually."
+    },
     "codex-protected-memories": {
       "displayName": "Long-Term Memories (memories)",
       "explanation": "Long-term preferences and project memories saved across sessions. Not recommended to clean."

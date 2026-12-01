@@ -48,7 +48,7 @@ final class PortableRulePackTests: XCTestCase {
                         decision.isAllowed,
                         "Windows directory rule [\(rule.id)] conflicts with SafetyGuard: \(resolvedURL.path) -> \(decision.blockReason ?? "")"
                     )
-                case .children, .projectSessions, .recursiveFiles:
+                case .children, .projectSessions, .recursiveFiles, .taskWorkspaces:
                     let decision = safetyGuard.validateBuiltInContainer(resolvedURL)
                     XCTAssertTrue(
                         decision.isAllowed,
@@ -121,7 +121,7 @@ final class PortableRulePackTests: XCTestCase {
                         decision.isAllowed,
                         "Linux directory rule [\(rule.id)] conflicts with SafetyGuard: \(resolvedURL.path) -> \(decision.blockReason ?? "")"
                     )
-                case .children, .projectSessions, .recursiveFiles:
+                case .children, .projectSessions, .recursiveFiles, .taskWorkspaces:
                     let decision = safetyGuard.validateBuiltInContainer(resolvedURL)
                     XCTAssertTrue(
                         decision.isAllowed,

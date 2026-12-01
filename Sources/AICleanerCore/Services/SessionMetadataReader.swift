@@ -369,7 +369,8 @@ public struct SessionMetadataReader: Sendable {
 
     private func rolloutSessionMetadata(
         fileURL: URL,
-        sessionIndex: ClientSessionIndex
+        sessionIndex: ClientSessionIndex,
+        promptExtraction: PromptExtractionRule? = nil
     ) -> SessionItemMetadata {
         let fileName = fileURL.lastPathComponent
         let lowerName = fileName.lowercased()
@@ -380,7 +381,7 @@ public struct SessionMetadataReader: Sendable {
 
         let preview: SessionPreview
         if Self.isJSONLOrCompressedJSONL(lowerName) {
-            preview = readJSONLPreview(from: fileURL)
+            preview = readJSONLPreview(from: fileURL, promptExtraction: promptExtraction)
         } else {
             preview = SessionPreview()
         }
@@ -433,6 +434,7 @@ public struct SessionMetadataReader: Sendable {
         clientID: String = "",
         ruleID: String = "",
         sessionIndex: ClientSessionIndex = ClientSessionIndex(),
+        promptExtraction: PromptExtractionRule? = nil,
         fileManager: FileManager = .default
     ) -> SessionItemMetadata {
         let name = itemURL.lastPathComponent
@@ -440,12 +442,12 @@ public struct SessionMetadataReader: Sendable {
 
         // 1. Codex rollout 文件（含 .jsonl / .jsonl.zst / .jsonl.zstd）
         if !isDirectory && name.hasPrefix("rollout-") {
-            return rolloutSessionMetadata(fileURL: itemURL, sessionIndex: sessionIndex)
+            return rolloutSessionMetadata(fileURL: itemURL, sessionIndex: sessionIndex, promptExtraction: promptExtraction)
         }
 
         // 2. 常规或压缩 JSONL 文件（Claude transcripts、Multica pi-sessions、Copilot 等）
         if !isDirectory && Self.isJSONLOrCompressedJSONL(lowerName) {
-            let preview = readJSONLPreview(from: itemURL)
+            let preview = readJSONLPreview(from: itemURL, promptExtraction: promptExtraction)
             let sessionID = preview.sessionID ?? Self.extractSessionIdentifier(from: name, isDirectory: false)
             let indexed = sessionID.flatMap { sessionIndex.lookup(sessionID: $0) }
             let projectName = preview.projectName ?? indexed?.projectName
@@ -723,10 +725,13 @@ public struct SessionMetadataReader: Sendable {
     // MARK: - JSONL / Compressed JSONL Preview Reader
 
     /// 只读提取会话（支持明文 `.jsonl` 与 Zstandard 压缩 `.jsonl.zst` / `.jsonl.zstd`）的标题、项目和首条提问。
-    public func readJSONLPreview(from url: URL) -> SessionPreview {
+    public func readJSONLPreview(
+        from url: URL,
+        promptExtraction: PromptExtractionRule? = nil
+    ) -> SessionPreview {
         let lowerName = url.lastPathComponent.lowercased()
         if lowerName.hasSuffix(".zst") || lowerName.hasSuffix(".zstd") {
-            return readCompressedJSONLPreview(from: url)
+            return readCompressedJSONLPreview(from: url, promptExtraction: promptExtraction)
         }
 
         guard let handle = Self.openRegularFile(url, platform: platform) else {
@@ -773,7 +778,8 @@ public struct SessionMetadataReader: Sendable {
                             parentSessionID: &foundParentSessionID,
                             customTitle: &customTitle,
                             generatedTitle: &generatedTitle,
-                            summary: &summary
+                            summary: &summary,
+                            promptExtraction: promptExtraction
                         )
                         leftoverLine.removeAll(keepingCapacity: true)
                     }
@@ -790,7 +796,8 @@ public struct SessionMetadataReader: Sendable {
                         parentSessionID: &foundParentSessionID,
                         customTitle: &customTitle,
                         generatedTitle: &generatedTitle,
-                        summary: &summary
+                        summary: &summary,
+                        promptExtraction: promptExtraction
                     )
                 }
             }
@@ -816,7 +823,8 @@ public struct SessionMetadataReader: Sendable {
                 parentSessionID: &foundParentSessionID,
                 customTitle: &customTitle,
                 generatedTitle: &generatedTitle,
-                summary: &summary
+                summary: &summary,
+                promptExtraction: promptExtraction
             )
         }
 
@@ -861,7 +869,10 @@ public struct SessionMetadataReader: Sendable {
     }
 
     /// 严格只读、有界解压 `.jsonl.zst` / `.jsonl.zstd` 压缩会话归档头部并复用既有 JSONL 解析逻辑
-    func readCompressedJSONLPreview(from url: URL) -> SessionPreview {
+    func readCompressedJSONLPreview(
+        from url: URL,
+        promptExtraction: PromptExtractionRule? = nil
+    ) -> SessionPreview {
         let expectsEmbeddedTitle = url.lastPathComponent.lowercased().hasSuffix(".zstd")
         var scannedOffset = 0
         var scannedLines = 0
@@ -894,7 +905,8 @@ public struct SessionMetadataReader: Sendable {
                             parentSessionID: &foundParentSessionID,
                             customTitle: &customTitle,
                             generatedTitle: &generatedTitle,
-                            summary: &summary
+                            summary: &summary,
+                            promptExtraction: promptExtraction
                         )
                     }
                     lineStart = idx + 1
@@ -919,7 +931,8 @@ public struct SessionMetadataReader: Sendable {
                         parentSessionID: &foundParentSessionID,
                         customTitle: &customTitle,
                         generatedTitle: &generatedTitle,
-                        summary: &summary
+                        summary: &summary,
+                        promptExtraction: promptExtraction
                     )
                 }
             }
@@ -970,7 +983,10 @@ public struct SessionMetadataReader: Sendable {
     }
 
     /// 直接从内存中的 UTF-8 JSONL 字节流解析会话摘要（便于 `.zst` 解压流与单测复用）
-    func parseJSONLPreview(from data: Data) -> SessionPreview {
+    func parseJSONLPreview(
+        from data: Data,
+        promptExtraction: PromptExtractionRule? = nil
+    ) -> SessionPreview {
         guard !data.isEmpty else { return SessionPreview() }
         let lines = Self.splitLineSlices(data)
 
@@ -995,7 +1011,8 @@ public struct SessionMetadataReader: Sendable {
                 parentSessionID: &foundParentSessionID,
                 customTitle: &customTitle,
                 generatedTitle: &generatedTitle,
-                summary: &summary
+                summary: &summary,
+                promptExtraction: promptExtraction
             )
             if foundProjectName != nil && foundSnippet != nil && (customTitle != nil || generatedTitle != nil) {
                 break
@@ -1026,7 +1043,8 @@ public struct SessionMetadataReader: Sendable {
         parentSessionID: inout String?,
         customTitle: inout String?,
         generatedTitle: inout String?,
-        summary: inout String?
+        summary: inout String?,
+        promptExtraction: PromptExtractionRule? = nil
     ) {
         guard !lineData.isEmpty, scannedLines < Self.maxLinesToScan else { return }
         scannedLines += 1
@@ -1066,10 +1084,17 @@ public struct SessionMetadataReader: Sendable {
             }
         }
 
-        if snippet == nil, let userText = Self.extractUserMessage(from: json) {
-            if let cleaned = Self.sanitizePromptSnippet(userText) {
+        if snippet == nil, let userText = Self.extractUserMessage(from: json, promptExtraction: promptExtraction) {
+            if let cleaned = Self.sanitizePromptSnippet(userText, promptExtraction: promptExtraction) {
                 snippet = cleaned
             }
+        }
+
+        // 若规则声明了工具结果标题抽取配置，从工具返回 JSON 中提炼任务/工单标题
+        if generatedTitle == nil,
+           let promptExtraction,
+           let toolTitle = Self.extractToolResultTitle(in: json, rule: promptExtraction) {
+            generatedTitle = toolTitle
         }
 
         if customTitle == nil || generatedTitle == nil || summary == nil {
@@ -2229,12 +2254,21 @@ public struct SessionMetadataReader: Sendable {
         let normalized = PlatformPath.normalize(trimmed)
         let last = PlatformPath.lastPathComponent(normalized)
         guard !last.isEmpty && !PlatformPath.isRoot(normalized) else { return nil }
-        // 若末级目录为通用 workdir / worktree，补充上一级任务目录名以提高辨识度
+        // 若末级目录为通用 workdir / worktree，补充工作区名与格式化后的任务/Issue 标识
         if last == "workdir" || last == "worktree" {
             if let parentPath = PlatformPath.parent(of: normalized), !PlatformPath.isRoot(parentPath) {
-                let parent = PlatformPath.lastPathComponent(parentPath)
-                if !parent.isEmpty {
-                    return parent
+                let rawTask = PlatformPath.lastPathComponent(parentPath)
+                if !rawTask.isEmpty {
+                    let taskLabel = SessionProjectID.formatTaskLabel(rawTask)
+                    if let projectPath = PlatformPath.parent(of: parentPath),
+                       !PlatformPath.isRoot(projectPath),
+                       let cleanedProject = SessionProjectID.cleanWorkspaceProjectSlug(
+                           PlatformPath.lastPathComponent(projectPath)
+                       ),
+                       cleanedProject.lowercased() != taskLabel.lowercased() {
+                        return "\(cleanedProject) · \(taskLabel)"
+                    }
+                    return taskLabel
                 }
             }
         }
@@ -2376,7 +2410,10 @@ public struct SessionMetadataReader: Sendable {
         return (nil, extractShortIdentifier(from: remainder), nil)
     }
 
-    private static func extractUserMessage(from json: [String: Any]) -> String? {
+    private static func extractUserMessage(
+        from json: [String: Any],
+        promptExtraction: PromptExtractionRule? = nil
+    ) -> String? {
         let type = json["type"] as? String
 
         // 1. Claude Code: {"type":"user", "isSidechain":false, "message":{"role":"user","content":...}}
@@ -2385,22 +2422,22 @@ public struct SessionMetadataReader: Sendable {
             if (json["isSidechain"] as? Bool) == true { return nil }
             if let message = json["message"] as? [String: Any],
                let content = message["content"] {
-                return extractText(from: content)
+                return extractText(from: content, promptExtraction: promptExtraction)
             }
             if let content = json["content"] {
-                return extractText(from: content)
+                return extractText(from: content, promptExtraction: promptExtraction)
             }
         }
 
-        // 2. Pi / Multica / WorkBuddy / Codex 2025
+        // 2. Pi / WorkBuddy / Codex 2025 等通用 message 行
         if type == "message" {
             if let message = json["message"] as? [String: Any],
                (message["role"] as? String) == "user",
                let content = message["content"] {
-                return extractText(from: content)
+                return extractText(from: content, promptExtraction: promptExtraction)
             }
             if (json["role"] as? String) == "user", let content = json["content"] {
-                return extractText(from: content)
+                return extractText(from: content, promptExtraction: promptExtraction)
             }
         }
 
@@ -2410,7 +2447,7 @@ public struct SessionMetadataReader: Sendable {
            (payload["type"] as? String) == "message",
            (payload["role"] as? String) == "user",
            let content = payload["content"] {
-            return extractText(from: content)
+            return extractText(from: content, promptExtraction: promptExtraction)
         }
 
         // 4. Codex event_msg: {"type":"event_msg", "payload":{"type":"user_message","message":"..."}}
@@ -2418,36 +2455,39 @@ public struct SessionMetadataReader: Sendable {
            let payload = json["payload"] as? [String: Any],
            (payload["type"] as? String) == "user_message",
            let message = payload["message"] {
-            return extractText(from: message)
+            return extractText(from: message, promptExtraction: promptExtraction)
         }
 
         // 5. DeepSeek Harness: {"type":"user/message", "data":{"content":..., "role":"user"}}
         if type == "user/message",
            let data = json["data"] as? [String: Any],
            let content = data["content"] {
-            return extractText(from: content)
+            return extractText(from: content, promptExtraction: promptExtraction)
         }
 
         // 6. GitHub Copilot CLI: {"type":"user.message", "data":{"content":"..."}}
         if type == "user.message",
            let data = json["data"] as? [String: Any] {
-            if let content = data["content"], let text = extractText(from: content) {
+            if let content = data["content"], let text = extractText(from: content, promptExtraction: promptExtraction) {
                 return text
             }
-            if let transformed = data["transformedContent"], let text = extractText(from: transformed) {
+            if let transformed = data["transformedContent"], let text = extractText(from: transformed, promptExtraction: promptExtraction) {
                 return text
             }
         }
 
         // 7. Jan messages.jsonl: {"role":"user","content":...}
         if type == nil, (json["role"] as? String) == "user", let content = json["content"] {
-            return extractText(from: content)
+            return extractText(from: content, promptExtraction: promptExtraction)
         }
 
         return nil
     }
 
-    private static func extractText(from content: Any) -> String? {
+    private static func extractText(
+        from content: Any,
+        promptExtraction: PromptExtractionRule? = nil
+    ) -> String? {
         if let str = content as? String {
             return str
         }
@@ -2456,12 +2496,12 @@ public struct SessionMetadataReader: Sendable {
                 let blockType = (block["type"] as? String)?.lowercased() ?? "text"
                 guard blockType == "text" || blockType == "input_text" else { continue }
                 if let text = block["text"] as? String,
-                   let candidate = sanitizePromptSnippet(text) {
+                   let candidate = sanitizePromptSnippet(text, promptExtraction: promptExtraction) {
                     return candidate
                 }
                 if let textDict = block["text"] as? [String: Any],
                    let value = textDict["value"] as? String,
-                   let candidate = sanitizePromptSnippet(value) {
+                   let candidate = sanitizePromptSnippet(value, promptExtraction: promptExtraction) {
                     return candidate
                 }
             }
@@ -2494,8 +2534,132 @@ public struct SessionMetadataReader: Sendable {
         "<!-- BEGIN "
     ]
 
-    private static func sanitizePromptSnippet(_ raw: String) -> String? {
-        collapseAndTruncateText(raw, maxCharacters: maxSnippetCharacters)
+    private static func sanitizePromptSnippet(
+        _ raw: String,
+        promptExtraction: PromptExtractionRule? = nil
+    ) -> String? {
+        if let promptExtraction, !promptExtraction.boilerplatePrefixes.isEmpty {
+            let trimmedStart = raw.drop(while: \.isWhitespace)
+            if promptExtraction.boilerplatePrefixes.contains(where: { trimmedStart.hasPrefix($0) }) {
+                guard let extracted = extractMarkedPrompt(from: String(trimmedStart), rule: promptExtraction) else {
+                    return nil
+                }
+                return collapseAndTruncateText(extracted, maxCharacters: maxSnippetCharacters)
+            }
+        }
+        return collapseAndTruncateText(raw, maxCharacters: maxSnippetCharacters)
+    }
+
+    /// 按规则声明的 `inlineMarkers` / `blockMarkers` 从包装后的多段提示词中提取真实用户内容或任务标题。
+    private static func extractMarkedPrompt(from text: String, rule: PromptExtractionRule) -> String? {
+        guard !rule.inlineMarkers.isEmpty || !rule.blockMarkers.isEmpty else {
+            return nil
+        }
+        let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+            .map { String($0).trimmedWhitespaceAndNewlines() }
+
+        for line in lines {
+            for marker in rule.inlineMarkers where line.hasPrefix(marker) {
+                let value = String(line.dropFirst(marker.count)).trimmedWhitespaceAndNewlines()
+                if !value.isEmpty {
+                    return value
+                }
+            }
+        }
+
+        for (index, line) in lines.enumerated() {
+            for marker in rule.blockMarkers where line.hasPrefix(marker) {
+                let sameLine = String(line.dropFirst(marker.count)).trimmedWhitespaceAndNewlines()
+                if !sameLine.isEmpty {
+                    return sameLine
+                }
+                var collected: [String] = []
+                for next in lines[(index + 1)...] {
+                    if next.isEmpty {
+                        if !collected.isEmpty { break }
+                        continue
+                    }
+                    if next.hasPrefix("## ") || next.hasPrefix("---") {
+                        break
+                    }
+                    collected.append(next)
+                    if collected.joined(separator: " ").count >= maxSnippetCharacters * 2 {
+                        break
+                    }
+                }
+                let joined = collected.joined(separator: " ").trimmedWhitespaceAndNewlines()
+                if !joined.isEmpty {
+                    return joined
+                }
+            }
+        }
+        return nil
+    }
+
+    /// 按规则声明的 `toolResultTitleFields` / `toolResultContextKeys`，从工具返回的 JSON 文本中提取任务/工单标题。
+    private static func extractToolResultTitle(
+        in json: [String: Any],
+        rule: PromptExtractionRule
+    ) -> String? {
+        guard !rule.toolResultTitleFields.isEmpty else { return nil }
+        let type = json["type"] as? String
+        var candidateText: String? = nil
+
+        if type == "message", let message = json["message"] as? [String: Any] {
+            let role = (message["role"] as? String)?.lowercased() ?? ""
+            if role == "toolresult" || role == "tool" || role == "tool_result" {
+                candidateText = rawText(from: message["content"])
+            }
+        } else if type == "tool_result" {
+            candidateText = rawText(from: json["content"])
+        }
+
+        guard let text = candidateText else { return nil }
+        guard rule.toolResultTitleFields.contains(where: { text.contains("\"\($0)\"") }) else {
+            return nil
+        }
+        if !rule.toolResultContextKeys.isEmpty {
+            guard rule.toolResultContextKeys.contains(where: { text.contains("\"\($0)\"") }) else {
+                return nil
+            }
+        }
+
+        guard let startIdx = text.firstIndex(of: "{"),
+              let endIdx = text.lastIndex(of: "}"),
+              startIdx < endIdx else {
+            return nil
+        }
+        let slice = String(text[startIdx...endIdx])
+        guard let data = slice.data(using: .utf8),
+              let obj = parseJSON(data) else {
+            return nil
+        }
+        for field in rule.toolResultTitleFields {
+            guard let rawTitle = nonBlank(obj[field]),
+                  !rule.boilerplatePrefixes.contains(where: { rawTitle.hasPrefix($0) }) else {
+                continue
+            }
+            if let sanitized = sanitizeDatabaseTitle(rawTitle) {
+                return sanitized
+            }
+        }
+        return nil
+    }
+
+    private static func rawText(from content: Any?) -> String? {
+        if let str = content as? String { return str }
+        if let blocks = content as? [[String: Any]] {
+            var parts: [String] = []
+            for block in blocks {
+                if let t = block["text"] as? String {
+                    parts.append(t)
+                } else if let d = block["text"] as? [String: Any], let v = d["value"] as? String {
+                    parts.append(v)
+                }
+            }
+            return parts.isEmpty ? nil : parts.joined(separator: "\n")
+        }
+        return nil
     }
 
     private static func sanitizeDatabaseTitle(_ raw: String) -> String? {
@@ -2543,5 +2707,130 @@ public struct SessionMetadataReader: Sendable {
 
         guard count > 0 else { return nil }
         return truncated ? result + "…" : result
+    }
+
+    // MARK: - Task Workspaces & Worktrees
+
+    struct TaskWorkspaceGCMeta {
+        let title: String?
+        let kind: String?
+        let isLocalDirectory: Bool
+    }
+
+    /// 为隔离任务沙箱（如 Multica `task-*` / `aicl-*`）或 linked Git worktree 提炼友好的工作区名、Issue/任务标题与受保护项目证据。
+    func taskWorkspaceMetadata(
+        itemURL: URL,
+        parentFolderName: String?,
+        worktreeInfo: GitWorktreeInfo?,
+        hasGCCompletedMarker: Bool,
+        sessionIndex: ClientSessionIndex = ClientSessionIndex()
+    ) -> SessionItemMetadata {
+        let folderName = itemURL.lastPathComponent
+        let taskLabel = SessionProjectID.formatTaskLabel(folderName)
+        let cleanedParent = parentFolderName.flatMap(SessionProjectID.cleanWorkspaceProjectSlug)
+        let repoName = worktreeInfo?.repositoryName
+
+        // 优先使用非随机短哈希的工作区/项目名（如 Codex `~/.codex/worktrees/2f46/ai-cleaner` 中 folderName 即仓库名）
+        let projectName: String?
+        if let repoName, !repoName.isEmpty {
+            if let cleanedParent, !Self.looksLikeShortRandomID(cleanedParent) {
+                projectName = cleanedParent
+            } else {
+                projectName = repoName
+            }
+        } else {
+            projectName = cleanedParent
+        }
+
+        // 读取可选 `.gc_meta.json` 提取元数据（严格只读、限制字节数）
+        let gcMeta = hasGCCompletedMarker
+            ? readTaskWorkspaceGCMeta(at: itemURL.appendingPathComponent(".gc_meta.json"))
+            : nil
+
+        // 反查同一工作目录（严格按完整路径匹配，避免所有 `workdir` 串名）已解析出的会话标题
+        let indexedSessionTitle: String? = worktreeInfo.flatMap { info in
+            let exactKey = PlatformPath.normalize(info.worktreeURL).lowercased()
+            return sessionIndex.byWorkspacePath[exactKey]?.bestTitle
+        }
+
+        let resolvedSummary = gcMeta?.title ?? indexedSessionTitle
+
+        let baseLabel: String
+        if let projectName {
+            if projectName.lowercased() == taskLabel.lowercased(),
+               let parentFolderName,
+               !parentFolderName.isEmpty {
+                baseLabel = "\(projectName) · \(parentFolderName)"
+            } else if projectName.lowercased() != taskLabel.lowercased() {
+                baseLabel = "\(projectName) · \(taskLabel)"
+            } else {
+                baseLabel = taskLabel
+            }
+        } else {
+            baseLabel = taskLabel
+        }
+
+        let displayName: String
+        if let resolvedSummary, !resolvedSummary.isEmpty {
+            if resolvedSummary.lowercased().contains(taskLabel.lowercased()) {
+                displayName = projectName.map { "\($0) · \(resolvedSummary)" } ?? resolvedSummary
+            } else {
+                displayName = "\(baseLabel) · \(resolvedSummary)"
+            }
+        } else {
+            displayName = baseLabel
+        }
+
+        // 若 worktree 指向用户的本地常规主仓库（`<repo>/.git`），记录主仓库路径作为项目证据，使「受保护项目」同样保护对应 worktree；
+        // 若 worktree 指向共享裸仓（如 Multica `.repos/<repo>.git`），则以 worktree 工作目录自身作为项目证据，
+        // 使其与对应 `pi-sessions` 会话自动合并到同一个「项目 · 任务」分组。
+        var evidence: SessionProjectEvidence? = nil
+        if let worktreeInfo {
+            if worktreeInfo.commonGitDirURL.lastPathComponent == ".git" {
+                let mainRepoPath = PlatformPath.normalize(worktreeInfo.commonGitDirURL.deletingLastPathComponent())
+                evidence = SessionProjectEvidence.workspacePath(mainRepoPath).map(SessionProjectEvidence.reported)
+            } else {
+                let worktreePath = PlatformPath.normalize(worktreeInfo.worktreeURL)
+                evidence = SessionProjectEvidence.workspacePath(worktreePath)
+                    .map(SessionProjectEvidence.reported)
+            }
+        }
+
+        return SessionItemMetadata(
+            displayName: displayName,
+            title: displayName,
+            projectName: projectName,
+            projectEvidence: evidence
+        )
+    }
+
+    private func readTaskWorkspaceGCMeta(at url: URL) -> TaskWorkspaceGCMeta? {
+        let adapter = platform ?? HostPlatformAdapter.shared
+        guard let reader = adapter.openReadOnlyRegularFile(at: url) else { return nil }
+        defer { reader.close() }
+        guard let data = reader.read(upToCount: 16_384), !data.isEmpty,
+              let json = Self.parseJSON(data) else {
+            return nil
+        }
+        let identifierKeys = ["issue_identifier", "issueIdentifier", "task_identifier", "title", "task_title"]
+        var foundTitle: String? = nil
+        for key in identifierKeys {
+            if let value = json[key] as? String {
+                let cleaned = value.trimmedWhitespaceAndNewlines()
+                if !cleaned.isEmpty {
+                    foundTitle = Self.collapseAndTruncateText(cleaned, maxCharacters: Self.maxSanitizedTitleCharacters)
+                    break
+                }
+            }
+        }
+        let kind = Self.nonBlank(json["kind"])
+        let isLocal = (json["local_directory"] as? Bool) ?? false
+        return TaskWorkspaceGCMeta(title: foundTitle, kind: kind, isLocalDirectory: isLocal)
+    }
+
+    /// 识别形如 `2f46` / `dwl` 这类由 Codex/Cursor 自动生成的短哈希容器名。
+    private static func looksLikeShortRandomID(_ name: String) -> Bool {
+        guard name.count >= 3 && name.count <= 8 else { return false }
+        return name.allSatisfy(\.isHexDigit)
     }
 }

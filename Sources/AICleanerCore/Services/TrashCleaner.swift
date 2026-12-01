@@ -27,28 +27,33 @@ public struct TrashCleaner: Sendable {
     public let safetyGuard: SafetyGuard
     public let performer: any TrashPerforming
     public let sizer: DirectorySizer
+    public let gitWorktreeService: GitWorktreeService
 
     public init(
         safetyGuard: SafetyGuard = SafetyGuard(),
         performer: (any TrashPerforming)? = nil,
-        sizer: DirectorySizer? = nil
+        sizer: DirectorySizer? = nil,
+        gitWorktreeService: GitWorktreeService? = nil
     ) {
         self.safetyGuard = safetyGuard
         self.performer = performer ?? PlatformTrashPerformer(platform: safetyGuard.platform)
         self.sizer = sizer ?? DirectorySizer(platform: safetyGuard.platform)
+        self.gitWorktreeService = gitWorktreeService ?? GitWorktreeService(platform: safetyGuard.platform)
     }
 
     public init(
         platform: any PlatformAdapter,
         safetyGuard: SafetyGuard? = nil,
         performer: (any TrashPerforming)? = nil,
-        sizer: DirectorySizer? = nil
+        sizer: DirectorySizer? = nil,
+        gitWorktreeService: GitWorktreeService? = nil
     ) {
         let resolvedGuard = safetyGuard ?? SafetyGuard(platform: platform)
         self.init(
             safetyGuard: resolvedGuard,
             performer: performer ?? PlatformTrashPerformer(platform: platform),
-            sizer: sizer ?? DirectorySizer(platform: platform)
+            sizer: sizer ?? DirectorySizer(platform: platform),
+            gitWorktreeService: gitWorktreeService ?? GitWorktreeService(platform: platform)
         )
     }
 
@@ -108,7 +113,7 @@ public struct TrashCleaner: Sendable {
 
             let targetCheck = isOverride
                 ? safetyGuard.validateUserOverrideTarget(url, fileManager: fileManager)
-                : safetyGuard.validateTarget(url, fileManager: fileManager)
+                : safetyGuard.validateTarget(url, fileManager: fileManager, safetyProfile: item.safetyProfile)
             if let reason = targetCheck.blockReason {
                 skippedProtected.append(CleanupFailure(item: item, reason: reason, reasonMessage: targetCheck.localizedReason))
                 continue
@@ -124,6 +129,37 @@ public struct TrashCleaner: Sendable {
                 continue
             }
 
+            // 移入前复核任务工作区是否仍被活跃进程持锁（OS 级 flock/fcntl 锁）
+            if item.activeLockFileNames.contains(where: { lockFile in
+                let lockURL = url.appendingPathComponent(lockFile)
+                guard (try? platform.identity(at: lockURL))?.kind == .regular else { return false }
+                return platform.hasActiveFileLock(at: lockURL)
+            }) {
+                skippedProtected.append(CleanupFailure(
+                    item: item,
+                    reason: "任务目录正在被进程使用（检测到活跃锁文件），请等待任务结束后再清理",
+                    reasonMessage: LocalizedMessage(key: "safety.workspace.activeTaskLock")
+                ))
+                continue
+            }
+
+            // 若条目关联 linked Git worktree，清理前复核锁定状态并预先捕获主仓库信息（供移入废纸篓后 prune）
+            var pendingWorktreePrune: GitWorktreeInfo? = nil
+            if let subpath = item.worktreeSubpath {
+                let worktreeURL = (subpath == "." || subpath.isEmpty) ? url : url.appendingPathComponent(subpath)
+                if let info = gitWorktreeService.inspectWorktree(at: worktreeURL, checkDirtyStatus: false) {
+                    if info.isLocked {
+                        skippedProtected.append(CleanupFailure(
+                            item: item,
+                            reason: "Git worktree 已被锁定，请先解除锁定后再清理",
+                            reasonMessage: LocalizedMessage(key: "safety.worktree.locked")
+                        ))
+                        continue
+                    }
+                    pendingWorktreePrune = info
+                }
+            }
+
             // 在最后一次安全校验前计算大小，缩短校验与移动之间的间隔。
             let liveSize = sizer.inspect(url: url, safetyGuard: nil, fileManager: fileManager)?.sizeBytes ?? item.sizeBytes
 
@@ -131,7 +167,8 @@ public struct TrashCleaner: Sendable {
             let safetyDecision = safetyGuard.validateTargetRecursively(
                 URL(fileURLWithPath: PlatformPath.fileSystemPath(for: url)),
                 fileManager: fileManager,
-                allowUserOverride: isOverride
+                allowUserOverride: isOverride,
+                safetyProfile: item.safetyProfile
             )
             if let reason = safetyDecision.blockReason {
                 skippedProtected.append(CleanupFailure(item: item, reason: reason, reasonMessage: safetyDecision.localizedReason))
@@ -160,7 +197,9 @@ public struct TrashCleaner: Sendable {
                 ))
                 continue
             }
-            if verifyProjectSelection && catalog.wouldRemoveWorkspace(item, platform: platform) {
+            if verifyProjectSelection
+                && item.safetyProfile != .ephemeralWorkspace
+                && catalog.wouldRemoveWorkspace(item, platform: platform) {
                 skippedProtected.append(CleanupFailure(
                     item: item,
                     reason: "此条目是项目工作区，或包含项目工作区",
@@ -188,6 +227,18 @@ public struct TrashCleaner: Sendable {
             do {
                 let resultingURL = try performer.trashItem(at: url)
                 trashedNormalizedPaths.append(normalizedPath)
+                if let worktreeInfo = pendingWorktreePrune {
+                    let pruned = gitWorktreeService.pruneWorktree(info: worktreeInfo)
+                    if !pruned {
+                        CoreLogger.shared.warning(
+                            "移入废纸篓成功但清理 Git worktree 登记失败",
+                            metadata: [
+                                "worktree": .string(PlatformPath.normalize(worktreeInfo.worktreeURL)),
+                                "commonGitDir": .string(PlatformPath.normalize(worktreeInfo.commonGitDirURL))
+                            ]
+                        )
+                    }
+                }
                 let record = TrashedItemRecord(item: item, resultingTrashURL: resultingURL, trashedBytes: liveSize)
                 trashed.append(record)
                 trashedBytes += record.trashedBytes

@@ -42,6 +42,7 @@ public struct DirectorySizer: Sendable {
     public func inspect(
         url: URL,
         safetyGuard: SafetyGuard? = nil,
+        safetyProfile: RuleSafetyProfile = .standard,
         fileManager: FileManager = .default,
         descendantValidator: ((URL, FileIdentity) -> String?)? = nil,
         isCancelled: @Sendable () -> Bool = { Task.isCancelled }
@@ -117,7 +118,11 @@ public struct DirectorySizer: Sendable {
                         protectedReason = "目录内包含其他挂载卷：\(childURL.lastPathComponent)"
                         break
                     }
-                    let decision = safetyGuard.validateDescendant(at: childURL, identity: identity)
+                    let decision = safetyGuard.validateDescendant(
+                        at: childURL,
+                        identity: identity,
+                        safetyProfile: safetyProfile
+                    )
                     if let reason = decision.blockReason {
                         protectedReason = "\(childURL.lastPathComponent)：\(reason)"
                         break

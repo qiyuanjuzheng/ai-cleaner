@@ -111,13 +111,26 @@ def split_path(path, platform, roots=ROOTS):
     if match is None or match[1] not in roots[platform]:
         raise ValueError(f"invalid {platform} path root in {path!r}")
     components = match[2].split("/")
+    wildcard_count = 0
     for component in components:
         if component in {"", ".", ".."} or any(
             char in '~\\{}:\x00' or ord(char) < 32 for char in component
         ):
             raise ValueError(f"invalid path component in {path!r}")
+        if "*" in component:
+            if not component.endswith("*") or component.count("*") > 1:
+                raise ValueError(f"wildcard must be a single trailing '*' in {path!r}")
+            wildcard_count += 1
+            if wildcard_count > 1:
+                raise ValueError(f"at most one wildcard segment allowed in {path!r}")
+            prefix = component[:-1]
+            if len(prefix) < 3 or prefix.startswith("."):
+                raise ValueError(f"wildcard prefix must be at least 3 non-hidden chars in {path!r}")
+            check_part = prefix
+        else:
+            check_part = component
         if platform == "windows":
-            if component.rstrip(" .") != component or any(char in '*?<>|"' for char in component):
+            if check_part.rstrip(" .") != check_part or any(char in '*?<>|"' for char in check_part):
                 raise ValueError(f"invalid Windows path component in {path!r}")
     return match[1], match[2]
 
@@ -135,6 +148,20 @@ def compile_rule(rule, platform):
         compiled.update(category="protectedData", mode="directory", recommendation="notRecommended")
     if compiled["category"] == "protectedData" and compiled.get("recommendation", "notRecommended") != "notRecommended":
         raise ValueError("protected data must use the notRecommended recommendation")
+    mode = compiled.get("mode")
+    safety_profile = compiled.get("safetyProfile", "standard")
+    if mode == "taskWorkspaces":
+        if not compiled.get("anyMarkers"):
+            raise ValueError("taskWorkspaces mode requires non-empty anyMarkers")
+        if compiled.get("recommendation", "reviewSuggested") != "reviewSuggested":
+            raise ValueError("taskWorkspaces mode must use recommendation=reviewSuggested")
+    if safety_profile == "ephemeralWorkspace":
+        if mode != "taskWorkspaces":
+            raise ValueError("ephemeralWorkspace safetyProfile requires mode=taskWorkspaces")
+        if not compiled.get("anyMarkers"):
+            raise ValueError("ephemeralWorkspace safetyProfile requires non-empty anyMarkers")
+        if compiled.get("recommendation", "reviewSuggested") != "reviewSuggested":
+            raise ValueError("ephemeralWorkspace safetyProfile must use recommendation=reviewSuggested")
     if platform in {"windows", "linux"} and compiled["category"] != "protectedData":
         verification = rule.get("verification")
         if verification not in {"ci", "source", "docs", "community"}:

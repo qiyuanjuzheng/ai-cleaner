@@ -777,9 +777,14 @@ final class TaskWorkspaceScanAndTrashTests: XCTestCase {
         """
         try sessionJSONL.write(to: sessionFile, atomically: true, encoding: .utf8)
 
+        // 在 macOS/Linux 上使用宿主平台（避免 Linux /tmp 被 normalizeTempPath 改写为不存在的 /private/tmp）；
+        // 在 Windows 上模拟 macOS 平台以验证 macOS 专属的 Documents/Codex 规则行为。
+        let simulatedPlatform: PlatformKind = HostPlatformAdapter.shared.platform == .windows
+            ? .macos
+            : HostPlatformAdapter.shared.platform
         let platform = SandboxPlatformAdapter(
             wrapping: HostPlatformAdapter.shared,
-            platform: .macos,
+            platform: simulatedPlatform,
             homeDirectory: sandbox.homeURL
         )
 

@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## [v1.7.0] - 2026-12-01
+
+### 新增
+
+- support dynamic task workspaces, safe git worktree cleanup, and… (#81)
+
 ## [v1.6.0] - 2026-11-30
 
 ### 新增

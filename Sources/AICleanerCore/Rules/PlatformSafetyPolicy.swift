@@ -336,7 +336,7 @@ struct PlatformSafetyPolicy: Sendable {
         "Jan", "Jan/data", "opencode", "zed", "goose", "nomic.ai/GPT4All", "amp"
     ]
     private static let linuxDataContainerRoots = [
-        "opencode/storage", "opencode/storage/session", "Jan/data/threads"
+        "opencode/storage", "opencode/storage/session", "opencode/worktree", "Jan/data/threads"
     ]
     private static let linuxDataSystemSubtrees = [
         "keyrings", "Trash", "kwalletd", "gnome-keyring", "flatpak", "applications",

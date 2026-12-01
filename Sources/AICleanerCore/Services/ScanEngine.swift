@@ -76,6 +76,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
     public let safetyGuard: SafetyGuard
     public let sizer: DirectorySizer
     public let sessionReader: SessionMetadataReader
+    public let gitWorktreeService: GitWorktreeService
     /// 聊天会话超过该天数未活跃时，归入「按需清理」并标注历史未活跃提示（默认 14 天）
     public let staleSessionDays: Int
     /// `/tmp` 与系统用户临时目录中 AI 临时项的安全冷却时间（默认 24 小时）
@@ -99,6 +100,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
         safetyGuard: SafetyGuard? = nil,
         sizer: DirectorySizer? = nil,
         sessionReader: SessionMetadataReader? = nil,
+        gitWorktreeService: GitWorktreeService? = nil,
         staleSessionDays: Int = 14,
         tempCooldownHours: Int = 24,
         systemTempRoot: URL?,
@@ -119,6 +121,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
             : BuiltInClientRules.profiles(for: base, safetyGuard: guardToUse))
         self.sizer = sizer ?? DirectorySizer(platform: base)
         self.sessionReader = sessionReader ?? SessionMetadataReader(platform: base)
+        self.gitWorktreeService = gitWorktreeService ?? GitWorktreeService(platform: base)
         self.staleSessionDays = staleSessionDays
         self.tempCooldownHours = max(1, tempCooldownHours)
         self.systemTempRoot = systemTempRoot?.standardizedFileURL
@@ -140,6 +143,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
         safetyGuard: SafetyGuard? = nil,
         sizer: DirectorySizer? = nil,
         sessionReader: SessionMetadataReader? = nil,
+        gitWorktreeService: GitWorktreeService? = nil,
         staleSessionDays: Int = 14,
         tempCooldownHours: Int = 24,
         platform: any PlatformAdapter = HostPlatformAdapter.shared
@@ -155,6 +159,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
             safetyGuard: safetyGuard,
             sizer: sizer,
             sessionReader: sessionReader,
+            gitWorktreeService: gitWorktreeService,
             staleSessionDays: staleSessionDays,
             tempCooldownHours: tempCooldownHours,
             systemTempRoot: roots?.shared,
@@ -429,7 +434,9 @@ public struct ScanEngine: ScanPerforming, Sendable {
             let isProjectRule = !profile.isCustom && (rule.category == .sessions
                 || SessionMetadataReader.exclusiveArtifactRuleIDs.contains(rule.id))
             let excludedMatcher = isProjectRule ? ExcludedItemMatcher() : userExclusions
-            let targetURL = rule.resolveURL(homeDirectory: homeDirectory)
+            let resolvedTargetURLs = rule.resolveURLs(homeDirectory: homeDirectory, platform: platform)
+            for targetURL in resolvedTargetURLs {
+            if isCancelled() { break }
             guard let targetIdentity = try? platform.identity(at: targetURL) else {
                 continue
             }
@@ -664,6 +671,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                             clientID: profile.id,
                             ruleID: rule.id,
                             sessionIndex: sessionIndex,
+                            promptExtraction: rule.promptExtraction,
                             fileManager: fileManager
                         )
                         sessionIndex.registerScannedSession(metadata)
@@ -891,6 +899,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         clientID: profile.id,
                         ruleID: rule.id,
                         sessionIndex: sessionIndex,
+                        promptExtraction: rule.promptExtraction,
                         fileManager: fileManager
                     )
                     if rule.category == .sessions {
@@ -934,6 +943,144 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         progress?.addScanStats(fileCount: 1, bytes: inspection.sizeBytes)
                     }
                 }
+
+            case .taskWorkspaces:
+                let containerCheck = safetyGuard.validateBuiltInContainer(targetURL)
+                guard containerCheck.isAllowed, isDirectory else {
+                    skippedProtectedCount += 1
+                    continue
+                }
+
+                let workspaceCandidates = discoverTaskWorkspaceCandidates(
+                    rootURL: targetURL,
+                    rule: rule,
+                    excludedMatcher: excludedMatcher,
+                    isCancelled: isCancelled
+                )
+
+                for candidate in workspaceCandidates {
+                    if isCancelled() { break }
+                    let taskURL = candidate.url
+
+                    if hasActiveDeclaredLock(in: taskURL, lockFiles: rule.lockFiles) {
+                        CoreLogger.shared.debug(
+                            "跳过正在运行的任务工作区（检测到活跃 OS 锁）",
+                            metadata: [
+                                "ruleID": .string(rule.id),
+                                "path": .string(PlatformPath.normalize(taskURL))
+                            ]
+                        )
+                        continue
+                    }
+
+                    let targetCheck = safetyGuard.validateTarget(
+                        taskURL,
+                        fileManager: fileManager,
+                        safetyProfile: rule.safetyProfile
+                    )
+                    guard targetCheck.isAllowed else {
+                        skippedProtectedCount += 1
+                        continue
+                    }
+
+                    var worktreeInfo: GitWorktreeInfo? = nil
+                    if let subpath = rule.worktreeSubpath {
+                        let worktreeURL = Self.resolveWorktreeURL(in: taskURL, subpath: subpath)
+                        if let info = gitWorktreeService.inspectWorktree(at: worktreeURL, checkDirtyStatus: true) {
+                            if info.isLocked {
+                                skippedProtectedCount += 1
+                                CoreLogger.shared.debug(
+                                    "跳过已锁定的 Git worktree",
+                                    metadata: [
+                                        "ruleID": .string(rule.id),
+                                        "path": .string(PlatformPath.normalize(taskURL))
+                                    ]
+                                )
+                                continue
+                            }
+                            worktreeInfo = info
+                        }
+                    }
+
+                    guard let inspection = sizer.inspect(
+                        url: taskURL,
+                        safetyGuard: safetyGuard,
+                        safetyProfile: rule.safetyProfile,
+                        fileManager: fileManager,
+                        isCancelled: isCancelled
+                    ) else {
+                        continue
+                    }
+                    if isCancelled() { break }
+
+                    if let protectedReason = inspection.protectedDescendantReason {
+                        skippedProtectedCount += 1
+                        CoreLogger.shared.debug(
+                            "跳过含受保护后代的任务工作区",
+                            metadata: [
+                                "ruleID": .string(rule.id),
+                                "path": .string(PlatformPath.normalize(taskURL)),
+                                "reason": .string(protectedReason)
+                            ]
+                        )
+                        continue
+                    }
+
+                    if inspection.isDirectory && inspection.fileCount == 0 && inspection.sizeBytes == 0 {
+                        continue
+                    }
+
+                    let canonicalPath = taskURL.standardizedFileURL.path
+                    guard seenCleanablePaths.insert(canonicalPath).inserted else { continue }
+
+                    let hasGCCompletedMarker = (try? platform.identity(at: taskURL.appendingPathComponent(".gc_meta.json"))) != nil
+                    let snapshot = FileCleanupSnapshot.capture(at: taskURL, platform: platform)
+                    let metadata = sessionReader.taskWorkspaceMetadata(
+                        itemURL: taskURL,
+                        parentFolderName: candidate.parentFolderName,
+                        worktreeInfo: worktreeInfo,
+                        hasGCCompletedMarker: hasGCCompletedMarker,
+                        sessionIndex: sessionIndex
+                    )
+
+                    let (note, noteMessage, requiresIndividual) = Self.resolveTaskWorkspaceGuidance(
+                        rule: rule,
+                        worktreeInfo: worktreeInfo,
+                        hasGCCompletedMarker: hasGCCompletedMarker
+                    )
+
+                    discoveredItems.append(
+                        CleanableItem(
+                            clientID: profile.id,
+                            clientName: profile.name,
+                            ruleID: rule.id,
+                            displayName: metadata.displayName,
+                            fileName: taskURL.lastPathComponent,
+                            url: taskURL,
+                            category: rule.category,
+                            recommendation: .reviewSuggested,
+                            safetyNote: note,
+                            sizeBytes: inspection.sizeBytes,
+                            fileCount: inspection.fileCount,
+                            modifiedAt: inspection.modifiedAt,
+                            isDirectory: inspection.isDirectory,
+                            isCustom: profile.isCustom,
+                            requiresIndividualSelection: requiresIndividual,
+                            sessionTitle: metadata.title,
+                            sessionProjectName: metadata.projectName,
+                            projectEvidence: metadata.projectEvidence,
+                            cleanupSnapshot: snapshot,
+                            safetyNoteMessage: noteMessage,
+                            safetyProfile: rule.safetyProfile,
+                            activeLockFileNames: rule.lockFiles,
+                            worktreeSubpath: worktreeInfo != nil ? rule.worktreeSubpath : nil
+                        )
+                    )
+                    if !userExclusions.isExcluded(taskURL) {
+                        progress?.addScanStats(fileCount: inspection.fileCount, bytes: inspection.sizeBytes)
+                    }
+                }
+            }
             }
         }
 
@@ -977,18 +1124,20 @@ public struct ScanEngine: ScanPerforming, Sendable {
     /// 按依赖顺序排列扫描规则：主会话（projectSessions / recursiveFiles）-> 其他会话 -> 关联产物与常规规则
     private static func prioritizedRulesForSessionAssociation(_ rules: [ScanRule]) -> [ScanRule] {
         func priority(_ rule: ScanRule) -> Int {
-            guard rule.recommendation != .notRecommended else { return 4 }
+            guard rule.recommendation != .notRecommended else { return 5 }
             if rule.category == .sessions {
                 switch rule.mode {
                 case .projectSessions, .recursiveFiles:
                     return 0
                 case .children:
                     return 1
-                case .directory:
+                case .taskWorkspaces:
                     return 2
+                case .directory:
+                    return 3
                 }
             }
-            return 3
+            return 4
         }
         return rules.enumerated()
             .sorted { lhs, rhs in
@@ -1032,5 +1181,148 @@ public struct ScanEngine: ScanPerforming, Sendable {
         }
 
         return (rule.recommendation, rule.explanation, false, nil)
+    }
+
+    // MARK: - Task Workspace Helpers
+
+    private struct TaskWorkspaceCandidate {
+        let url: URL
+        let parentFolderName: String?
+    }
+
+    private func discoverTaskWorkspaceCandidates(
+        rootURL: URL,
+        rule: ScanRule,
+        excludedMatcher: ExcludedItemMatcher,
+        isCancelled: @escaping @Sendable () -> Bool
+    ) -> [TaskWorkspaceCandidate] {
+        guard !rule.anyMarkers.isEmpty else { return [] }
+        let caseInsensitive = platform.pathsAreCaseInsensitive
+        let excludedNames = Set(rule.excludeDirNames.map { caseInsensitive ? $0.lowercased() : $0 })
+
+        func shouldSkipDirectory(_ url: URL) -> Bool {
+            let name = url.lastPathComponent
+            if name == ".DS_Store" { return true }
+            if rule.skipHiddenDirs && name.hasPrefix(".") { return true }
+            let key = caseInsensitive ? name.lowercased() : name
+            if excludedNames.contains(key) { return true }
+            if excludedMatcher.isExcluded(url) { return true }
+            return false
+        }
+
+        guard let level1Entries = try? platform.contentsOfDirectory(at: rootURL) else {
+            return []
+        }
+
+        var candidates: [TaskWorkspaceCandidate] = []
+        for entryURL in level1Entries {
+            if isCancelled() { break }
+            if shouldSkipDirectory(entryURL) { continue }
+            guard let identity = try? platform.identity(at: entryURL),
+                  identity.kind == .directory else {
+                continue
+            }
+
+            if matchesAnyMarker(in: entryURL, markers: rule.anyMarkers) {
+                candidates.append(TaskWorkspaceCandidate(url: entryURL, parentFolderName: nil))
+                continue
+            }
+
+            guard rule.workspaceMaxDepth >= 2,
+                  let level2Entries = try? platform.contentsOfDirectory(at: entryURL) else {
+                continue
+            }
+
+            let parentName = entryURL.lastPathComponent
+            for nestedURL in level2Entries {
+                if isCancelled() { break }
+                if shouldSkipDirectory(nestedURL) { continue }
+                guard let nestedIdentity = try? platform.identity(at: nestedURL),
+                      nestedIdentity.kind == .directory else {
+                    continue
+                }
+                if matchesAnyMarker(in: nestedURL, markers: rule.anyMarkers) {
+                    candidates.append(TaskWorkspaceCandidate(url: nestedURL, parentFolderName: parentName))
+                }
+            }
+        }
+        return candidates
+    }
+
+    private func matchesAnyMarker(in directoryURL: URL, markers: [String]) -> Bool {
+        for marker in markers {
+            let markerURL = directoryURL.appendingPathComponent(marker)
+            guard let identity = try? platform.identity(at: markerURL) else {
+                continue
+            }
+            // `.git` 标记仅匹配 linked worktree 的常规文本指针文件，绝不匹配普通主仓库的 `.git/` 目录或符号链接
+            if marker == ".git" {
+                if identity.kind == .regular {
+                    return true
+                }
+                continue
+            }
+            if identity.kind == .regular || identity.kind == .directory {
+                return true
+            }
+        }
+        return false
+    }
+
+    private func hasActiveDeclaredLock(in directoryURL: URL, lockFiles: [String]) -> Bool {
+        for lockFile in lockFiles {
+            let lockURL = directoryURL.appendingPathComponent(lockFile)
+            guard let identity = try? platform.identity(at: lockURL),
+                  identity.kind == .regular else {
+                continue
+            }
+            if platform.hasActiveFileLock(at: lockURL) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func resolveWorktreeURL(in taskURL: URL, subpath: String) -> URL {
+        if subpath == "." || subpath.isEmpty {
+            return taskURL
+        }
+        return taskURL.appendingPathComponent(subpath)
+    }
+
+    private static func resolveTaskWorkspaceGuidance(
+        rule: ScanRule,
+        worktreeInfo: GitWorktreeInfo?,
+        hasGCCompletedMarker: Bool
+    ) -> (String, LocalizedMessage?, Bool) {
+        if worktreeInfo?.hasUncommittedChanges == true {
+            return (
+                "工作树包含未提交改动，请确认无需保留后再逐条勾选；移入废纸篓后将自动注销 Git worktree 登记。",
+                LocalizedMessage(key: "core.workspace.uncommittedChanges"),
+                true
+            )
+        }
+        if worktreeInfo != nil && hasGCCompletedMarker {
+            return (
+                "已完成的历史任务沙箱，移入废纸篓后将自动清理对应的 Git worktree 登记，确认无需保留后可勾选清理。",
+                LocalizedMessage(key: "core.workspace.completedWorktree"),
+                false
+            )
+        }
+        if worktreeInfo != nil {
+            return (
+                "隔离 Git worktree 工作目录，移入废纸篓后将自动注销主仓库 worktree 登记，请确认分支已合并后再逐条勾选。",
+                LocalizedMessage(key: "core.workspace.gitWorktree"),
+                true
+            )
+        }
+        if hasGCCompletedMarker {
+            return (
+                "已完成的历史任务沙箱目录，确认无需保留后可勾选移入废纸篓。",
+                LocalizedMessage(key: "core.workspace.completed"),
+                false
+            )
+        }
+        return (rule.explanation, nil, true)
     }
 }

@@ -790,10 +790,6 @@ export const EN_RULE_COPY: Readonly<Record<string, LocalizedRuleCopy>> = {
     "displayName": "Primary Thread Database (thread_history_1.sqlite)",
     "explanation": "Primary SQLite session index for Codex Desktop and CLI. Deleting loses the entire thread list; not recommended to clean."
   },
-  "codex-protected-worktrees": {
-    "displayName": "Git Worktrees (worktrees)",
-    "explanation": "Per-task Git worktree branch copies that may contain unmerged or uncommitted changes. Not recommended to clean directly."
-  },
   "codex-sessions": {
     "displayName": "Chat Sessions",
     "explanation": "Individual local conversation records (.jsonl and .jsonl.zst)."
@@ -809,6 +805,10 @@ export const EN_RULE_COPY: Readonly<Record<string, LocalizedRuleCopy>> = {
   "codex-sys-logs": {
     "displayName": "System Runtime Logs",
     "explanation": "Codex logs under macOS Logs."
+  },
+  "codex-worktrees": {
+    "displayName": "Git Worktrees (worktrees)",
+    "explanation": "Isolated Git worktree copies created by Codex tasks. Checks for uncommitted changes and locks; requires individual selection and prunes Git worktree metadata after moving to Trash."
   },
   "continue-cache": {
     "displayName": "General Runtime Cache (cache)",
@@ -941,6 +941,10 @@ export const EN_RULE_COPY: Readonly<Record<string, LocalizedRuleCopy>> = {
   "cursor-updater": {
     "displayName": "Client Updater Cache",
     "explanation": "Installer packages cached by the auto-updater. Recommended to clean."
+  },
+  "cursor-worktrees": {
+    "displayName": "Parallel Agent Worktrees (worktrees)",
+    "explanation": "Isolated Git worktree checkouts created by Cursor Parallel Agents. Checks for uncommitted changes and locks; requires individual selection and prunes Git worktree metadata after moving to Trash."
   },
   "deepseek-desktop-app-logs": {
     "displayName": "Application Runtime Logs",
@@ -1081,6 +1085,10 @@ export const EN_RULE_COPY: Readonly<Record<string, LocalizedRuleCopy>> = {
   "gemini-antigravity-brain": {
     "displayName": "Antigravity Session Workspaces",
     "explanation": "Local artifacts and draft directories created per conversation."
+  },
+  "gemini-antigravity-browser-recordings": {
+    "displayName": "Browser Agent Recordings (browser_recordings)",
+    "explanation": "Screenshots and session recordings captured by Antigravity's browser subagent. Safe to move to Trash once no longer needed."
   },
   "gemini-antigravity-cache": {
     "displayName": "Antigravity Runtime Cache",
@@ -1838,9 +1846,21 @@ export const EN_RULE_COPY: Readonly<Record<string, LocalizedRuleCopy>> = {
     "displayName": "Workspace Profiles & Identity (profiles)",
     "explanation": "Workspace runtime settings and auth details. Deleting requires reconfiguring the daemon; not recommended to clean."
   },
+  "multica-protected-repos": {
+    "displayName": "Shared Workspace Bare Repos (.repos)",
+    "explanation": "Shared local bare repositories backing Multica task worktrees. Removing may disrupt active tasks or trigger re-cloning; not recommended to clean."
+  },
   "multica-shader-cache": {
     "displayName": "Shader Cache (GrShaderCache)",
     "explanation": "Compiled Skia graphics shader cache. Rebuilt automatically on demand after cleanup."
+  },
+  "multica-skill-cache": {
+    "displayName": "Workspace Skill Cache (.skill-cache)",
+    "explanation": "Cached skills downloaded inside Multica workspaces. Re-downloaded on demand; recommended to clean."
+  },
+  "multica-task-workspaces": {
+    "displayName": "Task Sandbox Workspaces (multica_workspaces)",
+    "explanation": "Isolated task sandboxes and Git worktrees created by Multica agent runs. Active tasks are skipped automatically; moving to Trash also prunes Git worktree metadata."
   },
   "multica-updater-cache": {
     "displayName": "Desktop Updater Cache",
@@ -1913,6 +1933,10 @@ export const EN_RULE_COPY: Readonly<Record<string, LocalizedRuleCopy>> = {
   "opencode-windows-local-logs": {
     "displayName": "OpenCode Local Runtime Logs",
     "explanation": "OpenCode diagnostic logs under Windows LocalAppData. Cleans .log files only."
+  },
+  "opencode-worktrees": {
+    "displayName": "Isolated Task Worktrees (worktree)",
+    "explanation": "Isolated Git worktree copies created by OpenCode tasks. Checks for uncommitted changes and locks; requires individual selection and prunes Git worktree metadata after moving to Trash."
   },
   "opencode-xdg-cache": {
     "displayName": "OpenCode Cache Directory",
@@ -2089,6 +2113,10 @@ export const EN_RULE_COPY: Readonly<Record<string, LocalizedRuleCopy>> = {
   "t3-userdata-logs": {
     "displayName": "T3 Code Server Logs",
     "explanation": "T3 Code local server runtime logs and terminal trace logs. Does not affect databases or workspace state."
+  },
+  "t3-worktrees": {
+    "displayName": "Thread Git Worktrees (worktrees)",
+    "explanation": "Isolated Git worktree copies created for T3 Code threads. Checks for uncommitted changes and locks; requires individual selection and prunes Git worktree metadata after moving to Trash."
   },
   "t3code-app-logs": {
     "displayName": "Application Runtime Logs",
@@ -2421,6 +2449,10 @@ export const EN_RULE_COPY: Readonly<Record<string, LocalizedRuleCopy>> = {
   "windsurf-sys-logs": {
     "displayName": "System Runtime Logs",
     "explanation": "Windsurf logs under macOS Logs."
+  },
+  "windsurf-worktrees": {
+    "displayName": "Cascade Git Worktrees (worktrees)",
+    "explanation": "Isolated Git worktree copies created by Windsurf Cascade tasks. Checks for uncommitted changes and locks; requires individual selection and prunes Git worktree metadata after moving to Trash."
   },
   "workbuddy-ai-audit-log": {
     "displayName": "WorkBuddy AI Audit Logs",

@@ -356,6 +356,10 @@ export const zhCN = {
   'core.session.archived': '已归档的历史会话，确认无需保留后可勾选清理。',
   'core.session.stale': '超过 {days} 天未活跃的历史会话，确认无需保留后可勾选清理。',
   'core.session.orphanArtifact': '未找到关联会话（可能已删除或归档）· 单次对话产生的本地产物与草稿目录。',
+  'core.workspace.uncommittedChanges': '工作树包含未提交改动，请确认无需保留后再逐条勾选；移入废纸篓后将自动注销 Git worktree 登记。',
+  'core.workspace.completedWorktree': '已完成的历史任务沙箱，移入废纸篓后将自动清理对应的 Git worktree 登记，确认无需保留后可勾选清理。',
+  'core.workspace.gitWorktree': '隔离 Git worktree 工作目录，移入废纸篓后将自动注销主仓库 worktree 登记，请确认分支已合并后再逐条勾选。',
+  'core.workspace.completed': '已完成的历史任务沙箱目录，确认无需保留后可勾选移入废纸篓。',
   'core.temp.aiRecentSystem': '近期修改（{hours} 小时内） · 位于 /tmp，疑似仍在使用，批量勾选已跳过，确认无需保留后可手动逐条勾选。',
   'core.temp.aiRecentUser': '近期修改（{hours} 小时内） · 位于系统用户临时目录，疑似仍在使用，批量勾选已跳过，确认无需保留后可手动逐条勾选。',
   'core.temp.aiSafeSystem': '位于 /tmp 的 AI 工具临时项，超过 {hours} 小时未修改，可安全移入废纸篓。',
@@ -444,6 +448,8 @@ export const zhCN = {
   'safety.sensitiveUserUninstallBlocked': '系统或隐私敏感目录受保护，禁止卸载清理：{path}',
   'safety.wholeUserRootBlocked': '不能直接清理整个目录，请仅选择其缓存或日志子目录：{path}',
   'safety.genericUserRootUninstallBlocked': '不能整体移除通用目录：{path}',
+  'safety.workspace.activeTaskLock': '任务目录正在被进程使用（检测到活跃锁文件），请等待任务结束后再清理',
+  'safety.worktree.locked': 'Git worktree 已被锁定，请先解除锁定后再清理',
 
   // Tauri Host & RPC error messages
   'host.locale.invalid': '不支持的语言标识：{locale}',

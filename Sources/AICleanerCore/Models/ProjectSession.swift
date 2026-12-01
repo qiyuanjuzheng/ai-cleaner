@@ -37,7 +37,62 @@ public enum SessionProjectID: Hashable, Sendable {
     }
 
     public var name: String {
-        workspacePath.map { PlatformPath.lastPathComponent($0) } ?? "未识别项目"
+        guard let workspacePath else { return "未识别项目" }
+        let last = PlatformPath.lastPathComponent(workspacePath)
+        guard last.lowercased() == "workdir",
+              let taskDir = PlatformPath.parent(of: workspacePath) else {
+            return last
+        }
+        let rawTaskName = PlatformPath.lastPathComponent(taskDir)
+        guard !rawTaskName.isEmpty, rawTaskName != "/" else { return last }
+        let taskLabel = Self.formatTaskLabel(rawTaskName)
+        if let projectDir = PlatformPath.parent(of: taskDir) {
+            let rawProject = PlatformPath.lastPathComponent(projectDir)
+            if let cleanedProject = Self.cleanWorkspaceProjectSlug(rawProject),
+               cleanedProject.lowercased() != taskLabel.lowercased() {
+                return "\(cleanedProject) · \(taskLabel)"
+            }
+        }
+        return taskLabel
+    }
+
+    static func formatTaskLabel(_ rawTask: String) -> String {
+        let trimmed = rawTask.trimmedWhitespaceAndNewlines()
+        guard !trimmed.isEmpty else { return rawTask }
+        // 识别 Multica Issue 任务目录（如 `aicl-23-e58b0856110a` → `AICL-23`）
+        let base: String
+        if let dashIdx = trimmed.lastIndex(of: "-") {
+            let suffix = trimmed[trimmed.index(after: dashIdx)...]
+            if suffix.count >= 8 && suffix.count <= 16 && suffix.allSatisfy(\.isHexDigit) {
+                base = String(trimmed[..<dashIdx])
+            } else {
+                base = trimmed
+            }
+        } else {
+            base = trimmed
+        }
+        let parts = base.split(separator: "-", omittingEmptySubsequences: false)
+        if parts.count == 2,
+           !parts[0].isEmpty, parts[0].count <= 12, parts[0].allSatisfy(\.isLetter),
+           !parts[1].isEmpty, parts[1].allSatisfy(\.isNumber) {
+            return "\(parts[0].uppercased())-\(parts[1])"
+        }
+        return trimmed
+    }
+
+    static func cleanWorkspaceProjectSlug(_ name: String) -> String? {
+        let trimmed = name.trimmedWhitespaceAndNewlines()
+        guard !trimmed.isEmpty, trimmed != "/", !trimmed.hasPrefix(".") else { return nil }
+        if let dashIdx = trimmed.lastIndex(of: "-") {
+            let suffix = trimmed[trimmed.index(after: dashIdx)...]
+            if suffix.count >= 8 && suffix.count <= 16 && suffix.allSatisfy(\.isHexDigit) {
+                let prefix = String(trimmed[..<dashIdx])
+                if !prefix.isEmpty {
+                    return prefix
+                }
+            }
+        }
+        return trimmed
     }
 }
 

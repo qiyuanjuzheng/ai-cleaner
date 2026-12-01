@@ -396,6 +396,10 @@ export const en = {
   'core.session.archived': 'Archived historical session. Select to move to Trash if no longer needed.',
   'core.session.stale': 'Inactive for over {days} days. Select to move to Trash if no longer needed.',
   'core.session.orphanArtifact': 'No matching session found (may be deleted or archived) · Local artifacts and draft files from a single conversation.',
+  'core.workspace.uncommittedChanges': 'Worktree has uncommitted changes. Select individually once confirmed unnecessary; Git worktree metadata will be pruned after moving to Trash.',
+  'core.workspace.completedWorktree': 'Completed task sandbox. Moving to Trash will automatically prune its Git worktree registration. Select if no longer needed.',
+  'core.workspace.gitWorktree': 'Isolated Git worktree checkout. Select individually after confirming the branch is merged; Git worktree metadata will be pruned after moving to Trash.',
+  'core.workspace.completed': 'Completed task sandbox directory. Select to move to Trash if no longer needed.',
   'core.temp.aiRecentSystem': 'Modified recently (within {hours}h) · Located in /tmp and may still be in use. Skipped by bulk selection; select manually if no longer needed.',
   'core.temp.aiRecentUser': 'Modified recently (within {hours}h) · Located in the system user temp folder and may still be in use. Skipped by bulk selection; select manually if no longer needed.',
   'core.temp.aiSafeSystem': 'AI tool temporary item in /tmp untouched for over {hours}h. Safe to move to Trash.',
@@ -484,6 +488,8 @@ export const en = {
   'safety.sensitiveUserUninstallBlocked': 'System or privacy-sensitive directory cannot be removed: {path}',
   'safety.wholeUserRootBlocked': 'Cannot clean the entire directory; select its cache or log subfolder instead: {path}',
   'safety.genericUserRootUninstallBlocked': 'Cannot remove generic user directory as a whole: {path}',
+  'safety.workspace.activeTaskLock': 'Task directory is in use by an active process (lock held). Wait for the task to finish before cleaning.',
+  'safety.worktree.locked': 'Git worktree is locked. Unlock it before cleaning.',
 
   // Tauri Host & RPC error messages
   'host.locale.invalid': 'Unsupported locale identifier: {locale}',

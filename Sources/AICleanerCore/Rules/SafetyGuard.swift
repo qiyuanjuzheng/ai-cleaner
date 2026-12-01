@@ -85,13 +85,17 @@ public struct SafetyGuard: Sendable {
     }
 
     /// 校验单条待展示或待移入废纸篓的目标路径，不遍历目录内容。
-    public func validateTarget(_ url: URL, fileManager: FileManager = .default) -> SafetyDecision {
-        validateTarget(url, allowUserOverride: false)
+    public func validateTarget(
+        _ url: URL,
+        fileManager: FileManager = .default,
+        safetyProfile: RuleSafetyProfile = .standard
+    ) -> SafetyDecision {
+        validateTarget(url, allowUserOverride: false, safetyProfile: safetyProfile)
     }
 
     /// 校验单条显式覆盖的目标路径。执行清理时仍须复核目录后代。
     public func validateUserOverrideTarget(_ url: URL, fileManager: FileManager = .default) -> SafetyDecision {
-        validateTarget(url, allowUserOverride: true)
+        validateTarget(url, allowUserOverride: true, safetyProfile: .standard)
     }
 
     /// 规范化临时目录与祖先符号链接路径（保留末级节点符号链接/重解析点身份不穿透）。
@@ -126,7 +130,11 @@ public struct SafetyGuard: Sendable {
         return resolved
     }
 
-    private func validateTarget(_ url: URL, allowUserOverride: Bool) -> SafetyDecision {
+    private func validateTarget(
+        _ url: URL,
+        allowUserOverride: Bool,
+        safetyProfile: RuleSafetyProfile = .standard
+    ) -> SafetyDecision {
         let pathCheck = validateBasePath(url, allowHomeSubdirectoryRoots: false, allowUserOverride: allowUserOverride)
         guard pathCheck.isAllowed else { return pathCheck }
 
@@ -158,7 +166,7 @@ public struct SafetyGuard: Sendable {
                 let resolvedSpecialCheck = Self.validateSpecialNode(identity: resolvedIdentity, url: resolved)
                 guard resolvedSpecialCheck.isAllowed else { return resolvedSpecialCheck }
 
-                if !allowUserOverride {
+                if !allowUserOverride && safetyProfile == .standard {
                     let check = validateEntry(url: resolved, isDirectory: resolvedIdentity.kind == .directory)
                     if let reason = check.blockReason {
                         return .blocked(
@@ -172,7 +180,9 @@ public struct SafetyGuard: Sendable {
         }
 
         let isDirectory = identity?.kind == .directory
-        return allowUserOverride ? .allowed : validateSoftProtection(url: url, isDirectory: isDirectory)
+        return (allowUserOverride || safetyProfile == .ephemeralWorkspace)
+            ? .allowed
+            : validateSoftProtection(url: url, isDirectory: isDirectory)
     }
 
     /// 校验单个文件或子目录的名称与扩展名是否属于受保护资产
@@ -182,12 +192,18 @@ public struct SafetyGuard: Sendable {
         return validateSoftProtection(url: url, isDirectory: isDirectory)
     }
 
-    func validateDescendant(at url: URL, identity: FileIdentity, allowUserOverride: Bool = false) -> SafetyDecision {
+    func validateDescendant(
+        at url: URL,
+        identity: FileIdentity,
+        allowUserOverride: Bool = false,
+        safetyProfile: RuleSafetyProfile = .standard
+    ) -> SafetyDecision {
         let inspection = validateNode(at: url, identity: identity)
         guard inspection.isAllowed else { return inspection }
-        return allowUserOverride
-            ? validateHardProtection(path: PlatformPath.normalize(url), allowUserOverride: true)
-            : validateEntry(url: url, isDirectory: identity.kind == .directory)
+        if allowUserOverride || safetyProfile == .ephemeralWorkspace {
+            return validateHardProtection(path: PlatformPath.normalize(url), allowUserOverride: true)
+        }
+        return validateEntry(url: url, isDirectory: identity.kind == .directory)
     }
 
     private func validateNode(at url: URL, identity: FileIdentity) -> SafetyDecision {
@@ -248,10 +264,11 @@ public struct SafetyGuard: Sendable {
         _ url: URL,
         fileManager: FileManager = .default,
         allowUserOverride: Bool = false,
+        safetyProfile: RuleSafetyProfile = .standard,
         isCancelled: @Sendable () -> Bool = { false }
     ) -> SafetyDecision {
         if isCancelled() { return .allowed }
-        let baseDecision = validateTarget(url, allowUserOverride: allowUserOverride)
+        let baseDecision = validateTarget(url, allowUserOverride: allowUserOverride, safetyProfile: safetyProfile)
         guard baseDecision.isAllowed else { return baseDecision }
 
         guard let rootIdentity = try? platform.identity(at: url),
@@ -277,7 +294,8 @@ public struct SafetyGuard: Sendable {
                 }
 
                 let descendantCheck = validateDescendant(at: childURL, identity: childIdentity,
-                                                         allowUserOverride: allowUserOverride)
+                                                         allowUserOverride: allowUserOverride,
+                                                         safetyProfile: safetyProfile)
                 if let reason = descendantCheck.blockReason {
                     return .blocked(
                         "目录内包含受保护内容：\(reason)",
@@ -291,7 +309,7 @@ public struct SafetyGuard: Sendable {
                     let resolvedNormalized = PlatformPath.normalize(resolved)
                     let hardLinkCheck = validateHardProtection(
                         path: resolvedNormalized,
-                        allowUserOverride: allowUserOverride
+                        allowUserOverride: allowUserOverride || safetyProfile == .ephemeralWorkspace
                     )
                     if let reason = hardLinkCheck.blockReason {
                         return .blocked(
@@ -644,16 +662,21 @@ public struct SafetyGuard: Sendable {
         ".codex/sessions",
         ".codex/archived_sessions",
         ".codex/multica-sessions",
+        ".codex/worktrees",
         ".cursor",
         ".cursor/chats",
         ".cursor/projects",
+        ".cursor/worktrees",
         ".codeium",
         ".codeium/windsurf",
         ".codeium/windsurf/cascade",
+        ".windsurf",
+        ".windsurf/worktrees",
         ".opencode",
         ".local/share/opencode",
         ".local/share/opencode/storage",
         ".local/share/opencode/storage/session",
+        ".local/share/opencode/worktree",
         ".pi",
         ".pi/agent",
         ".pi/agent/sessions",
@@ -691,6 +714,7 @@ public struct SafetyGuard: Sendable {
         ".ollama",
         ".lmstudio",
         ".t3",
+        ".t3/worktrees",
         ".multica",
         ".multica/pi-sessions",
         ".qwen",

@@ -105,7 +105,7 @@ final class BuiltInRulesAndEndToEndTests: XCTestCase {
                         decision.isAllowed,
                         "整目录内置规则 [\(rule.id)] 路径不应与安全护栏冲突：\(resolvedURL.path) -> \(decision.blockReason ?? "")"
                     )
-                case .children, .projectSessions, .recursiveFiles:
+                case .children, .projectSessions, .recursiveFiles, .taskWorkspaces:
                     let containerDecision = safetyGuard.validateBuiltInContainer(resolvedURL)
                     XCTAssertTrue(
                         containerDecision.isAllowed,

@@ -47,7 +47,15 @@ enum BuiltInRuleCatalog {
                         recommendation: rule.recommendation,
                         explanation: rule.explanation,
                         allowedFileSuffixes: rule.allowedFileSuffixes ?? [],
-                        isSessionArchive: rule.isSessionArchive
+                        isSessionArchive: rule.isSessionArchive,
+                        safetyProfile: rule.safetyProfile ?? .standard,
+                        workspaceMaxDepth: rule.workspaceMaxDepth ?? 2,
+                        excludeDirNames: rule.excludeDirNames ?? [],
+                        skipHiddenDirs: rule.skipHiddenDirs ?? true,
+                        anyMarkers: rule.anyMarkers ?? [],
+                        lockFiles: rule.lockFiles ?? [],
+                        worktreeSubpath: rule.worktreeSubpath,
+                        promptExtraction: rule.promptExtraction
                     )
                     let resolvedURL = candidate.resolveURL(homeDirectory: safetyGuard.homeDirectory)
                     if candidate.recommendation != .notRecommended,
@@ -73,7 +81,15 @@ enum BuiltInRuleCatalog {
                     recommendation: rule.recommendation,
                     explanation: rule.explanation,
                     allowedFileSuffixes: rule.allowedFileSuffixes ?? [],
-                    isSessionArchive: rule.isSessionArchive
+                    isSessionArchive: rule.isSessionArchive,
+                    safetyProfile: rule.safetyProfile ?? .standard,
+                    workspaceMaxDepth: rule.workspaceMaxDepth ?? 2,
+                    excludeDirNames: rule.excludeDirNames ?? [],
+                    skipHiddenDirs: rule.skipHiddenDirs ?? true,
+                    anyMarkers: rule.anyMarkers ?? [],
+                    lockFiles: rule.lockFiles ?? [],
+                    worktreeSubpath: rule.worktreeSubpath,
+                    promptExtraction: rule.promptExtraction
                 )
             }
             guard !rules.isEmpty else { return nil }
@@ -110,5 +126,13 @@ enum BuiltInRuleCatalog {
         let explanation: String
         let allowedFileSuffixes: [String]?
         let isSessionArchive: Bool?
+        let safetyProfile: RuleSafetyProfile?
+        let workspaceMaxDepth: Int?
+        let excludeDirNames: [String]?
+        let skipHiddenDirs: Bool?
+        let anyMarkers: [String]?
+        let lockFiles: [String]?
+        let worktreeSubpath: String?
+        let promptExtraction: PromptExtractionRule?
     }
 }

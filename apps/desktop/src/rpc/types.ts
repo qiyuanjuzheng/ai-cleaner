@@ -504,6 +504,7 @@ export type SidebarSelection =
   | { kind: 'allClients' }
   | { kind: 'history' }
   | { kind: 'excluded' }
+  | { kind: 'plugins' }
   | { kind: 'client'; clientId: string }
   | { kind: 'clientProjects'; clientId: string };
 

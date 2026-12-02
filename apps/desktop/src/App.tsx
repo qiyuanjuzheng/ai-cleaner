@@ -18,11 +18,26 @@ import {
   DEFAULT_LANGUAGE_PREFERENCE,
   LocaleProvider,
   buildLocalizedSearchHints,
+  setPluginLocaleCatalog,
   useI18n,
 } from './i18n';
 import { formatTimeShort } from './lib/format';
+import {
+  fetchPluginRegistry,
+  importLocalPlugin,
+  installRegistryPlugin,
+  pickLocalPluginSource,
+  removeInstalledPlugin,
+  type PluginRegistryEntry,
+  type RegistryFetchResponse,
+} from './lib/pluginHost';
 import { matchShortcutEvent } from './lib/shortcuts';
-import { accentColorForToken, EXCLUDED_ACCENT_FILL } from './lib/theme';
+import {
+  accentColorForToken,
+  clientAccentById,
+  EXCLUDED_ACCENT_FILL,
+  setPluginBrandingCatalog,
+} from './lib/theme';
 import type { BootThemeResult } from './lib/bootTheme';
 import {
   SYSTEM_DARK_QUERY,
@@ -44,6 +59,7 @@ import type {
   DiskCapacityDTO,
   ExcludedItemRecordDTO,
   FilterDTO,
+  InstalledPluginDTO,
   ItemGroupBy,
   ItemGroupDTO,
   ItemSortOrder,
@@ -63,6 +79,7 @@ import type {
 import { CleanupHistoryView } from './views/CleanupHistoryView';
 import { ExcludedItemsView } from './views/ExcludedItemsView';
 import { ItemListView } from './views/ItemListView';
+import { PluginsView } from './views/PluginsView';
 import { ProjectSessionsView } from './views/ProjectSessionsView';
 
 const EMPTY_SELECTION: SelectionSummaryDTO = {
@@ -88,6 +105,10 @@ function readSystemDark(): boolean {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
     ? window.matchMedia(SYSTEM_DARK_QUERY).matches
     : false;
+}
+
+function isTauriRuntime(): boolean {
+  return typeof window !== 'undefined' && typeof window.__TAURI_INTERNALS__ !== 'undefined';
 }
 
 /** 矩形中心（视口坐标），作为主题过渡的原点。 */
@@ -218,6 +239,15 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   const [diskCapacity, setDiskCapacity] = useState<DiskCapacityDTO | null>(null);
   const [diskUnavailable, setDiskUnavailable] = useState(false);
 
+  // Client plugins state
+  const [plugins, setPlugins] = useState<InstalledPluginDTO[]>([]);
+  const [loadingPlugins, setLoadingPlugins] = useState(false);
+  const [registryResponse, setRegistryResponse] = useState<RegistryFetchResponse | null>(null);
+  const [loadingRegistry, setLoadingRegistry] = useState(false);
+  const [registryError, setRegistryError] = useState<unknown>(null);
+  const [busyPluginId, setBusyPluginId] = useState<string | null>(null);
+  const registryFetchedOnceRef = useRef(false);
+
   // Modals
   const [showingAddCustom, setShowingAddCustom] = useState(false);
   const [inspectedItem, setInspectedItem] = useState<CleanableItemDTO | null>(null);
@@ -322,6 +352,222 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
     }
   }, [core]);
 
+  const applyPluginCatalogs = useCallback((nextPlugins: InstalledPluginDTO[]) => {
+    setPlugins(nextPlugins);
+    setPluginBrandingCatalog(nextPlugins);
+    setPluginLocaleCatalog(nextPlugins);
+  }, []);
+
+  const clearSidebarIfPluginInactive = useCallback(
+    (nextPlugins: InstalledPluginDTO[], removedOrDisabledId?: string) => {
+      const inactiveIds = new Set(
+        nextPlugins.filter((plugin) => !plugin.enabled || plugin.status !== 'active').map((plugin) => plugin.id)
+      );
+      setSidebarSelection((current) => {
+        if (current.kind !== 'client' && current.kind !== 'clientProjects') return current;
+        if (removedOrDisabledId && current.clientId === removedOrDisabledId) {
+          return { kind: 'allClients' };
+        }
+        if (inactiveIds.has(current.clientId)) {
+          return { kind: 'allClients' };
+        }
+        return current;
+      });
+    },
+    []
+  );
+
+  const refreshPlugins = useCallback(
+    async (silent = false) => {
+      if (typeof core.listPlugins !== 'function') return;
+      setLoadingPlugins(true);
+      try {
+        const res = await core.listPlugins();
+        if (res && Array.isArray(res.plugins)) {
+          applyPluginCatalogs(res.plugins);
+        }
+      } catch (err) {
+        if (!silent) {
+          handleCoreError(err);
+        }
+      } finally {
+        setLoadingPlugins(false);
+      }
+    },
+    [applyPluginCatalogs, core, handleCoreError]
+  );
+
+  const handleRefreshRegistry = useCallback(async (forceRefresh: boolean) => {
+    if (!forceRefresh && registryFetchedOnceRef.current) return;
+    registryFetchedOnceRef.current = true;
+    setLoadingRegistry(true);
+    setRegistryError(null);
+    try {
+      const res = await fetchPluginRegistry(forceRefresh);
+      setRegistryResponse(res);
+    } catch (err) {
+      if (!isTauriRuntime() && !(typeof err === 'object' && err !== null && 'code' in err)) {
+        setRegistryError({
+          code: 'plugins.hostUnavailable',
+          message: 'Community registry and local import are only available in the desktop app.',
+        });
+      } else {
+        setRegistryError(err);
+      }
+    } finally {
+      setLoadingRegistry(false);
+    }
+  }, []);
+
+  const handleReloadPlugins = useCallback(async () => {
+    if (typeof core.reloadPlugins !== 'function') return;
+    setLoadingPlugins(true);
+    try {
+      const res = await core.reloadPlugins();
+      if (res && Array.isArray(res.plugins)) {
+        applyPluginCatalogs(res.plugins);
+        clearSidebarIfPluginInactive(res.plugins);
+      }
+    } catch (err) {
+      handleCoreError(err);
+    } finally {
+      setLoadingPlugins(false);
+    }
+  }, [applyPluginCatalogs, clearSidebarIfPluginInactive, core, handleCoreError]);
+
+  const handleTogglePluginEnabled = useCallback(
+    async (id: string, enabled: boolean) => {
+      if (typeof core.setPluginEnabled !== 'function') return;
+      setBusyPluginId(id);
+      try {
+        const res = await core.setPluginEnabled(id, enabled);
+        let nextPlugins: InstalledPluginDTO[] | null = null;
+        if (typeof core.listPlugins === 'function') {
+          const listRes = await core.listPlugins();
+          if (listRes && Array.isArray(listRes.plugins)) {
+            nextPlugins = listRes.plugins;
+          }
+        }
+        if (nextPlugins) {
+          applyPluginCatalogs(nextPlugins);
+          if (!enabled) {
+            clearSidebarIfPluginInactive(nextPlugins, id);
+          }
+        } else if (res?.plugin) {
+          setPlugins((prev) => {
+            const updated = prev.map((p) => (p.id === id ? res.plugin : p));
+            setPluginBrandingCatalog(updated);
+            setPluginLocaleCatalog(updated);
+            return updated;
+          });
+          if (!enabled) {
+            clearSidebarIfPluginInactive([res.plugin], id);
+          }
+        }
+      } catch (err) {
+        handleCoreError(err);
+        throw err;
+      } finally {
+        setBusyPluginId(null);
+      }
+    },
+    [applyPluginCatalogs, clearSidebarIfPluginInactive, core, handleCoreError]
+  );
+
+  const handleInstallFromRegistry = useCallback(
+    async (entry: PluginRegistryEntry) => {
+      setBusyPluginId(entry.id);
+      try {
+        if (!isTauriRuntime()) {
+          const hostErr = {
+            code: 'plugins.hostUnavailable',
+            message: 'Community registry and local import are only available in the desktop app.',
+          };
+          handleCoreError(hostErr);
+          throw hostErr;
+        }
+        await installRegistryPlugin(entry.id);
+        if (typeof core.reloadPlugins === 'function') {
+          const res = await core.reloadPlugins();
+          if (res && Array.isArray(res.plugins)) {
+            applyPluginCatalogs(res.plugins);
+          }
+        }
+      } catch (err) {
+        handleCoreError(err);
+        throw err;
+      } finally {
+        setBusyPluginId(null);
+      }
+    },
+    [applyPluginCatalogs, core, handleCoreError]
+  );
+
+  const handleImportLocalPlugin = useCallback(
+    async (mode: 'directory' | 'file'): Promise<boolean> => {
+      try {
+        if (!isTauriRuntime()) {
+          handleCoreError({
+            code: 'plugins.hostUnavailable',
+            message: 'Community registry and local import are only available in the desktop app.',
+          });
+          return false;
+        }
+        const title = mode === 'directory' ? t('plugins.importDir') : t('plugins.importFile');
+        const sourcePath = await pickLocalPluginSource(mode, title);
+        if (!sourcePath) {
+          return false;
+        }
+        setLoadingPlugins(true);
+        await importLocalPlugin(sourcePath);
+        if (typeof core.reloadPlugins === 'function') {
+          const res = await core.reloadPlugins();
+          if (res && Array.isArray(res.plugins)) {
+            applyPluginCatalogs(res.plugins);
+          }
+        }
+        return true;
+      } catch (err) {
+        handleCoreError(err);
+        return false;
+      } finally {
+        setLoadingPlugins(false);
+      }
+    },
+    [applyPluginCatalogs, core, handleCoreError, t]
+  );
+
+  const handleRemovePlugin = useCallback(
+    async (id: string) => {
+      setBusyPluginId(id);
+      try {
+        if (!isTauriRuntime()) {
+          const hostErr = {
+            code: 'plugins.hostUnavailable',
+            message: 'Community registry and local import are only available in the desktop app.',
+          };
+          handleCoreError(hostErr);
+          throw hostErr;
+        }
+        await removeInstalledPlugin(id);
+        if (typeof core.reloadPlugins === 'function') {
+          const res = await core.reloadPlugins();
+          const nextPlugins = res && Array.isArray(res.plugins) ? res.plugins : [];
+          applyPluginCatalogs(nextPlugins);
+          clearSidebarIfPluginInactive(nextPlugins, id);
+        } else {
+          clearSidebarIfPluginInactive([], id);
+        }
+      } catch (err) {
+        handleCoreError(err);
+        throw err;
+      } finally {
+        setBusyPluginId(null);
+      }
+    },
+    [applyPluginCatalogs, clearSidebarIfPluginInactive, core, handleCoreError]
+  );
+
   const refreshReportSnapshot = useCallback(
     async (targetScanId: string) => {
       const [summary, clientList] = await Promise.all([
@@ -345,7 +591,13 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
         setPlatform(hello.platform);
 
         // 已保存的主题设置由启动序列与 ThemeProvider 处理，这里不再读取。
-        await Promise.allSettled([refreshHistory(), refreshExcluded(), refreshCustomDirs(), refreshDiskCapacity()]);
+        await Promise.allSettled([
+          refreshHistory(),
+          refreshExcluded(),
+          refreshCustomDirs(),
+          refreshDiskCapacity(),
+          refreshPlugins(true),
+        ]);
       } catch (err) {
         if (!cancelled) {
           handleCoreError(err);
@@ -356,7 +608,15 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
     return () => {
       cancelled = true;
     };
-  }, [core, handleCoreError, refreshCustomDirs, refreshDiskCapacity, refreshExcluded, refreshHistory]);
+  }, [
+    core,
+    handleCoreError,
+    refreshCustomDirs,
+    refreshDiskCapacity,
+    refreshExcluded,
+    refreshHistory,
+    refreshPlugins,
+  ]);
 
   // 60s heartbeat + disk refresh while visible (ADR 0001 §6.4)
   useEffect(() => {
@@ -601,7 +861,11 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
     cancelRequestedRef.current = false;
     setIsScanning(true);
     setScanProgress(null);
-    if (sidebarSelection.kind === 'history' || sidebarSelection.kind === 'excluded') {
+    if (
+      sidebarSelection.kind === 'history' ||
+      sidebarSelection.kind === 'excluded' ||
+      sidebarSelection.kind === 'plugins'
+    ) {
       setSidebarSelection({ kind: 'allClients' });
     }
     try {
@@ -1048,7 +1312,8 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   const activeAccent = useMemo(() => {
     if (sidebarSelection.kind === 'excluded') return EXCLUDED_ACCENT_FILL;
     if (sidebarSelection.kind === 'history') return 'var(--chart-2)';
-    if (activeClient) return accentColorForToken(activeClient.accentToken);
+    if (sidebarSelection.kind === 'plugins') return 'var(--chart-3)';
+    if (activeClient) return clientAccentById(activeClient.id) || accentColorForToken(activeClient.accentToken);
     return 'var(--fill-recommended)';
   }, [activeClient, sidebarSelection.kind]);
 
@@ -1068,6 +1333,10 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
           setSidebarSelection(next);
           if (next.kind === 'excluded') void refreshExcluded();
           if (next.kind === 'history') void refreshHistory();
+          if (next.kind === 'plugins') {
+            void refreshPlugins();
+            void handleRefreshRegistry(false);
+          }
         }}
         isScanning={isScanning}
         reportSummary={reportSummary}
@@ -1077,6 +1346,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
         onRemoveCustomDir={(id) => void handleRemoveCustomDir(id)}
         historicalFreedBytes={historicalFreedBytes}
         excludedCount={excludedRecords.length}
+        pluginCount={plugins.length}
         diskCapacity={diskCapacity}
         diskUnavailable={diskUnavailable}
         lastScanTime={formatTimeShort(reportSummary?.scannedAt, locale)}
@@ -1245,6 +1515,25 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
             onRestoreAll={handleRestoreAllExcluded}
             onReveal={handleRevealExcluded}
             onCopyPath={handleCopyText}
+          />
+
+          <PluginsView
+            visible={sidebarSelection.kind === 'plugins'}
+            effectiveTheme={effectiveTheme}
+            hostPlatform={platform}
+            plugins={plugins}
+            loadingPlugins={loadingPlugins}
+            registryResponse={registryResponse}
+            loadingRegistry={loadingRegistry}
+            registryError={registryError}
+            busyPluginId={busyPluginId}
+            onToggleEnabled={handleTogglePluginEnabled}
+            onReloadPlugins={handleReloadPlugins}
+            onRefreshRegistry={handleRefreshRegistry}
+            onInstallFromRegistry={handleInstallFromRegistry}
+            onImportLocal={handleImportLocalPlugin}
+            onRemovePlugin={handleRemovePlugin}
+            onRequestRescan={() => void handleStartScan()}
           />
           </div>
         </div>

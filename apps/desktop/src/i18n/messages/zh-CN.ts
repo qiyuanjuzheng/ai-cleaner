@@ -533,8 +533,17 @@ export const zhCN = {
   'plugins.modal.cancel': '取消',
   'plugins.modal.removeConfirm': '确定移除插件「{name}」吗？移除后其规则将在下次扫描时停止生效。',
   'plugins.offlineBanner': '无法连接插件市场，当前展示离线缓存。',
+  'plugins.offlineCachedAt': '缓存时间：{time}',
   'plugins.droppedRulesHeading': '已过滤规则（{count}）',
   'plugins.tamperedBanner': '检测到官方插件文件被修改，已自动降级为本地未验证并停用其卸载规则。',
+  'plugins.tabsAria': '插件视图标签页',
+  'plugins.authorBy': '作者：{author}',
+  'plugins.errorHeading': '加载错误',
+  'plugins.modal.removeTitle': '确认移除插件',
+  'plugins.modal.confirmUpdate': '确认更新',
+  'plugins.modal.trustTierLabel': '信任级别',
+  'plugins.modal.platformsLabel': '支持平台',
+  'plugins.hostUnavailable': '插件市场与本地导入仅在桌面客户端环境中可用。',
 
   // Swift Core plugin loader structured messages
   'plugin.error.manifestUnreadable': '缺少或无法读取 manifest.json',

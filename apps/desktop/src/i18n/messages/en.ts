@@ -573,8 +573,17 @@ export const en = {
   'plugins.modal.cancel': 'Cancel',
   'plugins.modal.removeConfirm': 'Remove plugin "{name}"? Its rules will stop applying on the next scan.',
   'plugins.offlineBanner': 'Unable to reach the plugin registry. Showing cached results.',
+  'plugins.offlineCachedAt': 'Cached at {time}',
   'plugins.droppedRulesHeading': 'Filtered Rules ({count})',
   'plugins.tamperedBanner': 'Official plugin files were modified on disk. Downgraded to Local trust tier with uninstall rules disabled.',
+  'plugins.tabsAria': 'Plugin view tabs',
+  'plugins.authorBy': 'By {author}',
+  'plugins.errorHeading': 'Load Error',
+  'plugins.modal.removeTitle': 'Remove Plugin',
+  'plugins.modal.confirmUpdate': 'Update Plugin',
+  'plugins.modal.trustTierLabel': 'Trust Tier',
+  'plugins.modal.platformsLabel': 'Platforms',
+  'plugins.hostUnavailable': 'Community registry and local import are only available in the desktop app.',
 
   // Swift Core plugin loader structured messages
   'plugin.error.manifestUnreadable': 'manifest.json is missing or unreadable',

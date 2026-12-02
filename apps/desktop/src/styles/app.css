@@ -162,17 +162,25 @@ button:disabled {
 }
 
 .brand-emblem {
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-  background: var(--brand-emblem-gradient);
+  width: 26px;
+  height: 26px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--brand-emblem-on);
-  box-shadow: 0 2px 8px var(--brand-glow);
   flex-shrink: 0;
+  overflow: visible;
   transition: transform var(--dur-enter) var(--ease-spring);
+}
+
+.brand-emblem-img {
+  /* 图标资源保留 macOS 824/1024 画布留白与投影；放大至 124.27% 使圆角方框本体与 26×26 占位齐边。 */
+  width: 124.27%;
+  height: 124.27%;
+  max-width: none;
+  display: block;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
 }
 
 .sidebar-header:hover .brand-emblem:not(.scanning) {

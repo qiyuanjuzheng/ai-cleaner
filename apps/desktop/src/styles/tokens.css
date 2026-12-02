@@ -47,9 +47,6 @@
   --p-purple-600: #8b3fd9;
   --p-teal-700: #0f766e;
   --p-raspberry-600: #be3455;
-  --p-emblem-1: #1fd699;
-  --p-emblem-2: #389eff;
-  --p-emblem-3: #8a70fa;
   --p-brand-1: #1fdb94;
   --p-brand-2: #1aaec7;
   --p-orb-1: #2de09e;
@@ -203,8 +200,6 @@
   --selection-bg: color-mix(in srgb, var(--p-blue-accent) 22%, transparent);
 
   /* 品牌与危险操作 */
-  --brand-emblem-gradient: linear-gradient(135deg, var(--p-emblem-1), var(--p-emblem-2), var(--p-emblem-3));
-  --brand-emblem-on: var(--p-white);
   --brand-gradient: linear-gradient(135deg, var(--p-brand-1), var(--p-brand-2));
   --brand-on: var(--p-white);
   --brand-glow: color-mix(in srgb, var(--p-mint-accent) 34%, transparent);
@@ -280,9 +275,6 @@
   --p-purple-300: #c792ff;
   --p-teal-300: #3ddbc8;
   --p-pink-300: #f0889a;
-  --p-emblem-1: #1fd699;
-  --p-emblem-2: #389eff;
-  --p-emblem-3: #8a70fa;
   --p-brand-1: #1fdb94;
   --p-brand-2: #1aaec7;
   --p-danger-1: #f55766;
@@ -438,8 +430,6 @@
   --selection-bg: color-mix(in srgb, var(--p-blue-400) 34%, transparent);
 
   /* 品牌与危险操作 */
-  --brand-emblem-gradient: linear-gradient(135deg, var(--p-emblem-1), var(--p-emblem-2), var(--p-emblem-3));
-  --brand-emblem-on: var(--p-white);
   --brand-gradient: linear-gradient(135deg, var(--p-brand-1), var(--p-brand-2));
   --brand-on: var(--p-white);
   --brand-glow: color-mix(in srgb, var(--p-mint-accent) 34%, transparent);
@@ -661,8 +651,6 @@
   --selection-bg: color-mix(in srgb, var(--p-brand-violet) 42%, transparent);
 
   /* 品牌与危险操作 */
-  --brand-emblem-gradient: linear-gradient(135deg, var(--p-brand-violet-deep), var(--p-brand-violet));
-  --brand-emblem-on: var(--p-white);
   --brand-gradient: linear-gradient(135deg, var(--p-brand-violet-deep), var(--p-brand-violet));
   --brand-on: var(--p-white);
   --brand-glow: color-mix(in srgb, var(--p-brand-violet) 45%, transparent);

@@ -258,6 +258,10 @@ ai-cleaner/
 
 ---
 
-## 开源协议
+## 开源与商业授权
 
-本项目基于 [MIT License](LICENSE) 开源发布。
+AI Cleaner 采用 **[GNU Affero General Public License v3.0（AGPL-3.0-only）](LICENSE)** 与 **[商业授权](LICENSE-COMMERCIAL.md)** 双重授权模式：
+
+- **开源协议（AGPLv3）**：个人用户、学习研究及开源项目可依据 [LICENSE](LICENSE) 免费使用；如对本项目进行二次开发、对外分发或提供网络服务，须按 AGPLv3 要求以相同协议公开完整源代码。
+- **商业授权**：如需将 AI Cleaner 嵌入、打包、二开或集成到闭源商业软件/专有服务中，豁免 AGPLv3 开源传染义务，请先获取商业授权，详见 [LICENSE-COMMERCIAL.md](LICENSE-COMMERCIAL.md)。
+- **历史版本说明**：截至 `v1.8.0` 及之前已发布的版本仍遵循其原始发布时的 MIT License。

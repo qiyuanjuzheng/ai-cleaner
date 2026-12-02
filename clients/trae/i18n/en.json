@@ -18,6 +18,14 @@
       "displayName": "Trae CN Runtime Logs",
       "explanation": "Trae CN runtime logs. Recommended to clean."
     },
+    "trae-worktrees": {
+      "displayName": "Trae Git Worktrees (worktrees)",
+      "explanation": "Git worktrees created by Trae tasks. Detects uncommitted changes and locks; select individually to move to Trash and prune main repo registrations."
+    },
+    "trae-cn-worktrees": {
+      "displayName": "Trae CN Git Worktrees (worktrees)",
+      "explanation": "Git worktrees created by Trae CN tasks. Detects uncommitted changes and locks; select individually to move to Trash and prune main repo registrations."
+    },
     "trae-protected-extensions": {
       "displayName": "Trae Installed Extensions (extensions)",
       "explanation": "All installed editor extensions. Deleting requires reinstalling them one by one; not recommended to clean."

@@ -86,7 +86,8 @@ public struct TrashCleaner: Sendable {
 
         for item in sorted {
             let freshURL = URL(fileURLWithPath: PlatformPath.fileSystemPath(for: item.url))
-            let url = SafetyGuard.normalizeTempPath(freshURL, platform: platform)
+            let isRepoWorktree = item.safetyProfile == .repoWorktree
+            let url = isRepoWorktree ? freshURL : SafetyGuard.normalizeTempPath(freshURL, platform: platform)
             let normalizedPath = PlatformPath.normalize(url)
             if trashedNormalizedPaths.contains(where: {
                 PlatformPath.isEqualOrDescendant(
@@ -144,19 +145,33 @@ public struct TrashCleaner: Sendable {
             }
 
             // 若条目关联 linked Git worktree，清理前复核锁定状态并预先捕获主仓库信息（供移入废纸篓后 prune）
-            var pendingWorktreePrune: GitWorktreeInfo? = nil
-            if let subpath = item.worktreeSubpath {
-                let worktreeURL = (subpath == "." || subpath.isEmpty) ? url : url.appendingPathComponent(subpath)
-                if let info = gitWorktreeService.inspectWorktree(at: worktreeURL, checkDirtyStatus: false) {
+            var verifiedWorktrees: [GitWorktreeInfo] = []
+            if !isRepoWorktree, let subpath = item.worktreeSubpath {
+                let candidateURLs = resolveWorktreeURLs(in: url, subpath: subpath, platform: platform)
+                var worktreeCheckFailed = false
+                for worktreeURL in candidateURLs {
+                    guard let info = gitWorktreeService.inspectWorktree(at: worktreeURL, checkDirtyStatus: false) else {
+                        failed.append(CleanupFailure(item: item, reason: "工作树登记已变更，请重新扫描",
+                                                     reasonMessage: LocalizedMessage(key: "core.cleanup.itemModified")))
+                        worktreeCheckFailed = true
+                        break
+                    }
                     if info.isLocked {
                         skippedProtected.append(CleanupFailure(
                             item: item,
                             reason: "Git worktree 已被锁定，请先解除锁定后再清理",
                             reasonMessage: LocalizedMessage(key: "safety.worktree.locked")
                         ))
-                        continue
+                        worktreeCheckFailed = true
+                        break
                     }
-                    pendingWorktreePrune = info
+                    verifiedWorktrees.append(info)
+                }
+                if worktreeCheckFailed { continue }
+                if verifiedWorktrees.isEmpty {
+                    failed.append(CleanupFailure(item: item, reason: "工作树登记已变更，请重新扫描",
+                                                 reasonMessage: LocalizedMessage(key: "core.cleanup.itemModified")))
+                    continue
                 }
             }
 
@@ -198,7 +213,7 @@ public struct TrashCleaner: Sendable {
                 continue
             }
             if verifyProjectSelection
-                && item.safetyProfile != .ephemeralWorkspace
+                && item.safetyProfile == .standard
                 && catalog.wouldRemoveWorkspace(item, platform: platform) {
                 skippedProtected.append(CleanupFailure(
                     item: item,
@@ -208,7 +223,7 @@ public struct TrashCleaner: Sendable {
                 continue
             }
 
-            if verifyProjectSelection || scannedSnapshots != nil {
+            if isRepoWorktree || verifyProjectSelection || scannedSnapshots != nil {
                 let snapshot = scannedSnapshots?[item.id] ?? item.cleanupSnapshot
                 guard let snapshot, snapshot.modifiedAt != nil else {
                     failed.append(CleanupFailure(
@@ -224,11 +239,37 @@ public struct TrashCleaner: Sendable {
                 }
             }
 
+            if isRepoWorktree {
+                guard let repoPath = item.projectEvidence?.path,
+                      let registrationSnapshot = item.worktreeRegistrationSnapshot,
+                      let info = gitWorktreeService.inspectWorktree(
+                        at: url, checkDirtyStatus: false,
+                        expectedCommonGitDir: URL(fileURLWithPath: repoPath, isDirectory: true)
+                            .appendingPathComponent(".git", isDirectory: true)
+                      ) else {
+                    failed.append(CleanupFailure(item: item, reason: "工作树登记已变更，请重新扫描",
+                                                 reasonMessage: LocalizedMessage(key: "core.cleanup.itemModified")))
+                    continue
+                }
+                if info.isLocked || RepoWorktreeScanner.hasGitLock(in: info, platform: platform) {
+                    skippedProtected.append(CleanupFailure(item: item, reason: "检测到活跃的 Git 锁。请等待 Git 操作结束后重新扫描。",
+                                                         reasonMessage: LocalizedMessage(key: "safety.worktree.activeGitLock")))
+                    continue
+                }
+                if let detail = registrationSnapshot.changeReasonDetail(at: info.gitDirURL, platform: platform) {
+                    failed.append(CleanupFailure(item: item, reason: detail.reason, reasonMessage: detail.localized))
+                    continue
+                }
+                verifiedWorktrees = [info]
+            }
+
             do {
                 let resultingURL = try performer.trashItem(at: url)
                 trashedNormalizedPaths.append(normalizedPath)
-                if let worktreeInfo = pendingWorktreePrune {
-                    let pruned = gitWorktreeService.pruneWorktree(info: worktreeInfo)
+                for worktreeInfo in verifiedWorktrees {
+                    let pruned = isRepoWorktree
+                        ? trashVerifiedRegistration(worktreeInfo, snapshot: item.worktreeRegistrationSnapshot)
+                        : gitWorktreeService.pruneWorktree(info: worktreeInfo)
                     if !pruned {
                         CoreLogger.shared.warning(
                             "移入废纸篓成功但清理 Git worktree 登记失败",
@@ -269,5 +310,45 @@ public struct TrashCleaner: Sendable {
             freedBytes: trashedBytes,
             completedAt: Date()
         )
+    }
+
+    private func resolveWorktreeURLs(in taskURL: URL, subpath: String, platform: any PlatformAdapter) -> [URL] {
+        guard subpath == "*" || subpath.hasSuffix("/*") else {
+            return [(subpath == "." || subpath.isEmpty) ? taskURL : taskURL.appendingPathComponent(subpath)]
+        }
+        let baseSubpath = subpath == "*" ? "" : String(subpath.dropLast(2))
+        let baseURL = baseSubpath.isEmpty ? taskURL : taskURL.appendingPathComponent(baseSubpath)
+        var urls: [URL] = []
+        if gitWorktreeService.mayContainGitMetadata(at: baseURL) {
+            urls.append(baseURL)
+        }
+        guard (try? platform.identity(at: baseURL))?.kind == .directory,
+              let children = try? platform.contentsOfDirectory(at: baseURL) else {
+            return urls
+        }
+        for child in children.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            if child.lastPathComponent.hasPrefix(".") { continue }
+            guard (try? platform.identity(at: child))?.kind == .directory else { continue }
+            if gitWorktreeService.mayContainGitMetadata(at: child) {
+                urls.append(child)
+            }
+        }
+        return urls
+    }
+
+    private func trashVerifiedRegistration(_ info: GitWorktreeInfo, snapshot: FileCleanupSnapshot?) -> Bool {
+        let platform = safetyGuard.platform
+        guard let snapshot,
+              gitWorktreeService.registrationCanBeTrashed(info),
+              safetyGuard.validateTargetRecursively(info.gitDirURL, safetyProfile: .repoWorktree).isAllowed,
+              snapshot.changeReason(at: info.gitDirURL, platform: platform) == nil,
+              !RepoWorktreeScanner.hasGitLock(in: info, platform: platform),
+              gitWorktreeService.registrationCanBeTrashed(info) else { return false }
+        do {
+            _ = try performer.trashItem(at: info.gitDirURL)
+            return true
+        } catch {
+            return false
+        }
     }
 }

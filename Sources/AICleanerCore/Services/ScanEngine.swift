@@ -31,6 +31,15 @@ public protocol ScanPerforming: Sendable {
         onProgress: ScanProgressHandler?,
         isCancelled: @escaping @Sendable () -> Bool
     ) -> ScanReport
+    /// 带额外用户配置代码目录的只读扫描。
+    func scan(
+        customDirectories: [CustomScanDirectory],
+        repoRoots: [RepoRoot],
+        excludedItems: [ExcludedItemRecord],
+        now: Date?,
+        onProgress: ScanProgressHandler?,
+        isCancelled: @escaping @Sendable () -> Bool
+    ) -> ScanReport
 }
 
 extension ScanPerforming {
@@ -60,6 +69,23 @@ extension ScanPerforming {
             excludedItems: excludedItems,
             now: now,
             onProgress: onProgress
+        )
+    }
+
+    public func scan(
+        customDirectories: [CustomScanDirectory],
+        repoRoots: [RepoRoot],
+        excludedItems: [ExcludedItemRecord],
+        now: Date?,
+        onProgress: ScanProgressHandler?,
+        isCancelled: @escaping @Sendable () -> Bool
+    ) -> ScanReport {
+        scan(
+            customDirectories: customDirectories,
+            excludedItems: excludedItems,
+            now: now,
+            onProgress: onProgress,
+            isCancelled: isCancelled
         )
     }
 }
@@ -207,12 +233,32 @@ public struct ScanEngine: ScanPerforming, Sendable {
         onProgress: ScanProgressHandler? = nil,
         isCancelled: @escaping @Sendable () -> Bool
     ) -> ScanReport {
+        scan(
+            customDirectories: customDirectories,
+            repoRoots: [],
+            excludedItems: excludedItems,
+            now: now,
+            onProgress: onProgress,
+            isCancelled: isCancelled
+        )
+    }
+
+    /// 执行全量只读扫描（支持用户显式配置的代码根目录与跨线程取消回调）
+    public func scan(
+        customDirectories: [CustomScanDirectory] = [],
+        repoRoots: [RepoRoot],
+        excludedItems: [ExcludedItemRecord] = [],
+        now: Date? = nil,
+        onProgress: ScanProgressHandler? = nil,
+        isCancelled: @escaping @Sendable () -> Bool = { Task.isCancelled }
+    ) -> ScanReport {
         let referenceNow = now ?? fixedNow ?? Date()
         let excludedMatcher = ExcludedItemMatcher(records: excludedItems, caseInsensitive: platform.pathsAreCaseInsensitive)
         let progress = onProgress.map { ScanProgressEmitter(handler: $0) }
         let resultsLock = CoreLock(
-            initialState: [ClientScanSummary?](repeating: nil, count: builtInProfiles.count)
+            initialState: [ProfileScanOutcome?](repeating: nil, count: builtInProfiles.count)
         )
+        let shouldDiscoverRepoWorktrees = !builtInProfiles.isEmpty || !repoRoots.isEmpty
 
         // 1. 并发扫描所有内置 AI 客户端（每线程使用独立 FileManager 实例保证线程安全）
         progress?.update(stage: .scanningClients)
@@ -220,16 +266,17 @@ public struct ScanEngine: ScanPerforming, Sendable {
         DispatchQueue.concurrentPerform(iterations: profiles.count) { index in
             if isCancelled() { return }
             let localFM = FileManager()
-            let summary = scanProfile(
+            let outcome = scanProfile(
                 profiles[index],
                 referenceNow: referenceNow,
                 excludedMatcher: excludedMatcher,
                 fileManager: localFM,
                 progress: progress,
+                collectWorkspaceHints: shouldDiscoverRepoWorktrees,
                 isCancelled: isCancelled
             )
             resultsLock.withLock { state in
-                state[index] = summary
+                state[index] = outcome
             }
         }
 
@@ -263,61 +310,65 @@ public struct ScanEngine: ScanPerforming, Sendable {
             tempScanResult = TempDirectoryScanResult()
         }
 
+        var repoWorktreeResult = RepoWorktreeScanner.Result()
+        if shouldDiscoverRepoWorktrees && !isCancelled() {
+            var workspaceHints = Set<String>()
+            var commonGitDirHints = Set<URL>()
+            var existingItems: [CleanableItem] = []
+            for outcome in builtInResults {
+                workspaceHints.formUnion(outcome.workspaceHints)
+                commonGitDirHints.formUnion(outcome.commonGitDirHints)
+                existingItems.append(contentsOf: outcome.summary.items)
+                existingItems.append(contentsOf: outcome.summary.protectedItems)
+            }
+            existingItems.append(contentsOf: tempScanResult.builtInClientItems.values.joined())
+            existingItems.append(contentsOf: tempScanResult.otherAITempSummary?.items ?? [])
+            existingItems.append(contentsOf: tempScanResult.unattributedTempSummary?.items ?? [])
+            repoWorktreeResult = RepoWorktreeScanner(homeDirectory: homeDirectory, safetyGuard: safetyGuard,
+                                                    sizer: sizer, git: gitWorktreeService).scan(
+                profiles: profiles, workspaceHints: workspaceHints, commonGitDirHints: commonGitDirHints,
+                repoRoots: repoRoots, existingItems: existingItems, exclusions: excludedMatcher, isCancelled: isCancelled
+            )
+        }
+
         var summaries: [ClientScanSummary] = []
         var detectedBuiltInCount = 0
         var totalSkippedProtected = tempScanResult.skippedProtectedCount
 
-        for result in builtInResults {
-            totalSkippedProtected += result.skippedProtectedCount
-            let extraTempItems = tempScanResult.builtInClientItems[result.profile.id] ?? []
-            let mergedSummary: ClientScanSummary
-            if extraTempItems.isEmpty {
-                mergedSummary = result
-            } else {
+        for outcome in builtInResults {
+            let result = outcome.summary
+            let clientID = result.profile.id
+            let extraRepoItems = repoWorktreeResult.itemsByClient[clientID, default: []]
+            let extraItems = (tempScanResult.builtInClientItems[clientID] ?? []) + extraRepoItems.filter(\.isCleanable)
+            let skipped = result.skippedProtectedCount + repoWorktreeResult.skippedByClient[clientID, default: 0]
+            totalSkippedProtected += skipped
+            var mergedItems = result.items
+            if !extraItems.isEmpty {
                 var seenPaths = Set(result.items.map { PlatformPath.normalize(platform.resolveSymlinks(at: $0.url)) })
-                var mergedItems = result.items
-                for item in extraTempItems {
-                    let canonical = PlatformPath.normalize(platform.resolveSymlinks(at: item.url))
-                    if seenPaths.insert(canonical).inserted {
-                        mergedItems.append(item)
-                    }
+                let addedItems = extraItems.filter { item in
+                    seenPaths.insert(PlatformPath.normalize(platform.resolveSymlinks(at: item.url))).inserted
                 }
-                mergedItems.sort { lhs, rhs in
-                    if lhs.sizeBytes != rhs.sizeBytes {
-                        return lhs.sizeBytes > rhs.sizeBytes
-                    }
-                    return lhs.modifiedAt > rhs.modifiedAt
-                }
-                mergedSummary = ClientScanSummary(
-                    profile: result.profile,
-                    items: mergedItems,
-                    protectedItems: result.protectedItems,
-                    skippedProtectedCount: result.skippedProtectedCount
-                )
-
-                // /tmp 归属新增条目计入统计增量，并把客户端卡片体积刷新为合并后的最终值
-                let extraFileCount = extraTempItems.reduce(0) { $0 + $1.fileCount }
-                let extraBytes = extraTempItems.reduce(Int64(0)) { $0 + $1.sizeBytes }
-                progress?.addScanStats(fileCount: extraFileCount, bytes: extraBytes)
+                mergedItems = ScanItemSort.sizeDescending.sorting(mergedItems + addedItems)
+                progress?.addScanStats(fileCount: addedItems.reduce(0) { $0 + $1.fileCount },
+                                       bytes: addedItems.reduce(0) { $0 + $1.sizeBytes })
             }
-
+            let mergedSummary = ClientScanSummary(profile: result.profile, items: mergedItems,
+                                                  protectedItems: result.protectedItems + extraRepoItems.filter { !$0.isCleanable },
+                                                   skippedProtectedCount: skipped)
             if !mergedSummary.items.isEmpty || !mergedSummary.protectedItems.isEmpty {
                 detectedBuiltInCount += 1
                 summaries.append(mergedSummary)
             }
-            // 仅更新本机真实检测到（scanProfile 期间已发出占位卡片）的客户端体积，不为本机不存在的客戶端补插卡片
-            if let progress {
-                progress.measureClient(
-                    id: mergedSummary.profile.id,
-                    name: mergedSummary.profile.name,
-                    symbolName: mergedSummary.profile.symbolName,
-                    accentToken: mergedSummary.profile.accentToken,
-                    kind: mergedSummary.profile.kind,
-                    cleanableBytes: mergedSummary.totalSizeBytes,
-                    itemCount: mergedSummary.items.count,
-                    insertIfMissing: false
-                )
-            }
+            progress?.measureClient(
+                id: clientID,
+                name: result.profile.name,
+                symbolName: result.profile.symbolName,
+                accentToken: result.profile.accentToken,
+                kind: result.profile.kind,
+                cleanableBytes: mergedSummary.totalSizeBytes,
+                itemCount: mergedSummary.items.count,
+                insertIfMissing: !extraRepoItems.isEmpty
+            )
         }
 
         // 内置客户端优先按「可清理空间」降序排列，其次按受保护空间降序，确保高收益清理项始终排在最前面
@@ -365,6 +416,19 @@ public struct ScanEngine: ScanPerforming, Sendable {
             summaries.append(unattributedTempSummary)
         }
 
+        let genericProfile = RepoWorktreeScanner.genericProfile
+        let genericItems = repoWorktreeResult.itemsByClient[genericProfile.id, default: []]
+        let genericSkipped = repoWorktreeResult.skippedByClient[genericProfile.id, default: 0]
+        totalSkippedProtected += genericSkipped
+        if !genericItems.isEmpty {
+            let items = genericItems.filter(\.isCleanable)
+            summaries.append(ClientScanSummary(profile: genericProfile, items: items,
+                                               protectedItems: genericItems.filter { !$0.isCleanable },
+                                               skippedProtectedCount: genericSkipped))
+            progress?.addScanStats(fileCount: items.reduce(0) { $0 + $1.fileCount },
+                                   bytes: items.reduce(0) { $0 + $1.sizeBytes })
+        }
+
         // 4. 扫描用户自定义目录（即便当前为空也保留分组，便于在侧栏查看或移除）
         let customFM = FileManager()
         for customDirectory in customDirectories {
@@ -378,8 +442,8 @@ public struct ScanEngine: ScanPerforming, Sendable {
                 progress: progress,
                 isCancelled: isCancelled
             )
-            totalSkippedProtected += result.skippedProtectedCount
-            summaries.append(result)
+            totalSkippedProtected += result.summary.skippedProtectedCount
+            summaries.append(result.summary)
         }
 
         // 5. 汇总各客户端条目、过滤排除项并生成最终报告
@@ -402,14 +466,22 @@ public struct ScanEngine: ScanPerforming, Sendable {
 
     // MARK: - Private
 
+    private struct ProfileScanOutcome: Sendable {
+        let summary: ClientScanSummary
+        let workspaceHints: Set<String>
+        let commonGitDirHints: Set<URL>
+    }
+
     private func scanProfile(
         _ profile: AIClientProfile,
         referenceNow: Date,
         excludedMatcher userExclusions: ExcludedItemMatcher,
         fileManager: FileManager,
         progress: ScanProgressEmitter? = nil,
+        collectWorkspaceHints: Bool = false,
         isCancelled: @escaping @Sendable () -> Bool = { Task.isCancelled }
-    ) -> ClientScanSummary {
+    ) -> ProfileScanOutcome {
+        var commonGitDirHints = Set<URL>()
         var discoveredItems: [CleanableItem] = []
         var protectedItems: [CleanableItem] = []
         var seenCleanablePaths: Set<String> = []
@@ -469,6 +541,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                     url: targetURL,
                     safetyGuard: nil,
                     fileManager: fileManager,
+                    captureSnapshot: true,
                     isCancelled: isCancelled
                 ) else {
                     continue
@@ -504,6 +577,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         isDirectory: inspection.isDirectory,
                         isCustom: false,
                         hardProtectionReason: hardProtectionDecision.blockReason,
+                        cleanupSnapshot: hardProtectionDecision.blockReason == nil ? inspection.cleanupSnapshot : nil,
                         hardProtectionMessage: hardProtectionDecision.localizedReason
                     )
                 )
@@ -522,6 +596,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                     url: targetURL,
                     safetyGuard: safetyGuard,
                     fileManager: fileManager,
+                    captureSnapshot: true,
                     isCancelled: isCancelled
                 ) else {
                     continue
@@ -566,6 +641,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         isDirectory: inspection.isDirectory,
                         isCustom: profile.isCustom,
                         requiresIndividualSelection: requiresIndividualSelection,
+                        cleanupSnapshot: inspection.cleanupSnapshot,
                         safetyNoteMessage: noteMessage
                     )
                 )
@@ -585,7 +661,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                 guard isDirectory else {
                     let fileCheck = safetyGuard.validateTarget(targetURL, fileManager: fileManager)
                     guard fileCheck.isAllowed,
-                          let inspection = sizer.inspect(url: targetURL, safetyGuard: safetyGuard, fileManager: fileManager, isCancelled: isCancelled) else {
+                          let inspection = sizer.inspect(url: targetURL, safetyGuard: safetyGuard, fileManager: fileManager, captureSnapshot: true, isCancelled: isCancelled) else {
                         skippedProtectedCount += 1
                         continue
                     }
@@ -616,6 +692,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                             isDirectory: false,
                             isCustom: profile.isCustom,
                             requiresIndividualSelection: requiresIndividualSelection,
+                            cleanupSnapshot: inspection.cleanupSnapshot,
                             safetyNoteMessage: noteMessage
                         )
                     )
@@ -644,6 +721,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         url: childURL,
                         safetyGuard: safetyGuard,
                         fileManager: fileManager,
+                        captureSnapshot: true,
                         isCancelled: isCancelled
                     ) else {
                         continue
@@ -662,7 +740,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                     let canonicalPath = childURL.standardizedFileURL.path
                     guard seenCleanablePaths.insert(canonicalPath).inserted else { continue }
 
-                    let snapshot = isProjectRule ? FileCleanupSnapshot.capture(at: childURL, platform: platform) : nil
+                    let snapshot = inspection.cleanupSnapshot
                     let metadata: SessionItemMetadata
                     if rule.category == .sessions {
                         metadata = sessionReader.flatSessionMetadata(
@@ -774,6 +852,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                             url: sessionURL,
                             safetyGuard: safetyGuard,
                             fileManager: fileManager,
+                            captureSnapshot: true,
                             isCancelled: isCancelled
                         ) else {
                             continue
@@ -792,7 +871,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         let canonicalPath = sessionURL.standardizedFileURL.path
                         guard seenCleanablePaths.insert(canonicalPath).inserted else { continue }
 
-                        let snapshot = FileCleanupSnapshot.capture(at: sessionURL, platform: platform)
+                        let snapshot = inspection.cleanupSnapshot
                         let metadata = sessionReader.projectSessionMetadata(
                             itemURL: sessionURL,
                             projectFolderName: projectFolderName,
@@ -883,6 +962,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         url: fileURL,
                         safetyGuard: nil,
                         fileManager: fileManager,
+                        captureSnapshot: true,
                         isCancelled: isCancelled
                     ) else {
                         continue
@@ -892,7 +972,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                     let canonicalPath = fileURL.standardizedFileURL.path
                     guard seenCleanablePaths.insert(canonicalPath).inserted else { continue }
 
-                    let snapshot = isProjectRule ? FileCleanupSnapshot.capture(at: fileURL, platform: platform) : nil
+                    let snapshot = inspection.cleanupSnapshot
                     let metadata = sessionReader.flatSessionMetadata(
                         itemURL: fileURL,
                         isDirectory: false,
@@ -984,21 +1064,55 @@ public struct ScanEngine: ScanPerforming, Sendable {
                     }
 
                     var worktreeInfo: GitWorktreeInfo? = nil
+                    var resolvedWorktreeSubpath: String? = nil
                     if let subpath = rule.worktreeSubpath {
-                        let worktreeURL = Self.resolveWorktreeURL(in: taskURL, subpath: subpath)
-                        if let info = gitWorktreeService.inspectWorktree(at: worktreeURL, checkDirtyStatus: true) {
-                            if info.isLocked {
+                        let targets = resolveWorktreeTargets(in: taskURL, subpath: subpath)
+                        var verifiedTargets: [(relativeSubpath: String, info: GitWorktreeInfo)] = []
+                        var blockedWorktree = false
+                        for target in targets {
+                            if let info = gitWorktreeService.inspectWorktree(at: target.url, checkDirtyStatus: true) {
+                                if collectWorkspaceHints { commonGitDirHints.insert(info.commonGitDirURL) }
+                                if info.isLocked {
+                                    skippedProtectedCount += 1
+                                    CoreLogger.shared.debug(
+                                        "跳过已锁定的 Git worktree",
+                                        metadata: [
+                                            "ruleID": .string(rule.id),
+                                            "path": .string(PlatformPath.normalize(taskURL))
+                                        ]
+                                    )
+                                    blockedWorktree = true
+                                    break
+                                }
+                                verifiedTargets.append((target.relativeSubpath, info))
+                            } else if gitWorktreeService.mayContainGitMetadata(at: target.url) {
                                 skippedProtectedCount += 1
-                                CoreLogger.shared.debug(
-                                    "跳过已锁定的 Git worktree",
-                                    metadata: [
-                                        "ruleID": .string(rule.id),
-                                        "path": .string(PlatformPath.normalize(taskURL))
-                                    ]
-                                )
-                                continue
+                                blockedWorktree = true
+                                break
                             }
-                            worktreeInfo = info
+                        }
+                        if blockedWorktree { continue }
+                        if verifiedTargets.count == 1, let only = verifiedTargets.first {
+                            worktreeInfo = only.info
+                            resolvedWorktreeSubpath = only.relativeSubpath
+                        } else if let primary = verifiedTargets.first {
+                            let dirtyValues = verifiedTargets.map(\.info.hasUncommittedChanges)
+                            let unmergedValues = verifiedTargets.map(\.info.hasUnmergedCommits)
+                            let anyDirty: Bool? = dirtyValues.contains(true)
+                                ? true
+                                : (dirtyValues.allSatisfy { $0 == false } ? false : nil)
+                            let anyUnmerged: Bool? = unmergedValues.contains(true)
+                                ? true
+                                : (unmergedValues.allSatisfy { $0 == false } ? false : nil)
+                            worktreeInfo = GitWorktreeInfo(
+                                worktreeURL: primary.info.worktreeURL,
+                                gitDirURL: primary.info.gitDirURL,
+                                commonGitDirURL: primary.info.commonGitDirURL,
+                                isLocked: false,
+                                hasUncommittedChanges: anyDirty,
+                                hasUnmergedCommits: anyUnmerged
+                            )
+                            resolvedWorktreeSubpath = subpath
                         }
                     }
 
@@ -1007,6 +1121,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         safetyGuard: safetyGuard,
                         safetyProfile: rule.safetyProfile,
                         fileManager: fileManager,
+                        captureSnapshot: true,
                         isCancelled: isCancelled
                     ) else {
                         continue
@@ -1034,7 +1149,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                     guard seenCleanablePaths.insert(canonicalPath).inserted else { continue }
 
                     let hasGCCompletedMarker = (try? platform.identity(at: taskURL.appendingPathComponent(".gc_meta.json"))) != nil
-                    let snapshot = FileCleanupSnapshot.capture(at: taskURL, platform: platform)
+                    let snapshot = inspection.cleanupSnapshot
                     let metadata = sessionReader.taskWorkspaceMetadata(
                         itemURL: taskURL,
                         parentFolderName: candidate.parentFolderName,
@@ -1073,7 +1188,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                             safetyNoteMessage: noteMessage,
                             safetyProfile: rule.safetyProfile,
                             activeLockFileNames: rule.lockFiles,
-                            worktreeSubpath: worktreeInfo != nil ? rule.worktreeSubpath : nil
+                            worktreeSubpath: resolvedWorktreeSubpath
                         )
                     )
                     if !userExclusions.isExcluded(taskURL) {
@@ -1113,12 +1228,14 @@ public struct ScanEngine: ScanPerforming, Sendable {
             )
         }
 
-        return ClientScanSummary(
-            profile: profile,
-            items: discoveredItems,
-            protectedItems: protectedItems,
-            skippedProtectedCount: skippedProtectedCount
-        )
+        let summary = ClientScanSummary(profile: profile, items: discoveredItems, protectedItems: protectedItems,
+                                        skippedProtectedCount: skippedProtectedCount)
+        var workspaceHints = Set<String>()
+        if collectWorkspaceHints {
+            workspaceHints = sessionIndex.workspacePaths
+            workspaceHints.formUnion(discoveredItems.compactMap { $0.projectEvidence?.path })
+        }
+        return ProfileScanOutcome(summary: summary, workspaceHints: workspaceHints, commonGitDirHints: commonGitDirHints)
     }
 
     /// 按依赖顺序排列扫描规则：主会话（projectSessions / recursiveFiles）-> 其他会话 -> 关联产物与常规规则
@@ -1283,6 +1400,35 @@ public struct ScanEngine: ScanPerforming, Sendable {
         return false
     }
 
+    private func resolveWorktreeTargets(in taskURL: URL, subpath: String) -> [(relativeSubpath: String, url: URL)] {
+        guard subpath == "*" || subpath.hasSuffix("/*") else {
+            return [(subpath, Self.resolveWorktreeURL(in: taskURL, subpath: subpath))]
+        }
+        let baseSubpath = subpath == "*" ? "" : String(subpath.dropLast(2))
+        let baseURL = baseSubpath.isEmpty ? taskURL : taskURL.appendingPathComponent(baseSubpath)
+        var targets: [(relativeSubpath: String, url: URL)] = []
+        if gitWorktreeService.mayContainGitMetadata(at: baseURL) {
+            targets.append((baseSubpath.isEmpty ? "." : baseSubpath, baseURL))
+        }
+        guard (try? platform.identity(at: baseURL))?.kind == .directory,
+              let children = try? platform.contentsOfDirectory(at: baseURL) else {
+            return targets
+        }
+        for child in children.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            let name = child.lastPathComponent
+            if name.hasPrefix(".") { continue }
+            guard let identity = try? platform.identity(at: child),
+                  identity.kind == .directory else {
+                continue
+            }
+            if gitWorktreeService.mayContainGitMetadata(at: child) {
+                let rel = baseSubpath.isEmpty ? name : "\(baseSubpath)/\(name)"
+                targets.append((rel, child))
+            }
+        }
+        return targets
+    }
+
     private static func resolveWorktreeURL(in taskURL: URL, subpath: String) -> URL {
         if subpath == "." || subpath.isEmpty {
             return taskURL
@@ -1295,6 +1441,20 @@ public struct ScanEngine: ScanPerforming, Sendable {
         worktreeInfo: GitWorktreeInfo?,
         hasGCCompletedMarker: Bool
     ) -> (String, LocalizedMessage?, Bool) {
+        if worktreeInfo?.hasUnmergedCommits == true {
+            if worktreeInfo?.hasUncommittedChanges == true {
+                return (
+                    "当前工作树包含未提交改动，也包含无法从任何其他本地分支或本地远程跟踪引用到达的提交。请确认无需保留后再逐条勾选。",
+                    LocalizedMessage(key: "core.workspace.dirtyAndUnmerged"),
+                    true
+                )
+            }
+            return (
+                "当前工作树包含无法从任何其他本地分支或本地远程跟踪引用到达的提交。请确认无需保留后再逐条勾选。",
+                LocalizedMessage(key: "core.workspace.unmergedCommits"),
+                true
+            )
+        }
         if worktreeInfo?.hasUncommittedChanges == true {
             return (
                 "工作树包含未提交改动，请确认无需保留后再逐条勾选；移入废纸篓后将自动注销 Git worktree 登记。",
@@ -1302,7 +1462,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                 true
             )
         }
-        if worktreeInfo != nil && hasGCCompletedMarker {
+        if worktreeInfo?.hasUncommittedChanges == false && worktreeInfo?.hasUnmergedCommits == false && hasGCCompletedMarker {
             return (
                 "已完成的历史任务沙箱，移入废纸篓后将自动清理对应的 Git worktree 登记，确认无需保留后可勾选清理。",
                 LocalizedMessage(key: "core.workspace.completedWorktree"),

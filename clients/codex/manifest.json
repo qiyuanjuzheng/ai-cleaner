@@ -10,6 +10,7 @@
   "protectedSummary": "已锁定保护 auth.json、config.toml、AGENTS.md、memories、worktrees、plugins 与 SQLite 主数据库",
   "symbolName": "cpu",
   "accentToken": "codex",
+  "repoWorktreePaths": [".codex/worktrees"],
   "tempSignatures": [
     {
       "prefix": "codex-"

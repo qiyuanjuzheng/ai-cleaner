@@ -211,7 +211,14 @@ public struct ProjectSessionCatalog: Sendable {
     }
 
     public func protection(for projects: Set<String>, platform: (any PlatformAdapter)? = nil) -> ProjectLocationMatcher {
-        ProjectLocationMatcher(urls: projects.flatMap { ownedLocations[$0] ?? [] }, platform: platform)
+        ProjectLocationMatcher(
+            urls: projects.flatMap { ownedLocations[$0] ?? [] },
+            platform: platform,
+            protectedWorkspaces: projects.compactMap { path in
+                guard PlatformPath.isAbsolute(path), !path.contains("\0") else { return nil }
+                return URL(fileURLWithPath: path, isDirectory: true)
+            }
+        )
     }
 
     func wouldRemoveWorkspace(_ item: CleanableItem, platform: (any PlatformAdapter)? = nil) -> Bool {
@@ -223,8 +230,9 @@ public struct ProjectLocationMatcher: Sendable {
     private let paths: Set<String>
     private let ancestors: Set<String>
     private let caseInsensitive: Bool
+    private let protectedWorkspacePaths: Set<String>
 
-    init(urls: [URL], platform: (any PlatformAdapter)? = nil) {
+    init(urls: [URL], platform: (any PlatformAdapter)? = nil, protectedWorkspaces: [URL] = []) {
         let caseInsensitive = platform?.pathsAreCaseInsensitive ?? Self.defaultCaseInsensitive
         self.caseInsensitive = caseInsensitive
         var paths: Set<String> = []
@@ -236,9 +244,19 @@ public struct ProjectLocationMatcher: Sendable {
         }
         self.paths = paths
         self.ancestors = ancestors
+        self.protectedWorkspacePaths = Set(protectedWorkspaces.flatMap {
+            Self.pathVariants($0, platform: platform, caseInsensitive: caseInsensitive)
+        })
     }
 
     public func blocks(_ item: CleanableItem, platform: (any PlatformAdapter)? = nil) -> Bool {
+        if item.safetyProfile == .repoWorktree, !protectedWorkspacePaths.isEmpty,
+           let path = item.projectEvidence?.path {
+            // The repo may have been protected through a different spelling or before its sessions were deleted.
+            let repo = URL(fileURLWithPath: path, isDirectory: true)
+            let variants = Self.pathVariants(repo, platform: platform, caseInsensitive: caseInsensitive)
+            if !protectedWorkspacePaths.isDisjoint(with: variants) { return true }
+        }
         guard !paths.isEmpty else { return false }
         for path in Self.pathVariants(item.url, platform: platform, caseInsensitive: caseInsensitive) {
             if paths.contains(path) || ancestors.contains(path) { return true }
@@ -272,7 +290,7 @@ public struct ProjectLocationMatcher: Sendable {
         let tempNormalized = SafetyGuard.normalizeTempPath(url, platform: platform)
         let raw = PlatformPath.normalize(tempNormalized)
         let resolved = PlatformPath.normalize(PlatformPath.resolveSymlinks(tempNormalized, platform: platform))
-        var variants: Set<String> = [raw, resolved]
+        var variants: Set<String> = [PlatformPath.normalize(url), raw, resolved]
         let volumeCaseInsensitive: Bool
         if let platform {
             volumeCaseInsensitive = !platform.volumeIsCaseSensitive(at: URL(fileURLWithPath: resolved))
@@ -280,8 +298,7 @@ public struct ProjectLocationMatcher: Sendable {
             volumeCaseInsensitive = caseInsensitive
         }
         if volumeCaseInsensitive {
-            variants.insert(raw.lowercased())
-            variants.insert(resolved.lowercased())
+            variants.formUnion(variants.map { $0.lowercased() })
         }
         return variants
     }

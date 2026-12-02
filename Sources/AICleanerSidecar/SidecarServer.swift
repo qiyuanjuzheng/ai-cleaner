@@ -50,6 +50,26 @@ actor SidecarServer {
         let isProjectScope: Bool
     }
 
+    private struct QueryCacheKey: Equatable {
+        let scanID: String
+        let reportRevision: Int
+        let projectID: SessionProjectID?
+        let projectClientID: String?
+        let scope: RPCValue?
+        let filter: RPCValue?
+        let sort: ScanItemSort
+        let groupBy: ScanItemGroupBy
+    }
+
+    private struct CachedQuery {
+        let key: QueryCacheKey
+        let total: Int
+        let isProjectScope: Bool
+        let buckets: ScanItemBuckets
+        let projectBuckets: ScanItemProjectBuckets?
+        let orderedItems: [CleanableItem]
+    }
+
     private struct Preview {
         let token: String
         let scanID: String
@@ -75,6 +95,7 @@ actor SidecarServer {
     private var uninstallPlanner: UninstallPlanner
     private let uninstallExecutor: UninstallExecutor
     private let directories: CustomDirectoryStore
+    private let repoRoots: RepoRootStore
     private let exclusions: ExcludedItemStore
     private let history: CleanupHistoryStore
     private let projectProtection: ProjectProtectionStore
@@ -95,6 +116,7 @@ actor SidecarServer {
     private var activeScanCancelFlag: CoreLock<Bool>?
     private var scanTask: Task<Void, Never>?
     private var session: Session?
+    private var cachedQuery: CachedQuery?
     private var reportRevision = 0
     private var selectionRevision = 0
     private var selectedIDs: Set<String> = []
@@ -154,6 +176,7 @@ actor SidecarServer {
             platform: platform, safetyGuard: resolvedScanner.safetyGuard, projectProtection: projectProtection
         )
         self.directories = CustomDirectoryStore(platform: platform, safetyGuard: resolvedScanner.safetyGuard)
+        self.repoRoots = RepoRootStore(platform: platform, safetyGuard: resolvedScanner.safetyGuard)
         self.exclusions = ExcludedItemStore(platform: platform)
         self.history = CleanupHistoryStore(platform: platform)
         self.projectProtection = projectProtection
@@ -229,7 +252,7 @@ actor SidecarServer {
                 "protocolVersion": .string(Self.protocolVersion), "coreVersion": .string(Self.protocolVersion),
                 "platform": .string(platform.platform.rawValue),
                 "capabilities": .array([
-                    "scan", "scan.progress", "items", "selection", "trash", "uninstall", "customDirs", "history", "excluded", "projects", "settings", "plugins"
+                    "scan", "scan.progress", "items", "selection", "trash", "uninstall", "customDirs", "repoRoots", "worktrees", "history", "excluded", "projects", "settings", "plugins"
                 ].map(RPCValue.string))
             ])
         }
@@ -317,6 +340,15 @@ actor SidecarServer {
             let id = try requiredUUID("id", in: params)
             do { _ = try directories.remove(id: id) } catch { throw RPCError.storage(error) }
             return .object([:])
+        case "repoRoots.list":
+            guard params.isEmpty else { throw RPCError.invalidParams }
+            return try listRepoRoots()
+        case "repoRoots.validate":
+            return try validateRepoRoot(params)
+        case "repoRoots.add":
+            return try addRepoRoot(params)
+        case "repoRoots.remove":
+            return try removeRepoRoot(params)
         case "disk.capacity":
             let capacity = StartupDiskCapacityReader(platform: platform).read()
             return .object(["total": capacity.map { .integer($0.totalBytes) } ?? .null,
@@ -447,6 +479,7 @@ actor SidecarServer {
         guard scanTask == nil else { throw RPCError.scanInProgress }
         let id = UUID().uuidString
         let customDirectories = try withStorage { try directories.loadChecked() }
+        let configuredRepoRoots = try withStorage { try repoRoots.loadChecked() }
         // Apply project rules in Session so their rows and snapshots can be restored without rescanning.
         let excludedItems = try withStorage { try exclusions.loadChecked() }.filter { $0.isProject != true }
         let scanner = self.scanner
@@ -460,6 +493,7 @@ actor SidecarServer {
         activeScanCancelFlag = cancelFlag
         lastProgressAt = nil
         session = nil
+        cachedQuery = nil
         replaceSelection([])
         preview = nil
         uninstallPreview = nil
@@ -472,6 +506,7 @@ actor SidecarServer {
                 DispatchQueue.global(qos: .utility).async {
                     let report = scanner.scan(
                         customDirectories: customDirectories,
+                        repoRoots: configuredRepoRoots,
                         excludedItems: excludedItems,
                         now: nil,
                         onProgress: { event in
@@ -523,6 +558,7 @@ actor SidecarServer {
                 let next = Session(id: id, report: report, snapshots: snapshots, protectedPaths: paths,
                                    excludedItems: excludedItems, platform: platform)
                 session = next
+                cachedQuery = nil
                 reportRevision += 1
                 params["status"] = .string("completed")
                 params["summary"] = RPCWire.summary(next.report)
@@ -551,6 +587,8 @@ actor SidecarServer {
             guard let scope = value.object else { throw RPCError.invalidParams }
             switch try requiredString("kind", in: scope) {
             case "all": all = scan.report.allDisplayedItems
+            case "worktrees":
+                all = scan.report.allDisplayedItems.filter { $0.worktreeSubpath != nil }
             case "client":
                 let id = try requiredString("clientId", in: scope)
                 all = scan.report.clientSummaries.first { $0.id == id }?.allDisplayedItems ?? []
@@ -597,55 +635,75 @@ actor SidecarServer {
         let offset = try optionalInt("offset", in: params) ?? 0
         let limit = try optionalInt("limit", in: params) ?? 200
         guard offset >= 0, (1...200).contains(limit) else { throw RPCError.invalidParams }
-        let scoped = try scopedItems(params, scan: scan, project: project)
-        let items = sort.sorting(scoped.filtered)
-        let buckets = ScanItemBuckets(items: items)
-        let fullySelected = ScanItemSelection.fullySelectedSections(in: buckets.bulkSelectable, selectedIDs: selectedIDs)
-        let groups = buckets.sections.map { section in
+
+        let cacheKey = QueryCacheKey(
+            scanID: scan.id,
+            reportRevision: reportRevision,
+            projectID: project?.project.id,
+            projectClientID: project?.clientID,
+            scope: params["scope"],
+            filter: params["filter"],
+            sort: sort,
+            groupBy: groupBy
+        )
+
+        let resolved: CachedQuery
+        if let cachedQuery, cachedQuery.key == cacheKey {
+            resolved = cachedQuery
+        } else {
+            let scoped = try scopedItems(params, scan: scan, project: project)
+            let items = sort.sorting(scoped.filtered)
+            let buckets = ScanItemBuckets(items: items)
+            let projectBuckets = groupBy == .project ? ScanItemProjectBuckets(items: items, catalog: scan.catalog) : nil
+            let orderedItems = projectBuckets?.sections.flatMap(\.items) ?? buckets.sections.flatMap(\.items)
+            resolved = CachedQuery(
+                key: cacheKey,
+                total: items.count,
+                isProjectScope: scoped.isProjectScope,
+                buckets: buckets,
+                projectBuckets: projectBuckets,
+                orderedItems: orderedItems
+            )
+            self.cachedQuery = resolved
+        }
+
+        let selectedIDs = self.selectedIDs
+        let fullySelected = ScanItemSelection.fullySelectedSections(in: resolved.buckets.bulkSelectable, selectedIDs: selectedIDs)
+        let groups = resolved.buckets.sections.map { section in
             RPCValue.object([
                 "recommendation": .string(section.recommendation.rawValue), "itemCount": .count(section.items.count),
                 "totalBytes": .integer(section.totalBytes), "allBulkSelected": .bool(fullySelected.contains(section.recommendation))
             ])
         }
-        let selectedIDs = self.selectedIDs
-        let orderedItems: [CleanableItem]
-        let projectGroupsPayload: [RPCValue]?
-        if groupBy == .project {
-            let projectBuckets = ScanItemProjectBuckets(items: items, catalog: scan.catalog)
-            orderedItems = projectBuckets.sections.flatMap(\.items)
-            projectGroupsPayload = projectBuckets.sections.map { section in
-                let bulkIDs = section.items.lazy.filter(\.isBulkSelectable).map(\.id)
-                let isAllBulkSelected = section.bulkSelectableCount > 0 && bulkIDs.allSatisfy(selectedIDs.contains)
-                let path = section.project.workspacePath
-                let isProtected = path.map(scan.protectedPaths.contains) ?? false
-                var fields: [String: RPCValue] = [
-                    "projectId": .string(projectID(section.project)),
-                    "name": .string(section.project.name),
-                    "itemCount": .count(section.items.count),
-                    "totalBytes": .integer(section.totalBytes),
-                    "bulkSelectableCount": .count(section.bulkSelectableCount),
-                    "individualOnlyCount": .count(section.individualOnlyCount),
-                    "allBulkSelected": .bool(isAllBulkSelected),
-                    "selectedCount": .count(section.items.count { selectedIDs.contains($0.id) }),
-                    "isProtected": .bool(isProtected),
-                ]
-                if let path { fields["workspacePath"] = .string(path) }
-                return .object(fields)
-            }
-        } else {
-            orderedItems = buckets.sections.flatMap(\.items)
-            projectGroupsPayload = nil
+        let projectGroupsPayload: [RPCValue]? = resolved.projectBuckets?.sections.map { section in
+            let bulkIDs = section.items.lazy.filter(\.isBulkSelectable).map(\.id)
+            let isAllBulkSelected = section.bulkSelectableCount > 0 && bulkIDs.allSatisfy(selectedIDs.contains)
+            let path = section.project.workspacePath
+            let isProtected = path.map(scan.protectedPaths.contains) ?? false
+            var fields: [String: RPCValue] = [
+                "projectId": .string(projectID(section.project)),
+                "name": .string(section.project.name),
+                "itemCount": .count(section.items.count),
+                "totalBytes": .integer(section.totalBytes),
+                "bulkSelectableCount": .count(section.bulkSelectableCount),
+                "individualOnlyCount": .count(section.individualOnlyCount),
+                "allBulkSelected": .bool(isAllBulkSelected),
+                "selectedCount": .count(section.items.count { selectedIDs.contains($0.id) }),
+                "isProtected": .bool(isProtected),
+            ]
+            if let path { fields["workspacePath"] = .string(path) }
+            return .object(fields)
         }
-        let page = orderedItems.dropFirst(min(offset, orderedItems.count)).prefix(limit)
+        let page = resolved.orderedItems.dropFirst(min(offset, resolved.orderedItems.count)).prefix(limit)
         let rows = Array(page.map { item in
             let row = RPCWire.item(item, selected: selectedIDs)
-            guard scoped.isProjectScope, var fields = row.object else { return row }
+            guard resolved.isProjectScope, var fields = row.object else { return row }
             let artifacts = scan.catalog.artifacts(for: item).compactMap { scan.itemsByID[$0.id] }
             fields["artifacts"] = .array(artifacts.map { RPCWire.item($0, selected: selectedIDs) })
             return .object(fields)
         })
         var reply: [String: RPCValue] = [
-            "reportRevision": .count(reportRevision), "total": .count(items.count),
+            "reportRevision": .count(reportRevision), "total": .count(resolved.total),
             "groups": .array(groups), "items": .array(rows)
         ]
         if let projectGroupsPayload {
@@ -948,6 +1006,7 @@ actor SidecarServer {
         let next = Session(id: scan.id, report: report, snapshots: scan.snapshots, protectedPaths: protectedPaths,
                            excludedItems: excludedItems, platform: platform)
         session = next
+        cachedQuery = nil
         reportRevision += 1
         preview = nil
         replaceSelection(selectedIDs.filter { id in
@@ -992,6 +1051,56 @@ actor SidecarServer {
         } catch {
             throw RPCError.storage(error)
         }
+    }
+
+    private func listRepoRoots() throws -> RPCValue {
+        let roots = try withStorage { try repoRoots.loadChecked() }
+        let statuses = Dictionary(roots.map { root in
+            let exists = (try? platform.identity(at: root.url))?.kind == .directory
+            return (root.id.uuidString, RPCValue.bool(exists))
+        }, uniquingKeysWith: { first, _ in first })
+        return try .object(["roots": .model(roots), "statuses": .object(statuses)])
+    }
+
+    private func validateRepoRoot(_ params: [String: RPCValue]) throws -> RPCValue {
+        guard Set(params.keys) == ["path"] else { throw RPCError.invalidParams }
+        let url = try directoryURL(params)
+        let decision = repoRoots.validate(url: url)
+        if let reason = decision.blockReason {
+            var payload: [String: RPCValue] = ["allowed": .bool(false), "reason": .string(reason)]
+            if let localized = decision.localizedReason {
+                payload["reasonMessage"] = RPCWire.localizedMessage(localized)
+            }
+            return .object(payload)
+        }
+        return .object(["allowed": .bool(true)])
+    }
+
+    private func addRepoRoot(_ params: [String: RPCValue]) throws -> RPCValue {
+        guard params["path"] != nil,
+              params.keys.allSatisfy({ $0 == "path" || $0 == "displayName" }) else {
+            throw RPCError.invalidParams
+        }
+        let url = try directoryURL(params)
+        let title = try optionalString("displayName", in: params)
+        do {
+            let added = try repoRoots.add(url: url, displayName: title)
+            return try .object(["root": .model(added)])
+        } catch RepoRootError.protectedPath(let reason) {
+            let decision = repoRoots.validate(url: url)
+            throw safetyBlocked(reason, localized: decision.localizedReason)
+        } catch let error as RepoRootError {
+            throw RPCError(-32011, "Invalid path", name: "INVALID_PATH", reason: error.description, localizedMessage: error.localizedMessage())
+        } catch {
+            throw RPCError.storage(error)
+        }
+    }
+
+    private func removeRepoRoot(_ params: [String: RPCValue]) throws -> RPCValue {
+        guard Set(params.keys) == ["id"] else { throw RPCError.invalidParams }
+        let id = try requiredUUID("id", in: params)
+        let remaining = try withStorage { try repoRoots.remove(id: id) }
+        return try .object(["roots": .model(remaining)])
     }
 
     private func directoryURL(_ params: [String: RPCValue]) throws -> URL {

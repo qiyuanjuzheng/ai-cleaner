@@ -302,7 +302,7 @@ export function VirtualizedItemList({
       rows[index]?.kind === 'sectionHeader' || rows[index]?.kind === 'projectHeader' ? 40 : 62,
     scrollMargin: headerHeight,
     scrollPaddingStart: headerHeight,
-    overscan: 12,
+    overscan: 6,
   });
 
   // Scroll back to top when viewport scope/filter changes.
@@ -389,7 +389,7 @@ export function VirtualizedItemList({
     // 只在 epoch 变化时比对；rows、pageItems 在同一次渲染中已更新。
   }, [listEpoch]);
 
-  // 每次提交后记录视口内的行（二分查找，只遍历可见的少数几行），供下次快照使用。
+  // 仅在列表数据/视图变化时同步视口快照，滚动帧不做无谓布局读取。
   useLayoutEffect(() => {
     const element = scrollRef.current;
     lastVisibleRef.current = {
@@ -404,7 +404,7 @@ export function VirtualizedItemList({
           )
         : new Map(),
     };
-  });
+  }, [viewportKey, rows, listEpoch, pageItems]);
 
   const rowEnterProps = (key: string): { 'data-enter'?: string; enterStyle?: CSSProperties } => {
     const position = rowEnter?.order.get(key);

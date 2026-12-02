@@ -24,6 +24,8 @@ public enum RuleSafetyProfile: String, Codable, Hashable, Sendable {
     case standard
     /// 已通过 marker 校验的隔离任务沙箱策略：保留系统硬保护与锁/重解析点校验，放行代码仓内部文件与指向外部配置的软链本身
     case ephemeralWorkspace
+    /// 仅由仓库内 worktree 扫描器使用，保留常规保护并精确放行根目录的 Git 指针。
+    case repoWorktree
 }
 
 /// 声明式会话提示词与工具结果标题抽取配置（由 `rules/*.json` 驱动，避免在核心代码中硬编码客户端提示词模板）

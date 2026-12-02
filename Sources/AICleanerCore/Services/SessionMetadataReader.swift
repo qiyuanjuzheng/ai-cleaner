@@ -127,6 +127,11 @@ struct ClientSessionIndex: Sendable {
         return bySessionID[key]
     }
 
+    var workspacePaths: Set<String> {
+        Set(bySessionID.values.compactMap(\.workspacePath))
+            .union(byWorkspacePath.values.compactMap(\.workspacePath))
+    }
+
     func lookup(workspaceURL: URL) -> SessionRecord? {
         let normalized = PlatformPath.normalize(workspaceURL).lowercased()
         if let exact = byWorkspacePath[normalized] {
@@ -1358,7 +1363,7 @@ public struct SessionMetadataReader: Sendable {
                     summary: summary,
                     workspacePath: projectPath
                 )
-                index.register(sessionID: sessionID, record: record, preferExisting: true)
+                index.register(sessionID: sessionID, workspacePath: projectPath, record: record, preferExisting: true)
             }
         }
     }
@@ -2761,7 +2766,9 @@ public struct SessionMetadataReader: Sendable {
         // 反查同一工作目录（严格按完整路径匹配，避免所有 `workdir` / `new-chat` 串名）已解析出的会话标题
         let lookupURL = worktreeInfo?.worktreeURL ?? itemURL
         let exactKey = PlatformPath.normalize(lookupURL).lowercased()
-        let indexedSessionTitle = sessionIndex.byWorkspacePath[exactKey]?.bestTitle
+        let standardizedKey = PlatformPath.normalize(lookupURL.standardizedFileURL).lowercased()
+        let indexedSessionTitle = (sessionIndex.byWorkspacePath[exactKey]
+            ?? sessionIndex.byWorkspacePath[standardizedKey])?.bestTitle
 
         let resolvedSummary = gcMeta?.title ?? indexedSessionTitle
 

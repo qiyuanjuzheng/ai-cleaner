@@ -94,17 +94,16 @@ describe('OrbitalScannerHero in Kiroween (需求 6.6、6.10)', () => {
     await waitFor(() => expect(container.querySelector('.ticker-card img')).not.toBeNull());
     expect(container.querySelector('.ticker-card img')).toHaveAttribute('src', '/client-logos/cursor-dark.png');
   });
-  it('keeps the orbital rings, no ghosts or links in other themes', () => {
+  it('renders the logo broom scanner with no ghosts or Kiroween links in other themes', () => {
     for (const key of ['light', 'dark'] as const) {
-      const { container, unmount } = render(
+      const { unmount } = render(
         <OrbitalScannerHero progress={scanning} effectiveTheme={key} themeKey={key} onCancel={noop} />
       );
       expect(screen.queryAllByTestId('kw-orbit-ghost')).toHaveLength(0);
       expect(screen.queryByTestId('kw-hero-ghost')).toBeNull();
       expect(screen.queryByTestId('kw-scan-arc')).toBeNull();
       expect(screen.queryAllByTestId('kw-stage-link')).toHaveLength(0);
-      expect(container.querySelector('.orbital-ring-outer')).not.toBeNull();
-      expect(container.querySelector('.orbital-ring-inner')).not.toBeNull();
+      expect(screen.getByTestId('logo-broom-stage')).toHaveAttribute('data-scanning', 'true');
       unmount();
     }
   });

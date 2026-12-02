@@ -84,6 +84,98 @@ public struct SafetyGuard: Sendable {
         return .allowed
     }
 
+    /// 校验用户显式添加的「只读代码扫描根目录」是否安全：
+    /// 严禁根目录、用户主目录、系统与隐私敏感目录、顶层个人文件夹、云盘同步目录及符号链接；
+    /// 允许具体的工作区文件夹（如 `~/workspace`、`~/Documents/code`）或单个 Git 仓库目录。
+    public func validateRepoScanRoot(_ url: URL) -> SafetyDecision {
+        let pathCheck = validateBasePath(url, allowHomeSubdirectoryRoots: false)
+        if !pathCheck.isAllowed {
+            return remapRepoScanRootBlock(pathCheck)
+        }
+
+        if let identity = try? platform.identity(at: url), identity.kind.isLinkOrReparsePoint {
+            if case .reparsePoint = identity.kind {
+                return .blocked("跳过指向扫描目录外部的重解析点/目录联接", key: "safety.reparseOutside")
+            }
+            return .blocked("跳过指向扫描目录外部的符号链接", key: "safety.symlinkOutside")
+        }
+
+        let caseInsensitive = platform.pathsAreCaseInsensitive
+        let homes = caseInsensitive ? lowerHomePathVariants : homePathVariants
+        for candidate in pathCandidates(for: url) {
+            let comparable = caseInsensitive ? candidate.lowercased() : candidate
+            if platform.platform == .windows && !PlatformPath.hasWindowsDrivePrefix(candidate) {
+                return .blocked("系统、同步目录或用户数据受保护：\(candidate)",
+                                key: "safety.platform.systemOrSyncProtected",
+                                params: ["path": .string(candidate)])
+            }
+            for home in homes {
+                guard comparable.hasPrefix(home + "/") else { continue }
+                let relative = String(comparable.dropFirst(home.count + 1)).lowercased()
+                let cloudPrefixes = ["library/mobile documents", "onedrive", "dropbox", "google drive"]
+                if cloudPrefixes.contains(where: { relative == $0 || relative.hasPrefix($0 + "/") })
+                    || relative.hasPrefix("onedrive - ") {
+                    return .blocked(
+                        "云盘同步目录受保护，禁止作为代码根目录：\(candidate)",
+                        key: "safety.repoRoot.cloudSyncProtected",
+                        params: ["path": .string(candidate)]
+                    )
+                }
+            }
+        }
+
+        return .allowed
+    }
+
+    private func remapRepoScanRootBlock(_ decision: SafetyDecision) -> SafetyDecision {
+        guard let localized = decision.localizedReason else { return decision }
+        let pathParam: String? = {
+            if case let .string(value) = localized.params?["path"] { return value }
+            return nil
+        }()
+        switch localized.key {
+        case "safety.homeDirBlocked":
+            return .blocked(
+                "不能将用户主目录作为扫描目录，请选择具体的代码目录",
+                key: "safety.repoRoot.homeDir"
+            )
+        case "safety.systemRootBlocked", "safety.systemProtectedDir":
+            let path = pathParam ?? ""
+            return .blocked(
+                "系统目录不可作为扫描目录：\(path)",
+                key: "safety.repoRoot.systemDir",
+                params: ["path": .string(path)]
+            )
+        case "safety.sensitiveUserDir":
+            let path = pathParam ?? ""
+            return .blocked(
+                "系统或隐私配置目录不可作为扫描目录：\(path)",
+                key: "safety.repoRoot.sensitiveUserDir",
+                params: ["path": .string(path)]
+            )
+        case "safety.wholeUserRootBlocked":
+            let path = pathParam ?? ""
+            let stripped = path.hasPrefix("~/") ? String(path.dropFirst(2)) : path
+            let isGenericPersonalRoot = Self.uninstallForbiddenUserRoots.contains {
+                $0.caseInsensitiveCompare(stripped) == .orderedSame
+            }
+            if isGenericPersonalRoot {
+                return .blocked(
+                    "请勿直接选择整个个人目录（\(path)），请选择其中的代码子目录",
+                    key: "safety.repoRoot.topLevelUserDir",
+                    params: ["path": .string(path)]
+                )
+            }
+            return .blocked(
+                "该目录已由内置客户端规则自动扫描，无需手动添加：\(path)",
+                key: "safety.repoRoot.builtInClientDir",
+                params: ["path": .string(path)]
+            )
+        default:
+            return decision
+        }
+    }
+
     /// 校验单条待展示或待移入废纸篓的目标路径，不遍历目录内容。
     public func validateTarget(
         _ url: URL,
@@ -196,10 +288,21 @@ public struct SafetyGuard: Sendable {
         at url: URL,
         identity: FileIdentity,
         allowUserOverride: Bool = false,
-        safetyProfile: RuleSafetyProfile = .standard
+        safetyProfile: RuleSafetyProfile = .standard,
+        worktreeRoot: URL? = nil
     ) -> SafetyDecision {
+        if safetyProfile == .repoWorktree, url.lastPathComponent.lowercased() == ".git" {
+            if identity.kind == .regular, let worktreeRoot,
+               PlatformPath.normalize(url.deletingLastPathComponent()) == PlatformPath.normalize(worktreeRoot) {
+                return validateNode(at: url, identity: identity, safetyProfile: safetyProfile)
+            }
+            return .blocked("此工作树包含嵌套的 Git 仓库。为保护仓库内容，已阻止清理。", key: "safety.worktree.nestedRepository")
+        }
         let inspection = validateNode(at: url, identity: identity, safetyProfile: safetyProfile)
         guard inspection.isAllowed else { return inspection }
+        if safetyProfile == .repoWorktree {
+            return validateHardProtection(path: PlatformPath.normalize(url))
+        }
         if allowUserOverride || safetyProfile == .ephemeralWorkspace {
             return validateHardProtection(path: PlatformPath.normalize(url), allowUserOverride: true)
         }
@@ -216,9 +319,9 @@ public struct SafetyGuard: Sendable {
                 return .blocked("Windows 符号链接或重解析点受保护", key: "safety.windows.reparseProtected")
             }
             // Git for Windows 默认对 linked worktree 的 `.git` 指针文件设置 FILE_ATTRIBUTE_HIDDEN（core.hideDotFiles=dotGitOnly）。
-            // 仅在 ephemeralWorkspace 档位下放行常规 `.git` 指针文件，其余隐藏/系统条目及 `.git/` 目录仍一律拦截。
+            // 工作树安全档位仅放行常规 `.git` 指针文件的隐藏属性。
             let isAllowedWindowsWorktreeGitPointer =
-                safetyProfile == .ephemeralWorkspace
+                (safetyProfile == .ephemeralWorkspace || safetyProfile == .repoWorktree)
                 && identity.kind == .regular
                 && PlatformPath.lastPathComponent(PlatformPath.normalize(url)).lowercased() == ".git"
             if identity.isHiddenOrSystem && !isAllowedWindowsWorktreeGitPointer {
@@ -305,7 +408,7 @@ public struct SafetyGuard: Sendable {
 
                 let descendantCheck = validateDescendant(at: childURL, identity: childIdentity,
                                                          allowUserOverride: allowUserOverride,
-                                                         safetyProfile: safetyProfile)
+                                                         safetyProfile: safetyProfile, worktreeRoot: url)
                 if let reason = descendantCheck.blockReason {
                     return .blocked(
                         "目录内包含受保护内容：\(reason)",
@@ -315,6 +418,7 @@ public struct SafetyGuard: Sendable {
                 }
 
                 if childIdentity.kind.isLinkOrReparsePoint {
+                    if safetyProfile == .repoWorktree { continue }
                     let resolved = platform.resolveSymlinks(at: childURL)
                     let resolvedNormalized = PlatformPath.normalize(resolved)
                     let hardLinkCheck = validateHardProtection(
@@ -343,7 +447,8 @@ public struct SafetyGuard: Sendable {
                 }
 
                 if childIdentity.kind == .directory {
-                    if platform.platform == .linux && childIdentity.volumeID != rootIdentity.volumeID {
+                    if (platform.platform == .linux || safetyProfile == .repoWorktree)
+                        && childIdentity.volumeID != rootIdentity.volumeID {
                         return .blocked(
                             "目录内包含其他挂载卷：\(childURL.lastPathComponent)",
                             key: "safety.dirContainsMount",
@@ -711,7 +816,9 @@ public struct SafetyGuard: Sendable {
         ".dsh",
         ".dsh/sessions",
         ".trae",
+        ".trae/worktrees",
         ".trae-cn",
+        ".trae-cn/worktrees",
         ".qoder",
         ".lingma",
         ".kiro",

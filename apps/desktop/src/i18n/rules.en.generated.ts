@@ -2278,6 +2278,10 @@ export const EN_RULE_COPY: Readonly<Record<string, LocalizedRuleCopy>> = {
     "displayName": "Trae CN Runtime Logs",
     "explanation": "Trae CN runtime logs. Recommended to clean."
   },
+  "trae-cn-worktrees": {
+    "displayName": "Trae CN Git Worktrees (worktrees)",
+    "explanation": "Git worktrees created by Trae CN tasks. Detects uncommitted changes and locks; select individually to move to Trash and prune main repo registrations."
+  },
   "trae-code-cache": {
     "displayName": "Script Compilation Cache (Code Cache)",
     "explanation": "JS/WASM compilation cache. Rebuilt automatically on next launch."
@@ -2333,6 +2337,10 @@ export const EN_RULE_COPY: Readonly<Record<string, LocalizedRuleCopy>> = {
   "trae-sys-logs": {
     "displayName": "Trae Runtime Logs",
     "explanation": "Trae runtime logs. Recommended to clean."
+  },
+  "trae-worktrees": {
+    "displayName": "Trae Git Worktrees (worktrees)",
+    "explanation": "Git worktrees created by Trae tasks. Detects uncommitted changes and locks; select individually to move to Trash and prune main repo registrations."
   },
   "warp-cache": {
     "displayName": "Warp Runtime Cache",

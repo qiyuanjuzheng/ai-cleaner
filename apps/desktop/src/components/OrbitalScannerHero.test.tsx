@@ -183,6 +183,9 @@ describe('OrbitalScannerHero client ticker', () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: on && q.includes('reduce'), addEventListener() {}, removeEventListener() {} }));
   beforeEach(() => {
     vi.useFakeTimers();
+    // 隔离 LogoScanBroom 的持续 rAF 物理循环，让本组测试专注验证 ClientTicker 自身的定时器调度与清理。
+    vi.stubGlobal('requestAnimationFrame', () => 0);
+    vi.stubGlobal('cancelAnimationFrame', () => {});
     reduced(false);
   });
   afterEach(() => {

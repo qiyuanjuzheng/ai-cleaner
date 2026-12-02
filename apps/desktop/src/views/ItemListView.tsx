@@ -34,6 +34,7 @@ import type {
   ScanProgressNotification,
   SidebarSelection,
 } from '../rpc/types';
+import { LogoScanHero } from '../components/LogoScanHero';
 import { OrbitalScannerHero } from '../components/OrbitalScannerHero';
 import { CountUp } from '../components/CountUp';
 import { Presence, useRetainedValue } from '../components/Presence';
@@ -184,6 +185,25 @@ export function ItemListView({
   }, [menuOpen]);
 
   if (!visible) return null;
+
+  const isKiroween = themeKey === 'kiroween';
+
+  // 非 Kiroween 主题下：等待扫描、扫描中与扫描退出共用同一持久化 LogoScanHero，
+  // 保证「等待扫描 ⇄ 扫描中」中间 Logo 舞台不卸载，实现无缝连续物理过渡。
+  if (!isKiroween && (scanFlow === 'exiting' || !reportSummary)) {
+    return (
+      <LogoScanHero
+        isScanning={isScanning}
+        exiting={scanFlow === 'exiting'}
+        onExitComplete={() => setScanFlow('entering')}
+        progress={scanFlow === 'exiting' ? shownScanProgress : scanProgress}
+        platform={platform}
+        effectiveTheme={effectiveTheme}
+        onStartScan={onStartScan}
+        onCancelScan={onCancelScan}
+      />
+    );
+  }
 
   if (scanFlow === 'exiting') {
     return (

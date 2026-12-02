@@ -10,6 +10,7 @@
   "protectedSummary": "已锁定保护 ~/.local/share/opencode/opencode.db 主数据库、~/.opencode/bin 与认证配置",
   "symbolName": "chevron.left.forwardslash.chevron.right",
   "accentToken": "opencode",
+  "repoWorktreePaths": [".opencode/worktrees"],
   "tempSignatures": [
     {
       "exact": "opencode"

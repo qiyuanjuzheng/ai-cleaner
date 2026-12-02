@@ -4,6 +4,7 @@ import type { CleanableItemDTO, InstalledPluginDTO } from '../rpc/types';
 import {
   localizeClientName,
   localizeError,
+  localizeFailureReason,
   localizeItem,
   localizeProfileDescription,
   localizeProfileProtectedSummary,
@@ -60,6 +61,45 @@ describe('dtoLocalizers & searchHints', () => {
       tEn
     );
     expect(localized.safetyNote).toContain('14 days');
+  });
+
+  it('localizes the structured worktree badge when the backend omits the fallback', () => {
+    const item = { ...sampleItem, sourceBadgeKey: 'repoWorktree' };
+    const tZh = createTranslator('zh-CN', zhCN);
+
+    expect(localizeItem(item, tEn).sourceBadge).toBe('Repo Worktree');
+    expect(localizeItem(item, tZh).sourceBadge).toBe('仓库内 Worktree');
+  });
+
+  it.each([
+    ['core.workspace.repoWorktree', /select this worktree individually/i],
+    ['core.workspace.repoUncommittedChanges', /uncommitted changes/i],
+    ['core.workspace.repoUnmergedCommits', /commits unreachable from any other local branch or local remote-tracking ref/i],
+    ['core.workspace.repoDirtyAndUnmerged', /uncommitted changes and commits unreachable from any other local branch or local remote-tracking ref/i],
+    ['core.workspace.repoStatusUnknown', /could not verify the worktree/i],
+  ] as const)('localizes repo worktree guidance for %s', (key, warning) => {
+    const localized = localizeItem({
+      ...sampleItem,
+      safetyNote: '清理前请检查选中的工作树。',
+      safetyNoteMessage: { key },
+    }, tEn);
+
+    expect(localized.safetyNote).toMatch(warning);
+    expect(localized.safetyNote).toMatch(/only the selected checkout and its Git worktree registration to Trash/i);
+    expect(localized.safetyNote).not.toMatch(/[\u4e00-\u9fff]/);
+  });
+
+  it.each([
+    ['safety.worktree.nestedRepository', /nested Git repository/i],
+    ['safety.worktree.activeGitLock', /active Git lock/i],
+  ] as const)('localizes repo worktree cleanup blockers for %s', (key, explanation) => {
+    const reason = localizeFailureReason({
+      reason: '工作树清理已阻止。',
+      reasonMessage: { key },
+    }, tEn);
+
+    expect(reason).toMatch(explanation);
+    expect(reason).not.toMatch(/[\u4e00-\u9fff]/);
   });
 
   it('localizes uninstall entries and HostError / CoreRpcError payloads', () => {

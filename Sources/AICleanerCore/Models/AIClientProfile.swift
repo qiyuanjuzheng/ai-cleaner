@@ -95,6 +95,7 @@ public struct AIClientProfile: Identifiable, Codable, Hashable, Sendable {
         case otherAITemp
         case unattributedTemp
         case customDirectory
+        case genericWorktrees
     }
 
     public let id: String
@@ -109,6 +110,8 @@ public struct AIClientProfile: Identifiable, Codable, Hashable, Sendable {
     public let isCustom: Bool
     public let customDirectoryID: UUID?
     public let kind: ProfileKind
+    /// Repository-relative containers for this client's registered Git worktrees.
+    public let repoWorktreePaths: [String]
 
     public init(
         id: String,
@@ -121,7 +124,8 @@ public struct AIClientProfile: Identifiable, Codable, Hashable, Sendable {
         tempSignatures: [TempSignatureMatcher] = [],
         isCustom: Bool = false,
         customDirectoryID: UUID? = nil,
-        kind: ProfileKind? = nil
+        kind: ProfileKind? = nil,
+        repoWorktreePaths: [String] = []
     ) {
         self.id = id
         self.name = name
@@ -134,10 +138,12 @@ public struct AIClientProfile: Identifiable, Codable, Hashable, Sendable {
         self.isCustom = isCustom
         self.customDirectoryID = customDirectoryID
         self.kind = kind ?? (isCustom ? .customDirectory : .builtInClient)
+        self.repoWorktreePaths = repoWorktreePaths
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, symbolName, accentToken, description, protectedSummary, rules, tempSignatures, isCustom, customDirectoryID, kind
+        case repoWorktreePaths
     }
 
     public init(from decoder: Decoder) throws {
@@ -155,6 +161,7 @@ public struct AIClientProfile: Identifiable, Codable, Hashable, Sendable {
         self.customDirectoryID = try container.decodeIfPresent(UUID.self, forKey: .customDirectoryID)
         self.kind = try container.decodeIfPresent(ProfileKind.self, forKey: .kind)
             ?? (isCustom ? .customDirectory : .builtInClient)
+        self.repoWorktreePaths = try container.decodeIfPresent([String].self, forKey: .repoWorktreePaths) ?? []
     }
 }
 

@@ -68,6 +68,7 @@ import type {
   MenuActionId,
   PlatformKind,
   ProjectItemGroupDTO,
+  RepoRootDTO,
   ReportSummaryDTO,
   ScanCategory,
   ScanProgressNotification,
@@ -82,6 +83,7 @@ import { ExcludedItemsView } from './views/ExcludedItemsView';
 import { ItemListView } from './views/ItemListView';
 import { PluginsView } from './views/PluginsView';
 import { ProjectSessionsView } from './views/ProjectSessionsView';
+import { WorktreesView } from './views/WorktreesView';
 
 const EMPTY_SELECTION: SelectionSummaryDTO = {
   selectionRevision: 0,
@@ -237,6 +239,8 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   const [excludedRecords, setExcludedRecords] = useState<ExcludedItemRecordDTO[]>([]);
   const [excludedStatuses, setExcludedStatuses] = useState<Record<string, boolean>>({});
   const [customDirs, setCustomDirs] = useState<CustomScanDirectoryDTO[]>([]);
+  const [repoRoots, setRepoRoots] = useState<RepoRootDTO[]>([]);
+  const [repoRootStatuses, setRepoRootStatuses] = useState<Record<string, boolean>>({});
   const [diskCapacity, setDiskCapacity] = useState<DiskCapacityDTO | null>(null);
   const [diskUnavailable, setDiskUnavailable] = useState(false);
 
@@ -344,6 +348,24 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
       handleCoreError(err);
     }
   }, [core, handleCoreError]);
+
+  const refreshRepoRoots = useCallback(
+    async (silent = false) => {
+      if (typeof core.listRepoRoots !== 'function') return;
+      try {
+        const res = await core.listRepoRoots();
+        if (res && Array.isArray(res.roots)) {
+          setRepoRoots(res.roots);
+          setRepoRootStatuses(res.statuses ?? {});
+        }
+      } catch (err) {
+        if (!silent) {
+          handleCoreError(err);
+        }
+      }
+    },
+    [core, handleCoreError]
+  );
 
   const refreshDiskCapacity = useCallback(async () => {
     try {
@@ -611,6 +633,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
           refreshHistory(),
           refreshExcluded(),
           refreshCustomDirs(),
+          refreshRepoRoots(true),
           refreshDiskCapacity(),
           refreshPlugins(true),
         ]);
@@ -632,6 +655,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
     refreshExcluded,
     refreshHistory,
     refreshPlugins,
+    refreshRepoRoots,
   ]);
 
   // 60s heartbeat + disk refresh while visible (ADR 0001 §6.4)
@@ -1140,6 +1164,54 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
     [core, handleCoreError, refreshCustomDirs, sidebarSelection]
   );
 
+  const handleAddRepoRoot = useCallback(
+    async (path: string) => {
+      await core.addRepoRoot({ path });
+      await refreshRepoRoots();
+      if (!isScanning && !isCleaning) {
+        void handleStartScan();
+      }
+    },
+    [core, handleStartScan, isCleaning, isScanning, refreshRepoRoots]
+  );
+
+  const handleRemoveRepoRoot = useCallback(
+    async (id: string) => {
+      await core.removeRepoRoot(id);
+      await refreshRepoRoots();
+      if (scanIdRef.current && !isScanning && !isCleaning) {
+        void handleStartScan();
+      }
+    },
+    [core, handleStartScan, isCleaning, isScanning, refreshRepoRoots]
+  );
+
+  const handleToggleWorktreeItem = useCallback(
+    async (item: CleanableItemDTO) => {
+      if (!scanId || item.hardProtectionReason) return;
+      if (!item.selected && item.recommendation === 'notRecommended') {
+        setPendingRiskItem(item);
+        return;
+      }
+      try {
+        const nextSel = await core.applySelection({
+          scanId,
+          op: 'toggle',
+          scope: { kind: 'worktrees' },
+          itemIds: [item.id],
+        });
+        if (scanIdRef.current === scanId) setSelectionSummary(nextSel);
+      } catch (err) {
+        if (err instanceof CoreRpcError && err.code === -32005) {
+          if (scanIdRef.current === scanId) setPendingRiskItem(item);
+        } else {
+          handleCoreError(err);
+        }
+      }
+    },
+    [core, handleCoreError, scanId]
+  );
+
   const handleInspectFullTitle = useCallback(
     async (item: CleanableItemDTO) => {
       setInspectedItem(item);
@@ -1346,6 +1418,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   );
 
   const activeAccent = useMemo(() => {
+    if (sidebarSelection.kind === 'worktrees') return 'var(--cat-sessions)';
     if (sidebarSelection.kind === 'excluded') return EXCLUDED_ACCENT_FILL;
     if (sidebarSelection.kind === 'history') return 'var(--chart-2)';
     if (sidebarSelection.kind === 'plugins') return 'var(--chart-3)';
@@ -1367,6 +1440,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
         selection={sidebarSelection}
         onSelect={(next) => {
           setSidebarSelection(next);
+          if (next.kind === 'worktrees') void refreshRepoRoots(true);
           if (next.kind === 'excluded') void refreshExcluded();
           if (next.kind === 'history') void refreshHistory();
           if (next.kind === 'plugins') {
@@ -1519,6 +1593,27 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
             />
           )}
 
+          <WorktreesView
+            visible={sidebarSelection.kind === 'worktrees'}
+            core={core}
+            scanId={scanId}
+            reportRevision={reportRevision}
+            selectionRevision={selectionSummary.selectionRevision}
+            isScanning={isScanning}
+            isCleaning={isCleaning}
+            platform={platform}
+            effectiveTheme={effectiveTheme}
+            repoRoots={repoRoots}
+            repoRootStatuses={repoRootStatuses}
+            onAddRepoRoot={handleAddRepoRoot}
+            onRemoveRepoRoot={handleRemoveRepoRoot}
+            onPickDirectory={(title) => core.transport.pickDirectory(title)}
+            onToggleItem={(item) => void handleToggleWorktreeItem(item)}
+            onRevealItem={handleRevealItem}
+            onStartScan={() => void handleStartScan()}
+            onScanNotFound={handleCoreError}
+          />
+
           <CleanupHistoryView
             visible={sidebarSelection.kind === 'history'}
             records={historyRecords}
@@ -1577,7 +1672,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
         </div>
 
         <BottomActionBar
-          visible={isListPage || sidebarSelection.kind === 'clientProjects'}
+          visible={isListPage || sidebarSelection.kind === 'clientProjects' || sidebarSelection.kind === 'worktrees'}
           selection={selectionSummary}
           isScanning={isScanning}
           isCleaning={isCleaning}

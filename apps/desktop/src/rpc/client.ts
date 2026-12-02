@@ -22,6 +22,9 @@ import type {
   PluginSetEnabledResponse,
   PluginsListResponse,
   ProjectSummaryDTO,
+  RepoRootDTO,
+  RepoRootsListResponse,
+  RepoRootValidateResponse,
   ReportSummaryDTO,
   ResolvedLocale,
   RpcErrorPayload,
@@ -503,6 +506,22 @@ export class CoreClient {
 
   removeCustomDir(id: string): Promise<Record<string, never>> {
     return this.transport.request('customDirs.remove', { id });
+  }
+
+  listRepoRoots(): Promise<RepoRootsListResponse> {
+    return this.transport.request('repoRoots.list', {});
+  }
+
+  validateRepoRoot(path: string): Promise<RepoRootValidateResponse> {
+    return this.transport.request('repoRoots.validate', { path });
+  }
+
+  addRepoRoot(params: { path: string; displayName?: string }): Promise<{ root: RepoRootDTO }> {
+    return this.transport.request('repoRoots.add', params);
+  }
+
+  removeRepoRoot(id: string): Promise<{ roots: RepoRootDTO[] }> {
+    return this.transport.request('repoRoots.remove', { id });
   }
 
   listProjects(params: {

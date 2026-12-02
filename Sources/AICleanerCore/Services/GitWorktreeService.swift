@@ -12,19 +12,52 @@ public struct GitWorktreeInfo: Equatable, Sendable {
     public let isLocked: Bool
     /// 是否存在未提交修改或未跟踪文件；当本机未安装 git 或检测超时/失败时为 `nil`
     public let hasUncommittedChanges: Bool?
+    /// `HEAD` 上不在其他本地分支或远端跟踪分支中的提交，无法确认时为 `nil`。
+    public let hasUnmergedCommits: Bool?
+    fileprivate let registrationIdentity: WorktreeRegistrationIdentity?
 
     public init(
         worktreeURL: URL,
         gitDirURL: URL,
         commonGitDirURL: URL,
         isLocked: Bool,
-        hasUncommittedChanges: Bool?
+        hasUncommittedChanges: Bool?,
+        hasUnmergedCommits: Bool? = nil
     ) {
-        self.worktreeURL = worktreeURL.standardizedFileURL
-        self.gitDirURL = gitDirURL.standardizedFileURL
-        self.commonGitDirURL = commonGitDirURL.standardizedFileURL
+        self.init(
+            worktreeURL: worktreeURL.standardizedFileURL,
+            gitDirURL: gitDirURL.standardizedFileURL,
+            commonGitDirURL: commonGitDirURL.standardizedFileURL,
+            isLocked: isLocked,
+            hasUncommittedChanges: hasUncommittedChanges,
+            hasUnmergedCommits: hasUnmergedCommits,
+            registrationIdentity: nil
+        )
+    }
+
+    fileprivate init(
+        worktreeURL: URL,
+        gitDirURL: URL,
+        commonGitDirURL: URL,
+        isLocked: Bool,
+        hasUncommittedChanges: Bool?,
+        hasUnmergedCommits: Bool?,
+        registrationIdentity: WorktreeRegistrationIdentity?
+    ) {
+        self.worktreeURL = worktreeURL
+        self.gitDirURL = gitDirURL
+        self.commonGitDirURL = commonGitDirURL
         self.isLocked = isLocked
         self.hasUncommittedChanges = hasUncommittedChanges
+        self.hasUnmergedCommits = hasUnmergedCommits
+        self.registrationIdentity = registrationIdentity
+    }
+
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.worktreeURL == rhs.worktreeURL && lhs.gitDirURL == rhs.gitDirURL
+            && lhs.commonGitDirURL == rhs.commonGitDirURL && lhs.isLocked == rhs.isLocked
+            && lhs.hasUncommittedChanges == rhs.hasUncommittedChanges
+            && lhs.hasUnmergedCommits == rhs.hasUnmergedCommits
     }
 
     /// 提炼关联主仓库名称（去掉 `.git` 后缀），用于展示项目归属
@@ -69,77 +102,111 @@ public struct GitWorktreeService: Sendable {
         self.gitExecutableOverride = gitExecutableOverride
     }
 
-    /// 只读识别 `worktreeURL` 是否为合法的 linked Git worktree，并按需探测未提交改动。
-    /// 普通主仓库（`.git` 为目录）或符号链接 `.git` 一律返回 `nil`。
-    public func inspectWorktree(at worktreeURL: URL, checkDirtyStatus: Bool = true) -> GitWorktreeInfo? {
-        let standardizedWorktree = worktreeURL.standardizedFileURL
-        let dotGitURL = standardizedWorktree.appendingPathComponent(".git")
-        guard let dotGitIdentity = try? platform.identity(at: dotGitURL),
-              dotGitIdentity.kind == .regular else {
-            return nil
+    /// 零进程读取公共 Git 目录的一级登记项。调用方可先按路径筛选，再复核 checkout。
+    public func enumerateRegisteredWorktrees(
+        inCommonGitDir commonGitDirURL: URL,
+        isCancelled: () -> Bool = { false }
+    ) -> [URL] {
+        guard !isCancelled(), let commonURL = normalizedFileURL(commonGitDirURL) else { return [] }
+        let worktreesURL = commonURL.appendingPathComponent("worktrees", isDirectory: true)
+        guard directoryIdentity(at: worktreesURL) != nil,
+              let entries = try? platform.contentsOfDirectory(at: worktreesURL) else {
+            return []
         }
 
-        guard let dotGitText = readBoundedUTF8(at: dotGitURL),
-              let rawGitDir = Self.parseGitDirPointer(dotGitText) else {
-            return nil
-        }
-
-        let gitDirURL = Self.resolveRelativePath(rawGitDir, baseDirectory: standardizedWorktree)
-        guard let gitDirIdentity = try? platform.identity(at: gitDirURL),
-              gitDirIdentity.kind == .directory else {
-            return nil
-        }
-
-        // linked worktree 的管理目录必定位于 `<commonGitDir>/worktrees/<name>`
-        guard gitDirURL.deletingLastPathComponent().lastPathComponent == "worktrees" else {
-            return nil
-        }
-
-        let commonDirFileURL = gitDirURL.appendingPathComponent("commondir")
-        guard let commonDirFileIdentity = try? platform.identity(at: commonDirFileURL),
-              commonDirFileIdentity.kind == .regular,
-              let commonDirText = readBoundedUTF8(at: commonDirFileURL) else {
-            return nil
-        }
-        let rawCommonDir = commonDirText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !rawCommonDir.isEmpty else { return nil }
-
-        let commonGitDirURL = Self.resolveRelativePath(rawCommonDir, baseDirectory: gitDirURL)
-        guard let commonIdentity = try? platform.identity(at: commonGitDirURL),
-              commonIdentity.kind == .directory else {
-            return nil
-        }
-
-        let lockedURL = gitDirURL.appendingPathComponent("locked")
-        let isLocked = (try? platform.identity(at: lockedURL)) != nil
-
-        var hasUncommitted: Bool? = nil
-        if checkDirtyStatus && !isLocked, let gitURL = locateGitExecutable() {
-            let result = launcher.run(
-                executable: gitURL,
-                arguments: [
-                    "-C",
-                    PlatformPath.fileSystemPath(for: standardizedWorktree),
-                    "status",
-                    "--porcelain",
-                    "--untracked-files=normal"
-                ],
-                environment: gitEnvironment(readOnly: true),
-                timeout: Self.statusTimeout,
-                outputLimit: Self.outputLimit
-            )
-            if let result, result.succeeded {
-                hasUncommitted = !result.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let caseInsensitive = !platform.volumeIsCaseSensitive(at: commonURL)
+        var seen = Set<String>()
+        var worktrees: [URL] = []
+        for entry in entries {
+            if isCancelled() { break }
+            guard pathsMatch(entry.deletingLastPathComponent(), worktreesURL, caseInsensitive: caseInsensitive),
+                  directoryIdentity(at: entry) != nil,
+                  let backlink = readPointer(at: entry.appendingPathComponent("gitdir")),
+                  let dotGitURL = resolveGitPath(backlink.text, relativeTo: entry),
+                  dotGitURL.lastPathComponent.lowercased() == ".git" else {
+                continue
             }
+            let checkoutURL = dotGitURL.deletingLastPathComponent()
+            guard !pathsMatch(checkoutURL, commonURL, caseInsensitive: caseInsensitive),
+                  !pathsMatch(checkoutURL, commonURL.deletingLastPathComponent(), caseInsensitive: caseInsensitive),
+                  !PlatformPath.isRoot(PlatformPath.normalize(checkoutURL)) else {
+                continue
+            }
+            let key = PlatformPath.comparisonKey(PlatformPath.normalize(checkoutURL), caseInsensitive: caseInsensitive)
+            if seen.insert(key).inserted { worktrees.append(checkoutURL) }
+        }
+        return worktrees
+    }
+
+    /// 双向复核 checkout 指针、管理目录中的 `commondir` 和回指 checkout 的 `gitdir`。
+    public func inspectWorktree(
+        at worktreeURL: URL,
+        checkDirtyStatus: Bool = true,
+        expectedCommonGitDir: URL? = nil
+    ) -> GitWorktreeInfo? {
+        guard let checkoutURL = normalizedFileURL(worktreeURL),
+              !PlatformPath.isRoot(PlatformPath.normalize(checkoutURL)),
+              directoryIdentity(at: checkoutURL) != nil else {
+            return nil
+        }
+        let dotGitURL = checkoutURL.appendingPathComponent(".git")
+        guard let dotGit = readPointer(at: dotGitURL),
+              let rawGitDir = Self.parseGitDirPointer(dotGit.text),
+              let gitDirURL = resolveGitPath(rawGitDir, relativeTo: checkoutURL, isDirectory: true) else {
+            return nil
+        }
+        let commonURL = gitDirURL.deletingLastPathComponent().deletingLastPathComponent()
+        if let expectedCommonGitDir {
+            guard let expectedURL = normalizedFileURL(expectedCommonGitDir),
+                  directoryIdentity(at: expectedURL) != nil,
+                  pathsMatch(commonURL, expectedURL, caseInsensitive: !platform.volumeIsCaseSensitive(at: expectedURL)) else {
+                return nil
+            }
+        }
+        guard let registration = registrationIdentity(
+            for: checkoutURL, gitDirURL: gitDirURL, commonURL: commonURL
+        ), (try? platform.identity(at: dotGitURL)) == dotGit.identity else {
+            return nil
+        }
+
+        let isLocked = !isMissing(gitDirURL.appendingPathComponent("locked"))
+        let status: (dirty: Bool?, unmerged: Bool?)
+        if checkDirtyStatus && !isLocked, let gitURL = locateGitExecutable() {
+            status = inspectGitStatus(gitURL: gitURL, checkoutURL: checkoutURL, gitDirURL: gitDirURL, commonURL: commonURL)
+        } else {
+            status = (nil, nil)
         }
 
         return GitWorktreeInfo(
-            worktreeURL: standardizedWorktree,
+            worktreeURL: checkoutURL,
             gitDirURL: gitDirURL,
-            commonGitDirURL: commonGitDirURL,
+            commonGitDirURL: commonURL,
             isLocked: isLocked,
-            hasUncommittedChanges: hasUncommitted
+            hasUncommittedChanges: status.dirty,
+            hasUnmergedCommits: status.unmerged,
+            registrationIdentity: registration
         )
+    }
+
+    /// An unreadable or linked path is treated as having Git metadata so callers fail closed.
+    func mayContainGitMetadata(at worktreeURL: URL) -> Bool {
+        guard let checkoutURL = normalizedFileURL(worktreeURL) else { return true }
+        if isMissing(checkoutURL) { return false }
+        guard directoryIdentity(at: checkoutURL) != nil else { return true }
+        return !isMissing(checkoutURL.appendingPathComponent(".git", isDirectory: false))
+    }
+
+    /// 工作目录移走后，只允许清理该 checkout 原有且未变动的登记。
+    func registrationCanBeTrashed(_ info: GitWorktreeInfo) -> Bool {
+        guard !info.isLocked, let original = info.registrationIdentity,
+              let current = registrationIdentity(
+                  for: info.worktreeURL, gitDirURL: info.gitDirURL, commonURL: info.commonGitDirURL
+              ), current == original,
+              isMissing(info.gitDirURL.appendingPathComponent("locked")),
+              isMissing(info.worktreeURL) else {
+            return false
+        }
+        return true
     }
 
     /// 在工作目录成功移入废纸篓后，调用 `git --git-dir <commonGitDir> worktree prune` 清理主仓库的失效 worktree 登记。
@@ -177,33 +244,190 @@ public struct GitWorktreeService: Sendable {
 
     // MARK: - Helpers
 
-    private func readBoundedUTF8(at url: URL) -> String? {
-        guard let reader = platform.openReadOnlyRegularFile(at: url) else {
+    private func registrationIdentity(
+        for checkoutURL: URL,
+        gitDirURL: URL,
+        commonURL: URL
+    ) -> WorktreeRegistrationIdentity? {
+        guard !PlatformPath.isRoot(PlatformPath.normalize(commonURL)),
+              let commonDirectory = directoryIdentity(at: commonURL) else {
+            return nil
+        }
+        let caseInsensitive = !platform.volumeIsCaseSensitive(at: commonURL)
+        let worktreesURL = commonURL.appendingPathComponent("worktrees", isDirectory: true)
+        let checkoutParentURL = checkoutURL.deletingLastPathComponent()
+        guard pathsMatch(gitDirURL.deletingLastPathComponent(), worktreesURL, caseInsensitive: caseInsensitive),
+              !pathsMatch(checkoutURL, commonURL, caseInsensitive: caseInsensitive),
+              !pathsMatch(checkoutURL, commonURL.deletingLastPathComponent(), caseInsensitive: caseInsensitive),
+              let worktreesDirectory = directoryIdentity(at: worktreesURL),
+              let gitDirectory = directoryIdentity(at: gitDirURL),
+              let checkoutParent = directoryIdentity(at: checkoutParentURL),
+              let commonPointer = readPointer(at: gitDirURL.appendingPathComponent("commondir")),
+              let registeredCommonURL = resolveGitPath(commonPointer.text, relativeTo: gitDirURL),
+              pathsMatch(registeredCommonURL, commonURL, caseInsensitive: caseInsensitive),
+              let backlink = readPointer(at: gitDirURL.appendingPathComponent("gitdir")),
+              let registeredDotGit = resolveGitPath(backlink.text, relativeTo: gitDirURL),
+              pathsMatch(registeredDotGit, checkoutURL.appendingPathComponent(".git"),
+                         caseInsensitive: !platform.volumeIsCaseSensitive(at: checkoutParentURL)) else {
+            return nil
+        }
+        return WorktreeRegistrationIdentity(
+            commonDirectory: commonDirectory,
+            worktreesDirectory: worktreesDirectory,
+            gitDirectory: gitDirectory,
+            checkoutParent: checkoutParent,
+            commonPointer: commonPointer.identity,
+            backlink: backlink.identity
+        )
+    }
+
+    private func directoryIdentity(at url: URL) -> WorktreeDirectoryIdentity? {
+        var paths = [PlatformPath.normalize(url)]
+        while let parent = paths.last.flatMap(PlatformPath.parent(of:)) {
+            paths.append(parent)
+        }
+        var identity: FileIdentity?
+        for path in paths.reversed() {
+            let directory = URL(fileURLWithPath: path, isDirectory: true)
+            guard let current = try? platform.identity(at: directory), current.kind == .directory else { return nil }
+            identity = current
+        }
+        return identity.flatMap(WorktreeDirectoryIdentity.init)
+    }
+
+    private func isMissing(_ url: URL) -> Bool {
+        do {
+            _ = try platform.identity(at: url)
+            return false
+        } catch PlatformFileError.notFound {
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private func readPointer(at url: URL) -> (text: String, identity: FileIdentity)? {
+        guard let identity = try? platform.identity(at: url), identity.kind == .regular,
+              (1...Int64(Self.maxPointerBytes)).contains(identity.size),
+              let reader = platform.openReadOnlyRegularFile(at: url) else {
             return nil
         }
         defer { reader.close() }
-        guard let data = reader.read(upToCount: Self.maxPointerBytes), !data.isEmpty else {
+        guard let data = reader.read(upToCount: Self.maxPointerBytes + 1),
+              data.count == identity.size,
+              (try? platform.identity(at: url)) == identity,
+              let content = String(data: data, encoding: .utf8) else {
             return nil
         }
-        return String(decoding: data, as: UTF8.self)
+        let text = content.trimmingCharacters(in: .newlines)
+        guard !text.isEmpty, !text.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),
+              content.first != "\n", content.first != "\r" else {
+            return nil
+        }
+        return (text, identity)
     }
 
     static func parseGitDirPointer(_ content: String) -> String? {
-        for rawLine in content.split(whereSeparator: \.isNewline) {
-            let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
-            if line.isEmpty { continue }
-            guard line.lowercased().hasPrefix("gitdir:") else { return nil }
-            let value = line.dropFirst("gitdir:".count).trimmingCharacters(in: .whitespacesAndNewlines)
-            return value.isEmpty ? nil : value
-        }
-        return nil
+        let prefix = "gitdir: "
+        guard content.hasPrefix(prefix), content.count > prefix.count else { return nil }
+        return String(content.dropFirst(prefix.count))
     }
 
-    private static func resolveRelativePath(_ rawPath: String, baseDirectory: URL) -> URL {
-        if PlatformPath.isAbsolute(rawPath) {
-            return URL(fileURLWithPath: rawPath).standardizedFileURL
+    private func resolveGitPath(_ rawPath: String, relativeTo baseDirectory: URL, isDirectory: Bool = false) -> URL? {
+        let path = platform.platform == .windows ? rawPath.replacingOccurrences(of: "\\", with: "/") : rawPath
+        let isAbsolute = platform.platform == .windows ? PlatformPath.isAbsolute(path) : path.hasPrefix("/")
+        // Git's relative pointers use leading `..` components. Reject `dir/..` so
+        // normalizing a path cannot erase an unchecked symlink or junction.
+        let components = path.split(separator: "/")
+        let tail = isAbsolute ? components[...] : components.drop(while: { $0 == "." || $0 == ".." })
+        guard !components.isEmpty, !tail.contains("..") else { return nil }
+        let absolute = isAbsolute ? path : PlatformPath.normalize(baseDirectory) + "/" + path
+        return normalizedFileURL(URL(fileURLWithPath: PlatformPath.normalize(absolute), isDirectory: isDirectory))
+    }
+
+    private func normalizedFileURL(_ url: URL) -> URL? {
+        guard url.isFileURL else { return nil }
+        var path = PlatformPath.normalize(url)
+        if platform.platform == .macos {
+            // The OS provides these aliases even when all repository components are real directories.
+            for alias in ["/tmp", "/var"] where path == alias || path.hasPrefix(alias + "/") {
+                path = "/private" + path
+                break
+            }
         }
-        return baseDirectory.appendingPathComponent(rawPath).standardizedFileURL
+        // Foundation's .standardizedFileURL can turn /private/var back into /var.
+        return URL(fileURLWithPath: path, isDirectory: url.hasDirectoryPath)
+    }
+
+    private func pathsMatch(_ lhs: URL, _ rhs: URL, caseInsensitive: Bool) -> Bool {
+        let left = PlatformPath.comparisonKey(PlatformPath.normalize(lhs), caseInsensitive: caseInsensitive)
+        let right = PlatformPath.comparisonKey(PlatformPath.normalize(rhs), caseInsensitive: caseInsensitive)
+        return left.utf8.elementsEqual(right.utf8)
+    }
+
+    private func inspectGitStatus(
+        gitURL: URL,
+        checkoutURL: URL,
+        gitDirURL: URL,
+        commonURL: URL
+    ) -> (dirty: Bool?, unmerged: Bool?) {
+        let headURL = gitDirURL.appendingPathComponent("HEAD")
+        guard let head = readPointer(at: headURL) else { return (nil, nil) }
+
+        var environment = gitEnvironment(readOnly: true)
+        environment["GIT_COMMON_DIR"] = PlatformPath.fileSystemPath(for: commonURL)
+        let checkoutPath = PlatformPath.fileSystemPath(for: checkoutURL)
+        let arguments = [
+            "-C", checkoutPath,
+            "--git-dir=" + PlatformPath.fileSystemPath(for: gitDirURL),
+            "--work-tree=" + checkoutPath,
+            "-c", "core.fsmonitor=false"
+        ]
+        func run(_ command: [String]) -> ProcessRunResult? {
+            launcher.run(
+                executable: gitURL, arguments: arguments + command, environment: environment,
+                timeout: Self.statusTimeout, outputLimit: Self.outputLimit
+            )
+        }
+
+        var dirty: Bool?
+        // Refreshing an index can invoke a repository-configured clean filter. Git's
+        // config query reads includes without running filters or printing their commands.
+        if let config = run(["config", "--includes", "--name-only", "--get-regexp", #"^filter\..*\.(clean|process|required)$"#]),
+           config.exitCode == 1, !config.timedOut, config.standardError.isEmpty,
+           let result = run(["status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=dirty", "--no-renames"]),
+           result.succeeded {
+            if !result.standardOutput.isEmpty {
+                dirty = true
+            } else if isMissing(checkoutURL.appendingPathComponent(".gitmodules")) {
+                dirty = false
+            }
+        }
+
+        guard let exclusion = Self.localBranchExclusion(for: head.text),
+              let result = run(["rev-list", "--max-count=1", "HEAD", "--not", "--remotes"] + exclusion + ["--"]),
+              result.succeeded, (try? platform.identity(at: headURL)) == head.identity else {
+            return (dirty, nil)
+        }
+        return (dirty, !result.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
+    private static func localBranchExclusion(for head: String) -> [String]? {
+        if head.hasPrefix("ref: refs/heads/") {
+            let ref = String(head.dropFirst("ref: ".count))
+            guard ref.count > "refs/heads/".count,
+                  !ref.contains(where: { " ~^:?*[\\".contains($0) }) else {
+                return nil
+            }
+            // `--glob` takes fully qualified exclusions. `--branches` takes short names.
+            return ["--exclude=" + ref, "--glob=refs/heads"]
+        }
+        let bytes = head.utf8
+        guard bytes.count == 40 || bytes.count == 64,
+              bytes.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) || (65...70).contains($0) }) else {
+            return nil
+        }
+        return ["--branches"]
     }
 
     private func locateGitExecutable() -> URL? {
@@ -250,7 +474,37 @@ public struct GitWorktreeService: Sendable {
         }
         if readOnly {
             env["GIT_OPTIONAL_LOCKS"] = "0"
+            env["GIT_CONFIG_NOSYSTEM"] = "1"
+            env["GIT_CONFIG_GLOBAL"] = platform.platform == .windows ? "NUL" : "/dev/null"
+            env["GIT_NO_LAZY_FETCH"] = "1"
+            env["GIT_ALLOW_PROTOCOL"] = ""
+            env["GIT_NO_REPLACE_OBJECTS"] = "1"
         }
         return env
     }
+}
+
+/// Stable directory identity allows changes to sibling registrations and the checkout's move.
+fileprivate struct WorktreeDirectoryIdentity: Equatable, Sendable {
+    let volumeID: UInt64
+    let fileID: UInt64
+    let fileIDHigh: UInt64
+    let createdTimestamp: FileTimestamp?
+
+    init?(_ identity: FileIdentity) {
+        guard identity.fileID != 0 || identity.fileIDHigh != 0 else { return nil }
+        volumeID = identity.volumeID
+        fileID = identity.fileID
+        fileIDHigh = identity.fileIDHigh
+        createdTimestamp = identity.createdTimestamp
+    }
+}
+
+fileprivate struct WorktreeRegistrationIdentity: Equatable, Sendable {
+    let commonDirectory: WorktreeDirectoryIdentity
+    let worktreesDirectory: WorktreeDirectoryIdentity
+    let gitDirectory: WorktreeDirectoryIdentity
+    let checkoutParent: WorktreeDirectoryIdentity
+    let commonPointer: FileIdentity
+    let backlink: FileIdentity
 }

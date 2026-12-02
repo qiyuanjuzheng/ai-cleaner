@@ -27,7 +27,8 @@ export type ClientKind =
   | 'builtInClient'
   | 'otherAITemp'
   | 'unattributedTemp'
-  | 'customDirectory';
+  | 'customDirectory'
+  | 'genericWorktrees';
 
 export type ScanTargetMode = 'directory' | 'children' | 'projectSessions' | 'recursiveFiles';
 
@@ -57,6 +58,7 @@ export type SelectionOp =
 
 export type ScopeDTO =
   | { kind: 'all' }
+  | { kind: 'worktrees' }
   | { kind: 'client'; clientId: string }
   | { kind: 'clientProjects'; clientId: string; projectId: string };
 
@@ -128,6 +130,8 @@ export interface ReportSummaryDTO {
   totalRecommendedCount: number;
   totalReviewSuggestedCount: number;
   totalProtectedItemCount: number;
+  worktreeCount?: number;
+  worktreeSizeBytes?: number;
 }
 
 export interface ScanCompletedNotification {
@@ -184,9 +188,10 @@ export interface CleanableItemDTO {
   bulkSelectable: boolean;
   selected: boolean;
   sourceBadge?: string;
-  sourceBadgeKey?: 'tmpSystem' | 'tmpUser' | string;
+  sourceBadgeKey?: 'tmpSystem' | 'tmpUser' | 'repoWorktree' | string;
   isRecentlyModified: boolean;
   isSessionArtifact: boolean;
+  isWorktree?: boolean;
   isDirectory: boolean;
   isCustom: boolean;
   sizeBytes: number;
@@ -417,6 +422,24 @@ export interface CustomDirValidateResponse {
   reasonMessage?: LocalizedMessageDTO;
 }
 
+export interface RepoRootDTO {
+  id: string;
+  displayName: string;
+  path: string;
+  addedAt: string;
+}
+
+export interface RepoRootsListResponse {
+  roots: RepoRootDTO[];
+  statuses: Record<string, boolean>;
+}
+
+export interface RepoRootValidateResponse {
+  allowed: boolean;
+  reason?: string;
+  reasonMessage?: LocalizedMessageDTO;
+}
+
 export interface ProjectSummaryDTO {
   projectId: string;
   name: string;
@@ -544,6 +567,7 @@ export interface InstalledPluginDTO {
 
 export type SidebarSelection =
   | { kind: 'allClients' }
+  | { kind: 'worktrees' }
   | { kind: 'history' }
   | { kind: 'excluded' }
   | { kind: 'plugins' }
@@ -563,5 +587,6 @@ export type MenuActionId =
 
 export const PROTOCOL_VERSION = '1.0';
 export const CLIENT_VERSION = '2.0.0';
+export const GENERIC_WORKTREES_CLIENT_ID = '_generic-worktrees';
 export const OTHER_AI_TEMP_CLIENT_ID = 'other-ai-temp';
 export const UNATTRIBUTED_TEMP_CLIENT_ID = 'system-tmp-unattributed';

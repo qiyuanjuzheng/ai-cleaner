@@ -1,0 +1,39 @@
+{
+  "description": "Runtime logs for the Ollama local LLM runner (automatically protects downloaded model weights and keys)",
+  "protectedSummary": "Protected: ~/.ollama/models local model weights and SSH key pair (id_ed25519)",
+  "rules": {
+    "ollama-logs": {
+      "displayName": "Ollama Runtime Logs",
+      "explanation": "Ollama inference server runtime logs. Recommended to clean; does not affect downloaded models."
+    },
+    "ollama-protected-models": {
+      "displayName": "Local LLM Weights (models)",
+      "explanation": "Downloaded Ollama model weights. Moving to Trash requires re-downloading before use."
+    },
+    "ollama-protected-key": {
+      "displayName": "Node Identity Private Key (id_ed25519)",
+      "explanation": "Ollama authentication private key. Locked and protected."
+    },
+    "ollama-windows-logs": {
+      "displayName": "Ollama Runtime & Update Logs",
+      "explanation": "Official Ollama Windows diagnostic logs (app.log / server.log / server-#.log / upgrade.log). Matches .log files only without touching models or settings."
+    },
+    "ollama-snap-logs": {
+      "displayName": "Ollama Snap Runtime Logs",
+      "explanation": "User runtime logs for the Snap build of Ollama. Does not affect downloaded model weights."
+    }
+  },
+  "installEntries": {
+    "ollama-app": "Ollama",
+    "ollama-brew": "Ollama (Homebrew)",
+    "ollama-brew-cask": "Ollama (Homebrew Cask)",
+    "ollama-prefs": "Preferences (plist)",
+    "ollama-saved-state": "Saved Window State",
+    "ollama-http-storage": "HTTP Storage",
+    "ollama-home": "Ollama Data & Models (~/.ollama)",
+    "win-ollama-app": "Ollama",
+    "win-ollama-home": "Ollama Data & Models (.ollama)",
+    "lnx-ollama-local": "Ollama User Install",
+    "lnx-ollama-home": "Ollama Data & Models (~/.ollama)"
+  }
+}

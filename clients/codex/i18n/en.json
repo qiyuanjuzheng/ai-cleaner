@@ -1,0 +1,94 @@
+{
+  "description": "Chat sessions, temporary artifacts, render caches, and logs for OpenAI Codex CLI and Desktop",
+  "protectedSummary": "Protected: auth.json, config.toml, AGENTS.md, memories, worktrees, plugins, and primary SQLite database",
+  "rules": {
+    "codex-sessions": {
+      "displayName": "Chat Sessions",
+      "explanation": "Individual local conversation records (.jsonl and .jsonl.zst)."
+    },
+    "codex-archived-sessions": {
+      "displayName": "Archived Chat Sessions",
+      "explanation": "Archived historical conversation files."
+    },
+    "codex-multica-sessions": {
+      "displayName": "Workspace Agent Sessions",
+      "explanation": "One-off session directories created by automated agent tasks. Recommended to clean once tasks finish."
+    },
+    "codex-cli-tmp": {
+      "displayName": "Codex Temp Directory (tmp)",
+      "explanation": "Temporary files created during session execution."
+    },
+    "codex-cli-hidden-tmp": {
+      "displayName": "Codex Hidden Temp Directory (.tmp)",
+      "explanation": "Temporary working items created at runtime with sensitive files automatically filtered out. Recommended to clean."
+    },
+    "codex-cli-cache": {
+      "displayName": "Codex CLI Cache",
+      "explanation": "Command-line runtime cache. Rebuilt automatically on demand after cleanup."
+    },
+    "codex-cli-log": {
+      "displayName": "Codex Runtime Logs",
+      "explanation": "Plain-text log files written by Codex CLI. Recommended to clean."
+    },
+    "codex-shell-snapshots": {
+      "displayName": "Shell Environment Snapshots",
+      "explanation": "One-off terminal environment snapshots. Recaptured automatically on next launch."
+    },
+    "codex-generated-images": {
+      "displayName": "Generated Image Artifacts",
+      "explanation": "Local cached images generated during chats. Safe to clean if exported or no longer needed."
+    },
+    "codex-sys-cache": {
+      "displayName": "System App Cache (Codex)",
+      "explanation": "Codex browser and code caches under macOS Caches. Recommended to clean."
+    },
+    "codex-bundle-cache": {
+      "displayName": "System Network & Update Cache",
+      "explanation": "URLCache and Sparkle auto-update installer cache. Recommended to clean."
+    },
+    "codex-sys-logs": {
+      "displayName": "System Runtime Logs",
+      "explanation": "Codex logs under macOS Logs."
+    },
+    "codex-protected-thread-db": {
+      "displayName": "Primary Thread Database (thread_history_1.sqlite)",
+      "explanation": "Primary SQLite session index for Codex Desktop and CLI. Deleting loses the entire thread list; not recommended to clean."
+    },
+    "codex-protected-plugins": {
+      "displayName": "Installed Plugins & Skills (plugins)",
+      "explanation": "Installed plugins and extension runtimes. Deleting requires reinstallation; not recommended to clean."
+    },
+    "codex-worktrees": {
+      "displayName": "Git Worktrees (worktrees)",
+      "explanation": "Isolated Git worktree copies created by Codex tasks. Checks for uncommitted changes and locks; requires individual selection and prunes Git worktree metadata after moving to Trash."
+    },
+    "codex-document-workspaces": {
+      "displayName": "Chat Workspaces (Documents/Codex)",
+      "explanation": "Scratch workspace folders created by Codex Desktop chats (containing temporary scripts and chat outputs), linked to matching sessions by working path. Review before selecting individually."
+    },
+    "codex-protected-memories": {
+      "displayName": "Long-Term Memories (memories)",
+      "explanation": "Long-term preferences and project memories saved across sessions. Not recommended to clean."
+    },
+    "codex-protected-auth": {
+      "displayName": "Sign-In Credentials (auth.json)",
+      "explanation": "Account authentication tokens. Deleting requires signing in again; locked and protected."
+    }
+  },
+  "installEntries": {
+    "codex-app": "Codex Desktop",
+    "codex-npm": "Codex CLI (npm)",
+    "codex-brew": "Codex CLI (Homebrew)",
+    "codex-prefs": "Preferences (plist)",
+    "codex-saved-state": "Saved Window State",
+    "codex-http-storage": "HTTP Storage",
+    "codex-home": "Codex Config & All Data (~/.codex)",
+    "codex-app-support": "Codex Desktop Data",
+    "win-codex-app": "Codex Desktop",
+    "win-codex-home": "Codex Config & All Data (.codex)",
+    "win-codex-appdata": "Codex Desktop Data",
+    "lnx-codex-npm": "Codex CLI (npm)",
+    "lnx-codex-brew": "Codex CLI (Homebrew)",
+    "lnx-codex-home": "Codex Config & All Data (~/.codex)"
+  }
+}

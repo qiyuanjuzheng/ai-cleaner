@@ -1,0 +1,30 @@
+{
+  "description": "Caches, updater packages, and runtime logs for the Alibaba Qoder AI IDE",
+  "protectedSummary": "Protected: ~/.qoder/extensions and skills",
+  "rules": {
+    "qoder-sys-cache": {
+      "displayName": "Qoder System Cache",
+      "explanation": "Qoder cache under macOS Caches. Recommended to clean."
+    },
+    "qoder-sys-logs": {
+      "displayName": "Qoder Runtime Logs",
+      "explanation": "Qoder runtime logs. Recommended to clean."
+    },
+    "qoder-protected-extensions": {
+      "displayName": "Installed Extensions (extensions)",
+      "explanation": "All installed Qoder editor extensions. Deleting requires re-downloading and reinstalling them; not recommended to clean."
+    },
+    "qoder-protected-skills": {
+      "displayName": "Custom Skills (skills)",
+      "explanation": "Custom skills and rules. Not recommended to clean."
+    }
+  },
+  "installEntries": {
+    "qoder-app": "Qoder",
+    "qoder-home": "Qoder Config & Extensions (~/.qoder)",
+    "qoder-app-support": "Qoder App Data",
+    "win-qoder-app": "Qoder",
+    "win-qoder-home": "Qoder Config & Extensions (.qoder)",
+    "win-qoder-appdata": "Qoder App Data"
+  }
+}

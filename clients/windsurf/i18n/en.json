@@ -1,0 +1,55 @@
+{
+  "description": "Chat sessions, editor caches, extension caches, and runtime logs for Windsurf / Codeium",
+  "protectedSummary": "Protected: ~/.codeium/database, memories, User/settings.json, Cookies, and Local Storage",
+  "rules": {
+    "windsurf-cascade-sessions": {
+      "displayName": "Cascade Chat Sessions",
+      "explanation": "Individual Windsurf Cascade conversation files. Safe to move to Trash once no longer needed."
+    },
+    "windsurf-worktrees": {
+      "displayName": "Cascade Git Worktrees (worktrees)",
+      "explanation": "Isolated Git worktree copies created by Windsurf Cascade tasks. Checks for uncommitted changes and locks; requires individual selection and prunes Git worktree metadata after moving to Trash."
+    },
+    "windsurf-sys-cache": {
+      "displayName": "System App Cache",
+      "explanation": "Windsurf cache under macOS Caches. Recommended to clean."
+    },
+    "windsurf-shipit-cache": {
+      "displayName": "ShipIt Update Cache",
+      "explanation": "Installer cache retained by the auto-updater. Recommended to clean."
+    },
+    "windsurf-sys-logs": {
+      "displayName": "System Runtime Logs",
+      "explanation": "Windsurf logs under macOS Logs."
+    },
+    "windsurf-codeium-logs": {
+      "displayName": "Codeium Engine Logs",
+      "explanation": "Codeium language server logs. Recommended to clean."
+    },
+    "windsurf-codeium-cache": {
+      "displayName": "Codeium Temp Cache",
+      "explanation": "Local temporary Codeium cache. Recommended to clean."
+    },
+    "windsurf-protected-database": {
+      "displayName": "Codeium Index Database (database)",
+      "explanation": "Semantic codebase index and context database. Deleting forces full re-indexing; not recommended to clean."
+    },
+    "windsurf-protected-memories": {
+      "displayName": "User Memories (memories)",
+      "explanation": "Memories and rules saved across sessions. Not recommended to clean."
+    }
+  },
+  "installEntries": {
+    "windsurf-app": "Windsurf",
+    "windsurf-prefs": "Preferences (plist)",
+    "windsurf-saved-state": "Saved Window State",
+    "windsurf-http-storage": "HTTP Storage",
+    "windsurf-codeium": "Windsurf Data (~/.codeium)",
+    "windsurf-app-support": "Windsurf App Data",
+    "win-windsurf-app": "Windsurf",
+    "win-windsurf-codeium": "Windsurf Data (.codeium)",
+    "win-windsurf-appdata": "Windsurf App Data",
+    "lnx-windsurf-codeium": "Windsurf Data (~/.codeium)",
+    "lnx-windsurf-config": "Windsurf App Data"
+  }
+}

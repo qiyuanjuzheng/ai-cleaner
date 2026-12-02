@@ -1,0 +1,230 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "deepseek",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "DeepSeek Harness",
+  "description": "DeepSeek Harness 桌面端与 CLI 的聊天会话、渲染缓存与日志",
+  "protectedSummary": "已锁定保护 ~/.dsh/electron 运行时、profiles 环境、settings.yaml、.credentials.yaml 与 .env",
+  "symbolName": "flame.fill",
+  "accentToken": "deepseek",
+  "tempSignatures": [
+    {
+      "prefix": "deepseek-"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "deepseek-sessions",
+          "displayName": "聊天会话记录",
+          "path": "{home}/.dsh/sessions",
+          "category": "sessions",
+          "mode": "projectSessions",
+          "explanation": "按工作区展开单条 DeepSeek Harness 聊天会话记录。"
+        },
+        {
+          "id": "deepseek-sys-logs",
+          "displayName": "系统运行日志",
+          "path": "{logs}/DeepSeek Harness",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "DeepSeek Harness 运行诊断日志，建议清理。"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "deepseek-desktop",
+            "root": "{appSupport}/@deepseek-ai/dsh-desktop",
+            "includeCachedData": false
+          }
+        },
+        {
+          "id": "deepseek-protected-electron",
+          "displayName": "内置 Electron 运行时 (electron)",
+          "path": "{home}/.dsh/electron",
+          "explanation": "客户端运行依赖的内置运行时框架，删除将导致应用无法启动，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "deepseek-protected-profiles",
+          "displayName": "运行环境配置 (profiles)",
+          "path": "{home}/.dsh/profiles",
+          "explanation": "保存模型与沙箱运行配置，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "deepseek-protected-creds",
+          "displayName": "认证凭据 (.credentials.yaml)",
+          "path": "{home}/.dsh/.credentials.yaml",
+          "explanation": "保存账号或 API 凭据，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "deepseek-app",
+            "displayName": "DeepSeek Harness",
+            "paths": [
+              "{applications}/DeepSeek Harness.app",
+              "{home}/Applications/DeepSeek Harness.app"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "deepseek-home",
+            "displayName": "DeepSeek Harness 数据 (~/.dsh)",
+            "path": "{home}/.dsh",
+            "tier": "credentials"
+          },
+          {
+            "id": "deepseek-app-support",
+            "displayName": "DeepSeek Harness 应用数据",
+            "path": "{appSupport}/@deepseek-ai",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "deepseek-sessions",
+          "displayName": "聊天会话记录",
+          "path": "{home}/.dsh/sessions",
+          "category": "sessions",
+          "mode": "projectSessions",
+          "explanation": "按工作区展开单条 DeepSeek Harness 聊天会话记录。",
+          "verification": "docs",
+          "evidence": "DeepSeek Harness ~/.dsh/sessions"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "deepseek-desktop",
+            "root": "{appData}/@deepseek-ai/dsh-desktop",
+            "includeCachedData": false
+          },
+          "verification": "docs",
+          "evidence": "Electron userData %APPDATA%\\@deepseek-ai\\dsh-desktop"
+        },
+        {
+          "id": "deepseek-protected-electron",
+          "displayName": "内置 Electron 运行时 (electron)",
+          "path": "{home}/.dsh/electron",
+          "explanation": "客户端运行依赖的内置运行时框架，删除将导致应用无法启动，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "deepseek-protected-profiles",
+          "displayName": "运行环境配置 (profiles)",
+          "path": "{home}/.dsh/profiles",
+          "explanation": "保存模型与沙箱运行配置，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "deepseek-protected-creds",
+          "displayName": "认证凭据 (.credentials.yaml)",
+          "path": "{home}/.dsh/.credentials.yaml",
+          "explanation": "保存账号或 API 凭据，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-deepseek-app",
+            "displayName": "DeepSeek Harness",
+            "paths": [
+              "{localAppData}/Programs/DeepSeek Harness",
+              "{localAppData}/Programs/dsh-desktop"
+            ],
+            "processNames": [
+              "DeepSeek Harness"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-deepseek-home",
+            "displayName": "DeepSeek Harness 数据 (.dsh)",
+            "path": "{home}/.dsh",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-deepseek-appdata",
+            "displayName": "DeepSeek Harness 应用数据",
+            "path": "{appData}/@deepseek-ai",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "deepseek-sessions",
+          "displayName": "聊天会话记录",
+          "path": "{home}/.dsh/sessions",
+          "category": "sessions",
+          "mode": "projectSessions",
+          "explanation": "按工作区展开单条 DeepSeek Harness 聊天会话记录。",
+          "verification": "docs",
+          "evidence": "DeepSeek Harness ~/.dsh/sessions"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "deepseek-desktop",
+            "root": "{xdgConfig}/@deepseek-ai/dsh-desktop",
+            "includeCachedData": false
+          },
+          "verification": "docs",
+          "evidence": "Electron userData $XDG_CONFIG_HOME/@deepseek-ai/dsh-desktop"
+        },
+        {
+          "id": "deepseek-protected-electron",
+          "displayName": "内置 Electron 运行时 (electron)",
+          "path": "{home}/.dsh/electron",
+          "explanation": "客户端运行依赖的内置运行时框架，删除将导致应用无法启动，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "deepseek-protected-profiles",
+          "displayName": "运行环境配置 (profiles)",
+          "path": "{home}/.dsh/profiles",
+          "explanation": "保存模型与沙箱运行配置，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "deepseek-protected-creds",
+          "displayName": "认证凭据 (.credentials.yaml)",
+          "path": "{home}/.dsh/.credentials.yaml",
+          "explanation": "保存账号或 API 凭据，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "dataRoots": [
+          {
+            "id": "lnx-deepseek-home",
+            "displayName": "DeepSeek Harness 数据 (~/.dsh)",
+            "path": "{home}/.dsh",
+            "tier": "credentials"
+          },
+          {
+            "id": "lnx-deepseek-config",
+            "displayName": "DeepSeek Harness 应用数据",
+            "path": "{xdgConfig}/@deepseek-ai",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

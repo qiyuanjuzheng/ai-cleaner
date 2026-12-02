@@ -1,0 +1,66 @@
+{
+  "description": "Editor caches, updater packages, and runtime logs for ByteDance Trae and Trae CN",
+  "protectedSummary": "Protected: ~/.trae and ~/.trae-cn extensions, plugins, memory, user_rules, skills, and trae-jwt-token",
+  "rules": {
+    "trae-sys-cache": {
+      "displayName": "Trae System Cache",
+      "explanation": "Trae cache under macOS Caches. Recommended to clean."
+    },
+    "trae-cn-sys-cache": {
+      "displayName": "Trae CN System Cache",
+      "explanation": "Trae CN cache under macOS Caches. Recommended to clean."
+    },
+    "trae-sys-logs": {
+      "displayName": "Trae Runtime Logs",
+      "explanation": "Trae runtime logs. Recommended to clean."
+    },
+    "trae-cn-sys-logs": {
+      "displayName": "Trae CN Runtime Logs",
+      "explanation": "Trae CN runtime logs. Recommended to clean."
+    },
+    "trae-protected-extensions": {
+      "displayName": "Trae Installed Extensions (extensions)",
+      "explanation": "All installed editor extensions. Deleting requires reinstalling them one by one; not recommended to clean."
+    },
+    "trae-cn-protected-extensions": {
+      "displayName": "Trae CN Installed Extensions (extensions)",
+      "explanation": "All installed Trae CN extensions. Often exceeds 2 GB, but deleting requires reinstallation; not recommended to clean directly."
+    },
+    "trae-protected-plugins": {
+      "displayName": "Trae Plugins (plugins)",
+      "explanation": "Installed built-in and extension plugins. Not recommended to clean."
+    },
+    "trae-protected-memory": {
+      "displayName": "Trae Long-Term Memory (memory)",
+      "explanation": "Cross-session project memories and preferences. Not recommended to clean."
+    },
+    "trae-protected-token": {
+      "displayName": "Sign-In Token (trae-jwt-token)",
+      "explanation": "Account sign-in token. Locked and protected."
+    },
+    "trae-cn-protected-token": {
+      "displayName": "Trae CN Sign-In Token (trae-jwt-token)",
+      "explanation": "Account sign-in token. Locked and protected."
+    }
+  },
+  "installEntries": {
+    "trae-app": "Trae",
+    "trae-cn-app": "Trae CN",
+    "trae-prefs": "Preferences (plist)",
+    "trae-saved-state": "Saved Window State",
+    "trae-http-storage": "HTTP Storage",
+    "trae-cn-prefs": "Preferences (plist)",
+    "trae-cn-saved-state": "Saved Window State",
+    "trae-cn-http-storage": "HTTP Storage",
+    "trae-home": "Trae Config & Extensions (~/.trae)",
+    "trae-cn-home": "Trae CN Config & Extensions (~/.trae-cn)",
+    "trae-app-support": "Trae App Data",
+    "trae-cn-app-support": "Trae CN App Data",
+    "win-trae-app": "Trae",
+    "win-trae-cn-app": "Trae CN",
+    "win-trae-home": "Trae Config & Extensions (.trae)",
+    "win-trae-cn-home": "Trae CN Config & Extensions (.trae-cn)",
+    "win-trae-appdata": "Trae App Data",
+    "win-trae-cn-appdata": "Trae CN App Data"
+  }
+}

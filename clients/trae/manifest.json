@@ -1,0 +1,310 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "trae",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "Trae / Trae CN",
+  "description": "字节跳动 Trae 国际版与国内版编辑器缓存、更新包与运行日志",
+  "protectedSummary": "已锁定保护 ~/.trae & ~/.trae-cn 的 extensions 扩展、plugins、memory、user_rules、skills 与 trae-jwt-token",
+  "symbolName": "chevron.left.forwardslash.chevron.right",
+  "accentToken": "trae",
+  "tempSignatures": [
+    {
+      "prefix": "trae-"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "trae-sys-cache",
+          "displayName": "Trae 系统缓存",
+          "path": "{caches}/Trae",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "macOS Caches 目录下的 Trae 缓存，建议清理。"
+        },
+        {
+          "id": "trae-cn-sys-cache",
+          "displayName": "Trae CN 系统缓存",
+          "path": "{caches}/Trae CN",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "macOS Caches 目录下的 Trae CN 缓存，建议清理。"
+        },
+        {
+          "id": "trae-sys-logs",
+          "displayName": "Trae 运行日志",
+          "path": "{logs}/Trae",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "Trae 运行日志，建议清理。"
+        },
+        {
+          "id": "trae-cn-sys-logs",
+          "displayName": "Trae CN 运行日志",
+          "path": "{logs}/Trae CN",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "Trae CN 运行日志，建议清理。"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "trae",
+            "root": "{appSupport}/Trae",
+            "includeCachedData": true
+          }
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "trae-cn",
+            "root": "{appSupport}/Trae CN",
+            "includeCachedData": true
+          }
+        },
+        {
+          "id": "trae-protected-extensions",
+          "displayName": "Trae 已安装扩展 (extensions)",
+          "path": "{home}/.trae/extensions",
+          "explanation": "包含已安装的全部编辑器插件，删除后需逐一重装，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "trae-cn-protected-extensions",
+          "displayName": "Trae CN 已安装扩展 (extensions)",
+          "path": "{home}/.trae-cn/extensions",
+          "explanation": "包含 Trae CN 已安装的全部扩展插件，体积常超过 2 GB，删除需重装，不建议直接清理。",
+          "protected": true
+        },
+        {
+          "id": "trae-protected-plugins",
+          "displayName": "Trae 插件目录 (plugins)",
+          "path": "{home}/.trae/plugins",
+          "explanation": "包含已安装的内置与扩展插件，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "trae-protected-memory",
+          "displayName": "Trae 长期记忆 (memory)",
+          "path": "{home}/.trae/memory",
+          "explanation": "保存跨会话项目记忆与偏好，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "trae-protected-token",
+          "displayName": "登录令牌 (trae-jwt-token)",
+          "path": "{home}/.trae/trae-jwt-token",
+          "explanation": "包含账号登录态令牌，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "trae-cn-protected-token",
+          "displayName": "Trae CN 登录令牌 (trae-jwt-token)",
+          "path": "{home}/.trae-cn/trae-jwt-token",
+          "explanation": "包含账号登录态令牌，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "trae-app",
+            "displayName": "Trae",
+            "paths": [
+              "{applications}/Trae.app",
+              "{home}/Applications/Trae.app"
+            ],
+            "bundleId": "com.trae.app"
+          },
+          {
+            "id": "trae-cn-app",
+            "displayName": "Trae CN",
+            "paths": [
+              "{applications}/Trae CN.app",
+              "{home}/Applications/Trae CN.app"
+            ],
+            "bundleId": "cn.trae.app"
+          }
+        ],
+        "residues": [
+          {
+            "id": "trae-prefs",
+            "displayName": "偏好设置 (plist)",
+            "path": "{home}/Library/Preferences/com.trae.app.plist"
+          },
+          {
+            "id": "trae-saved-state",
+            "displayName": "窗口恢复状态",
+            "path": "{home}/Library/Saved Application State/com.trae.app.savedState"
+          },
+          {
+            "id": "trae-http-storage",
+            "displayName": "HTTP 存储",
+            "path": "{home}/Library/HTTPStorages/com.trae.app"
+          },
+          {
+            "id": "trae-cn-prefs",
+            "displayName": "偏好设置 (plist)",
+            "path": "{home}/Library/Preferences/cn.trae.app.plist"
+          },
+          {
+            "id": "trae-cn-saved-state",
+            "displayName": "窗口恢复状态",
+            "path": "{home}/Library/Saved Application State/cn.trae.app.savedState"
+          },
+          {
+            "id": "trae-cn-http-storage",
+            "displayName": "HTTP 存储",
+            "path": "{home}/Library/HTTPStorages/cn.trae.app"
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "trae-home",
+            "displayName": "Trae 配置与扩展 (~/.trae)",
+            "path": "{home}/.trae",
+            "tier": "credentials"
+          },
+          {
+            "id": "trae-cn-home",
+            "displayName": "Trae CN 配置与扩展 (~/.trae-cn)",
+            "path": "{home}/.trae-cn",
+            "tier": "credentials"
+          },
+          {
+            "id": "trae-app-support",
+            "displayName": "Trae 应用数据",
+            "path": "{appSupport}/Trae",
+            "tier": "credentials"
+          },
+          {
+            "id": "trae-cn-app-support",
+            "displayName": "Trae CN 应用数据",
+            "path": "{appSupport}/Trae CN",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "trae",
+            "root": "{appData}/Trae",
+            "includeCachedData": true
+          },
+          "verification": "docs",
+          "evidence": "Winget ByteDance.Trae + Electron userData %APPDATA%\\Trae"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "trae-cn",
+            "root": "{appData}/Trae CN",
+            "includeCachedData": true
+          },
+          "verification": "docs",
+          "evidence": "ByteDance Trae CN + Electron userData %APPDATA%\\Trae CN"
+        },
+        {
+          "id": "trae-protected-extensions",
+          "displayName": "Trae 已安装扩展 (extensions)",
+          "path": "{home}/.trae/extensions",
+          "explanation": "包含已安装的全部编辑器插件，删除后需逐一重装，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "trae-cn-protected-extensions",
+          "displayName": "Trae CN 已安装扩展 (extensions)",
+          "path": "{home}/.trae-cn/extensions",
+          "explanation": "包含 Trae CN 已安装的全部扩展插件，体积常超过 2 GB，删除需重装，不建议直接清理。",
+          "protected": true
+        },
+        {
+          "id": "trae-protected-plugins",
+          "displayName": "Trae 插件目录 (plugins)",
+          "path": "{home}/.trae/plugins",
+          "explanation": "包含已安装的内置与扩展插件，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "trae-protected-memory",
+          "displayName": "Trae 长期记忆 (memory)",
+          "path": "{home}/.trae/memory",
+          "explanation": "保存跨会话项目记忆与偏好，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "trae-protected-token",
+          "displayName": "登录令牌 (trae-jwt-token)",
+          "path": "{home}/.trae/trae-jwt-token",
+          "explanation": "包含账号登录态令牌，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "trae-cn-protected-token",
+          "displayName": "Trae CN 登录令牌 (trae-jwt-token)",
+          "path": "{home}/.trae-cn/trae-jwt-token",
+          "explanation": "包含账号登录态令牌，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-trae-app",
+            "displayName": "Trae",
+            "paths": [
+              "{localAppData}/Programs/Trae"
+            ],
+            "processNames": [
+              "Trae"
+            ]
+          },
+          {
+            "id": "win-trae-cn-app",
+            "displayName": "Trae CN",
+            "paths": [
+              "{localAppData}/Programs/Trae CN"
+            ],
+            "processNames": [
+              "Trae CN"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-trae-home",
+            "displayName": "Trae 配置与扩展 (.trae)",
+            "path": "{home}/.trae",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-trae-cn-home",
+            "displayName": "Trae CN 配置与扩展 (.trae-cn)",
+            "path": "{home}/.trae-cn",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-trae-appdata",
+            "displayName": "Trae 应用数据",
+            "path": "{appData}/Trae",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-trae-cn-appdata",
+            "displayName": "Trae CN 应用数据",
+            "path": "{appData}/Trae CN",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

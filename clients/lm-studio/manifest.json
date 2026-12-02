@@ -1,0 +1,233 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "lm-studio",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "LM Studio",
+  "description": "LM Studio 本地大模型客户端缓存与运行日志",
+  "protectedSummary": "已锁定保护 ~/.lmstudio/models 与 ~/.cache/lm-studio/models 本地模型权重",
+  "symbolName": "cpu.fill",
+  "accentToken": "lmstudio",
+  "tempSignatures": [
+    {
+      "prefix": "lm-studio-"
+    },
+    {
+      "prefix": "lmstudio-"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "lmstudio-logs",
+          "displayName": "推理与服务日志",
+          "path": "{home}/.cache/lm-studio/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "LM Studio 本地服务日志，建议清理。"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "lmstudio",
+            "root": "{appSupport}/LM Studio",
+            "includeCachedData": false
+          }
+        },
+        {
+          "id": "lmstudio-protected-models",
+          "displayName": "本地模型权重目录 (models)",
+          "path": "{home}/.lmstudio/models",
+          "explanation": "存放已下载的 GGUF/MLX 模型文件，删除后需重新下载，不建议直接清理。",
+          "protected": true
+        },
+        {
+          "id": "lmstudio-protected-cache-models",
+          "displayName": "本地模型缓存目录 (cache/models)",
+          "path": "{home}/.cache/lm-studio/models",
+          "explanation": "存放已下载的本地模型权重文件，不建议直接清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "lm-studio-app",
+            "displayName": "LM Studio",
+            "paths": [
+              "{applications}/LM Studio.app",
+              "{home}/Applications/LM Studio.app"
+            ],
+            "bundleId": "ai.elementlabs.lmstudio"
+          }
+        ],
+        "residues": [
+          {
+            "id": "lm-studio-prefs",
+            "displayName": "偏好设置 (plist)",
+            "path": "{home}/Library/Preferences/ai.elementlabs.lmstudio.plist"
+          },
+          {
+            "id": "lm-studio-saved-state",
+            "displayName": "窗口恢复状态",
+            "path": "{home}/Library/Saved Application State/ai.elementlabs.lmstudio.savedState"
+          },
+          {
+            "id": "lm-studio-http-storage",
+            "displayName": "HTTP 存储",
+            "path": "{home}/Library/HTTPStorages/ai.elementlabs.lmstudio"
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "lm-studio-home",
+            "displayName": "LM Studio 数据与模型 (~/.lmstudio)",
+            "path": "{home}/.lmstudio",
+            "tier": "credentials"
+          },
+          {
+            "id": "lm-studio-app-support",
+            "displayName": "LM Studio 应用数据",
+            "path": "{appSupport}/LM Studio",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "lmstudio-logs",
+          "displayName": "推理与服务日志",
+          "path": "{home}/.cache/lm-studio/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "LM Studio 本地服务日志，建议清理。",
+          "verification": "docs",
+          "evidence": "Winget ElementLabs.LMStudio ~/.cache/lm-studio/logs"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "lmstudio",
+            "root": "{appData}/LM Studio",
+            "includeCachedData": false
+          },
+          "verification": "docs",
+          "evidence": "Winget ElementLabs.LMStudio + Electron userData %APPDATA%\\LM Studio"
+        },
+        {
+          "id": "lmstudio-protected-models",
+          "displayName": "本地模型权重目录 (models)",
+          "path": "{home}/.lmstudio/models",
+          "explanation": "存放已下载的 GGUF/MLX 模型文件，删除后需重新下载，不建议直接清理。",
+          "protected": true
+        },
+        {
+          "id": "lmstudio-protected-cache-models",
+          "displayName": "本地模型缓存目录 (cache/models)",
+          "path": "{home}/.cache/lm-studio/models",
+          "explanation": "存放已下载的本地模型权重文件，不建议直接清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-lm-studio-app",
+            "displayName": "LM Studio",
+            "paths": [
+              "{localAppData}/Programs/LM Studio"
+            ],
+            "processNames": [
+              "LM Studio"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-lm-studio-home",
+            "displayName": "LM Studio 数据与模型 (.lmstudio)",
+            "path": "{home}/.lmstudio",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-lm-studio-appdata",
+            "displayName": "LM Studio 应用数据",
+            "path": "{appData}/LM Studio",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "lmstudio-logs",
+          "displayName": "推理与服务日志",
+          "path": "{xdgCache}/lm-studio/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "LM Studio 本地服务日志，建议清理。",
+          "verification": "docs",
+          "evidence": "LM Studio Linux AppImage ~/.cache/lm-studio/logs"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "lmstudio",
+            "root": "{xdgConfig}/LM Studio",
+            "includeCachedData": false
+          },
+          "verification": "docs",
+          "evidence": "LM Studio official Linux AppImage Electron userData $XDG_CONFIG_HOME/LM Studio"
+        },
+        {
+          "id": "lmstudio-protected-models",
+          "displayName": "本地模型权重目录 (models)",
+          "path": "{home}/.lmstudio/models",
+          "explanation": "存放已下载的 GGUF/MLX 模型文件，删除后需重新下载，不建议直接清理。",
+          "protected": true
+        },
+        {
+          "id": "lmstudio-protected-cache-models",
+          "displayName": "本地模型缓存目录 (cache/models)",
+          "path": "{home}/.cache/lm-studio/models",
+          "explanation": "存放已下载的本地模型权重文件，不建议直接清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "binaries": [
+          {
+            "id": "lnx-lm-studio-appimage",
+            "displayName": "LM Studio (用户级 AppImage)",
+            "paths": [
+              "{home}/Applications/LM-Studio.AppImage"
+            ],
+            "processNames": [
+              "lm-studio"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "lnx-lm-studio-home",
+            "displayName": "LM Studio 数据与模型 (~/.lmstudio)",
+            "path": "{home}/.lmstudio",
+            "tier": "credentials"
+          },
+          {
+            "id": "lnx-lm-studio-config",
+            "displayName": "LM Studio 应用数据",
+            "path": "{xdgConfig}/LM Studio",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

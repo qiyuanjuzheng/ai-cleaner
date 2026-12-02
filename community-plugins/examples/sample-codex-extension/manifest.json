@@ -1,0 +1,63 @@
+{
+  "$schema": "../../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "sample-codex-extension",
+  "kind": "extension",
+  "extendsClientId": "codex",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "Codex Extra Rules (Sample)",
+  "author": "ai-cleaner-community",
+  "homepage": "https://github.com/qiyuanjuzheng/ai-cleaner",
+  "description": "示例扩展插件：为内置 Codex 客户端补充额外的构建缓存与 /tmp 归属特征",
+  "tempSignatures": [
+    {
+      "prefix": "codex-custom-runner-"
+    },
+    {
+      "prefix": "codex-bench-",
+      "suffix": ".log"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "sample-codex-ext-build-cache",
+          "displayName": "扩展构建缓存",
+          "path": "{caches}/CodexExtraBuildCache",
+          "category": "cache",
+          "mode": "directory",
+          "recommendation": "recommended",
+          "explanation": "附加工具链产生的可重建构建缓存，不影响 Codex 登录或会话。"
+        }
+      ]
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "sample-codex-ext-build-cache",
+          "displayName": "扩展构建缓存",
+          "path": "{localAppData}/CodexExtraBuildCache",
+          "category": "cache",
+          "mode": "directory",
+          "recommendation": "recommended",
+          "explanation": "附加工具链产生的可重建构建缓存，不影响 Codex 登录或会话。"
+        }
+      ]
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "sample-codex-ext-build-cache",
+          "displayName": "扩展构建缓存",
+          "path": "{xdgCache}/codex-extra-build-cache",
+          "category": "cache",
+          "mode": "directory",
+          "recommendation": "recommended",
+          "explanation": "附加工具链产生的可重建构建缓存，不影响 Codex 登录或会话。"
+        }
+      ]
+    }
+  }
+}

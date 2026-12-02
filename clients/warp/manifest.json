@@ -1,0 +1,220 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "warp",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "Warp",
+  "description": "集成 Warp Agent 的现代 AI 终端的运行日志、网络缓存与临时数据",
+  "protectedSummary": "已锁定保护 settings.toml 配置、自定义主题与系统钥匙串凭据",
+  "symbolName": "rectangle.and.text.magnifyingglass",
+  "accentToken": "warp",
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "warp-sys-cache",
+          "displayName": "Warp 稳定版缓存",
+          "path": "{caches}/dev.warp.Warp-Stable",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "macOS Caches 目录下的 Warp 应用缓存，建议清理。"
+        },
+        {
+          "id": "warp-preview-cache",
+          "displayName": "Warp Preview 缓存",
+          "path": "{caches}/dev.warp.Warp-Preview",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "macOS Caches 目录下的 Warp Preview 缓存，建议清理。"
+        },
+        {
+          "id": "warp-log",
+          "displayName": "Warp 运行日志 (warp.log)",
+          "path": "{logs}/warp.log",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "Warp 桌面端运行日志文件，建议清理。"
+        },
+        {
+          "id": "warp-preview-log",
+          "displayName": "Warp Preview 日志",
+          "path": "{logs}/warp_preview.log",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "Warp Preview 诊断日志文件，建议清理。"
+        },
+        {
+          "id": "warp-protected-settings",
+          "displayName": "核心配置 (settings.toml)",
+          "path": "{home}/.warp/settings.toml",
+          "explanation": "保存 Warp 终端与 Agent 全局偏好，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "warp-protected-themes",
+          "displayName": "自定义主题目录 (themes)",
+          "path": "{home}/.warp/themes",
+          "explanation": "保存个人自定义终端主题，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "warp-app",
+            "displayName": "Warp",
+            "paths": [
+              "{applications}/Warp.app",
+              "{home}/Applications/Warp.app",
+              "{applications}/WarpPreview.app",
+              "{home}/Applications/WarpPreview.app"
+            ],
+            "bundleId": "dev.warp.Warp-Stable",
+            "processNames": [
+              "stable",
+              "Warp"
+            ]
+          }
+        ],
+        "packages": [
+          {
+            "id": "warp-brew",
+            "displayName": "Warp (Homebrew)",
+            "manager": "brew",
+            "name": "warp",
+            "kind": "cask"
+          }
+        ],
+        "residues": [
+          {
+            "id": "warp-prefs",
+            "displayName": "偏好设置 (plist)",
+            "path": "{home}/Library/Preferences/dev.warp.Warp-Stable.plist"
+          },
+          {
+            "id": "warp-saved-state",
+            "displayName": "窗口恢复状态",
+            "path": "{home}/Library/Saved Application State/dev.warp.Warp-Stable.savedState"
+          },
+          {
+            "id": "warp-http-storage",
+            "displayName": "HTTP 存储",
+            "path": "{home}/Library/HTTPStorages/dev.warp.Warp-Stable"
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "warp-home",
+            "displayName": "Warp 配置与主题 (~/.warp)",
+            "path": "{home}/.warp",
+            "tier": "credentials"
+          },
+          {
+            "id": "warp-preview-home",
+            "displayName": "Warp Preview 配置 (~/.warp-preview)",
+            "path": "{home}/.warp-preview",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "warp-logs",
+          "displayName": "Warp 运行日志",
+          "path": "{localAppData}/warp/Warp/data/logs",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "Warp Windows 端运行日志，建议清理。",
+          "verification": "docs",
+          "evidence": "warp.dev docs"
+        },
+        {
+          "id": "warp-protected-settings",
+          "displayName": "核心配置 (settings.toml)",
+          "path": "{localAppData}/warp/Warp/config/settings.toml",
+          "explanation": "保存 Warp 终端与 Agent 全局偏好，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-warp-app",
+            "displayName": "Warp",
+            "paths": [
+              "{localAppData}/Programs/Warp"
+            ],
+            "processNames": [
+              "warp"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-warp-local",
+            "displayName": "Warp 应用数据",
+            "path": "{localAppData}/warp",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-warp-home",
+            "displayName": "Warp 共享配置 (.warp)",
+            "path": "{home}/.warp",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "warp-cache",
+          "displayName": "Warp 运行缓存",
+          "path": "{xdgCache}/warp-terminal",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Warp Linux 端缓存目录，清理后自动重建。",
+          "verification": "docs",
+          "evidence": "warp.dev docs"
+        },
+        {
+          "id": "warp-state-logs",
+          "displayName": "Warp 状态与日志",
+          "path": "{home}/.local/state/warp-terminal",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "Warp Linux 端运行日志与状态记录。",
+          "verification": "docs",
+          "evidence": "warp.dev docs"
+        },
+        {
+          "id": "warp-protected-settings",
+          "displayName": "核心配置 (settings.toml)",
+          "path": "{xdgConfig}/warp-terminal/settings.toml",
+          "explanation": "保存 Warp 终端与 Agent 全局偏好，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "dataRoots": [
+          {
+            "id": "lnx-warp-config",
+            "displayName": "Warp 配置",
+            "path": "{xdgConfig}/warp-terminal",
+            "tier": "credentials"
+          },
+          {
+            "id": "lnx-warp-home",
+            "displayName": "Warp 共享配置 (~/.warp)",
+            "path": "{home}/.warp",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

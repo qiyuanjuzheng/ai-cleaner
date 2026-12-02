@@ -1,0 +1,76 @@
+{
+  "description": "Chat sessions, transcripts, debug logs, and runtime caches for Anthropic's command-line coding assistant",
+  "protectedSummary": "Protected: ~/.claude.json, settings.json, CLAUDE.md, per-project memory/, sessions-index.json, skills, plugins, hooks, and history.jsonl",
+  "rules": {
+    "claude-code-project-sessions": {
+      "displayName": "Project Chat Sessions",
+      "explanation": "Local conversation logs and session artifacts."
+    },
+    "claude-code-transcripts": {
+      "displayName": "Session Transcripts (transcripts)",
+      "explanation": "Automatically retained copies of historical conversation transcripts."
+    },
+    "claude-code-cli-cache": {
+      "displayName": "CLI & MCP Runtime Cache",
+      "explanation": "Runtime cache and logs for Claude Code and MCP servers. Recommended to clean; rebuilt automatically on next run."
+    },
+    "claude-code-debug": {
+      "displayName": "Debug Logs",
+      "explanation": "Session debug output logs. Moving to Trash does not affect chat history or settings."
+    },
+    "claude-code-paste-cache": {
+      "displayName": "Clipboard Paste Cache",
+      "explanation": "Temporary cache created when pasting long text into the terminal."
+    },
+    "claude-code-shell-snapshots": {
+      "displayName": "Shell Environment Snapshots",
+      "explanation": "One-off terminal environment snapshots. Recaptured automatically on next launch."
+    },
+    "claude-code-downloads": {
+      "displayName": "Temporary Downloads",
+      "explanation": "Temporary packages downloaded while running the client. Recommended to clean."
+    },
+    "claude-code-session-env": {
+      "displayName": "Temporary Session Environment",
+      "explanation": "Per-session temporary environment variable files. Recommended to clean."
+    },
+    "claude-code-backups": {
+      "displayName": "Auto-Backup Temporary Files",
+      "explanation": "Historical backup copies saved during config updates. Does not affect the active settings.json."
+    },
+    "claude-code-file-history": {
+      "displayName": "Session File Undo Snapshots (file-history)",
+      "explanation": "Snapshots used to roll back file edits made during sessions. Safe to select once rollback is no longer needed."
+    },
+    "claude-code-protected-plugins": {
+      "displayName": "Installed Plugins (plugins)",
+      "explanation": "Installed Claude Code plugins and MCP marketplace packages. Deleting requires reinstalling them; not recommended to clean."
+    },
+    "claude-code-protected-skills": {
+      "displayName": "Custom Skills (skills)",
+      "explanation": "Personal or team custom skill prompts and scripts. Not recommended to clean."
+    },
+    "claude-code-protected-history": {
+      "displayName": "Command Input History (history.jsonl)",
+      "explanation": "Cross-session command history index. Not recommended to clean."
+    },
+    "claude-code-protected-settings": {
+      "displayName": "Core Settings (settings.json)",
+      "explanation": "Core permissions, model, and hook settings. Locked and protected."
+    }
+  },
+  "installEntries": {
+    "claude-code-npm": "Claude Code (npm)",
+    "claude-code-brew": "Claude Code (Homebrew)",
+    "claude-code-native": "Claude Code Native Install",
+    "claude-code-home": "Claude Code Config & All Data (~/.claude)",
+    "claude-code-json": "Claude Code Global Config (~/.claude.json)",
+    "win-claude-code-native": "Claude Code Native Install",
+    "win-claude-code-home": "Claude Code Config & All Data (.claude)",
+    "win-claude-code-json": "Claude Code Global Config (.claude.json)",
+    "lnx-claude-code-npm": "Claude Code (npm)",
+    "lnx-claude-code-native": "Claude Code Native Install",
+    "lnx-claude-code-home": "Claude Code Config & All Data (~/.claude)",
+    "lnx-claude-code-json": "Claude Code Global Config (~/.claude.json)"
+  }
+}

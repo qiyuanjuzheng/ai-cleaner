@@ -1,0 +1,56 @@
+{
+  "description": "Caches, logs, and historical chat threads for the Jan offline AI client",
+  "protectedSummary": "Protected: ~/jan/models local model weights and core settings",
+  "rules": {
+    "jan-threads": {
+      "displayName": "Jan Chat Threads (threads)",
+      "explanation": "Individual local conversation thread directories saved by Jan. Safe to move to Trash once no longer needed."
+    },
+    "jan-logs": {
+      "displayName": "Jan Runtime Logs",
+      "explanation": "Jan runtime log files. Recommended to clean."
+    },
+    "jan-protected-models": {
+      "displayName": "Jan Local Models (models)",
+      "explanation": "Local LLM weight files. Not recommended to clean directly."
+    },
+    "jan-data-logs": {
+      "displayName": "Jan Data Directory Logs",
+      "explanation": "Runtime logs (including app.log) in Jan's official data directory. Cleaning does not affect models or settings."
+    },
+    "jan-data-threads": {
+      "displayName": "Jan Chat Threads",
+      "explanation": "Historical conversation threads in Jan's official data directory."
+    },
+    "jan-data-protected-models": {
+      "displayName": "Jan Local Model Weights (Data Directory)",
+      "explanation": "Downloaded local LLM weights in Jan's official data directory. Large and costly to re-download; locked and protected."
+    },
+    "jan-flatpak-logs": {
+      "displayName": "Jan Flatpak Runtime Logs",
+      "explanation": "Runtime logs in the sandboxed data directory for the Flathub build of Jan."
+    },
+    "jan-flatpak-threads": {
+      "displayName": "Jan Flatpak Chat Threads",
+      "explanation": "Historical conversation threads for the Flathub build of Jan."
+    },
+    "jan-flatpak-protected-models": {
+      "displayName": "Jan Flatpak Local Model Weights",
+      "explanation": "Local LLM weights directory for the Flathub build of Jan. Locked and protected."
+    }
+  },
+  "installEntries": {
+    "jan-app": "Jan",
+    "jan-prefs": "Preferences (plist)",
+    "jan-saved-state": "Saved Window State",
+    "jan-http-storage": "HTTP Storage",
+    "jan-data": "Jan Data & Models (~/jan)",
+    "jan-app-support": "Jan App Data",
+    "win-jan-app": "Jan",
+    "win-jan-data": "Jan Data & Models (jan)",
+    "win-jan-appdata": "Jan App Data",
+    "lnx-jan-data": "Jan Data & Models (~/jan)",
+    "lnx-jan-config": "Jan Config Data",
+    "lnx-jan-local-data": "Jan App Data"
+  }
+}

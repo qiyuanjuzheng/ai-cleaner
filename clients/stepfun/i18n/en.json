@@ -1,0 +1,20 @@
+{
+  "description": "Render caches and logs for the StepFun desktop client",
+  "protectedSummary": "Protected: Cookies, Local Storage, Session Storage, and setting.json",
+  "rules": {
+    "stepfun-protected-storage": {
+      "displayName": "Sign-In & Local Storage (Local Storage)",
+      "explanation": "Desktop sign-in state and personal preferences. Not recommended to clean."
+    },
+    "stepfun-protected-cookies": {
+      "displayName": "Cookie Credentials (Cookies)",
+      "explanation": "Account sign-in session cookies. Locked and protected."
+    }
+  },
+  "installEntries": {
+    "stepfun-app": "StepFun",
+    "stepfun-app-support": "StepFun App Data",
+    "win-stepfun-app": "StepFun",
+    "win-stepfun-appdata": "StepFun App Data"
+  }
+}

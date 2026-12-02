@@ -1,0 +1,239 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "cherry-studio",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "Cherry Studio",
+  "description": "Cherry Studio 多模型桌面客户端缓存与日志",
+  "protectedSummary": "已锁定保护 IndexedDB 对话库、Local Storage、~/.cherrystudio/bin 与 mcp 配置",
+  "symbolName": "heart.circle.fill",
+  "accentToken": "cherry",
+  "tempSignatures": [
+    {
+      "prefix": "cherry-studio-"
+    },
+    {
+      "prefix": "cherrystudio-"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "cherry-sys-cache",
+          "displayName": "系统级应用缓存",
+          "path": "{caches}/CherryStudio",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "macOS Caches 目录下的 Cherry Studio 缓存，建议清理。"
+        },
+        {
+          "id": "cherry-sys-logs",
+          "displayName": "系统运行日志",
+          "path": "{logs}/CherryStudio",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "Cherry Studio 运行日志，建议清理。"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "cherry",
+            "root": "{appSupport}/CherryStudio",
+            "includeCachedData": false
+          }
+        },
+        {
+          "id": "cherry-protected-bin",
+          "displayName": "内置工具二进制 (bin)",
+          "path": "{home}/.cherrystudio/bin",
+          "explanation": "包含 Cherry Studio 内置运行时工具（如 uv/bun），删除后需重新下载，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "cherry-protected-indexeddb",
+          "displayName": "本地聊天与知识库数据 (IndexedDB)",
+          "path": "{appSupport}/CherryStudio/IndexedDB",
+          "explanation": "保存本地全部聊天记录、API Key 配置与助手设置，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "cherry-studio-app",
+            "displayName": "Cherry Studio",
+            "paths": [
+              "{applications}/Cherry Studio.app",
+              "{home}/Applications/Cherry Studio.app"
+            ],
+            "bundleId": "com.kangfenmao.CherryStudio"
+          }
+        ],
+        "residues": [
+          {
+            "id": "cherry-studio-prefs",
+            "displayName": "偏好设置 (plist)",
+            "path": "{home}/Library/Preferences/com.kangfenmao.CherryStudio.plist"
+          },
+          {
+            "id": "cherry-studio-saved-state",
+            "displayName": "窗口恢复状态",
+            "path": "{home}/Library/Saved Application State/com.kangfenmao.CherryStudio.savedState"
+          },
+          {
+            "id": "cherry-studio-http-storage",
+            "displayName": "HTTP 存储",
+            "path": "{home}/Library/HTTPStorages/com.kangfenmao.CherryStudio"
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "cherry-studio-home",
+            "displayName": "Cherry Studio 数据 (~/.cherrystudio)",
+            "path": "{home}/.cherrystudio",
+            "tier": "credentials"
+          },
+          {
+            "id": "cherry-studio-app-support",
+            "displayName": "Cherry Studio 应用数据",
+            "path": "{appSupport}/CherryStudio",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "cherry",
+            "root": "{appData}/CherryStudio",
+            "includeCachedData": false
+          },
+          "verification": "source",
+          "evidence": "CherryHQ/cherry-studio package.json name=CherryStudio -> Electron userData %APPDATA%\\CherryStudio"
+        },
+        {
+          "id": "cherry-protected-bin",
+          "displayName": "内置工具二进制 (bin)",
+          "path": "{home}/.cherrystudio/bin",
+          "explanation": "包含 Cherry Studio 内置运行时工具（如 uv/bun），删除后需重新下载，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "cherry-protected-indexeddb",
+          "displayName": "本地聊天与知识库数据 (IndexedDB)",
+          "path": "{appData}/CherryStudio/IndexedDB",
+          "explanation": "保存本地全部聊天记录、API Key 配置与助手设置，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-cherry-studio-app",
+            "displayName": "Cherry Studio",
+            "paths": [
+              "{localAppData}/Programs/Cherry Studio",
+              "{localAppData}/Programs/CherryStudio"
+            ],
+            "processNames": [
+              "Cherry Studio"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-cherry-studio-home",
+            "displayName": "Cherry Studio 数据 (.cherrystudio)",
+            "path": "{home}/.cherrystudio",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-cherry-studio-appdata",
+            "displayName": "Cherry Studio 应用数据",
+            "path": "{appData}/CherryStudio",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "cherry",
+            "root": "{xdgConfig}/CherryStudio",
+            "includeCachedData": false
+          },
+          "verification": "source",
+          "evidence": "CherryHQ/cherry-studio package.json name=CherryStudio -> Electron userData $XDG_CONFIG_HOME/CherryStudio"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "cherry-flatpak",
+            "root": "{home}/.var/app/com.cherry_ai.CherryStudio/config/CherryStudio",
+            "includeCachedData": false
+          },
+          "verification": "source",
+          "evidence": "flathub/com.cherry_ai.CherryStudio manifest + Electron userData"
+        },
+        {
+          "id": "cherry-protected-bin",
+          "displayName": "内置工具二进制 (bin)",
+          "path": "{home}/.cherrystudio/bin",
+          "explanation": "包含 Cherry Studio 内置运行时工具（如 uv/bun），删除后需重新下载，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "cherry-protected-indexeddb",
+          "displayName": "本地聊天与知识库数据 (IndexedDB)",
+          "path": "{xdgConfig}/CherryStudio/IndexedDB",
+          "explanation": "保存本地全部聊天记录、API Key 配置与助手设置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "cherry-flatpak-protected-indexeddb",
+          "displayName": "Cherry Studio Flatpak 对话库",
+          "path": "{home}/.var/app/com.cherry_ai.CherryStudio/config/CherryStudio/IndexedDB",
+          "protected": true,
+          "explanation": "Flathub 版 Cherry Studio 的 IndexedDB 本地对话库，已锁定保护。"
+        }
+      ],
+      "uninstall": {
+        "binaries": [
+          {
+            "id": "lnx-cherry-appimage",
+            "displayName": "Cherry Studio (用户级 AppImage)",
+            "paths": [
+              "{home}/Applications/Cherry-Studio.AppImage"
+            ],
+            "processNames": [
+              "cherry-studio"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "lnx-cherry-home",
+            "displayName": "Cherry Studio 数据 (~/.cherrystudio)",
+            "path": "{home}/.cherrystudio",
+            "tier": "credentials"
+          },
+          {
+            "id": "lnx-cherry-config",
+            "displayName": "Cherry Studio 应用数据",
+            "path": "{xdgConfig}/CherryStudio",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

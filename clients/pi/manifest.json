@@ -1,0 +1,202 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "pi",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "Pi",
+  "description": "Pi Coding Agent 各工作区的本地聊天会话记录",
+  "protectedSummary": "已锁定保护 ~/.pi/agent/auth.json、settings.json、models.json、mcp.json、skills 与 extensions",
+  "symbolName": "terminal.fill",
+  "accentToken": "pi",
+  "tempSignatures": [
+    {
+      "prefix": "pi-bash-",
+      "suffix": ".log"
+    },
+    {
+      "prefix": "pi-agent-"
+    },
+    {
+      "prefix": "pi-coding-agent-"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "pi-agent-sessions",
+          "displayName": "工作区聊天会话",
+          "path": "{home}/.pi/agent/sessions",
+          "category": "sessions",
+          "mode": "projectSessions",
+          "explanation": "按项目工作区展开单条 Pi 聊天会话（.jsonl），自动提取项目名与首条提问摘要。"
+        },
+        {
+          "id": "pi-protected-auth",
+          "displayName": "认证凭据 (auth.json)",
+          "path": "{home}/.pi/agent/auth.json",
+          "explanation": "包含模型接口认证凭据，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "pi-protected-extensions",
+          "displayName": "自定义扩展 (extensions)",
+          "path": "{home}/.pi/agent/extensions",
+          "explanation": "包含本地安装的 Pi 扩展脚本，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "pi-protected-skills",
+          "displayName": "技能库 (skills)",
+          "path": "{home}/.pi/agent/skills",
+          "explanation": "包含自定义 Skills 提示词与工具，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "packages": [
+          {
+            "id": "pi-npm",
+            "displayName": "Pi (npm)",
+            "manager": "npm",
+            "name": "@mariozechner/pi-coding-agent",
+            "processNames": [
+              "pi"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "pi-home",
+            "displayName": "Pi 数据 (~/.pi)",
+            "path": "{home}/.pi",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "pi-agent-sessions",
+          "displayName": "工作区聊天会话",
+          "path": "{home}/.pi/agent/sessions",
+          "category": "sessions",
+          "mode": "projectSessions",
+          "explanation": "按项目工作区展开单条 Pi 聊天会话（.jsonl），自动提取项目名与首条提问摘要。",
+          "verification": "source",
+          "evidence": "@earendil-works/pi-coding-agent dist/config.js getSessionsDir() -> ~/.pi/agent/sessions"
+        },
+        {
+          "id": "pi-debug-log",
+          "displayName": "Pi 调试日志",
+          "path": "{home}/.pi/agent/pi-debug.log",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "Pi Coding Agent 诊断日志文件，清理不影响配置、会话与登录态。",
+          "verification": "source",
+          "evidence": "@earendil-works/pi-coding-agent dist/config.js getDebugLogPath() -> ~/.pi/agent/pi-debug.log"
+        },
+        {
+          "id": "pi-protected-auth",
+          "displayName": "认证凭据 (auth.json)",
+          "path": "{home}/.pi/agent/auth.json",
+          "explanation": "包含模型接口认证凭据，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "pi-protected-extensions",
+          "displayName": "自定义扩展 (extensions)",
+          "path": "{home}/.pi/agent/extensions",
+          "explanation": "包含本地安装的 Pi 扩展脚本，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "pi-protected-skills",
+          "displayName": "技能库 (skills)",
+          "path": "{home}/.pi/agent/skills",
+          "explanation": "包含自定义 Skills 提示词与工具，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "dataRoots": [
+          {
+            "id": "win-pi-home",
+            "displayName": "Pi 数据 (.pi)",
+            "path": "{home}/.pi",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "pi-agent-sessions",
+          "displayName": "工作区聊天会话",
+          "path": "{home}/.pi/agent/sessions",
+          "category": "sessions",
+          "mode": "projectSessions",
+          "explanation": "按项目工作区展开单条 Pi 聊天会话（.jsonl），自动提取项目名与首条提问摘要。",
+          "verification": "source",
+          "evidence": "@earendil-works/pi-coding-agent dist/config.js getSessionsDir() -> ~/.pi/agent/sessions"
+        },
+        {
+          "id": "pi-debug-log",
+          "displayName": "Pi 调试日志",
+          "path": "{home}/.pi/agent/pi-debug.log",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "Pi Coding Agent 诊断日志文件，清理不影响配置、会话与登录态。",
+          "verification": "source",
+          "evidence": "@earendil-works/pi-coding-agent dist/config.js getDebugLogPath() -> ~/.pi/agent/pi-debug.log"
+        },
+        {
+          "id": "pi-protected-auth",
+          "displayName": "认证凭据 (auth.json)",
+          "path": "{home}/.pi/agent/auth.json",
+          "explanation": "包含模型接口认证凭据，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "pi-protected-extensions",
+          "displayName": "自定义扩展 (extensions)",
+          "path": "{home}/.pi/agent/extensions",
+          "explanation": "包含本地安装的 Pi 扩展脚本，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "pi-protected-skills",
+          "displayName": "技能库 (skills)",
+          "path": "{home}/.pi/agent/skills",
+          "explanation": "包含自定义 Skills 提示词与工具，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "packages": [
+          {
+            "id": "lnx-pi-npm",
+            "displayName": "Pi (npm)",
+            "manager": "npm",
+            "name": "@mariozechner/pi-coding-agent",
+            "processNames": [
+              "pi"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "lnx-pi-home",
+            "displayName": "Pi 数据 (~/.pi)",
+            "path": "{home}/.pi",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

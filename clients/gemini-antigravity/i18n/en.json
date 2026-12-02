@@ -1,0 +1,55 @@
+{
+  "description": "Session workspaces, caches, and temporary directories for Gemini CLI and Antigravity Desktop/CLI",
+  "protectedSummary": "Protected: oauth_creds.json, google_accounts.json, settings.json, skills, and conversation_summaries.db primary database",
+  "rules": {
+    "gemini-antigravity-brain": {
+      "displayName": "Antigravity Session Workspaces",
+      "explanation": "Local artifacts and draft directories created per conversation."
+    },
+    "gemini-antigravity-cli-brain": {
+      "displayName": "Antigravity CLI Session Workspaces",
+      "explanation": "Isolated temporary workspace directories created by CLI sessions. Safe to select once tasks finish."
+    },
+    "gemini-antigravity-cache": {
+      "displayName": "Antigravity Runtime Cache",
+      "explanation": "Antigravity runtime cache directory. Recommended to clean; rebuilt automatically on demand."
+    },
+    "gemini-antigravity-browser-recordings": {
+      "displayName": "Browser Agent Recordings (browser_recordings)",
+      "explanation": "Screenshots and session recordings captured by Antigravity's browser subagent. Safe to move to Trash once no longer needed."
+    },
+    "gemini-cli-tmp": {
+      "displayName": "Gemini CLI Temp Sessions",
+      "explanation": "Temporary directories and intermediate files created while running Gemini CLI. Recommended to clean."
+    },
+    "gemini-protected-summaries-db": {
+      "displayName": "Conversation Summaries DB (conversation_summaries.db)",
+      "explanation": "Primary SQLite database storing conversation indexes and summaries. Not recommended to clean."
+    },
+    "gemini-protected-oauth": {
+      "displayName": "Google Sign-In Credentials (oauth_creds.json)",
+      "explanation": "Google OAuth authentication tokens. Deleting requires signing in again; locked and protected."
+    },
+    "gemini-cli-cache-tmp": {
+      "displayName": "Gemini CLI Sandbox Temp",
+      "explanation": "Temporary directories generated during Gemini CLI sandbox execution."
+    }
+  },
+  "installEntries": {
+    "antigravity-app": "Antigravity",
+    "gemini-cli-npm": "Gemini CLI (npm)",
+    "gemini-cli-brew": "Gemini CLI (Homebrew)",
+    "antigravity-prefs": "Preferences (plist)",
+    "antigravity-saved-state": "Saved Window State",
+    "antigravity-http-storage": "HTTP Storage",
+    "gemini-home": "Gemini / Antigravity Data (~/.gemini)",
+    "antigravity-app-support": "Antigravity App Data",
+    "win-antigravity-app": "Antigravity",
+    "win-gemini-home": "Gemini / Antigravity Data (.gemini)",
+    "win-antigravity-appdata": "Antigravity App Data",
+    "lnx-gemini-cli-npm": "Gemini CLI (npm)",
+    "lnx-gemini-cli-brew": "Gemini CLI (Homebrew)",
+    "lnx-gemini-home": "Gemini / Antigravity Data (~/.gemini)",
+    "lnx-antigravity-config": "Antigravity App Data"
+  }
+}

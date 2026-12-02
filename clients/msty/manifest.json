@@ -1,0 +1,227 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "msty",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "Msty Studio",
+  "description": "本地与云端大模型桌面工作台的 Electron 渲染缓存、更新包与日志",
+  "protectedSummary": "已锁定保护本地模型权重（models/models-mlx）、Gifnoc.nosj 配置与本地对话数据库",
+  "symbolName": "cube.fill",
+  "accentToken": "msty",
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "msty-sys-cache",
+          "displayName": "系统级应用缓存",
+          "path": "{caches}/com.msty.studio",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "macOS Caches 目录下的 Msty Studio 缓存，建议清理。"
+        },
+        {
+          "id": "msty-shipit-cache",
+          "displayName": "自动更新缓存 (ShipIt)",
+          "path": "{caches}/com.msty.studio.ShipIt",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "Msty Studio 自动更新下载的临时安装包，建议清理。"
+        },
+        {
+          "id": "msty-sys-logs",
+          "displayName": "系统运行日志",
+          "path": "{logs}/MstyStudio",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "macOS Logs 目录下的 Msty Studio 日志。"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "msty",
+            "root": "{appSupport}/MstyStudio",
+            "includeCachedData": true
+          }
+        },
+        {
+          "id": "msty-protected-models",
+          "displayName": "本地模型权重 (models)",
+          "path": "{appSupport}/MstyStudio/models",
+          "explanation": "体积较大的本地大模型权重文件，删除后需重新下载，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "msty-protected-models-mlx",
+          "displayName": "MLX 模型权重 (models-mlx)",
+          "path": "{appSupport}/MstyStudio/models-mlx",
+          "explanation": "Apple Silicon MLX 本地模型文件，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "msty-protected-config",
+          "displayName": "服务配置 (Gifnoc.nosj)",
+          "path": "{appSupport}/MstyStudio/Gifnoc.nosj",
+          "explanation": "保存 Msty Studio 本地服务路由与路径配置，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "msty-app",
+            "displayName": "Msty Studio",
+            "paths": [
+              "{applications}/Msty Studio.app",
+              "{home}/Applications/Msty Studio.app",
+              "{applications}/Msty.app",
+              "{home}/Applications/Msty.app"
+            ],
+            "bundleId": "com.msty.studio",
+            "processNames": [
+              "Msty Studio",
+              "Msty"
+            ]
+          }
+        ],
+        "packages": [
+          {
+            "id": "msty-brew",
+            "displayName": "Msty Studio (Homebrew)",
+            "manager": "brew",
+            "name": "mstystudio",
+            "kind": "cask"
+          }
+        ],
+        "residues": [
+          {
+            "id": "msty-prefs",
+            "displayName": "偏好设置 (plist)",
+            "path": "{home}/Library/Preferences/com.msty.studio.plist"
+          },
+          {
+            "id": "msty-saved-state",
+            "displayName": "窗口恢复状态",
+            "path": "{home}/Library/Saved Application State/com.msty.studio.savedState"
+          },
+          {
+            "id": "msty-http-storage",
+            "displayName": "HTTP 存储",
+            "path": "{home}/Library/HTTPStorages/com.msty.studio"
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "msty-app-support",
+            "displayName": "Msty Studio 数据与模型",
+            "path": "{appSupport}/MstyStudio",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "msty",
+            "root": "{appData}/MstyStudio",
+            "includeCachedData": true
+          },
+          "verification": "source",
+          "evidence": "msty.ai"
+        },
+        {
+          "id": "msty-protected-models",
+          "displayName": "本地模型权重 (models)",
+          "path": "{appData}/MstyStudio/models",
+          "explanation": "本地大模型权重文件，删除后需重新下载，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "msty-protected-config",
+          "displayName": "服务配置 (Gifnoc.nosj)",
+          "path": "{appData}/MstyStudio/Gifnoc.nosj",
+          "explanation": "保存 Msty Studio 本地服务配置，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-msty-app",
+            "displayName": "Msty Studio",
+            "paths": [
+              "{localAppData}/Programs/MstyStudio",
+              "{localAppData}/Programs/Msty Studio"
+            ],
+            "processNames": [
+              "Msty Studio",
+              "MstyStudio"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-msty-appdata",
+            "displayName": "Msty Studio 数据与模型",
+            "path": "{appData}/MstyStudio",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "msty",
+            "root": "{xdgConfig}/MstyStudio",
+            "includeCachedData": true
+          },
+          "verification": "source",
+          "evidence": "msty.ai"
+        },
+        {
+          "id": "msty-protected-models",
+          "displayName": "本地模型权重 (models)",
+          "path": "{xdgConfig}/MstyStudio/models",
+          "explanation": "本地大模型权重文件，删除后需重新下载，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "msty-protected-config",
+          "displayName": "服务配置 (Gifnoc.nosj)",
+          "path": "{xdgConfig}/MstyStudio/Gifnoc.nosj",
+          "explanation": "保存 Msty Studio 本地服务配置，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "binaries": [
+          {
+            "id": "lnx-msty-appimage",
+            "displayName": "Msty Studio (用户级 AppImage)",
+            "paths": [
+              "{home}/Applications/MstyStudio.AppImage"
+            ],
+            "processNames": [
+              "mstystudio"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "lnx-msty-config",
+            "displayName": "Msty Studio 数据与模型",
+            "path": "{xdgConfig}/MstyStudio",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

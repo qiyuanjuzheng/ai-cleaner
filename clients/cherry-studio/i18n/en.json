@@ -1,0 +1,40 @@
+{
+  "description": "Caches and logs for the Cherry Studio multi-model desktop client",
+  "protectedSummary": "Protected: IndexedDB chat database, Local Storage, ~/.cherrystudio/bin, and MCP configuration",
+  "rules": {
+    "cherry-sys-cache": {
+      "displayName": "System App Cache",
+      "explanation": "Cherry Studio cache under macOS Caches. Recommended to clean."
+    },
+    "cherry-sys-logs": {
+      "displayName": "System Runtime Logs",
+      "explanation": "Cherry Studio runtime logs. Recommended to clean."
+    },
+    "cherry-protected-bin": {
+      "displayName": "Built-In Tool Binaries (bin)",
+      "explanation": "Bundled Cherry Studio runtime tools (such as uv and bun). Deleting requires re-downloading; not recommended to clean."
+    },
+    "cherry-protected-indexeddb": {
+      "displayName": "Local Chats & Knowledge Base (IndexedDB)",
+      "explanation": "All local chat history, API keys, and assistant settings. Locked and protected."
+    },
+    "cherry-flatpak-protected-indexeddb": {
+      "displayName": "Cherry Studio Flatpak Chat Database",
+      "explanation": "Local IndexedDB chat database for the Flathub build of Cherry Studio. Locked and protected."
+    }
+  },
+  "installEntries": {
+    "cherry-studio-app": "Cherry Studio",
+    "cherry-studio-prefs": "Preferences (plist)",
+    "cherry-studio-saved-state": "Saved Window State",
+    "cherry-studio-http-storage": "HTTP Storage",
+    "cherry-studio-home": "Cherry Studio Data (~/.cherrystudio)",
+    "cherry-studio-app-support": "Cherry Studio App Data",
+    "win-cherry-studio-app": "Cherry Studio",
+    "win-cherry-studio-home": "Cherry Studio Data (.cherrystudio)",
+    "win-cherry-studio-appdata": "Cherry Studio App Data",
+    "lnx-cherry-appimage": "Cherry Studio (User AppImage)",
+    "lnx-cherry-home": "Cherry Studio Data (~/.cherrystudio)",
+    "lnx-cherry-config": "Cherry Studio App Data"
+  }
+}

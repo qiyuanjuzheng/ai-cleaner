@@ -1,0 +1,197 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "gpt4all",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "GPT4All",
+  "description": "Nomic AI 开源本地大模型客户端的运行缓存与模型存储透明展示",
+  "protectedSummary": "已锁定保护已下载的 GGUF 模型目录与用户配置文件",
+  "symbolName": "cpu",
+  "accentToken": "gpt4all",
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "gpt4all-sys-cache",
+          "displayName": "系统级应用缓存",
+          "path": "{caches}/nomic.ai/GPT4All",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "macOS Caches 目录下的 GPT4All 缓存，建议清理。"
+        },
+        {
+          "id": "gpt4all-python-cache",
+          "displayName": "Python SDK 模型缓存",
+          "path": "{home}/.cache/gpt4all",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "GPT4All Python 绑定缓存目录，请确认后清理。",
+          "recommendation": "reviewSuggested"
+        },
+        {
+          "id": "gpt4all-protected-models",
+          "displayName": "模型与对话目录 (GPT4All)",
+          "path": "{appSupport}/nomic.ai/GPT4All",
+          "explanation": "保存本地 GGUF 模型权重与 LocalDocs 数据库，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "gpt4all-protected-config",
+          "displayName": "配置文件目录 (gpt4all.io)",
+          "path": "{home}/.config/gpt4all.io",
+          "explanation": "保存 GPT4All 应用配置与偏好设置，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "gpt4all-app",
+            "displayName": "GPT4All",
+            "paths": [
+              "{applications}/gpt4all.app",
+              "{home}/Applications/gpt4all.app",
+              "{applications}/GPT4All.app",
+              "{home}/Applications/GPT4All.app"
+            ],
+            "processNames": [
+              "gpt4all",
+              "chat"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "gpt4all-app-support",
+            "displayName": "GPT4All 模型与数据",
+            "path": "{appSupport}/nomic.ai/GPT4All",
+            "tier": "credentials"
+          },
+          {
+            "id": "gpt4all-config",
+            "displayName": "GPT4All 配置 (~/.config/gpt4all.io)",
+            "path": "{home}/.config/gpt4all.io",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "gpt4all-cache",
+          "displayName": "运行缓存 (cache)",
+          "path": "{localAppData}/nomic.ai/GPT4All/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "GPT4All 本地运行缓存，清理后可自动重建。",
+          "verification": "docs",
+          "evidence": "nomic-ai/gpt4all"
+        },
+        {
+          "id": "gpt4all-protected-models",
+          "displayName": "模型与对话目录 (GPT4All)",
+          "path": "{localAppData}/nomic.ai/GPT4All",
+          "explanation": "保存本地 GGUF 模型权重与 LocalDocs 数据库，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "gpt4all-protected-config",
+          "displayName": "配置文件目录 (nomic.ai)",
+          "path": "{appData}/nomic.ai",
+          "explanation": "保存 GPT4All 应用配置与偏好设置，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-gpt4all-app",
+            "displayName": "GPT4All",
+            "paths": [
+              "{localAppData}/Programs/GPT4All"
+            ],
+            "processNames": [
+              "chat",
+              "gpt4all"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-gpt4all-local",
+            "displayName": "GPT4All 模型与数据",
+            "path": "{localAppData}/nomic.ai/GPT4All",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-gpt4all-roaming",
+            "displayName": "GPT4All 配置",
+            "path": "{appData}/nomic.ai",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "gpt4all-cache",
+          "displayName": "运行缓存 (gpt4all)",
+          "path": "{xdgCache}/gpt4all",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "GPT4All 缓存目录，清理后可按需重建。",
+          "recommendation": "reviewSuggested",
+          "verification": "docs",
+          "evidence": "nomic-ai/gpt4all"
+        },
+        {
+          "id": "gpt4all-protected-models",
+          "displayName": "模型与对话目录 (GPT4All)",
+          "path": "{xdgData}/nomic.ai/GPT4All",
+          "explanation": "保存本地 GGUF 模型权重与 LocalDocs 数据库，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "gpt4all-protected-config",
+          "displayName": "配置文件目录 (nomic.ai)",
+          "path": "{xdgConfig}/nomic.ai",
+          "explanation": "保存 GPT4All 应用配置与偏好设置，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "binaries": [
+          {
+            "id": "lnx-gpt4all-bin",
+            "displayName": "GPT4All 用户级安装",
+            "paths": [
+              "{home}/gpt4all"
+            ],
+            "processNames": [
+              "chat",
+              "gpt4all"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "lnx-gpt4all-data",
+            "displayName": "GPT4All 模型与数据",
+            "path": "{xdgData}/nomic.ai/GPT4All",
+            "tier": "credentials"
+          },
+          {
+            "id": "lnx-gpt4all-config",
+            "displayName": "GPT4All 配置",
+            "path": "{xdgConfig}/nomic.ai",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

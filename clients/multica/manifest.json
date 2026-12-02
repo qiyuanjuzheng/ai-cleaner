@@ -1,0 +1,440 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "multica",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "Multica",
+  "description": "Multica 桌面端缓存、自动更新包与本地代理会话记录",
+  "protectedSummary": "已锁定保护 IndexedDB、Local Storage、Session Storage、~/.multica/profiles 与 daemon.id",
+  "symbolName": "square.stack.3d.up.fill",
+  "accentToken": "multica",
+  "tempSignatures": [
+    {
+      "prefix": "multica-task-"
+    },
+    {
+      "prefix": "multica-"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "multica-task-workspaces",
+          "displayName": "任务沙箱工作区 (multica_workspaces)",
+          "path": "{home}/multica_workspaces*",
+          "category": "sessions",
+          "mode": "taskWorkspaces",
+          "recommendation": "reviewSuggested",
+          "safetyProfile": "ephemeralWorkspace",
+          "workspaceMaxDepth": 2,
+          "excludeDirNames": [
+            ".repos",
+            ".skill-cache",
+            ".task_roots"
+          ],
+          "anyMarkers": [
+            ".gc_meta.json",
+            ".multica_sidecar_manifest.json",
+            ".task_owner"
+          ],
+          "lockFiles": [
+            ".task_lock"
+          ],
+          "worktreeSubpath": "workdir",
+          "explanation": "Multica 为每次代理任务生成的隔离沙箱与 Git worktree，自动跳过运行中任务，移入废纸篓后同步注销 worktree 登记。"
+        },
+        {
+          "id": "multica-skill-cache",
+          "displayName": "工作区技能缓存 (.skill-cache)",
+          "path": "{home}/multica_workspaces*/.skill-cache",
+          "category": "cache",
+          "mode": "directory",
+          "recommendation": "recommended",
+          "explanation": "Multica 工作区下载的技能缓存目录，清理后按需重新拉取，建议清理。"
+        },
+        {
+          "id": "multica-pi-sessions",
+          "displayName": "本地代理会话 (pi-sessions)",
+          "path": "{home}/.multica/pi-sessions",
+          "category": "sessions",
+          "mode": "children",
+          "promptExtraction": {
+            "boilerplatePrefixes": [
+              "You are running as a chat assistant for a Multica workspace.",
+              "You are running as a local coding agent for a Multica workspace."
+            ],
+            "inlineMarkers": [
+              "Autopilot title:",
+              "Issue title:",
+              "Task title:",
+              "Title:"
+            ],
+            "blockMarkers": [
+              "User message:",
+              "Trigger comment:",
+              "User request:",
+              "Comment:"
+            ],
+            "toolResultTitleFields": [
+              "title"
+            ],
+            "toolResultContextKeys": [
+              "identifier",
+              "issue_number",
+              "workspace_id"
+            ]
+          },
+          "explanation": "本地代理执行产生的单次会话目录，历史任务完成后可按需移入废纸篓。"
+        },
+        {
+          "id": "multica-updater-cache",
+          "displayName": "桌面端更新包缓存",
+          "path": "{caches}/@multicadesktop-updater",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "自动更新器下载的临时安装包缓存，建议清理。"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "multica",
+            "root": "{appSupport}/Multica",
+            "includeCachedData": false
+          }
+        },
+        {
+          "id": "multica-protected-repos",
+          "displayName": "工作区共享仓库缓存 (.repos)",
+          "path": "{home}/multica_workspaces*/.repos",
+          "explanation": "Multica 供各任务 worktree 共享的本地裸仓库缓存，移除会影响未完成任务或重新拉取仓库，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "multica-protected-profiles",
+          "displayName": "工作区配置与身份 (profiles)",
+          "path": "{home}/.multica/profiles",
+          "explanation": "保存工作区运行配置与认证信息，删除后需重新配置守护进程，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "multica-protected-indexeddb",
+          "displayName": "本地应用状态 (IndexedDB)",
+          "path": "{appSupport}/Multica/IndexedDB",
+          "explanation": "保存桌面端登录与界面本地状态，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "multica-app",
+            "displayName": "Multica",
+            "paths": [
+              "{applications}/Multica.app",
+              "{home}/Applications/Multica.app"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "multica-home",
+            "displayName": "Multica 数据 (~/.multica)",
+            "path": "{home}/.multica",
+            "tier": "credentials"
+          },
+          {
+            "id": "multica-app-support",
+            "displayName": "Multica 应用数据",
+            "path": "{appSupport}/Multica",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "multica-task-workspaces",
+          "displayName": "任务沙箱工作区 (multica_workspaces)",
+          "path": "{home}/multica_workspaces*",
+          "category": "sessions",
+          "mode": "taskWorkspaces",
+          "recommendation": "reviewSuggested",
+          "safetyProfile": "ephemeralWorkspace",
+          "workspaceMaxDepth": 2,
+          "excludeDirNames": [
+            ".repos",
+            ".skill-cache",
+            ".task_roots"
+          ],
+          "anyMarkers": [
+            ".gc_meta.json",
+            ".multica_sidecar_manifest.json",
+            ".task_owner"
+          ],
+          "lockFiles": [
+            ".task_lock"
+          ],
+          "worktreeSubpath": "workdir",
+          "explanation": "Multica 为每次代理任务生成的隔离沙箱与 Git worktree，自动跳过运行中任务，移入废纸篓后同步注销 worktree 登记。",
+          "verification": "source",
+          "evidence": "multica-ai/multica daemon execenv ~/multica_workspaces* per-task workdir + .gc_meta.json + .task_lock"
+        },
+        {
+          "id": "multica-skill-cache",
+          "displayName": "工作区技能缓存 (.skill-cache)",
+          "path": "{home}/multica_workspaces*/.skill-cache",
+          "category": "cache",
+          "mode": "directory",
+          "recommendation": "recommended",
+          "explanation": "Multica 工作区下载的技能缓存目录，清理后按需重新拉取，建议清理。",
+          "verification": "source",
+          "evidence": "multica-ai/multica daemon execenv ~/multica_workspaces*/.skill-cache"
+        },
+        {
+          "id": "multica-pi-sessions",
+          "displayName": "本地代理会话 (pi-sessions)",
+          "path": "{home}/.multica/pi-sessions",
+          "category": "sessions",
+          "mode": "children",
+          "promptExtraction": {
+            "boilerplatePrefixes": [
+              "You are running as a chat assistant for a Multica workspace.",
+              "You are running as a local coding agent for a Multica workspace."
+            ],
+            "inlineMarkers": [
+              "Autopilot title:",
+              "Issue title:",
+              "Task title:",
+              "Title:"
+            ],
+            "blockMarkers": [
+              "User message:",
+              "Trigger comment:",
+              "User request:",
+              "Comment:"
+            ],
+            "toolResultTitleFields": [
+              "title"
+            ],
+            "toolResultContextKeys": [
+              "identifier",
+              "issue_number",
+              "workspace_id"
+            ]
+          },
+          "explanation": "本地代理执行产生的单次会话目录，历史任务完成后可按需移入废纸篓。",
+          "verification": "source",
+          "evidence": "multica-ai/multica ~/.multica/pi-sessions"
+        },
+        {
+          "id": "multica-updater-cache",
+          "displayName": "桌面端更新包缓存",
+          "path": "{localAppData}/@multicadesktop-updater",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "自动更新器下载的临时安装包缓存，建议清理。",
+          "verification": "docs",
+          "evidence": "electron-updater Windows cache %LOCALAPPDATA%\\@multicadesktop-updater"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "multica",
+            "root": "{appData}/Multica",
+            "includeCachedData": false
+          },
+          "verification": "source",
+          "evidence": "multica-ai/multica apps/desktop/electron-builder.yml productName=Multica + app.setName('Multica')"
+        },
+        {
+          "id": "multica-protected-repos",
+          "displayName": "工作区共享仓库缓存 (.repos)",
+          "path": "{home}/multica_workspaces*/.repos",
+          "explanation": "Multica 供各任务 worktree 共享的本地裸仓库缓存，移除会影响未完成任务或重新拉取仓库，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "multica-protected-profiles",
+          "displayName": "工作区配置与身份 (profiles)",
+          "path": "{home}/.multica/profiles",
+          "explanation": "保存工作区运行配置与认证信息，删除后需重新配置守护进程，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "multica-protected-indexeddb",
+          "displayName": "本地应用状态 (IndexedDB)",
+          "path": "{appData}/Multica/IndexedDB",
+          "explanation": "保存桌面端登录与界面本地状态，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-multica-app",
+            "displayName": "Multica",
+            "paths": [
+              "{localAppData}/Programs/Multica"
+            ],
+            "processNames": [
+              "Multica"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-multica-home",
+            "displayName": "Multica 数据 (.multica)",
+            "path": "{home}/.multica",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-multica-appdata",
+            "displayName": "Multica 应用数据",
+            "path": "{appData}/Multica",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "multica-task-workspaces",
+          "displayName": "任务沙箱工作区 (multica_workspaces)",
+          "path": "{home}/multica_workspaces*",
+          "category": "sessions",
+          "mode": "taskWorkspaces",
+          "recommendation": "reviewSuggested",
+          "safetyProfile": "ephemeralWorkspace",
+          "workspaceMaxDepth": 2,
+          "excludeDirNames": [
+            ".repos",
+            ".skill-cache",
+            ".task_roots"
+          ],
+          "anyMarkers": [
+            ".gc_meta.json",
+            ".multica_sidecar_manifest.json",
+            ".task_owner"
+          ],
+          "lockFiles": [
+            ".task_lock"
+          ],
+          "worktreeSubpath": "workdir",
+          "explanation": "Multica 为每次代理任务生成的隔离沙箱与 Git worktree，自动跳过运行中任务，移入废纸篓后同步注销 worktree 登记。",
+          "verification": "source",
+          "evidence": "multica-ai/multica daemon execenv ~/multica_workspaces* per-task workdir + .gc_meta.json + .task_lock"
+        },
+        {
+          "id": "multica-skill-cache",
+          "displayName": "工作区技能缓存 (.skill-cache)",
+          "path": "{home}/multica_workspaces*/.skill-cache",
+          "category": "cache",
+          "mode": "directory",
+          "recommendation": "recommended",
+          "explanation": "Multica 工作区下载的技能缓存目录，清理后按需重新拉取，建议清理。",
+          "verification": "source",
+          "evidence": "multica-ai/multica daemon execenv ~/multica_workspaces*/.skill-cache"
+        },
+        {
+          "id": "multica-pi-sessions",
+          "displayName": "本地代理会话 (pi-sessions)",
+          "path": "{home}/.multica/pi-sessions",
+          "category": "sessions",
+          "mode": "children",
+          "promptExtraction": {
+            "boilerplatePrefixes": [
+              "You are running as a chat assistant for a Multica workspace.",
+              "You are running as a local coding agent for a Multica workspace."
+            ],
+            "inlineMarkers": [
+              "Autopilot title:",
+              "Issue title:",
+              "Task title:",
+              "Title:"
+            ],
+            "blockMarkers": [
+              "User message:",
+              "Trigger comment:",
+              "User request:",
+              "Comment:"
+            ],
+            "toolResultTitleFields": [
+              "title"
+            ],
+            "toolResultContextKeys": [
+              "identifier",
+              "issue_number",
+              "workspace_id"
+            ]
+          },
+          "explanation": "本地代理执行产生的单次会话目录，历史任务完成后可按需移入废纸篓。",
+          "verification": "source",
+          "evidence": "multica-ai/multica ~/.multica/pi-sessions"
+        },
+        {
+          "id": "multica-updater-cache",
+          "displayName": "桌面端更新包缓存",
+          "path": "{xdgCache}/@multicadesktop-updater",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "自动更新器下载的临时安装包缓存，建议清理。",
+          "verification": "docs",
+          "evidence": "electron-updater Linux cache $XDG_CACHE_HOME/@multicadesktop-updater"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "multica",
+            "root": "{xdgConfig}/Multica",
+            "includeCachedData": false
+          },
+          "verification": "source",
+          "evidence": "multica-ai/multica apps/desktop/electron-builder.yml productName=Multica + app.setName('Multica')"
+        },
+        {
+          "id": "multica-protected-repos",
+          "displayName": "工作区共享仓库缓存 (.repos)",
+          "path": "{home}/multica_workspaces*/.repos",
+          "explanation": "Multica 供各任务 worktree 共享的本地裸仓库缓存，移除会影响未完成任务或重新拉取仓库，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "multica-protected-profiles",
+          "displayName": "工作区配置与身份 (profiles)",
+          "path": "{home}/.multica/profiles",
+          "explanation": "保存工作区运行配置与认证信息，删除后需重新配置守护进程，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "multica-protected-indexeddb",
+          "displayName": "本地应用状态 (IndexedDB)",
+          "path": "{xdgConfig}/Multica/IndexedDB",
+          "explanation": "保存桌面端登录与界面本地状态，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "dataRoots": [
+          {
+            "id": "lnx-multica-home",
+            "displayName": "Multica 数据 (~/.multica)",
+            "path": "{home}/.multica",
+            "tier": "credentials"
+          },
+          {
+            "id": "lnx-multica-config",
+            "displayName": "Multica 应用数据",
+            "path": "{xdgConfig}/Multica",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

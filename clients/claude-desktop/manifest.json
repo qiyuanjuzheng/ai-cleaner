@@ -1,0 +1,255 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "claude-desktop",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "Claude Desktop",
+  "description": "Claude macOS 桌面应用本地会话、缓存、更新包与崩溃日志",
+  "protectedSummary": "已锁定保护 claude_desktop_config.json、config.json、Cookies、Local Storage 与 Session Storage",
+  "symbolName": "bubble.left.and.text.bubble.right",
+  "accentToken": "claudeDesktop",
+  "tempSignatures": [
+    {
+      "prefix": "claude-desktop"
+    },
+    {
+      "prefix": "com.anthropic.claudefordesktop"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "claude-desktop-local-agent-sessions",
+          "displayName": "本地 Agent 会话",
+          "path": "{appSupport}/Claude/local-agent-mode-sessions",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Claude Desktop 本地代理模式保存的单次会话目录，确认一次性后可清理。"
+        },
+        {
+          "id": "claude-desktop-code-sessions",
+          "displayName": "桌面端 Code 会话",
+          "path": "{appSupport}/Claude/claude-code-sessions",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Claude Desktop 内置代码助手会话目录，移入废纸篓不影响应用配置。"
+        },
+        {
+          "id": "claude-desktop-sys-cache",
+          "displayName": "系统级应用缓存",
+          "path": "{caches}/com.anthropic.claudefordesktop",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "macOS Caches 下的 Claude Desktop 缓存，建议清理。"
+        },
+        {
+          "id": "claude-desktop-shipit",
+          "displayName": "ShipIt 更新缓存",
+          "path": "{caches}/com.anthropic.claudefordesktop.ShipIt",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "桌面端自动更新下载的临时更新包，建议清理。"
+        },
+        {
+          "id": "claude-desktop-logs",
+          "displayName": "应用运行日志",
+          "path": "{logs}/Claude",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "包含 MCP 与客户端主进程运行日志，建议清理。"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "claude-desktop",
+            "root": "{appSupport}/Claude",
+            "includeCachedData": false
+          }
+        },
+        {
+          "id": "claude-desktop-protected-config",
+          "displayName": "MCP 与桌面端配置 (claude_desktop_config.json)",
+          "path": "{appSupport}/Claude/claude_desktop_config.json",
+          "explanation": "保存已接入的 MCP 服务器列表与环境变量，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "claude-desktop-protected-storage",
+          "displayName": "本地存储与登录态 (Local Storage)",
+          "path": "{appSupport}/Claude/Local Storage",
+          "explanation": "包含桌面端登录与偏好状态，删除后需要重新登录，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "claude-desktop-app",
+            "displayName": "Claude",
+            "paths": [
+              "{applications}/Claude.app",
+              "{home}/Applications/Claude.app"
+            ],
+            "bundleId": "com.anthropic.claudefordesktop"
+          }
+        ],
+        "residues": [
+          {
+            "id": "claude-desktop-prefs",
+            "displayName": "偏好设置 (plist)",
+            "path": "{home}/Library/Preferences/com.anthropic.claudefordesktop.plist"
+          },
+          {
+            "id": "claude-desktop-saved-state",
+            "displayName": "窗口恢复状态",
+            "path": "{home}/Library/Saved Application State/com.anthropic.claudefordesktop.savedState"
+          },
+          {
+            "id": "claude-desktop-http-storage",
+            "displayName": "HTTP 存储",
+            "path": "{home}/Library/HTTPStorages/com.anthropic.claudefordesktop"
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "claude-desktop-app-support",
+            "displayName": "Claude 桌面版数据",
+            "path": "{appSupport}/Claude",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "claude-desktop-local-agent-sessions",
+          "displayName": "本地 Agent 会话",
+          "path": "{appData}/Claude/local-agent-mode-sessions",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Claude Desktop 本地代理模式保存的单次会话目录，确认一次性后可清理。",
+          "verification": "docs",
+          "evidence": "Winget Anthropic.Claude exe installer %APPDATA%\\Claude\\local-agent-mode-sessions"
+        },
+        {
+          "id": "claude-desktop-code-sessions",
+          "displayName": "桌面端 Code 会话",
+          "path": "{appData}/Claude/claude-code-sessions",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Claude Desktop 内置代码助手会话目录，移入废纸篓不影响应用配置。",
+          "verification": "docs",
+          "evidence": "Winget Anthropic.Claude exe installer %APPDATA%\\Claude\\claude-code-sessions"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "claude-desktop",
+            "root": "{appData}/Claude",
+            "includeCachedData": false
+          },
+          "verification": "docs",
+          "evidence": "Winget Anthropic.Claude exe installer + official MCP docs %APPDATA%\\Claude"
+        },
+        {
+          "id": "claude-desktop-protected-config",
+          "displayName": "MCP 与桌面端配置 (claude_desktop_config.json)",
+          "path": "{appData}/Claude/claude_desktop_config.json",
+          "explanation": "保存已接入的 MCP 服务器列表与环境变量，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "claude-desktop-protected-storage",
+          "displayName": "本地存储与登录态 (Local Storage)",
+          "path": "{appData}/Claude/Local Storage",
+          "explanation": "包含桌面端登录与偏好状态，删除后需要重新登录，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-claude-desktop-app",
+            "displayName": "Claude",
+            "paths": [
+              "{localAppData}/AnthropicClaude"
+            ],
+            "processNames": [
+              "claude"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-claude-desktop-appdata",
+            "displayName": "Claude 桌面版数据",
+            "path": "{appData}/Claude",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "claude-desktop-local-agent-sessions",
+          "displayName": "本地 Agent 会话",
+          "path": "{xdgConfig}/Claude/local-agent-mode-sessions",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Claude Desktop 本地代理模式保存的单次会话目录，确认一次性后可清理。",
+          "verification": "community",
+          "evidence": "Community Linux Claude Desktop wrapper $XDG_CONFIG_HOME/Claude/local-agent-mode-sessions"
+        },
+        {
+          "id": "claude-desktop-code-sessions",
+          "displayName": "桌面端 Code 会话",
+          "path": "{xdgConfig}/Claude/claude-code-sessions",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Claude Desktop 内置代码助手会话目录，移入废纸篓不影响应用配置。",
+          "verification": "community",
+          "evidence": "Community Linux Claude Desktop wrapper $XDG_CONFIG_HOME/Claude/claude-code-sessions"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "claude-desktop",
+            "root": "{xdgConfig}/Claude",
+            "includeCachedData": false
+          },
+          "verification": "community",
+          "evidence": "Community Linux Claude Desktop wrapper Electron userData $XDG_CONFIG_HOME/Claude"
+        },
+        {
+          "id": "claude-desktop-protected-config",
+          "displayName": "MCP 与桌面端配置 (claude_desktop_config.json)",
+          "path": "{xdgConfig}/Claude/claude_desktop_config.json",
+          "explanation": "保存已接入的 MCP 服务器列表与环境变量，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "claude-desktop-protected-storage",
+          "displayName": "本地存储与登录态 (Local Storage)",
+          "path": "{xdgConfig}/Claude/Local Storage",
+          "explanation": "包含桌面端登录与偏好状态，删除后需要重新登录，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "dataRoots": [
+          {
+            "id": "lnx-claude-desktop-config",
+            "displayName": "Claude 桌面版数据",
+            "path": "{xdgConfig}/Claude",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

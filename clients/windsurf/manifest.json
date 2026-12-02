@@ -1,0 +1,350 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "windsurf",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "Windsurf",
+  "description": "Windsurf / Codeium 聊天会话、编辑器缓存、扩展缓存与运行日志",
+  "protectedSummary": "已锁定保护 ~/.codeium/database、memories、User/settings.json、Cookies 与 Local Storage",
+  "symbolName": "wind",
+  "accentToken": "windsurf",
+  "tempSignatures": [
+    {
+      "prefix": "windsurf-"
+    },
+    {
+      "prefix": "codeium-"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "windsurf-cascade-sessions",
+          "displayName": "Cascade 聊天会话",
+          "path": "{home}/.codeium/windsurf/cascade",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Windsurf Cascade 单条对话记录文件，确认一次性后可移入废纸篓。"
+        },
+        {
+          "id": "windsurf-worktrees",
+          "displayName": "Cascade 代码工作树 (worktrees)",
+          "path": "{home}/.windsurf/worktrees",
+          "category": "sessions",
+          "mode": "taskWorkspaces",
+          "recommendation": "reviewSuggested",
+          "safetyProfile": "ephemeralWorkspace",
+          "workspaceMaxDepth": 2,
+          "anyMarkers": [
+            ".git"
+          ],
+          "worktreeSubpath": ".",
+          "explanation": "Windsurf Cascade 并行任务创建的 Git Worktree 工作副本，自动检测未提交改动与锁定状态，仅支持逐条勾选并在移入废纸篓后同步注销主仓库 worktree 登记。"
+        },
+        {
+          "id": "windsurf-sys-cache",
+          "displayName": "系统级应用缓存",
+          "path": "{caches}/Windsurf",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "macOS Caches 目录下的 Windsurf 缓存，建议清理。"
+        },
+        {
+          "id": "windsurf-shipit-cache",
+          "displayName": "ShipIt 更新缓存",
+          "path": "{caches}/com.exafunction.windsurf.ShipIt",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "自动更新器留存的安装包缓存，建议清理。"
+        },
+        {
+          "id": "windsurf-sys-logs",
+          "displayName": "系统运行日志",
+          "path": "{logs}/Windsurf",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "macOS Logs 目录下的 Windsurf 日志。"
+        },
+        {
+          "id": "windsurf-codeium-logs",
+          "displayName": "Codeium 引擎日志",
+          "path": "{home}/.codeium/windsurf/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "Codeium 语言服务日志，建议清理。"
+        },
+        {
+          "id": "windsurf-codeium-cache",
+          "displayName": "Codeium 临时缓存",
+          "path": "{home}/.codeium/windsurf/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Codeium 本地临时缓存，建议清理。"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "windsurf",
+            "root": "{appSupport}/Windsurf",
+            "includeCachedData": true
+          }
+        },
+        {
+          "id": "windsurf-protected-database",
+          "displayName": "Codeium 本地索引数据库 (database)",
+          "path": "{home}/.codeium/database",
+          "explanation": "包含代码库语义索引与上下文核心数据库，删除将导致重建全部索引，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "windsurf-protected-memories",
+          "displayName": "用户记忆库 (memories)",
+          "path": "{home}/.codeium/memories",
+          "explanation": "包含跨会话保存的记忆与规则，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "windsurf-app",
+            "displayName": "Windsurf",
+            "paths": [
+              "{applications}/Windsurf.app",
+              "{home}/Applications/Windsurf.app"
+            ],
+            "bundleId": "com.exafunction.windsurf"
+          }
+        ],
+        "residues": [
+          {
+            "id": "windsurf-prefs",
+            "displayName": "偏好设置 (plist)",
+            "path": "{home}/Library/Preferences/com.exafunction.windsurf.plist"
+          },
+          {
+            "id": "windsurf-saved-state",
+            "displayName": "窗口恢复状态",
+            "path": "{home}/Library/Saved Application State/com.exafunction.windsurf.savedState"
+          },
+          {
+            "id": "windsurf-http-storage",
+            "displayName": "HTTP 存储",
+            "path": "{home}/Library/HTTPStorages/com.exafunction.windsurf"
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "windsurf-codeium",
+            "displayName": "Windsurf 数据 (~/.codeium)",
+            "path": "{home}/.codeium",
+            "tier": "credentials"
+          },
+          {
+            "id": "windsurf-app-support",
+            "displayName": "Windsurf 应用数据",
+            "path": "{appSupport}/Windsurf",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "windsurf-cascade-sessions",
+          "displayName": "Cascade 聊天会话",
+          "path": "{home}/.codeium/windsurf/cascade",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Windsurf Cascade 单条对话记录文件，确认一次性后可移入废纸篓。",
+          "verification": "docs",
+          "evidence": "Winget Codeium.Windsurf ~/.codeium/windsurf/cascade"
+        },
+        {
+          "id": "windsurf-worktrees",
+          "displayName": "Cascade 代码工作树 (worktrees)",
+          "path": "{home}/.windsurf/worktrees",
+          "category": "sessions",
+          "mode": "taskWorkspaces",
+          "recommendation": "reviewSuggested",
+          "safetyProfile": "ephemeralWorkspace",
+          "workspaceMaxDepth": 2,
+          "anyMarkers": [
+            ".git"
+          ],
+          "worktreeSubpath": ".",
+          "explanation": "Windsurf Cascade 并行任务创建的 Git Worktree 工作副本，自动检测未提交改动与锁定状态，仅支持逐条勾选并在移入废纸篓后同步注销主仓库 worktree 登记。",
+          "verification": "docs",
+          "evidence": "Windsurf Cascade docs ~/.windsurf/worktrees"
+        },
+        {
+          "id": "windsurf-codeium-logs",
+          "displayName": "Codeium 引擎日志",
+          "path": "{home}/.codeium/windsurf/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "Codeium 语言服务日志，建议清理。",
+          "verification": "docs",
+          "evidence": "Winget Codeium.Windsurf ~/.codeium/windsurf/logs"
+        },
+        {
+          "id": "windsurf-codeium-cache",
+          "displayName": "Codeium 临时缓存",
+          "path": "{home}/.codeium/windsurf/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Codeium 本地临时缓存，建议清理。",
+          "verification": "docs",
+          "evidence": "Winget Codeium.Windsurf ~/.codeium/windsurf/cache"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "windsurf",
+            "root": "{appData}/Windsurf",
+            "includeCachedData": true
+          },
+          "verification": "docs",
+          "evidence": "Winget Codeium.Windsurf + Electron userData %APPDATA%\\Windsurf"
+        },
+        {
+          "id": "windsurf-protected-database",
+          "displayName": "Codeium 本地索引数据库 (database)",
+          "path": "{home}/.codeium/database",
+          "explanation": "包含代码库语义索引与上下文核心数据库，删除将导致重建全部索引，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "windsurf-protected-memories",
+          "displayName": "用户记忆库 (memories)",
+          "path": "{home}/.codeium/memories",
+          "explanation": "包含跨会话保存的记忆与规则，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-windsurf-app",
+            "displayName": "Windsurf",
+            "paths": [
+              "{localAppData}/Programs/Windsurf"
+            ],
+            "processNames": [
+              "Windsurf"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-windsurf-codeium",
+            "displayName": "Windsurf 数据 (.codeium)",
+            "path": "{home}/.codeium",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-windsurf-appdata",
+            "displayName": "Windsurf 应用数据",
+            "path": "{appData}/Windsurf",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "windsurf-cascade-sessions",
+          "displayName": "Cascade 聊天会话",
+          "path": "{home}/.codeium/windsurf/cascade",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Windsurf Cascade 单条对话记录文件，确认一次性后可移入废纸篓。",
+          "verification": "docs",
+          "evidence": "Windsurf Linux ~/.codeium/windsurf/cascade"
+        },
+        {
+          "id": "windsurf-worktrees",
+          "displayName": "Cascade 代码工作树 (worktrees)",
+          "path": "{home}/.windsurf/worktrees",
+          "category": "sessions",
+          "mode": "taskWorkspaces",
+          "recommendation": "reviewSuggested",
+          "safetyProfile": "ephemeralWorkspace",
+          "workspaceMaxDepth": 2,
+          "anyMarkers": [
+            ".git"
+          ],
+          "worktreeSubpath": ".",
+          "explanation": "Windsurf Cascade 并行任务创建的 Git Worktree 工作副本，自动检测未提交改动与锁定状态，仅支持逐条勾选并在移入废纸篓后同步注销主仓库 worktree 登记。",
+          "verification": "docs",
+          "evidence": "Windsurf Cascade docs ~/.windsurf/worktrees"
+        },
+        {
+          "id": "windsurf-codeium-logs",
+          "displayName": "Codeium 引擎日志",
+          "path": "{home}/.codeium/windsurf/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "Codeium 语言服务日志，建议清理。",
+          "verification": "docs",
+          "evidence": "Windsurf Linux ~/.codeium/windsurf/logs"
+        },
+        {
+          "id": "windsurf-codeium-cache",
+          "displayName": "Codeium 临时缓存",
+          "path": "{home}/.codeium/windsurf/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Codeium 本地临时缓存，建议清理。",
+          "verification": "docs",
+          "evidence": "Windsurf Linux ~/.codeium/windsurf/cache"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "windsurf",
+            "root": "{xdgConfig}/Windsurf",
+            "includeCachedData": true
+          },
+          "verification": "docs",
+          "evidence": "Windsurf official Linux apt/rpm Electron userData $XDG_CONFIG_HOME/Windsurf"
+        },
+        {
+          "id": "windsurf-protected-database",
+          "displayName": "Codeium 本地索引数据库 (database)",
+          "path": "{home}/.codeium/database",
+          "explanation": "包含代码库语义索引与上下文核心数据库，删除将导致重建全部索引，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "windsurf-protected-memories",
+          "displayName": "用户记忆库 (memories)",
+          "path": "{home}/.codeium/memories",
+          "explanation": "包含跨会话保存的记忆与规则，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "dataRoots": [
+          {
+            "id": "lnx-windsurf-codeium",
+            "displayName": "Windsurf 数据 (~/.codeium)",
+            "path": "{home}/.codeium",
+            "tier": "credentials"
+          },
+          {
+            "id": "lnx-windsurf-config",
+            "displayName": "Windsurf 应用数据",
+            "path": "{xdgConfig}/Windsurf",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

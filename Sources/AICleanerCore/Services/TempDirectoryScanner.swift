@@ -66,262 +66,81 @@ public struct TempDirectoryScanner: Sendable {
         )
     }
 
-    private enum PatternMatcher: Sendable {
-        case exact(String)
-        case prefix(String)
-        case prefixAndSuffix(String, String)
+    private struct CompiledSignature: Sendable {
+        let clientID: String
+        let matcher: TempSignatureMatcher
+        let isFallback: Bool
+        let rank: (Int, Int)
+    }
 
-        func matches(_ lowerName: String) -> Bool {
-            switch self {
-            case let .exact(expected):
-                return lowerName == expected
-            case let .prefix(prefix):
-                return lowerName.hasPrefix(prefix)
-            case let .prefixAndSuffix(prefix, suffix):
-                return lowerName.hasPrefix(prefix) && lowerName.hasSuffix(suffix)
+    /// 未在内置或已安装客户端中单独建组的其他 AI / Agent 运行时临时项兜底特征
+    private static let otherAITempFallbackMatchers: [TempSignatureMatcher] = [
+        .prefix("magpie-"),
+        .prefix("aider-"),
+        .prefix("cline-"),
+        .prefix("roo-code-"),
+        .prefix("openclaw-"),
+        .prefix("continue-dev-"),
+        .prefix("ampcode-"),
+        .prefix("goose-ai-")
+    ]
+
+    /// 从客户端画像列表（含内置客户端与已启用插件）构建按特异性降序排列的 `/tmp` 归属匹配表。
+    /// 显式客户端优先于兜底 `other-ai-temp`，同类内 `.exact` > `.prefixAndSuffix` > 更长 `.prefix`，
+    /// 确保如 `claude-desktop` 始终优先于 `claude-`，不依赖客户端列表顺序。
+    private static func compileSignatures(from profiles: [AIClientProfile]) -> [CompiledSignature] {
+        var entries: [(index: Int, signature: CompiledSignature)] = []
+        var nextIndex = 0
+        for profile in profiles where !profile.tempSignatures.isEmpty {
+            for matcher in profile.tempSignatures {
+                entries.append((
+                    index: nextIndex,
+                    signature: CompiledSignature(
+                        clientID: profile.id,
+                        matcher: matcher,
+                        isFallback: false,
+                        rank: matcher.specificityRank
+                    )
+                ))
+                nextIndex += 1
             }
         }
+        for matcher in otherAITempFallbackMatchers {
+            entries.append((
+                index: nextIndex,
+                signature: CompiledSignature(
+                    clientID: otherAITempClientID,
+                    matcher: matcher,
+                    isFallback: true,
+                    rank: matcher.specificityRank
+                )
+            ))
+            nextIndex += 1
+        }
+        entries.sort { lhs, rhs in
+            if lhs.signature.isFallback != rhs.signature.isFallback {
+                return !lhs.signature.isFallback
+            }
+            if lhs.signature.rank != rhs.signature.rank {
+                return lhs.signature.rank > rhs.signature.rank
+            }
+            return lhs.index < rhs.index
+        }
+        return entries.map(\.signature)
     }
 
-    private struct SignatureRule: Sendable {
-        let clientID: String
-        let matchers: [PatternMatcher]
+    private static func classifyAIEntry(
+        named fileName: String,
+        using compiledSignatures: [CompiledSignature]
+    ) -> String? {
+        let lowerName = fileName.lowercased()
+        for entry in compiledSignatures {
+            if entry.matcher.matches(lowercasedName: lowerName) {
+                return entry.clientID
+            }
+        }
+        return nil
     }
-
-    /// 第一层高置信度 AI 特征规则（按特异性从高到低排列，如 `claude-desktop*` 优先于 `claude-*`）
-    private static let aiSignatureRules: [SignatureRule] = [
-        SignatureRule(
-            clientID: "claude-desktop",
-            matchers: [
-                .prefix("claude-desktop"),
-                .prefix("com.anthropic.claudefordesktop")
-            ]
-        ),
-        SignatureRule(
-            clientID: "claude-code",
-            matchers: [
-                .prefix("claude-")
-            ]
-        ),
-        SignatureRule(
-            clientID: "codex",
-            matchers: [
-                .prefix("codex-"),
-                .exact(".com.openai.codex"),
-                .prefix(".com.openai.codex."),
-                .exact("com.openai.codex"),
-                .prefix("com.openai.codex."),
-                .exact("com.openai.sky.cuaservice"),
-                .prefix("com.openai.sky.cuaservice."),
-                .prefix("com.openai.sky.cuaservice-")
-            ]
-        ),
-        SignatureRule(
-            clientID: "chatgpt-desktop",
-            matchers: [
-                .prefix("chatgpt-"),
-                .prefix("com.openai.chat")
-            ]
-        ),
-        SignatureRule(
-            clientID: "opencode",
-            matchers: [
-                .exact("opencode"),
-                .prefix("opencode-")
-            ]
-        ),
-        SignatureRule(
-            clientID: "cursor",
-            matchers: [
-                .prefix("cursor-"),
-                .prefix("com.todesktop.230313mzl4w4u92")
-            ]
-        ),
-        SignatureRule(
-            clientID: "windsurf",
-            matchers: [
-                .prefix("windsurf-"),
-                .prefix("codeium-")
-            ]
-        ),
-        SignatureRule(
-            clientID: "gemini-antigravity",
-            matchers: [
-                .exact("com.lbjlaq.antigravity-tools"),
-                .prefix("com.lbjlaq.antigravity-tools"),
-                .prefix("antigravity-"),
-                .prefix("gemini-cli-")
-            ]
-        ),
-        SignatureRule(
-            clientID: "workbuddy",
-            matchers: [
-                .prefix("workbuddy-"),
-                .prefix("codebuddy-")
-            ]
-        ),
-        SignatureRule(
-            clientID: "doubao",
-            matchers: [
-                .prefix("doubao-"),
-                .prefix("doubaowork-")
-            ]
-        ),
-        SignatureRule(
-            clientID: "workdaddy",
-            matchers: [
-                .prefix("workdaddy-")
-            ]
-        ),
-        SignatureRule(
-            clientID: "deepseek",
-            matchers: [
-                .prefix("deepseek-")
-            ]
-        ),
-        SignatureRule(
-            clientID: "trae",
-            matchers: [
-                .prefix("trae-")
-            ]
-        ),
-        SignatureRule(
-            clientID: "qoder",
-            matchers: [
-                .prefix("qoder-")
-            ]
-        ),
-        SignatureRule(
-            clientID: "lingma",
-            matchers: [
-                .prefix("lingma-")
-            ]
-        ),
-        SignatureRule(
-            clientID: "kiro",
-            matchers: [
-                .prefix("kiro-")
-            ]
-        ),
-        SignatureRule(
-            clientID: "zcode",
-            matchers: [
-                .prefix("zcode-"),
-                .prefix("chatglm-")
-            ]
-        ),
-        SignatureRule(
-            clientID: "multica",
-            matchers: [
-                .prefix("multica-task-"),
-                .prefix("multica-")
-            ]
-        ),
-        SignatureRule(
-            clientID: "pi",
-            matchers: [
-                .prefixAndSuffix("pi-bash-", ".log"),
-                .prefix("pi-agent-"),
-                .prefix("pi-coding-agent-")
-            ]
-        ),
-        SignatureRule(
-            clientID: "t3-code",
-            matchers: [
-                .prefix("t3code"),
-                .prefix("t3-code")
-            ]
-        ),
-        SignatureRule(
-            clientID: "copilot",
-            matchers: [
-                .prefix("copilot-"),
-                .prefix("github-copilot-")
-            ]
-        ),
-        SignatureRule(
-            clientID: "cherry-studio",
-            matchers: [
-                .prefix("cherry-studio-"),
-                .prefix("cherrystudio-")
-            ]
-        ),
-        SignatureRule(
-            clientID: "anythingllm",
-            matchers: [
-                .prefix("anythingllm-")
-            ]
-        ),
-        SignatureRule(
-            clientID: "stepfun",
-            matchers: [
-                .prefix("stepfun-")
-            ]
-        ),
-        SignatureRule(
-            clientID: "kimi",
-            matchers: [
-                .prefix("kimi-"),
-                .prefix("com.moonshot.kimi")
-            ]
-        ),
-        SignatureRule(
-            clientID: "yuanbao",
-            matchers: [
-                .prefix("yuanbao-"),
-                .prefix("com.tencent.yuanbao")
-            ]
-        ),
-        SignatureRule(
-            clientID: "ollama",
-            matchers: [
-                .exact("ollama"),
-                .prefix("ollama-")
-            ]
-        ),
-        SignatureRule(
-            clientID: "lm-studio",
-            matchers: [
-                .prefix("lm-studio-"),
-                .prefix("lmstudio-")
-            ]
-        ),
-        SignatureRule(
-            clientID: "chatbox",
-            matchers: [
-                .prefix("chatbox-"),
-                .prefix("xyz.chatboxapp.app")
-            ]
-        ),
-        SignatureRule(
-            clientID: "jan",
-            matchers: [
-                .prefix("jan-ai-"),
-                .prefix("jan.ai.app")
-            ]
-        ),
-        SignatureRule(
-            clientID: "zed",
-            matchers: [
-                .prefix("zed-"),
-                .prefix("dev.zed.zed")
-            ]
-        ),
-        // 未在 31 款内置客户端中单独建组的其他 AI / Agent 运行时临时项
-        SignatureRule(
-            clientID: otherAITempClientID,
-            matchers: [
-                .prefix("magpie-"),
-                .prefix("aider-"),
-                .prefix("cline-"),
-                .prefix("roo-code-"),
-                .prefix("openclaw-"),
-                .prefix("continue-dev-"),
-                .prefix("ampcode-"),
-                .prefix("goose-ai-")
-            ]
-        )
-    ]
 
     private static let alwaysActiveLockFileNames: Set<String> = [
         ".task_lock",
@@ -381,14 +200,12 @@ public struct TempDirectoryScanner: Sendable {
     }
 
     /// 判断顶层文件/目录名是否命中第一层高置信度 AI 特征规则，返回对应客户端 ID（含 `other-ai-temp`）。
-    public static func classifyAIEntry(named fileName: String) -> String? {
-        let lowerName = fileName.lowercased()
-        for rule in aiSignatureRules {
-            if rule.matchers.contains(where: { $0.matches(lowerName) }) {
-                return rule.clientID
-            }
-        }
-        return nil
+    public static func classifyAIEntry(
+        named fileName: String,
+        profiles: [AIClientProfile]? = nil
+    ) -> String? {
+        let compiled = compileSignatures(from: profiles ?? BuiltInClientRules.allProfiles)
+        return classifyAIEntry(named: fileName, using: compiled)
     }
 
     /// 执行系统临时目录的分层只读扫描。
@@ -406,6 +223,7 @@ public struct TempDirectoryScanner: Sendable {
         }
 
         let profileByID = Dictionary(uniqueKeysWithValues: builtInProfiles.map { ($0.id, $0) })
+        let compiledSignatures = Self.compileSignatures(from: builtInProfiles)
         let cooldownCutoff = referenceNow.addingTimeInterval(-Double(cooldownHours) * 3600.0)
         let activeTempCanonicalPath = canonicalOptionalDirectoryPath(activeTempDirectoryPath, fileManager: fileManager)
         let selfProtectedPaths = currentProcessProtectedPaths()
@@ -443,7 +261,7 @@ public struct TempDirectoryScanner: Sendable {
                 if isCancelled() { break }
                 let entryURL = rawEntryURL.standardizedFileURL
                 let fileName = entryURL.lastPathComponent
-                guard let matchedClientID = Self.classifyAIEntry(named: fileName) else {
+                guard let matchedClientID = Self.classifyAIEntry(named: fileName, using: compiledSignatures) else {
                     continue
                 }
 

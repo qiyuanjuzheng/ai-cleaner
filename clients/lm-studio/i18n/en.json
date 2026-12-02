@@ -1,0 +1,32 @@
+{
+  "description": "Caches and runtime logs for the LM Studio local LLM client",
+  "protectedSummary": "Protected: ~/.lmstudio/models and ~/.cache/lm-studio/models local model weights",
+  "rules": {
+    "lmstudio-logs": {
+      "displayName": "Inference & Server Logs",
+      "explanation": "LM Studio local server logs. Recommended to clean."
+    },
+    "lmstudio-protected-models": {
+      "displayName": "Local Model Weights (models)",
+      "explanation": "Downloaded GGUF and MLX model files. Deleting requires re-downloading; not recommended to clean directly."
+    },
+    "lmstudio-protected-cache-models": {
+      "displayName": "Local Model Cache (cache/models)",
+      "explanation": "Downloaded local model weight files. Not recommended to clean directly."
+    }
+  },
+  "installEntries": {
+    "lm-studio-app": "LM Studio",
+    "lm-studio-prefs": "Preferences (plist)",
+    "lm-studio-saved-state": "Saved Window State",
+    "lm-studio-http-storage": "HTTP Storage",
+    "lm-studio-home": "LM Studio Data & Models (~/.lmstudio)",
+    "lm-studio-app-support": "LM Studio App Data",
+    "win-lm-studio-app": "LM Studio",
+    "win-lm-studio-home": "LM Studio Data & Models (.lmstudio)",
+    "win-lm-studio-appdata": "LM Studio App Data",
+    "lnx-lm-studio-appimage": "LM Studio (User AppImage)",
+    "lnx-lm-studio-home": "LM Studio Data & Models (~/.lmstudio)",
+    "lnx-lm-studio-config": "LM Studio App Data"
+  }
+}

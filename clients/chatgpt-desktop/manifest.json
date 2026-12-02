@@ -1,0 +1,128 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "chatgpt-desktop",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "ChatGPT Desktop",
+  "description": "ChatGPT macOS 桌面应用缓存、辅助进程日志与更新包",
+  "protectedSummary": "已锁定保护 Keychain 凭据、HTTPStorages、Cookies、Preferences 及配对扩展配置",
+  "symbolName": "sparkles",
+  "accentToken": "chatgpt",
+  "tempSignatures": [
+    {
+      "prefix": "chatgpt-"
+    },
+    {
+      "prefix": "com.openai.chat"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "chatgpt-sys-cache",
+          "displayName": "应用系统缓存",
+          "path": "{caches}/com.openai.chat",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "ChatGPT macOS 客户端网络与资源缓存，建议清理，不影响登录状态。"
+        },
+        {
+          "id": "chatgpt-shipit",
+          "displayName": "ShipIt 更新缓存",
+          "path": "{caches}/com.openai.chat.ShipIt",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "客户端更新器下载的临时更新文件，建议清理。"
+        },
+        {
+          "id": "chatgpt-helper-cache",
+          "displayName": "ChatGPTHelper 缓存与诊断",
+          "path": "{caches}/ChatGPTHelper",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "辅助进程产生的异步日志与诊断缓存，建议清理。"
+        },
+        {
+          "id": "chatgpt-app-cache",
+          "displayName": "本地应用缓存",
+          "path": "{appSupport}/com.openai.chat/Cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "本地静态资源缓存目录，建议清理。"
+        },
+        {
+          "id": "chatgpt-app-logs",
+          "displayName": "本地运行日志",
+          "path": "{appSupport}/com.openai.chat/Logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "桌面应用本地诊断日志，建议清理。"
+        },
+        {
+          "id": "chatgpt-sys-logs",
+          "displayName": "系统日志 (com.openai.chat)",
+          "path": "{logs}/com.openai.chat",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "macOS Logs 目录下的 ChatGPT 运行日志。"
+        },
+        {
+          "id": "chatgpt-named-logs",
+          "displayName": "系统日志 (ChatGPT)",
+          "path": "{logs}/ChatGPT",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "macOS Logs 目录下的 ChatGPT 辅助日志。"
+        },
+        {
+          "id": "chatgpt-protected-pairing",
+          "displayName": "应用配对扩展配置 (app_pairing_extensions)",
+          "path": "{appSupport}/com.openai.chat/app_pairing_extensions",
+          "explanation": "用于“与编辑器协同工作”的桌面扩展授权配置，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "chatgpt-desktop-app",
+            "displayName": "ChatGPT",
+            "paths": [
+              "{applications}/ChatGPT.app",
+              "{home}/Applications/ChatGPT.app"
+            ],
+            "bundleId": "com.openai.chat"
+          }
+        ],
+        "residues": [
+          {
+            "id": "chatgpt-desktop-prefs",
+            "displayName": "偏好设置 (plist)",
+            "path": "{home}/Library/Preferences/com.openai.chat.plist"
+          },
+          {
+            "id": "chatgpt-desktop-saved-state",
+            "displayName": "窗口恢复状态",
+            "path": "{home}/Library/Saved Application State/com.openai.chat.savedState"
+          },
+          {
+            "id": "chatgpt-desktop-http-storage",
+            "displayName": "HTTP 存储",
+            "path": "{home}/Library/HTTPStorages/com.openai.chat"
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "chatgpt-desktop-app-support",
+            "displayName": "ChatGPT 桌面版数据",
+            "path": "{appSupport}/com.openai.chat",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

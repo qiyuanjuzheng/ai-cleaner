@@ -1,0 +1,39 @@
+{
+  "description": "Extension caches, runtime logs, and local code search indexes for Alibaba Cloud Lingma",
+  "protectedSummary": "Protected: ~/.lingma/bin language server, model files, lingma_mcp.json, and skills",
+  "rules": {
+    "lingma-cache": {
+      "displayName": "Runtime Cache (cache)",
+      "explanation": "Local Lingma cache. Rebuilt automatically on demand; recommended to clean."
+    },
+    "lingma-logs": {
+      "displayName": "Runtime Logs (logs)",
+      "explanation": "Lingma extension diagnostic logs. Recommended to clean."
+    },
+    "lingma-tmp": {
+      "displayName": "Temporary Files (tmp)",
+      "explanation": "Temporary files created at runtime. Recommended to clean."
+    },
+    "lingma-index": {
+      "displayName": "Local Code Search Index (index)",
+      "explanation": "Local project search index. Rebuilt automatically the next time you open the project."
+    },
+    "lingma-protected-bin": {
+      "displayName": "Language Server Binaries (bin)",
+      "explanation": "Core Lingma language server executables. Deleting forces the extension to re-download them; not recommended to clean."
+    },
+    "lingma-protected-model": {
+      "displayName": "Local Completion Model (model)",
+      "explanation": "Lightweight model files used for code completion. Not recommended to clean."
+    },
+    "lingma-protected-mcp": {
+      "displayName": "MCP Config (lingma_mcp.json)",
+      "explanation": "Configured MCP server connections. Locked and protected."
+    }
+  },
+  "installEntries": {
+    "lingma-home": "Lingma Data (~/.lingma)",
+    "win-lingma-home": "Lingma Data (.lingma)",
+    "lnx-lingma-home": "Lingma Data (~/.lingma)"
+  }
+}

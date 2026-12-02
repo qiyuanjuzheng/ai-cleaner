@@ -1,0 +1,42 @@
+{
+  "description": "Electron render caches, updater packages, and logs for the Msty Studio local and cloud LLM workbench",
+  "protectedSummary": "Protected: local model weights (models/models-mlx), Gifnoc.nosj config, and local chat database",
+  "rules": {
+    "msty-sys-cache": {
+      "displayName": "System App Cache",
+      "explanation": "Msty Studio cache under macOS Caches. Recommended to clean."
+    },
+    "msty-shipit-cache": {
+      "displayName": "Auto-Update Cache (ShipIt)",
+      "explanation": "Temporary installer packages downloaded by the Msty Studio auto-updater. Recommended to clean."
+    },
+    "msty-sys-logs": {
+      "displayName": "System Runtime Logs",
+      "explanation": "Msty Studio logs under macOS Logs."
+    },
+    "msty-protected-models": {
+      "displayName": "Local Model Weights (models)",
+      "explanation": "Local LLM weight files. Deleting requires re-downloading; not recommended to clean."
+    },
+    "msty-protected-models-mlx": {
+      "displayName": "MLX Model Weights (models-mlx)",
+      "explanation": "Local Apple Silicon MLX model files. Not recommended to clean."
+    },
+    "msty-protected-config": {
+      "displayName": "Service Config (Gifnoc.nosj)",
+      "explanation": "Local Msty Studio service configuration. Locked and protected."
+    }
+  },
+  "installEntries": {
+    "msty-app": "Msty Studio",
+    "msty-brew": "Msty Studio (Homebrew)",
+    "msty-prefs": "Preferences (plist)",
+    "msty-saved-state": "Saved Window State",
+    "msty-http-storage": "HTTP Storage",
+    "msty-app-support": "Msty Studio Data & Models",
+    "win-msty-app": "Msty Studio",
+    "win-msty-appdata": "Msty Studio Data & Models",
+    "lnx-msty-appimage": "Msty Studio (User AppImage)",
+    "lnx-msty-config": "Msty Studio Data & Models"
+  }
+}

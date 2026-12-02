@@ -1,0 +1,182 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "anythingllm",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "AnythingLLM",
+  "description": "AnythingLLM 本地知识库桌面端渲染缓存与日志",
+  "protectedSummary": "已锁定保护 storage 向量知识库、databases、Local Storage 与 Cookies",
+  "symbolName": "books.vertical.fill",
+  "accentToken": "anythingllm",
+  "tempSignatures": [
+    {
+      "prefix": "anythingllm-"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "anythingllm-dawn-cache",
+          "displayName": "Dawn 图形缓存",
+          "path": "{appSupport}/anythingllm-desktop/DawnCache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "图形渲染缓存，建议清理。"
+        },
+        {
+          "id": "anythingllm-sys-logs",
+          "displayName": "运行日志",
+          "path": "{logs}/anythingllm-desktop",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "桌面端诊断日志，建议清理。"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "anythingllm",
+            "root": "{appSupport}/anythingllm-desktop",
+            "includeCachedData": false
+          }
+        },
+        {
+          "id": "anythingllm-protected-storage",
+          "displayName": "本地知识库与向量存储 (storage)",
+          "path": "{appSupport}/anythingllm-desktop/storage",
+          "explanation": "保存已上传文档、向量索引与对话数据库，删除将丢失全部知识库，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "anythingllm-app",
+            "displayName": "AnythingLLM",
+            "paths": [
+              "{applications}/AnythingLLM.app",
+              "{home}/Applications/AnythingLLM.app"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "anythingllm-app-support",
+            "displayName": "AnythingLLM 应用数据",
+            "path": "{appSupport}/anythingllm-desktop",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "anythingllm-dawn-cache",
+          "displayName": "Dawn 图形缓存",
+          "path": "{appData}/anythingllm-desktop/DawnCache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "图形渲染缓存，建议清理。",
+          "verification": "docs",
+          "evidence": "Electron userData %APPDATA%\\anythingllm-desktop\\DawnCache"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "anythingllm",
+            "root": "{appData}/anythingllm-desktop",
+            "includeCachedData": false
+          },
+          "verification": "docs",
+          "evidence": "AnythingLLM Desktop Electron userData %APPDATA%\\anythingllm-desktop"
+        },
+        {
+          "id": "anythingllm-protected-storage",
+          "displayName": "本地知识库与向量存储 (storage)",
+          "path": "{appData}/anythingllm-desktop/storage",
+          "explanation": "保存已上传文档、向量索引与对话数据库，删除将丢失全部知识库，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-anythingllm-app",
+            "displayName": "AnythingLLM",
+            "paths": [
+              "{localAppData}/Programs/anythingllm-desktop",
+              "{localAppData}/Programs/AnythingLLM"
+            ],
+            "processNames": [
+              "AnythingLLM"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-anythingllm-appdata",
+            "displayName": "AnythingLLM 应用数据",
+            "path": "{appData}/anythingllm-desktop",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "anythingllm-dawn-cache",
+          "displayName": "Dawn 图形缓存",
+          "path": "{xdgConfig}/anythingllm-desktop/DawnCache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "图形渲染缓存，建议清理。",
+          "verification": "docs",
+          "evidence": "Electron userData $XDG_CONFIG_HOME/anythingllm-desktop/DawnCache"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "anythingllm",
+            "root": "{xdgConfig}/anythingllm-desktop",
+            "includeCachedData": false
+          },
+          "verification": "docs",
+          "evidence": "AnythingLLM Desktop Linux Electron userData $XDG_CONFIG_HOME/anythingllm-desktop"
+        },
+        {
+          "id": "anythingllm-protected-storage",
+          "displayName": "本地知识库与向量存储 (storage)",
+          "path": "{xdgConfig}/anythingllm-desktop/storage",
+          "explanation": "保存已上传文档、向量索引与对话数据库，删除将丢失全部知识库，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "binaries": [
+          {
+            "id": "lnx-anythingllm-appimage",
+            "displayName": "AnythingLLM (用户级 AppImage)",
+            "paths": [
+              "{home}/Applications/AnythingLLMDesktop.AppImage"
+            ],
+            "processNames": [
+              "anythingllm-desktop"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "lnx-anythingllm-config",
+            "displayName": "AnythingLLM 应用数据",
+            "path": "{xdgConfig}/anythingllm-desktop",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

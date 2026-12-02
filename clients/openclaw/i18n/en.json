@@ -1,0 +1,34 @@
+{
+  "description": "Session records, gateway logs, and caches for the local-first multi-channel OpenClaw AI agent gateway",
+  "protectedSummary": "Protected: ~/.openclaw/openclaw.json configuration and credentials directory",
+  "rules": {
+    "openclaw-sessions": {
+      "displayName": "Chat Sessions",
+      "explanation": "Locally saved OpenClaw conversation and task session records. Select as needed."
+    },
+    "openclaw-logs": {
+      "displayName": "Gateway & Agent Logs",
+      "explanation": "OpenClaw Gateway and agent runtime logs. Recommended to clean."
+    },
+    "openclaw-cache": {
+      "displayName": "Local Cache (cache)",
+      "explanation": "OpenClaw runtime cache. Rebuilt automatically after cleanup."
+    },
+    "openclaw-protected-config": {
+      "displayName": "Core Config (openclaw.json)",
+      "explanation": "Core gateway, channel, and skill settings. Locked and protected."
+    },
+    "openclaw-protected-credentials": {
+      "displayName": "Auth Credentials (credentials)",
+      "explanation": "Model API keys and messaging channel tokens. Locked and protected."
+    }
+  },
+  "installEntries": {
+    "openclaw-app": "OpenClaw",
+    "openclaw-npm": "OpenClaw (npm)",
+    "openclaw-home": "OpenClaw Config & Credentials (~/.openclaw)",
+    "win-openclaw-home": "OpenClaw Config & Credentials (.openclaw)",
+    "lnx-openclaw-npm": "OpenClaw (npm)",
+    "lnx-openclaw-home": "OpenClaw Config & Credentials (~/.openclaw)"
+  }
+}

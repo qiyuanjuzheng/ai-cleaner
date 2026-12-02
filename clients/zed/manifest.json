@@ -1,0 +1,298 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "zed",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "Zed",
+  "description": "Zed AI 编辑器系统缓存与运行日志",
+  "protectedSummary": "已锁定保护 ~/.config/zed 核心配置与已安装扩展",
+  "symbolName": "chevron.forward.square.fill",
+  "accentToken": "zed",
+  "tempSignatures": [
+    {
+      "prefix": "zed-"
+    },
+    {
+      "prefix": "dev.zed.zed"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "zed-sys-cache",
+          "displayName": "Zed 系统缓存",
+          "path": "{caches}/dev.zed.Zed",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Zed 编辑器运行缓存，清理后按需自动重建。"
+        },
+        {
+          "id": "zed-sys-logs",
+          "displayName": "Zed 运行日志",
+          "path": "{logs}/Zed",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "Zed 运行与诊断日志，建议清理。"
+        },
+        {
+          "id": "zed-protected-config",
+          "displayName": "Zed 核心配置 (~/.config/zed)",
+          "path": "{home}/.config/zed",
+          "explanation": "保存编辑器设置、快捷键与 AI 模型配置，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "zed-app",
+            "displayName": "Zed",
+            "paths": [
+              "{applications}/Zed.app",
+              "{home}/Applications/Zed.app"
+            ],
+            "bundleId": "dev.zed.Zed"
+          }
+        ],
+        "packages": [
+          {
+            "id": "zed-brew",
+            "displayName": "Zed (Homebrew)",
+            "manager": "brew",
+            "name": "zed",
+            "kind": "cask"
+          }
+        ],
+        "residues": [
+          {
+            "id": "zed-prefs",
+            "displayName": "偏好设置 (plist)",
+            "path": "{home}/Library/Preferences/dev.zed.Zed.plist"
+          },
+          {
+            "id": "zed-saved-state",
+            "displayName": "窗口恢复状态",
+            "path": "{home}/Library/Saved Application State/dev.zed.Zed.savedState"
+          },
+          {
+            "id": "zed-http-storage",
+            "displayName": "HTTP 存储",
+            "path": "{home}/Library/HTTPStorages/dev.zed.Zed"
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "zed-config",
+            "displayName": "Zed 配置 (~/.config/zed)",
+            "path": "{home}/.config/zed",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "zed-logs",
+          "displayName": "Zed 编辑器日志",
+          "path": "{localAppData}/Zed/logs",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "Zed 官方诊断日志目录（Zed.log 与 Zed.log.old）。",
+          "verification": "source",
+          "evidence": "zed-industries/zed crates/paths/src/paths.rs logs_dir() -> %LOCALAPPDATA%\\Zed\\logs"
+        },
+        {
+          "id": "zed-hang-traces",
+          "displayName": "Zed 卡顿堆栈跟踪",
+          "path": "{localAppData}/Zed/hang_traces",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "Zed 无响应时生成的诊断堆栈转储目录。",
+          "verification": "source",
+          "evidence": "zed-industries/zed crates/paths/src/paths.rs hang_traces_dir() -> %LOCALAPPDATA%\\Zed\\hang_traces"
+        },
+        {
+          "id": "zed-protected-config",
+          "displayName": "Zed 核心配置 (~/.config/zed)",
+          "path": "{appData}/Zed",
+          "explanation": "保存编辑器设置、快捷键与 AI 模型配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "zed-protected-db",
+          "displayName": "Zed 本地数据库",
+          "path": "{localAppData}/Zed/db",
+          "protected": true,
+          "explanation": "Zed 工作区与历史记录 SQLite 数据库，已锁定保护。"
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-zed-app",
+            "displayName": "Zed",
+            "paths": [
+              "{localAppData}/Programs/Zed"
+            ],
+            "processNames": [
+              "Zed"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-zed-appdata",
+            "displayName": "Zed 配置数据",
+            "path": "{appData}/Zed",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-zed-local",
+            "displayName": "Zed 本地数据",
+            "path": "{localAppData}/Zed",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "zed-logs",
+          "displayName": "Zed 编辑器日志",
+          "path": "{xdgData}/zed/logs",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "Zed 官方 XDG 数据目录中的编辑器日志（Zed.log 与 Zed.log.old）。",
+          "verification": "source",
+          "evidence": "zed-industries/zed crates/paths/src/paths.rs logs_dir() -> $XDG_DATA_HOME/zed/logs"
+        },
+        {
+          "id": "zed-hang-traces",
+          "displayName": "Zed 卡顿堆栈跟踪",
+          "path": "{xdgData}/zed/hang_traces",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "Zed 无响应时生成的诊断堆栈转储目录。",
+          "verification": "source",
+          "evidence": "zed-industries/zed crates/paths/src/paths.rs hang_traces_dir() -> $XDG_DATA_HOME/zed/hang_traces"
+        },
+        {
+          "id": "zed-sys-cache",
+          "displayName": "Zed 系统缓存",
+          "path": "{xdgCache}/zed",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Zed 编辑器运行缓存，清理后按需自动重建。",
+          "verification": "source",
+          "evidence": "zed-industries/zed crates/paths/src/paths.rs temp_dir() -> $XDG_CACHE_HOME/zed"
+        },
+        {
+          "id": "zed-flatpak-logs",
+          "displayName": "Zed Flatpak 编辑器日志",
+          "path": "{home}/.var/app/dev.zed.Zed/data/zed/logs",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "Flathub 版 Zed 的隔离 XDG 数据目录中的编辑器日志。",
+          "verification": "source",
+          "evidence": "flathub/dev.zed.Zed + zed-industries/zed FLATPAK_XDG_DATA_HOME/zed/logs"
+        },
+        {
+          "id": "zed-flatpak-hang-traces",
+          "displayName": "Zed Flatpak 卡顿跟踪",
+          "path": "{home}/.var/app/dev.zed.Zed/data/zed/hang_traces",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "Flathub 版 Zed 的诊断堆栈转储目录。",
+          "verification": "source",
+          "evidence": "flathub/dev.zed.Zed + zed-industries/zed FLATPAK_XDG_DATA_HOME/zed/hang_traces"
+        },
+        {
+          "id": "zed-flatpak-cache",
+          "displayName": "Zed Flatpak 缓存目录",
+          "path": "{home}/.var/app/dev.zed.Zed/cache/zed",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Flathub 版 Zed 的隔离 XDG 缓存目录。",
+          "verification": "source",
+          "evidence": "flathub/dev.zed.Zed + zed-industries/zed FLATPAK_XDG_CACHE_HOME/zed"
+        },
+        {
+          "id": "zed-snap-logs",
+          "displayName": "Zed Snap 编辑器日志",
+          "path": "{home}/snap/zed/current/.local/share/zed/logs",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "Snap 版 Zed 的运行日志目录。",
+          "verification": "community",
+          "evidence": "Snapcraft zed snap (publisher=conradirwin) $SNAP_USER_DATA/.local/share/zed/logs"
+        },
+        {
+          "id": "zed-snap-cache",
+          "displayName": "Zed Snap 缓存目录",
+          "path": "{home}/snap/zed/current/.cache/zed",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Snap 版 Zed 的缓存目录。",
+          "verification": "community",
+          "evidence": "Snapcraft zed snap (publisher=conradirwin) $SNAP_USER_DATA/.cache/zed"
+        },
+        {
+          "id": "zed-protected-config",
+          "displayName": "Zed 核心配置 (~/.config/zed)",
+          "path": "{xdgConfig}/zed",
+          "explanation": "保存编辑器设置、快捷键与 AI 模型配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "zed-protected-db",
+          "displayName": "Zed 本地数据库",
+          "path": "{xdgData}/zed/db",
+          "protected": true,
+          "explanation": "Zed 工作区与历史记录 SQLite 数据库，已锁定保护。"
+        },
+        {
+          "id": "zed-flatpak-protected-config",
+          "displayName": "Zed Flatpak 核心配置",
+          "path": "{home}/.var/app/dev.zed.Zed/config/zed",
+          "protected": true,
+          "explanation": "Flathub 版 Zed 核心配置与已安装扩展目录，已锁定保护。"
+        }
+      ],
+      "uninstall": {
+        "binaries": [
+          {
+            "id": "lnx-zed-local",
+            "displayName": "Zed 用户级安装",
+            "paths": [
+              "{home}/.local/zed.app",
+              "{home}/.local/bin/zed"
+            ],
+            "processNames": [
+              "zed-editor",
+              "zed"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "lnx-zed-config",
+            "displayName": "Zed 配置 (~/.config/zed)",
+            "path": "{xdgConfig}/zed",
+            "tier": "credentials"
+          },
+          {
+            "id": "lnx-zed-data",
+            "displayName": "Zed 本地数据",
+            "path": "{xdgData}/zed",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

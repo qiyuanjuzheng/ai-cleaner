@@ -363,6 +363,43 @@ class ValidateClientPackTests(unittest.TestCase):
             proc_trav = self.run_validator(str(no_prot_dir))
             self.assertNotEqual(proc_trav.returncode, 0)
 
+    def test_temp_signatures_validation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            pack = Path(tmp) / "acme-ai"
+            pack.mkdir()
+
+            # Valid exact, prefix, and prefix+suffix tempSignatures
+            valid = make_valid_client_manifest("acme-ai")
+            valid["tempSignatures"] = [
+                {"exact": "acme-ai"},
+                {"prefix": "acme-ai-"},
+                {"prefix": "acme-task-", "suffix": ".log"},
+            ]
+            (pack / "manifest.json").write_text(json.dumps(valid), encoding="utf-8")
+            proc_ok = self.run_validator(str(pack))
+            self.assertEqual(proc_ok.returncode, 0, proc_ok.stderr + proc_ok.stdout)
+
+            # Invalid: prefix too short (< 3 chars)
+            short_prefix = make_valid_client_manifest("acme-ai")
+            short_prefix["tempSignatures"] = [{"prefix": "ac"}]
+            (pack / "manifest.json").write_text(json.dumps(short_prefix), encoding="utf-8")
+            proc_short = self.run_validator(str(pack))
+            self.assertNotEqual(proc_short.returncode, 0)
+
+            # Invalid: exact + prefix together
+            both = make_valid_client_manifest("acme-ai")
+            both["tempSignatures"] = [{"exact": "acme", "prefix": "acme-"}]
+            (pack / "manifest.json").write_text(json.dumps(both), encoding="utf-8")
+            proc_both = self.run_validator(str(pack))
+            self.assertNotEqual(proc_both.returncode, 0)
+
+            # Invalid: path separator in prefix
+            slash = make_valid_client_manifest("acme-ai")
+            slash["tempSignatures"] = [{"prefix": "acme/sub"}]
+            (pack / "manifest.json").write_text(json.dumps(slash), encoding="utf-8")
+            proc_slash = self.run_validator(str(pack))
+            self.assertNotEqual(proc_slash.returncode, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

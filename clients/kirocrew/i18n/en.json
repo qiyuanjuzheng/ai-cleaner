@@ -1,0 +1,68 @@
+{
+  "description": "Chat sessions, gateway logs, build caches, and Electron render caches for the KiroCrew multi-agent workbench",
+  "protectedSummary": "Protected: ~/.kiro/crew/config.json, workspace/memory, knowledge.db, memory_stores, and members",
+  "rules": {
+    "kirocrew-sessions": {
+      "displayName": "Chat Sessions",
+      "explanation": "Individual KiroCrew historical session files (.jsonl). Review and select as needed."
+    },
+    "kirocrew-gateway-log": {
+      "displayName": "Gateway Log (gateway.log)",
+      "explanation": "KiroCrew Gateway daemon output log. Recommended to clean."
+    },
+    "kirocrew-build-cache": {
+      "displayName": "Build & CLI Cache (kirocrew-build)",
+      "explanation": "Temporary download and build cache for KiroCrew. Rebuilt automatically after cleanup."
+    },
+    "kirocrew-sys-cache": {
+      "displayName": "System App Cache",
+      "explanation": "KiroCrew cache under macOS Caches. Recommended to clean."
+    },
+    "kirocrew-bundle-cache": {
+      "displayName": "App Bundle Cache",
+      "explanation": "macOS app container network and resource cache. Recommended to clean."
+    },
+    "kirocrew-shipit-cache": {
+      "displayName": "Auto-Update Cache (ShipIt)",
+      "explanation": "Temporary installer cache downloaded by the desktop auto-updater. Recommended to clean."
+    },
+    "kirocrew-sys-logs": {
+      "displayName": "System Runtime Logs",
+      "explanation": "KiroCrew logs under macOS Logs."
+    },
+    "kirocrew-protected-config": {
+      "displayName": "Core Config (config.json)",
+      "explanation": "KiroCrew gateway and remote host configuration. Locked and protected."
+    },
+    "kirocrew-protected-memory": {
+      "displayName": "Workspace Memory (workspace/memory)",
+      "explanation": "User preferences, project memory, and historical summaries. Not recommended to clean."
+    },
+    "kirocrew-protected-knowledge": {
+      "displayName": "Knowledge Database (workspace/knowledge)",
+      "explanation": "Contains knowledge.db (FTS5 index and vector knowledge graph). Not recommended to clean."
+    },
+    "kirocrew-protected-memory-stores": {
+      "displayName": "Member Memory Stores (memory_stores)",
+      "explanation": "Per-agent SQLite memory and experience stores. Not recommended to clean."
+    },
+    "kirocrew-protected-members": {
+      "displayName": "Member Definitions (members)",
+      "explanation": "Custom Crew member identities and role definitions. Not recommended to clean."
+    }
+  },
+  "installEntries": {
+    "kirocrew-app": "KiroCrew",
+    "kirocrew-prefs": "Preferences (plist)",
+    "kirocrew-saved-state": "Saved Window State",
+    "kirocrew-http-storage": "HTTP Storage",
+    "kirocrew-home": "KiroCrew Workspace & Config (~/.kiro/crew)",
+    "kirocrew-app-support": "KiroCrew App Data",
+    "win-kirocrew-app": "KiroCrew",
+    "win-kirocrew-home": "KiroCrew Workspace & Config (.kiro/crew)",
+    "win-kirocrew-appdata": "KiroCrew App Data",
+    "lnx-kirocrew-appimage": "KiroCrew (User Install)",
+    "lnx-kirocrew-home": "KiroCrew Workspace & Config (~/.kiro/crew)",
+    "lnx-kirocrew-config": "KiroCrew App Data"
+  }
+}

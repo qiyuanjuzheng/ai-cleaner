@@ -1,0 +1,34 @@
+{
+  "description": "Session state, caches, and runtime logs for GitHub Copilot CLI and local agents",
+  "protectedSummary": "Protected: ~/.copilot/mcp-config.json, skills, and installed-plugins",
+  "rules": {
+    "copilot-session-state": {
+      "displayName": "Copilot Session State",
+      "explanation": "Individual local session states saved by Copilot CLI. Safe to move to Trash once no longer needed."
+    },
+    "copilot-logs": {
+      "displayName": "Copilot Runtime Logs",
+      "explanation": "Copilot diagnostic logs. Recommended to clean."
+    },
+    "copilot-sys-cache": {
+      "displayName": "System Copilot Cache",
+      "explanation": "Copilot cache under macOS Caches. Recommended to clean."
+    },
+    "copilot-protected-mcp": {
+      "displayName": "MCP Config (mcp-config.json)",
+      "explanation": "MCP server configuration. Locked and protected."
+    },
+    "copilot-protected-plugins": {
+      "displayName": "Installed Plugins (installed-plugins)",
+      "explanation": "Installed Copilot plugins. Not recommended to clean."
+    }
+  },
+  "installEntries": {
+    "copilot-npm": "GitHub Copilot CLI (npm)",
+    "copilot-brew": "GitHub Copilot CLI (Homebrew)",
+    "copilot-home": "Copilot CLI Data (~/.copilot)",
+    "win-copilot-home": "Copilot CLI Data (.copilot)",
+    "lnx-copilot-npm": "GitHub Copilot CLI (npm)",
+    "lnx-copilot-home": "Copilot CLI Data (~/.copilot)"
+  }
+}

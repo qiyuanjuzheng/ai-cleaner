@@ -1,0 +1,144 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "qoder",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "Qoder",
+  "description": "阿里 Qoder AI IDE 缓存、更新包与运行日志",
+  "protectedSummary": "已锁定保护 ~/.qoder/extensions 扩展插件与 skills 技能库",
+  "symbolName": "curlybraces.square.fill",
+  "accentToken": "qoder",
+  "tempSignatures": [
+    {
+      "prefix": "qoder-"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "qoder-sys-cache",
+          "displayName": "Qoder 系统缓存",
+          "path": "{caches}/Qoder",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "macOS Caches 下的 Qoder 缓存，建议清理。"
+        },
+        {
+          "id": "qoder-sys-logs",
+          "displayName": "Qoder 运行日志",
+          "path": "{logs}/Qoder",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "Qoder 运行日志，建议清理。"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "qoder",
+            "root": "{appSupport}/Qoder",
+            "includeCachedData": true
+          }
+        },
+        {
+          "id": "qoder-protected-extensions",
+          "displayName": "已安装扩展目录 (extensions)",
+          "path": "{home}/.qoder/extensions",
+          "explanation": "包含 Qoder 已安装的全部编辑器插件，删除后需重新下载安装，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "qoder-protected-skills",
+          "displayName": "自定义技能库 (skills)",
+          "path": "{home}/.qoder/skills",
+          "explanation": "保存自定义技能与规则，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "qoder-app",
+            "displayName": "Qoder",
+            "paths": [
+              "{applications}/Qoder.app",
+              "{home}/Applications/Qoder.app"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "qoder-home",
+            "displayName": "Qoder 配置与扩展 (~/.qoder)",
+            "path": "{home}/.qoder",
+            "tier": "credentials"
+          },
+          {
+            "id": "qoder-app-support",
+            "displayName": "Qoder 应用数据",
+            "path": "{appSupport}/Qoder",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "qoder",
+            "root": "{appData}/Qoder",
+            "includeCachedData": true
+          },
+          "verification": "docs",
+          "evidence": "Winget Alibaba.Qoder + Electron userData %APPDATA%\\Qoder"
+        },
+        {
+          "id": "qoder-protected-extensions",
+          "displayName": "已安装扩展目录 (extensions)",
+          "path": "{home}/.qoder/extensions",
+          "explanation": "包含 Qoder 已安装的全部编辑器插件，删除后需重新下载安装，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "qoder-protected-skills",
+          "displayName": "自定义技能库 (skills)",
+          "path": "{home}/.qoder/skills",
+          "explanation": "保存自定义技能与规则，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-qoder-app",
+            "displayName": "Qoder",
+            "paths": [
+              "{localAppData}/Programs/Qoder"
+            ],
+            "processNames": [
+              "Qoder"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-qoder-home",
+            "displayName": "Qoder 配置与扩展 (.qoder)",
+            "path": "{home}/.qoder",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-qoder-appdata",
+            "displayName": "Qoder 应用数据",
+            "path": "{appData}/Qoder",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

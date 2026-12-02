@@ -7,7 +7,7 @@ on:
     paths:
       - '.github/workflows/rules-verify.yml'
       - 'scripts/verify_rules_ci.py'
-      - 'rules/**'
+      - 'clients/**'
       - 'Sources/AICleanerCore/Rules/**'
 
 permissions:

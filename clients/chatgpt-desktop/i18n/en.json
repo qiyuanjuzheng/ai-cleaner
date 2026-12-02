@@ -1,0 +1,45 @@
+{
+  "description": "App caches, helper process logs, and updater packages for ChatGPT Desktop",
+  "protectedSummary": "Protected: Keychain credentials, HTTPStorages, Cookies, Preferences, and app pairing extension settings",
+  "rules": {
+    "chatgpt-sys-cache": {
+      "displayName": "App System Cache",
+      "explanation": "Network and asset cache for ChatGPT Desktop. Recommended to clean; does not affect sign-in state."
+    },
+    "chatgpt-shipit": {
+      "displayName": "ShipIt Update Cache",
+      "explanation": "Temporary update files downloaded by the client updater. Recommended to clean."
+    },
+    "chatgpt-helper-cache": {
+      "displayName": "ChatGPTHelper Cache & Diagnostics",
+      "explanation": "Async logs and diagnostic cache created by the helper process. Recommended to clean."
+    },
+    "chatgpt-app-cache": {
+      "displayName": "Local App Cache",
+      "explanation": "Local static asset cache directory. Recommended to clean."
+    },
+    "chatgpt-app-logs": {
+      "displayName": "Local Runtime Logs",
+      "explanation": "Local diagnostic logs for the desktop app. Recommended to clean."
+    },
+    "chatgpt-sys-logs": {
+      "displayName": "System Logs (com.openai.chat)",
+      "explanation": "ChatGPT runtime logs under macOS Logs."
+    },
+    "chatgpt-named-logs": {
+      "displayName": "System Logs (ChatGPT)",
+      "explanation": "Auxiliary ChatGPT logs under macOS Logs."
+    },
+    "chatgpt-protected-pairing": {
+      "displayName": "App Pairing Extensions (app_pairing_extensions)",
+      "explanation": "Desktop extension authorizations for \"Work with Apps\" editor pairing. Not recommended to clean."
+    }
+  },
+  "installEntries": {
+    "chatgpt-desktop-app": "ChatGPT",
+    "chatgpt-desktop-prefs": "Preferences (plist)",
+    "chatgpt-desktop-saved-state": "Saved Window State",
+    "chatgpt-desktop-http-storage": "HTTP Storage",
+    "chatgpt-desktop-app-support": "ChatGPT Desktop Data"
+  }
+}

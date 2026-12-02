@@ -1,0 +1,117 @@
+{
+  "description": "Chat sessions, one-off task workspaces, trace logs, and caches for Tencent WorkBuddy / CodeBuddy",
+  "protectedSummary": "Protected: binaries runtime, plugins, skills, security credentials, and workbuddy.db",
+  "rules": {
+    "workbuddy-project-sessions": {
+      "displayName": "Project Chat Sessions",
+      "explanation": "Individual WorkBuddy per-project .jsonl sessions and companion artifacts."
+    },
+    "workbuddy-ai-project-sessions": {
+      "displayName": "WorkBuddy AI Chat Sessions",
+      "explanation": "Individual WorkBuddy AI conversation records."
+    },
+    "workbuddy-task-folders": {
+      "displayName": "One-Off Task Workspaces (~/WorkBuddy)",
+      "explanation": "Timestamped workspaces created per task (e.g., 2026-11-...). Directories containing .git or sensitive credentials are skipped automatically."
+    },
+    "workbuddy-workspace-sessions": {
+      "displayName": "Session Rollback Snapshots (workspace/sessions)",
+      "explanation": "File backups created when sessions modify files. Safe to select once recovery is no longer needed."
+    },
+    "workbuddy-traces": {
+      "displayName": "Execution Traces (traces)",
+      "explanation": "Historical task execution trace logs that grow quickly. Recommended to clean regularly."
+    },
+    "workbuddy-blobs": {
+      "displayName": "Temporary Object Cache (blobs)",
+      "explanation": "Temporary files cached during sessions."
+    },
+    "workbuddy-logs": {
+      "displayName": "Runtime Logs (logs)",
+      "explanation": "WorkBuddy client runtime logs. Recommended to clean."
+    },
+    "workbuddy-cache": {
+      "displayName": "Local Cache (cache)",
+      "explanation": "Client runtime cache. Rebuilt automatically on demand after cleanup."
+    },
+    "workbuddy-file-tree-manifests": {
+      "displayName": "File Tree Index Cache (file-tree-manifests)",
+      "explanation": "Cached project directory structure snapshots. Recommended to clean; refreshed automatically when reopening a project."
+    },
+    "workbuddy-pending-telemetry": {
+      "displayName": "Pending Telemetry Cache",
+      "explanation": "Temporary telemetry log queue. Recommended to clean."
+    },
+    "workbuddy-ai-logs": {
+      "displayName": "WorkBuddy AI Logs",
+      "explanation": "Runtime logs for the WorkBuddy AI module. Recommended to clean."
+    },
+    "workbuddy-ai-traces": {
+      "displayName": "WorkBuddy AI Trace Logs",
+      "explanation": "Execution trace log files. Recommended to clean."
+    },
+    "workbuddy-ai-blobs": {
+      "displayName": "WorkBuddy AI Object Cache",
+      "explanation": "Temporary binary cache. Recommended to clean."
+    },
+    "workbuddy-ai-cache": {
+      "displayName": "WorkBuddy AI Local Cache",
+      "explanation": "Runtime cache. Rebuilt automatically after cleanup."
+    },
+    "workbuddy-ai-audit-log": {
+      "displayName": "WorkBuddy AI Audit Logs",
+      "explanation": "Historical audit log files. Recommended to clean."
+    },
+    "codebuddy-logs": {
+      "displayName": "CodeBuddy Runtime Logs",
+      "explanation": "CodeBuddy extension logs. Recommended to clean."
+    },
+    "codebuddy-diagnostics": {
+      "displayName": "CodeBuddy Diagnostic Reports",
+      "explanation": "One-off diagnostic report files. Recommended to clean."
+    },
+    "workbuddy-protected-binaries": {
+      "displayName": "Built-In Runtime Components (binaries)",
+      "explanation": "Core WorkBuddy runtime binaries. Deleting breaks task execution and requires re-downloading hundreds of MB; not recommended to clean."
+    },
+    "workbuddy-protected-plugins": {
+      "displayName": "Installed Plugins (plugins)",
+      "explanation": "Installed plugins and extension packages. Deleting requires reinstalling all plugins; not recommended to clean."
+    },
+    "workbuddy-protected-skills": {
+      "displayName": "Skills Library (skills)",
+      "explanation": "Custom and imported Skills workflows. Not recommended to clean."
+    },
+    "workbuddy-protected-security": {
+      "displayName": "Security & Credentials (security)",
+      "explanation": "Local authentication and security verification data. Locked and protected."
+    },
+    "workbuddy-ai-protected-binaries": {
+      "displayName": "WorkBuddy AI Runtime (binaries)",
+      "explanation": "Core runtime binaries. Deleting requires re-downloading; not recommended to clean."
+    },
+    "workbuddy-ai-protected-plugins": {
+      "displayName": "WorkBuddy AI Plugins (plugins)",
+      "explanation": "Installed extension plugins. Not recommended to clean."
+    },
+    "workbuddy-ai-protected-db": {
+      "displayName": "WorkBuddy Primary Database (workbuddy.db)",
+      "explanation": "Core structured database. Locked and protected."
+    }
+  },
+  "installEntries": {
+    "workbuddy-app": "WorkBuddy",
+    "workbuddy-home": "WorkBuddy Data (~/.workbuddy)",
+    "workbuddy-ai-home": "WorkBuddy AI Data (~/.workbuddy-ai)",
+    "codebuddy-home": "CodeBuddy Data (~/.codebuddy)",
+    "workbuddy-app-support": "WorkBuddy App Data",
+    "win-workbuddy-app": "WorkBuddy",
+    "win-workbuddy-home": "WorkBuddy Data (.workbuddy)",
+    "win-workbuddy-ai-home": "WorkBuddy AI Data (.workbuddy-ai)",
+    "win-codebuddy-home": "CodeBuddy Data (.codebuddy)",
+    "win-workbuddy-appdata": "WorkBuddy App Data",
+    "lnx-workbuddy-home": "WorkBuddy Data (~/.workbuddy)",
+    "lnx-workbuddy-ai-home": "WorkBuddy AI Data (~/.workbuddy-ai)",
+    "lnx-codebuddy-home": "CodeBuddy Data (~/.codebuddy)"
+  }
+}

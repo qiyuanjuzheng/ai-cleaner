@@ -1,0 +1,393 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "opencode",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "OpenCode",
+  "description": "OpenCode CLI 的会话文件、运行日志与临时缓存目录",
+  "protectedSummary": "已锁定保护 ~/.local/share/opencode/opencode.db 主数据库、~/.opencode/bin 与认证配置",
+  "symbolName": "chevron.left.forwardslash.chevron.right",
+  "accentToken": "opencode",
+  "tempSignatures": [
+    {
+      "exact": "opencode"
+    },
+    {
+      "prefix": "opencode-"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "opencode-file-sessions",
+          "displayName": "文件型聊天会话",
+          "path": "{home}/.local/share/opencode/storage/session",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "OpenCode 文件存储模式下的单条会话记录，清理不影响 opencode.db 主库。"
+        },
+        {
+          "id": "opencode-worktrees",
+          "displayName": "隔离任务工作树 (worktree)",
+          "path": "{home}/.local/share/opencode/worktree",
+          "category": "sessions",
+          "mode": "taskWorkspaces",
+          "recommendation": "reviewSuggested",
+          "safetyProfile": "ephemeralWorkspace",
+          "workspaceMaxDepth": 2,
+          "anyMarkers": [
+            ".git"
+          ],
+          "worktreeSubpath": ".",
+          "explanation": "OpenCode 隔离任务创建的 Git Worktree 副本，自动检测未提交改动与锁定状态，仅支持逐条勾选并在移入废纸篓后同步注销主仓库 worktree 登记。"
+        },
+        {
+          "id": "opencode-logs",
+          "displayName": "OpenCode 运行日志",
+          "path": "{home}/.local/share/opencode/log",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "OpenCode CLI 会话与调试日志文件，建议清理，不影响历史主库。"
+        },
+        {
+          "id": "opencode-xdg-cache",
+          "displayName": "OpenCode 缓存目录",
+          "path": "{home}/.cache/opencode",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "XDG 缓存目录中的下载与构建缓存，建议清理。"
+        },
+        {
+          "id": "opencode-mac-cache",
+          "displayName": "系统级缓存",
+          "path": "{caches}/opencode",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "macOS Caches 下的 OpenCode 缓存。"
+        },
+        {
+          "id": "opencode-tmp",
+          "displayName": "临时目录",
+          "path": "{home}/.opencode/tmp",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "OpenCode 运行产生的临时文件。"
+        },
+        {
+          "id": "opencode-protected-db",
+          "displayName": "OpenCode 主数据库 (opencode.db)",
+          "path": "{home}/.local/share/opencode/opencode.db",
+          "explanation": "存储全部历史会话记录的 SQLite 主库，删除会清空全部对话，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "opencode-protected-bin",
+          "displayName": "OpenCode 运行时二进制 (bin)",
+          "path": "{home}/.opencode/bin",
+          "explanation": "包含 CLI 核心二进制组件，删除后需重新下载，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "opencode-app",
+            "displayName": "OpenCode 桌面版",
+            "paths": [
+              "{applications}/OpenCode.app",
+              "{home}/Applications/OpenCode.app"
+            ]
+          }
+        ],
+        "packages": [
+          {
+            "id": "opencode-npm",
+            "displayName": "OpenCode (npm)",
+            "manager": "npm",
+            "name": "opencode-ai",
+            "processNames": [
+              "opencode"
+            ]
+          },
+          {
+            "id": "opencode-brew",
+            "displayName": "OpenCode (Homebrew)",
+            "manager": "brew",
+            "name": "opencode",
+            "kind": "formula",
+            "processNames": [
+              "opencode"
+            ]
+          }
+        ],
+        "binaries": [
+          {
+            "id": "opencode-native",
+            "displayName": "OpenCode 原生安装",
+            "paths": [
+              "{home}/.opencode/bin"
+            ],
+            "processNames": [
+              "opencode"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "opencode-home",
+            "displayName": "OpenCode 配置 (~/.opencode)",
+            "path": "{home}/.opencode",
+            "tier": "credentials"
+          },
+          {
+            "id": "opencode-share",
+            "displayName": "OpenCode 数据 (~/.local/share/opencode)",
+            "path": "{home}/.local/share/opencode",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "opencode-file-sessions",
+          "displayName": "文件型聊天会话",
+          "path": "{home}/.local/share/opencode/storage/session",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "OpenCode 文件存储模式下的单条会话记录，清理不影响 opencode.db 主库。",
+          "verification": "docs",
+          "evidence": "OpenCode XDG-compat ~/.local/share/opencode/storage/session"
+        },
+        {
+          "id": "opencode-worktrees",
+          "displayName": "隔离任务工作树 (worktree)",
+          "path": "{home}/.local/share/opencode/worktree",
+          "category": "sessions",
+          "mode": "taskWorkspaces",
+          "recommendation": "reviewSuggested",
+          "safetyProfile": "ephemeralWorkspace",
+          "workspaceMaxDepth": 2,
+          "anyMarkers": [
+            ".git"
+          ],
+          "worktreeSubpath": ".",
+          "explanation": "OpenCode 隔离任务创建的 Git Worktree 副本，自动检测未提交改动与锁定状态，仅支持逐条勾选并在移入废纸篓后同步注销主仓库 worktree 登记。",
+          "verification": "docs",
+          "evidence": "OpenCode managed worktrees ~/.local/share/opencode/worktree"
+        },
+        {
+          "id": "opencode-logs",
+          "displayName": "OpenCode 运行日志",
+          "path": "{home}/.local/share/opencode/log",
+          "category": "logs",
+          "mode": "recursiveFiles",
+          "explanation": "OpenCode CLI 会话与调试日志文件，仅匹配 .log 文件，不影响历史主库。",
+          "allowedFileSuffixes": [
+            ".log"
+          ],
+          "verification": "ci",
+          "evidence": "Verified via opencode 1.19.6 debug paths + aicleaner-core.exe scan on Windows-2025Server (CI run 45848097381): C:\\Users\\runneradmin\\.local\\share\\opencode\\log\\opencode.log"
+        },
+        {
+          "id": "opencode-windows-local-logs",
+          "displayName": "OpenCode 本地运行日志",
+          "path": "{localAppData}/opencode/log",
+          "category": "logs",
+          "mode": "recursiveFiles",
+          "explanation": "OpenCode 在 Windows LocalAppData 目录下的诊断日志，仅清理 .log 文件。",
+          "verification": "docs",
+          "evidence": "OpenCode Windows LocalAppData fallback log directory",
+          "allowedFileSuffixes": [
+            ".log"
+          ]
+        },
+        {
+          "id": "opencode-tmp",
+          "displayName": "临时目录",
+          "path": "{home}/.opencode/tmp",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "OpenCode 运行产生的临时文件。",
+          "verification": "docs",
+          "evidence": "OpenCode ~/.opencode/tmp temporary directory"
+        },
+        {
+          "id": "opencode-protected-db",
+          "displayName": "OpenCode 主数据库 (opencode.db)",
+          "path": "{home}/.local/share/opencode/opencode.db",
+          "explanation": "存储全部历史会话记录的 SQLite 主库，删除会清空全部对话，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "opencode-protected-bin",
+          "displayName": "OpenCode 运行时二进制 (bin)",
+          "path": "{home}/.opencode/bin",
+          "explanation": "包含 CLI 核心二进制组件，删除后需重新下载，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-opencode-app",
+            "displayName": "OpenCode 桌面版",
+            "paths": [
+              "{localAppData}/Programs/OpenCode"
+            ],
+            "processNames": [
+              "OpenCode"
+            ]
+          }
+        ],
+        "binaries": [
+          {
+            "id": "win-opencode-native",
+            "displayName": "OpenCode 原生安装",
+            "paths": [
+              "{home}/.opencode/bin"
+            ],
+            "processNames": [
+              "opencode"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-opencode-home",
+            "displayName": "OpenCode 配置 (.opencode)",
+            "path": "{home}/.opencode",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-opencode-share",
+            "displayName": "OpenCode 数据 (.local/share/opencode)",
+            "path": "{home}/.local/share/opencode",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "opencode-file-sessions",
+          "displayName": "文件型聊天会话",
+          "path": "{xdgData}/opencode/storage/session",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "OpenCode 文件存储模式下的单条会话记录，清理不影响 opencode.db 主库。",
+          "verification": "source",
+          "evidence": "anomalyco/opencode $XDG_DATA_HOME/opencode/storage/session"
+        },
+        {
+          "id": "opencode-worktrees",
+          "displayName": "隔离任务工作树 (worktree)",
+          "path": "{xdgData}/opencode/worktree",
+          "category": "sessions",
+          "mode": "taskWorkspaces",
+          "recommendation": "reviewSuggested",
+          "safetyProfile": "ephemeralWorkspace",
+          "workspaceMaxDepth": 2,
+          "anyMarkers": [
+            ".git"
+          ],
+          "worktreeSubpath": ".",
+          "explanation": "OpenCode 隔离任务创建的 Git Worktree 副本，自动检测未提交改动与锁定状态，仅支持逐条勾选并在移入废纸篓后同步注销主仓库 worktree 登记。",
+          "verification": "source",
+          "evidence": "anomalyco/opencode $XDG_DATA_HOME/opencode/worktree"
+        },
+        {
+          "id": "opencode-logs",
+          "displayName": "OpenCode 运行日志",
+          "path": "{xdgData}/opencode/log",
+          "category": "logs",
+          "mode": "recursiveFiles",
+          "explanation": "OpenCode 官方数据目录中的诊断日志，仅匹配 .log 文件，保留数据库与堆转储文件。",
+          "allowedFileSuffixes": [
+            ".log"
+          ],
+          "verification": "ci",
+          "evidence": "Verified via opencode 1.19.6 debug paths & session list in Linux container: $XDG_DATA_HOME/opencode/log/opencode.log"
+        },
+        {
+          "id": "opencode-tmp",
+          "displayName": "临时目录",
+          "path": "{home}/.opencode/tmp",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "OpenCode 运行产生的临时文件。",
+          "verification": "docs",
+          "evidence": "OpenCode ~/.opencode/tmp temporary directory"
+        },
+        {
+          "id": "opencode-protected-db",
+          "displayName": "OpenCode 主数据库 (opencode.db)",
+          "path": "{xdgData}/opencode/opencode.db",
+          "explanation": "存储全部历史会话记录的 SQLite 主库，删除会清空全部对话，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "opencode-protected-bin",
+          "displayName": "OpenCode 运行时二进制 (bin)",
+          "path": "{home}/.opencode/bin",
+          "explanation": "包含 CLI 核心二进制组件，删除后需重新下载，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "packages": [
+          {
+            "id": "lnx-opencode-npm",
+            "displayName": "OpenCode (npm)",
+            "manager": "npm",
+            "name": "opencode-ai",
+            "processNames": [
+              "opencode"
+            ]
+          },
+          {
+            "id": "lnx-opencode-brew",
+            "displayName": "OpenCode (Homebrew)",
+            "manager": "brew",
+            "name": "opencode",
+            "kind": "formula",
+            "processNames": [
+              "opencode"
+            ]
+          }
+        ],
+        "binaries": [
+          {
+            "id": "lnx-opencode-native",
+            "displayName": "OpenCode 原生安装",
+            "paths": [
+              "{home}/.opencode/bin"
+            ],
+            "processNames": [
+              "opencode"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "lnx-opencode-home",
+            "displayName": "OpenCode 配置 (~/.opencode)",
+            "path": "{home}/.opencode",
+            "tier": "credentials"
+          },
+          {
+            "id": "lnx-opencode-data",
+            "displayName": "OpenCode 数据",
+            "path": "{xdgData}/opencode",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

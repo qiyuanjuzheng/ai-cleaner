@@ -1,0 +1,37 @@
+{
+  "description": "Runtime caches and transparent model storage inspection for Nomic AI's open-source GPT4All client",
+  "protectedSummary": "Protected: downloaded GGUF model directory and user configuration files",
+  "rules": {
+    "gpt4all-sys-cache": {
+      "displayName": "System App Cache",
+      "explanation": "GPT4All cache under macOS Caches. Recommended to clean."
+    },
+    "gpt4all-python-cache": {
+      "displayName": "Python SDK Model Cache",
+      "explanation": "GPT4All Python bindings cache directory. Review before cleaning."
+    },
+    "gpt4all-protected-models": {
+      "displayName": "Models & Chats (GPT4All)",
+      "explanation": "Local GGUF model weights and LocalDocs databases. Not recommended to clean."
+    },
+    "gpt4all-protected-config": {
+      "displayName": "Config Directory (nomic.ai)",
+      "explanation": "GPT4All app settings and preferences. Locked and protected."
+    },
+    "gpt4all-cache": {
+      "displayName": "Runtime Cache (cache)",
+      "explanation": "Local GPT4All runtime cache. Rebuilt automatically after cleanup."
+    }
+  },
+  "installEntries": {
+    "gpt4all-app": "GPT4All",
+    "gpt4all-app-support": "GPT4All Models & Data",
+    "gpt4all-config": "GPT4All Config (~/.config/gpt4all.io)",
+    "win-gpt4all-app": "GPT4All",
+    "win-gpt4all-local": "GPT4All Models & Data",
+    "win-gpt4all-roaming": "GPT4All Config",
+    "lnx-gpt4all-bin": "GPT4All User Install",
+    "lnx-gpt4all-data": "GPT4All Models & Data",
+    "lnx-gpt4all-config": "GPT4All Config"
+  }
+}

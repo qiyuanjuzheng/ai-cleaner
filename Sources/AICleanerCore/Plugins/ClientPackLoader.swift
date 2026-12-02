@@ -129,6 +129,7 @@ public struct ClientPackLoader: Sendable {
                         description: manifest.description,
                         protectedSummary: manifest.protectedSummary ?? "",
                         rules: validRules,
+                        tempSignatures: manifest.tempSignatures ?? [],
                         isCustom: false,
                         customDirectoryID: nil,
                         kind: .builtInClient
@@ -221,7 +222,10 @@ public struct ClientPackLoader: Sendable {
                     }
                 }
 
-                if !appendedRules.isEmpty {
+                let extraSignatures = (manifest.tempSignatures ?? []).filter {
+                    !targetProfile.tempSignatures.contains($0)
+                }
+                if !appendedRules.isEmpty || !extraSignatures.isEmpty {
                     mergedProfiles[targetIndex] = AIClientProfile(
                         id: targetProfile.id,
                         name: targetProfile.name,
@@ -230,6 +234,7 @@ public struct ClientPackLoader: Sendable {
                         description: targetProfile.description,
                         protectedSummary: targetProfile.protectedSummary,
                         rules: targetProfile.rules + appendedRules,
+                        tempSignatures: targetProfile.tempSignatures + extraSignatures,
                         isCustom: targetProfile.isCustom,
                         customDirectoryID: targetProfile.customDirectoryID,
                         kind: targetProfile.kind
@@ -502,7 +507,7 @@ public struct ClientPackLoader: Sendable {
             )
         }
 
-        if let symbolName = manifest.symbolName, symbolName.isEmpty || symbolName.count > 40 {
+        if let symbolName = manifest.symbolName, symbolName.isEmpty || symbolName.count > 64 {
             return .finalized(
                 makeErrorSnapshot(
                     from: parsed,
@@ -510,6 +515,18 @@ public struct ClientPackLoader: Sendable {
                     message: LocalizedMessage(key: "plugin.error.invalidManifest")
                 )
             )
+        }
+
+        if let tempSignatures = manifest.tempSignatures {
+            if tempSignatures.count > 32 || !tempSignatures.allSatisfy(Self.isValidTempSignature) {
+                return .finalized(
+                    makeErrorSnapshot(
+                        from: parsed,
+                        reason: "插件 tempSignatures 配置无效",
+                        message: LocalizedMessage(key: "plugin.error.invalidManifest")
+                    )
+                )
+            }
         }
 
         let validPlatformKeys: Set<String> = ["macos", "windows", "linux"]
@@ -1143,6 +1160,30 @@ public struct ClientPackLoader: Sendable {
         return true
     }
 
+    private static func isValidTempSignature(_ signature: TempSignatureMatcher) -> Bool {
+        func isValidPart(_ value: String, minLength: Int, maxLength: Int) -> Bool {
+            guard value.count >= minLength, value.count <= maxLength, value != ".", value != ".." else {
+                return false
+            }
+            for byte in value.utf8 {
+                if byte < 0x20 || byte == 0x7F || byte == 0x2F || byte == 0x5C {
+                    return false
+                }
+            }
+            return true
+        }
+
+        switch signature {
+        case let .exact(expected):
+            return isValidPart(expected, minLength: 2, maxLength: 80)
+        case let .prefix(prefix):
+            return isValidPart(prefix, minLength: 3, maxLength: 80)
+        case let .prefixAndSuffix(prefix, suffix):
+            return isValidPart(prefix, minLength: 3, maxLength: 80)
+                && isValidPart(suffix, minLength: 2, maxLength: 40)
+        }
+    }
+
     /// Validates `worktreeSubpath`: either `"."` or a clean relative subpath with no leading/trailing `/`,
     /// no `\`, no control chars, and no empty/`.`/`..` segments.
     private static func isSafeWorktreeSubpath(_ subpath: String) -> Bool {
@@ -1281,6 +1322,7 @@ public struct ClientPackLoader: Sendable {
         let protectedSummary: String?
         let symbolName: String?
         let accentColor: String?
+        let tempSignatures: [TempSignatureMatcher]?
         let platforms: [String: RawPlatformEntry]
     }
 

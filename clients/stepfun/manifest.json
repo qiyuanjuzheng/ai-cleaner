@@ -1,0 +1,119 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "stepfun",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "阶跃星辰",
+  "description": "阶跃星辰桌面客户端渲染缓存与日志",
+  "protectedSummary": "已锁定保护 Cookies、Local Storage、Session Storage 与 setting.json",
+  "symbolName": "star.leadinghalf.filled",
+  "accentToken": "stepfun",
+  "tempSignatures": [
+    {
+      "prefix": "stepfun-"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "stepfun",
+            "root": "{appSupport}/stepfun-desktop",
+            "includeCachedData": false
+          }
+        },
+        {
+          "id": "stepfun-protected-storage",
+          "displayName": "登录态与本地存储 (Local Storage)",
+          "path": "{appSupport}/stepfun-desktop/Local Storage",
+          "explanation": "包含桌面端登录状态与个人设置，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "stepfun-protected-cookies",
+          "displayName": "Cookie 凭据 (Cookies)",
+          "path": "{appSupport}/stepfun-desktop/Cookies",
+          "explanation": "包含账号登录态，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "stepfun-app",
+            "displayName": "阶跃星辰",
+            "paths": [
+              "{applications}/StepFun.app",
+              "{home}/Applications/StepFun.app",
+              "{applications}/阶跃AI.app",
+              "{home}/Applications/阶跃AI.app"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "stepfun-app-support",
+            "displayName": "阶跃星辰应用数据",
+            "path": "{appSupport}/stepfun-desktop",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "stepfun",
+            "root": "{appData}/stepfun-desktop",
+            "includeCachedData": false
+          },
+          "verification": "docs",
+          "evidence": "StepFun Desktop Electron userData %APPDATA%\\stepfun-desktop"
+        },
+        {
+          "id": "stepfun-protected-storage",
+          "displayName": "登录态与本地存储 (Local Storage)",
+          "path": "{appData}/stepfun-desktop/Local Storage",
+          "explanation": "包含桌面端登录状态与个人设置，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "stepfun-protected-cookies",
+          "displayName": "Cookie 凭据 (Cookies)",
+          "path": "{appData}/stepfun-desktop/Cookies",
+          "explanation": "包含账号登录态，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-stepfun-app",
+            "displayName": "阶跃星辰",
+            "paths": [
+              "{localAppData}/Programs/StepFun",
+              "{localAppData}/Programs/stepfun-desktop"
+            ],
+            "processNames": [
+              "StepFun"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-stepfun-appdata",
+            "displayName": "阶跃星辰应用数据",
+            "path": "{appData}/stepfun-desktop",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

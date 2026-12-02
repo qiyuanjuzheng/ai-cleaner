@@ -1,0 +1,33 @@
+{
+  "description": "Local per-workspace chat session logs for Pi Coding Agent",
+  "protectedSummary": "Protected: ~/.pi/agent/auth.json, settings.json, models.json, mcp.json, skills, and extensions",
+  "rules": {
+    "pi-agent-sessions": {
+      "displayName": "Workspace Chat Sessions",
+      "explanation": "Individual Pi chat sessions (.jsonl) grouped by workspace, with auto-extracted project names and opening prompts."
+    },
+    "pi-protected-auth": {
+      "displayName": "Auth Credentials (auth.json)",
+      "explanation": "Model API authentication credentials. Locked and protected."
+    },
+    "pi-protected-extensions": {
+      "displayName": "Custom Extensions (extensions)",
+      "explanation": "Locally installed Pi extension scripts. Not recommended to clean."
+    },
+    "pi-protected-skills": {
+      "displayName": "Skills Library (skills)",
+      "explanation": "Custom skill prompts and tools. Not recommended to clean."
+    },
+    "pi-debug-log": {
+      "displayName": "Pi Debug Logs",
+      "explanation": "Pi Coding Agent diagnostic logs. Cleaning does not affect settings, sessions, or sign-in state."
+    }
+  },
+  "installEntries": {
+    "pi-npm": "Pi (npm)",
+    "pi-home": "Pi Data (~/.pi)",
+    "win-pi-home": "Pi Data (.pi)",
+    "lnx-pi-npm": "Pi (npm)",
+    "lnx-pi-home": "Pi Data (~/.pi)"
+  }
+}

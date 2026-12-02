@@ -26,6 +26,7 @@ export {
   localizeUninstallBlocker,
   localizeUninstallEntryName,
   localizeUninstallWarnings,
+  setPluginLocaleCatalog,
   type LocalizedItemFields,
 } from './dtoLocalizers';
 export { buildLocalizedSearchHints } from './searchHints';

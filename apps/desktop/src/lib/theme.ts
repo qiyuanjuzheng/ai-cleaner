@@ -1,7 +1,47 @@
-import type { CleanupRecommendation, ScanCategory } from '../rpc/types';
+import type { CleanupRecommendation, InstalledPluginDTO, ScanCategory } from '../rpc/types';
 import { ACCENT_TOKENS, CLIENT_ACCENT_TOKEN_BY_ID, CLIENT_LOGOS } from './client-branding.generated';
 
 export { ACCENT_TOKENS };
+
+const PLUGIN_ACCENT_HEX_RE = /^#[0-9A-Fa-f]{6}$/;
+const PLUGIN_PNG_DATA_URL_RE = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
+
+interface PluginBrandingEntry {
+  readonly accentColor?: string;
+  readonly logoDataUrl?: string;
+  readonly logoLightDataUrl?: string;
+  readonly logoDarkDataUrl?: string;
+}
+
+let pluginBrandingById = new Map<string, PluginBrandingEntry>();
+
+function sanitizeHexAccent(value: string | undefined): string | undefined {
+  return typeof value === 'string' && PLUGIN_ACCENT_HEX_RE.test(value) ? value : undefined;
+}
+
+function sanitizePngDataUrl(value: string | undefined): string | undefined {
+  return typeof value === 'string' && PLUGIN_PNG_DATA_URL_RE.test(value) ? value : undefined;
+}
+
+export function setPluginBrandingCatalog(plugins: readonly InstalledPluginDTO[]): void {
+  const next = new Map<string, PluginBrandingEntry>();
+  for (const plugin of plugins) {
+    if (plugin.kind !== 'client') continue;
+    const accentColor = sanitizeHexAccent(plugin.accentColor);
+    const logoDataUrl = sanitizePngDataUrl(plugin.logoDataUrl);
+    const logoLightDataUrl = sanitizePngDataUrl(plugin.logoLightDataUrl);
+    const logoDarkDataUrl = sanitizePngDataUrl(plugin.logoDarkDataUrl);
+    if (accentColor || logoDataUrl || logoLightDataUrl || logoDarkDataUrl) {
+      next.set(plugin.id, {
+        accentColor,
+        logoDataUrl,
+        logoLightDataUrl,
+        logoDarkDataUrl,
+      });
+    }
+  }
+  pluginBrandingById = next;
+}
 
 /**
  * JS/SVG 颜色映射。所有值都是 `var(--token)` 字符串，令牌定义在 `styles/tokens.css`，
@@ -43,12 +83,34 @@ export function clientAccentById(clientId: string): string {
   if (clientId.startsWith('custom-')) return accentColorForToken('custom');
   if (clientId === 'other-ai-temp') return accentColorForToken('tempAI');
   if (clientId === 'system-tmp-unattributed') return accentColorForToken('tempUnattributed');
-  return accentColorForToken(CLIENT_ACCENT_TOKEN_BY_ID[clientId] ?? clientId);
+  if (Object.prototype.hasOwnProperty.call(CLIENT_ACCENT_TOKEN_BY_ID, clientId)) {
+    return accentColorForToken(CLIENT_ACCENT_TOKEN_BY_ID[clientId]);
+  }
+  const pluginAccent = pluginBrandingById.get(clientId)?.accentColor;
+  if (pluginAccent) return pluginAccent;
+  return accentColorForToken(clientId);
 }
 
 export function resolveClientLogoSrc(clientId: string, effectiveTheme: 'light' | 'dark'): string | null {
-  const spec = CLIENT_LOGOS[clientId];
-  if (!spec) return null;
-  const filename = spec.kind === 'themed' ? `${spec.name}-${effectiveTheme}` : spec.name;
-  return `/client-logos/${filename}.png`;
+  if (Object.prototype.hasOwnProperty.call(CLIENT_LOGOS, clientId)) {
+    const spec = CLIENT_LOGOS[clientId];
+    const filename = spec.kind === 'themed' ? `${spec.name}-${effectiveTheme}` : spec.name;
+    return `/client-logos/${filename}.png`;
+  }
+  const pluginBranding = pluginBrandingById.get(clientId);
+  if (!pluginBranding) return null;
+  if (effectiveTheme === 'dark') {
+    return (
+      pluginBranding.logoDarkDataUrl ??
+      pluginBranding.logoDataUrl ??
+      pluginBranding.logoLightDataUrl ??
+      null
+    );
+  }
+  return (
+    pluginBranding.logoLightDataUrl ??
+    pluginBranding.logoDataUrl ??
+    pluginBranding.logoDarkDataUrl ??
+    null
+  );
 }

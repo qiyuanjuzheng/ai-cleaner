@@ -1,5 +1,5 @@
 import { Clock, Cpu, Folder, FolderPlus, HelpCircle } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { clientAccentById, resolveClientLogoSrc } from '../lib/theme';
 import { OTHER_AI_TEMP_CLIENT_ID, UNATTRIBUTED_TEMP_CLIENT_ID } from '../rpc/types';
 
@@ -12,6 +12,11 @@ interface ClientLogoProps {
 export function ClientLogo({ clientId, effectiveTheme, size = 20 }: ClientLogoProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const tint = clientAccentById(clientId);
+  const logoSrc = resolveClientLogoSrc(clientId, effectiveTheme);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [clientId, logoSrc]);
 
   if (clientId.startsWith('custom-')) {
     return (
@@ -67,10 +72,10 @@ export function ClientLogo({ clientId, effectiveTheme, size = 20 }: ClientLogoPr
     );
   }
 
-  const logoSrc = resolveClientLogoSrc(clientId, effectiveTheme);
   if (logoSrc && !imgFailed) {
     return (
       <img
+        key={logoSrc}
         src={logoSrc}
         alt=""
         aria-hidden="true"

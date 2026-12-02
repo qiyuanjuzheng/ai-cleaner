@@ -4,6 +4,8 @@ import {
   UNATTRIBUTED_TEMP_CLIENT_ID,
   type CleanableItemDTO,
   type CleanupFailureDTO,
+  type InstalledPluginDTO,
+  type PluginLocaleRuleCopyDTO,
   type ResolvedLocale,
   type ScanCategory,
   type UninstallBlockerDTO,
@@ -17,6 +19,78 @@ import type { MessageKey } from './messages/zh-CN';
 import { EN_INSTALL_ENTRY_NAMES, EN_PROFILE_COPY, EN_RULE_COPY } from './rules.en.generated';
 import type { Translator } from './translator';
 
+interface PluginLocaleOverlay {
+  readonly clientNames: Map<string, string>;
+  readonly profileDescriptions: Map<string, string>;
+  readonly profileProtectedSummaries: Map<string, string>;
+  readonly rules: Map<string, PluginLocaleRuleCopyDTO>;
+  readonly installEntries: Map<string, string>;
+}
+
+let pluginLocaleCatalog = new Map<string, PluginLocaleOverlay>();
+
+function hasOwn(obj: object, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(obj, key);
+}
+
+function getOrCreateOverlay(
+  catalog: Map<string, PluginLocaleOverlay>,
+  locale: string
+): PluginLocaleOverlay {
+  let overlay = catalog.get(locale);
+  if (!overlay) {
+    overlay = {
+      clientNames: new Map(),
+      profileDescriptions: new Map(),
+      profileProtectedSummaries: new Map(),
+      rules: new Map(),
+      installEntries: new Map(),
+    };
+    catalog.set(locale, overlay);
+  }
+  return overlay;
+}
+
+export function setPluginLocaleCatalog(plugins: readonly InstalledPluginDTO[]): void {
+  const next = new Map<string, PluginLocaleOverlay>();
+  // Apply non-active plugins first so active plugins always take precedence on any rule ID overlap.
+  const ordered = [
+    ...plugins.filter((plugin) => plugin.status !== 'active'),
+    ...plugins.filter((plugin) => plugin.status === 'active'),
+  ];
+  for (const plugin of ordered) {
+    if (!plugin.locales) continue;
+    for (const [locale, bundle] of Object.entries(plugin.locales)) {
+      if (!bundle) continue;
+      const overlay = getOrCreateOverlay(next, locale);
+      if (bundle.name) {
+        overlay.clientNames.set(plugin.id, bundle.name);
+      }
+      if (bundle.description) {
+        overlay.profileDescriptions.set(plugin.id, bundle.description);
+      }
+      if (bundle.protectedSummary) {
+        overlay.profileProtectedSummaries.set(plugin.id, bundle.protectedSummary);
+      }
+      if (bundle.rules) {
+        for (const [ruleId, ruleCopy] of Object.entries(bundle.rules)) {
+          if (ruleCopy && (ruleCopy.displayName || ruleCopy.explanation)) {
+            overlay.rules.set(ruleId, ruleCopy);
+          }
+        }
+      }
+      if (bundle.installEntries) {
+        for (const [entryId, entryName] of Object.entries(bundle.installEntries)) {
+          if (entryName) {
+            overlay.installEntries.set(entryId, entryName);
+          }
+        }
+      }
+    }
+  }
+  pluginLocaleCatalog = next;
+}
+
 const CATEGORY_SAFETY_KEY: Record<ScanCategory, MessageKey> = {
   sessions: 'category.safety.sessions',
   cache: 'category.safety.cache',
@@ -29,7 +103,8 @@ const CATEGORY_SAFETY_KEY: Record<ScanCategory, MessageKey> = {
 export function localizeClientName(
   clientId: string,
   fallbackName: string,
-  t: Translator<MessageKey>['t']
+  t: Translator<MessageKey>['t'],
+  locale?: ResolvedLocale
 ): string {
   if (clientId === OTHER_AI_TEMP_CLIENT_ID) {
     return t('client.otherAiTemp');
@@ -37,7 +112,11 @@ export function localizeClientName(
   if (clientId === UNATTRIBUTED_TEMP_CLIENT_ID) {
     return t('client.unattributedTemp');
   }
-  return fallbackName;
+  if (hasOwn(EN_PROFILE_COPY, clientId)) {
+    return fallbackName;
+  }
+  const resolvedLocale: ResolvedLocale = locale ?? (t('common.all') === 'All' ? 'en' : 'zh-CN');
+  return pluginLocaleCatalog.get(resolvedLocale)?.clientNames.get(clientId) ?? fallbackName;
 }
 
 export function localizeProfileDescription(
@@ -45,8 +124,10 @@ export function localizeProfileDescription(
   fallback: string,
   locale: ResolvedLocale
 ): string {
-  if (locale === 'zh-CN') return fallback;
-  return EN_PROFILE_COPY[profileId]?.description ?? fallback;
+  if (hasOwn(EN_PROFILE_COPY, profileId)) {
+    return locale === 'en' ? EN_PROFILE_COPY[profileId].description : fallback;
+  }
+  return pluginLocaleCatalog.get(locale)?.profileDescriptions.get(profileId) ?? fallback;
 }
 
 export function localizeProfileProtectedSummary(
@@ -54,8 +135,10 @@ export function localizeProfileProtectedSummary(
   fallback: string,
   locale: ResolvedLocale
 ): string {
-  if (locale === 'zh-CN') return fallback;
-  return EN_PROFILE_COPY[profileId]?.protectedSummary ?? fallback;
+  if (hasOwn(EN_PROFILE_COPY, profileId)) {
+    return locale === 'en' ? EN_PROFILE_COPY[profileId].protectedSummary : fallback;
+  }
+  return pluginLocaleCatalog.get(locale)?.profileProtectedSummaries.get(profileId) ?? fallback;
 }
 
 export interface LocalizedItemFields {
@@ -72,26 +155,58 @@ export function localizeItem(
   translator: Translator<MessageKey>
 ): LocalizedItemFields {
   const { locale, t, resolveLocalizedMessage } = translator;
-  const clientName = localizeClientName(item.clientId, item.clientName, t);
+  const clientName = localizeClientName(item.clientId, item.clientName, t, locale);
 
   if (locale === 'zh-CN') {
+    const pluginRuleCopy = !hasOwn(EN_RULE_COPY, item.ruleId)
+      ? pluginLocaleCatalog.get('zh-CN')?.rules.get(item.ruleId)
+      : undefined;
+
+    let displayName = item.displayName;
+    if (
+      !item.displayNameMessage &&
+      pluginRuleCopy?.displayName &&
+      !item.isCustom &&
+      item.category !== 'sessions' &&
+      item.displayName !== item.fileName
+    ) {
+      displayName = pluginRuleCopy.displayName;
+    }
+
+    let preferredTitle = item.preferredTitle;
+    if (!item.preferredTitleMessage && !item.sessionTitle && item.preferredTitle === item.displayName) {
+      preferredTitle = displayName;
+    }
+
+    let safetyNote = item.safetyNote;
+    if (!item.hardProtectionReason && !item.safetyNoteMessage && pluginRuleCopy?.explanation) {
+      safetyNote = pluginRuleCopy.explanation;
+    }
+
     return {
-      displayName: item.displayName,
-      preferredTitle: item.preferredTitle,
-      safetyNote: item.safetyNote,
+      displayName,
+      preferredTitle,
+      safetyNote,
       hardProtectionReason: item.hardProtectionReason,
       sourceBadge: item.sourceBadge,
       clientName,
     };
   }
 
-  const ruleCopy = EN_RULE_COPY[item.ruleId];
+  const ruleCopy: PluginLocaleRuleCopyDTO | undefined = hasOwn(EN_RULE_COPY, item.ruleId)
+    ? EN_RULE_COPY[item.ruleId]
+    : pluginLocaleCatalog.get('en')?.rules.get(item.ruleId);
 
-  // Display name: structured message > built-in rule match (when item name equals rule name / directory mode) > raw
+  // Display name: structured message > built-in/plugin rule match (when item name equals rule name / directory mode) > raw
   let displayName = item.displayName;
   if (item.displayNameMessage) {
     displayName = resolveLocalizedMessage(item.displayNameMessage, item.displayName);
-  } else if (ruleCopy && !item.isCustom && item.category !== 'sessions' && item.displayName !== item.fileName) {
+  } else if (
+    ruleCopy?.displayName &&
+    !item.isCustom &&
+    item.category !== 'sessions' &&
+    item.displayName !== item.fileName
+  ) {
     displayName = ruleCopy.displayName;
   }
 
@@ -108,13 +223,13 @@ export function localizeItem(
     ? resolveLocalizedMessage(item.hardProtectionMessage, item.hardProtectionReason)
     : undefined;
 
-  // Safety note: hardProtection > structured safetyNoteMessage > built-in rule explanation > custom category default > raw
+  // Safety note: hardProtection > structured safetyNoteMessage > built-in/plugin rule explanation > custom category default > raw
   let safetyNote: string;
   if (hardProtectionReason) {
     safetyNote = hardProtectionReason;
   } else if (item.safetyNoteMessage) {
     safetyNote = resolveLocalizedMessage(item.safetyNoteMessage, item.safetyNote);
-  } else if (ruleCopy) {
+  } else if (ruleCopy?.explanation) {
     safetyNote = ruleCopy.explanation;
   } else if (item.isCustom) {
     safetyNote = t(CATEGORY_SAFETY_KEY[item.category]);
@@ -148,20 +263,33 @@ export function localizeUninstallEntryName(
   entry: Pick<UninstallEntryDTO, 'id' | 'displayName'>,
   locale: ResolvedLocale
 ): string {
-  if (locale === 'zh-CN') return entry.displayName;
-  if (EN_INSTALL_ENTRY_NAMES[entry.id]) {
-    return EN_INSTALL_ENTRY_NAMES[entry.id];
+  const residueRuleId = entry.id.startsWith('residue-')
+    ? entry.id.slice('residue-'.length)
+    : undefined;
+
+  // Built-in static catalogs always take priority over runtime plugin overlays.
+  if (hasOwn(EN_INSTALL_ENTRY_NAMES, entry.id)) {
+    return locale === 'en' ? EN_INSTALL_ENTRY_NAMES[entry.id] : entry.displayName;
   }
-  if (EN_RULE_COPY[entry.id]) {
-    return EN_RULE_COPY[entry.id].displayName;
+  if (hasOwn(EN_RULE_COPY, entry.id)) {
+    return locale === 'en' ? EN_RULE_COPY[entry.id].displayName : entry.displayName;
   }
-  // Residue entries derived from scan rules may use `residue-<ruleId>` or `<ruleId>`
-  if (entry.id.startsWith('residue-')) {
-    const ruleId = entry.id.slice('residue-'.length);
-    if (EN_RULE_COPY[ruleId]) {
-      return EN_RULE_COPY[ruleId].displayName;
+  if (residueRuleId && hasOwn(EN_RULE_COPY, residueRuleId)) {
+    return locale === 'en' ? EN_RULE_COPY[residueRuleId].displayName : entry.displayName;
+  }
+
+  const overlay = pluginLocaleCatalog.get(locale);
+  if (overlay) {
+    const installName = overlay.installEntries.get(entry.id);
+    if (installName) return installName;
+    const ruleName = overlay.rules.get(entry.id)?.displayName;
+    if (ruleName) return ruleName;
+    if (residueRuleId) {
+      const residueName = overlay.rules.get(residueRuleId)?.displayName;
+      if (residueName) return residueName;
     }
   }
+
   return entry.displayName;
 }
 

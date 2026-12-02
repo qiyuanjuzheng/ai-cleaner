@@ -1,8 +1,17 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { CoreRpcError } from '../rpc/client';
-import type { CleanableItemDTO } from '../rpc/types';
-import { localizeError, localizeItem, localizeUninstallEntryName } from './dtoLocalizers';
+import type { CleanableItemDTO, InstalledPluginDTO } from '../rpc/types';
+import {
+  localizeClientName,
+  localizeError,
+  localizeItem,
+  localizeProfileDescription,
+  localizeProfileProtectedSummary,
+  localizeUninstallEntryName,
+  setPluginLocaleCatalog,
+} from './dtoLocalizers';
 import { en } from './messages/en';
+import { zhCN } from './messages/zh-CN';
 import { buildLocalizedSearchHints } from './searchHints';
 import { createTranslator } from './translator';
 
@@ -79,5 +88,258 @@ describe('dtoLocalizers & searchHints', () => {
 
     const recentHints = buildLocalizedSearchHints('recently', 'en', tEn.t);
     expect(recentHints.matchRecentlyModified).toBe(true);
+  });
+});
+
+describe('plugin locale catalog injection', () => {
+  const tEn = createTranslator('en', en);
+  const tZh = createTranslator('zh-CN', zhCN);
+
+  afterEach(() => {
+    setPluginLocaleCatalog([]);
+  });
+
+  const externalClientPlugin: InstalledPluginDTO = {
+    id: 'acme-ai',
+    kind: 'client',
+    version: '1.0.0',
+    name: 'Acme 智能助手',
+    description: 'Acme 本地缓存与日志清理规则',
+    enabled: true,
+    status: 'active',
+    trustTier: 'officialRegistry',
+    tampered: false,
+    ruleCount: 1,
+    droppedRules: [],
+    hasUninstall: true,
+    uninstallActive: true,
+    locales: {
+      en: {
+        name: 'Acme AI Assistant',
+        description: 'Cleanup rules for Acme AI local caches and logs',
+        protectedSummary: 'Keeps Acme account credentials and workspace settings intact',
+        rules: {
+          'acme-cache': {
+            displayName: 'Acme Network Cache',
+            explanation: 'Static HTTP cache rebuilt automatically on launch.',
+          },
+        },
+        installEntries: {
+          'acme-app': 'Acme AI Desktop App',
+        },
+      },
+      'zh-CN': {
+        name: 'Acme 智算客户端',
+        description: 'Acme 客户端缓存与运行日志清理',
+        protectedSummary: '始终保留 Acme 登录凭据与本地设置',
+        rules: {
+          'acme-cache': {
+            displayName: 'Acme 网络缓存',
+            explanation: '静态缓存，启动后自动重建。',
+          },
+        },
+        installEntries: {
+          'acme-app': 'Acme AI 桌面应用',
+        },
+      },
+    },
+  };
+
+  const extensionPlugin: InstalledPluginDTO = {
+    id: 'cursor-extra-rules',
+    kind: 'extension',
+    extendsClientId: 'cursor',
+    version: '1.0.0',
+    name: 'Cursor 扩展清理',
+    description: '补充 Cursor 额外缓存路径',
+    enabled: true,
+    status: 'active',
+    trustTier: 'localUnverified',
+    tampered: false,
+    ruleCount: 1,
+    droppedRules: [],
+    hasUninstall: false,
+    uninstallActive: false,
+    locales: {
+      en: {
+        name: 'Cursor Extra Rules',
+        description: 'Additional cache rules for Cursor',
+        rules: {
+          'cursor-extra-wasm': {
+            displayName: 'Extra WASM Cache',
+            explanation: 'Compiled WebAssembly cache regenerated automatically.',
+          },
+        },
+        installEntries: {},
+      },
+    },
+  };
+
+  const pluginItem: CleanableItemDTO = {
+    id: 'acme-ai::/Users/me/Library/Caches/AcmeAI/Cache',
+    clientId: 'acme-ai',
+    clientName: 'Acme 智能助手',
+    ruleId: 'acme-cache',
+    displayName: '应用缓存',
+    preferredTitle: '应用缓存',
+    fileName: 'Cache',
+    path: '/Users/me/Library/Caches/AcmeAI/Cache',
+    category: 'cache',
+    recommendation: 'recommended',
+    safetyNote: '应用静态缓存，清理后自动重建。',
+    requiresIndividualSelection: false,
+    bulkSelectable: true,
+    selected: false,
+    isRecentlyModified: false,
+    isSessionArtifact: false,
+    isDirectory: true,
+    isCustom: false,
+    sizeBytes: 2048,
+    fileCount: 4,
+    modifiedAt: '2026-12-01T00:00:00Z',
+  };
+
+  const extensionItem: CleanableItemDTO = {
+    ...pluginItem,
+    id: 'cursor::/Users/me/Library/Caches/Cursor/wasm',
+    clientId: 'cursor',
+    clientName: 'Cursor',
+    ruleId: 'cursor-extra-wasm',
+    displayName: '额外 WASM 缓存',
+    preferredTitle: '额外 WASM 缓存',
+    fileName: 'wasm',
+    path: '/Users/me/Library/Caches/Cursor/wasm',
+    safetyNote: '编译后的 WebAssembly 缓存，清理后可自动重建。',
+  };
+
+  it('localizes external client and extension plugin copy in English with zero CJK leaks', () => {
+    setPluginLocaleCatalog([externalClientPlugin, extensionPlugin]);
+
+    expect(localizeClientName('acme-ai', 'Acme 智能助手', tEn.t)).toBe('Acme AI Assistant');
+    expect(localizeProfileDescription('acme-ai', 'Acme 本地缓存与日志清理规则', 'en')).toBe(
+      'Cleanup rules for Acme AI local caches and logs'
+    );
+    expect(localizeProfileProtectedSummary('acme-ai', '保留登录凭据', 'en')).toBe(
+      'Keeps Acme account credentials and workspace settings intact'
+    );
+
+    const localizedClientItem = localizeItem(pluginItem, tEn);
+    expect(localizedClientItem.clientName).toBe('Acme AI Assistant');
+    expect(localizedClientItem.displayName).toBe('Acme Network Cache');
+    expect(localizedClientItem.preferredTitle).toBe('Acme Network Cache');
+    expect(localizedClientItem.safetyNote).toBe('Static HTTP cache rebuilt automatically on launch.');
+    expect(
+      `${localizedClientItem.clientName} ${localizedClientItem.displayName} ${localizedClientItem.preferredTitle} ${localizedClientItem.safetyNote}`
+    ).not.toMatch(/[\u4e00-\u9fff]/);
+
+    const localizedExtItem = localizeItem(extensionItem, tEn);
+    expect(localizedExtItem.clientName).toBe('Cursor');
+    expect(localizedExtItem.displayName).toBe('Extra WASM Cache');
+    expect(localizedExtItem.preferredTitle).toBe('Extra WASM Cache');
+    expect(localizedExtItem.safetyNote).toBe('Compiled WebAssembly cache regenerated automatically.');
+    expect(
+      `${localizedExtItem.displayName} ${localizedExtItem.safetyNote}`
+    ).not.toMatch(/[\u4e00-\u9fff]/);
+
+    expect(
+      localizeUninstallEntryName({ id: 'acme-app', displayName: 'Acme 桌面版' }, 'en')
+    ).toBe('Acme AI Desktop App');
+    expect(
+      localizeUninstallEntryName({ id: 'residue-acme-cache', displayName: '应用缓存' }, 'en')
+    ).toBe('Acme Network Cache');
+  });
+
+  it('supports zh-CN locale overrides for plugins authored in English', () => {
+    setPluginLocaleCatalog([externalClientPlugin]);
+
+    expect(localizeClientName('acme-ai', 'Acme AI', tZh.t)).toBe('Acme 智算客户端');
+    expect(localizeProfileDescription('acme-ai', 'English description', 'zh-CN')).toBe(
+      'Acme 客户端缓存与运行日志清理'
+    );
+    expect(localizeProfileProtectedSummary('acme-ai', 'English protected', 'zh-CN')).toBe(
+      '始终保留 Acme 登录凭据与本地设置'
+    );
+    const localizedZhItem = localizeItem(
+      {
+        ...pluginItem,
+        clientName: 'Acme AI',
+        displayName: 'App Cache',
+        preferredTitle: 'App Cache',
+        safetyNote: 'Rebuilt automatically.',
+      },
+      tZh
+    );
+    expect(localizedZhItem.clientName).toBe('Acme 智算客户端');
+    expect(localizedZhItem.displayName).toBe('Acme 网络缓存');
+    expect(localizedZhItem.preferredTitle).toBe('Acme 网络缓存');
+    expect(localizedZhItem.safetyNote).toBe('静态缓存，启动后自动重建。');
+    expect(
+      localizeUninstallEntryName({ id: 'acme-app', displayName: 'Acme Desktop' }, 'zh-CN')
+    ).toBe('Acme AI 桌面应用');
+  });
+
+  it('resets plugin locale overlays cleanly when called with an empty list', () => {
+    setPluginLocaleCatalog([externalClientPlugin, extensionPlugin]);
+    expect(localizeProfileDescription('acme-ai', '默认中文描述', 'en')).toBe(
+      'Cleanup rules for Acme AI local caches and logs'
+    );
+
+    setPluginLocaleCatalog([]);
+
+    expect(localizeClientName('acme-ai', 'Acme 智能助手', tEn.t)).toBe('Acme 智能助手');
+    expect(localizeProfileDescription('acme-ai', '默认中文描述', 'en')).toBe('默认中文描述');
+    expect(localizeProfileProtectedSummary('acme-ai', '默认保护说明', 'en')).toBe('默认保护说明');
+    expect(localizeItem(pluginItem, tEn).displayName).toBe('应用缓存');
+    expect(localizeItem(extensionItem, tEn).safetyNote).toBe(
+      '编译后的 WebAssembly 缓存，清理后可自动重建。'
+    );
+    expect(localizeUninstallEntryName({ id: 'acme-app', displayName: 'Acme 桌面版' }, 'en')).toBe(
+      'Acme 桌面版'
+    );
+  });
+
+  it('localizes plugin core errors, dropped rule messages, and host.plugins errors in English', () => {
+    const coreKeys = [
+      'plugin.error.manifestUnreadable',
+      'plugin.error.invalidManifest',
+      'plugin.error.unsupportedSchemaVersion',
+      'plugin.error.invalidId',
+      'plugin.error.directoryMismatch',
+      'plugin.error.coreVersionTooOld',
+      'plugin.error.idConflictsWithBuiltIn',
+      'plugin.error.duplicateId',
+      'plugin.error.targetClientMissing',
+      'plugin.error.extensionUninstallNotAllowed',
+    ] as const;
+
+    for (const key of coreKeys) {
+      const msg = tEn.resolveLocalizedMessage({ key }, '中文兜底');
+      expect(msg).not.toBe('中文兜底');
+      expect(msg).not.toMatch(/[\u4e00-\u9fff]/);
+    }
+
+    expect(
+      tEn.resolveLocalizedMessage(
+        { key: 'plugin.rule.dropped.idCollision', params: { ruleID: 'dup-rule' } },
+        '中文兜底'
+      )
+    ).toContain('dup-rule');
+    expect(
+      tEn.resolveLocalizedMessage(
+        { key: 'plugin.rule.dropped.invalidPath', params: { path: '{home}/../etc' } },
+        '中文兜底'
+      )
+    ).toContain('{home}/../etc');
+
+    const hostErr = localizeError(
+      {
+        code: 'host.plugins.checksumMismatch',
+        params: { file: 'manifest.json' },
+        message: '插件文件 manifest.json SHA-256 校验失败',
+      },
+      tEn
+    );
+    expect(hostErr).toContain('manifest.json');
+    expect(hostErr).not.toMatch(/[\u4e00-\u9fff]/);
   });
 });

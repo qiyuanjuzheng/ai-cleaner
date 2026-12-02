@@ -37,6 +37,13 @@ const WINDOWS_RESERVED_NAMES: &[&str] = &[
 ];
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(1);
+static PLUGIN_MUTATION_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn lock_plugin_mutations() -> std::sync::MutexGuard<'static, ()> {
+    PLUGIN_MUTATION_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -803,12 +810,55 @@ impl PluginManager {
         Some((cache, mtime))
     }
 
-    fn load_state_lenient(&self) -> PluginStateFile {
+    fn load_state_lenient(&self) -> Result<PluginStateFile, HostError> {
         let path = self.state_file_path();
-        let Ok(bytes) = read_bounded_regular_file(&path, MAX_STATE_BYTES) else {
-            return PluginStateFile::default();
+        let bytes = match fs::symlink_metadata(&path) {
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(PluginStateFile::default()),
+            Err(e) => {
+                return Err(HostError::with_params(
+                    "host.plugins.ioError",
+                    json!({ "detail": e.to_string() }),
+                    format!("无法读取插件状态文件元数据：{e}"),
+                ));
+            }
+            Ok(meta) => {
+                if is_symlink_or_reparse(&meta) {
+                    return Err(HostError::with_params(
+                        "host.plugins.symlinkRejected",
+                        json!({ "path": path.to_string_lossy() }),
+                        "插件状态文件为符号链接，已拒绝访问",
+                    ));
+                }
+                read_bounded_regular_file(&path, MAX_STATE_BYTES)?
+            }
         };
-        serde_json::from_slice(&bytes).unwrap_or_default()
+
+        let Ok(Value::Object(root)) = serde_json::from_slice::<Value>(&bytes) else {
+            return Ok(PluginStateFile::default());
+        };
+
+        let schema_version = root
+            .get("schemaVersion")
+            .and_then(Value::as_u64)
+            .and_then(|v| u32::try_from(v).ok())
+            .unwrap_or(1);
+
+        let mut plugins = BTreeMap::new();
+        if let Some(Value::Object(entries)) = root.get("plugins") {
+            for (key, value) in entries {
+                if !value.is_object() {
+                    continue;
+                }
+                if let Ok(record) = serde_json::from_value::<PluginStateRecord>(value.clone()) {
+                    plugins.insert(key.clone(), record);
+                }
+            }
+        }
+
+        Ok(PluginStateFile {
+            schema_version,
+            plugins,
+        })
     }
 
     fn save_state_atomic(&self, state: &PluginStateFile) -> Result<(), HostError> {
@@ -1115,24 +1165,27 @@ impl PluginManager {
         })?;
         let version = manifest_version.unwrap_or(entry.version);
 
-        self.replace_installed_dir_atomic(plugin_id, &mut staging)?;
+        {
+            let _guard = lock_plugin_mutations();
+            let mut state = self.load_state_lenient()?;
+            self.replace_installed_dir_atomic(plugin_id, &mut staging)?;
 
-        let mut state = self.load_state_lenient();
-        let enabled = state
-            .plugins
-            .get(plugin_id)
-            .map(|existing| existing.enabled)
-            .unwrap_or(true);
-        state.plugins.insert(
-            plugin_id.to_string(),
-            PluginStateRecord {
-                enabled,
-                trust_tier: "officialRegistry".to_string(),
-                manifest_sha256: Some(manifest_sha256.clone()),
-                installed_at: Some(now_rfc3339_utc()),
-            },
-        );
-        self.save_state_atomic(&state)?;
+            let enabled = state
+                .plugins
+                .get(plugin_id)
+                .map(|existing| existing.enabled)
+                .unwrap_or(true);
+            state.plugins.insert(
+                plugin_id.to_string(),
+                PluginStateRecord {
+                    enabled,
+                    trust_tier: "officialRegistry".to_string(),
+                    manifest_sha256: Some(manifest_sha256.clone()),
+                    installed_at: Some(now_rfc3339_utc()),
+                },
+            );
+            self.save_state_atomic(&state)?;
+        }
 
         Ok(PluginInstallResult {
             id: plugin_id.to_string(),
@@ -1298,19 +1351,22 @@ impl PluginManager {
             }
         }
 
-        self.replace_installed_dir_atomic(&header.id, &mut staging)?;
+        {
+            let _guard = lock_plugin_mutations();
+            let mut state = self.load_state_lenient()?;
+            self.replace_installed_dir_atomic(&header.id, &mut staging)?;
 
-        let mut state = self.load_state_lenient();
-        state.plugins.insert(
-            header.id.clone(),
-            PluginStateRecord {
-                enabled: true,
-                trust_tier: "localUnverified".to_string(),
-                manifest_sha256: Some(manifest_sha256.clone()),
-                installed_at: Some(now_rfc3339_utc()),
-            },
-        );
-        self.save_state_atomic(&state)?;
+            state.plugins.insert(
+                header.id.clone(),
+                PluginStateRecord {
+                    enabled: true,
+                    trust_tier: "localUnverified".to_string(),
+                    manifest_sha256: Some(manifest_sha256.clone()),
+                    installed_at: Some(now_rfc3339_utc()),
+                },
+            );
+            self.save_state_atomic(&state)?;
+        }
 
         Ok(PluginInstallResult {
             id: header.id,
@@ -1323,10 +1379,11 @@ impl PluginManager {
     pub fn remove(&self, plugin_id: &str) -> Result<(), HostError> {
         validate_plugin_id(plugin_id)?;
 
+        let _guard = lock_plugin_mutations();
+        let mut state = self.load_state_lenient()?;
         let target_dir = self.installed_root().join(plugin_id);
         remove_path_safely(&target_dir)?;
 
-        let mut state = self.load_state_lenient();
         if state.plugins.remove(plugin_id).is_some() {
             self.save_state_atomic(&state)?;
         }
@@ -2189,5 +2246,208 @@ mod tests {
         )
         .unwrap();
         assert!(!state.plugins.contains_key("removable-pack"));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn concurrent_installs_preserve_both_entries_in_state() {
+        let tmp = TempDir::new("concurrent-installs");
+        let alpha_manifest = sample_manifest_bytes("alpha-ai", "1.0.0");
+        let beta_manifest = sample_manifest_bytes("beta-ai", "2.0.0");
+        let alpha_sha = sha256_hex(&alpha_manifest);
+        let beta_sha = sha256_hex(&beta_manifest);
+
+        let base_url = "https://example.invalid/plugins/".to_string();
+        let registry_url = format!("{base_url}registry.json");
+        let registry_bytes = serde_json::to_vec_pretty(&json!({
+            "registryVersion": "1.0",
+            "generatedAt": "2026-12-01T00:00:00Z",
+            "baseUrl": base_url,
+            "plugins": [
+                {
+                    "id": "alpha-ai",
+                    "kind": "client",
+                    "version": "1.0.0",
+                    "minCoreVersion": "2.0.0",
+                    "name": "Alpha AI",
+                    "description": "Alpha rules",
+                    "platforms": ["macos", "windows", "linux"],
+                    "hasUninstall": false,
+                    "files": {
+                        "manifest.json": {
+                            "sha256": alpha_sha,
+                            "bytes": alpha_manifest.len()
+                        }
+                    }
+                },
+                {
+                    "id": "beta-ai",
+                    "kind": "client",
+                    "version": "2.0.0",
+                    "minCoreVersion": "2.0.0",
+                    "name": "Beta AI",
+                    "description": "Beta rules",
+                    "platforms": ["macos", "windows", "linux"],
+                    "hasUninstall": false,
+                    "files": {
+                        "manifest.json": {
+                            "sha256": beta_sha,
+                            "bytes": beta_manifest.len()
+                        }
+                    }
+                }
+            ]
+        }))
+        .unwrap();
+
+        let mut responses = HashMap::new();
+        responses.insert(registry_url.clone(), registry_bytes);
+        responses.insert(
+            format!("{base_url}alpha-ai/manifest.json"),
+            alpha_manifest.clone(),
+        );
+        responses.insert(
+            format!("{base_url}beta-ai/manifest.json"),
+            beta_manifest.clone(),
+        );
+        let responses = Arc::new(responses);
+
+        let make_manager = |resp: Arc<HashMap<String, Vec<u8>>>| {
+            PluginManager::with_mock_transport(
+                tmp.path().to_path_buf(),
+                registry_url.clone(),
+                Arc::new(move |url| resp.get(url).cloned().ok_or_else(|| format!("404: {url}"))),
+            )
+        };
+
+        let m1 = Arc::new(make_manager(Arc::clone(&responses)));
+        let m2 = Arc::new(make_manager(responses));
+
+        let (r1, r2) = tokio::join!(
+            tokio::spawn(async move { m1.install_from_registry("alpha-ai").await }),
+            tokio::spawn(async move { m2.install_from_registry("beta-ai").await }),
+        );
+        let res_alpha = r1.expect("alpha task").expect("install alpha-ai");
+        let res_beta = r2.expect("beta task").expect("install beta-ai");
+        assert_eq!(res_alpha.manifest_sha256, alpha_sha);
+        assert_eq!(res_beta.manifest_sha256, beta_sha);
+
+        assert!(tmp.path().join("installed/alpha-ai/manifest.json").is_file());
+        assert!(tmp.path().join("installed/beta-ai/manifest.json").is_file());
+
+        let state: PluginStateFile = serde_json::from_str(
+            &fs::read_to_string(tmp.path().join("plugins-state.json")).unwrap(),
+        )
+        .unwrap();
+        let alpha_rec = state.plugins.get("alpha-ai").expect("alpha-ai in state");
+        let beta_rec = state.plugins.get("beta-ai").expect("beta-ai in state");
+        assert_eq!(alpha_rec.trust_tier, "officialRegistry");
+        assert_eq!(alpha_rec.manifest_sha256.as_deref(), Some(alpha_sha.as_str()));
+        assert_eq!(beta_rec.trust_tier, "officialRegistry");
+        assert_eq!(beta_rec.manifest_sha256.as_deref(), Some(beta_sha.as_str()));
+    }
+
+    #[test]
+    fn malformed_state_entry_is_skipped_without_wiping_valid_siblings() {
+        let tmp = TempDir::new("malformed-state-entry");
+        let plugins_root = tmp.path().join("plugins");
+        fs::create_dir_all(&plugins_root).unwrap();
+
+        let keep_sha = sha256_hex(b"keep-manifest");
+        let seeded_state = json!({
+            "schemaVersion": 1,
+            "plugins": {
+                "keep-ai": {
+                    "enabled": false,
+                    "trustTier": "officialRegistry",
+                    "manifestSha256": keep_sha,
+                    "installedAt": "2026-12-01T00:00:00Z"
+                },
+                "broken-str": "not-an-object",
+                "broken-type": {
+                    "enabled": "not-a-bool",
+                    "trustTier": "officialRegistry"
+                }
+            }
+        });
+        fs::write(
+            plugins_root.join("plugins-state.json"),
+            serde_json::to_vec_pretty(&seeded_state).unwrap(),
+        )
+        .unwrap();
+
+        let manager = PluginManager::with_mock_transport(
+            plugins_root.clone(),
+            OFFICIAL_REGISTRY_URL.to_string(),
+            Arc::new(|_| Err("offline".to_string())),
+        );
+
+        let src_dir = tmp.path().join("new-pack-src");
+        fs::create_dir_all(&src_dir).unwrap();
+        fs::write(
+            src_dir.join("manifest.json"),
+            sample_manifest_bytes("new-pack", "1.0.0"),
+        )
+        .unwrap();
+        manager.import_local(&src_dir).expect("import new-pack");
+
+        let state: PluginStateFile = serde_json::from_str(
+            &fs::read_to_string(plugins_root.join("plugins-state.json")).unwrap(),
+        )
+        .unwrap();
+        let kept = state.plugins.get("keep-ai").expect("keep-ai must survive");
+        assert!(!kept.enabled);
+        assert_eq!(kept.trust_tier, "officialRegistry");
+        assert_eq!(kept.manifest_sha256.as_deref(), Some(keep_sha.as_str()));
+        assert!(state.plugins.contains_key("new-pack"));
+        assert!(!state.plugins.contains_key("broken-str"));
+        assert!(!state.plugins.contains_key("broken-type"));
+
+        manager.remove("new-pack").expect("remove new-pack");
+        let after_remove: PluginStateFile = serde_json::from_str(
+            &fs::read_to_string(plugins_root.join("plugins-state.json")).unwrap(),
+        )
+        .unwrap();
+        assert!(after_remove.plugins.contains_key("keep-ai"));
+        assert!(!after_remove.plugins.contains_key("new-pack"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlinked_state_file_returns_error_without_clobbering_target() {
+        let tmp = TempDir::new("symlink-state");
+        let plugins_root = tmp.path().join("plugins");
+        fs::create_dir_all(&plugins_root).unwrap();
+
+        let outside_target = tmp.path().join("outside-secret.json");
+        fs::write(&outside_target, b"do-not-overwrite").unwrap();
+        std::os::unix::fs::symlink(&outside_target, plugins_root.join("plugins-state.json"))
+            .unwrap();
+
+        let manager = PluginManager::with_mock_transport(
+            plugins_root.clone(),
+            OFFICIAL_REGISTRY_URL.to_string(),
+            Arc::new(|_| Err("offline".to_string())),
+        );
+
+        let src_dir = tmp.path().join("src");
+        fs::create_dir_all(&src_dir).unwrap();
+        fs::write(
+            src_dir.join("manifest.json"),
+            sample_manifest_bytes("blocked-pack", "1.0.0"),
+        )
+        .unwrap();
+
+        let import_err = manager
+            .import_local(&src_dir)
+            .expect_err("import must reject symlinked plugins-state.json");
+        assert_eq!(import_err.code, "host.plugins.symlinkRejected");
+        assert!(!plugins_root.join("installed/blocked-pack").exists());
+        assert_eq!(fs::read(&outside_target).unwrap(), b"do-not-overwrite");
+
+        let remove_err = manager
+            .remove("blocked-pack")
+            .expect_err("remove must reject symlinked plugins-state.json");
+        assert_eq!(remove_err.code, "host.plugins.symlinkRejected");
+        assert_eq!(fs::read(&outside_target).unwrap(), b"do-not-overwrite");
     }
 }

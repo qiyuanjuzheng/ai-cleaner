@@ -1375,4 +1375,168 @@ final class ClientPackLoaderTests: XCTestCase {
         let profile = try XCTUnwrap(result.mergedProfiles.first { $0.id == "ws-plugin" })
         XCTAssertEqual(profile.rules.map(\.id), ["ws-valid-subdir", "ws-valid-dot"])
     }
+
+    // MARK: - 13. Extension Pack Rules Are Scanned But Excluded From UninstallPlanner
+
+    func testExtensionPackRulesAreScannedButExcludedFromUninstallPlanner() throws {
+        struct EmptyProcessLister: RunningProcessListing {
+            func runningExecutables() -> [String] { [] }
+        }
+
+        let extManifest = """
+        {
+          "schemaVersion": "1.0",
+          "id": "codex-unverified-ext",
+          "kind": "extension",
+          "extendsClientId": "codex",
+          "version": "1.0.0",
+          "minCoreVersion": "2.0.0",
+          "name": "Codex Unverified Extension",
+          "description": "本地未验证扩展规则不应进入卸载计划",
+          "platforms": {
+            "macos": {
+              "rules": [
+                {
+                  "id": "codex-ext-cache",
+                  "displayName": "Codex 扩展缓存",
+                  "path": "{caches}/CodexUnverifiedExtCache",
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "扩展声明的缓存目录，仅用于扫描清理。"
+                },
+                {
+                  "id": "codex-ext-sessions",
+                  "displayName": "Codex 扩展会话",
+                  "path": "{caches}/CodexUnverifiedExtSessions",
+                  "category": "sessions",
+                  "mode": "directory",
+                  "explanation": "扩展声明的会话目录，不应进入卸载计划。"
+                }
+              ]
+            },
+            "windows": {
+              "rules": [
+                {
+                  "id": "codex-ext-cache",
+                  "displayName": "Codex 扩展缓存",
+                  "path": "{localAppData}/CodexUnverifiedExtCache",
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "扩展声明的缓存目录，仅用于扫描清理。"
+                },
+                {
+                  "id": "codex-ext-sessions",
+                  "displayName": "Codex 扩展会话",
+                  "path": "{localAppData}/CodexUnverifiedExtSessions",
+                  "category": "sessions",
+                  "mode": "directory",
+                  "explanation": "扩展声明的会话目录，不应进入卸载计划。"
+                }
+              ]
+            },
+            "linux": {
+              "rules": [
+                {
+                  "id": "codex-ext-cache",
+                  "displayName": "Codex 扩展缓存",
+                  "path": "{xdgCache}/CodexUnverifiedExtCache",
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "扩展声明的缓存目录，仅用于扫描清理。"
+                },
+                {
+                  "id": "codex-ext-sessions",
+                  "displayName": "Codex 扩展会话",
+                  "path": "{xdgCache}/CodexUnverifiedExtSessions",
+                  "category": "sessions",
+                  "mode": "directory",
+                  "explanation": "扩展声明的会话目录，不应进入卸载计划。"
+                }
+              ]
+            }
+          }
+        }
+        """
+
+        _ = try installPack(directoryName: "codex-unverified-ext", manifestJSON: extManifest)
+
+        let baseProfiles = builtInProfiles()
+        let baseSpecs = builtInInstallSpecs()
+        let result = makeLoader().loadAndMerge(
+            builtInProfiles: baseProfiles,
+            builtInInstallSpecs: baseSpecs
+        )
+
+        let extSnap = try XCTUnwrap(result.snapshots.first { $0.id == "codex-unverified-ext" })
+        XCTAssertEqual(extSnap.status, .active)
+        XCTAssertEqual(extSnap.trustTier, .localUnverified)
+        XCTAssertEqual(extSnap.ruleCount, 2)
+
+        let mergedCodex = try XCTUnwrap(result.mergedProfiles.first { $0.id == "codex" })
+        let extCacheRule = try XCTUnwrap(mergedCodex.rules.first { $0.id == "codex-ext-cache" })
+        let extSessionsRule = try XCTUnwrap(mergedCodex.rules.first { $0.id == "codex-ext-sessions" })
+        let builtInCacheRule = try XCTUnwrap(mergedCodex.rules.first { $0.id == "codex-cli-cache" })
+        XCTAssertFalse(extCacheRule.includeInUninstall)
+        XCTAssertFalse(extSessionsRule.includeInUninstall)
+        XCTAssertTrue(builtInCacheRule.includeInUninstall)
+
+        // Materialize extension directories AND a built-in codex cache directory on disk.
+        let fm = FileManager.default
+        let extCacheURL = extCacheRule.resolveURL(homeDirectory: platform.homeDirectory)
+        let extSessionsURL = extSessionsRule.resolveURL(homeDirectory: platform.homeDirectory)
+        let builtInCacheURL = builtInCacheRule.resolveURL(homeDirectory: platform.homeDirectory)
+        for dir in [extCacheURL, extSessionsURL, builtInCacheURL] {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            try Data("payload".utf8).write(to: dir.appendingPathComponent("data.bin"))
+        }
+
+        // 1. ScanEngine.scan() MUST discover the extension pack's items under "codex".
+        let scanner = ScanEngine(
+            builtInProfiles: result.mergedProfiles,
+            safetyGuard: safetyGuard,
+            systemTempRoot: nil,
+            platform: platform
+        )
+        let report = scanner.scan()
+        let scannedRuleIDs = Set(report.allItems.filter { $0.clientID == "codex" }.map(\.ruleID))
+        XCTAssertTrue(scannedRuleIDs.contains("codex-ext-cache"))
+        XCTAssertTrue(scannedRuleIDs.contains("codex-ext-sessions"))
+        XCTAssertTrue(scannedRuleIDs.contains("codex-cli-cache"))
+
+        // 2. UninstallPlanner.plan(...) MUST NOT include extension pack rules at any tier.
+        let planner = UninstallPlanner(
+            platform: platform,
+            safetyGuard: safetyGuard,
+            profiles: result.mergedProfiles,
+            specs: result.mergedInstallSpecs,
+            runner: PackageManagerRunner(platform: platform, searchDirectories: []),
+            processLister: EmptyProcessLister()
+        )
+
+        let defaultPlan = try planner.plan(
+            clientID: "codex",
+            includeUserData: false,
+            includeCredentials: false
+        )
+        let defaultEntryIDs = Set(defaultPlan.entries.map(\.id))
+        let defaultPaths = Set(defaultPlan.entries.compactMap { $0.url.map(PlatformPath.normalize) })
+        XCTAssertTrue(defaultEntryIDs.contains("rule:codex-cli-cache"))
+        XCTAssertFalse(defaultEntryIDs.contains("rule:codex-ext-cache"))
+        XCTAssertFalse(defaultEntryIDs.contains("rule:codex-ext-sessions"))
+        XCTAssertFalse(defaultPaths.contains(PlatformPath.normalize(extCacheURL)))
+        XCTAssertFalse(defaultPaths.contains(PlatformPath.normalize(extSessionsURL)))
+
+        let fullPlan = try planner.plan(
+            clientID: "codex",
+            includeUserData: true,
+            includeCredentials: true
+        )
+        let fullEntryIDs = Set(fullPlan.entries.map(\.id))
+        let fullPaths = Set(fullPlan.entries.compactMap { $0.url.map(PlatformPath.normalize) })
+        XCTAssertFalse(fullPlan.entries.isEmpty)
+        XCTAssertFalse(fullEntryIDs.contains("rule:codex-ext-cache"))
+        XCTAssertFalse(fullEntryIDs.contains("rule:codex-ext-sessions"))
+        XCTAssertFalse(fullPaths.contains(PlatformPath.normalize(extCacheURL)))
+        XCTAssertFalse(fullPaths.contains(PlatformPath.normalize(extSessionsURL)))
+    }
 }

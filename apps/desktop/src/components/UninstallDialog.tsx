@@ -73,7 +73,8 @@ export function UninstallDialog({
   'data-state': dataState,
   onAnimationEnd,
 }: UninstallDialogProps) {
-  const { t, locale, translator } = useI18n();
+  const { t, locale, translator, localizeClientName } = useI18n();
+  const displayClientName = localizeClientName(client.id, client.name);
   const [includeUserData, setIncludeUserData] = useState(false);
   const [includeCredentials, setIncludeCredentials] = useState(false);
   const [acknowledgedDataLoss, setAcknowledgedDataLoss] = useState(false);
@@ -158,7 +159,7 @@ export function UninstallDialog({
   }, [plan]);
 
   const needsCredentialsConfirm = Boolean(plan?.includeCredentials);
-  const nameMatches = confirmNameInput.trim() === client.name;
+  const nameMatches = confirmNameInput.trim() === displayClientName;
   const canConfirm =
     !loadingPreview &&
     !isExecuting &&
@@ -235,8 +236,8 @@ export function UninstallDialog({
           <div style={{ flex: 1, minWidth: 0 }}>
             <h3 style={{ margin: '0 0 3px', fontSize: 17, fontWeight: 700 }}>
               {executionResult
-                ? t('uninstall.titleDone', { client: client.name })
-                : t('uninstall.title', { client: client.name })}
+                ? t('uninstall.titleDone', { client: displayClientName })
+                : t('uninstall.title', { client: displayClientName })}
             </h3>
             <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
               {executionResult ? (
@@ -790,7 +791,7 @@ export function UninstallDialog({
                   value={confirmNameInput}
                   disabled={isExecuting}
                   onChange={(e) => setConfirmNameInput(e.target.value)}
-                  placeholder={t('uninstall.typeNamePlaceholder', { client: client.name })}
+                  placeholder={t('uninstall.typeNamePlaceholder', { client: displayClientName })}
                   aria-label={t('uninstall.typeNameAria')}
                   data-testid="uninstall-confirm-name-input"
                   style={{ width: '100%' }}

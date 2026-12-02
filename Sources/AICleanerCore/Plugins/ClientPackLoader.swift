@@ -185,7 +185,7 @@ public struct ClientPackLoader: Sendable {
                 continue
             }
 
-            let compiled = compileRules(from: currentPlatformEntry.rules)
+            let compiled = compileRules(from: currentPlatformEntry.rules, includeInUninstall: false)
             switch compiled {
             case let .failure(error):
                 snapshotsBySlot[slot] = makeErrorSnapshot(
@@ -590,7 +590,10 @@ public struct ClientPackLoader: Sendable {
         let message: LocalizedMessage
     }
 
-    private func compileRules(from entries: [RawRuleEntry]) -> Result<CompiledRulesResult, RuleCompileError> {
+    private func compileRules(
+        from entries: [RawRuleEntry],
+        includeInUninstall: Bool = true
+    ) -> Result<CompiledRulesResult, RuleCompileError> {
         var expandedRules: [RawDirectRule] = []
         for entry in entries {
             switch entry {
@@ -799,7 +802,8 @@ public struct ClientPackLoader: Sendable {
                     anyMarkers: anyMarkers,
                     lockFiles: lockFiles,
                     worktreeSubpath: rawRule.worktreeSubpath,
-                    promptExtraction: rawRule.promptExtraction
+                    promptExtraction: rawRule.promptExtraction,
+                    includeInUninstall: includeInUninstall
                 )
 
                 // Every non-protected rule MUST pass SafetyGuard before entering the catalog.

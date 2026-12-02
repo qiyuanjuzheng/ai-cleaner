@@ -497,6 +497,29 @@ describe('English views and modals', () => {
               errorMessage: { key: 'plugin.error.invalidManifest' },
             },
           ]}
+          builtInClients={[
+            {
+              id: 'codex',
+              name: 'Codex',
+              symbolName: 'cpu',
+              accentToken: 'codex',
+              description: '中文描述回退测试',
+              protectedSummary: '中文保护范围回退测试',
+              enabled: true,
+              ruleCount: 1,
+              hasUninstall: true,
+              tempSignatures: ['codex-*', 'com.openai.codex'],
+              rules: [
+                {
+                  id: 'codex-cli-cache',
+                  displayName: '中文规则名回退测试',
+                  category: 'cache',
+                  path: '~/.codex/cache',
+                  recommendation: 'recommended',
+                },
+              ],
+            },
+          ]}
           loadingPlugins={false}
           registryResponse={{
             registry: {
@@ -565,6 +588,13 @@ describe('English views and modals', () => {
     expect(screen.getByTestId('plugin-details-panel-tampered-ext')).toHaveTextContent(
       'manifest.json is malformed or contains invalid fields'
     );
+    expect(container.textContent ?? '').not.toMatch(CJK_RE);
+
+    // Switch to Built-in tab, expand details, and assert zero CJK
+    fireEvent.click(screen.getByTestId('plugins-tab-builtin'));
+    expect(screen.getByTestId('builtin-card-codex')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('builtin-details-btn-codex'));
+    expect(screen.getByTestId('builtin-details-panel-codex')).toHaveTextContent('Codex CLI Cache');
     expect(container.textContent ?? '').not.toMatch(CJK_RE);
 
     // Switch to Community Registry tab and open Install modal, assert zero CJK

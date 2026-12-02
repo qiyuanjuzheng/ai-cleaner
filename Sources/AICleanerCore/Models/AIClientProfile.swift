@@ -34,6 +34,18 @@ public enum TempSignatureMatcher: Codable, Hashable, Sendable {
         }
     }
 
+    /// 面向 UI 展示的简明通配符形式（如 `opencode`、`codex-*`、`pi-bash-*.log`）
+    public var displayPattern: String {
+        switch self {
+        case let .exact(expected):
+            return expected
+        case let .prefix(prefix):
+            return "\(prefix)*"
+        case let .prefixAndSuffix(prefix, suffix):
+            return "\(prefix)*\(suffix)"
+        }
+    }
+
     private enum CodingKeys: String, CodingKey {
         case exact, prefix, suffix
     }

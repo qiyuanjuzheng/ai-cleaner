@@ -51,6 +51,7 @@ import { useWindowVisibility } from './lib/useWindowVisibility';
 import { ITEMS_PAGE_SIZE } from './lib/virtualRows';
 import { CoreClient, CoreRpcError, ScanNotFoundError } from './rpc/client';
 import type {
+  BuiltInClientPackDTO,
   CleanableItemDTO,
   CleanupHistoryRecordDTO,
   CleanupResultDTO,
@@ -241,6 +242,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
 
   // Client plugins state
   const [plugins, setPlugins] = useState<InstalledPluginDTO[]>([]);
+  const [builtInClients, setBuiltInClients] = useState<BuiltInClientPackDTO[]>([]);
   const [loadingPlugins, setLoadingPlugins] = useState(false);
   const [registryResponse, setRegistryResponse] = useState<RegistryFetchResponse | null>(null);
   const [loadingRegistry, setLoadingRegistry] = useState(false);
@@ -387,6 +389,9 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
         if (res && Array.isArray(res.plugins)) {
           applyPluginCatalogs(res.plugins);
         }
+        if (res && Array.isArray(res.builtInClients)) {
+          setBuiltInClients(res.builtInClients);
+        }
       } catch (err) {
         if (!silent) {
           handleCoreError(err);
@@ -429,6 +434,9 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
         applyPluginCatalogs(res.plugins);
         clearSidebarIfPluginInactive(res.plugins);
       }
+      if (res && Array.isArray(res.builtInClients)) {
+        setBuiltInClients(res.builtInClients);
+      }
     } catch (err) {
       handleCoreError(err);
     } finally {
@@ -443,27 +451,38 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
       try {
         const res = await core.setPluginEnabled(id, enabled);
         let nextPlugins: InstalledPluginDTO[] | null = null;
+        let nextBuiltIn: BuiltInClientPackDTO[] | null = null;
         if (typeof core.listPlugins === 'function') {
           const listRes = await core.listPlugins();
           if (listRes && Array.isArray(listRes.plugins)) {
             nextPlugins = listRes.plugins;
           }
+          if (listRes && Array.isArray(listRes.builtInClients)) {
+            nextBuiltIn = listRes.builtInClients;
+          }
         }
         if (nextPlugins) {
           applyPluginCatalogs(nextPlugins);
-          if (!enabled) {
+          if (!enabled && res?.plugin) {
             clearSidebarIfPluginInactive(nextPlugins, id);
           }
         } else if (res?.plugin) {
+          const updatedPlugin = res.plugin;
           setPlugins((prev) => {
-            const updated = prev.map((p) => (p.id === id ? res.plugin : p));
+            const updated = prev.map((p) => (p.id === id ? updatedPlugin : p));
             setPluginBrandingCatalog(updated);
             setPluginLocaleCatalog(updated);
             return updated;
           });
           if (!enabled) {
-            clearSidebarIfPluginInactive([res.plugin], id);
+            clearSidebarIfPluginInactive([updatedPlugin], id);
           }
+        }
+        if (nextBuiltIn) {
+          setBuiltInClients(nextBuiltIn);
+        } else if (res?.builtInClient) {
+          const updatedBuiltIn = res.builtInClient;
+          setBuiltInClients((prev) => prev.map((c) => (c.id === id ? updatedBuiltIn : c)));
         }
       } catch (err) {
         handleCoreError(err);
@@ -1519,6 +1538,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
             effectiveTheme={effectiveTheme}
             hostPlatform={platform}
             plugins={plugins}
+            builtInClients={builtInClients}
             loadingPlugins={loadingPlugins}
             registryResponse={registryResponse}
             loadingRegistry={loadingRegistry}

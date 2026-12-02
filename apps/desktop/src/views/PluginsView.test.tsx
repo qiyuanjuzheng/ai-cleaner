@@ -2,8 +2,62 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { describe, expect, it, vi } from 'vitest';
 import { LocaleProvider } from '../i18n';
 import type { PluginRegistryEntry, RegistryFetchResponse } from '../lib/pluginHost';
-import type { InstalledPluginDTO } from '../rpc/types';
+import type { BuiltInClientPackDTO, InstalledPluginDTO } from '../rpc/types';
 import { isNewerSemVer, PluginsView, type PluginsViewProps } from './PluginsView';
+
+function makeBuiltInClients(): BuiltInClientPackDTO[] {
+  return [
+    {
+      id: 'codex',
+      name: 'Codex',
+      symbolName: 'cpu',
+      accentToken: 'codex',
+      description: 'OpenAI Codex CLI 与桌面端的聊天会话、临时产物、渲染缓存与日志',
+      protectedSummary: '已锁定保护 auth.json、config.toml',
+      enabled: true,
+      ruleCount: 2,
+      hasUninstall: true,
+      tempSignatures: ['codex-*', 'com.openai.codex'],
+      rules: [
+        {
+          id: 'codex-cli-cache',
+          displayName: 'Codex CLI 缓存',
+          category: 'cache',
+          path: '~/.codex/cache',
+          recommendation: 'recommended',
+        },
+        {
+          id: 'codex-sessions',
+          displayName: '聊天会话记录',
+          category: 'sessions',
+          path: '~/.codex/sessions',
+          recommendation: 'reviewSuggested',
+        },
+      ],
+    },
+    {
+      id: 'cursor',
+      name: 'Cursor',
+      symbolName: 'cursorarrow.rays',
+      accentToken: 'cursor',
+      description: 'Cursor AI IDE 缓存与日志',
+      protectedSummary: '已保护登录状态与扩展',
+      enabled: false,
+      ruleCount: 1,
+      hasUninstall: true,
+      tempSignatures: ['cursor-*'],
+      rules: [
+        {
+          id: 'cursor-cache',
+          displayName: '应用网络缓存 (Cache)',
+          category: 'cache',
+          path: '~/Library/Application Support/Cursor/Cache',
+          recommendation: 'recommended',
+        },
+      ],
+    },
+  ];
+}
 
 function makeInstalledPlugins(): InstalledPluginDTO[] {
   return [
@@ -386,6 +440,39 @@ describe('PluginsView', () => {
     expect(screen.getByTestId('registry-action-btn-acme-ai')).toBeDisabled();
     expect(screen.getByTestId('registry-action-btn-nova-code')).toBeDisabled();
     expect(screen.getByTestId('registry-action-btn-claude-extra')).toBeDisabled();
+  });
+
+  it('lists, searches, toggles, and expands details for built-in client packs', async () => {
+    const { props } = renderPluginsView({ builtInClients: makeBuiltInClients() });
+
+    fireEvent.click(screen.getByTestId('plugins-tab-builtin'));
+    expect(screen.getByTestId('plugins-builtin-summary')).toHaveTextContent('2');
+    expect(screen.getByTestId('plugins-builtin-summary')).toHaveTextContent('1');
+    expect(screen.getByTestId('builtin-card-codex')).toBeInTheDocument();
+    expect(screen.getByTestId('builtin-card-cursor')).toBeInTheDocument();
+    expect(screen.getByTestId('builtin-status-codex')).toHaveTextContent('已启用');
+    expect(screen.getByTestId('builtin-status-cursor')).toHaveTextContent('已停用');
+
+    // Expand details drawer for codex
+    fireEvent.click(screen.getByTestId('builtin-details-btn-codex'));
+    const details = screen.getByTestId('builtin-details-panel-codex');
+    expect(details).toHaveTextContent('codex-*');
+    expect(details).toHaveTextContent('~/.codex/cache');
+    expect(details).toHaveTextContent('已锁定保护 auth.json');
+
+    // Toggle codex off and verify callback + rescan hint
+    fireEvent.click(screen.getByTestId('builtin-toggle-codex'));
+    await waitFor(() => {
+      expect(props.onToggleEnabled).toHaveBeenCalledWith('codex', false);
+    });
+    expect(screen.getByTestId('plugins-rescan-hint')).toBeInTheDocument();
+
+    // Search filters by client name/signature
+    fireEvent.change(screen.getByTestId('plugins-builtin-search-input'), {
+      target: { value: 'cursor' },
+    });
+    expect(screen.queryByTestId('builtin-card-codex')).not.toBeInTheDocument();
+    expect(screen.getByTestId('builtin-card-cursor')).toBeInTheDocument();
   });
 });
 

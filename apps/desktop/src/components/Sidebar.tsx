@@ -1,8 +1,14 @@
-import { EyeOff, FolderPlus, Shield, Sparkles, TrendingUp, X } from 'lucide-react';
+import { EyeOff, FolderPlus, Puzzle, Shield, Sparkles, TrendingUp, X } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { useI18n } from '../i18n';
 import { extractCustomDirectoryId, formatBytes } from '../lib/format';
-import { accentColorForToken, EXCLUDED_ACCENT_FILL, EXCLUDED_ACCENT_TEXT, RECOMMENDATION_TEXT } from '../lib/theme';
+import {
+  accentColorForToken,
+  clientAccentById,
+  EXCLUDED_ACCENT_FILL,
+  EXCLUDED_ACCENT_TEXT,
+  RECOMMENDATION_TEXT,
+} from '../lib/theme';
 import type {
   ClientSummaryDTO,
   CustomScanDirectoryDTO,
@@ -25,6 +31,7 @@ interface SidebarProps {
   onRemoveCustomDir: (id: string) => void;
   historicalFreedBytes: number;
   excludedCount: number;
+  pluginCount?: number;
   diskCapacity: DiskCapacityDTO | null;
   diskUnavailable: boolean;
   lastScanTime: string;
@@ -43,6 +50,7 @@ export function Sidebar({
   onRemoveCustomDir,
   historicalFreedBytes,
   excludedCount,
+  pluginCount = 0,
   diskCapacity,
   diskUnavailable,
   lastScanTime,
@@ -152,6 +160,20 @@ export function Sidebar({
           </span>
         </button>
 
+        <button
+          type="button"
+          className={`sidebar-tile ${selection.kind === 'plugins' ? 'selected' : ''}`}
+          style={{ '--tile-tint': 'var(--chart-3)' } as CSSProperties}
+          onClick={() => onSelect({ kind: 'plugins' })}
+          data-testid="nav-plugins"
+        >
+          <Puzzle size={16} style={{ color: 'var(--chart-3)', flexShrink: 0 }} />
+          <span className="sidebar-tile-title">{t('nav.plugins')}</span>
+          {pluginCount > 0 ? (
+            <span className="sidebar-tile-meta mono-num">{pluginCount}</span>
+          ) : null}
+        </button>
+
         <div className="sidebar-section-header">
           <span>{t('sidebar.section.clients')}</span>
           {isScanning ? (
@@ -173,7 +195,7 @@ export function Sidebar({
             const isSelected =
               (selection.kind === 'client' || selection.kind === 'clientProjects') &&
               selection.clientId === client.id;
-            const tint = accentColorForToken(client.accentToken);
+            const tint = clientAccentById(client.id) || accentColorForToken(client.accentToken);
             const protectedOnly = client.totalSizeBytes === 0 && client.protectedSizeBytes > 0;
             return (
               <button

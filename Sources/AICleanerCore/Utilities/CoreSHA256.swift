@@ -1,0 +1,142 @@
+#if canImport(FoundationEssentials)
+import FoundationEssentials
+#else
+import Foundation
+#endif
+
+/// Pure-Swift FIPS 180-4 SHA-256 implementation with zero platform crypto or Foundation dependencies.
+/// Compiles identically on macOS, Linux, and Windows (`FoundationEssentials`).
+public enum CoreSHA256 {
+    private static let initialHash: [UInt32] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+        0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
+    ]
+
+    private static let roundConstants: [UInt32] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+        0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+    ]
+
+    private static let hexDigits: [UInt8] = Array("0123456789abcdef".utf8)
+
+    /// Returns the 64-character lowercase hexadecimal SHA-256 digest of `data`.
+    public static func hexDigest(of data: Data) -> String {
+        var h0 = initialHash[0]
+        var h1 = initialHash[1]
+        var h2 = initialHash[2]
+        var h3 = initialHash[3]
+        var h4 = initialHash[4]
+        var h5 = initialHash[5]
+        var h6 = initialHash[6]
+        var h7 = initialHash[7]
+
+        var w = [UInt32](repeating: 0, count: 64)
+
+        func processBlock(_ block: UnsafeBufferPointer<UInt8>, offset: Int) {
+            for i in 0..<16 {
+                let idx = offset + i * 4
+                w[i] = (UInt32(block[idx]) << 24)
+                    | (UInt32(block[idx + 1]) << 16)
+                    | (UInt32(block[idx + 2]) << 8)
+                    | UInt32(block[idx + 3])
+            }
+            for i in 16..<64 {
+                let w15 = w[i - 15]
+                let s0 = rotateRight(w15, by: 7) ^ rotateRight(w15, by: 18) ^ (w15 >> 3)
+                let w2 = w[i - 2]
+                let s1 = rotateRight(w2, by: 17) ^ rotateRight(w2, by: 19) ^ (w2 >> 10)
+                w[i] = w[i - 16] &+ s0 &+ w[i - 7] &+ s1
+            }
+
+            var a = h0
+            var b = h1
+            var c = h2
+            var d = h3
+            var e = h4
+            var f = h5
+            var g = h6
+            var h = h7
+
+            for i in 0..<64 {
+                let s1 = rotateRight(e, by: 6) ^ rotateRight(e, by: 11) ^ rotateRight(e, by: 25)
+                let ch = (e & f) ^ ((~e) & g)
+                let temp1 = h &+ s1 &+ ch &+ roundConstants[i] &+ w[i]
+                let s0 = rotateRight(a, by: 2) ^ rotateRight(a, by: 13) ^ rotateRight(a, by: 22)
+                let maj = (a & b) ^ (a & c) ^ (b & c)
+                let temp2 = s0 &+ maj
+
+                h = g
+                g = f
+                f = e
+                e = d &+ temp1
+                d = c
+                c = b
+                b = a
+                a = temp1 &+ temp2
+            }
+
+            h0 = h0 &+ a
+            h1 = h1 &+ b
+            h2 = h2 &+ c
+            h3 = h3 &+ d
+            h4 = h4 &+ e
+            h5 = h5 &+ f
+            h6 = h6 &+ g
+            h7 = h7 &+ h
+        }
+
+        data.withUnsafeBytes { rawBuffer in
+            let bytes = rawBuffer.bindMemory(to: UInt8.self)
+            let totalBytes = bytes.count
+            let fullBlockBytes = (totalBytes / 64) * 64
+
+            var offset = 0
+            while offset < fullBlockBytes {
+                processBlock(bytes, offset: offset)
+                offset += 64
+            }
+
+            let remaining = totalBytes - fullBlockBytes
+            let paddedLength = remaining < 56 ? 64 : 128
+            var tail = [UInt8](repeating: 0, count: paddedLength)
+            for i in 0..<remaining {
+                tail[i] = bytes[fullBlockBytes + i]
+            }
+            tail[remaining] = 0x80
+
+            let bitLength = UInt64(totalBytes) &* 8
+            for i in 0..<8 {
+                tail[paddedLength - 8 + i] = UInt8(truncatingIfNeeded: bitLength >> (56 - i * 8))
+            }
+
+            tail.withUnsafeBufferPointer { tailBuf in
+                processBlock(tailBuf, offset: 0)
+                if paddedLength == 128 {
+                    processBlock(tailBuf, offset: 64)
+                }
+            }
+        }
+
+        let words = [h0, h1, h2, h3, h4, h5, h6, h7]
+        var hex = [UInt8]()
+        hex.reserveCapacity(64)
+        for word in words {
+            for shift in stride(from: 28, through: 0, by: -4) {
+                let nibble = Int((word >> shift) & 0x0F)
+                hex.append(hexDigits[nibble])
+            }
+        }
+        return String(decoding: hex, as: UTF8.self)
+    }
+
+    @inline(__always)
+    private static func rotateRight(_ value: UInt32, by bits: UInt32) -> UInt32 {
+        (value >> bits) | (value << (32 - bits))
+    }
+}

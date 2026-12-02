@@ -20,6 +20,8 @@ const ALLOWED_METHODS = new Set([
   'selection.confirmRisk',
   'trash.preview',
   'trash.execute',
+  'uninstall.preview',
+  'uninstall.execute',
   'history.list',
   'history.delete',
   'history.clear',
@@ -37,6 +39,9 @@ const ALLOWED_METHODS = new Set([
   'disk.capacity',
   'settings.get',
   'settings.set',
+  'plugins.list',
+  'plugins.setEnabled',
+  'plugins.reload',
 ]);
 
 const MIME_TYPES = {
@@ -139,10 +144,13 @@ export function seedSandbox(sandboxHome, options = {}) {
  * Starts a real HTTP + SSE bridge backed by the compiled Swift `aicleaner-core` binary
  * and serves the built production frontend from `apps/desktop/dist`.
  */
-export async function startE2EBridge({ repoRoot, distDir, stressFileCount = 0 }) {
+export async function startE2EBridge({ repoRoot, distDir, stressFileCount = 0, setupSandbox }) {
   const binary = resolveSidecarBinary(repoRoot);
   const sandboxHome = fs.mkdtempSync(path.join(os.tmpdir(), 'aicleaner-e2e-'));
   const fixtureInfo = seedSandbox(sandboxHome, { stressFileCount });
+  if (typeof setupSandbox === 'function') {
+    await setupSandbox(sandboxHome);
+  }
 
   const env = {
     ...process.env,

@@ -25,7 +25,8 @@
         "history.list", "history.delete", "history.clear", "excluded.list", "excluded.add",
         "excluded.restore", "excluded.restoreAll", "customDirs.list", "customDirs.validate",
         "customDirs.add", "customDirs.remove", "projects.list", "projects.sessions",
-        "projects.setProtection", "disk.capacity", "settings.get", "settings.set"
+        "projects.setProtection", "disk.capacity", "settings.get", "settings.set",
+        "plugins.list", "plugins.setEnabled", "plugins.reload"
       ]
     },
     "request": {
@@ -86,6 +87,25 @@
           "then": {
             "required": ["params"],
             "properties": { "params": { "$ref": "#/$defs/settingsSetParams" } }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "plugins.list" } } },
+          "then": {
+            "properties": { "params": { "$ref": "#/$defs/emptyParams" } }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "plugins.setEnabled" } } },
+          "then": {
+            "required": ["params"],
+            "properties": { "params": { "$ref": "#/$defs/pluginsSetEnabledParams" } }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "plugins.reload" } } },
+          "then": {
+            "properties": { "params": { "$ref": "#/$defs/emptyParams" } }
           }
         }
       ]
@@ -273,6 +293,106 @@
         "seasonalPromptYear": { "type": ["integer", "null"], "minimum": 2000, "maximum": 9999 },
         "language": { "$ref": "#/$defs/languagePreference" }
       }
+    },
+    "emptyParams": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "pluginsSetEnabledParams": {
+      "type": "object",
+      "required": ["id", "enabled"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "enabled": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "localizedMessageDTO": {
+      "type": "object",
+      "required": ["key"],
+      "properties": {
+        "key": { "type": "string", "minLength": 1 },
+        "params": { "type": "object" }
+      },
+      "additionalProperties": false
+    },
+    "droppedPluginRuleDTO": {
+      "type": "object",
+      "required": ["ruleId", "path", "reason"],
+      "properties": {
+        "ruleId": { "type": "string" },
+        "path": { "type": "string" },
+        "reason": { "type": "string" },
+        "reasonMessage": { "$ref": "#/$defs/localizedMessageDTO" }
+      },
+      "additionalProperties": false
+    },
+    "pluginLocaleRuleCopyDTO": {
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string" },
+        "explanation": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "pluginLocaleBundleDTO": {
+      "type": "object",
+      "required": ["rules", "installEntries"],
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "protectedSummary": { "type": "string" },
+        "rules": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/pluginLocaleRuleCopyDTO" }
+        },
+        "installEntries": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "installedPluginDTO": {
+      "type": "object",
+      "required": [
+        "id", "kind", "version", "name", "description", "enabled", "status",
+        "trustTier", "tampered", "ruleCount", "droppedRules", "hasUninstall",
+        "uninstallActive", "locales"
+      ],
+      "properties": {
+        "id": { "type": "string" },
+        "kind": { "enum": ["client", "extension"] },
+        "extendsClientId": { "type": "string" },
+        "version": { "type": "string" },
+        "name": { "type": "string" },
+        "author": { "type": "string" },
+        "homepage": { "type": "string" },
+        "description": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "status": { "enum": ["active", "disabled", "error"] },
+        "trustTier": { "enum": ["officialRegistry", "localUnverified"] },
+        "tampered": { "type": "boolean" },
+        "ruleCount": { "$ref": "#/$defs/count" },
+        "droppedRules": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/droppedPluginRuleDTO" }
+        },
+        "hasUninstall": { "type": "boolean" },
+        "uninstallActive": { "type": "boolean" },
+        "accentColor": { "type": "string" },
+        "logoDataUrl": { "type": "string" },
+        "logoLightDataUrl": { "type": "string" },
+        "logoDarkDataUrl": { "type": "string" },
+        "locales": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/pluginLocaleBundleDTO" }
+        },
+        "errorReason": { "type": "string" },
+        "errorMessage": { "$ref": "#/$defs/localizedMessageDTO" }
+      },
+      "additionalProperties": false
     },
     "item": {
       "type": "object",

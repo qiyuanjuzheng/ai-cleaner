@@ -673,6 +673,368 @@ final class SidecarFlowTests: XCTestCase {
         let reply = fixture.client.messages.withLock { $0.last }
         XCTAssertEqual(reply?["result"]?["protocolVersion"], .string("1.0"))
     }
+
+    func testPluginsListSetEnabledReloadAndScanIntegration() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AICleanerSidecarPlugins-\(UUID())", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let dataDir = root.appendingPathComponent("data", isDirectory: true)
+        let trashDir = root.appendingPathComponent("recycle", isDirectory: true)
+        let sysTmp = root.appendingPathComponent("sys-tmp", isDirectory: true)
+        let userTmp = root.appendingPathComponent("user-tmp", isDirectory: true)
+        try FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: trashDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: sysTmp, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: userTmp, withIntermediateDirectories: true)
+
+        func writePlugin(id: String, name: String, cacheDirName: String) throws {
+            let pluginDir = dataDir
+                .appendingPathComponent("plugins", isDirectory: true)
+                .appendingPathComponent("installed", isDirectory: true)
+                .appendingPathComponent(id, isDirectory: true)
+            try FileManager.default.createDirectory(at: pluginDir, withIntermediateDirectories: true)
+
+            let ruleJSON = """
+            {
+              "id": "\(id)-cache",
+              "displayName": "\(name) Cache",
+              "path": "{home}/\(cacheDirName)",
+              "category": "cache",
+              "mode": "children",
+              "recommendation": "recommended",
+              "explanation": "\(name) rebuildable cache files."
+            }
+            """
+            let manifest = """
+            {
+              "schemaVersion": "1.0",
+              "id": "\(id)",
+              "kind": "client",
+              "version": "1.0.0",
+              "minCoreVersion": "2.0.0",
+              "name": "\(name)",
+              "author": "test-author",
+              "homepage": "https://example.com/\(id)",
+              "description": "\(name) client plugin",
+              "protectedSummary": "Protects \(name) credentials.",
+              "accentColor": "#5B6CFF",
+              "platforms": {
+                "macos": { "rules": [\(ruleJSON)] },
+                "windows": { "rules": [\(ruleJSON)] },
+                "linux": { "rules": [\(ruleJSON)] }
+              }
+            }
+            """
+            try Data(manifest.utf8).write(to: pluginDir.appendingPathComponent("manifest.json"))
+
+            let cacheDir = root.appendingPathComponent(cacheDirName, isDirectory: true)
+            try FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
+            try Data("cached-payload".utf8).write(to: cacheDir.appendingPathComponent("entry.bin"))
+        }
+
+        try writePlugin(id: "acme-ai", name: "Acme AI", cacheDirName: ".acme-cache")
+
+        let platform = SandboxPlatformAdapter(
+            wrapping: HostPlatformAdapter.shared,
+            homeDirectory: root,
+            userDataDirectory: dataDir,
+            temporaryRoots: TemporaryRoots(shared: sysTmp, user: userTmp),
+            mockTrashDirectory: trashDir
+        )
+        let client = TestClient(platform: platform)
+
+        let handshake = try await client.call("core.handshake", ["protocolVersion": .string("1.0")])
+        XCTAssertTrue(handshake["capabilities"]?.array?.contains(.string("plugins")) == true)
+
+        // 1. plugins.list returns acme-ai active
+        let listResult = try await client.call("plugins.list")
+        let plugins = try XCTUnwrap(listResult["plugins"]?.array)
+        XCTAssertEqual(plugins.count, 1)
+        let acme = try XCTUnwrap(plugins.first)
+        XCTAssertEqual(acme["id"], .string("acme-ai"))
+        XCTAssertEqual(acme["kind"], .string("client"))
+        XCTAssertEqual(acme["status"], .string("active"))
+        XCTAssertEqual(acme["enabled"], .bool(true))
+        XCTAssertEqual(acme["trustTier"], .string("localUnverified"))
+        XCTAssertEqual(acme["tampered"], .bool(false))
+        XCTAssertEqual(acme["ruleCount"], .integer(1))
+        XCTAssertEqual(acme["hasUninstall"], .bool(false))
+        XCTAssertEqual(acme["uninstallActive"], .bool(false))
+        XCTAssertEqual(acme["droppedRules"]?.array?.count, 0)
+        XCTAssertEqual(acme["accentColor"], .string("#5B6CFF"))
+
+        // 2. scan.start + clients.list discovers acme-ai and its cache item
+        let firstScanID = try await client.scan()
+        let firstClients = try await client.call("clients.list", ["scanId": firstScanID])
+        let firstClientIDs = firstClients["clients"]?.array?.compactMap { $0["id"]?.string } ?? []
+        XCTAssertTrue(firstClientIDs.contains("acme-ai"), "Expected acme-ai in \(firstClientIDs)")
+
+        let acmeQuery = try await client.call("items.query", [
+            "scanId": firstScanID,
+            "scope": .object(["kind": .string("client"), "clientId": .string("acme-ai")]),
+        ])
+        XCTAssertEqual(acmeQuery["total"], .integer(1))
+        XCTAssertEqual(acmeQuery["items"]?.array?.first?["fileName"], .string("entry.bin"))
+
+        // 3. plugins.setEnabled validation errors (-32602)
+        try await client.expectError(-32602, from: "plugins.setEnabled", [
+            "id": .string("../evil"), "enabled": .bool(false)
+        ])
+        try await client.expectError(-32602, from: "plugins.setEnabled", [
+            "id": .string("unknown-ai"), "enabled": .bool(false)
+        ])
+        try await client.expectError(-32602, from: "plugins.setEnabled", [
+            "id": .string("acme-ai")
+        ])
+        try await client.expectError(-32602, from: "plugins.setEnabled", [
+            "id": .string("acme-ai"), "enabled": .bool(false), "extra": .bool(true)
+        ])
+        try await client.expectError(-32602, from: "plugins.list", ["extra": .bool(true)])
+        try await client.expectError(-32602, from: "plugins.reload", ["extra": .bool(true)])
+
+        // 4. plugins.setEnabled(id: "acme-ai", enabled: false) disables plugin and excludes it from next scan
+        let disabledResult = try await client.call("plugins.setEnabled", [
+            "id": .string("acme-ai"),
+            "enabled": .bool(false),
+        ])
+        let disabledPlugin = try XCTUnwrap(disabledResult["plugin"])
+        XCTAssertEqual(disabledPlugin["id"], .string("acme-ai"))
+        XCTAssertEqual(disabledPlugin["enabled"], .bool(false))
+        XCTAssertEqual(disabledPlugin["status"], .string("disabled"))
+        XCTAssertEqual(disabledPlugin["ruleCount"], .integer(0))
+
+        let secondScanID = try await client.scan()
+        let secondClients = try await client.call("clients.list", ["scanId": secondScanID])
+        let secondClientIDs = secondClients["clients"]?.array?.compactMap { $0["id"]?.string } ?? []
+        XCTAssertFalse(secondClientIDs.contains("acme-ai"), "Disabled acme-ai must be excluded from scan")
+
+        // 5. Write second plugin beta-ai on disk and call plugins.reload without restarting sidecar
+        try writePlugin(id: "beta-ai", name: "Beta AI", cacheDirName: ".beta-cache")
+        let reloadResult = try await client.call("plugins.reload")
+        let reloadedPlugins = try XCTUnwrap(reloadResult["plugins"]?.array)
+        XCTAssertEqual(reloadedPlugins.compactMap { $0["id"]?.string }, ["acme-ai", "beta-ai"])
+        let beta = try XCTUnwrap(reloadedPlugins.first { $0["id"] == .string("beta-ai") })
+        XCTAssertEqual(beta["status"], .string("active"))
+        XCTAssertEqual(beta["ruleCount"], .integer(1))
+
+        let thirdScanID = try await client.scan()
+        let thirdClients = try await client.call("clients.list", ["scanId": thirdScanID])
+        let thirdClientIDs = thirdClients["clients"]?.array?.compactMap { $0["id"]?.string } ?? []
+        XCTAssertFalse(thirdClientIDs.contains("acme-ai"))
+        XCTAssertTrue(thirdClientIDs.contains("beta-ai"), "Expected beta-ai in \(thirdClientIDs)")
+    }
+
+    func testPluginDTOWireFieldNamesAndDynamicUninstallReload() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AICleanerSidecarPluginDTO-\(UUID())", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let dataDir = root.appendingPathComponent("data", isDirectory: true)
+        let trashDir = root.appendingPathComponent("recycle", isDirectory: true)
+        let sysTmp = root.appendingPathComponent("sys-tmp", isDirectory: true)
+        let userTmp = root.appendingPathComponent("user-tmp", isDirectory: true)
+        try FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: trashDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: sysTmp, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: userTmp, withIntermediateDirectories: true)
+
+        let minimalPNG = Data([
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+            0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+            0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+            0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+            0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
+            0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+            0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+            0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
+            0x42, 0x60, 0x82
+        ])
+
+        let pluginsInstalled = dataDir
+            .appendingPathComponent("plugins", isDirectory: true)
+            .appendingPathComponent("installed", isDirectory: true)
+
+        // 1. Official registry client plugin with uninstall spec, logos, i18n, and one dropped rule.
+        let officialDir = pluginsInstalled.appendingPathComponent("gamma-ai", isDirectory: true)
+        try FileManager.default.createDirectory(at: officialDir.appendingPathComponent("i18n", isDirectory: true), withIntermediateDirectories: true)
+        let gammaPlatformBlock = """
+        {
+          "rules": [
+            {
+              "id": "gamma-cache",
+              "displayName": "Gamma 缓存",
+              "path": "{home}/.gamma-cache",
+              "category": "cache",
+              "mode": "children",
+              "recommendation": "recommended",
+              "explanation": "Gamma cache"
+            },
+            {
+              "id": "gamma-bad-path",
+              "displayName": "Bad Rule",
+              "path": "{home}/../escape",
+              "category": "cache",
+              "mode": "children",
+              "recommendation": "recommended",
+              "explanation": "Should be dropped"
+            }
+          ],
+          "uninstall": {
+            "residues": [
+              {
+                "id": "gamma-res",
+                "displayName": "Gamma Residue",
+                "path": "{home}/.gamma-cache"
+              }
+            ]
+          }
+        }
+        """
+        let gammaManifest = Data("""
+        {
+          "schemaVersion": "1.0",
+          "id": "gamma-ai",
+          "kind": "client",
+          "version": "1.0.0",
+          "minCoreVersion": "2.0.0",
+          "name": "Gamma AI",
+          "description": "Gamma client",
+          "protectedSummary": "Protects Gamma secrets",
+          "platforms": {
+            "macos": \(gammaPlatformBlock),
+            "windows": \(gammaPlatformBlock),
+            "linux": \(gammaPlatformBlock)
+          }
+        }
+        """.utf8)
+        try gammaManifest.write(to: officialDir.appendingPathComponent("manifest.json"))
+        try minimalPNG.write(to: officialDir.appendingPathComponent("logo.png"))
+        try minimalPNG.write(to: officialDir.appendingPathComponent("logo-light.png"))
+        try minimalPNG.write(to: officialDir.appendingPathComponent("logo-dark.png"))
+        try Data("""
+        {
+          "name": "Gamma AI EN",
+          "description": "Gamma English desc",
+          "protectedSummary": "Protects Gamma",
+          "rules": {
+            "gamma-cache": { "displayName": "Gamma Cache", "explanation": "Cache files" }
+          },
+          "installEntries": {
+            "gamma-res": "Gamma Residue EN"
+          }
+        }
+        """.utf8).write(to: officialDir.appendingPathComponent("i18n/en.json"))
+
+        // 2. Extension plugin targeting gamma-ai to verify extendsClientId wire field.
+        let extDir = pluginsInstalled.appendingPathComponent("gamma-extra", isDirectory: true)
+        try FileManager.default.createDirectory(at: extDir, withIntermediateDirectories: true)
+        let extRuleBlock = """
+        {
+          "rules": [
+            {
+              "id": "gamma-extra-logs",
+              "displayName": "Gamma Logs",
+              "path": "{home}/.gamma-logs",
+              "category": "logs",
+              "mode": "children",
+              "recommendation": "recommended",
+              "explanation": "Extra logs"
+            }
+          ]
+        }
+        """
+        try Data("""
+        {
+          "schemaVersion": "1.0",
+          "id": "gamma-extra",
+          "kind": "extension",
+          "extendsClientId": "gamma-ai",
+          "version": "0.1.0",
+          "minCoreVersion": "2.0.0",
+          "name": "Gamma Extra",
+          "description": "Extra rules for Gamma",
+          "platforms": {
+            "macos": \(extRuleBlock),
+            "windows": \(extRuleBlock),
+            "linux": \(extRuleBlock)
+          }
+        }
+        """.utf8).write(to: extDir.appendingPathComponent("manifest.json"))
+
+        let gammaCacheDir = root.appendingPathComponent(".gamma-cache", isDirectory: true)
+        try FileManager.default.createDirectory(at: gammaCacheDir, withIntermediateDirectories: true)
+        try Data("gamma-bytes".utf8).write(to: gammaCacheDir.appendingPathComponent("blob.bin"))
+
+        let platform = SandboxPlatformAdapter(
+            wrapping: HostPlatformAdapter.shared,
+            homeDirectory: root,
+            userDataDirectory: dataDir,
+            temporaryRoots: TemporaryRoots(shared: sysTmp, user: userTmp),
+            mockTrashDirectory: trashDir
+        )
+        // Mark gamma-ai as officialRegistry with matching SHA-256 so uninstallActive == true.
+        let store = ClientPackStore(platform: platform)
+        try store.saveState(PluginStateFile(schemaVersion: 1, plugins: [
+            "gamma-ai": PluginStateRecord(
+                enabled: true,
+                trustTier: .officialRegistry,
+                manifestSha256: CoreSHA256.hexDigest(of: gammaManifest),
+                installedAt: "2026-12-01T00:00:00Z"
+            )
+        ]))
+
+        let client = TestClient(platform: platform)
+        try await client.handshake()
+
+        let list = try await client.call("plugins.list")
+        let plugins = try XCTUnwrap(list["plugins"]?.array)
+        let gamma = try XCTUnwrap(plugins.first { $0["id"] == .string("gamma-ai") })
+        XCTAssertEqual(gamma["trustTier"], .string("officialRegistry"))
+        XCTAssertEqual(gamma["hasUninstall"], .bool(true))
+        XCTAssertEqual(gamma["uninstallActive"], .bool(true))
+        XCTAssertTrue(gamma["logoDataUrl"]?.string?.hasPrefix("data:image/png;base64,") == true)
+        XCTAssertTrue(gamma["logoLightDataUrl"]?.string?.hasPrefix("data:image/png;base64,") == true)
+        XCTAssertTrue(gamma["logoDarkDataUrl"]?.string?.hasPrefix("data:image/png;base64,") == true)
+        XCTAssertNil(gamma["logoDataURL"])
+
+        let dropped = try XCTUnwrap(gamma["droppedRules"]?.array?.first)
+        XCTAssertEqual(dropped["ruleId"], .string("gamma-bad-path"))
+        XCTAssertNil(dropped["ruleID"])
+        XCTAssertNotNil(dropped["reasonMessage"]?["key"]?.string)
+
+        let enLocale = try XCTUnwrap(gamma["locales"]?["en"])
+        XCTAssertEqual(enLocale["name"], .string("Gamma AI EN"))
+        XCTAssertEqual(enLocale["rules"]?["gamma-cache"]?["displayName"], .string("Gamma Cache"))
+        XCTAssertEqual(enLocale["installEntries"]?["gamma-res"], .string("Gamma Residue EN"))
+
+        let ext = try XCTUnwrap(plugins.first { $0["id"] == .string("gamma-extra") })
+        XCTAssertEqual(ext["kind"], .string("extension"))
+        XCTAssertEqual(ext["extendsClientId"], .string("gamma-ai"))
+        XCTAssertNil(ext["extendsClientID"])
+
+        // uninstall.preview works for active officialRegistry plugin
+        let preview = try await client.call("uninstall.preview", [
+            "clientId": .string("gamma-ai"),
+            "includeUserData": .bool(false),
+            "includeCredentials": .bool(false)
+        ])
+        XCTAssertEqual(preview["plan"]?["clientId"], .string("gamma-ai"))
+        XCTAssertEqual(preview["plan"]?["isExecutable"], .bool(true))
+        let staleToken = try XCTUnwrap(preview["confirmationToken"])
+
+        // Disabling gamma-ai immediately removes it from UninstallPlanner and invalidates stale preview token
+        _ = try await client.call("plugins.setEnabled", ["id": .string("gamma-ai"), "enabled": .bool(false)])
+        try await client.expectError(-32006, from: "uninstall.execute", [
+            "confirmationToken": staleToken,
+            "acknowledgedDataLoss": .bool(false)
+        ])
+        try await client.expectError(-32602, from: "uninstall.preview", [
+            "clientId": .string("gamma-ai"),
+            "includeUserData": .bool(false),
+            "includeCredentials": .bool(false)
+        ])
+    }
 }
 
 private struct Fixture {
@@ -754,7 +1116,7 @@ private final class TestClient {
     let messages = CoreLock<[RPCValue]>(initialState: [])
     private var nextID: Int64 = 0
 
-    init(platform: any PlatformAdapter, scanner: any ScanPerforming,
+    init(platform: any PlatformAdapter, scanner: (any ScanPerforming)? = nil,
          legacyAppearance: @escaping @Sendable () -> AppearanceMode? = { nil }) {
         let messages = self.messages
         server = SidecarServer(platform: platform, scanner: scanner, legacyAppearance: legacyAppearance) { message in

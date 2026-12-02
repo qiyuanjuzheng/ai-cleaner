@@ -1,0 +1,56 @@
+{
+  "$schema": "../../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "sample-ai-client",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "Sample AI",
+  "author": "ai-cleaner-community",
+  "homepage": "https://github.com/qiyuanjuzheng/ai-cleaner",
+  "description": "Sample AI 客户端的本地缓存与运行日志示例插件",
+  "protectedSummary": "已保护 Sample AI 登录凭据与核心配置文件",
+  "symbolName": "sparkles",
+  "accentColor": "#5B6CFF",
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "sample-ai-cache",
+          "displayName": "应用缓存",
+          "path": "{caches}/SampleAI",
+          "category": "cache",
+          "mode": "directory",
+          "recommendation": "recommended",
+          "explanation": "Sample AI 静态资源与网络缓存，清理后可按需自动重建。"
+        }
+      ]
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "sample-ai-cache",
+          "displayName": "应用缓存",
+          "path": "{localAppData}/SampleAI/Cache",
+          "category": "cache",
+          "mode": "directory",
+          "recommendation": "recommended",
+          "explanation": "Sample AI 静态资源与网络缓存，清理后可按需自动重建。"
+        }
+      ]
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "sample-ai-cache",
+          "displayName": "应用缓存",
+          "path": "{xdgCache}/sample-ai",
+          "category": "cache",
+          "mode": "directory",
+          "recommendation": "recommended",
+          "explanation": "Sample AI 静态资源与网络缓存，清理后可按需自动重建。"
+        }
+      ]
+    }
+  }
+}

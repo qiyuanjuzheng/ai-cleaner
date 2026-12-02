@@ -10,6 +10,7 @@ import type {
   ExcludedListResponse,
   FilterDTO,
   HandshakeResult,
+  InstalledPluginDTO,
   ItemGroupBy,
   ItemSortOrder,
   ItemsQueryResponse,
@@ -534,6 +535,18 @@ export class CoreClient {
   async setSettings(patch: SettingsPatch): Promise<NormalizedSettingsDTO> {
     const dto = await this.transport.request<SettingsDTO>('settings.set', { ...patch });
     return normalizeSettings(dto);
+  }
+
+  listPlugins(): Promise<{ plugins: InstalledPluginDTO[] }> {
+    return this.transport.request('plugins.list', {});
+  }
+
+  setPluginEnabled(id: string, enabled: boolean): Promise<{ plugin: InstalledPluginDTO }> {
+    return this.transport.request('plugins.setEnabled', { id, enabled });
+  }
+
+  reloadPlugins(): Promise<{ plugins: InstalledPluginDTO[] }> {
+    return this.transport.request('plugins.reload', {});
   }
 }
 

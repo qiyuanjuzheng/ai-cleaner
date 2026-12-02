@@ -63,15 +63,20 @@ actor SidecarServer {
     }
 
     private let platform: any PlatformAdapter
-    private let scanner: any ScanPerforming
+    private var scanner: any ScanPerforming
     private let cleaner: TrashCleaner
-    private let uninstallPlanner: UninstallPlanner
+    private var uninstallPlanner: UninstallPlanner
     private let uninstallExecutor: UninstallExecutor
     private let directories: CustomDirectoryStore
     private let exclusions: ExcludedItemStore
     private let history: CleanupHistoryStore
     private let projectProtection: ProjectProtectionStore
     private let settings: SettingsStore
+    private let pluginStore: ClientPackStore
+    private let pluginLoader: ClientPackLoader
+    private let usingDefaultScanner: Bool
+    private let usingDefaultUninstallPlanner: Bool
+    private var pluginSnapshots: [InstalledPluginSnapshot]
     private let emit: @Sendable (RPCValue) -> Void
 
     private var handshaken = false
@@ -92,18 +97,42 @@ actor SidecarServer {
          uninstallPlanner: UninstallPlanner? = nil, uninstallExecutor: UninstallExecutor? = nil,
          legacyAppearance: @escaping @Sendable () -> AppearanceMode? = SettingsStore.installedAppearance,
          emit: @escaping @Sendable (RPCValue) -> Void) {
-        let scanner = scanner ?? ScanEngine(platform: platform)
+        let usingDefaultScanner = scanner == nil
+        let usingDefaultUninstallPlanner = uninstallPlanner == nil
         let projectProtection = ProjectProtectionStore(platform: platform)
-        self.scanner = scanner
+        let safetyGuard = scanner?.safetyGuard ?? SafetyGuard(platform: platform)
+        let pluginStore = ClientPackStore(platform: platform)
+        let pluginLoader = ClientPackLoader(platform: platform, safetyGuard: safetyGuard, store: pluginStore)
+        let catalog = pluginLoader.loadAndMerge(
+            builtInProfiles: BuiltInClientRules.profiles(for: platform, safetyGuard: safetyGuard),
+            builtInInstallSpecs: InstallRuleCatalog.specs(for: platform)
+        )
+        let resolvedScanner: any ScanPerforming = scanner ?? ScanEngine(
+            homeDirectory: platform.homeDirectory,
+            builtInProfiles: catalog.mergedProfiles,
+            safetyGuard: safetyGuard,
+            platform: platform
+        )
+        let resolvedUninstallPlanner = uninstallPlanner ?? UninstallPlanner(
+            platform: platform,
+            safetyGuard: safetyGuard,
+            profiles: catalog.mergedProfiles,
+            specs: catalog.mergedInstallSpecs,
+            projectProtection: projectProtection
+        )
         self.platform = platform
-        self.cleaner = TrashCleaner(safetyGuard: scanner.safetyGuard)
-        self.uninstallPlanner = uninstallPlanner ?? UninstallPlanner(
-            platform: platform, safetyGuard: scanner.safetyGuard, projectProtection: projectProtection
-        )
+        self.usingDefaultScanner = usingDefaultScanner
+        self.usingDefaultUninstallPlanner = usingDefaultUninstallPlanner
+        self.pluginStore = pluginStore
+        self.pluginLoader = pluginLoader
+        self.pluginSnapshots = catalog.snapshots
+        self.scanner = resolvedScanner
+        self.cleaner = TrashCleaner(safetyGuard: resolvedScanner.safetyGuard)
+        self.uninstallPlanner = resolvedUninstallPlanner
         self.uninstallExecutor = uninstallExecutor ?? UninstallExecutor(
-            platform: platform, safetyGuard: scanner.safetyGuard, projectProtection: projectProtection
+            platform: platform, safetyGuard: resolvedScanner.safetyGuard, projectProtection: projectProtection
         )
-        self.directories = CustomDirectoryStore(platform: platform, safetyGuard: scanner.safetyGuard)
+        self.directories = CustomDirectoryStore(platform: platform, safetyGuard: resolvedScanner.safetyGuard)
         self.exclusions = ExcludedItemStore(platform: platform)
         self.history = CleanupHistoryStore(platform: platform)
         self.projectProtection = projectProtection
@@ -179,7 +208,7 @@ actor SidecarServer {
                 "protocolVersion": .string(Self.protocolVersion), "coreVersion": .string(Self.protocolVersion),
                 "platform": .string(platform.platform.rawValue),
                 "capabilities": .array([
-                    "scan", "scan.progress", "items", "selection", "trash", "uninstall", "customDirs", "history", "excluded", "projects", "settings"
+                    "scan", "scan.progress", "items", "selection", "trash", "uninstall", "customDirs", "history", "excluded", "projects", "settings", "plugins"
                 ].map(RPCValue.string))
             ])
         }
@@ -250,6 +279,15 @@ actor SidecarServer {
         case "projects.setProtection": return try setProjectProtection(params)
         case "settings.get": return try .model(withStorage { try settings.load() })
         case "settings.set": return try setSettings(params)
+        case "plugins.list":
+            guard params.isEmpty else { throw RPCError.invalidParams }
+            return .object(["plugins": .array(pluginSnapshots.map(RPCWire.plugin))])
+        case "plugins.setEnabled":
+            return try setPluginEnabled(params)
+        case "plugins.reload":
+            guard params.isEmpty else { throw RPCError.invalidParams }
+            reloadPluginCatalog()
+            return .object(["plugins": .array(pluginSnapshots.map(RPCWire.plugin))])
         case "customDirs.list": return try .object(["directories": .model(withStorage { try directories.loadChecked() })])
         case "customDirs.validate": return try validateDirectory(params)
         case "customDirs.add": return try addDirectory(params)
@@ -292,6 +330,53 @@ actor SidecarServer {
         return try .model(withStorage {
             try settings.update(appearanceMode: mode, themeId: theme, seasonalPromptYear: year, language: language)
         })
+    }
+
+    private func reloadPluginCatalog() {
+        let safetyGuard = scanner.safetyGuard
+        let builtInProfiles = BuiltInClientRules.profiles(for: platform, safetyGuard: safetyGuard)
+        let builtInInstallSpecs = InstallRuleCatalog.specs(for: platform)
+        let catalog = pluginLoader.loadAndMerge(
+            builtInProfiles: builtInProfiles,
+            builtInInstallSpecs: builtInInstallSpecs
+        )
+        pluginSnapshots = catalog.snapshots
+        if usingDefaultScanner {
+            scanner = ScanEngine(
+                homeDirectory: platform.homeDirectory,
+                builtInProfiles: catalog.mergedProfiles,
+                safetyGuard: safetyGuard,
+                platform: platform
+            )
+        }
+        if usingDefaultUninstallPlanner {
+            uninstallPlanner = UninstallPlanner(
+                platform: platform,
+                safetyGuard: safetyGuard,
+                profiles: catalog.mergedProfiles,
+                specs: catalog.mergedInstallSpecs,
+                projectProtection: projectProtection
+            )
+        }
+        uninstallPreview = nil
+    }
+
+    private func setPluginEnabled(_ params: [String: RPCValue]) throws -> RPCValue {
+        guard Set(params.keys) == ["id", "enabled"] else { throw RPCError.invalidParams }
+        let id = try requiredString("id", in: params)
+        guard let enabled = params["enabled"]?.bool else { throw RPCError.invalidParams }
+        guard ClientPackValidation.isValidPluginID(id),
+              pluginSnapshots.contains(where: { $0.id == id }) else {
+            throw RPCError.invalidParams
+        }
+        try withStorage {
+            _ = try pluginStore.setEnabled(pluginID: id, enabled: enabled)
+        }
+        reloadPluginCatalog()
+        guard let updated = pluginSnapshots.first(where: { $0.id == id }) else {
+            throw RPCError.invalidParams
+        }
+        return .object(["plugin": RPCWire.plugin(updated)])
     }
 
     private func startScan() throws -> RPCValue {

@@ -450,10 +450,61 @@ export type NormalizedSettingsDTO = SettingsDTO & {
   language: LanguagePreference;
 };
 
+export type PluginTrustTier = 'officialRegistry' | 'localUnverified';
+export type PluginKind = 'client' | 'extension';
+export type PluginLoadStatus = 'active' | 'disabled' | 'error';
+
+export interface DroppedPluginRuleDTO {
+  readonly ruleId: string;
+  readonly path: string;
+  readonly reason: string;
+  readonly reasonMessage?: LocalizedMessageDTO;
+}
+
+export interface PluginLocaleRuleCopyDTO {
+  readonly displayName?: string;
+  readonly explanation?: string;
+}
+
+export interface PluginLocaleBundleDTO {
+  readonly name?: string;
+  readonly description?: string;
+  readonly protectedSummary?: string;
+  readonly rules: Readonly<Record<string, PluginLocaleRuleCopyDTO>>;
+  readonly installEntries: Readonly<Record<string, string>>;
+}
+
+export interface InstalledPluginDTO {
+  readonly id: string;
+  readonly kind: PluginKind;
+  readonly extendsClientId?: string;
+  readonly version: string;
+  readonly name: string;
+  readonly author?: string;
+  readonly homepage?: string;
+  readonly description: string;
+  readonly enabled: boolean;
+  readonly status: PluginLoadStatus;
+  readonly trustTier: PluginTrustTier;
+  readonly tampered: boolean;
+  readonly ruleCount: number;
+  readonly droppedRules: readonly DroppedPluginRuleDTO[];
+  readonly hasUninstall: boolean;
+  readonly uninstallActive: boolean;
+  readonly accentColor?: string;
+  readonly logoDataUrl?: string;
+  readonly logoLightDataUrl?: string;
+  readonly logoDarkDataUrl?: string;
+  readonly locales: Readonly<Record<string, PluginLocaleBundleDTO>>;
+  readonly errorReason?: string;
+  readonly errorMessage?: LocalizedMessageDTO;
+}
+
 export type SidebarSelection =
   | { kind: 'allClients' }
   | { kind: 'history' }
   | { kind: 'excluded' }
+  | { kind: 'plugins' }
   | { kind: 'client'; clientId: string }
   | { kind: 'clientProjects'; clientId: string };
 

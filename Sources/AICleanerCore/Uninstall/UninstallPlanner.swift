@@ -123,7 +123,7 @@ public struct UninstallPlanner: Sendable {
             candidates.append(Candidate(id: "root:\(root.id)", kind: .data, tier: root.tier,
                                         displayName: root.displayName, url: root.url))
         }
-        for rule in profile.rules {
+        for rule in profile.rules where rule.includeInUninstall {
             let tier: UninstallTier
             switch rule.category {
             case .cache, .temporary, .logs:

@@ -69,6 +69,77 @@ describe('RPC v1 schema and cross-language contract conformance', () => {
     }
   });
 
+  it('validates plugins.list, plugins.setEnabled, and plugins.reload requests', () => {
+    const validRequests = [
+      { jsonrpc: '2.0', id: 100, method: 'plugins.list' },
+      { jsonrpc: '2.0', id: 101, method: 'plugins.list', params: {} },
+      { jsonrpc: '2.0', id: 102, method: 'plugins.reload' },
+      { jsonrpc: '2.0', id: 103, method: 'plugins.reload', params: {} },
+      { jsonrpc: '2.0', id: 104, method: 'plugins.setEnabled', params: { id: 'acme-ai', enabled: false } },
+      { jsonrpc: '2.0', id: 105, method: 'plugins.setEnabled', params: { id: 'acme-ai', enabled: true } },
+    ];
+    for (const req of validRequests) {
+      expect(validate(req), `${req.method}: ${JSON.stringify(validate.errors)}`).toBe(true);
+    }
+
+    const invalidRequests = [
+      { jsonrpc: '2.0', id: 110, method: 'plugins.list', params: { extra: true } },
+      { jsonrpc: '2.0', id: 111, method: 'plugins.reload', params: { force: true } },
+      { jsonrpc: '2.0', id: 112, method: 'plugins.setEnabled' },
+      { jsonrpc: '2.0', id: 113, method: 'plugins.setEnabled', params: {} },
+      { jsonrpc: '2.0', id: 114, method: 'plugins.setEnabled', params: { id: 'acme-ai' } },
+      { jsonrpc: '2.0', id: 115, method: 'plugins.setEnabled', params: { enabled: true } },
+      { jsonrpc: '2.0', id: 116, method: 'plugins.setEnabled', params: { id: '', enabled: true } },
+      { jsonrpc: '2.0', id: 117, method: 'plugins.setEnabled', params: { id: 'acme-ai', enabled: 'yes' } },
+      { jsonrpc: '2.0', id: 118, method: 'plugins.setEnabled', params: { id: 'acme-ai', enabled: true, extra: 1 } },
+    ];
+    for (const req of invalidRequests) {
+      expect(validate(req), JSON.stringify(req)).toBe(false);
+    }
+
+    const validatePluginDto = ajv.compile({ $ref: `${schema.$id}#/$defs/installedPluginDTO` });
+    const samplePlugin = {
+      id: 'gamma-ai',
+      kind: 'client',
+      extendsClientId: undefined,
+      version: '1.0.0',
+      name: 'Gamma AI',
+      author: 'acme-dev',
+      homepage: 'https://example.com/gamma-ai',
+      description: 'Gamma client plugin',
+      enabled: true,
+      status: 'active',
+      trustTier: 'officialRegistry',
+      tampered: false,
+      ruleCount: 1,
+      droppedRules: [
+        {
+          ruleId: 'gamma-bad',
+          path: '{home}/../escape',
+          reason: 'Invalid path',
+          reasonMessage: { key: 'plugin.rule.dropped.invalidPath', params: { path: '{home}/../escape' } },
+        },
+      ],
+      hasUninstall: true,
+      uninstallActive: true,
+      accentColor: '#5B6CFF',
+      logoDataUrl: 'data:image/png;base64,AA==',
+      logoLightDataUrl: 'data:image/png;base64,AA==',
+      logoDarkDataUrl: 'data:image/png;base64,AA==',
+      locales: {
+        en: {
+          name: 'Gamma AI',
+          description: 'Gamma client plugin',
+          protectedSummary: 'Protects credentials',
+          rules: { 'gamma-cache': { displayName: 'Cache', explanation: 'Rebuildable cache' } },
+          installEntries: { 'gamma-res': 'Residue' },
+        },
+      },
+    };
+    const serialized = JSON.parse(JSON.stringify(samplePlugin));
+    expect(validatePluginDto(serialized), JSON.stringify(validatePluginDto.errors)).toBe(true);
+  });
+
   it('keeps Rust host ALLOWED_METHODS in exact sync with rpc-v1.schema.json methods', () => {
     const schemaMethods: string[] = [...schema.$defs.method.enum].sort();
     const rustSource = fs.readFileSync(rustSidecarPath, 'utf8');
@@ -76,5 +147,8 @@ describe('RPC v1 schema and cross-language contract conformance', () => {
     expect(blockMatch).not.toBeNull();
     const rustMethods = Array.from(blockMatch![1].matchAll(/"([^"]+)"/g), (m) => m[1]).sort();
     expect(rustMethods).toEqual(schemaMethods);
+    expect(rustMethods).toContain('plugins.list');
+    expect(rustMethods).toContain('plugins.setEnabled');
+    expect(rustMethods).toContain('plugins.reload');
   });
 });

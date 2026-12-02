@@ -95,6 +95,8 @@ public struct ScanRule: Identifiable, Codable, Hashable, Sendable {
     public let worktreeSubpath: String?
     /// 可选声明式会话提示词/工具结果标题抽取规则
     public let promptExtraction: PromptExtractionRule?
+    /// 是否允许由 `UninstallPlanner` 纳入卸载清理候选项（扩展插件追加的扫描规则为 `false`，避免扩展插件影响卸载范围）
+    public let includeInUninstall: Bool
 
     public init(
         id: String,
@@ -113,7 +115,8 @@ public struct ScanRule: Identifiable, Codable, Hashable, Sendable {
         anyMarkers: [String] = [],
         lockFiles: [String] = [],
         worktreeSubpath: String? = nil,
-        promptExtraction: PromptExtractionRule? = nil
+        promptExtraction: PromptExtractionRule? = nil,
+        includeInUninstall: Bool = true
     ) {
         self.id = id
         self.displayName = displayName
@@ -143,6 +146,50 @@ public struct ScanRule: Identifiable, Codable, Hashable, Sendable {
         self.lockFiles = lockFiles
         self.worktreeSubpath = worktreeSubpath
         self.promptExtraction = promptExtraction
+        self.includeInUninstall = includeInUninstall
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case displayName
+        case path
+        case category
+        case mode
+        case recommendation
+        case explanation
+        case allowedFileSuffixes
+        case isSessionArchive
+        case safetyProfile
+        case workspaceMaxDepth
+        case excludeDirNames
+        case skipHiddenDirs
+        case anyMarkers
+        case lockFiles
+        case worktreeSubpath
+        case promptExtraction
+        case includeInUninstall
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(String.self, forKey: .id)
+        self.displayName = try container.decode(String.self, forKey: .displayName)
+        self.path = try container.decode(String.self, forKey: .path)
+        self.category = try container.decode(ScanCategory.self, forKey: .category)
+        self.mode = try container.decode(ScanTargetMode.self, forKey: .mode)
+        self.recommendation = try container.decode(CleanupRecommendation.self, forKey: .recommendation)
+        self.explanation = try container.decode(String.self, forKey: .explanation)
+        self.allowedFileSuffixes = try container.decodeIfPresent([String].self, forKey: .allowedFileSuffixes) ?? []
+        self.isSessionArchive = try container.decodeIfPresent(Bool.self, forKey: .isSessionArchive)
+        self.safetyProfile = try container.decodeIfPresent(RuleSafetyProfile.self, forKey: .safetyProfile) ?? .standard
+        self.workspaceMaxDepth = min(max(try container.decodeIfPresent(Int.self, forKey: .workspaceMaxDepth) ?? 2, 1), 2)
+        self.excludeDirNames = try container.decodeIfPresent([String].self, forKey: .excludeDirNames) ?? []
+        self.skipHiddenDirs = try container.decodeIfPresent(Bool.self, forKey: .skipHiddenDirs) ?? true
+        self.anyMarkers = try container.decodeIfPresent([String].self, forKey: .anyMarkers) ?? []
+        self.lockFiles = try container.decodeIfPresent([String].self, forKey: .lockFiles) ?? []
+        self.worktreeSubpath = try container.decodeIfPresent(String.self, forKey: .worktreeSubpath)
+        self.promptExtraction = try container.decodeIfPresent(PromptExtractionRule.self, forKey: .promptExtraction)
+        self.includeInUninstall = try container.decodeIfPresent(Bool.self, forKey: .includeInUninstall) ?? true
     }
 
     /// 基于给定的用户主目录解析静态代表路径（含受控后缀通配符 `*` 时剥离 `*` 用于静态安全校验）

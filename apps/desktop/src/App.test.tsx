@@ -10,6 +10,7 @@ import type {
   CleanableItemDTO,
   CleanupHistoryRecordDTO,
   CoreNotification,
+  InstalledPluginDTO,
   MenuActionId,
   PlatformKind,
 } from './rpc/types';
@@ -64,6 +65,8 @@ interface MockTransportOptions {
   failPromptYearWrite?: boolean;
   /** `scan.start` 之后多少 ms 才推送进度与完成通知，默认 0。 */
   scanCompleteDelayMs?: number;
+  /** 预置已安装插件列表。 */
+  plugins?: InstalledPluginDTO[];
 }
 
 /** 在 `ms` 后继续（使用调用时的全局 `setTimeout`，兼容假计时器）；`null` 表示永不继续。 */
@@ -448,6 +451,9 @@ function createMockTransport(options?: MockTransportOptions) {
       const p = String(params.path ?? '');
       if (p === '/') return { allowed: false, reason: '不允许添加系统根目录' };
       return { allowed: true };
+    }
+    if (method === 'plugins.list' || method === 'plugins.reload') {
+      return { plugins: options?.plugins ?? [] };
     }
     return {};
   });
@@ -1288,5 +1294,95 @@ describe('更新提醒：列出当前版本与最新版本的差异', () => {
     fireEvent.click(within(modal).getByTestId('install-update-btn'));
     await waitFor(() => expect(tauriInvoke).toHaveBeenCalledWith('open_releases_page'));
     await waitFor(() => expect(screen.queryByTestId('update-modal')).not.toBeInTheDocument());
+  });
+});
+
+describe('App plugin HostError localization', () => {
+  afterEach(() => {
+    delete window.__TAURI_INTERNALS__;
+  });
+
+  it('localizes structured Tauri HostError payloads thrown during plugin install instead of showing generic app.operationFailed', async () => {
+    window.__TAURI_INTERNALS__ = {};
+    tauriInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === 'plugins_fetch_registry') {
+        return {
+          registry: {
+            registryVersion: '1.0',
+            generatedAt: '2026-12-01T10:00:00Z',
+            baseUrl: 'https://example.invalid/plugins',
+            plugins: [
+              {
+                id: 'nova-code',
+                kind: 'client',
+                version: '1.0.0',
+                minCoreVersion: '2.0.0',
+                name: 'Nova Code',
+                description: 'Nova Code 清理规则',
+                platforms: ['macos'],
+                hasUninstall: false,
+                files: {
+                  'manifest.json': { sha256: 'deadbeef', bytes: 256 },
+                },
+              },
+            ],
+          },
+          fromCache: false,
+        };
+      }
+      if (cmd === 'plugins_install_from_registry') {
+        throw {
+          code: 'host.plugins.checksumMismatch',
+          params: { file: 'manifest.json' },
+          message: 'raw fallback checksum mismatch',
+        };
+      }
+      return undefined;
+    });
+
+    const { transport } = createMockTransport();
+    render(<App client={new CoreClient(transport)} />);
+
+    fireEvent.click(screen.getByTestId('nav-plugins'));
+    fireEvent.click(await screen.findByTestId('plugins-tab-community'));
+    fireEvent.click(await screen.findByTestId('registry-action-btn-nova-code'));
+    fireEvent.click(await screen.findByTestId('plugin-install-confirm-btn'));
+
+    const banner = await screen.findByTestId('error-banner');
+    expect(banner).toHaveTextContent('插件文件 manifest.json SHA-256 完整性校验失败');
+    expect(banner).not.toHaveTextContent('操作失败，请稍后重试。');
+  });
+
+  it('localizes structured plugins.hostUnavailable error when removing a plugin outside Tauri runtime', async () => {
+    delete window.__TAURI_INTERNALS__;
+    const { transport } = createMockTransport({
+      plugins: [
+        {
+          id: 'acme-ai',
+          kind: 'client',
+          version: '1.0.0',
+          name: 'Acme AI',
+          description: 'Acme AI 清理规则',
+          enabled: true,
+          status: 'active',
+          trustTier: 'localUnverified',
+          tampered: false,
+          ruleCount: 1,
+          droppedRules: [],
+          hasUninstall: false,
+          uninstallActive: false,
+          locales: {},
+        },
+      ],
+    });
+    render(<App client={new CoreClient(transport)} />);
+
+    fireEvent.click(screen.getByTestId('nav-plugins'));
+    fireEvent.click(await screen.findByTestId('plugin-remove-btn-acme-ai'));
+    fireEvent.click(await screen.findByTestId('plugin-remove-confirm-btn'));
+
+    const banner = await screen.findByTestId('error-banner');
+    expect(banner).toHaveTextContent('插件市场与本地导入仅在桌面客户端环境中可用。');
+    expect(banner).not.toHaveTextContent('操作失败，请稍后重试。');
   });
 });

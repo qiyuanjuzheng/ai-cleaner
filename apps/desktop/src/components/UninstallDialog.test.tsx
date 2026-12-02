@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { LocaleProvider, setPluginLocaleCatalog } from '../i18n';
 import type {
   ClientSummaryDTO,
   UninstallExecuteResponse,
@@ -66,6 +67,10 @@ function makePreview(overrides: Partial<UninstallPreviewResponse['plan']> = {}, 
 }
 
 describe('UninstallDialog', () => {
+  afterEach(() => {
+    setPluginLocaleCatalog([]);
+  });
+
   it('loads default preview and executes uninstall then closes with didUninstall=true', async () => {
     const onPreview = vi.fn().mockResolvedValue(makePreview());
     const execResult: UninstallExecuteResponse = {
@@ -220,5 +225,158 @@ describe('UninstallDialog', () => {
         acknowledgedDataLoss: true,
       });
     });
+  });
+
+  it('uses localized plugin client name in English mode for title, placeholder, and credential confirmation', async () => {
+    const CJK_RE = /[\u4e00-\u9fff]/;
+    setPluginLocaleCatalog([
+      {
+        id: 'starlight-ai',
+        kind: 'client',
+        version: '1.0.0',
+        name: '星辰助手',
+        description: '星辰 AI 桌面客户端',
+        enabled: true,
+        status: 'active',
+        trustTier: 'officialRegistry',
+        tampered: false,
+        ruleCount: 1,
+        droppedRules: [],
+        hasUninstall: true,
+        uninstallActive: true,
+        locales: {
+          en: {
+            name: 'Starlight Assistant',
+            description: 'Starlight AI Desktop Client',
+            rules: {},
+            installEntries: {
+              'starlight-app': 'Starlight Assistant App',
+            },
+          },
+        },
+      },
+    ]);
+
+    const pluginClient: ClientSummaryDTO = {
+      id: 'starlight-ai',
+      name: '星辰助手',
+      symbolName: 'sparkles',
+      accentToken: 'starlight-ai',
+      kind: 'builtInClient',
+      itemCount: 1,
+      totalSizeBytes: 4096,
+      recommendedSizeBytes: 4096,
+      reviewSuggestedSizeBytes: 0,
+      protectedSizeBytes: 0,
+      install: { installed: true, running: false },
+    };
+
+    const makePluginPreview = (includeUserData: boolean, includeCredentials: boolean): UninstallPreviewResponse => ({
+      confirmationToken: 'TOK-PLUGIN',
+      plan: {
+        clientId: 'starlight-ai',
+        clientName: '星辰助手',
+        includeUserData,
+        includeCredentials,
+        totalBytes: 4096,
+        isExecutable: true,
+        entries: [
+          {
+            id: 'app:starlight-app:0',
+            kind: 'appBundle',
+            tier: 'app',
+            displayName: '星辰助手应用',
+            path: '/Applications/Starlight.app',
+            commandLine: null,
+            sizeBytes: 4096,
+            fileCount: 5,
+            isDirectory: true,
+            isPackage: false,
+          },
+        ],
+        skipped: [],
+        blockers: [],
+        warnings: [],
+      },
+    });
+
+    const onPreview = vi
+      .fn()
+      .mockImplementation(async ({ includeUserData, includeCredentials }) =>
+        makePluginPreview(includeUserData, includeCredentials)
+      );
+    const onExecute = vi.fn().mockResolvedValue({
+      result: {
+        clientId: 'starlight-ai',
+        clientName: '星辰助手',
+        trashed: [
+          {
+            entry: makePluginPreview(true, true).plan.entries[0],
+            resultingTrashPath: '/Users/test/.Trash/Starlight.app',
+            trashedBytes: 4096,
+          },
+        ],
+        packageOutcomes: [],
+        skipped: [],
+        failed: [],
+        freedBytes: 4096,
+        hasFailures: false,
+        completedAt: '2026-12-01T00:00:00Z',
+      },
+    } satisfies UninstallExecuteResponse);
+
+    render(
+      <LocaleProvider initialPreference="en">
+        <UninstallDialog
+          client={pluginClient}
+          platform="macos"
+          onPreview={onPreview}
+          onExecute={onExecute}
+          onCopyText={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </LocaleProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('uninstall-entry-list')).toBeTruthy();
+    });
+
+    const heading = screen.getByRole('heading', { level: 3 });
+    expect(heading.textContent).toContain('Starlight Assistant');
+    expect(heading.textContent ?? '').not.toMatch(CJK_RE);
+
+    fireEvent.click(screen.getByTestId('uninstall-toggle-credentials'));
+    await waitFor(() => {
+      expect(screen.getByTestId('uninstall-credentials-confirm')).toBeTruthy();
+    });
+
+    const nameInput = screen.getByTestId('uninstall-confirm-name-input') as HTMLInputElement;
+    expect(nameInput.placeholder).toContain('Starlight Assistant');
+    expect(nameInput.placeholder).not.toMatch(CJK_RE);
+
+    fireEvent.click(screen.getByTestId('uninstall-ack-dataloss'));
+    const confirmBtn = screen.getByTestId('uninstall-confirm-btn') as HTMLButtonElement;
+
+    // Raw Chinese manifest name must NOT match in English mode
+    fireEvent.change(nameInput, { target: { value: '星辰助手' } });
+    expect(confirmBtn.disabled).toBe(true);
+
+    // Localized English name MUST enable confirmation
+    fireEvent.change(nameInput, { target: { value: 'Starlight Assistant' } });
+    expect(confirmBtn.disabled).toBe(false);
+
+    fireEvent.click(confirmBtn);
+    await waitFor(() => {
+      expect(screen.getByTestId('uninstall-done-btn')).toBeTruthy();
+    });
+    expect(onExecute).toHaveBeenCalledWith({
+      confirmationToken: 'TOK-PLUGIN',
+      acknowledgedDataLoss: true,
+    });
+
+    const doneHeading = screen.getByRole('heading', { level: 3 });
+    expect(doneHeading.textContent).toContain('Starlight Assistant');
+    expect(doneHeading.textContent ?? '').not.toMatch(CJK_RE);
   });
 });

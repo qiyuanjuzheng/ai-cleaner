@@ -1,0 +1,11 @@
+{
+  "name": "Sample AI",
+  "description": "Example declarative client pack for Sample AI local caches",
+  "protectedSummary": "Protects Sample AI sign-in credentials and core settings",
+  "rules": {
+    "sample-ai-cache": {
+      "displayName": "Application Cache",
+      "explanation": "Rebuildable static asset and network cache for Sample AI."
+    }
+  }
+}

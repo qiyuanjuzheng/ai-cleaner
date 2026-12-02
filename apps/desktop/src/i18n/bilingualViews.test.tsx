@@ -25,6 +25,7 @@ import type {
 import { CleanupHistoryView } from '../views/CleanupHistoryView';
 import { ExcludedItemsView } from '../views/ExcludedItemsView';
 import { ItemListView } from '../views/ItemListView';
+import { PluginsView } from '../views/PluginsView';
 import { ProjectSessionsView } from '../views/ProjectSessionsView';
 import { LocaleProvider } from './localeController';
 
@@ -424,6 +425,156 @@ describe('English views and modals', () => {
     // Zero leftover CJK characters anywhere in the English DOM
     const visibleText = container.textContent ?? '';
     expect(visibleText).not.toMatch(CJK_RE);
+  });
+
+  it('renders PluginsView in English across Installed, Community Registry, and modals with zero CJK characters', async () => {
+    const { container } = render(
+      <LocaleProvider initialPreference="en" systemLanguages={() => ['en-US']}>
+        <PluginsView
+          visible
+          effectiveTheme="light"
+          hostPlatform="macos"
+          plugins={[
+            {
+              id: 'acme-ai',
+              kind: 'client',
+              version: '1.0.0',
+              name: 'Acme AI',
+              author: 'Acme Labs',
+              description: '中文描述回退测试',
+              enabled: true,
+              status: 'active',
+              trustTier: 'officialRegistry',
+              tampered: false,
+              ruleCount: 2,
+              droppedRules: [],
+              hasUninstall: true,
+              uninstallActive: true,
+              locales: {
+                en: {
+                  name: 'Acme AI',
+                  description: 'Clean Acme AI caches and chat logs',
+                  rules: {},
+                  installEntries: {},
+                },
+              },
+            },
+            {
+              id: 'tampered-ext',
+              kind: 'extension',
+              extendsClientId: 'cursor',
+              version: '0.5.0',
+              name: '中文扩展名',
+              author: 'Tester',
+              description: '中文扩展描述',
+              enabled: false,
+              status: 'error',
+              trustTier: 'localUnverified',
+              tampered: true,
+              ruleCount: 0,
+              droppedRules: [
+                {
+                  ruleId: 'bad-rule',
+                  path: '~/Secrets',
+                  reason: '规则路径不合法或不适用于当前平台：~/Secrets',
+                  reasonMessage: {
+                    key: 'plugin.rule.dropped.invalidPath',
+                    params: { path: '~/Secrets' },
+                  },
+                },
+              ],
+              hasUninstall: true,
+              uninstallActive: false,
+              locales: {
+                en: {
+                  name: 'Tampered Extension',
+                  description: 'Extra cleanup paths for Cursor',
+                  rules: {},
+                  installEntries: {},
+                },
+              },
+              errorReason: 'manifest.json 格式或字段无效',
+              errorMessage: { key: 'plugin.error.invalidManifest' },
+            },
+          ]}
+          loadingPlugins={false}
+          registryResponse={{
+            registry: {
+              registryVersion: '1.0',
+              generatedAt: '2026-12-01T10:00:00Z',
+              baseUrl: 'https://example.invalid/plugins',
+              plugins: [
+                {
+                  id: 'acme-ai',
+                  kind: 'client',
+                  version: '1.2.0',
+                  minCoreVersion: '2.0.0',
+                  name: 'Acme AI',
+                  author: 'Acme Labs',
+                  description: '中文市场描述',
+                  descriptionEn: 'Clean Acme AI caches and chat logs',
+                  platforms: ['macos', 'linux'],
+                  hasUninstall: true,
+                  files: {
+                    'manifest.json': {
+                      sha256: 'aaaa1111bbbb2222cccc3333dddd4444eeee5555ffff66667777888899990000',
+                      bytes: 1024,
+                    },
+                  },
+                },
+                {
+                  id: 'nova-code',
+                  kind: 'client',
+                  version: '2.0.0',
+                  minCoreVersion: '2.0.0',
+                  name: 'Nova Code',
+                  author: 'Nova Studio',
+                  description: '中文市场描述2',
+                  descriptionEn: 'Clean Nova Code caches and logs',
+                  platforms: ['windows'],
+                  hasUninstall: true,
+                  files: {
+                    'manifest.json': {
+                      sha256: 'bbbb1111cccc2222dddd3333eeee4444ffff5555aaaa66667777888899990000',
+                      bytes: 1200,
+                    },
+                  },
+                },
+              ],
+            },
+            fromCache: true,
+            cachedAt: '2026-12-01T09:00:00Z',
+          }}
+          loadingRegistry={false}
+          registryError={null}
+          busyPluginId={null}
+          onToggleEnabled={vi.fn().mockResolvedValue(undefined)}
+          onReloadPlugins={vi.fn().mockResolvedValue(undefined)}
+          onRefreshRegistry={vi.fn().mockResolvedValue(undefined)}
+          onInstallFromRegistry={vi.fn().mockResolvedValue(undefined)}
+          onImportLocal={vi.fn().mockResolvedValue(undefined)}
+          onRemovePlugin={vi.fn().mockResolvedValue(undefined)}
+          onRequestRescan={vi.fn()}
+        />
+      </LocaleProvider>
+    );
+
+    // Expand details on Installed tab and assert zero CJK
+    fireEvent.click(screen.getByTestId('plugin-details-btn-tampered-ext'));
+    expect(screen.getByText('Client Plugins')).toBeInTheDocument();
+    expect(screen.getByTestId('plugin-details-panel-tampered-ext')).toHaveTextContent(
+      'manifest.json is malformed or contains invalid fields'
+    );
+    expect(container.textContent ?? '').not.toMatch(CJK_RE);
+
+    // Switch to Community Registry tab and open Install modal, assert zero CJK
+    fireEvent.click(screen.getByTestId('plugins-tab-community'));
+    expect(screen.getByTestId('plugins-offline-banner')).toHaveTextContent('Unable to reach the plugin registry');
+    expect(container.textContent ?? '').not.toMatch(CJK_RE);
+
+    fireEvent.click(screen.getByTestId('registry-action-btn-nova-code'));
+    await screen.findByTestId('plugin-install-modal');
+    expect(container.textContent ?? '').not.toMatch(CJK_RE);
   });
 });
 

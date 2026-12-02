@@ -153,19 +153,25 @@ public struct SystemRunningProcessLister: RunningProcessListing {
 
 /// 运行中检测的匹配规则（纯函数，便于单元测试）。
 public enum RunningProcessMatcher {
-    /// 返回命中的进程描述；`appURLs` 按 `.app` 目录前缀匹配，`processNames` 按可执行文件名精确匹配。
+    /// 返回命中的进程描述；`appURLs` 按 `.app`/安装目录前缀匹配，`processNames` 按可执行文件名精确匹配。
+    /// 当 `excludedAppURLs` 非空时，属于其他客户端应用目录内的进程不会被 `processNames` 误命中；
+    /// 当 `appURLs` 为空（纯 CLI 客户端）时，位于 macOS `.app/Contents/` 内的 GUI 进程也不会被 `processNames` 误命中。
     public static func firstMatch(
         in executables: [String],
         appURLs: [URL],
         processNames: [String],
-        caseInsensitive: Bool
+        caseInsensitive: Bool,
+        excludedAppURLs: [URL] = []
     ) -> String? {
         func fold(_ value: String) -> String { caseInsensitive ? value.lowercased() : value }
         let appPrefixes = appURLs.map { fold(PlatformPath.normalize($0)) + "/" }
+        let excludedPrefixes = excludedAppURLs.map { fold(PlatformPath.normalize($0)) + "/" }
         let names = Set(processNames.map(fold))
         for executable in executables {
             let normalized = fold(PlatformPath.normalize(executable))
             if appPrefixes.contains(where: { normalized.hasPrefix($0) }) { return executable }
+            if excludedPrefixes.contains(where: { normalized.hasPrefix($0) }) { continue }
+            if appURLs.isEmpty && normalized.lowercased().contains(".app/contents/") { continue }
             var name = normalized.split(separator: "/").last.map(String.init) ?? normalized
             if name.hasSuffix(".exe") { name.removeLast(4) }
             if names.contains(name) { return executable }

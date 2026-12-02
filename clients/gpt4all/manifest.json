@@ -57,8 +57,7 @@
               "{home}/Applications/GPT4All.app"
             ],
             "processNames": [
-              "gpt4all",
-              "chat"
+              "gpt4all"
             ]
           }
         ],
@@ -114,7 +113,6 @@
               "{localAppData}/Programs/GPT4All"
             ],
             "processNames": [
-              "chat",
               "gpt4all"
             ]
           }

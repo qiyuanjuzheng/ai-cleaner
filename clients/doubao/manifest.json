@@ -180,7 +180,7 @@
           "path": "{home}/Doubao",
           "category": "sessions",
           "mode": "children",
-          "explanation": "豆包生成的单次任务与文档产物目录（已自动排除 skills/），确认无需保留即可移入废纸篓。",
+          "explanation": "豆包生成的单次任务与文档产物目录（已自动排除 skills/），确认无需保留即可移入回收站。",
           "verification": "docs",
           "evidence": "ByteDance.Doubao ~/Doubao workspace tasks"
         },

@@ -141,7 +141,7 @@
           "path": "{appData}/Claude/claude-code-sessions",
           "category": "sessions",
           "mode": "children",
-          "explanation": "Claude Desktop 内置代码助手会话目录，移入废纸篓不影响应用配置。",
+          "explanation": "Claude Desktop 内置代码助手会话目录，移入回收站不影响应用配置。",
           "verification": "docs",
           "evidence": "Winget Anthropic.Claude exe installer %APPDATA%\\Claude\\claude-code-sessions"
         },
@@ -211,7 +211,7 @@
           "path": "{xdgConfig}/Claude/claude-code-sessions",
           "category": "sessions",
           "mode": "children",
-          "explanation": "Claude Desktop 内置代码助手会话目录，移入废纸篓不影响应用配置。",
+          "explanation": "Claude Desktop 内置代码助手会话目录，移入回收站不影响应用配置。",
           "verification": "community",
           "evidence": "Community Linux Claude Desktop wrapper $XDG_CONFIG_HOME/Claude/claude-code-sessions"
         },

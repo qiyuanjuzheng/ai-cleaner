@@ -174,7 +174,7 @@
           "path": "{home}/.cursor/chats",
           "category": "sessions",
           "mode": "children",
-          "explanation": "Cursor CLI 保存的单条本地聊天会话，确认一次性即可勾选移入废纸篓。",
+          "explanation": "Cursor CLI 保存的单条本地聊天会话，确认一次性即可勾选移入回收站。",
           "verification": "docs",
           "evidence": "Anysphere.Cursor ~/.cursor/chats"
         },
@@ -184,7 +184,7 @@
           "path": "{home}/.cursor/projects",
           "category": "sessions",
           "mode": "children",
-          "explanation": "按项目存放的 Cursor 会话记录与 MCP 缓存目录，移入废纸篓不影响项目源码与编辑器设置。",
+          "explanation": "按项目存放的 Cursor 会话记录与 MCP 缓存目录，移入回收站不影响项目源码与编辑器设置。",
           "verification": "docs",
           "evidence": "Anysphere.Cursor ~/.cursor/projects"
         },
@@ -201,7 +201,7 @@
             ".git"
           ],
           "worktreeSubpath": ".",
-          "explanation": "Cursor Parallel Agents 创建的 Git Worktree 工作副本，自动检测未提交改动与锁定状态，仅支持逐条勾选并在移入废纸篓后同步注销主仓库 worktree 登记。",
+          "explanation": "Cursor Parallel Agents 创建的 Git Worktree 工作副本，自动检测未提交改动与锁定状态，仅支持逐条勾选并在移入回收站后同步注销主仓库 worktree 登记。",
           "verification": "docs",
           "evidence": "Cursor Parallel Agents docs ~/.cursor/worktrees"
         },
@@ -291,7 +291,7 @@
           "path": "{home}/.cursor/chats",
           "category": "sessions",
           "mode": "children",
-          "explanation": "Cursor CLI 保存的单条本地聊天会话，确认一次性即可勾选移入废纸篓。",
+          "explanation": "Cursor CLI 保存的单条本地聊天会话，确认一次性即可勾选移入回收站。",
           "verification": "docs",
           "evidence": "Cursor Linux ~/.cursor/chats"
         },
@@ -301,7 +301,7 @@
           "path": "{home}/.cursor/projects",
           "category": "sessions",
           "mode": "children",
-          "explanation": "按项目存放的 Cursor 会话记录与 MCP 缓存目录，移入废纸篓不影响项目源码与编辑器设置。",
+          "explanation": "按项目存放的 Cursor 会话记录与 MCP 缓存目录，移入回收站不影响项目源码与编辑器设置。",
           "verification": "docs",
           "evidence": "Cursor Linux ~/.cursor/projects"
         },
@@ -318,7 +318,7 @@
             ".git"
           ],
           "worktreeSubpath": ".",
-          "explanation": "Cursor Parallel Agents 创建的 Git Worktree 工作副本，自动检测未提交改动与锁定状态，仅支持逐条勾选并在移入废纸篓后同步注销主仓库 worktree 登记。",
+          "explanation": "Cursor Parallel Agents 创建的 Git Worktree 工作副本，自动检测未提交改动与锁定状态，仅支持逐条勾选并在移入回收站后同步注销主仓库 worktree 登记。",
           "verification": "docs",
           "evidence": "Cursor Parallel Agents docs ~/.cursor/worktrees"
         },

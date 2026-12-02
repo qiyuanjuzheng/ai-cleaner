@@ -100,7 +100,7 @@
           "path": "{home}/.copilot/session-state",
           "category": "sessions",
           "mode": "children",
-          "explanation": "Copilot CLI 保存的单条本地会话状态，确认一次性即可移入废纸篓。",
+          "explanation": "Copilot CLI 保存的单条本地会话状态，确认一次性即可移入回收站。",
           "verification": "docs",
           "evidence": "GitHub Copilot CLI ~/.copilot/session-state"
         },
@@ -158,7 +158,7 @@
           "path": "{home}/.copilot/session-state",
           "category": "sessions",
           "mode": "children",
-          "explanation": "Copilot CLI 保存的单条本地会话状态，确认一次性即可移入废纸篓。",
+          "explanation": "Copilot CLI 保存的单条本地会话状态，确认一次性即可移入回收站。",
           "verification": "docs",
           "evidence": "GitHub Copilot CLI ~/.copilot/session-state"
         },

@@ -10,6 +10,11 @@
   "protectedSummary": "已锁定保护 config.yaml、secrets.yaml 与 sessions.db 会话数据库",
   "symbolName": "bird",
   "accentToken": "goose",
+  "tempSignatures": [
+    {
+      "prefix": "goose-ai-"
+    }
+  ],
   "platforms": {
     "macos": {
       "rules": [

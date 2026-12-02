@@ -219,7 +219,7 @@
           "path": "{home}/.claude/debug",
           "category": "logs",
           "mode": "children",
-          "explanation": "会话调试输出日志，移入废纸篓不影响历史会话与配置。",
+          "explanation": "会话调试输出日志，移入回收站不影响历史会话与配置。",
           "verification": "docs",
           "evidence": "Anthropic Claude Code ~/.claude/debug logs"
         },
@@ -382,7 +382,7 @@
           "path": "{home}/.claude/debug",
           "category": "logs",
           "mode": "children",
-          "explanation": "会话调试输出日志，移入废纸篓不影响历史会话与配置。",
+          "explanation": "会话调试输出日志，移入回收站不影响历史会话与配置。",
           "verification": "docs",
           "evidence": "Anthropic Claude Code ~/.claude/debug logs"
         },

@@ -121,7 +121,7 @@
             ".git"
           ],
           "worktreeSubpath": ".",
-          "explanation": "T3 Code 为隔离线程创建的 Git Worktree 工作副本，自动检测未提交改动与锁定状态，仅支持逐条勾选并在移入废纸篓后同步注销主仓库 worktree 登记。",
+          "explanation": "T3 Code 为隔离线程创建的 Git Worktree 工作副本，自动检测未提交改动与锁定状态，仅支持逐条勾选并在移入回收站后同步注销主仓库 worktree 登记。",
           "verification": "source",
           "evidence": "pingdotgg/t3code managed worktrees ~/.t3/worktrees"
         },
@@ -231,7 +231,7 @@
             ".git"
           ],
           "worktreeSubpath": ".",
-          "explanation": "T3 Code 为隔离线程创建的 Git Worktree 工作副本，自动检测未提交改动与锁定状态，仅支持逐条勾选并在移入废纸篓后同步注销主仓库 worktree 登记。",
+          "explanation": "T3 Code 为隔离线程创建的 Git Worktree 工作副本，自动检测未提交改动与锁定状态，仅支持逐条勾选并在移入回收站后同步注销主仓库 worktree 登记。",
           "verification": "source",
           "evidence": "pingdotgg/t3code managed worktrees ~/.t3/worktrees"
         },

@@ -22,6 +22,22 @@
     "macos": {
       "rules": [
         {
+          "id": "jan-data-logs",
+          "displayName": "Jan 数据目录日志",
+          "path": "{appSupport}/Jan/data/logs",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "Jan 官方数据目录中的运行日志（含 app.log 等），清理不影响模型与设置。"
+        },
+        {
+          "id": "jan-data-threads",
+          "displayName": "Jan 对话线程记录",
+          "path": "{appSupport}/Jan/data/threads",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Jan 官方数据目录中的历史对话线程。"
+        },
+        {
           "id": "jan-threads",
           "displayName": "Jan 聊天会话线程 (threads)",
           "path": "{home}/jan/threads",
@@ -44,6 +60,13 @@
             "root": "{appSupport}/Jan",
             "includeCachedData": false
           }
+        },
+        {
+          "id": "jan-data-protected-models",
+          "displayName": "Jan 本地模型权重（数据目录）",
+          "path": "{appSupport}/Jan/data/models",
+          "protected": true,
+          "explanation": "Jan 官方数据目录中已下载的本地大模型权重，体积庞大且不可轻易重下，已锁定保护。"
         },
         {
           "id": "jan-protected-models",
@@ -126,7 +149,7 @@
           "path": "{home}/jan/threads",
           "category": "sessions",
           "mode": "children",
-          "explanation": "Jan 保存的单条本地对话线程目录，确认一次性后可移入废纸篓。",
+          "explanation": "Jan 保存的单条本地对话线程目录，确认一次性后可移入回收站。",
           "verification": "docs",
           "evidence": "Jan legacy ~/jan/threads"
         },
@@ -242,7 +265,7 @@
           "path": "{home}/jan/threads",
           "category": "sessions",
           "mode": "children",
-          "explanation": "Jan 保存的单条本地对话线程目录，确认一次性后可移入废纸篓。",
+          "explanation": "Jan 保存的单条本地对话线程目录，确认一次性后可移入回收站。",
           "verification": "docs",
           "evidence": "Jan legacy ~/jan/threads"
         },

@@ -428,6 +428,7 @@ export const en = {
   'core.uninstall.warn.protectedProjectsSkipped': 'Protected projects are configured; session and user-data items were skipped',
   'core.uninstall.warn.credentialsRemoval': 'Configs, sign-in state, and main databases will be removed; you will need to sign in and reconfigure to use it again',
   'core.uninstall.warn.userDataTrash': 'Chat sessions and user data will be moved to Trash',
+  'core.uninstall.warn.overlappingClients': 'This removal includes data directories belonging to other clients ({clients}); continuing will move them as well',
   'core.uninstall.protectedProjectTierSkipped': 'Protected projects are configured; remove project protection first or uninstall app binary and caches only',
   'core.uninstall.replacedAfterPreview': 'Item was replaced after preview. Please preview again',
   'core.uninstall.trashAppFailed': 'Failed to move to Trash: {detail} (If installed by an administrator, remove it manually in Finder)',

@@ -388,6 +388,7 @@ export const zhCN = {
   'core.uninstall.warn.protectedProjectsSkipped': '已设置受保护项目，涉及会话与用户数据的条目已被跳过',
   'core.uninstall.warn.credentialsRemoval': '将移除配置、登录态与主数据库，重新使用需要重新登录并重新配置',
   'core.uninstall.warn.userDataTrash': '聊天会话与用户数据将被移入废纸篓',
+  'core.uninstall.warn.overlappingClients': '清理范围包含其他客户端的数据目录（{clients}），继续将一并移除',
   'core.uninstall.protectedProjectTierSkipped': '已设置受保护项目；请先取消项目保护，或仅卸载应用本体与缓存',
   'core.uninstall.replacedAfterPreview': '条目在预览后被替换，请重新预览',
   'core.uninstall.trashAppFailed': '移入废纸篓失败：{detail}（若应用由管理员安装，请在访达中手动移除）',

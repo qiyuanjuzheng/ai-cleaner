@@ -1,0 +1,650 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "codex",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "Codex",
+  "description": "OpenAI Codex CLI 与桌面端的聊天会话、临时产物、渲染缓存与日志",
+  "protectedSummary": "已锁定保护 auth.json、config.toml、AGENTS.md、memories、worktrees、plugins 与 SQLite 主数据库",
+  "symbolName": "cpu",
+  "accentToken": "codex",
+  "tempSignatures": [
+    {
+      "prefix": "codex-"
+    },
+    {
+      "exact": ".com.openai.codex"
+    },
+    {
+      "prefix": ".com.openai.codex."
+    },
+    {
+      "exact": "com.openai.codex"
+    },
+    {
+      "prefix": "com.openai.codex."
+    },
+    {
+      "exact": "com.openai.sky.cuaservice"
+    },
+    {
+      "prefix": "com.openai.sky.cuaservice."
+    },
+    {
+      "prefix": "com.openai.sky.cuaservice-"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "codex-sessions",
+          "displayName": "聊天会话记录",
+          "path": "{home}/.codex/sessions",
+          "category": "sessions",
+          "mode": "recursiveFiles",
+          "explanation": "按单条对话展示本地会话（.jsonl 与 .jsonl.zst）。",
+          "allowedFileSuffixes": [
+            ".jsonl",
+            ".jsonl.zst"
+          ]
+        },
+        {
+          "id": "codex-archived-sessions",
+          "displayName": "已归档聊天会话",
+          "path": "{home}/.codex/archived_sessions",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "已归档的历史会话文件。",
+          "isSessionArchive": true
+        },
+        {
+          "id": "codex-multica-sessions",
+          "displayName": "工作区代理会话",
+          "path": "{home}/.codex/multica-sessions",
+          "category": "sessions",
+          "mode": "children",
+          "recommendation": "recommended",
+          "explanation": "自动化代理任务产生的一次性会话目录，任务完成后建议清理。"
+        },
+        {
+          "id": "codex-cli-tmp",
+          "displayName": "Codex 临时目录 (tmp)",
+          "path": "{home}/.codex/tmp",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "会话执行时生成的临时文件。"
+        },
+        {
+          "id": "codex-cli-hidden-tmp",
+          "displayName": "Codex 隐藏临时目录 (.tmp)",
+          "path": "{home}/.codex/.tmp",
+          "category": "temporary",
+          "mode": "children",
+          "explanation": "运行过程产生的临时工作子项，已自动过滤敏感文件，建议清理。"
+        },
+        {
+          "id": "codex-cli-cache",
+          "displayName": "Codex CLI 缓存",
+          "path": "{home}/.codex/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "命令行运行缓存，清理后按需自动重新生成。"
+        },
+        {
+          "id": "codex-cli-log",
+          "displayName": "Codex 运行日志",
+          "path": "{home}/.codex/log",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "Codex CLI 输出的文本日志文件，建议清理。"
+        },
+        {
+          "id": "codex-shell-snapshots",
+          "displayName": "Shell 环境快照",
+          "path": "{home}/.codex/shell_snapshots",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "一次性终端环境快照，下次启动自动重新采集。"
+        },
+        {
+          "id": "codex-generated-images",
+          "displayName": "一次性生成图片产物",
+          "path": "{home}/.codex/generated_images",
+          "category": "temporary",
+          "mode": "children",
+          "recommendation": "reviewSuggested",
+          "explanation": "对话期间生成的本地图片缓存产物，如已导出或不再需要可勾选清理。"
+        },
+        {
+          "id": "codex-sys-cache",
+          "displayName": "系统级应用缓存 (Codex)",
+          "path": "{caches}/Codex",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "macOS Caches 下的 Codex 浏览器与代码缓存，建议清理。"
+        },
+        {
+          "id": "codex-bundle-cache",
+          "displayName": "系统级网络与更新缓存",
+          "path": "{caches}/com.openai.codex",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "包含 URLCache 与 Sparkle 自动更新安装包缓存，建议清理。"
+        },
+        {
+          "id": "codex-sys-logs",
+          "displayName": "系统运行日志",
+          "path": "{logs}/Codex",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "macOS Logs 目录下的 Codex 日志。"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "codex-desktop",
+            "root": "{appSupport}/Codex",
+            "includeCachedData": false
+          }
+        },
+        {
+          "id": "codex-protected-thread-db",
+          "displayName": "主对话索引库 (thread_history_1.sqlite)",
+          "path": "{home}/.codex/thread_history_1.sqlite",
+          "explanation": "Codex 桌面端/CLI 的主会话索引 SQLite 数据库，删除会导致全部线程列表丢失，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "codex-protected-plugins",
+          "displayName": "已安装插件与技能组件 (plugins)",
+          "path": "{home}/.codex/plugins",
+          "explanation": "包含已安装插件与扩展运行环境，删除后需重新安装，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "codex-worktrees",
+          "displayName": "Git 代码工作树 (worktrees)",
+          "path": "{home}/.codex/worktrees",
+          "category": "sessions",
+          "mode": "taskWorkspaces",
+          "recommendation": "reviewSuggested",
+          "safetyProfile": "ephemeralWorkspace",
+          "workspaceMaxDepth": 2,
+          "anyMarkers": [
+            ".git"
+          ],
+          "worktreeSubpath": ".",
+          "explanation": "Codex 为独立任务创建的 Git Worktree 副本，自动检测未提交改动与锁定状态，仅支持逐条勾选并在移入废纸篓后同步注销主仓库 worktree 登记。"
+        },
+        {
+          "id": "codex-document-workspaces",
+          "displayName": "对话工作目录 (Documents/Codex)",
+          "path": "{home}/Documents/Codex",
+          "category": "sessions",
+          "mode": "taskWorkspaces",
+          "recommendation": "reviewSuggested",
+          "safetyProfile": "ephemeralWorkspace",
+          "workspaceMaxDepth": 2,
+          "anyMarkers": [
+            "work",
+            "outputs"
+          ],
+          "explanation": "Codex 桌面端无项目对话自动创建的工作目录（含临时脚本与对话产出），已按工作路径自动关联对应会话，请确认无需保留文件后再逐条勾选。"
+        },
+        {
+          "id": "codex-protected-memories",
+          "displayName": "长期记忆目录 (memories)",
+          "path": "{home}/.codex/memories",
+          "explanation": "保存跨会话积累的长期偏好与项目记忆，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "codex-protected-auth",
+          "displayName": "登录凭据 (auth.json)",
+          "path": "{home}/.codex/auth.json",
+          "explanation": "包含账号认证令牌，删除后需要重新登录，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "codex-app",
+            "displayName": "Codex 桌面版",
+            "paths": [
+              "{applications}/Codex.app",
+              "{home}/Applications/Codex.app"
+            ],
+            "bundleId": "com.openai.codex"
+          }
+        ],
+        "packages": [
+          {
+            "id": "codex-npm",
+            "displayName": "Codex CLI (npm)",
+            "manager": "npm",
+            "name": "@openai/codex",
+            "processNames": [
+              "codex"
+            ]
+          },
+          {
+            "id": "codex-brew",
+            "displayName": "Codex CLI (Homebrew)",
+            "manager": "brew",
+            "name": "codex",
+            "kind": "formula",
+            "processNames": [
+              "codex"
+            ]
+          }
+        ],
+        "residues": [
+          {
+            "id": "codex-prefs",
+            "displayName": "偏好设置 (plist)",
+            "path": "{home}/Library/Preferences/com.openai.codex.plist"
+          },
+          {
+            "id": "codex-saved-state",
+            "displayName": "窗口恢复状态",
+            "path": "{home}/Library/Saved Application State/com.openai.codex.savedState"
+          },
+          {
+            "id": "codex-http-storage",
+            "displayName": "HTTP 存储",
+            "path": "{home}/Library/HTTPStorages/com.openai.codex"
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "codex-home",
+            "displayName": "Codex 配置与全部数据 (~/.codex)",
+            "path": "{home}/.codex",
+            "tier": "credentials"
+          },
+          {
+            "id": "codex-app-support",
+            "displayName": "Codex 桌面版数据",
+            "path": "{appSupport}/Codex",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "codex-sessions",
+          "displayName": "聊天会话记录",
+          "path": "{home}/.codex/sessions",
+          "category": "sessions",
+          "mode": "recursiveFiles",
+          "explanation": "按单条对话展示本地会话（.jsonl 与 .jsonl.zst）。",
+          "allowedFileSuffixes": [
+            ".jsonl",
+            ".jsonl.zst"
+          ],
+          "verification": "source",
+          "evidence": "openai/codex codex-rs/rollout/src/recorder.rs SESSIONS_SUBDIR under CODEX_HOME (~/.codex)"
+        },
+        {
+          "id": "codex-archived-sessions",
+          "displayName": "已归档聊天会话",
+          "path": "{home}/.codex/archived_sessions",
+          "category": "sessions",
+          "mode": "recursiveFiles",
+          "explanation": "已归档的历史会话文件。",
+          "isSessionArchive": true,
+          "allowedFileSuffixes": [
+            ".jsonl",
+            ".jsonl.zst",
+            ".jsonl.zstd"
+          ],
+          "verification": "source",
+          "evidence": "openai/codex codex-rs/rollout/src/recorder.rs ARCHIVED_SESSIONS_SUBDIR"
+        },
+        {
+          "id": "codex-multica-sessions",
+          "displayName": "工作区代理会话",
+          "path": "{home}/.codex/multica-sessions",
+          "category": "sessions",
+          "mode": "children",
+          "recommendation": "recommended",
+          "explanation": "自动化代理任务产生的一次性会话目录，任务完成后建议清理。",
+          "verification": "source",
+          "evidence": "multica-ai/multica Codex task sessions under ~/.codex/multica-sessions"
+        },
+        {
+          "id": "codex-cli-tmp",
+          "displayName": "Codex 临时目录 (tmp)",
+          "path": "{home}/.codex/tmp",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "会话执行时生成的临时文件。",
+          "verification": "ci",
+          "evidence": "Verified via codex-cli 0.172.0 + aicleaner-core.exe scan on Windows-2025Server (CI run 45848097381): C:\\Users\\runneradmin\\.codex\\tmp"
+        },
+        {
+          "id": "codex-cli-hidden-tmp",
+          "displayName": "Codex 隐藏临时目录 (.tmp)",
+          "path": "{home}/.codex/.tmp",
+          "category": "temporary",
+          "mode": "children",
+          "explanation": "运行过程产生的临时工作子项，已自动过滤敏感文件，建议清理。",
+          "verification": "source",
+          "evidence": "openai/codex CODEX_HOME/.tmp temporary directory"
+        },
+        {
+          "id": "codex-cli-cache",
+          "displayName": "Codex CLI 缓存",
+          "path": "{home}/.codex/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "命令行运行缓存，清理后按需自动重新生成。",
+          "verification": "source",
+          "evidence": "openai/codex CODEX_HOME/cache directory"
+        },
+        {
+          "id": "codex-cli-log",
+          "displayName": "Codex 运行日志",
+          "path": "{home}/.codex/log",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "Codex CLI 输出的文本日志文件，建议清理。",
+          "verification": "source",
+          "evidence": "openai/codex codex-rs/core/src/config/mod.rs log_dir defaults to CODEX_HOME/log"
+        },
+        {
+          "id": "codex-shell-snapshots",
+          "displayName": "Shell 环境快照",
+          "path": "{home}/.codex/shell_snapshots",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "一次性终端环境快照，下次启动自动重新采集。",
+          "verification": "source",
+          "evidence": "openai/codex CODEX_HOME/shell_snapshots"
+        },
+        {
+          "id": "codex-generated-images",
+          "displayName": "一次性生成图片产物",
+          "path": "{home}/.codex/generated_images",
+          "category": "temporary",
+          "mode": "children",
+          "recommendation": "reviewSuggested",
+          "explanation": "对话期间生成的本地图片缓存产物，如已导出或不再需要可勾选清理。",
+          "verification": "source",
+          "evidence": "openai/codex CODEX_HOME/generated_images"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "codex-desktop",
+            "root": "{appData}/Codex",
+            "includeCachedData": false
+          },
+          "verification": "docs",
+          "evidence": "Winget OpenAI.Codex + Electron userData %APPDATA%\\Codex"
+        },
+        {
+          "id": "codex-protected-thread-db",
+          "displayName": "主对话索引库 (thread_history_1.sqlite)",
+          "path": "{home}/.codex/thread_history_1.sqlite",
+          "explanation": "Codex 桌面端/CLI 的主会话索引 SQLite 数据库，删除会导致全部线程列表丢失，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "codex-protected-plugins",
+          "displayName": "已安装插件与技能组件 (plugins)",
+          "path": "{home}/.codex/plugins",
+          "explanation": "包含已安装插件与扩展运行环境，删除后需重新安装，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "codex-worktrees",
+          "displayName": "Git 代码工作树 (worktrees)",
+          "path": "{home}/.codex/worktrees",
+          "category": "sessions",
+          "mode": "taskWorkspaces",
+          "recommendation": "reviewSuggested",
+          "safetyProfile": "ephemeralWorkspace",
+          "workspaceMaxDepth": 2,
+          "anyMarkers": [
+            ".git"
+          ],
+          "worktreeSubpath": ".",
+          "explanation": "Codex 为独立任务创建的 Git Worktree 副本，自动检测未提交改动与锁定状态，仅支持逐条勾选并在移入废纸篓后同步注销主仓库 worktree 登记。",
+          "verification": "source",
+          "evidence": "openai/codex managed worktrees under ~/.codex/worktrees"
+        },
+        {
+          "id": "codex-protected-memories",
+          "displayName": "长期记忆目录 (memories)",
+          "path": "{home}/.codex/memories",
+          "explanation": "保存跨会话积累的长期偏好与项目记忆，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "codex-protected-auth",
+          "displayName": "登录凭据 (auth.json)",
+          "path": "{home}/.codex/auth.json",
+          "explanation": "包含账号认证令牌，删除后需要重新登录，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-codex-app",
+            "displayName": "Codex 桌面版",
+            "paths": [
+              "{localAppData}/Programs/Codex"
+            ],
+            "processNames": [
+              "Codex"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-codex-home",
+            "displayName": "Codex 配置与全部数据 (.codex)",
+            "path": "{home}/.codex",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-codex-appdata",
+            "displayName": "Codex 桌面版数据",
+            "path": "{appData}/Codex",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "codex-sessions",
+          "displayName": "聊天会话记录",
+          "path": "{home}/.codex/sessions",
+          "category": "sessions",
+          "mode": "recursiveFiles",
+          "explanation": "按单条对话展示本地会话（.jsonl 与 .jsonl.zst）。",
+          "allowedFileSuffixes": [
+            ".jsonl",
+            ".jsonl.zst"
+          ],
+          "verification": "source",
+          "evidence": "openai/codex codex-rs/rollout/src/recorder.rs SESSIONS_SUBDIR under CODEX_HOME (~/.codex)"
+        },
+        {
+          "id": "codex-archived-sessions",
+          "displayName": "已归档聊天会话",
+          "path": "{home}/.codex/archived_sessions",
+          "category": "sessions",
+          "mode": "recursiveFiles",
+          "explanation": "已归档的历史会话文件。",
+          "isSessionArchive": true,
+          "allowedFileSuffixes": [
+            ".jsonl",
+            ".jsonl.zst",
+            ".jsonl.zstd"
+          ],
+          "verification": "source",
+          "evidence": "openai/codex codex-rs/rollout/src/recorder.rs ARCHIVED_SESSIONS_SUBDIR"
+        },
+        {
+          "id": "codex-multica-sessions",
+          "displayName": "工作区代理会话",
+          "path": "{home}/.codex/multica-sessions",
+          "category": "sessions",
+          "mode": "children",
+          "recommendation": "recommended",
+          "explanation": "自动化代理任务产生的一次性会话目录，任务完成后建议清理。",
+          "verification": "source",
+          "evidence": "multica-ai/multica Codex task sessions under ~/.codex/multica-sessions"
+        },
+        {
+          "id": "codex-cli-tmp",
+          "displayName": "Codex 临时目录 (tmp)",
+          "path": "{home}/.codex/tmp",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "会话执行时生成的临时文件。",
+          "verification": "source",
+          "evidence": "openai/codex CODEX_HOME/tmp temporary directory"
+        },
+        {
+          "id": "codex-cli-hidden-tmp",
+          "displayName": "Codex 隐藏临时目录 (.tmp)",
+          "path": "{home}/.codex/.tmp",
+          "category": "temporary",
+          "mode": "children",
+          "explanation": "运行过程产生的临时工作子项，已自动过滤敏感文件，建议清理。",
+          "verification": "source",
+          "evidence": "openai/codex CODEX_HOME/.tmp temporary directory"
+        },
+        {
+          "id": "codex-cli-cache",
+          "displayName": "Codex CLI 缓存",
+          "path": "{home}/.codex/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "命令行运行缓存，清理后按需自动重新生成。",
+          "verification": "source",
+          "evidence": "openai/codex CODEX_HOME/cache directory"
+        },
+        {
+          "id": "codex-cli-log",
+          "displayName": "Codex 运行日志",
+          "path": "{home}/.codex/log",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "Codex CLI 输出的文本日志文件，建议清理。",
+          "verification": "source",
+          "evidence": "openai/codex codex-rs/core/src/config/mod.rs log_dir defaults to CODEX_HOME/log"
+        },
+        {
+          "id": "codex-shell-snapshots",
+          "displayName": "Shell 环境快照",
+          "path": "{home}/.codex/shell_snapshots",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "一次性终端环境快照，下次启动自动重新采集。",
+          "verification": "source",
+          "evidence": "openai/codex CODEX_HOME/shell_snapshots"
+        },
+        {
+          "id": "codex-generated-images",
+          "displayName": "一次性生成图片产物",
+          "path": "{home}/.codex/generated_images",
+          "category": "temporary",
+          "mode": "children",
+          "recommendation": "reviewSuggested",
+          "explanation": "对话期间生成的本地图片缓存产物，如已导出或不再需要可勾选清理。",
+          "verification": "source",
+          "evidence": "openai/codex CODEX_HOME/generated_images"
+        },
+        {
+          "id": "codex-protected-thread-db",
+          "displayName": "主对话索引库 (thread_history_1.sqlite)",
+          "path": "{home}/.codex/thread_history_1.sqlite",
+          "explanation": "Codex 桌面端/CLI 的主会话索引 SQLite 数据库，删除会导致全部线程列表丢失，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "codex-protected-plugins",
+          "displayName": "已安装插件与技能组件 (plugins)",
+          "path": "{home}/.codex/plugins",
+          "explanation": "包含已安装插件与扩展运行环境，删除后需重新安装，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "codex-worktrees",
+          "displayName": "Git 代码工作树 (worktrees)",
+          "path": "{home}/.codex/worktrees",
+          "category": "sessions",
+          "mode": "taskWorkspaces",
+          "recommendation": "reviewSuggested",
+          "safetyProfile": "ephemeralWorkspace",
+          "workspaceMaxDepth": 2,
+          "anyMarkers": [
+            ".git"
+          ],
+          "worktreeSubpath": ".",
+          "explanation": "Codex 为独立任务创建的 Git Worktree 副本，自动检测未提交改动与锁定状态，仅支持逐条勾选并在移入废纸篓后同步注销主仓库 worktree 登记。",
+          "verification": "source",
+          "evidence": "openai/codex managed worktrees under ~/.codex/worktrees"
+        },
+        {
+          "id": "codex-protected-memories",
+          "displayName": "长期记忆目录 (memories)",
+          "path": "{home}/.codex/memories",
+          "explanation": "保存跨会话积累的长期偏好与项目记忆，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "codex-protected-auth",
+          "displayName": "登录凭据 (auth.json)",
+          "path": "{home}/.codex/auth.json",
+          "explanation": "包含账号认证令牌，删除后需要重新登录，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "packages": [
+          {
+            "id": "lnx-codex-npm",
+            "displayName": "Codex CLI (npm)",
+            "manager": "npm",
+            "name": "@openai/codex",
+            "processNames": [
+              "codex"
+            ]
+          },
+          {
+            "id": "lnx-codex-brew",
+            "displayName": "Codex CLI (Homebrew)",
+            "manager": "brew",
+            "name": "codex",
+            "kind": "formula",
+            "processNames": [
+              "codex"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "lnx-codex-home",
+            "displayName": "Codex 配置与全部数据 (~/.codex)",
+            "path": "{home}/.codex",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -32,8 +32,8 @@ ai-cleaner/
 │   ├── src/                       # React + TypeScript UI, src/i18n/, and Vitest tests
 │   ├── src-tauri/                 # Rust Tauri 2 host & Cargo tests
 │   └── e2e/                       # Playwright E2E tests against real aicleaner-core
-├── rules/                         # Built-in scan rules ({macos,windows,linux}.json), i18n/, & install/
-├── protocol/                      # JSON Schemas (rpc-v1, rules-v1, install-rules-v1) & fixtures
+├── clients/                       # Built-in client packs (<id>/{manifest.json,i18n/en.json}, _templates.json, _order.json)
+├── protocol/                      # JSON Schemas (rpc-v1, rules-v1, install-rules-v1, client-pack-v1, registry-v1) & fixtures
 ├── scripts/                       # Rule codegen, packaging, release PR, CI verification
 ├── docs/                          # ADRs (docs/adr/0001-cross-platform-architecture.md), checklists
 ├── .github/workflows/             # Cross-platform CI, packaging, Release PR automation
@@ -106,7 +106,7 @@ AI Cleaner operates on users' local files and AI client data. **Never weaken the
 3. **TOCTOU & Protected-Project Re-verification**
    - Always re-verify file identity/mtime (`FileCleanupSnapshot`) and protected-project status immediately before trashing; abort and ask to rescan if modified or replaced.
 4. **Whitelist-only Tiered Uninstaller**
-   - All uninstallable paths and package names MUST be declared in `rules/install/`. The frontend must NEVER send arbitrary file paths or shell commands.
+   - All uninstallable paths and package names MUST be declared in `clients/<id>/manifest.json` (`platforms.<os>.uninstall`) or official-registry verified client packs. The frontend must NEVER send arbitrary file paths or shell commands.
    - Package manager uninstalls (`npm`, `pnpm`, `yarn`, `bun`, `brew`, `pipx`, `uv`) must verify installation first and execute fixed `argv` templates without shell interpolation or `sudo`.
    - Block uninstall when the target client is running — never force-kill user processes.
    - Default scope is app binary + cache/log/system residue only; user data and credentials are opt-in (credentials require explicit checkbox + typing the client name).
@@ -126,10 +126,10 @@ AI Cleaner operates on users' local files and AI client data. **Never weaken the
 Built-in AI clients and rules are **data-driven**. Never hand-edit generated files (`EmbeddedBuiltInRules.swift`, `EmbeddedInstallRules.swift`, `client-branding.generated.ts`, or generated i18n rule catalogs).
 
 To add or update an AI client:
-1. Edit the platform scan packs in `rules/{macos,windows,linux}.json` (and install specs in `rules/install/{macos,windows,linux}.json`, plus any locale catalogs under `rules/i18n/` and `rules/install/i18n/`).
+1. Create or edit `clients/<id>/manifest.json` (conforming to `protocol/client-pack-v1.schema.json`, declaring per-platform `rules`, optional `uninstall`, and optional `/tmp` `tempSignatures`) and `clients/<id>/i18n/en.json`. For a new client, also register its `<id>` in `clients/_order.json`.
 2. Add `--client-accent-<token>` to **every** theme block in `apps/desktop/src/styles/tokens.css`.
 3. Optionally add `<id>.png` (or `<id>-light.png` + `<id>-dark.png`) to `apps/desktop/public/client-logos/` and document provenance/license in `apps/desktop/public/client-logos/SOURCES.md`.
-4. Run `python3 scripts/generate-built-in-rules.py` and verify with `--check`. Commit both the JSON sources and generated artifacts.
+4. Run `python3 scripts/generate-built-in-rules.py` and verify with `--check`. Commit both the `clients/` JSON sources and generated artifacts.
 
 ---
 
@@ -153,7 +153,7 @@ The desktop app supports **`system` (default)**, **`zh-CN`**, and **`en`** with 
    - Pass the active `locale` from `useI18n()` into formatting and platform-term helpers in `apps/desktop/src/lib/format.ts` (`formatDateTime`, `formatShortDateTime`, `formatShortMonthDay`, `formatFullDate`, `trashName`, `trashRestoreHint`, `revealActionTitle`, `diskLabel`, `categoryDisplayName`, `recommendationDisplayName`, etc.).
    - Always render backend DTO text through `apps/desktop/src/i18n/dtoLocalizers.ts` (`localizeItem`, `localizeClientName`, `localizeUninstallEntryName`, `localizeUninstallBlocker`, `localizeUninstallWarnings`, `localizeFailureReason`, `localizePackageOutcome`, `localizeError`).
 2. **External rule & install translations (codegen-enforced)**
-   - Keep built-in English rule and uninstall labels in `rules/i18n/en.json` and `rules/install/i18n/en.json` (never duplicate English copy inside `rules/{macos,windows,linux}.json`).
+   - Keep built-in English rule and uninstall labels in `clients/<id>/i18n/en.json` (shared template copy in `clients/_templates.json`; never duplicate English copy inside `manifest.json`).
    - Run `python3 scripts/generate-built-in-rules.py` to compile `apps/desktop/src/i18n/rules.en.generated.ts`; `--check` fails if any profile, rule, or install entry is missing or orphaned.
 3. **Structured backend messages & live native menus**
    - Swift Core (`Sources/AICleanerCore/Models/LocalizedMessage.swift`) and Sidecar keep existing Chinese strings as fallback and emit additive `LocalizedMessage { key, params }` payloads for dynamic notes, safety blocks, failures, and uninstall warnings.

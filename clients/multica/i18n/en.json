@@ -1,0 +1,44 @@
+{
+  "description": "Desktop caches, auto-updater packages, and local agent session records for Multica",
+  "protectedSummary": "Protected: IndexedDB, Local Storage, Session Storage, ~/.multica/profiles, and daemon.id",
+  "rules": {
+    "multica-task-workspaces": {
+      "displayName": "Task Sandbox Workspaces (multica_workspaces)",
+      "explanation": "Isolated task sandboxes and Git worktrees created by Multica agent runs. Active tasks are skipped automatically; moving to Trash also prunes Git worktree metadata."
+    },
+    "multica-skill-cache": {
+      "displayName": "Workspace Skill Cache (.skill-cache)",
+      "explanation": "Cached skills downloaded inside Multica workspaces. Re-downloaded on demand; recommended to clean."
+    },
+    "multica-pi-sessions": {
+      "displayName": "Local Agent Sessions (pi-sessions)",
+      "explanation": "Per-session directories created by local agent runs. Safe to move to Trash once tasks are complete."
+    },
+    "multica-updater-cache": {
+      "displayName": "Desktop Updater Cache",
+      "explanation": "Temporary installer packages downloaded by the auto-updater. Recommended to clean."
+    },
+    "multica-protected-repos": {
+      "displayName": "Shared Workspace Bare Repos (.repos)",
+      "explanation": "Shared local bare repositories backing Multica task worktrees. Removing may disrupt active tasks or trigger re-cloning; not recommended to clean."
+    },
+    "multica-protected-profiles": {
+      "displayName": "Workspace Profiles & Identity (profiles)",
+      "explanation": "Workspace runtime settings and auth details. Deleting requires reconfiguring the daemon; not recommended to clean."
+    },
+    "multica-protected-indexeddb": {
+      "displayName": "Local App State (IndexedDB)",
+      "explanation": "Desktop sign-in state and local UI data. Not recommended to clean."
+    }
+  },
+  "installEntries": {
+    "multica-app": "Multica",
+    "multica-home": "Multica Data (~/.multica)",
+    "multica-app-support": "Multica App Data",
+    "win-multica-app": "Multica",
+    "win-multica-home": "Multica Data (.multica)",
+    "win-multica-appdata": "Multica App Data",
+    "lnx-multica-home": "Multica Data (~/.multica)",
+    "lnx-multica-config": "Multica App Data"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "description": "Caches and runtime logs for the Moonshot AI Kimi desktop client",
+  "protectedSummary": "Protected: Cookies, Local Storage, Session Storage, and user configuration",
+  "rules": {
+    "kimi-sys-cache": {
+      "displayName": "Kimi System Cache",
+      "explanation": "Kimi cache under macOS Caches. Recommended to clean."
+    },
+    "kimi-sys-logs": {
+      "displayName": "Kimi Runtime Logs",
+      "explanation": "Kimi client diagnostic logs. Recommended to clean."
+    },
+    "kimi-protected-storage": {
+      "displayName": "Sign-In & Local Storage (Local Storage)",
+      "explanation": "Account sign-in and local state. Locked and protected."
+    }
+  },
+  "installEntries": {
+    "kimi-app": "Kimi",
+    "kimi-prefs": "Preferences (plist)",
+    "kimi-saved-state": "Saved Window State",
+    "kimi-http-storage": "HTTP Storage",
+    "kimi-app-support": "Kimi App Data",
+    "win-kimi-app": "Kimi",
+    "win-kimi-appdata": "Kimi App Data"
+  }
+}

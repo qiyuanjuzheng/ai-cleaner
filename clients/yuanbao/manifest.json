@@ -1,0 +1,142 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "yuanbao",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "腾讯元宝",
+  "description": "腾讯元宝 macOS 桌面客户端缓存与运行日志",
+  "protectedSummary": "已锁定保护 Cookies、Local Storage、Session Storage 与账号配置",
+  "symbolName": "sparkles.tv.fill",
+  "accentToken": "yuanbao",
+  "tempSignatures": [
+    {
+      "prefix": "yuanbao-"
+    },
+    {
+      "prefix": "com.tencent.yuanbao"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "yuanbao-sys-cache",
+          "displayName": "腾讯元宝系统缓存",
+          "path": "{caches}/com.tencent.yuanbao",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "macOS Caches 下的元宝缓存，建议清理。"
+        },
+        {
+          "id": "yuanbao-sys-logs",
+          "displayName": "腾讯元宝运行日志",
+          "path": "{logs}/Tencent Yuanbao",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "元宝运行日志，建议清理。"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "yuanbao",
+            "root": "{appSupport}/Tencent Yuanbao",
+            "includeCachedData": false
+          }
+        },
+        {
+          "id": "yuanbao-protected-storage",
+          "displayName": "登录态与本地存储 (Local Storage)",
+          "path": "{appSupport}/Tencent Yuanbao/Local Storage",
+          "explanation": "包含账号登录态，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "yuanbao-app",
+            "displayName": "腾讯元宝",
+            "paths": [
+              "{applications}/Tencent Yuanbao.app",
+              "{home}/Applications/Tencent Yuanbao.app",
+              "{applications}/腾讯元宝.app",
+              "{home}/Applications/腾讯元宝.app"
+            ],
+            "bundleId": "com.tencent.yuanbao"
+          }
+        ],
+        "residues": [
+          {
+            "id": "yuanbao-prefs",
+            "displayName": "偏好设置 (plist)",
+            "path": "{home}/Library/Preferences/com.tencent.yuanbao.plist"
+          },
+          {
+            "id": "yuanbao-saved-state",
+            "displayName": "窗口恢复状态",
+            "path": "{home}/Library/Saved Application State/com.tencent.yuanbao.savedState"
+          },
+          {
+            "id": "yuanbao-http-storage",
+            "displayName": "HTTP 存储",
+            "path": "{home}/Library/HTTPStorages/com.tencent.yuanbao"
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "yuanbao-app-support",
+            "displayName": "腾讯元宝应用数据",
+            "path": "{appSupport}/Tencent Yuanbao",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "yuanbao",
+            "root": "{appData}/Tencent Yuanbao",
+            "includeCachedData": false
+          },
+          "verification": "docs",
+          "evidence": "Winget Tencent.Yuanbao + Electron userData %APPDATA%\\Tencent Yuanbao"
+        },
+        {
+          "id": "yuanbao-protected-storage",
+          "displayName": "登录态与本地存储 (Local Storage)",
+          "path": "{appData}/Tencent Yuanbao/Local Storage",
+          "explanation": "包含账号登录态，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-yuanbao-app",
+            "displayName": "腾讯元宝",
+            "paths": [
+              "{localAppData}/Programs/Tencent Yuanbao",
+              "{localAppData}/Programs/Yuanbao"
+            ],
+            "processNames": [
+              "Yuanbao"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-yuanbao-appdata",
+            "displayName": "腾讯元宝应用数据",
+            "path": "{appData}/Tencent Yuanbao",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

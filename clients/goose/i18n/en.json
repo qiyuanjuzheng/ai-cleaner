@@ -1,0 +1,47 @@
+{
+  "description": "Runtime logs, sessions, and desktop caches for Goose, the open-source AI coding and automation agent",
+  "protectedSummary": "Protected: config.yaml, secrets.yaml, and sessions.db session database",
+  "rules": {
+    "goose-logs": {
+      "displayName": "Goose Runtime Logs",
+      "explanation": "Goose runtime logs. Recommended to clean."
+    },
+    "goose-sys-cache": {
+      "displayName": "System App Cache",
+      "explanation": "Goose Desktop cache under macOS Caches. Recommended to clean."
+    },
+    "goose-sys-logs": {
+      "displayName": "System Runtime Logs",
+      "explanation": "Goose logs under macOS Logs."
+    },
+    "goose-protected-config": {
+      "displayName": "Core Config (config.yaml)",
+      "explanation": "Model and MCP extension settings. Locked and protected."
+    },
+    "goose-protected-secrets": {
+      "displayName": "Secrets Config (secrets.yaml)",
+      "explanation": "Local API key credentials. Locked and protected."
+    },
+    "goose-protected-sessions-db": {
+      "displayName": "Primary Sessions Database (sessions.db)",
+      "explanation": "Primary SQLite database storing Goose chat history. Locked and protected."
+    }
+  },
+  "installEntries": {
+    "goose-app": "Goose Desktop",
+    "goose-brew-cask": "Goose Desktop (Homebrew)",
+    "goose-brew-cli": "Goose CLI (Homebrew)",
+    "goose-local-bin": "Goose CLI Local Install",
+    "goose-config": "Goose Config (~/.config/goose)",
+    "goose-share": "Goose Sessions & Data (~/.local/share/goose)",
+    "goose-app-support": "Goose Desktop Data",
+    "win-goose-app": "Goose Desktop",
+    "win-goose-block": "Goose Config & Session Data",
+    "win-goose-appdata": "Goose Desktop Data",
+    "lnx-goose-brew": "Goose CLI (Homebrew)",
+    "lnx-goose-bin": "Goose CLI Local Install",
+    "lnx-goose-config": "Goose Config",
+    "lnx-goose-data": "Goose Sessions & Data",
+    "lnx-goose-desktop-config": "Goose Desktop Data"
+  }
+}

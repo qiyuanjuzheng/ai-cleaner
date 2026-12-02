@@ -1,0 +1,34 @@
+{
+  "description": "Runtime caches and diagnostic logs for the Sourcegraph Amp terminal coding agent",
+  "protectedSummary": "Protected: Amp settings.json configuration and secrets.json sign-in credentials",
+  "rules": {
+    "amp-cache": {
+      "displayName": "Runtime & Download Cache (cache)",
+      "explanation": "Sourcegraph Amp temporary and download cache. Recommended to clean."
+    },
+    "amp-logs": {
+      "displayName": "Diagnostic Logs (logs)",
+      "explanation": "Amp CLI diagnostic logs. Recommended to clean."
+    },
+    "amp-protected-settings": {
+      "displayName": "Core Config (settings.json)",
+      "explanation": "Amp permissions and MCP server configuration. Locked and protected."
+    },
+    "amp-protected-secrets": {
+      "displayName": "Sign-In Credentials (secrets.json)",
+      "explanation": "Amp sign-in state and keys. Locked and protected."
+    }
+  },
+  "installEntries": {
+    "amp-npm": "Amp (npm)",
+    "amp-local-bin": "Amp Local Install",
+    "amp-config": "Amp Config (~/.config/amp)",
+    "amp-share": "Amp Credentials & Data (~/.local/share/amp)",
+    "win-amp-config": "Amp Config (.config/amp)",
+    "win-amp-share": "Amp Credentials & Data (.local/share/amp)",
+    "lnx-amp-npm": "Amp (npm)",
+    "lnx-amp-bin": "Amp Local Install",
+    "lnx-amp-config": "Amp Config",
+    "lnx-amp-data": "Amp Credentials & Data"
+  }
+}

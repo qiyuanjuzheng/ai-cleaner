@@ -1,0 +1,765 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "workbuddy",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "WorkBuddy",
+  "description": "腾讯 WorkBuddy / CodeBuddy 的聊天会话、一次性任务工作目录、追踪日志与缓存",
+  "protectedSummary": "已锁定保护 binaries 运行时、plugins 插件、skills 技能库、security 凭据与 workbuddy.db",
+  "symbolName": "person.2.badge.gearshape.fill",
+  "accentToken": "workbuddy",
+  "tempSignatures": [
+    {
+      "prefix": "workbuddy-"
+    },
+    {
+      "prefix": "codebuddy-"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "workbuddy-project-sessions",
+          "displayName": "项目聊天会话",
+          "path": "{home}/.workbuddy/projects",
+          "category": "sessions",
+          "mode": "projectSessions",
+          "explanation": "按单条对话展开 WorkBuddy 各项目的 .jsonl 会话与伴随产物。"
+        },
+        {
+          "id": "workbuddy-ai-project-sessions",
+          "displayName": "WorkBuddy AI 聊天会话",
+          "path": "{home}/.workbuddy-ai/projects",
+          "category": "sessions",
+          "mode": "projectSessions",
+          "explanation": "按单条展开 WorkBuddy AI 会话记录。"
+        },
+        {
+          "id": "workbuddy-task-folders",
+          "displayName": "一次性任务工作目录 (~/WorkBuddy)",
+          "path": "{home}/WorkBuddy",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "每次新建任务生成的时间戳工作目录（如 2026-11-...），会跳过含 .git 或敏感凭据的目录。"
+        },
+        {
+          "id": "workbuddy-workspace-sessions",
+          "displayName": "会话文件回滚快照 (workspace/sessions)",
+          "path": "{home}/.workbuddy/workspace/sessions",
+          "category": "temporary",
+          "mode": "children",
+          "recommendation": "reviewSuggested",
+          "explanation": "会话修改文件时创建的备份。确认无需恢复后可勾选。"
+        },
+        {
+          "id": "workbuddy-traces",
+          "displayName": "执行追踪记录 (traces)",
+          "path": "{home}/.workbuddy/traces",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "历史任务执行链路追踪日志，体积增长很快，建议定期清理。"
+        },
+        {
+          "id": "workbuddy-blobs",
+          "displayName": "临时对象缓存 (blobs)",
+          "path": "{home}/.workbuddy/blobs",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "会话缓存的临时文件。"
+        },
+        {
+          "id": "workbuddy-logs",
+          "displayName": "运行日志 (logs)",
+          "path": "{home}/.workbuddy/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "WorkBuddy 客户端运行日志，建议清理。"
+        },
+        {
+          "id": "workbuddy-cache",
+          "displayName": "本地缓存 (cache)",
+          "path": "{home}/.workbuddy/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "客户端运行缓存，清理后按需自动重建。"
+        },
+        {
+          "id": "workbuddy-file-tree-manifests",
+          "displayName": "文件树索引缓存 (file-tree-manifests)",
+          "path": "{home}/.workbuddy/file-tree-manifests",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "项目目录结构快照缓存，建议清理，下次打开项目自动刷新。"
+        },
+        {
+          "id": "workbuddy-pending-telemetry",
+          "displayName": "待上报遥测缓存",
+          "path": "{appSupport}/WorkBuddy/pending-telemetry",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "临时统计日志队列，建议清理。"
+        },
+        {
+          "id": "workbuddy-ai-logs",
+          "displayName": "WorkBuddy AI 日志",
+          "path": "{home}/.workbuddy-ai/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "WorkBuddy AI 模块运行日志，建议清理。"
+        },
+        {
+          "id": "workbuddy-ai-traces",
+          "displayName": "WorkBuddy AI 追踪日志",
+          "path": "{home}/.workbuddy-ai/traces",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "执行追踪日志文件，建议清理。"
+        },
+        {
+          "id": "workbuddy-ai-blobs",
+          "displayName": "WorkBuddy AI 临时对象缓存",
+          "path": "{home}/.workbuddy-ai/blobs",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "临时二进制缓存，建议清理。"
+        },
+        {
+          "id": "workbuddy-ai-cache",
+          "displayName": "WorkBuddy AI 本地缓存",
+          "path": "{home}/.workbuddy-ai/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "运行缓存，清理后自动重建。"
+        },
+        {
+          "id": "workbuddy-ai-audit-log",
+          "displayName": "WorkBuddy AI 审计日志",
+          "path": "{home}/.workbuddy-ai/audit-log",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "历史审计日志文件，建议清理。"
+        },
+        {
+          "id": "codebuddy-logs",
+          "displayName": "CodeBuddy 运行日志",
+          "path": "{home}/.codebuddy/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "CodeBuddy 扩展日志，建议清理。"
+        },
+        {
+          "id": "codebuddy-diagnostics",
+          "displayName": "CodeBuddy 诊断报告",
+          "path": "{home}/.codebuddy/diagnostics",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "一次性诊断报告文件，建议清理。"
+        },
+        {
+          "id": "workbuddy-protected-binaries",
+          "displayName": "内置运行时组件 (binaries)",
+          "path": "{home}/.workbuddy/binaries",
+          "explanation": "WorkBuddy 内置的运行环境与核心可执行组件，删除后客户端将无法正常执行任务并需重新下载数百 MB，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "workbuddy-protected-plugins",
+          "displayName": "已安装插件 (plugins)",
+          "path": "{home}/.workbuddy/plugins",
+          "explanation": "包含已安装插件与扩展包，删除后需全部重装，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "workbuddy-protected-skills",
+          "displayName": "技能库 (skills)",
+          "path": "{home}/.workbuddy/skills",
+          "explanation": "保存自定义与已导入的 Skills 工作流，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "workbuddy-protected-security",
+          "displayName": "安全与凭据目录 (security)",
+          "path": "{home}/.workbuddy/security",
+          "explanation": "包含本地认证与安全校验数据，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "workbuddy-ai-protected-binaries",
+          "displayName": "WorkBuddy AI 运行时 (binaries)",
+          "path": "{home}/.workbuddy-ai/binaries",
+          "explanation": "核心运行时组件，删除后需重新下载，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "workbuddy-ai-protected-plugins",
+          "displayName": "WorkBuddy AI 插件 (plugins)",
+          "path": "{home}/.workbuddy-ai/plugins",
+          "explanation": "已安装的扩展插件，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "workbuddy-ai-protected-db",
+          "displayName": "WorkBuddy 主数据库 (workbuddy.db)",
+          "path": "{home}/.workbuddy-ai/workbuddy.db",
+          "explanation": "核心结构化数据库，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "workbuddy-app",
+            "displayName": "WorkBuddy",
+            "paths": [
+              "{applications}/WorkBuddy.app",
+              "{home}/Applications/WorkBuddy.app",
+              "{applications}/CodeBuddy.app",
+              "{home}/Applications/CodeBuddy.app"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "workbuddy-home",
+            "displayName": "WorkBuddy 数据 (~/.workbuddy)",
+            "path": "{home}/.workbuddy",
+            "tier": "credentials"
+          },
+          {
+            "id": "workbuddy-ai-home",
+            "displayName": "WorkBuddy AI 数据 (~/.workbuddy-ai)",
+            "path": "{home}/.workbuddy-ai",
+            "tier": "credentials"
+          },
+          {
+            "id": "codebuddy-home",
+            "displayName": "CodeBuddy 数据 (~/.codebuddy)",
+            "path": "{home}/.codebuddy",
+            "tier": "credentials"
+          },
+          {
+            "id": "workbuddy-app-support",
+            "displayName": "WorkBuddy 应用数据",
+            "path": "{appSupport}/WorkBuddy",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "workbuddy-project-sessions",
+          "displayName": "项目聊天会话",
+          "path": "{home}/.workbuddy/projects",
+          "category": "sessions",
+          "mode": "projectSessions",
+          "explanation": "按单条对话展开 WorkBuddy 各项目的 .jsonl 会话与伴随产物。",
+          "verification": "docs",
+          "evidence": "WorkBuddy ~/.workbuddy/projects cross-platform agent layout"
+        },
+        {
+          "id": "workbuddy-ai-project-sessions",
+          "displayName": "WorkBuddy AI 聊天会话",
+          "path": "{home}/.workbuddy-ai/projects",
+          "category": "sessions",
+          "mode": "projectSessions",
+          "explanation": "按单条展开 WorkBuddy AI 会话记录。",
+          "verification": "docs",
+          "evidence": "WorkBuddy ~/.workbuddy-ai/projects cross-platform agent layout"
+        },
+        {
+          "id": "workbuddy-task-folders",
+          "displayName": "一次性任务工作目录 (~/WorkBuddy)",
+          "path": "{home}/WorkBuddy",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "每次新建任务生成的时间戳工作目录（如 2026-11-...），会跳过含 .git 或敏感凭据的目录。",
+          "verification": "docs",
+          "evidence": "WorkBuddy ~/WorkBuddy task workspaces"
+        },
+        {
+          "id": "workbuddy-workspace-sessions",
+          "displayName": "会话文件回滚快照 (workspace/sessions)",
+          "path": "{home}/.workbuddy/workspace/sessions",
+          "category": "temporary",
+          "mode": "children",
+          "recommendation": "reviewSuggested",
+          "explanation": "会话修改文件时创建的备份。确认无需恢复后可勾选。",
+          "verification": "docs",
+          "evidence": "WorkBuddy ~/.workbuddy/workspace/sessions"
+        },
+        {
+          "id": "workbuddy-traces",
+          "displayName": "执行追踪记录 (traces)",
+          "path": "{home}/.workbuddy/traces",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "历史任务执行链路追踪日志，体积增长很快，建议定期清理。",
+          "verification": "docs",
+          "evidence": "WorkBuddy ~/.workbuddy/traces"
+        },
+        {
+          "id": "workbuddy-blobs",
+          "displayName": "临时对象缓存 (blobs)",
+          "path": "{home}/.workbuddy/blobs",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "会话缓存的临时文件。",
+          "verification": "docs",
+          "evidence": "WorkBuddy ~/.workbuddy/blobs"
+        },
+        {
+          "id": "workbuddy-logs",
+          "displayName": "运行日志 (logs)",
+          "path": "{home}/.workbuddy/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "WorkBuddy 客户端运行日志，建议清理。",
+          "verification": "docs",
+          "evidence": "WorkBuddy ~/.workbuddy/logs"
+        },
+        {
+          "id": "workbuddy-cache",
+          "displayName": "本地缓存 (cache)",
+          "path": "{home}/.workbuddy/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "客户端运行缓存，清理后按需自动重建。",
+          "verification": "docs",
+          "evidence": "WorkBuddy ~/.workbuddy/cache"
+        },
+        {
+          "id": "workbuddy-file-tree-manifests",
+          "displayName": "文件树索引缓存 (file-tree-manifests)",
+          "path": "{home}/.workbuddy/file-tree-manifests",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "项目目录结构快照缓存，建议清理，下次打开项目自动刷新。",
+          "verification": "docs",
+          "evidence": "WorkBuddy ~/.workbuddy/file-tree-manifests"
+        },
+        {
+          "id": "workbuddy-pending-telemetry",
+          "displayName": "待上报遥测缓存",
+          "path": "{appData}/WorkBuddy/pending-telemetry",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "临时统计日志队列，建议清理。",
+          "verification": "docs",
+          "evidence": "Electron userData %APPDATA%\\WorkBuddy\\pending-telemetry"
+        },
+        {
+          "id": "workbuddy-ai-logs",
+          "displayName": "WorkBuddy AI 日志",
+          "path": "{home}/.workbuddy-ai/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "WorkBuddy AI 模块运行日志，建议清理。",
+          "verification": "docs",
+          "evidence": "WorkBuddy ~/.workbuddy-ai/logs"
+        },
+        {
+          "id": "workbuddy-ai-traces",
+          "displayName": "WorkBuddy AI 追踪日志",
+          "path": "{home}/.workbuddy-ai/traces",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "执行追踪日志文件，建议清理。",
+          "verification": "docs",
+          "evidence": "WorkBuddy ~/.workbuddy-ai/traces"
+        },
+        {
+          "id": "workbuddy-ai-blobs",
+          "displayName": "WorkBuddy AI 临时对象缓存",
+          "path": "{home}/.workbuddy-ai/blobs",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "临时二进制缓存，建议清理。",
+          "verification": "docs",
+          "evidence": "WorkBuddy ~/.workbuddy-ai/blobs"
+        },
+        {
+          "id": "workbuddy-ai-cache",
+          "displayName": "WorkBuddy AI 本地缓存",
+          "path": "{home}/.workbuddy-ai/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "运行缓存，清理后自动重建。",
+          "verification": "docs",
+          "evidence": "WorkBuddy ~/.workbuddy-ai/cache"
+        },
+        {
+          "id": "workbuddy-ai-audit-log",
+          "displayName": "WorkBuddy AI 审计日志",
+          "path": "{home}/.workbuddy-ai/audit-log",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "历史审计日志文件，建议清理。",
+          "verification": "docs",
+          "evidence": "WorkBuddy ~/.workbuddy-ai/audit-log"
+        },
+        {
+          "id": "codebuddy-logs",
+          "displayName": "CodeBuddy 运行日志",
+          "path": "{home}/.codebuddy/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "CodeBuddy 扩展日志，建议清理。",
+          "verification": "docs",
+          "evidence": "CodeBuddy ~/.codebuddy/logs"
+        },
+        {
+          "id": "codebuddy-diagnostics",
+          "displayName": "CodeBuddy 诊断报告",
+          "path": "{home}/.codebuddy/diagnostics",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "一次性诊断报告文件，建议清理。",
+          "verification": "docs",
+          "evidence": "CodeBuddy ~/.codebuddy/diagnostics"
+        },
+        {
+          "id": "workbuddy-protected-binaries",
+          "displayName": "内置运行时组件 (binaries)",
+          "path": "{home}/.workbuddy/binaries",
+          "explanation": "WorkBuddy 内置的运行环境与核心可执行组件，删除后客户端将无法正常执行任务并需重新下载数百 MB，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "workbuddy-protected-plugins",
+          "displayName": "已安装插件 (plugins)",
+          "path": "{home}/.workbuddy/plugins",
+          "explanation": "包含已安装插件与扩展包，删除后需全部重装，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "workbuddy-protected-skills",
+          "displayName": "技能库 (skills)",
+          "path": "{home}/.workbuddy/skills",
+          "explanation": "保存自定义与已导入的 Skills 工作流，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "workbuddy-protected-security",
+          "displayName": "安全与凭据目录 (security)",
+          "path": "{home}/.workbuddy/security",
+          "explanation": "包含本地认证与安全校验数据，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "workbuddy-ai-protected-binaries",
+          "displayName": "WorkBuddy AI 运行时 (binaries)",
+          "path": "{home}/.workbuddy-ai/binaries",
+          "explanation": "核心运行时组件，删除后需重新下载，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "workbuddy-ai-protected-plugins",
+          "displayName": "WorkBuddy AI 插件 (plugins)",
+          "path": "{home}/.workbuddy-ai/plugins",
+          "explanation": "已安装的扩展插件，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "workbuddy-ai-protected-db",
+          "displayName": "WorkBuddy 主数据库 (workbuddy.db)",
+          "path": "{home}/.workbuddy-ai/workbuddy.db",
+          "explanation": "核心结构化数据库，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-workbuddy-app",
+            "displayName": "WorkBuddy",
+            "paths": [
+              "{localAppData}/Programs/WorkBuddy",
+              "{localAppData}/Programs/CodeBuddy"
+            ],
+            "processNames": [
+              "WorkBuddy",
+              "CodeBuddy"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-workbuddy-home",
+            "displayName": "WorkBuddy 数据 (.workbuddy)",
+            "path": "{home}/.workbuddy",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-workbuddy-ai-home",
+            "displayName": "WorkBuddy AI 数据 (.workbuddy-ai)",
+            "path": "{home}/.workbuddy-ai",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-codebuddy-home",
+            "displayName": "CodeBuddy 数据 (.codebuddy)",
+            "path": "{home}/.codebuddy",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-workbuddy-appdata",
+            "displayName": "WorkBuddy 应用数据",
+            "path": "{appData}/WorkBuddy",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "workbuddy-project-sessions",
+          "displayName": "项目聊天会话",
+          "path": "{home}/.workbuddy/projects",
+          "category": "sessions",
+          "mode": "projectSessions",
+          "explanation": "按单条对话展开 WorkBuddy 各项目的 .jsonl 会话与伴随产物。",
+          "verification": "docs",
+          "evidence": "WorkBuddy ~/.workbuddy/projects cross-platform agent layout"
+        },
+        {
+          "id": "workbuddy-ai-project-sessions",
+          "displayName": "WorkBuddy AI 聊天会话",
+          "path": "{home}/.workbuddy-ai/projects",
+          "category": "sessions",
+          "mode": "projectSessions",
+          "explanation": "按单条展开 WorkBuddy AI 会话记录。",
+          "verification": "docs",
+          "evidence": "WorkBuddy ~/.workbuddy-ai/projects cross-platform agent layout"
+        },
+        {
+          "id": "workbuddy-task-folders",
+          "displayName": "一次性任务工作目录 (~/WorkBuddy)",
+          "path": "{home}/WorkBuddy",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "每次新建任务生成的时间戳工作目录（如 2026-11-...），会跳过含 .git 或敏感凭据的目录。",
+          "verification": "docs",
+          "evidence": "WorkBuddy ~/WorkBuddy task workspaces"
+        },
+        {
+          "id": "workbuddy-workspace-sessions",
+          "displayName": "会话文件回滚快照 (workspace/sessions)",
+          "path": "{home}/.workbuddy/workspace/sessions",
+          "category": "temporary",
+          "mode": "children",
+          "recommendation": "reviewSuggested",
+          "explanation": "会话修改文件时创建的备份。确认无需恢复后可勾选。",
+          "verification": "docs",
+          "evidence": "WorkBuddy ~/.workbuddy/workspace/sessions"
+        },
+        {
+          "id": "workbuddy-traces",
+          "displayName": "执行追踪记录 (traces)",
+          "path": "{home}/.workbuddy/traces",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "历史任务执行链路追踪日志，体积增长很快，建议定期清理。",
+          "verification": "docs",
+          "evidence": "WorkBuddy ~/.workbuddy/traces"
+        },
+        {
+          "id": "workbuddy-blobs",
+          "displayName": "临时对象缓存 (blobs)",
+          "path": "{home}/.workbuddy/blobs",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "会话缓存的临时文件。",
+          "verification": "docs",
+          "evidence": "WorkBuddy ~/.workbuddy/blobs"
+        },
+        {
+          "id": "workbuddy-logs",
+          "displayName": "运行日志 (logs)",
+          "path": "{home}/.workbuddy/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "WorkBuddy 客户端运行日志，建议清理。",
+          "verification": "docs",
+          "evidence": "WorkBuddy ~/.workbuddy/logs"
+        },
+        {
+          "id": "workbuddy-cache",
+          "displayName": "本地缓存 (cache)",
+          "path": "{home}/.workbuddy/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "客户端运行缓存，清理后按需自动重建。",
+          "verification": "docs",
+          "evidence": "WorkBuddy ~/.workbuddy/cache"
+        },
+        {
+          "id": "workbuddy-file-tree-manifests",
+          "displayName": "文件树索引缓存 (file-tree-manifests)",
+          "path": "{home}/.workbuddy/file-tree-manifests",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "项目目录结构快照缓存，建议清理，下次打开项目自动刷新。",
+          "verification": "docs",
+          "evidence": "WorkBuddy ~/.workbuddy/file-tree-manifests"
+        },
+        {
+          "id": "workbuddy-pending-telemetry",
+          "displayName": "待上报遥测缓存",
+          "path": "{xdgConfig}/WorkBuddy/pending-telemetry",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "临时统计日志队列，建议清理。",
+          "verification": "docs",
+          "evidence": "Electron userData $XDG_CONFIG_HOME/WorkBuddy/pending-telemetry"
+        },
+        {
+          "id": "workbuddy-ai-logs",
+          "displayName": "WorkBuddy AI 日志",
+          "path": "{home}/.workbuddy-ai/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "WorkBuddy AI 模块运行日志，建议清理。",
+          "verification": "docs",
+          "evidence": "WorkBuddy ~/.workbuddy-ai/logs"
+        },
+        {
+          "id": "workbuddy-ai-traces",
+          "displayName": "WorkBuddy AI 追踪日志",
+          "path": "{home}/.workbuddy-ai/traces",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "执行追踪日志文件，建议清理。",
+          "verification": "docs",
+          "evidence": "WorkBuddy ~/.workbuddy-ai/traces"
+        },
+        {
+          "id": "workbuddy-ai-blobs",
+          "displayName": "WorkBuddy AI 临时对象缓存",
+          "path": "{home}/.workbuddy-ai/blobs",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "临时二进制缓存，建议清理。",
+          "verification": "docs",
+          "evidence": "WorkBuddy ~/.workbuddy-ai/blobs"
+        },
+        {
+          "id": "workbuddy-ai-cache",
+          "displayName": "WorkBuddy AI 本地缓存",
+          "path": "{home}/.workbuddy-ai/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "运行缓存，清理后自动重建。",
+          "verification": "docs",
+          "evidence": "WorkBuddy ~/.workbuddy-ai/cache"
+        },
+        {
+          "id": "workbuddy-ai-audit-log",
+          "displayName": "WorkBuddy AI 审计日志",
+          "path": "{home}/.workbuddy-ai/audit-log",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "历史审计日志文件，建议清理。",
+          "verification": "docs",
+          "evidence": "WorkBuddy ~/.workbuddy-ai/audit-log"
+        },
+        {
+          "id": "codebuddy-logs",
+          "displayName": "CodeBuddy 运行日志",
+          "path": "{home}/.codebuddy/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "CodeBuddy 扩展日志，建议清理。",
+          "verification": "docs",
+          "evidence": "CodeBuddy ~/.codebuddy/logs"
+        },
+        {
+          "id": "codebuddy-diagnostics",
+          "displayName": "CodeBuddy 诊断报告",
+          "path": "{home}/.codebuddy/diagnostics",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "一次性诊断报告文件，建议清理。",
+          "verification": "docs",
+          "evidence": "CodeBuddy ~/.codebuddy/diagnostics"
+        },
+        {
+          "id": "workbuddy-protected-binaries",
+          "displayName": "内置运行时组件 (binaries)",
+          "path": "{home}/.workbuddy/binaries",
+          "explanation": "WorkBuddy 内置的运行环境与核心可执行组件，删除后客户端将无法正常执行任务并需重新下载数百 MB，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "workbuddy-protected-plugins",
+          "displayName": "已安装插件 (plugins)",
+          "path": "{home}/.workbuddy/plugins",
+          "explanation": "包含已安装插件与扩展包，删除后需全部重装，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "workbuddy-protected-skills",
+          "displayName": "技能库 (skills)",
+          "path": "{home}/.workbuddy/skills",
+          "explanation": "保存自定义与已导入的 Skills 工作流，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "workbuddy-protected-security",
+          "displayName": "安全与凭据目录 (security)",
+          "path": "{home}/.workbuddy/security",
+          "explanation": "包含本地认证与安全校验数据，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "workbuddy-ai-protected-binaries",
+          "displayName": "WorkBuddy AI 运行时 (binaries)",
+          "path": "{home}/.workbuddy-ai/binaries",
+          "explanation": "核心运行时组件，删除后需重新下载，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "workbuddy-ai-protected-plugins",
+          "displayName": "WorkBuddy AI 插件 (plugins)",
+          "path": "{home}/.workbuddy-ai/plugins",
+          "explanation": "已安装的扩展插件，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "workbuddy-ai-protected-db",
+          "displayName": "WorkBuddy 主数据库 (workbuddy.db)",
+          "path": "{home}/.workbuddy-ai/workbuddy.db",
+          "explanation": "核心结构化数据库，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "dataRoots": [
+          {
+            "id": "lnx-workbuddy-home",
+            "displayName": "WorkBuddy 数据 (~/.workbuddy)",
+            "path": "{home}/.workbuddy",
+            "tier": "credentials"
+          },
+          {
+            "id": "lnx-workbuddy-ai-home",
+            "displayName": "WorkBuddy AI 数据 (~/.workbuddy-ai)",
+            "path": "{home}/.workbuddy-ai",
+            "tier": "credentials"
+          },
+          {
+            "id": "lnx-codebuddy-home",
+            "displayName": "CodeBuddy 数据 (~/.codebuddy)",
+            "path": "{home}/.codebuddy",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

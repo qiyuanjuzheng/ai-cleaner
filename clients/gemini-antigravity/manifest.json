@@ -1,0 +1,394 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "gemini-antigravity",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "Gemini / Antigravity",
+  "description": "Gemini CLI 与 Antigravity 桌面端/CLI 的会话工作区、缓存及临时目录",
+  "protectedSummary": "已锁定保护 oauth_creds.json、google_accounts.json、settings.json、skills 与 conversation_summaries.db 主数据库",
+  "symbolName": "sparkle",
+  "accentToken": "gemini",
+  "tempSignatures": [
+    {
+      "exact": "com.lbjlaq.antigravity-tools"
+    },
+    {
+      "prefix": "com.lbjlaq.antigravity-tools"
+    },
+    {
+      "prefix": "antigravity-"
+    },
+    {
+      "prefix": "gemini-cli-"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "gemini-antigravity-brain",
+          "displayName": "Antigravity 会话工作区",
+          "path": "{home}/.gemini/antigravity/brain",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "单次对话产生的本地产物与草稿目录。"
+        },
+        {
+          "id": "gemini-antigravity-cli-brain",
+          "displayName": "Antigravity CLI 会话工作区",
+          "path": "{home}/.gemini/antigravity-cli/brain",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "命令行会话产生的独立临时工作区目录，任务完成后可勾选清理。"
+        },
+        {
+          "id": "gemini-antigravity-cache",
+          "displayName": "Antigravity 运行缓存",
+          "path": "{home}/.gemini/antigravity/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Antigravity 运行缓存目录，建议清理，按需自动重建。"
+        },
+        {
+          "id": "gemini-antigravity-browser-recordings",
+          "displayName": "浏览器代理录屏与截图 (browser_recordings)",
+          "path": "{home}/.gemini/antigravity/browser_recordings",
+          "category": "temporary",
+          "mode": "children",
+          "recommendation": "reviewSuggested",
+          "explanation": "Antigravity 浏览器子代理保存的页面录屏与截图帧，确认无需回看后可勾选移入废纸篓。"
+        },
+        {
+          "id": "gemini-cli-tmp",
+          "displayName": "Gemini CLI 临时会话目录",
+          "path": "{home}/.gemini/tmp",
+          "category": "temporary",
+          "mode": "children",
+          "explanation": "Gemini CLI 运行期间产生的临时目录与中间文件，建议清理。"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "antigravity-desktop",
+            "root": "{appSupport}/Antigravity",
+            "includeCachedData": false
+          }
+        },
+        {
+          "id": "gemini-protected-summaries-db",
+          "displayName": "会话摘要主数据库 (conversation_summaries.db)",
+          "path": "{home}/.gemini/antigravity/conversation_summaries.db",
+          "explanation": "存储对话历史索引与摘要的 SQLite 主数据库，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "gemini-protected-oauth",
+          "displayName": "Google 登录凭据 (oauth_creds.json)",
+          "path": "{home}/.gemini/oauth_creds.json",
+          "explanation": "包含账号 OAuth 认证令牌，删除后需要重新授权登录，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "antigravity-app",
+            "displayName": "Antigravity",
+            "paths": [
+              "{applications}/Antigravity.app",
+              "{home}/Applications/Antigravity.app"
+            ],
+            "bundleId": "com.google.antigravity"
+          }
+        ],
+        "packages": [
+          {
+            "id": "gemini-cli-npm",
+            "displayName": "Gemini CLI (npm)",
+            "manager": "npm",
+            "name": "@google/gemini-cli",
+            "processNames": [
+              "gemini"
+            ]
+          },
+          {
+            "id": "gemini-cli-brew",
+            "displayName": "Gemini CLI (Homebrew)",
+            "manager": "brew",
+            "name": "gemini-cli",
+            "kind": "formula",
+            "processNames": [
+              "gemini"
+            ]
+          }
+        ],
+        "residues": [
+          {
+            "id": "antigravity-prefs",
+            "displayName": "偏好设置 (plist)",
+            "path": "{home}/Library/Preferences/com.google.antigravity.plist"
+          },
+          {
+            "id": "antigravity-saved-state",
+            "displayName": "窗口恢复状态",
+            "path": "{home}/Library/Saved Application State/com.google.antigravity.savedState"
+          },
+          {
+            "id": "antigravity-http-storage",
+            "displayName": "HTTP 存储",
+            "path": "{home}/Library/HTTPStorages/com.google.antigravity"
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "gemini-home",
+            "displayName": "Gemini / Antigravity 数据 (~/.gemini)",
+            "path": "{home}/.gemini",
+            "tier": "credentials"
+          },
+          {
+            "id": "antigravity-app-support",
+            "displayName": "Antigravity 应用数据",
+            "path": "{appSupport}/Antigravity",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "gemini-antigravity-brain",
+          "displayName": "Antigravity 会话工作区",
+          "path": "{home}/.gemini/antigravity/brain",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "单次对话产生的本地产物与草稿目录。",
+          "verification": "docs",
+          "evidence": "Antigravity ~/.gemini/antigravity/brain"
+        },
+        {
+          "id": "gemini-antigravity-cli-brain",
+          "displayName": "Antigravity CLI 会话工作区",
+          "path": "{home}/.gemini/antigravity-cli/brain",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "命令行会话产生的独立临时工作区目录，任务完成后可勾选清理。",
+          "verification": "docs",
+          "evidence": "Antigravity CLI ~/.gemini/antigravity-cli/brain"
+        },
+        {
+          "id": "gemini-antigravity-cache",
+          "displayName": "Antigravity 运行缓存",
+          "path": "{home}/.gemini/antigravity/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Antigravity 运行缓存目录，建议清理，按需自动重建。",
+          "verification": "docs",
+          "evidence": "Antigravity ~/.gemini/antigravity/cache"
+        },
+        {
+          "id": "gemini-antigravity-browser-recordings",
+          "displayName": "浏览器代理录屏与截图 (browser_recordings)",
+          "path": "{home}/.gemini/antigravity/browser_recordings",
+          "category": "temporary",
+          "mode": "children",
+          "recommendation": "reviewSuggested",
+          "explanation": "Antigravity 浏览器子代理保存的页面录屏与截图帧，确认无需回看后可勾选移入废纸篓。",
+          "verification": "docs",
+          "evidence": "Antigravity ~/.gemini/antigravity/browser_recordings"
+        },
+        {
+          "id": "gemini-cli-tmp",
+          "displayName": "Gemini CLI 临时会话目录",
+          "path": "{home}/.gemini/tmp",
+          "category": "temporary",
+          "mode": "children",
+          "explanation": "Gemini CLI 运行期间产生的临时目录与中间文件，建议清理。",
+          "verification": "source",
+          "evidence": "google-gemini/gemini-cli packages/core/src/config/storage.ts getGlobalTempDir() -> ~/.gemini/tmp"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "antigravity-desktop",
+            "root": "{appData}/Antigravity",
+            "includeCachedData": false
+          },
+          "verification": "docs",
+          "evidence": "Winget Google.Antigravity + Electron userData %APPDATA%\\Antigravity"
+        },
+        {
+          "id": "gemini-protected-summaries-db",
+          "displayName": "会话摘要主数据库 (conversation_summaries.db)",
+          "path": "{home}/.gemini/antigravity/conversation_summaries.db",
+          "explanation": "存储对话历史索引与摘要的 SQLite 主数据库，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "gemini-protected-oauth",
+          "displayName": "Google 登录凭据 (oauth_creds.json)",
+          "path": "{home}/.gemini/oauth_creds.json",
+          "explanation": "包含账号 OAuth 认证令牌，删除后需要重新授权登录，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-antigravity-app",
+            "displayName": "Antigravity",
+            "paths": [
+              "{localAppData}/Programs/Antigravity"
+            ],
+            "processNames": [
+              "Antigravity"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-gemini-home",
+            "displayName": "Gemini / Antigravity 数据 (.gemini)",
+            "path": "{home}/.gemini",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-antigravity-appdata",
+            "displayName": "Antigravity 应用数据",
+            "path": "{appData}/Antigravity",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "gemini-antigravity-brain",
+          "displayName": "Antigravity 会话工作区",
+          "path": "{home}/.gemini/antigravity/brain",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "单次对话产生的本地产物与草稿目录。",
+          "verification": "docs",
+          "evidence": "Antigravity ~/.gemini/antigravity/brain"
+        },
+        {
+          "id": "gemini-antigravity-cli-brain",
+          "displayName": "Antigravity CLI 会话工作区",
+          "path": "{home}/.gemini/antigravity-cli/brain",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "命令行会话产生的独立临时工作区目录，任务完成后可勾选清理。",
+          "verification": "docs",
+          "evidence": "Antigravity CLI ~/.gemini/antigravity-cli/brain"
+        },
+        {
+          "id": "gemini-antigravity-cache",
+          "displayName": "Antigravity 运行缓存",
+          "path": "{home}/.gemini/antigravity/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Antigravity 运行缓存目录，建议清理，按需自动重建。",
+          "verification": "docs",
+          "evidence": "Antigravity ~/.gemini/antigravity/cache"
+        },
+        {
+          "id": "gemini-antigravity-browser-recordings",
+          "displayName": "浏览器代理录屏与截图 (browser_recordings)",
+          "path": "{home}/.gemini/antigravity/browser_recordings",
+          "category": "temporary",
+          "mode": "children",
+          "recommendation": "reviewSuggested",
+          "explanation": "Antigravity 浏览器子代理保存的页面录屏与截图帧，确认无需回看后可勾选移入废纸篓。",
+          "verification": "docs",
+          "evidence": "Antigravity ~/.gemini/antigravity/browser_recordings"
+        },
+        {
+          "id": "gemini-cli-tmp",
+          "displayName": "Gemini CLI 临时会话目录",
+          "path": "{home}/.gemini/tmp",
+          "category": "temporary",
+          "mode": "children",
+          "explanation": "Gemini CLI 运行期间产生的临时目录与中间文件，建议清理。",
+          "verification": "source",
+          "evidence": "google-gemini/gemini-cli packages/core/src/config/storage.ts getGlobalTempDir() -> ~/.gemini/tmp"
+        },
+        {
+          "id": "gemini-cli-cache-tmp",
+          "displayName": "Gemini CLI 沙箱临时目录",
+          "path": "{home}/.cache/.gemini/tmp",
+          "category": "temporary",
+          "mode": "children",
+          "explanation": "Gemini CLI 在沙箱运行时生成的临时目录。",
+          "verification": "source",
+          "evidence": "google-gemini/gemini-cli packages/core/src/config/storage.ts getGlobalRuntimeDir() -> ~/.cache/.gemini/tmp"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "antigravity-desktop",
+            "root": "{xdgConfig}/Antigravity",
+            "includeCachedData": false
+          },
+          "verification": "docs",
+          "evidence": "Antigravity Desktop Linux Electron userData $XDG_CONFIG_HOME/Antigravity"
+        },
+        {
+          "id": "gemini-protected-summaries-db",
+          "displayName": "会话摘要主数据库 (conversation_summaries.db)",
+          "path": "{home}/.gemini/antigravity/conversation_summaries.db",
+          "explanation": "存储对话历史索引与摘要的 SQLite 主数据库，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "gemini-protected-oauth",
+          "displayName": "Google 登录凭据 (oauth_creds.json)",
+          "path": "{home}/.gemini/oauth_creds.json",
+          "explanation": "包含账号 OAuth 认证令牌，删除后需要重新授权登录，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "packages": [
+          {
+            "id": "lnx-gemini-cli-npm",
+            "displayName": "Gemini CLI (npm)",
+            "manager": "npm",
+            "name": "@google/gemini-cli",
+            "processNames": [
+              "gemini"
+            ]
+          },
+          {
+            "id": "lnx-gemini-cli-brew",
+            "displayName": "Gemini CLI (Homebrew)",
+            "manager": "brew",
+            "name": "gemini-cli",
+            "kind": "formula",
+            "processNames": [
+              "gemini"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "lnx-gemini-home",
+            "displayName": "Gemini / Antigravity 数据 (~/.gemini)",
+            "path": "{home}/.gemini",
+            "tier": "credentials"
+          },
+          {
+            "id": "lnx-antigravity-config",
+            "displayName": "Antigravity 应用数据",
+            "path": "{xdgConfig}/Antigravity",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

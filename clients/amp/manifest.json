@@ -1,0 +1,219 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "amp",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "Amp",
+  "description": "Sourcegraph Amp 终端编程 Agent 的运行缓存与诊断日志",
+  "protectedSummary": "已锁定保护 amp settings.json 配置与 secrets.json 登录凭据",
+  "symbolName": "bolt.fill",
+  "accentToken": "amp",
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "amp-cache",
+          "displayName": "运行与下载缓存 (cache)",
+          "path": "{home}/.cache/amp",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Sourcegraph Amp 临时与下载缓存，建议清理。"
+        },
+        {
+          "id": "amp-logs",
+          "displayName": "运行诊断日志 (logs)",
+          "path": "{home}/.local/share/amp/logs",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "Amp CLI 诊断日志，建议清理。"
+        },
+        {
+          "id": "amp-protected-settings",
+          "displayName": "核心配置 (settings.json)",
+          "path": "{home}/.config/amp/settings.json",
+          "explanation": "保存 Amp 权限与 MCP 服务配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "amp-protected-secrets",
+          "displayName": "登录凭据 (secrets.json)",
+          "path": "{home}/.local/share/amp/secrets.json",
+          "explanation": "保存 Amp 登录态与密钥，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "packages": [
+          {
+            "id": "amp-npm",
+            "displayName": "Amp (npm)",
+            "manager": "npm",
+            "name": "@sourcegraph/amp",
+            "processNames": [
+              "amp"
+            ]
+          }
+        ],
+        "binaries": [
+          {
+            "id": "amp-local-bin",
+            "displayName": "Amp 本地安装",
+            "paths": [
+              "{home}/.local/bin/amp"
+            ],
+            "processNames": [
+              "amp"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "amp-config",
+            "displayName": "Amp 配置 (~/.config/amp)",
+            "path": "{home}/.config/amp",
+            "tier": "credentials"
+          },
+          {
+            "id": "amp-share",
+            "displayName": "Amp 凭据与数据 (~/.local/share/amp)",
+            "path": "{home}/.local/share/amp",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "amp-cache",
+          "displayName": "运行与下载缓存 (cache)",
+          "path": "{home}/.cache/amp",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Sourcegraph Amp 临时与下载缓存，建议清理。",
+          "verification": "source",
+          "evidence": "ampcode.com"
+        },
+        {
+          "id": "amp-logs",
+          "displayName": "运行诊断日志 (logs)",
+          "path": "{home}/.local/share/amp/logs",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "Amp CLI 诊断日志，建议清理。",
+          "verification": "source",
+          "evidence": "ampcode.com"
+        },
+        {
+          "id": "amp-protected-settings",
+          "displayName": "核心配置 (settings.json)",
+          "path": "{home}/.config/amp/settings.json",
+          "explanation": "保存 Amp 权限与 MCP 服务配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "amp-protected-secrets",
+          "displayName": "登录凭据 (secrets.json)",
+          "path": "{home}/.local/share/amp/secrets.json",
+          "explanation": "保存 Amp 登录态与密钥，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "dataRoots": [
+          {
+            "id": "win-amp-config",
+            "displayName": "Amp 配置 (.config/amp)",
+            "path": "{home}/.config/amp",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-amp-share",
+            "displayName": "Amp 凭据与数据 (.local/share/amp)",
+            "path": "{home}/.local/share/amp",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "amp-cache",
+          "displayName": "运行与下载缓存 (cache)",
+          "path": "{xdgCache}/amp",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Sourcegraph Amp 临时与下载缓存，建议清理。",
+          "verification": "source",
+          "evidence": "ampcode.com"
+        },
+        {
+          "id": "amp-logs",
+          "displayName": "运行诊断日志 (logs)",
+          "path": "{xdgData}/amp/logs",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "Amp CLI 诊断日志，建议清理。",
+          "verification": "source",
+          "evidence": "ampcode.com"
+        },
+        {
+          "id": "amp-protected-settings",
+          "displayName": "核心配置 (settings.json)",
+          "path": "{xdgConfig}/amp/settings.json",
+          "explanation": "保存 Amp 权限与 MCP 服务配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "amp-protected-secrets",
+          "displayName": "登录凭据 (secrets.json)",
+          "path": "{xdgData}/amp/secrets.json",
+          "explanation": "保存 Amp 登录态与密钥，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "packages": [
+          {
+            "id": "lnx-amp-npm",
+            "displayName": "Amp (npm)",
+            "manager": "npm",
+            "name": "@sourcegraph/amp",
+            "processNames": [
+              "amp"
+            ]
+          }
+        ],
+        "binaries": [
+          {
+            "id": "lnx-amp-bin",
+            "displayName": "Amp 本地安装",
+            "paths": [
+              "{home}/.local/bin/amp"
+            ],
+            "processNames": [
+              "amp"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "lnx-amp-config",
+            "displayName": "Amp 配置",
+            "path": "{xdgConfig}/amp",
+            "tier": "credentials"
+          },
+          {
+            "id": "lnx-amp-data",
+            "displayName": "Amp 凭据与数据",
+            "path": "{xdgData}/amp",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

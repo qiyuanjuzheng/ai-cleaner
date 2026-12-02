@@ -1,0 +1,223 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "copilot",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "GitHub Copilot",
+  "description": "GitHub Copilot CLI 与本地代理的会话状态、缓存和运行日志",
+  "protectedSummary": "已锁定保护 ~/.copilot/mcp-config.json、skills 与 installed-plugins",
+  "symbolName": "chevron.left.slash.chevron.right",
+  "accentToken": "copilot",
+  "tempSignatures": [
+    {
+      "prefix": "copilot-"
+    },
+    {
+      "prefix": "github-copilot-"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "copilot-session-state",
+          "displayName": "Copilot 会话状态",
+          "path": "{home}/.copilot/session-state",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Copilot CLI 保存的单条本地会话状态，确认一次性即可移入废纸篓。"
+        },
+        {
+          "id": "copilot-logs",
+          "displayName": "Copilot 运行日志",
+          "path": "{home}/.copilot/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "Copilot 运行诊断日志，建议清理。"
+        },
+        {
+          "id": "copilot-sys-cache",
+          "displayName": "系统级 Copilot 缓存",
+          "path": "{caches}/copilot",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "macOS Caches 目录下的 Copilot 缓存，建议清理。"
+        },
+        {
+          "id": "copilot-protected-mcp",
+          "displayName": "MCP 配置 (mcp-config.json)",
+          "path": "{home}/.copilot/mcp-config.json",
+          "explanation": "包含 MCP 服务配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "copilot-protected-plugins",
+          "displayName": "已安装插件 (installed-plugins)",
+          "path": "{home}/.copilot/installed-plugins",
+          "explanation": "包含已安装 Copilot 插件，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "packages": [
+          {
+            "id": "copilot-npm",
+            "displayName": "GitHub Copilot CLI (npm)",
+            "manager": "npm",
+            "name": "@github/copilot",
+            "processNames": [
+              "copilot"
+            ]
+          },
+          {
+            "id": "copilot-brew",
+            "displayName": "GitHub Copilot CLI (Homebrew)",
+            "manager": "brew",
+            "name": "copilot-cli",
+            "kind": "cask",
+            "processNames": [
+              "copilot"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "copilot-home",
+            "displayName": "Copilot CLI 数据 (~/.copilot)",
+            "path": "{home}/.copilot",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "copilot-session-state",
+          "displayName": "Copilot 会话状态",
+          "path": "{home}/.copilot/session-state",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Copilot CLI 保存的单条本地会话状态，确认一次性即可移入废纸篓。",
+          "verification": "docs",
+          "evidence": "GitHub Copilot CLI ~/.copilot/session-state"
+        },
+        {
+          "id": "copilot-logs",
+          "displayName": "Copilot 运行日志",
+          "path": "{home}/.copilot/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "Copilot 运行诊断日志，建议清理。",
+          "verification": "docs",
+          "evidence": "GitHub Copilot CLI ~/.copilot/logs"
+        },
+        {
+          "id": "copilot-sys-cache",
+          "displayName": "系统级 Copilot 缓存",
+          "path": "{localAppData}/copilot",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "macOS Caches 目录下的 Copilot 缓存，建议清理。",
+          "verification": "docs",
+          "evidence": "GitHub Copilot CLI Windows cache %LOCALAPPDATA%\\copilot"
+        },
+        {
+          "id": "copilot-protected-mcp",
+          "displayName": "MCP 配置 (mcp-config.json)",
+          "path": "{home}/.copilot/mcp-config.json",
+          "explanation": "包含 MCP 服务配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "copilot-protected-plugins",
+          "displayName": "已安装插件 (installed-plugins)",
+          "path": "{home}/.copilot/installed-plugins",
+          "explanation": "包含已安装 Copilot 插件，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "dataRoots": [
+          {
+            "id": "win-copilot-home",
+            "displayName": "Copilot CLI 数据 (.copilot)",
+            "path": "{home}/.copilot",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "copilot-session-state",
+          "displayName": "Copilot 会话状态",
+          "path": "{home}/.copilot/session-state",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Copilot CLI 保存的单条本地会话状态，确认一次性即可移入废纸篓。",
+          "verification": "docs",
+          "evidence": "GitHub Copilot CLI ~/.copilot/session-state"
+        },
+        {
+          "id": "copilot-logs",
+          "displayName": "Copilot 运行日志",
+          "path": "{home}/.copilot/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "Copilot 运行诊断日志，建议清理。",
+          "verification": "docs",
+          "evidence": "GitHub Copilot CLI ~/.copilot/logs"
+        },
+        {
+          "id": "copilot-sys-cache",
+          "displayName": "系统级 Copilot 缓存",
+          "path": "{xdgCache}/copilot",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "macOS Caches 目录下的 Copilot 缓存，建议清理。",
+          "verification": "docs",
+          "evidence": "GitHub Copilot CLI XDG cache $XDG_CACHE_HOME/copilot"
+        },
+        {
+          "id": "copilot-protected-mcp",
+          "displayName": "MCP 配置 (mcp-config.json)",
+          "path": "{home}/.copilot/mcp-config.json",
+          "explanation": "包含 MCP 服务配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "copilot-protected-plugins",
+          "displayName": "已安装插件 (installed-plugins)",
+          "path": "{home}/.copilot/installed-plugins",
+          "explanation": "包含已安装 Copilot 插件，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "packages": [
+          {
+            "id": "lnx-copilot-npm",
+            "displayName": "GitHub Copilot CLI (npm)",
+            "manager": "npm",
+            "name": "@github/copilot",
+            "processNames": [
+              "copilot"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "lnx-copilot-home",
+            "displayName": "Copilot CLI 数据 (~/.copilot)",
+            "path": "{home}/.copilot",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

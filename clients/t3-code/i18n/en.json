@@ -1,0 +1,38 @@
+{
+  "description": "Desktop and runtime caches for the T3 Code coding assistant",
+  "protectedSummary": "Protected: ~/.t3/tools, userdata, worktrees, and desktop sign-in state",
+  "rules": {
+    "t3-cli-caches": {
+      "displayName": "T3 Local Cache (caches)",
+      "explanation": "T3 runtime cache. Recommended to clean."
+    },
+    "t3-worktrees": {
+      "displayName": "Thread Git Worktrees (worktrees)",
+      "explanation": "Isolated Git worktree copies created for T3 Code threads. Checks for uncommitted changes and locks; requires individual selection and prunes Git worktree metadata after moving to Trash."
+    },
+    "t3-protected-tools": {
+      "displayName": "Built-In Runtime Tools (tools)",
+      "explanation": "Bundled CLI toolchain. Deleting requires re-downloading; not recommended to clean."
+    },
+    "t3-protected-userdata": {
+      "displayName": "Core User Data (userdata)",
+      "explanation": "Local settings and project metadata. Not recommended to clean."
+    },
+    "t3-userdata-logs": {
+      "displayName": "T3 Code Server Logs",
+      "explanation": "T3 Code local server runtime logs and terminal trace logs. Does not affect databases or workspace state."
+    }
+  },
+  "installEntries": {
+    "t3-code-app": "T3 Code",
+    "t3-code-home": "T3 Code Data (~/.t3)",
+    "t3-code-app-support": "T3 Code App Data",
+    "win-t3-code-app": "T3 Code",
+    "win-t3-code-home": "T3 Code Data (.t3)",
+    "win-t3-code-appdata": "T3 Code App Data",
+    "win-t3-code-beta-appdata": "T3 Code (Beta) App Data",
+    "lnx-t3-code-home": "T3 Code Data (~/.t3)",
+    "lnx-t3-code-config": "T3 Code App Data",
+    "lnx-t3-code-beta-config": "T3 Code (Beta) App Data"
+  }
+}

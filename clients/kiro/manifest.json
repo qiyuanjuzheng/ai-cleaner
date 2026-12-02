@@ -1,0 +1,188 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "kiro",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "Kiro",
+  "description": "AWS Kiro AI IDE 的应用缓存、更新包与运行日志",
+  "protectedSummary": "已锁定保护 ~/.kiro/extensions、skills、steering 与 settings",
+  "symbolName": "wand.and.stars",
+  "accentToken": "kiro",
+  "tempSignatures": [
+    {
+      "prefix": "kiro-"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "kiro-sys-cache",
+          "displayName": "系统级应用缓存",
+          "path": "{caches}/Kiro",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "macOS Caches 目录下的 Kiro 缓存，建议清理。"
+        },
+        {
+          "id": "kiro-sys-logs",
+          "displayName": "系统运行日志",
+          "path": "{logs}/Kiro",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "macOS Logs 目录下的 Kiro 日志。"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "kiro",
+            "root": "{appSupport}/Kiro",
+            "includeCachedData": true
+          }
+        },
+        {
+          "id": "kiro-protected-extensions",
+          "displayName": "已安装扩展目录 (extensions)",
+          "path": "{home}/.kiro/extensions",
+          "explanation": "包含 Kiro 已安装的编辑器扩展，体积较大但删除后需全部重装，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "kiro-protected-steering",
+          "displayName": "规则与技能目录 (steering)",
+          "path": "{home}/.kiro/steering",
+          "explanation": "保存自定义项目引导规则，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "kiro-app",
+            "displayName": "Kiro",
+            "paths": [
+              "{applications}/Kiro.app",
+              "{home}/Applications/Kiro.app"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "kiro-home",
+            "displayName": "Kiro 配置与扩展 (~/.kiro)",
+            "path": "{home}/.kiro",
+            "tier": "credentials"
+          },
+          {
+            "id": "kiro-app-support",
+            "displayName": "Kiro 应用数据",
+            "path": "{appSupport}/Kiro",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "kiro",
+            "root": "{appData}/Kiro",
+            "includeCachedData": true
+          },
+          "verification": "docs",
+          "evidence": "Winget Amazon.Kiro + Electron userData %APPDATA%\\Kiro"
+        },
+        {
+          "id": "kiro-protected-extensions",
+          "displayName": "已安装扩展目录 (extensions)",
+          "path": "{home}/.kiro/extensions",
+          "explanation": "包含 Kiro 已安装的编辑器扩展，体积较大但删除后需全部重装，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "kiro-protected-steering",
+          "displayName": "规则与技能目录 (steering)",
+          "path": "{home}/.kiro/steering",
+          "explanation": "保存自定义项目引导规则，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-kiro-app",
+            "displayName": "Kiro",
+            "paths": [
+              "{localAppData}/Programs/Kiro"
+            ],
+            "processNames": [
+              "Kiro"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-kiro-home",
+            "displayName": "Kiro 配置与扩展 (.kiro)",
+            "path": "{home}/.kiro",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-kiro-appdata",
+            "displayName": "Kiro 应用数据",
+            "path": "{appData}/Kiro",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "kiro",
+            "root": "{xdgConfig}/Kiro",
+            "includeCachedData": true
+          },
+          "verification": "docs",
+          "evidence": "Amazon Kiro official Linux build Electron userData $XDG_CONFIG_HOME/Kiro"
+        },
+        {
+          "id": "kiro-protected-extensions",
+          "displayName": "已安装扩展目录 (extensions)",
+          "path": "{home}/.kiro/extensions",
+          "explanation": "包含 Kiro 已安装的编辑器扩展，体积较大但删除后需全部重装，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "kiro-protected-steering",
+          "displayName": "规则与技能目录 (steering)",
+          "path": "{home}/.kiro/steering",
+          "explanation": "保存自定义项目引导规则，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "dataRoots": [
+          {
+            "id": "lnx-kiro-home",
+            "displayName": "Kiro 配置与扩展 (~/.kiro)",
+            "path": "{home}/.kiro",
+            "tier": "credentials"
+          },
+          {
+            "id": "lnx-kiro-config",
+            "displayName": "Kiro 应用数据",
+            "path": "{xdgConfig}/Kiro",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,196 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "lobehub",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "LobeHub",
+  "description": "开源 AI 桌面工作台（LobeChat Desktop）的渲染缓存、日志与本地存储状态",
+  "protectedSummary": "已锁定保护 Local Storage、IndexedDB 登录态与本地数据库",
+  "symbolName": "bubble.left.and.bubble.right.fill",
+  "accentToken": "lobehub",
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "lobehub-sys-cache",
+          "displayName": "系统级应用缓存",
+          "path": "{caches}/LobeHub",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "macOS Caches 目录下的 LobeHub 缓存，建议清理。"
+        },
+        {
+          "id": "lobehub-sys-logs",
+          "displayName": "系统运行日志",
+          "path": "{logs}/LobeHub",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "macOS Logs 目录下的 LobeHub 日志。"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "lobehub",
+            "root": "{appSupport}/LobeHub",
+            "includeCachedData": true
+          }
+        },
+        {
+          "id": "lobehub-protected-local-storage",
+          "displayName": "本地状态 (Local Storage)",
+          "path": "{appSupport}/LobeHub/Local Storage",
+          "explanation": "保存登录态与偏好配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "lobehub-protected-indexeddb",
+          "displayName": "本地数据库 (IndexedDB)",
+          "path": "{appSupport}/LobeHub/IndexedDB",
+          "explanation": "保存本地会话与助手配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "lobehub-protected-legacy-db",
+          "displayName": "历史本地数据库 (lobehub-storage)",
+          "path": "{appSupport}/lobehub-storage",
+          "explanation": "保存早期版本的本地对话与插件数据，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "lobehub-app",
+            "displayName": "LobeHub",
+            "paths": [
+              "{applications}/LobeHub.app",
+              "{home}/Applications/LobeHub.app",
+              "{applications}/LobeChat.app",
+              "{home}/Applications/LobeChat.app"
+            ],
+            "processNames": [
+              "LobeHub",
+              "LobeChat"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "lobehub-app-support",
+            "displayName": "LobeHub 应用数据",
+            "path": "{appSupport}/LobeHub",
+            "tier": "credentials"
+          },
+          {
+            "id": "lobehub-legacy-storage",
+            "displayName": "LobeHub 本地数据库",
+            "path": "{appSupport}/lobehub-storage",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "lobehub",
+            "root": "{appData}/LobeHub",
+            "includeCachedData": true
+          },
+          "verification": "source",
+          "evidence": "lobehub/lobe-chat"
+        },
+        {
+          "id": "lobehub-protected-local-storage",
+          "displayName": "本地状态 (Local Storage)",
+          "path": "{appData}/LobeHub/Local Storage",
+          "explanation": "保存登录态与偏好配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "lobehub-protected-indexeddb",
+          "displayName": "本地数据库 (IndexedDB)",
+          "path": "{appData}/LobeHub/IndexedDB",
+          "explanation": "保存本地会话与助手配置，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-lobehub-app",
+            "displayName": "LobeHub",
+            "paths": [
+              "{localAppData}/Programs/LobeHub"
+            ],
+            "processNames": [
+              "LobeHub"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-lobehub-appdata",
+            "displayName": "LobeHub 应用数据",
+            "path": "{appData}/LobeHub",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "lobehub",
+            "root": "{xdgConfig}/LobeHub",
+            "includeCachedData": true
+          },
+          "verification": "source",
+          "evidence": "lobehub/lobe-chat"
+        },
+        {
+          "id": "lobehub-protected-local-storage",
+          "displayName": "本地状态 (Local Storage)",
+          "path": "{xdgConfig}/LobeHub/Local Storage",
+          "explanation": "保存登录态与偏好配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "lobehub-protected-indexeddb",
+          "displayName": "本地数据库 (IndexedDB)",
+          "path": "{xdgConfig}/LobeHub/IndexedDB",
+          "explanation": "保存本地会话与助手配置，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "binaries": [
+          {
+            "id": "lnx-lobehub-appimage",
+            "displayName": "LobeHub (用户级 AppImage)",
+            "paths": [
+              "{home}/Applications/LobeHub.AppImage"
+            ],
+            "processNames": [
+              "lobehub"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "lnx-lobehub-config",
+            "displayName": "LobeHub 应用数据",
+            "path": "{xdgConfig}/LobeHub",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

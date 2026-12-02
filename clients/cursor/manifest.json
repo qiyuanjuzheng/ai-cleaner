@@ -1,0 +1,406 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "cursor",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "Cursor",
+  "description": "Cursor AI 编辑器聊天会话、渲染缓存、更新包与运行日志",
+  "protectedSummary": "已锁定保护 User/settings.json、globalStorage、workspaceStorage、Cookies、Local Storage、extensions 与 ~/.cursor/mcp.json",
+  "symbolName": "cursorarrow.rays",
+  "accentToken": "cursor",
+  "tempSignatures": [
+    {
+      "prefix": "cursor-"
+    },
+    {
+      "prefix": "com.todesktop.230313mzl4w4u92"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "cursor-chats",
+          "displayName": "CLI 聊天会话",
+          "path": "{home}/.cursor/chats",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Cursor CLI 保存的单条本地聊天会话，确认一次性即可勾选移入废纸篓。"
+        },
+        {
+          "id": "cursor-projects",
+          "displayName": "项目会话与 MCP 缓存",
+          "path": "{home}/.cursor/projects",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "按项目存放的 Cursor 会话记录与 MCP 缓存目录，移入废纸篓不影响项目源码与编辑器设置。"
+        },
+        {
+          "id": "cursor-worktrees",
+          "displayName": "并行代理工作树 (worktrees)",
+          "path": "{home}/.cursor/worktrees",
+          "category": "sessions",
+          "mode": "taskWorkspaces",
+          "recommendation": "reviewSuggested",
+          "safetyProfile": "ephemeralWorkspace",
+          "workspaceMaxDepth": 2,
+          "anyMarkers": [
+            ".git"
+          ],
+          "worktreeSubpath": ".",
+          "explanation": "Cursor Parallel Agents 创建的 Git Worktree 工作副本，自动检测未提交改动与锁定状态，仅支持逐条勾选并在移入废纸篓后同步注销主仓库 worktree 登记。"
+        },
+        {
+          "id": "cursor-updater",
+          "displayName": "客户端更新包缓存",
+          "path": "{appSupport}/cursor-updater",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "自动更新下载的安装包缓存，建议清理。"
+        },
+        {
+          "id": "cursor-sys-cache",
+          "displayName": "系统级应用缓存",
+          "path": "{caches}/Cursor",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "macOS 系统 Caches 下的 Cursor 临时缓存，建议清理。"
+        },
+        {
+          "id": "cursor-shipit-cache",
+          "displayName": "ShipIt 更新缓存",
+          "path": "{caches}/com.todesktop.230313mzl4w4u92.ShipIt",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "桌面端自动更新器下载的增量更新缓存，建议清理。"
+        },
+        {
+          "id": "cursor-sys-logs",
+          "displayName": "系统运行日志",
+          "path": "{logs}/Cursor",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "macOS Logs 目录下的 Cursor 日志文件。"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "cursor",
+            "root": "{appSupport}/Cursor",
+            "includeCachedData": true
+          }
+        },
+        {
+          "id": "cursor-protected-extensions",
+          "displayName": "已安装编辑器扩展 (extensions)",
+          "path": "{home}/.cursor/extensions",
+          "explanation": "包含已安装的所有 VSCode/Cursor 插件，删除后编辑器需重新安装全部扩展，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "cursor-protected-skills",
+          "displayName": "自定义技能库 (skills)",
+          "path": "{home}/.cursor/skills",
+          "explanation": "保存自定义 AI 技能与工作流规则，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "cursor-protected-mcp",
+          "displayName": "MCP 配置 (mcp.json)",
+          "path": "{home}/.cursor/mcp.json",
+          "explanation": "包含 MCP 服务器连接与密钥配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "cursor-protected-cookies",
+          "displayName": "登录态与 Cookie (Cookies)",
+          "path": "{appSupport}/Cursor/Cookies",
+          "explanation": "包含账号登录态，删除将导致重新登录，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "cursor-app",
+            "displayName": "Cursor",
+            "paths": [
+              "{applications}/Cursor.app",
+              "{home}/Applications/Cursor.app"
+            ],
+            "bundleId": "com.todesktop.230313mzl4w4u92"
+          }
+        ],
+        "residues": [
+          {
+            "id": "cursor-prefs",
+            "displayName": "偏好设置 (plist)",
+            "path": "{home}/Library/Preferences/com.todesktop.230313mzl4w4u92.plist"
+          },
+          {
+            "id": "cursor-saved-state",
+            "displayName": "窗口恢复状态",
+            "path": "{home}/Library/Saved Application State/com.todesktop.230313mzl4w4u92.savedState"
+          },
+          {
+            "id": "cursor-http-storage",
+            "displayName": "HTTP 存储",
+            "path": "{home}/Library/HTTPStorages/com.todesktop.230313mzl4w4u92"
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "cursor-home",
+            "displayName": "Cursor 配置与扩展 (~/.cursor)",
+            "path": "{home}/.cursor",
+            "tier": "credentials"
+          },
+          {
+            "id": "cursor-app-support",
+            "displayName": "Cursor 应用数据",
+            "path": "{appSupport}/Cursor",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "cursor-chats",
+          "displayName": "CLI 聊天会话",
+          "path": "{home}/.cursor/chats",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Cursor CLI 保存的单条本地聊天会话，确认一次性即可勾选移入废纸篓。",
+          "verification": "docs",
+          "evidence": "Anysphere.Cursor ~/.cursor/chats"
+        },
+        {
+          "id": "cursor-projects",
+          "displayName": "项目会话与 MCP 缓存",
+          "path": "{home}/.cursor/projects",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "按项目存放的 Cursor 会话记录与 MCP 缓存目录，移入废纸篓不影响项目源码与编辑器设置。",
+          "verification": "docs",
+          "evidence": "Anysphere.Cursor ~/.cursor/projects"
+        },
+        {
+          "id": "cursor-worktrees",
+          "displayName": "并行代理工作树 (worktrees)",
+          "path": "{home}/.cursor/worktrees",
+          "category": "sessions",
+          "mode": "taskWorkspaces",
+          "recommendation": "reviewSuggested",
+          "safetyProfile": "ephemeralWorkspace",
+          "workspaceMaxDepth": 2,
+          "anyMarkers": [
+            ".git"
+          ],
+          "worktreeSubpath": ".",
+          "explanation": "Cursor Parallel Agents 创建的 Git Worktree 工作副本，自动检测未提交改动与锁定状态，仅支持逐条勾选并在移入废纸篓后同步注销主仓库 worktree 登记。",
+          "verification": "docs",
+          "evidence": "Cursor Parallel Agents docs ~/.cursor/worktrees"
+        },
+        {
+          "id": "cursor-updater",
+          "displayName": "客户端更新包缓存",
+          "path": "{localAppData}/cursor-updater",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "自动更新下载的安装包缓存，建议清理。",
+          "verification": "docs",
+          "evidence": "Electron-updater %LOCALAPPDATA%\\cursor-updater"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "cursor",
+            "root": "{appData}/Cursor",
+            "includeCachedData": true
+          },
+          "verification": "docs",
+          "evidence": "Winget Anysphere.Cursor + Electron userData %APPDATA%\\Cursor"
+        },
+        {
+          "id": "cursor-protected-extensions",
+          "displayName": "已安装编辑器扩展 (extensions)",
+          "path": "{home}/.cursor/extensions",
+          "explanation": "包含已安装的所有 VSCode/Cursor 插件，删除后编辑器需重新安装全部扩展，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "cursor-protected-skills",
+          "displayName": "自定义技能库 (skills)",
+          "path": "{home}/.cursor/skills",
+          "explanation": "保存自定义 AI 技能与工作流规则，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "cursor-protected-mcp",
+          "displayName": "MCP 配置 (mcp.json)",
+          "path": "{home}/.cursor/mcp.json",
+          "explanation": "包含 MCP 服务器连接与密钥配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "cursor-protected-cookies",
+          "displayName": "登录态与 Cookie (Cookies)",
+          "path": "{appData}/Cursor/Cookies",
+          "explanation": "包含账号登录态，删除将导致重新登录，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-cursor-app",
+            "displayName": "Cursor",
+            "paths": [
+              "{localAppData}/Programs/cursor"
+            ],
+            "processNames": [
+              "Cursor"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-cursor-home",
+            "displayName": "Cursor 配置与扩展 (.cursor)",
+            "path": "{home}/.cursor",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-cursor-appdata",
+            "displayName": "Cursor 应用数据",
+            "path": "{appData}/Cursor",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "cursor-chats",
+          "displayName": "CLI 聊天会话",
+          "path": "{home}/.cursor/chats",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Cursor CLI 保存的单条本地聊天会话，确认一次性即可勾选移入废纸篓。",
+          "verification": "docs",
+          "evidence": "Cursor Linux ~/.cursor/chats"
+        },
+        {
+          "id": "cursor-projects",
+          "displayName": "项目会话与 MCP 缓存",
+          "path": "{home}/.cursor/projects",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "按项目存放的 Cursor 会话记录与 MCP 缓存目录，移入废纸篓不影响项目源码与编辑器设置。",
+          "verification": "docs",
+          "evidence": "Cursor Linux ~/.cursor/projects"
+        },
+        {
+          "id": "cursor-worktrees",
+          "displayName": "并行代理工作树 (worktrees)",
+          "path": "{home}/.cursor/worktrees",
+          "category": "sessions",
+          "mode": "taskWorkspaces",
+          "recommendation": "reviewSuggested",
+          "safetyProfile": "ephemeralWorkspace",
+          "workspaceMaxDepth": 2,
+          "anyMarkers": [
+            ".git"
+          ],
+          "worktreeSubpath": ".",
+          "explanation": "Cursor Parallel Agents 创建的 Git Worktree 工作副本，自动检测未提交改动与锁定状态，仅支持逐条勾选并在移入废纸篓后同步注销主仓库 worktree 登记。",
+          "verification": "docs",
+          "evidence": "Cursor Parallel Agents docs ~/.cursor/worktrees"
+        },
+        {
+          "id": "cursor-updater",
+          "displayName": "客户端更新包缓存",
+          "path": "{xdgCache}/cursor-updater",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "自动更新下载的安装包缓存，建议清理。",
+          "verification": "docs",
+          "evidence": "Electron-updater $XDG_CACHE_HOME/cursor-updater"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "cursor",
+            "root": "{xdgConfig}/Cursor",
+            "includeCachedData": true
+          },
+          "verification": "docs",
+          "evidence": "Cursor official Linux build Electron userData $XDG_CONFIG_HOME/Cursor"
+        },
+        {
+          "id": "cursor-protected-extensions",
+          "displayName": "已安装编辑器扩展 (extensions)",
+          "path": "{home}/.cursor/extensions",
+          "explanation": "包含已安装的所有 VSCode/Cursor 插件，删除后编辑器需重新安装全部扩展，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "cursor-protected-skills",
+          "displayName": "自定义技能库 (skills)",
+          "path": "{home}/.cursor/skills",
+          "explanation": "保存自定义 AI 技能与工作流规则，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "cursor-protected-mcp",
+          "displayName": "MCP 配置 (mcp.json)",
+          "path": "{home}/.cursor/mcp.json",
+          "explanation": "包含 MCP 服务器连接与密钥配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "cursor-protected-cookies",
+          "displayName": "登录态与 Cookie (Cookies)",
+          "path": "{xdgConfig}/Cursor/Cookies",
+          "explanation": "包含账号登录态，删除将导致重新登录，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "binaries": [
+          {
+            "id": "lnx-cursor-appimage",
+            "displayName": "Cursor (用户级 AppImage)",
+            "paths": [
+              "{home}/Applications/cursor.AppImage",
+              "{home}/Applications/Cursor.AppImage",
+              "{home}/.local/bin/cursor"
+            ],
+            "processNames": [
+              "cursor"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "lnx-cursor-home",
+            "displayName": "Cursor 配置与扩展 (~/.cursor)",
+            "path": "{home}/.cursor",
+            "tier": "credentials"
+          },
+          {
+            "id": "lnx-cursor-config",
+            "displayName": "Cursor 应用数据",
+            "path": "{xdgConfig}/Cursor",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,212 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "chatbox",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "Chatbox",
+  "description": "Chatbox 多模型桌面客户端缓存与日志",
+  "protectedSummary": "已锁定保护 Local Storage、IndexedDB 对话历史与 API Key 配置",
+  "symbolName": "ellipsis.bubble.fill",
+  "accentToken": "chatbox",
+  "tempSignatures": [
+    {
+      "prefix": "chatbox-"
+    },
+    {
+      "prefix": "xyz.chatboxapp.app"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "chatbox",
+            "root": "{appSupport}/xyz.chatboxapp.app",
+            "includeCachedData": false
+          }
+        },
+        {
+          "id": "chatbox-protected-storage",
+          "displayName": "本地会话与密钥配置 (Local Storage)",
+          "path": "{appSupport}/xyz.chatboxapp.app/Local Storage",
+          "explanation": "保存聊天记录与各模型 API Key，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "chatbox-app",
+            "displayName": "Chatbox",
+            "paths": [
+              "{applications}/Chatbox.app",
+              "{home}/Applications/Chatbox.app"
+            ],
+            "bundleId": "xyz.chatboxapp.app"
+          }
+        ],
+        "residues": [
+          {
+            "id": "chatbox-prefs",
+            "displayName": "偏好设置 (plist)",
+            "path": "{home}/Library/Preferences/xyz.chatboxapp.app.plist"
+          },
+          {
+            "id": "chatbox-saved-state",
+            "displayName": "窗口恢复状态",
+            "path": "{home}/Library/Saved Application State/xyz.chatboxapp.app.savedState"
+          },
+          {
+            "id": "chatbox-http-storage",
+            "displayName": "HTTP 存储",
+            "path": "{home}/Library/HTTPStorages/xyz.chatboxapp.app"
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "chatbox-app-support",
+            "displayName": "Chatbox 应用数据",
+            "path": "{appSupport}/xyz.chatboxapp.app",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "chatbox",
+            "root": "{appData}/xyz.chatboxapp.app",
+            "includeCachedData": false
+          },
+          "verification": "docs",
+          "evidence": "Winget Bin-Huang.Chatbox + Electron userData %APPDATA%\\xyz.chatboxapp.app"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "chatbox-ce",
+            "root": "{appData}/xyz.chatboxapp.ce",
+            "includeCachedData": false
+          },
+          "verification": "source",
+          "evidence": "chatboxai/chatbox package.json productName=xyz.chatboxapp.ce"
+        },
+        {
+          "id": "chatbox-protected-storage",
+          "displayName": "本地会话与密钥配置 (Local Storage)",
+          "path": "{appData}/xyz.chatboxapp.app/Local Storage",
+          "explanation": "保存聊天记录与各模型 API Key，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "chatbox-ce-protected-storage",
+          "displayName": "Chatbox CE 本地存储与设置",
+          "path": "{appData}/xyz.chatboxapp.ce/Local Storage",
+          "protected": true,
+          "explanation": "Chatbox 社区版核心配置与对话存储，已锁定保护。"
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-chatbox-app",
+            "displayName": "Chatbox",
+            "paths": [
+              "{localAppData}/Programs/Chatbox"
+            ],
+            "processNames": [
+              "Chatbox"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-chatbox-appdata",
+            "displayName": "Chatbox 应用数据",
+            "path": "{appData}/xyz.chatboxapp.app",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-chatbox-ce-appdata",
+            "displayName": "Chatbox CE 应用数据",
+            "path": "{appData}/xyz.chatboxapp.ce",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "chatbox",
+            "root": "{xdgConfig}/xyz.chatboxapp.app",
+            "includeCachedData": false
+          },
+          "verification": "docs",
+          "evidence": "Chatbox official Linux AppImage Electron userData $XDG_CONFIG_HOME/xyz.chatboxapp.app"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "chatbox-ce",
+            "root": "{xdgConfig}/xyz.chatboxapp.ce",
+            "includeCachedData": false
+          },
+          "verification": "source",
+          "evidence": "chatboxai/chatbox package.json productName=xyz.chatboxapp.ce"
+        },
+        {
+          "id": "chatbox-protected-storage",
+          "displayName": "本地会话与密钥配置 (Local Storage)",
+          "path": "{xdgConfig}/xyz.chatboxapp.app/Local Storage",
+          "explanation": "保存聊天记录与各模型 API Key，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "chatbox-ce-protected-storage",
+          "displayName": "Chatbox CE 本地存储与设置",
+          "path": "{xdgConfig}/xyz.chatboxapp.ce/Local Storage",
+          "protected": true,
+          "explanation": "Chatbox 社区版核心配置与对话存储，已锁定保护。"
+        }
+      ],
+      "uninstall": {
+        "binaries": [
+          {
+            "id": "lnx-chatbox-appimage",
+            "displayName": "Chatbox (用户级 AppImage)",
+            "paths": [
+              "{home}/Applications/Chatbox.AppImage"
+            ],
+            "processNames": [
+              "chatbox"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "lnx-chatbox-config",
+            "displayName": "Chatbox 应用数据",
+            "path": "{xdgConfig}/xyz.chatboxapp.app",
+            "tier": "credentials"
+          },
+          {
+            "id": "lnx-chatbox-ce-config",
+            "displayName": "Chatbox CE 应用数据",
+            "path": "{xdgConfig}/xyz.chatboxapp.ce",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "description": "Chat sessions, rebuildable codebase indexes, runtime caches, and logs for the open-source Continue AI coding assistant",
+  "protectedSummary": "Protected: ~/.continue/config.yaml and config.json core configuration",
+  "rules": {
+    "continue-sessions": {
+      "displayName": "Chat Sessions (sessions)",
+      "explanation": "Historical chat threads saved by Continue. Select as needed."
+    },
+    "continue-index": {
+      "displayName": "Codebase Index Cache (index)",
+      "explanation": "Codebase and documentation vector index cache. Rebuilt automatically the next time you open the IDE."
+    },
+    "continue-cache": {
+      "displayName": "General Runtime Cache (cache)",
+      "explanation": "Continue network and resource cache. Rebuilt automatically after cleanup."
+    },
+    "continue-logs": {
+      "displayName": "Extension Logs (logs)",
+      "explanation": "Continue core and extension diagnostic logs. Recommended to clean."
+    },
+    "continue-protected-yaml": {
+      "displayName": "Core Config (config.yaml)",
+      "explanation": "Model, prompt, and context provider configuration. Locked and protected."
+    },
+    "continue-protected-json": {
+      "displayName": "Legacy Config (config.json)",
+      "explanation": "Continue legacy compatibility configuration file. Locked and protected."
+    }
+  },
+  "installEntries": {
+    "continue-home": "Continue Config & All Data (~/.continue)",
+    "win-continue-home": "Continue Config & All Data (.continue)",
+    "lnx-continue-home": "Continue Config & All Data (~/.continue)"
+  }
+}

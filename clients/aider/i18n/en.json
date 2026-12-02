@@ -1,0 +1,38 @@
+{
+  "description": "Global caches and input history for the open-source Aider terminal pair-programming assistant (project workspaces untouched)",
+  "protectedSummary": "Protected: ~/.aider/oauth-keys.env credentials and ~/.aider.conf.yml global configuration",
+  "rules": {
+    "aider-caches": {
+      "displayName": "Global Runtime Cache (caches)",
+      "explanation": "Aider global model metadata and prompt cache. Rebuilt automatically after cleanup."
+    },
+    "aider-input-history": {
+      "displayName": "Global Input History (input.history)",
+      "explanation": "Aider command-line input history. Clean as needed."
+    },
+    "aider-protected-oauth": {
+      "displayName": "Auth Credentials (oauth-keys.env)",
+      "explanation": "Aider sign-in keys and API credentials. Locked and protected."
+    },
+    "aider-protected-conf": {
+      "displayName": "Global Config (.aider.conf.yml)",
+      "explanation": "Default model and behavior configuration. Locked and protected."
+    }
+  },
+  "installEntries": {
+    "aider-pipx": "Aider (pipx)",
+    "aider-uv": "Aider (uv)",
+    "aider-brew": "Aider (Homebrew)",
+    "aider-local-bin": "Aider Local Binary",
+    "aider-home": "Aider Global Data & Credentials (~/.aider)",
+    "aider-conf": "Aider Global Config (~/.aider.conf.yml)",
+    "win-aider-home": "Aider Global Data & Credentials (.aider)",
+    "win-aider-conf": "Aider Global Config (.aider.conf.yml)",
+    "lnx-aider-pipx": "Aider (pipx)",
+    "lnx-aider-uv": "Aider (uv)",
+    "lnx-aider-brew": "Aider (Homebrew)",
+    "lnx-aider-bin": "Aider Local Binary",
+    "lnx-aider-home": "Aider Global Data & Credentials (~/.aider)",
+    "lnx-aider-conf": "Aider Global Config (~/.aider.conf.yml)"
+  }
+}

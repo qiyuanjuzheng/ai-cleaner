@@ -1,0 +1,32 @@
+{
+  "description": "App caches, updater packages, and runtime logs for the AWS Kiro AI IDE",
+  "protectedSummary": "Protected: ~/.kiro/extensions, skills, steering, and settings",
+  "rules": {
+    "kiro-sys-cache": {
+      "displayName": "System App Cache",
+      "explanation": "Kiro cache under macOS Caches. Recommended to clean."
+    },
+    "kiro-sys-logs": {
+      "displayName": "System Runtime Logs",
+      "explanation": "Kiro logs under macOS Logs."
+    },
+    "kiro-protected-extensions": {
+      "displayName": "Installed Extensions (extensions)",
+      "explanation": "Editor extensions installed in Kiro. Can be large, but deleting requires reinstalling all extensions; not recommended to clean."
+    },
+    "kiro-protected-steering": {
+      "displayName": "Rules & Steering (steering)",
+      "explanation": "Custom project steering rules. Not recommended to clean."
+    }
+  },
+  "installEntries": {
+    "kiro-app": "Kiro",
+    "kiro-home": "Kiro Config & Extensions (~/.kiro)",
+    "kiro-app-support": "Kiro App Data",
+    "win-kiro-app": "Kiro",
+    "win-kiro-home": "Kiro Config & Extensions (.kiro)",
+    "win-kiro-appdata": "Kiro App Data",
+    "lnx-kiro-home": "Kiro Config & Extensions (~/.kiro)",
+    "lnx-kiro-config": "Kiro App Data"
+  }
+}

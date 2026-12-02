@@ -1,0 +1,521 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "claude-code",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "Claude Code",
+  "description": "Anthropic 命令行编程助手的聊天会话、转录文件、调试日志与运行缓存",
+  "protectedSummary": "已锁定保护 ~/.claude.json、settings.json、CLAUDE.md、各项目 memory/、sessions-index.json、skills、plugins、hooks 与 history.jsonl",
+  "symbolName": "terminal",
+  "accentToken": "claude",
+  "tempSignatures": [
+    {
+      "prefix": "claude-"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "claude-code-project-sessions",
+          "displayName": "项目聊天会话",
+          "path": "{home}/.claude/projects",
+          "category": "sessions",
+          "mode": "projectSessions",
+          "explanation": "本地会话记录及会话产物。"
+        },
+        {
+          "id": "claude-code-transcripts",
+          "displayName": "历史会话转录目录 (transcripts)",
+          "path": "{home}/.claude/transcripts",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "自动留存的历史对话转录副本。",
+          "isSessionArchive": true
+        },
+        {
+          "id": "claude-code-cli-cache",
+          "displayName": "CLI 与 MCP 运行缓存",
+          "path": "{caches}/claude-cli-nodejs",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Claude Code 及 MCP 服务器运行缓存与日志，建议清理，下次运行自动重建。"
+        },
+        {
+          "id": "claude-code-debug",
+          "displayName": "调试日志",
+          "path": "{home}/.claude/debug",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "会话调试输出日志，移入废纸篓不影响历史会话与配置。"
+        },
+        {
+          "id": "claude-code-paste-cache",
+          "displayName": "剪贴板粘贴缓存",
+          "path": "{home}/.claude/paste-cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "终端粘贴长文本生成的临时缓存。"
+        },
+        {
+          "id": "claude-code-shell-snapshots",
+          "displayName": "Shell 环境快照",
+          "path": "{home}/.claude/shell-snapshots",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "一次性终端环境快照，下次启动自动重新捕获。"
+        },
+        {
+          "id": "claude-code-downloads",
+          "displayName": "临时下载目录",
+          "path": "{home}/.claude/downloads",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "客户端运行期间产生的临时下载包，建议清理。"
+        },
+        {
+          "id": "claude-code-session-env",
+          "displayName": "会话临时环境",
+          "path": "{home}/.claude/session-env",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "单次会话的临时环境变量文件，建议清理。"
+        },
+        {
+          "id": "claude-code-backups",
+          "displayName": "自动备份临时目录",
+          "path": "{home}/.claude/backups",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "配置更新时留存的历史备份副本，不影响当前生效的 settings.json。"
+        },
+        {
+          "id": "claude-code-file-history",
+          "displayName": "会话文件撤销快照 (file-history)",
+          "path": "{home}/.claude/file-history",
+          "category": "temporary",
+          "mode": "children",
+          "recommendation": "reviewSuggested",
+          "explanation": "用于回滚会话中的文件修改。确认无需回滚后可勾选。"
+        },
+        {
+          "id": "claude-code-protected-plugins",
+          "displayName": "已安装插件目录 (plugins)",
+          "path": "{home}/.claude/plugins",
+          "explanation": "包含已安装的 Claude Code 插件与 MCP 市场组件，删除后需重新下载安装，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "claude-code-protected-skills",
+          "displayName": "自定义技能库 (skills)",
+          "path": "{home}/.claude/skills",
+          "explanation": "包含个人或团队自定义的 Skills 提示词与脚本，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "claude-code-protected-history",
+          "displayName": "命令输入历史索引 (history.jsonl)",
+          "path": "{home}/.claude/history.jsonl",
+          "explanation": "记录跨会话的快捷历史输入索引，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "claude-code-protected-settings",
+          "displayName": "核心配置文件 (settings.json)",
+          "path": "{home}/.claude/settings.json",
+          "explanation": "包含权限、模型与 Hook 等核心配置，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "packages": [
+          {
+            "id": "claude-code-npm",
+            "displayName": "Claude Code (npm)",
+            "manager": "npm",
+            "name": "@anthropic-ai/claude-code",
+            "processNames": [
+              "claude"
+            ]
+          },
+          {
+            "id": "claude-code-brew",
+            "displayName": "Claude Code (Homebrew)",
+            "manager": "brew",
+            "name": "claude-code",
+            "kind": "cask",
+            "processNames": [
+              "claude"
+            ]
+          }
+        ],
+        "binaries": [
+          {
+            "id": "claude-code-native",
+            "displayName": "Claude Code 原生安装",
+            "paths": [
+              "{home}/.local/bin/claude",
+              "{home}/.local/share/claude"
+            ],
+            "processNames": [
+              "claude"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "claude-code-home",
+            "displayName": "Claude Code 配置与全部数据 (~/.claude)",
+            "path": "{home}/.claude",
+            "tier": "credentials"
+          },
+          {
+            "id": "claude-code-json",
+            "displayName": "Claude Code 全局配置 (~/.claude.json)",
+            "path": "{home}/.claude.json",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "claude-code-project-sessions",
+          "displayName": "项目聊天会话",
+          "path": "{home}/.claude/projects",
+          "category": "sessions",
+          "mode": "projectSessions",
+          "explanation": "本地会话记录及会话产物。",
+          "verification": "docs",
+          "evidence": "Anthropic Claude Code official ~/.claude/projects layout"
+        },
+        {
+          "id": "claude-code-transcripts",
+          "displayName": "历史会话转录目录 (transcripts)",
+          "path": "{home}/.claude/transcripts",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "自动留存的历史对话转录副本。",
+          "isSessionArchive": true,
+          "verification": "docs",
+          "evidence": "Anthropic Claude Code official ~/.claude/transcripts layout"
+        },
+        {
+          "id": "claude-code-cli-cache",
+          "displayName": "CLI 与 MCP 运行缓存",
+          "path": "{localAppData}/claude-cli-nodejs/Cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Claude Code 及 MCP 服务器运行缓存与日志，建议清理，下次运行自动重建。",
+          "verification": "docs",
+          "evidence": "Claude Code CLI Node/env-paths Windows cache directory"
+        },
+        {
+          "id": "claude-code-debug",
+          "displayName": "调试日志",
+          "path": "{home}/.claude/debug",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "会话调试输出日志，移入废纸篓不影响历史会话与配置。",
+          "verification": "docs",
+          "evidence": "Anthropic Claude Code ~/.claude/debug logs"
+        },
+        {
+          "id": "claude-code-paste-cache",
+          "displayName": "剪贴板粘贴缓存",
+          "path": "{home}/.claude/paste-cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "终端粘贴长文本生成的临时缓存。",
+          "verification": "docs",
+          "evidence": "Anthropic Claude Code ~/.claude/paste-cache"
+        },
+        {
+          "id": "claude-code-shell-snapshots",
+          "displayName": "Shell 环境快照",
+          "path": "{home}/.claude/shell-snapshots",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "一次性终端环境快照，下次启动自动重新捕获。",
+          "verification": "docs",
+          "evidence": "Anthropic Claude Code ~/.claude/shell-snapshots"
+        },
+        {
+          "id": "claude-code-downloads",
+          "displayName": "临时下载目录",
+          "path": "{home}/.claude/downloads",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "客户端运行期间产生的临时下载包，建议清理。",
+          "verification": "docs",
+          "evidence": "Anthropic Claude Code ~/.claude/downloads"
+        },
+        {
+          "id": "claude-code-session-env",
+          "displayName": "会话临时环境",
+          "path": "{home}/.claude/session-env",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "单次会话的临时环境变量文件，建议清理。",
+          "verification": "docs",
+          "evidence": "Anthropic Claude Code ~/.claude/session-env"
+        },
+        {
+          "id": "claude-code-backups",
+          "displayName": "自动备份临时目录",
+          "path": "{home}/.claude/backups",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "配置更新时留存的历史备份副本，不影响当前生效的 settings.json。",
+          "verification": "docs",
+          "evidence": "Anthropic Claude Code ~/.claude/backups"
+        },
+        {
+          "id": "claude-code-file-history",
+          "displayName": "会话文件撤销快照 (file-history)",
+          "path": "{home}/.claude/file-history",
+          "category": "temporary",
+          "mode": "children",
+          "recommendation": "reviewSuggested",
+          "explanation": "用于回滚会话中的文件修改。确认无需回滚后可勾选。",
+          "verification": "docs",
+          "evidence": "Anthropic Claude Code ~/.claude/file-history"
+        },
+        {
+          "id": "claude-code-protected-plugins",
+          "displayName": "已安装插件目录 (plugins)",
+          "path": "{home}/.claude/plugins",
+          "explanation": "包含已安装的 Claude Code 插件与 MCP 市场组件，删除后需重新下载安装，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "claude-code-protected-skills",
+          "displayName": "自定义技能库 (skills)",
+          "path": "{home}/.claude/skills",
+          "explanation": "包含个人或团队自定义的 Skills 提示词与脚本，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "claude-code-protected-history",
+          "displayName": "命令输入历史索引 (history.jsonl)",
+          "path": "{home}/.claude/history.jsonl",
+          "explanation": "记录跨会话的快捷历史输入索引，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "claude-code-protected-settings",
+          "displayName": "核心配置文件 (settings.json)",
+          "path": "{home}/.claude/settings.json",
+          "explanation": "包含权限、模型与 Hook 等核心配置，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "binaries": [
+          {
+            "id": "win-claude-code-native",
+            "displayName": "Claude Code 原生安装",
+            "paths": [
+              "{home}/.local/bin/claude.exe",
+              "{home}/.local/share/claude"
+            ],
+            "processNames": [
+              "claude"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-claude-code-home",
+            "displayName": "Claude Code 配置与全部数据 (.claude)",
+            "path": "{home}/.claude",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-claude-code-json",
+            "displayName": "Claude Code 全局配置 (.claude.json)",
+            "path": "{home}/.claude.json",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "claude-code-project-sessions",
+          "displayName": "项目聊天会话",
+          "path": "{home}/.claude/projects",
+          "category": "sessions",
+          "mode": "projectSessions",
+          "explanation": "本地会话记录及会话产物。",
+          "verification": "docs",
+          "evidence": "Anthropic Claude Code official ~/.claude/projects layout"
+        },
+        {
+          "id": "claude-code-transcripts",
+          "displayName": "历史会话转录目录 (transcripts)",
+          "path": "{home}/.claude/transcripts",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "自动留存的历史对话转录副本。",
+          "isSessionArchive": true,
+          "verification": "docs",
+          "evidence": "Anthropic Claude Code official ~/.claude/transcripts layout"
+        },
+        {
+          "id": "claude-code-cli-cache",
+          "displayName": "CLI 与 MCP 运行缓存",
+          "path": "{xdgCache}/claude-cli-nodejs",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Claude Code 及 MCP 服务器运行缓存与日志，建议清理，下次运行自动重建。",
+          "verification": "docs",
+          "evidence": "Claude Code CLI XDG cache $XDG_CACHE_HOME/claude-cli-nodejs"
+        },
+        {
+          "id": "claude-code-debug",
+          "displayName": "调试日志",
+          "path": "{home}/.claude/debug",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "会话调试输出日志，移入废纸篓不影响历史会话与配置。",
+          "verification": "docs",
+          "evidence": "Anthropic Claude Code ~/.claude/debug logs"
+        },
+        {
+          "id": "claude-code-paste-cache",
+          "displayName": "剪贴板粘贴缓存",
+          "path": "{home}/.claude/paste-cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "终端粘贴长文本生成的临时缓存。",
+          "verification": "docs",
+          "evidence": "Anthropic Claude Code ~/.claude/paste-cache"
+        },
+        {
+          "id": "claude-code-shell-snapshots",
+          "displayName": "Shell 环境快照",
+          "path": "{home}/.claude/shell-snapshots",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "一次性终端环境快照，下次启动自动重新捕获。",
+          "verification": "docs",
+          "evidence": "Anthropic Claude Code ~/.claude/shell-snapshots"
+        },
+        {
+          "id": "claude-code-downloads",
+          "displayName": "临时下载目录",
+          "path": "{home}/.claude/downloads",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "客户端运行期间产生的临时下载包，建议清理。",
+          "verification": "docs",
+          "evidence": "Anthropic Claude Code ~/.claude/downloads"
+        },
+        {
+          "id": "claude-code-session-env",
+          "displayName": "会话临时环境",
+          "path": "{home}/.claude/session-env",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "单次会话的临时环境变量文件，建议清理。",
+          "verification": "docs",
+          "evidence": "Anthropic Claude Code ~/.claude/session-env"
+        },
+        {
+          "id": "claude-code-backups",
+          "displayName": "自动备份临时目录",
+          "path": "{home}/.claude/backups",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "配置更新时留存的历史备份副本，不影响当前生效的 settings.json。",
+          "verification": "docs",
+          "evidence": "Anthropic Claude Code ~/.claude/backups"
+        },
+        {
+          "id": "claude-code-file-history",
+          "displayName": "会话文件撤销快照 (file-history)",
+          "path": "{home}/.claude/file-history",
+          "category": "temporary",
+          "mode": "children",
+          "recommendation": "reviewSuggested",
+          "explanation": "用于回滚会话中的文件修改。确认无需回滚后可勾选。",
+          "verification": "docs",
+          "evidence": "Anthropic Claude Code ~/.claude/file-history"
+        },
+        {
+          "id": "claude-code-protected-plugins",
+          "displayName": "已安装插件目录 (plugins)",
+          "path": "{home}/.claude/plugins",
+          "explanation": "包含已安装的 Claude Code 插件与 MCP 市场组件，删除后需重新下载安装，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "claude-code-protected-skills",
+          "displayName": "自定义技能库 (skills)",
+          "path": "{home}/.claude/skills",
+          "explanation": "包含个人或团队自定义的 Skills 提示词与脚本，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "claude-code-protected-history",
+          "displayName": "命令输入历史索引 (history.jsonl)",
+          "path": "{home}/.claude/history.jsonl",
+          "explanation": "记录跨会话的快捷历史输入索引，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "claude-code-protected-settings",
+          "displayName": "核心配置文件 (settings.json)",
+          "path": "{home}/.claude/settings.json",
+          "explanation": "包含权限、模型与 Hook 等核心配置，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "packages": [
+          {
+            "id": "lnx-claude-code-npm",
+            "displayName": "Claude Code (npm)",
+            "manager": "npm",
+            "name": "@anthropic-ai/claude-code",
+            "processNames": [
+              "claude"
+            ]
+          }
+        ],
+        "binaries": [
+          {
+            "id": "lnx-claude-code-native",
+            "displayName": "Claude Code 原生安装",
+            "paths": [
+              "{home}/.local/bin/claude",
+              "{home}/.local/share/claude"
+            ],
+            "processNames": [
+              "claude"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "lnx-claude-code-home",
+            "displayName": "Claude Code 配置与全部数据 (~/.claude)",
+            "path": "{home}/.claude",
+            "tier": "credentials"
+          },
+          {
+            "id": "lnx-claude-code-json",
+            "displayName": "Claude Code 全局配置 (~/.claude.json)",
+            "path": "{home}/.claude.json",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

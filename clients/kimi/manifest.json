@@ -1,0 +1,139 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "kimi",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "Kimi",
+  "description": "月之暗面 Kimi 桌面客户端缓存与运行日志",
+  "protectedSummary": "已锁定保护 Cookies、Local Storage、Session Storage 与用户配置",
+  "symbolName": "moon.stars.fill",
+  "accentToken": "kimi",
+  "tempSignatures": [
+    {
+      "prefix": "kimi-"
+    },
+    {
+      "prefix": "com.moonshot.kimi"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "kimi-sys-cache",
+          "displayName": "Kimi 系统缓存",
+          "path": "{caches}/com.moonshot.kimi",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "macOS Caches 目录下的 Kimi 缓存，建议清理。"
+        },
+        {
+          "id": "kimi-sys-logs",
+          "displayName": "Kimi 运行日志",
+          "path": "{logs}/Kimi",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "Kimi 客户端诊断日志，建议清理。"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "kimi",
+            "root": "{appSupport}/Kimi",
+            "includeCachedData": false
+          }
+        },
+        {
+          "id": "kimi-protected-storage",
+          "displayName": "登录态与本地存储 (Local Storage)",
+          "path": "{appSupport}/Kimi/Local Storage",
+          "explanation": "包含账号登录与本地状态，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "kimi-app",
+            "displayName": "Kimi",
+            "paths": [
+              "{applications}/Kimi.app",
+              "{home}/Applications/Kimi.app"
+            ],
+            "bundleId": "com.moonshot.kimi"
+          }
+        ],
+        "residues": [
+          {
+            "id": "kimi-prefs",
+            "displayName": "偏好设置 (plist)",
+            "path": "{home}/Library/Preferences/com.moonshot.kimi.plist"
+          },
+          {
+            "id": "kimi-saved-state",
+            "displayName": "窗口恢复状态",
+            "path": "{home}/Library/Saved Application State/com.moonshot.kimi.savedState"
+          },
+          {
+            "id": "kimi-http-storage",
+            "displayName": "HTTP 存储",
+            "path": "{home}/Library/HTTPStorages/com.moonshot.kimi"
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "kimi-app-support",
+            "displayName": "Kimi 应用数据",
+            "path": "{appSupport}/Kimi",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "kimi",
+            "root": "{appData}/Kimi",
+            "includeCachedData": false
+          },
+          "verification": "docs",
+          "evidence": "Winget MoonshotAI.Kimi + Electron userData %APPDATA%\\Kimi"
+        },
+        {
+          "id": "kimi-protected-storage",
+          "displayName": "登录态与本地存储 (Local Storage)",
+          "path": "{appData}/Kimi/Local Storage",
+          "explanation": "包含账号登录与本地状态，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-kimi-app",
+            "displayName": "Kimi",
+            "paths": [
+              "{localAppData}/Programs/Kimi"
+            ],
+            "processNames": [
+              "Kimi"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-kimi-appdata",
+            "displayName": "Kimi 应用数据",
+            "path": "{appData}/Kimi",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

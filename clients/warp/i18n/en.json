@@ -1,0 +1,56 @@
+{
+  "description": "Runtime logs, network caches, and temporary data for the Warp AI terminal with integrated Warp Agent",
+  "protectedSummary": "Protected: settings.toml configuration, custom themes, and system keychain credentials",
+  "rules": {
+    "warp-sys-cache": {
+      "displayName": "Warp Stable Cache",
+      "explanation": "Warp app cache under macOS Caches. Recommended to clean."
+    },
+    "warp-preview-cache": {
+      "displayName": "Warp Preview Cache",
+      "explanation": "Warp Preview cache under macOS Caches. Recommended to clean."
+    },
+    "warp-log": {
+      "displayName": "Warp Runtime Log (warp.log)",
+      "explanation": "Warp desktop runtime log file. Recommended to clean."
+    },
+    "warp-preview-log": {
+      "displayName": "Warp Preview Log",
+      "explanation": "Warp Preview diagnostic log file. Recommended to clean."
+    },
+    "warp-protected-settings": {
+      "displayName": "Core Config (settings.toml)",
+      "explanation": "Global Warp terminal and Agent preferences. Locked and protected."
+    },
+    "warp-protected-themes": {
+      "displayName": "Custom Themes (themes)",
+      "explanation": "Personal custom terminal themes. Not recommended to clean."
+    },
+    "warp-logs": {
+      "displayName": "Warp Runtime Logs",
+      "explanation": "Warp Windows runtime logs. Recommended to clean."
+    },
+    "warp-cache": {
+      "displayName": "Warp Runtime Cache",
+      "explanation": "Warp Linux cache directory. Rebuilt automatically after cleanup."
+    },
+    "warp-state-logs": {
+      "displayName": "Warp State & Logs",
+      "explanation": "Warp Linux runtime logs and state records."
+    }
+  },
+  "installEntries": {
+    "warp-app": "Warp",
+    "warp-brew": "Warp (Homebrew)",
+    "warp-prefs": "Preferences (plist)",
+    "warp-saved-state": "Saved Window State",
+    "warp-http-storage": "HTTP Storage",
+    "warp-home": "Warp Config & Themes (~/.warp)",
+    "warp-preview-home": "Warp Preview Config (~/.warp-preview)",
+    "win-warp-app": "Warp",
+    "win-warp-local": "Warp App Data",
+    "win-warp-home": "Warp Shared Config (.warp)",
+    "lnx-warp-config": "Warp Config",
+    "lnx-warp-home": "Warp Shared Config (~/.warp)"
+  }
+}

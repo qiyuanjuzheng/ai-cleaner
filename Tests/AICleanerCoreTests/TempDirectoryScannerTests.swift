@@ -519,6 +519,60 @@ final class TempDirectoryScannerTests: XCTestCase {
         """
         let decoded = try JSONDecoder().decode(AIClientProfile.self, from: Data(legacyJSON.utf8))
         XCTAssertEqual(decoded.kind, .customDirectory)
+        XCTAssertTrue(decoded.tempSignatures.isEmpty)
+    }
+
+    func testTempSignatureSpecificityAndExternalPluginAttribution() throws {
+        // 即使 claude-code 排在 claude-desktop 之前，更长前缀 claude-desktop 仍优先命中
+        let forward = BuiltInClientRules.allProfiles
+        let reversed = Array(forward.reversed())
+        XCTAssertEqual(TempDirectoryScanner.classifyAIEntry(named: "claude-desktop-update", profiles: forward), "claude-desktop")
+        XCTAssertEqual(TempDirectoryScanner.classifyAIEntry(named: "claude-desktop-update", profiles: reversed), "claude-desktop")
+        XCTAssertEqual(TempDirectoryScanner.classifyAIEntry(named: "claude-501", profiles: forward), "claude-code")
+        XCTAssertEqual(TempDirectoryScanner.classifyAIEntry(named: "claude-501", profiles: reversed), "claude-code")
+        XCTAssertEqual(TempDirectoryScanner.classifyAIEntry(named: "pi-bash-99.log", profiles: reversed), "pi")
+
+        // 模拟通过插件系统加载的外部客户端画像携带 tempSignatures（含 exact / prefix / prefix+suffix 以及覆盖兜底前缀）
+        let externalPluginProfile = AIClientProfile(
+            id: "acme-ai",
+            name: "Acme AI",
+            symbolName: "sparkles",
+            accentToken: "acme-ai",
+            description: "Acme AI 外部插件",
+            protectedSummary: "已保护凭据",
+            rules: [],
+            tempSignatures: [
+                .exact("acme-ai"),
+                .prefix("acme-ai-"),
+                .prefixAndSuffix("acme-job-", ".log"),
+                .prefix("magpie-")
+            ]
+        )
+
+        try createDirectoryWithFile(in: privateTmpDir, dirName: "acme-ai", fileName: "run.tmp", bytes: 1_024, modifiedAt: oldDate)
+        try createFile(in: privateTmpDir, name: "acme-ai-worker.tmp", bytes: 512, modifiedAt: oldDate)
+        try createFile(in: privateTmpDir, name: "acme-job-42.log", bytes: 256, modifiedAt: oldDate)
+        try createFile(in: privateTmpDir, name: "magpie-bridge.log", bytes: 384, modifiedAt: oldDate)
+
+        let engine = ScanEngine(
+            homeDirectory: sandbox.homeURL,
+            builtInProfiles: BuiltInClientRules.allProfiles + [externalPluginProfile],
+            systemTempRoot: tmpSymlinkDir,
+            userTempRoot: nil,
+            currentUID: getuid(),
+            activeTempDirectoryPath: nil,
+            now: fixedNow
+        )
+
+        let report = engine.scan()
+        let byClient = Dictionary(uniqueKeysWithValues: report.clientSummaries.map { ($0.profile.id, $0) })
+        let acme = try XCTUnwrap(byClient["acme-ai"])
+        XCTAssertEqual(
+            Set(acme.items.map(\.fileName)),
+            ["acme-ai", "acme-ai-worker.tmp", "acme-job-42.log", "magpie-bridge.log"]
+        )
+        // magpie-bridge.log 已被显式插件认领，不应重复落入 other-ai-temp
+        XCTAssertNil(byClient[TempDirectoryScanner.otherAITempClientID])
     }
 
     // MARK: - Helpers

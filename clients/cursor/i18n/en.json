@@ -1,0 +1,64 @@
+{
+  "description": "Chat sessions, render caches, updater packages, and runtime logs for the Cursor AI editor",
+  "protectedSummary": "Protected: User/settings.json, globalStorage, workspaceStorage, Cookies, Local Storage, extensions, and ~/.cursor/mcp.json",
+  "rules": {
+    "cursor-chats": {
+      "displayName": "CLI Chat Sessions",
+      "explanation": "Individual local chat sessions saved by Cursor CLI. Safe to move to Trash once no longer needed."
+    },
+    "cursor-projects": {
+      "displayName": "Project Sessions & MCP Cache",
+      "explanation": "Per-project Cursor session records and MCP cache directories. Moving to Trash does not affect source code or editor settings."
+    },
+    "cursor-worktrees": {
+      "displayName": "Parallel Agent Worktrees (worktrees)",
+      "explanation": "Isolated Git worktree checkouts created by Cursor Parallel Agents. Checks for uncommitted changes and locks; requires individual selection and prunes Git worktree metadata after moving to Trash."
+    },
+    "cursor-updater": {
+      "displayName": "Client Updater Cache",
+      "explanation": "Installer packages cached by the auto-updater. Recommended to clean."
+    },
+    "cursor-sys-cache": {
+      "displayName": "System App Cache",
+      "explanation": "Temporary Cursor cache under macOS Caches. Recommended to clean."
+    },
+    "cursor-shipit-cache": {
+      "displayName": "ShipIt Update Cache",
+      "explanation": "Incremental update cache downloaded by the desktop auto-updater. Recommended to clean."
+    },
+    "cursor-sys-logs": {
+      "displayName": "System Runtime Logs",
+      "explanation": "Cursor log files under macOS Logs."
+    },
+    "cursor-protected-extensions": {
+      "displayName": "Installed Editor Extensions (extensions)",
+      "explanation": "All installed VSCode/Cursor extensions. Deleting requires reinstalling every extension; not recommended to clean."
+    },
+    "cursor-protected-skills": {
+      "displayName": "Custom Skills (skills)",
+      "explanation": "Custom AI skills and workflow rules. Not recommended to clean."
+    },
+    "cursor-protected-mcp": {
+      "displayName": "MCP Configuration (mcp.json)",
+      "explanation": "MCP server connections and credential settings. Locked and protected."
+    },
+    "cursor-protected-cookies": {
+      "displayName": "Sign-In State & Cookies (Cookies)",
+      "explanation": "Account sign-in session data. Deleting signs you out; locked and protected."
+    }
+  },
+  "installEntries": {
+    "cursor-app": "Cursor",
+    "cursor-prefs": "Preferences (plist)",
+    "cursor-saved-state": "Saved Window State",
+    "cursor-http-storage": "HTTP Storage",
+    "cursor-home": "Cursor Config & Extensions (~/.cursor)",
+    "cursor-app-support": "Cursor App Data",
+    "win-cursor-app": "Cursor",
+    "win-cursor-home": "Cursor Config & Extensions (.cursor)",
+    "win-cursor-appdata": "Cursor App Data",
+    "lnx-cursor-appimage": "Cursor (User AppImage)",
+    "lnx-cursor-home": "Cursor Config & Extensions (~/.cursor)",
+    "lnx-cursor-config": "Cursor App Data"
+  }
+}

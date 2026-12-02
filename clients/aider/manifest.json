@@ -1,0 +1,257 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "aider",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "Aider",
+  "description": "开源终端结对编程助手的全局缓存与输入历史（不触碰项目工作区）",
+  "protectedSummary": "已锁定保护 ~/.aider/oauth-keys.env 凭据与 ~/.aider.conf.yml 全局配置",
+  "symbolName": "terminal",
+  "accentToken": "aider",
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "aider-caches",
+          "displayName": "全局运行缓存 (caches)",
+          "path": "{home}/.aider/caches",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Aider 全局模型元数据与提示缓存，清理后自动重建。"
+        },
+        {
+          "id": "aider-input-history",
+          "displayName": "全局输入历史 (input.history)",
+          "path": "{home}/.aider/input.history",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Aider 命令行输入历史记录，可按需清理。"
+        },
+        {
+          "id": "aider-protected-oauth",
+          "displayName": "认证凭据 (oauth-keys.env)",
+          "path": "{home}/.aider/oauth-keys.env",
+          "explanation": "保存 Aider 登录密钥与 API 凭据，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "aider-protected-conf",
+          "displayName": "全局配置文件 (.aider.conf.yml)",
+          "path": "{home}/.aider.conf.yml",
+          "explanation": "保存用户默认模型与行为配置，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "packages": [
+          {
+            "id": "aider-pipx",
+            "displayName": "Aider (pipx)",
+            "manager": "pipx",
+            "name": "aider-chat",
+            "processNames": [
+              "aider"
+            ]
+          },
+          {
+            "id": "aider-uv",
+            "displayName": "Aider (uv)",
+            "manager": "uv",
+            "name": "aider-chat",
+            "processNames": [
+              "aider"
+            ]
+          },
+          {
+            "id": "aider-brew",
+            "displayName": "Aider (Homebrew)",
+            "manager": "brew",
+            "name": "aider",
+            "kind": "formula",
+            "processNames": [
+              "aider"
+            ]
+          }
+        ],
+        "binaries": [
+          {
+            "id": "aider-local-bin",
+            "displayName": "Aider 本地二进制",
+            "paths": [
+              "{home}/.local/bin/aider"
+            ],
+            "processNames": [
+              "aider"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "aider-home",
+            "displayName": "Aider 全局数据与凭据 (~/.aider)",
+            "path": "{home}/.aider",
+            "tier": "credentials"
+          },
+          {
+            "id": "aider-conf",
+            "displayName": "Aider 全局配置 (~/.aider.conf.yml)",
+            "path": "{home}/.aider.conf.yml",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "aider-caches",
+          "displayName": "全局运行缓存 (caches)",
+          "path": "{home}/.aider/caches",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Aider 全局模型元数据与提示缓存，清理后自动重建。",
+          "verification": "source",
+          "evidence": "Aider-AI/aider"
+        },
+        {
+          "id": "aider-input-history",
+          "displayName": "全局输入历史 (input.history)",
+          "path": "{home}/.aider/input.history",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Aider 命令行输入历史记录，可按需清理。",
+          "verification": "source",
+          "evidence": "Aider-AI/aider"
+        },
+        {
+          "id": "aider-protected-oauth",
+          "displayName": "认证凭据 (oauth-keys.env)",
+          "path": "{home}/.aider/oauth-keys.env",
+          "explanation": "保存 Aider 登录密钥与 API 凭据，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "aider-protected-conf",
+          "displayName": "全局配置文件 (.aider.conf.yml)",
+          "path": "{home}/.aider.conf.yml",
+          "explanation": "保存用户默认模型与行为配置，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "dataRoots": [
+          {
+            "id": "win-aider-home",
+            "displayName": "Aider 全局数据与凭据 (.aider)",
+            "path": "{home}/.aider",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-aider-conf",
+            "displayName": "Aider 全局配置 (.aider.conf.yml)",
+            "path": "{home}/.aider.conf.yml",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "aider-caches",
+          "displayName": "全局运行缓存 (caches)",
+          "path": "{home}/.aider/caches",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Aider 全局模型元数据与提示缓存，清理后自动重建。",
+          "verification": "source",
+          "evidence": "Aider-AI/aider"
+        },
+        {
+          "id": "aider-input-history",
+          "displayName": "全局输入历史 (input.history)",
+          "path": "{home}/.aider/input.history",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Aider 命令行输入历史记录，可按需清理。",
+          "verification": "source",
+          "evidence": "Aider-AI/aider"
+        },
+        {
+          "id": "aider-protected-oauth",
+          "displayName": "认证凭据 (oauth-keys.env)",
+          "path": "{home}/.aider/oauth-keys.env",
+          "explanation": "保存 Aider 登录密钥与 API 凭据，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "aider-protected-conf",
+          "displayName": "全局配置文件 (.aider.conf.yml)",
+          "path": "{home}/.aider.conf.yml",
+          "explanation": "保存用户默认模型与行为配置，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "packages": [
+          {
+            "id": "lnx-aider-pipx",
+            "displayName": "Aider (pipx)",
+            "manager": "pipx",
+            "name": "aider-chat",
+            "processNames": [
+              "aider"
+            ]
+          },
+          {
+            "id": "lnx-aider-uv",
+            "displayName": "Aider (uv)",
+            "manager": "uv",
+            "name": "aider-chat",
+            "processNames": [
+              "aider"
+            ]
+          },
+          {
+            "id": "lnx-aider-brew",
+            "displayName": "Aider (Homebrew)",
+            "manager": "brew",
+            "name": "aider",
+            "kind": "formula",
+            "processNames": [
+              "aider"
+            ]
+          }
+        ],
+        "binaries": [
+          {
+            "id": "lnx-aider-bin",
+            "displayName": "Aider 本地二进制",
+            "paths": [
+              "{home}/.local/bin/aider"
+            ],
+            "processNames": [
+              "aider"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "lnx-aider-home",
+            "displayName": "Aider 全局数据与凭据 (~/.aider)",
+            "path": "{home}/.aider",
+            "tier": "credentials"
+          },
+          {
+            "id": "lnx-aider-conf",
+            "displayName": "Aider 全局配置 (~/.aider.conf.yml)",
+            "path": "{home}/.aider.conf.yml",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

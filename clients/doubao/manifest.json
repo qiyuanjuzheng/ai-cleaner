@@ -1,0 +1,295 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "doubao",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "豆包工作伙伴 / 豆包",
+  "description": "豆包工作伙伴、豆包客户端与豆包代理的会话任务目录、飞书对话归档与渲染缓存",
+  "protectedSummary": "已锁定保护 ~/Doubao/skills、~/DoubaoWork/skills、public_config.json、Cookies 与 Local Storage",
+  "symbolName": "bubble.left.and.exclamationmark.bubble.right.fill",
+  "accentToken": "doubao",
+  "tempSignatures": [
+    {
+      "prefix": "doubao-"
+    },
+    {
+      "prefix": "doubaowork-"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "doubao-workspace-tasks",
+          "displayName": "豆包任务工作目录 (~/Doubao)",
+          "path": "{home}/Doubao",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "豆包生成的单次任务与文档产物目录（已自动排除 skills/），确认无需保留即可移入废纸篓。"
+        },
+        {
+          "id": "doubao-work-tasks",
+          "displayName": "豆包工作伙伴任务目录 (~/DoubaoWork)",
+          "path": "{home}/DoubaoWork",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "豆包工作伙伴生成的任务产出目录（已自动排除 skills/），确认一次性任务完成后可清理。"
+        },
+        {
+          "id": "doubao-lark-chats",
+          "displayName": "飞书协同对话记录 (lark-chats)",
+          "path": "{home}/.doubao/lark-chats",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "按日期保存的豆包协同聊天归档。",
+          "isSessionArchive": true
+        },
+        {
+          "id": "doubao-sys-cache",
+          "displayName": "豆包系统缓存",
+          "path": "{caches}/com.bytedance.doubao",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "macOS Caches 目录下的豆包缓存，建议清理。"
+        },
+        {
+          "id": "doubao-named-cache",
+          "displayName": "Doubao 系统缓存",
+          "path": "{caches}/Doubao",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "系统缓存目录，清理后自动重建。"
+        },
+        {
+          "id": "doubao-sys-logs",
+          "displayName": "豆包运行日志",
+          "path": "{logs}/Doubao",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "客户端运行日志文件，建议清理。"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "doubao-app",
+            "root": "{appSupport}/Doubao",
+            "includeCachedData": false
+          }
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "jianyin-agent",
+            "root": "{appSupport}/jianyin_agent",
+            "includeCachedData": false
+          }
+        },
+        {
+          "id": "doubao-protected-skills",
+          "displayName": "豆包技能目录 (~/Doubao/skills)",
+          "path": "{home}/Doubao/skills",
+          "explanation": "保存自定义豆包技能，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "doubao-work-protected-skills",
+          "displayName": "豆包工作伙伴技能 (~/DoubaoWork/skills)",
+          "path": "{home}/DoubaoWork/skills",
+          "explanation": "保存豆包工作伙伴自定义技能，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "doubao-protected-config",
+          "displayName": "豆包基础配置 (public_config.json)",
+          "path": "{appSupport}/Doubao/public_config.json",
+          "explanation": "客户端运行配置文件，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "jianyin-agent-protected-storage",
+          "displayName": "代理本地存储与登录态 (Local Storage)",
+          "path": "{appSupport}/jianyin_agent/Local Storage",
+          "explanation": "保存登录状态与本地偏好，删除将退出登录，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "doubao-app",
+            "displayName": "豆包",
+            "paths": [
+              "{applications}/Doubao.app",
+              "{home}/Applications/Doubao.app",
+              "{applications}/豆包.app",
+              "{home}/Applications/豆包.app",
+              "{applications}/DoubaoWork.app",
+              "{home}/Applications/DoubaoWork.app",
+              "{applications}/豆包工作伙伴.app",
+              "{home}/Applications/豆包工作伙伴.app"
+            ],
+            "bundleId": "com.bytedance.doubao"
+          }
+        ],
+        "residues": [
+          {
+            "id": "doubao-prefs",
+            "displayName": "偏好设置 (plist)",
+            "path": "{home}/Library/Preferences/com.bytedance.doubao.plist"
+          },
+          {
+            "id": "doubao-saved-state",
+            "displayName": "窗口恢复状态",
+            "path": "{home}/Library/Saved Application State/com.bytedance.doubao.savedState"
+          },
+          {
+            "id": "doubao-http-storage",
+            "displayName": "HTTP 存储",
+            "path": "{home}/Library/HTTPStorages/com.bytedance.doubao"
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "doubao-app-support",
+            "displayName": "豆包应用数据",
+            "path": "{appSupport}/Doubao",
+            "tier": "credentials"
+          },
+          {
+            "id": "doubao-agent-support",
+            "displayName": "豆包 Agent 数据",
+            "path": "{appSupport}/jianyin_agent",
+            "tier": "credentials"
+          },
+          {
+            "id": "doubao-dot",
+            "displayName": "豆包数据 (~/.doubao)",
+            "path": "{home}/.doubao",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "doubao-workspace-tasks",
+          "displayName": "豆包任务工作目录 (~/Doubao)",
+          "path": "{home}/Doubao",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "豆包生成的单次任务与文档产物目录（已自动排除 skills/），确认无需保留即可移入废纸篓。",
+          "verification": "docs",
+          "evidence": "ByteDance.Doubao ~/Doubao workspace tasks"
+        },
+        {
+          "id": "doubao-work-tasks",
+          "displayName": "豆包工作伙伴任务目录 (~/DoubaoWork)",
+          "path": "{home}/DoubaoWork",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "豆包工作伙伴生成的任务产出目录（已自动排除 skills/），确认一次性任务完成后可清理。",
+          "verification": "docs",
+          "evidence": "ByteDance.Doubao ~/DoubaoWork workspace tasks"
+        },
+        {
+          "id": "doubao-lark-chats",
+          "displayName": "飞书协同对话记录 (lark-chats)",
+          "path": "{home}/.doubao/lark-chats",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "按日期保存的豆包协同聊天归档。",
+          "isSessionArchive": true,
+          "verification": "docs",
+          "evidence": "ByteDance.Doubao ~/.doubao/lark-chats"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "doubao-app",
+            "root": "{appData}/Doubao",
+            "includeCachedData": false
+          },
+          "verification": "docs",
+          "evidence": "Winget ByteDance.Doubao + Electron userData %APPDATA%\\Doubao"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "jianyin-agent",
+            "root": "{appData}/jianyin_agent",
+            "includeCachedData": false
+          },
+          "verification": "docs",
+          "evidence": "ByteDance jianyin_agent Electron userData %APPDATA%\\jianyin_agent"
+        },
+        {
+          "id": "doubao-protected-skills",
+          "displayName": "豆包技能目录 (~/Doubao/skills)",
+          "path": "{home}/Doubao/skills",
+          "explanation": "保存自定义豆包技能，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "doubao-work-protected-skills",
+          "displayName": "豆包工作伙伴技能 (~/DoubaoWork/skills)",
+          "path": "{home}/DoubaoWork/skills",
+          "explanation": "保存豆包工作伙伴自定义技能，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "doubao-protected-config",
+          "displayName": "豆包基础配置 (public_config.json)",
+          "path": "{appData}/Doubao/public_config.json",
+          "explanation": "客户端运行配置文件，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "jianyin-agent-protected-storage",
+          "displayName": "代理本地存储与登录态 (Local Storage)",
+          "path": "{appData}/jianyin_agent/Local Storage",
+          "explanation": "保存登录状态与本地偏好，删除将退出登录，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-doubao-app",
+            "displayName": "豆包",
+            "paths": [
+              "{localAppData}/Programs/Doubao",
+              "{localAppData}/Programs/DoubaoWork"
+            ],
+            "processNames": [
+              "Doubao",
+              "DoubaoWork"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-doubao-appdata",
+            "displayName": "豆包应用数据",
+            "path": "{appData}/Doubao",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-doubao-agent-appdata",
+            "displayName": "豆包 Agent 数据",
+            "path": "{appData}/jianyin_agent",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-doubao-dot",
+            "displayName": "豆包数据 (.doubao)",
+            "path": "{home}/.doubao",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

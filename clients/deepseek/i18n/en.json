@@ -1,0 +1,36 @@
+{
+  "description": "Chat sessions, render caches, and logs for DeepSeek Harness Desktop and CLI",
+  "protectedSummary": "Protected: ~/.dsh/electron runtime, profiles, settings.yaml, .credentials.yaml, and .env",
+  "rules": {
+    "deepseek-sessions": {
+      "displayName": "Chat Sessions",
+      "explanation": "Individual DeepSeek Harness chat sessions grouped by workspace."
+    },
+    "deepseek-sys-logs": {
+      "displayName": "System Runtime Logs",
+      "explanation": "DeepSeek Harness diagnostic logs. Recommended to clean."
+    },
+    "deepseek-protected-electron": {
+      "displayName": "Built-In Electron Runtime (electron)",
+      "explanation": "Embedded runtime framework required by the client. Deleting prevents the app from launching; not recommended to clean."
+    },
+    "deepseek-protected-profiles": {
+      "displayName": "Runtime Profiles (profiles)",
+      "explanation": "Model and sandbox runtime configurations. Not recommended to clean."
+    },
+    "deepseek-protected-creds": {
+      "displayName": "Auth Credentials (.credentials.yaml)",
+      "explanation": "Account and API credentials. Locked and protected."
+    }
+  },
+  "installEntries": {
+    "deepseek-app": "DeepSeek Harness",
+    "deepseek-home": "DeepSeek Harness Data (~/.dsh)",
+    "deepseek-app-support": "DeepSeek Harness App Data",
+    "win-deepseek-app": "DeepSeek Harness",
+    "win-deepseek-home": "DeepSeek Harness Data (.dsh)",
+    "win-deepseek-appdata": "DeepSeek Harness App Data",
+    "lnx-deepseek-home": "DeepSeek Harness Data (~/.dsh)",
+    "lnx-deepseek-config": "DeepSeek Harness App Data"
+  }
+}

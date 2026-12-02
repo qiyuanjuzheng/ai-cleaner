@@ -100,7 +100,8 @@ enum BuiltInRuleCatalog {
                 accentToken: profile.accentToken,
                 description: profile.description,
                 protectedSummary: profile.protectedSummary,
-                rules: rules
+                rules: rules,
+                tempSignatures: profile.tempSignatures ?? []
             )
         }
     }
@@ -112,6 +113,7 @@ enum BuiltInRuleCatalog {
         let accentToken: String
         let description: String
         let protectedSummary: String
+        let tempSignatures: [TempSignatureMatcher]?
         let rules: [Rule]
     }
 

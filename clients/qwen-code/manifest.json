@@ -1,0 +1,233 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "qwen-code",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "Qwen Code",
+  "description": "阿里通义千问开源终端编程 Agent 的会话记录、运行日志与临时缓存",
+  "protectedSummary": "已锁定保护 ~/.qwen/settings.json 与 oauth_creds.json 登录凭据",
+  "symbolName": "terminal",
+  "accentToken": "qwenCode",
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "qwen-code-projects",
+          "displayName": "项目会话记录",
+          "path": "{home}/.qwen/projects",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "按项目保存的 Qwen Code 对话记录，请按需勾选。"
+        },
+        {
+          "id": "qwen-code-tmp",
+          "displayName": "临时目录 (tmp)",
+          "path": "{home}/.qwen/tmp",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "Qwen Code 运行产生的临时文件，建议清理。"
+        },
+        {
+          "id": "qwen-code-cache",
+          "displayName": "运行缓存 (cache)",
+          "path": "{home}/.qwen/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Qwen Code 本地运行缓存，清理后自动重建。"
+        },
+        {
+          "id": "qwen-code-logs",
+          "displayName": "诊断日志 (logs)",
+          "path": "{home}/.qwen/logs",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "Qwen Code 守护进程与执行日志，建议清理。"
+        },
+        {
+          "id": "qwen-code-protected-settings",
+          "displayName": "核心配置 (settings.json)",
+          "path": "{home}/.qwen/settings.json",
+          "explanation": "保存全局模型与工具偏好配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "qwen-code-protected-oauth",
+          "displayName": "登录凭据 (oauth_creds.json)",
+          "path": "{home}/.qwen/oauth_creds.json",
+          "explanation": "保存 Qwen 账号 OAuth 登录态，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "packages": [
+          {
+            "id": "qwen-code-npm",
+            "displayName": "Qwen Code (npm)",
+            "manager": "npm",
+            "name": "@qwen-code/qwen-code",
+            "processNames": [
+              "qwen"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "qwen-code-home",
+            "displayName": "Qwen Code 配置与数据 (~/.qwen)",
+            "path": "{home}/.qwen",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "qwen-code-projects",
+          "displayName": "项目会话记录",
+          "path": "{home}/.qwen/projects",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "按项目保存的 Qwen Code 对话记录，请按需勾选。",
+          "verification": "source",
+          "evidence": "QwenLM/qwen-code"
+        },
+        {
+          "id": "qwen-code-tmp",
+          "displayName": "临时目录 (tmp)",
+          "path": "{home}/.qwen/tmp",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "Qwen Code 运行产生的临时文件，建议清理。",
+          "verification": "source",
+          "evidence": "QwenLM/qwen-code"
+        },
+        {
+          "id": "qwen-code-cache",
+          "displayName": "运行缓存 (cache)",
+          "path": "{home}/.qwen/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Qwen Code 本地运行缓存，清理后自动重建。",
+          "verification": "source",
+          "evidence": "QwenLM/qwen-code"
+        },
+        {
+          "id": "qwen-code-logs",
+          "displayName": "诊断日志 (logs)",
+          "path": "{home}/.qwen/logs",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "Qwen Code 守护进程与执行日志，建议清理。",
+          "verification": "source",
+          "evidence": "QwenLM/qwen-code"
+        },
+        {
+          "id": "qwen-code-protected-settings",
+          "displayName": "核心配置 (settings.json)",
+          "path": "{home}/.qwen/settings.json",
+          "explanation": "保存全局模型与工具偏好配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "qwen-code-protected-oauth",
+          "displayName": "登录凭据 (oauth_creds.json)",
+          "path": "{home}/.qwen/oauth_creds.json",
+          "explanation": "保存 Qwen 账号 OAuth 登录态，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "dataRoots": [
+          {
+            "id": "win-qwen-code-home",
+            "displayName": "Qwen Code 配置与数据 (.qwen)",
+            "path": "{home}/.qwen",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "qwen-code-projects",
+          "displayName": "项目会话记录",
+          "path": "{home}/.qwen/projects",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "按项目保存的 Qwen Code 对话记录，请按需勾选。",
+          "verification": "source",
+          "evidence": "QwenLM/qwen-code"
+        },
+        {
+          "id": "qwen-code-tmp",
+          "displayName": "临时目录 (tmp)",
+          "path": "{home}/.qwen/tmp",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "Qwen Code 运行产生的临时文件，建议清理。",
+          "verification": "source",
+          "evidence": "QwenLM/qwen-code"
+        },
+        {
+          "id": "qwen-code-cache",
+          "displayName": "运行缓存 (cache)",
+          "path": "{home}/.qwen/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Qwen Code 本地运行缓存，清理后自动重建。",
+          "verification": "source",
+          "evidence": "QwenLM/qwen-code"
+        },
+        {
+          "id": "qwen-code-logs",
+          "displayName": "诊断日志 (logs)",
+          "path": "{home}/.qwen/logs",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "Qwen Code 守护进程与执行日志，建议清理。",
+          "verification": "source",
+          "evidence": "QwenLM/qwen-code"
+        },
+        {
+          "id": "qwen-code-protected-settings",
+          "displayName": "核心配置 (settings.json)",
+          "path": "{home}/.qwen/settings.json",
+          "explanation": "保存全局模型与工具偏好配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "qwen-code-protected-oauth",
+          "displayName": "登录凭据 (oauth_creds.json)",
+          "path": "{home}/.qwen/oauth_creds.json",
+          "explanation": "保存 Qwen 账号 OAuth 登录态，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "packages": [
+          {
+            "id": "lnx-qwen-code-npm",
+            "displayName": "Qwen Code (npm)",
+            "manager": "npm",
+            "name": "@qwen-code/qwen-code",
+            "processNames": [
+              "qwen"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "lnx-qwen-code-home",
+            "displayName": "Qwen Code 配置与数据 (~/.qwen)",
+            "path": "{home}/.qwen",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

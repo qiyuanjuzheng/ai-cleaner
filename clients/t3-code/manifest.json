@@ -1,0 +1,307 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "t3-code",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "T3 Code",
+  "description": "T3 Code 编程助手桌面缓存与运行缓存",
+  "protectedSummary": "已锁定保护 ~/.t3/tools、userdata、worktrees 与桌面端登录态",
+  "symbolName": "bolt.horizontal.circle.fill",
+  "accentToken": "t3",
+  "tempSignatures": [
+    {
+      "prefix": "t3code"
+    },
+    {
+      "prefix": "t3-code"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "t3-cli-caches",
+          "displayName": "T3 本地缓存 (caches)",
+          "path": "{home}/.t3/caches",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "T3 运行缓存，建议清理。"
+        },
+        {
+          "id": "t3-worktrees",
+          "displayName": "多线程代码工作树 (worktrees)",
+          "path": "{home}/.t3/worktrees",
+          "category": "sessions",
+          "mode": "taskWorkspaces",
+          "recommendation": "reviewSuggested",
+          "safetyProfile": "ephemeralWorkspace",
+          "workspaceMaxDepth": 2,
+          "anyMarkers": [
+            ".git"
+          ],
+          "worktreeSubpath": ".",
+          "explanation": "T3 Code 为隔离线程创建的 Git Worktree 工作副本，自动检测未提交改动与锁定状态，仅支持逐条勾选并在移入废纸篓后同步注销主仓库 worktree 登记。"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "t3code",
+            "root": "{appSupport}/t3code-v2",
+            "includeCachedData": false
+          }
+        },
+        {
+          "id": "t3-protected-tools",
+          "displayName": "内置运行时工具 (tools)",
+          "path": "{home}/.t3/tools",
+          "explanation": "包含内置 CLI 工具链，删除后需重新下载，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "t3-protected-userdata",
+          "displayName": "用户核心数据 (userdata)",
+          "path": "{home}/.t3/userdata",
+          "explanation": "包含本地配置与项目元数据，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "t3-code-app",
+            "displayName": "T3 Code",
+            "paths": [
+              "{applications}/T3 Code.app",
+              "{home}/Applications/T3 Code.app",
+              "{applications}/T3 Code (Beta).app",
+              "{home}/Applications/T3 Code (Beta).app"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "t3-code-home",
+            "displayName": "T3 Code 数据 (~/.t3)",
+            "path": "{home}/.t3",
+            "tier": "credentials"
+          },
+          {
+            "id": "t3-code-app-support",
+            "displayName": "T3 Code 应用数据",
+            "path": "{appSupport}/t3code-v2",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "t3-cli-caches",
+          "displayName": "T3 本地缓存 (caches)",
+          "path": "{home}/.t3/caches",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "T3 运行缓存，建议清理。",
+          "verification": "source",
+          "evidence": "pingdotgg/t3code apps/server/src/config.ts providerStatusCacheDir -> ~/.t3/caches"
+        },
+        {
+          "id": "t3-worktrees",
+          "displayName": "多线程代码工作树 (worktrees)",
+          "path": "{home}/.t3/worktrees",
+          "category": "sessions",
+          "mode": "taskWorkspaces",
+          "recommendation": "reviewSuggested",
+          "safetyProfile": "ephemeralWorkspace",
+          "workspaceMaxDepth": 2,
+          "anyMarkers": [
+            ".git"
+          ],
+          "worktreeSubpath": ".",
+          "explanation": "T3 Code 为隔离线程创建的 Git Worktree 工作副本，自动检测未提交改动与锁定状态，仅支持逐条勾选并在移入废纸篓后同步注销主仓库 worktree 登记。",
+          "verification": "source",
+          "evidence": "pingdotgg/t3code managed worktrees ~/.t3/worktrees"
+        },
+        {
+          "id": "t3-userdata-logs",
+          "displayName": "T3 Code 服务日志",
+          "path": "{home}/.t3/userdata/logs",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "T3 Code 本地服务端运行日志与终端追踪日志，不影响数据库与工作区状态。",
+          "verification": "source",
+          "evidence": "pingdotgg/t3code apps/server/src/config.ts logsDir -> ~/.t3/userdata/logs"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "t3code",
+            "root": "{appData}/t3code-v2",
+            "includeCachedData": false
+          },
+          "verification": "docs",
+          "evidence": "T3 Code Electron userData %APPDATA%\\t3code-v2"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "t3code-beta",
+            "root": "{appData}/T3 Code (Beta)",
+            "includeCachedData": false
+          },
+          "verification": "docs",
+          "evidence": "pingdotgg/t3code apps/desktop/package.json productName='T3 Code (Beta)'"
+        },
+        {
+          "id": "t3-protected-tools",
+          "displayName": "内置运行时工具 (tools)",
+          "path": "{home}/.t3/tools",
+          "explanation": "包含内置 CLI 工具链，删除后需重新下载，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "t3-protected-userdata",
+          "displayName": "用户核心数据 (userdata)",
+          "path": "{home}/.t3/userdata",
+          "explanation": "包含本地配置与项目元数据，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-t3-code-app",
+            "displayName": "T3 Code",
+            "paths": [
+              "{localAppData}/Programs/T3 Code",
+              "{localAppData}/Programs/T3 Code (Beta)"
+            ],
+            "processNames": [
+              "T3 Code"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-t3-code-home",
+            "displayName": "T3 Code 数据 (.t3)",
+            "path": "{home}/.t3",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-t3-code-appdata",
+            "displayName": "T3 Code 应用数据",
+            "path": "{appData}/t3code-v2",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-t3-code-beta-appdata",
+            "displayName": "T3 Code (Beta) 应用数据",
+            "path": "{appData}/T3 Code (Beta)",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "t3-cli-caches",
+          "displayName": "T3 本地缓存 (caches)",
+          "path": "{home}/.t3/caches",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "T3 运行缓存，建议清理。",
+          "verification": "source",
+          "evidence": "pingdotgg/t3code apps/server/src/config.ts providerStatusCacheDir -> ~/.t3/caches"
+        },
+        {
+          "id": "t3-worktrees",
+          "displayName": "多线程代码工作树 (worktrees)",
+          "path": "{home}/.t3/worktrees",
+          "category": "sessions",
+          "mode": "taskWorkspaces",
+          "recommendation": "reviewSuggested",
+          "safetyProfile": "ephemeralWorkspace",
+          "workspaceMaxDepth": 2,
+          "anyMarkers": [
+            ".git"
+          ],
+          "worktreeSubpath": ".",
+          "explanation": "T3 Code 为隔离线程创建的 Git Worktree 工作副本，自动检测未提交改动与锁定状态，仅支持逐条勾选并在移入废纸篓后同步注销主仓库 worktree 登记。",
+          "verification": "source",
+          "evidence": "pingdotgg/t3code managed worktrees ~/.t3/worktrees"
+        },
+        {
+          "id": "t3-userdata-logs",
+          "displayName": "T3 Code 服务日志",
+          "path": "{home}/.t3/userdata/logs",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "T3 Code 本地服务端运行日志与终端追踪日志，不影响数据库与工作区状态。",
+          "verification": "source",
+          "evidence": "pingdotgg/t3code apps/server/src/config.ts logsDir -> ~/.t3/userdata/logs"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "t3code",
+            "root": "{xdgConfig}/t3code-v2",
+            "includeCachedData": false
+          },
+          "verification": "docs",
+          "evidence": "T3 Code Linux Electron userData $XDG_CONFIG_HOME/t3code-v2"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "t3code-beta",
+            "root": "{xdgConfig}/T3 Code (Beta)",
+            "includeCachedData": false
+          },
+          "verification": "docs",
+          "evidence": "pingdotgg/t3code apps/desktop/package.json productName='T3 Code (Beta)'"
+        },
+        {
+          "id": "t3-protected-tools",
+          "displayName": "内置运行时工具 (tools)",
+          "path": "{home}/.t3/tools",
+          "explanation": "包含内置 CLI 工具链，删除后需重新下载，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "t3-protected-userdata",
+          "displayName": "用户核心数据 (userdata)",
+          "path": "{home}/.t3/userdata",
+          "explanation": "包含本地配置与项目元数据，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "dataRoots": [
+          {
+            "id": "lnx-t3-code-home",
+            "displayName": "T3 Code 数据 (~/.t3)",
+            "path": "{home}/.t3",
+            "tier": "credentials"
+          },
+          {
+            "id": "lnx-t3-code-config",
+            "displayName": "T3 Code 应用数据",
+            "path": "{xdgConfig}/t3code-v2",
+            "tier": "credentials"
+          },
+          {
+            "id": "lnx-t3-code-beta-config",
+            "displayName": "T3 Code (Beta) 应用数据",
+            "path": "{xdgConfig}/T3 Code (Beta)",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "description": "System caches and runtime logs for the Zed AI editor",
+  "protectedSummary": "Protected: ~/.config/zed core settings and installed extensions",
+  "rules": {
+    "zed-sys-cache": {
+      "displayName": "Zed System Cache",
+      "explanation": "Zed editor runtime cache. Rebuilt automatically on demand after cleanup."
+    },
+    "zed-sys-logs": {
+      "displayName": "Zed Runtime Logs",
+      "explanation": "Zed runtime and diagnostic logs. Recommended to clean."
+    },
+    "zed-protected-config": {
+      "displayName": "Zed Core Config (~/.config/zed)",
+      "explanation": "Editor settings, keybindings, and AI model configuration. Locked and protected."
+    },
+    "zed-logs": {
+      "displayName": "Zed Editor Logs",
+      "explanation": "Official Zed diagnostic log directory (Zed.log and Zed.log.old)."
+    },
+    "zed-hang-traces": {
+      "displayName": "Zed Hang Stack Traces",
+      "explanation": "Diagnostic stack trace dumps generated when Zed becomes unresponsive."
+    },
+    "zed-protected-db": {
+      "displayName": "Zed Local Database",
+      "explanation": "SQLite database storing Zed workspaces and history. Locked and protected."
+    },
+    "zed-flatpak-logs": {
+      "displayName": "Zed Flatpak Editor Logs",
+      "explanation": "Editor logs in the isolated XDG data directory for the Flathub build of Zed."
+    },
+    "zed-flatpak-hang-traces": {
+      "displayName": "Zed Flatpak Hang Traces",
+      "explanation": "Diagnostic stack trace dumps for the Flathub build of Zed."
+    },
+    "zed-flatpak-cache": {
+      "displayName": "Zed Flatpak Cache",
+      "explanation": "Isolated XDG cache directory for the Flathub build of Zed."
+    },
+    "zed-snap-logs": {
+      "displayName": "Zed Snap Editor Logs",
+      "explanation": "Runtime log directory for the Snap build of Zed."
+    },
+    "zed-snap-cache": {
+      "displayName": "Zed Snap Cache",
+      "explanation": "Cache directory for the Snap build of Zed."
+    },
+    "zed-flatpak-protected-config": {
+      "displayName": "Zed Flatpak Core Config",
+      "explanation": "Core settings and installed extensions for the Flathub build of Zed. Locked and protected."
+    }
+  },
+  "installEntries": {
+    "zed-app": "Zed",
+    "zed-brew": "Zed (Homebrew)",
+    "zed-prefs": "Preferences (plist)",
+    "zed-saved-state": "Saved Window State",
+    "zed-http-storage": "HTTP Storage",
+    "zed-config": "Zed Config (~/.config/zed)",
+    "win-zed-app": "Zed",
+    "win-zed-appdata": "Zed Config Data",
+    "win-zed-local": "Zed Local Data",
+    "lnx-zed-local": "Zed User Install",
+    "lnx-zed-config": "Zed Config (~/.config/zed)",
+    "lnx-zed-data": "Zed Local Data"
+  }
+}

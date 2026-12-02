@@ -1,0 +1,59 @@
+{
+  "description": "Session files, runtime logs, and temporary cache directories for OpenCode CLI",
+  "protectedSummary": "Protected: ~/.local/share/opencode/opencode.db primary database, ~/.opencode/bin, and auth configuration",
+  "rules": {
+    "opencode-file-sessions": {
+      "displayName": "File-Based Chat Sessions",
+      "explanation": "Individual OpenCode file-backed session records. Cleaning does not affect the primary opencode.db database."
+    },
+    "opencode-worktrees": {
+      "displayName": "Isolated Task Worktrees (worktree)",
+      "explanation": "Isolated Git worktree copies created by OpenCode tasks. Checks for uncommitted changes and locks; requires individual selection and prunes Git worktree metadata after moving to Trash."
+    },
+    "opencode-logs": {
+      "displayName": "OpenCode Runtime Logs",
+      "explanation": "OpenCode CLI session and debug logs. Matches .log files only and leaves the primary history database untouched."
+    },
+    "opencode-xdg-cache": {
+      "displayName": "OpenCode Cache Directory",
+      "explanation": "Download and build cache in the XDG cache directory. Recommended to clean."
+    },
+    "opencode-mac-cache": {
+      "displayName": "System Cache",
+      "explanation": "OpenCode cache under macOS Caches."
+    },
+    "opencode-tmp": {
+      "displayName": "Temporary Directory",
+      "explanation": "Temporary files created while running OpenCode."
+    },
+    "opencode-protected-db": {
+      "displayName": "OpenCode Primary Database (opencode.db)",
+      "explanation": "Primary SQLite database storing all conversation history. Deleting erases all chats; not recommended to clean."
+    },
+    "opencode-protected-bin": {
+      "displayName": "OpenCode Runtime Binaries (bin)",
+      "explanation": "Core CLI binaries. Deleting requires re-downloading; not recommended to clean."
+    },
+    "opencode-windows-local-logs": {
+      "displayName": "OpenCode Local Runtime Logs",
+      "explanation": "OpenCode diagnostic logs under Windows LocalAppData. Cleans .log files only."
+    }
+  },
+  "installEntries": {
+    "opencode-app": "OpenCode Desktop",
+    "opencode-npm": "OpenCode (npm)",
+    "opencode-brew": "OpenCode (Homebrew)",
+    "opencode-native": "OpenCode Native Install",
+    "opencode-home": "OpenCode Config (~/.opencode)",
+    "opencode-share": "OpenCode Data (~/.local/share/opencode)",
+    "win-opencode-app": "OpenCode Desktop",
+    "win-opencode-native": "OpenCode Native Install",
+    "win-opencode-home": "OpenCode Config (.opencode)",
+    "win-opencode-share": "OpenCode Data (.local/share/opencode)",
+    "lnx-opencode-npm": "OpenCode (npm)",
+    "lnx-opencode-brew": "OpenCode (Homebrew)",
+    "lnx-opencode-native": "OpenCode Native Install",
+    "lnx-opencode-home": "OpenCode Config (~/.opencode)",
+    "lnx-opencode-data": "OpenCode Data"
+  }
+}

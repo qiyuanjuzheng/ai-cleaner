@@ -1,0 +1,27 @@
+{
+  "description": "Caches and runtime logs for the Tencent Yuanbao desktop client",
+  "protectedSummary": "Protected: Cookies, Local Storage, Session Storage, and account configuration",
+  "rules": {
+    "yuanbao-sys-cache": {
+      "displayName": "Yuanbao System Cache",
+      "explanation": "Yuanbao cache under macOS Caches. Recommended to clean."
+    },
+    "yuanbao-sys-logs": {
+      "displayName": "Yuanbao Runtime Logs",
+      "explanation": "Yuanbao runtime logs. Recommended to clean."
+    },
+    "yuanbao-protected-storage": {
+      "displayName": "Sign-In & Local Storage (Local Storage)",
+      "explanation": "Account sign-in state. Locked and protected."
+    }
+  },
+  "installEntries": {
+    "yuanbao-app": "Yuanbao",
+    "yuanbao-prefs": "Preferences (plist)",
+    "yuanbao-saved-state": "Saved Window State",
+    "yuanbao-http-storage": "HTTP Storage",
+    "yuanbao-app-support": "Yuanbao App Data",
+    "win-yuanbao-app": "Yuanbao",
+    "win-yuanbao-appdata": "Yuanbao App Data"
+  }
+}

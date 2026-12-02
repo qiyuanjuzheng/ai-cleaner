@@ -1,0 +1,218 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "openclaw",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "OpenClaw",
+  "description": "本地优先多渠道 AI Agent 网关的会话记录、网关日志与缓存",
+  "protectedSummary": "已锁定保护 ~/.openclaw/openclaw.json 配置与 credentials 凭据目录",
+  "symbolName": "sparkles",
+  "accentToken": "openclaw",
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "openclaw-sessions",
+          "displayName": "对话会话记录",
+          "path": "{home}/.openclaw/sessions",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "OpenClaw 本地保存的对话与任务会话记录，请按需勾选。"
+        },
+        {
+          "id": "openclaw-logs",
+          "displayName": "网关与代理日志",
+          "path": "{home}/.openclaw/logs",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "OpenClaw Gateway 与 Agent 运行日志，建议清理。"
+        },
+        {
+          "id": "openclaw-cache",
+          "displayName": "本地缓存 (cache)",
+          "path": "{home}/.openclaw/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "OpenClaw 运行缓存，清理后可自动重建。"
+        },
+        {
+          "id": "openclaw-protected-config",
+          "displayName": "核心配置 (openclaw.json)",
+          "path": "{home}/.openclaw/openclaw.json",
+          "explanation": "保存网关、渠道与技能核心配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "openclaw-protected-credentials",
+          "displayName": "认证凭据目录 (credentials)",
+          "path": "{home}/.openclaw/credentials",
+          "explanation": "保存模型 API Key 与各消息渠道 Token，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "openclaw-app",
+            "displayName": "OpenClaw",
+            "paths": [
+              "{applications}/OpenClaw.app",
+              "{home}/Applications/OpenClaw.app"
+            ],
+            "processNames": [
+              "OpenClaw"
+            ]
+          }
+        ],
+        "packages": [
+          {
+            "id": "openclaw-npm",
+            "displayName": "OpenClaw (npm)",
+            "manager": "npm",
+            "name": "openclaw",
+            "processNames": [
+              "openclaw"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "openclaw-home",
+            "displayName": "OpenClaw 配置与凭据 (~/.openclaw)",
+            "path": "{home}/.openclaw",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "openclaw-sessions",
+          "displayName": "对话会话记录",
+          "path": "{home}/.openclaw/sessions",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "OpenClaw 本地保存的对话与任务会话记录，请按需勾选。",
+          "verification": "source",
+          "evidence": "openclaw/openclaw"
+        },
+        {
+          "id": "openclaw-logs",
+          "displayName": "网关与代理日志",
+          "path": "{home}/.openclaw/logs",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "OpenClaw Gateway 与 Agent 运行日志，建议清理。",
+          "verification": "source",
+          "evidence": "openclaw/openclaw"
+        },
+        {
+          "id": "openclaw-cache",
+          "displayName": "本地缓存 (cache)",
+          "path": "{home}/.openclaw/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "OpenClaw 运行缓存，清理后可自动重建。",
+          "verification": "source",
+          "evidence": "openclaw/openclaw"
+        },
+        {
+          "id": "openclaw-protected-config",
+          "displayName": "核心配置 (openclaw.json)",
+          "path": "{home}/.openclaw/openclaw.json",
+          "explanation": "保存网关、渠道与技能核心配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "openclaw-protected-credentials",
+          "displayName": "认证凭据目录 (credentials)",
+          "path": "{home}/.openclaw/credentials",
+          "explanation": "保存模型 API Key 与各消息渠道 Token，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "dataRoots": [
+          {
+            "id": "win-openclaw-home",
+            "displayName": "OpenClaw 配置与凭据 (.openclaw)",
+            "path": "{home}/.openclaw",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "openclaw-sessions",
+          "displayName": "对话会话记录",
+          "path": "{home}/.openclaw/sessions",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "OpenClaw 本地保存的对话与任务会话记录，请按需勾选。",
+          "verification": "source",
+          "evidence": "openclaw/openclaw"
+        },
+        {
+          "id": "openclaw-logs",
+          "displayName": "网关与代理日志",
+          "path": "{home}/.openclaw/logs",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "OpenClaw Gateway 与 Agent 运行日志，建议清理。",
+          "verification": "source",
+          "evidence": "openclaw/openclaw"
+        },
+        {
+          "id": "openclaw-cache",
+          "displayName": "本地缓存 (cache)",
+          "path": "{home}/.openclaw/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "OpenClaw 运行缓存，清理后可自动重建。",
+          "verification": "source",
+          "evidence": "openclaw/openclaw"
+        },
+        {
+          "id": "openclaw-protected-config",
+          "displayName": "核心配置 (openclaw.json)",
+          "path": "{home}/.openclaw/openclaw.json",
+          "explanation": "保存网关、渠道与技能核心配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "openclaw-protected-credentials",
+          "displayName": "认证凭据目录 (credentials)",
+          "path": "{home}/.openclaw/credentials",
+          "explanation": "保存模型 API Key 与各消息渠道 Token，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "packages": [
+          {
+            "id": "lnx-openclaw-npm",
+            "displayName": "OpenClaw (npm)",
+            "manager": "npm",
+            "name": "openclaw",
+            "processNames": [
+              "openclaw"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "lnx-openclaw-home",
+            "displayName": "OpenClaw 配置与凭据 (~/.openclaw)",
+            "path": "{home}/.openclaw",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

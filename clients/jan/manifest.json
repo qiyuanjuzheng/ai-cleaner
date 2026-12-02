@@ -1,0 +1,325 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "jan",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "Jan",
+  "description": "Jan 离线 AI 客户端缓存、日志与历史会话线程",
+  "protectedSummary": "已锁定保护 ~/jan/models 本地模型权重与核心设置",
+  "symbolName": "brain.head.profile",
+  "accentToken": "jan",
+  "tempSignatures": [
+    {
+      "prefix": "jan-ai-"
+    },
+    {
+      "prefix": "jan.ai.app"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "jan-threads",
+          "displayName": "Jan 聊天会话线程 (threads)",
+          "path": "{home}/jan/threads",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Jan 保存的单条本地对话线程目录，确认一次性后可移入废纸篓。"
+        },
+        {
+          "id": "jan-logs",
+          "displayName": "Jan 运行日志",
+          "path": "{home}/jan/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "Jan 运行日志文件，建议清理。"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "jan",
+            "root": "{appSupport}/Jan",
+            "includeCachedData": false
+          }
+        },
+        {
+          "id": "jan-protected-models",
+          "displayName": "Jan 本地模型目录 (models)",
+          "path": "{home}/jan/models",
+          "explanation": "包含本地大模型权重文件，不建议直接清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "jan-app",
+            "displayName": "Jan",
+            "paths": [
+              "{applications}/Jan.app",
+              "{home}/Applications/Jan.app"
+            ],
+            "bundleId": "jan.ai.app"
+          }
+        ],
+        "residues": [
+          {
+            "id": "jan-prefs",
+            "displayName": "偏好设置 (plist)",
+            "path": "{home}/Library/Preferences/jan.ai.app.plist"
+          },
+          {
+            "id": "jan-saved-state",
+            "displayName": "窗口恢复状态",
+            "path": "{home}/Library/Saved Application State/jan.ai.app.savedState"
+          },
+          {
+            "id": "jan-http-storage",
+            "displayName": "HTTP 存储",
+            "path": "{home}/Library/HTTPStorages/jan.ai.app"
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "jan-data",
+            "displayName": "Jan 数据与模型 (~/jan)",
+            "path": "{home}/jan",
+            "tier": "credentials"
+          },
+          {
+            "id": "jan-app-support",
+            "displayName": "Jan 应用数据",
+            "path": "{appSupport}/Jan",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "jan-data-logs",
+          "displayName": "Jan 数据目录日志",
+          "path": "{appData}/Jan/data/logs",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "Jan 官方数据目录中的运行日志（含 app.log 等），清理不影响模型与设置。",
+          "verification": "source",
+          "evidence": "menloresearch/jan src-tauri/src/core/app/commands.rs dirs::data_dir()/Jan/data/logs"
+        },
+        {
+          "id": "jan-data-threads",
+          "displayName": "Jan 对话线程记录",
+          "path": "{appData}/Jan/data/threads",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Jan 官方数据目录中的历史对话线程。",
+          "verification": "source",
+          "evidence": "menloresearch/jan src-tauri/src/core/filesystem/helpers.rs data_folder/threads"
+        },
+        {
+          "id": "jan-threads",
+          "displayName": "Jan 聊天会话线程 (threads)",
+          "path": "{home}/jan/threads",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Jan 保存的单条本地对话线程目录，确认一次性后可移入废纸篓。",
+          "verification": "docs",
+          "evidence": "Jan legacy ~/jan/threads"
+        },
+        {
+          "id": "jan-logs",
+          "displayName": "Jan 运行日志",
+          "path": "{home}/jan/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "Jan 运行日志文件，建议清理。",
+          "verification": "docs",
+          "evidence": "Jan legacy ~/jan/logs"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "jan",
+            "root": "{appData}/Jan",
+            "includeCachedData": false
+          },
+          "verification": "docs",
+          "evidence": "Winget Jan.Jan legacy Electron caches %APPDATA%\\Jan"
+        },
+        {
+          "id": "jan-data-protected-models",
+          "displayName": "Jan 本地模型权重（数据目录）",
+          "path": "{appData}/Jan/data/models",
+          "protected": true,
+          "explanation": "Jan 官方数据目录中已下载的本地大模型权重，体积庞大且不可轻易重下，已锁定保护。"
+        },
+        {
+          "id": "jan-protected-models",
+          "displayName": "Jan 本地模型目录 (models)",
+          "path": "{home}/jan/models",
+          "explanation": "包含本地大模型权重文件，不建议直接清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-jan-app",
+            "displayName": "Jan",
+            "paths": [
+              "{localAppData}/Programs/Jan"
+            ],
+            "processNames": [
+              "Jan"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-jan-data",
+            "displayName": "Jan 数据与模型 (jan)",
+            "path": "{home}/jan",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-jan-appdata",
+            "displayName": "Jan 应用数据",
+            "path": "{appData}/Jan",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "jan-data-logs",
+          "displayName": "Jan 数据目录日志",
+          "path": "{xdgData}/Jan/data/logs",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "Jan 官方数据目录中的运行日志（含 app.log 等），清理不影响模型与设置。",
+          "verification": "source",
+          "evidence": "menloresearch/jan src-tauri/src/core/app/commands.rs dirs::data_dir()/Jan/data/logs"
+        },
+        {
+          "id": "jan-data-threads",
+          "displayName": "Jan 对话线程记录",
+          "path": "{xdgData}/Jan/data/threads",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Jan 官方数据目录中的历史对话线程。",
+          "verification": "source",
+          "evidence": "menloresearch/jan src-tauri/src/core/filesystem/helpers.rs data_folder/threads"
+        },
+        {
+          "id": "jan-flatpak-logs",
+          "displayName": "Jan Flatpak 运行日志",
+          "path": "{home}/.var/app/ai.jan.Jan/data/Jan/data/logs",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "Flathub 版 Jan 的隔离数据目录中的运行日志。",
+          "verification": "source",
+          "evidence": "flathub/ai.jan.Jan manifest + menloresearch/jan dirs::data_dir()/Jan/data/logs"
+        },
+        {
+          "id": "jan-flatpak-threads",
+          "displayName": "Jan Flatpak 对话线程",
+          "path": "{home}/.var/app/ai.jan.Jan/data/Jan/data/threads",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Flathub 版 Jan 的历史对话线程。",
+          "verification": "source",
+          "evidence": "flathub/ai.jan.Jan manifest + menloresearch/jan data_folder/threads"
+        },
+        {
+          "id": "jan-threads",
+          "displayName": "Jan 聊天会话线程 (threads)",
+          "path": "{home}/jan/threads",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Jan 保存的单条本地对话线程目录，确认一次性后可移入废纸篓。",
+          "verification": "docs",
+          "evidence": "Jan legacy ~/jan/threads"
+        },
+        {
+          "id": "jan-logs",
+          "displayName": "Jan 运行日志",
+          "path": "{home}/jan/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "Jan 运行日志文件，建议清理。",
+          "verification": "docs",
+          "evidence": "Jan legacy ~/jan/logs"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "jan",
+            "root": "{xdgConfig}/Jan",
+            "includeCachedData": false
+          },
+          "verification": "docs",
+          "evidence": "Jan legacy Linux Electron caches $XDG_CONFIG_HOME/Jan"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "jan-flatpak",
+            "root": "{home}/.var/app/ai.jan.Jan/config/Jan",
+            "includeCachedData": false
+          },
+          "verification": "docs",
+          "evidence": "flathub/ai.jan.Jan legacy Electron caches"
+        },
+        {
+          "id": "jan-data-protected-models",
+          "displayName": "Jan 本地模型权重（数据目录）",
+          "path": "{xdgData}/Jan/data/models",
+          "protected": true,
+          "explanation": "Jan 官方数据目录中已下载的本地大模型权重，体积庞大且不可轻易重下，已锁定保护。"
+        },
+        {
+          "id": "jan-flatpak-protected-models",
+          "displayName": "Jan Flatpak 本地模型权重",
+          "path": "{home}/.var/app/ai.jan.Jan/data/Jan/data/models",
+          "protected": true,
+          "explanation": "Flathub 版 Jan 的本地大模型权重目录，已锁定保护。"
+        },
+        {
+          "id": "jan-protected-models",
+          "displayName": "Jan 本地模型目录 (models)",
+          "path": "{home}/jan/models",
+          "explanation": "包含本地大模型权重文件，不建议直接清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "dataRoots": [
+          {
+            "id": "lnx-jan-data",
+            "displayName": "Jan 数据与模型 (~/jan)",
+            "path": "{home}/jan",
+            "tier": "credentials"
+          },
+          {
+            "id": "lnx-jan-config",
+            "displayName": "Jan 配置数据",
+            "path": "{xdgConfig}/Jan",
+            "tier": "credentials"
+          },
+          {
+            "id": "lnx-jan-local-data",
+            "displayName": "Jan 应用数据",
+            "path": "{xdgData}/Jan",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

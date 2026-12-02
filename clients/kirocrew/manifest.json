@@ -1,0 +1,390 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "kirocrew",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "KiroCrew",
+  "description": "KiroCrew 多智能体工作台的聊天会话、网关日志、构建缓存与 Electron 渲染缓存",
+  "protectedSummary": "已锁定保护 ~/.kiro/crew/config.json、workspace/memory、knowledge.db、memory_stores 与 members",
+  "symbolName": "person.3.fill",
+  "accentToken": "kiro",
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "kirocrew-sessions",
+          "displayName": "聊天会话记录",
+          "path": "{home}/.kiro/crew/sessions",
+          "category": "sessions",
+          "mode": "recursiveFiles",
+          "allowedFileSuffixes": [
+            ".jsonl"
+          ],
+          "explanation": "按单条对话展示 KiroCrew 历史会话文件（.jsonl），请按需勾选。"
+        },
+        {
+          "id": "kirocrew-gateway-log",
+          "displayName": "网关运行日志 (gateway.log)",
+          "path": "{home}/.kiro/crew/gateway.log",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "KiroCrew Gateway 守护进程输出日志，建议清理。"
+        },
+        {
+          "id": "kirocrew-build-cache",
+          "displayName": "构建与 CLI 缓存 (kirocrew-build)",
+          "path": "{home}/.cache/kirocrew-build",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "KiroCrew 下载与构建临时缓存，清理后可自动重建。"
+        },
+        {
+          "id": "kirocrew-sys-cache",
+          "displayName": "系统级应用缓存",
+          "path": "{caches}/KiroCrew",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "macOS Caches 目录下的 KiroCrew 缓存，建议清理。"
+        },
+        {
+          "id": "kirocrew-bundle-cache",
+          "displayName": "应用包标识缓存",
+          "path": "{caches}/com.amazon.kiro.crew",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "macOS 应用容器网络与资源缓存，建议清理。"
+        },
+        {
+          "id": "kirocrew-shipit-cache",
+          "displayName": "自动更新缓存 (ShipIt)",
+          "path": "{caches}/com.amazon.kiro.crew.ShipIt",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "桌面端自动更新下载的临时安装包缓存，建议清理。"
+        },
+        {
+          "id": "kirocrew-sys-logs",
+          "displayName": "系统运行日志",
+          "path": "{logs}/KiroCrew",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "macOS Logs 目录下的 KiroCrew 日志。"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "kirocrew",
+            "root": "{appSupport}/KiroCrew",
+            "includeCachedData": true
+          }
+        },
+        {
+          "id": "kirocrew-protected-config",
+          "displayName": "核心配置文件 (config.json)",
+          "path": "{home}/.kiro/crew/config.json",
+          "explanation": "保存 KiroCrew 网关与远端主机配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "kirocrew-protected-memory",
+          "displayName": "工作区记忆目录 (workspace/memory)",
+          "path": "{home}/.kiro/crew/workspace/memory",
+          "explanation": "保存用户偏好、项目记忆与历史摘要，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "kirocrew-protected-knowledge",
+          "displayName": "知识库数据库 (workspace/knowledge)",
+          "path": "{home}/.kiro/crew/workspace/knowledge",
+          "explanation": "包含 knowledge.db（FTS5 索引与向量知识图谱），不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "kirocrew-protected-memory-stores",
+          "displayName": "成员记忆库 (memory_stores)",
+          "path": "{home}/.kiro/crew/memory_stores",
+          "explanation": "保存各智能体成员的 SQLite 记忆与经验库，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "kirocrew-protected-members",
+          "displayName": "成员定义目录 (members)",
+          "path": "{home}/.kiro/crew/members",
+          "explanation": "保存自定义 Crew 成员身份与角色定义，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "kirocrew-app",
+            "displayName": "KiroCrew",
+            "paths": [
+              "{applications}/KiroCrew.app",
+              "{home}/Applications/KiroCrew.app"
+            ],
+            "bundleId": "com.amazon.kiro.crew",
+            "processNames": [
+              "KiroCrew"
+            ]
+          }
+        ],
+        "residues": [
+          {
+            "id": "kirocrew-prefs",
+            "displayName": "偏好设置 (plist)",
+            "path": "{home}/Library/Preferences/com.amazon.kiro.crew.plist"
+          },
+          {
+            "id": "kirocrew-saved-state",
+            "displayName": "窗口恢复状态",
+            "path": "{home}/Library/Saved Application State/com.amazon.kiro.crew.savedState"
+          },
+          {
+            "id": "kirocrew-http-storage",
+            "displayName": "HTTP 存储",
+            "path": "{home}/Library/HTTPStorages/com.amazon.kiro.crew"
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "kirocrew-home",
+            "displayName": "KiroCrew 工作区与配置 (~/.kiro/crew)",
+            "path": "{home}/.kiro/crew",
+            "tier": "credentials"
+          },
+          {
+            "id": "kirocrew-app-support",
+            "displayName": "KiroCrew 应用数据",
+            "path": "{appSupport}/KiroCrew",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "kirocrew-sessions",
+          "displayName": "聊天会话记录",
+          "path": "{home}/.kiro/crew/sessions",
+          "category": "sessions",
+          "mode": "recursiveFiles",
+          "allowedFileSuffixes": [
+            ".jsonl"
+          ],
+          "explanation": "按单条对话展示 KiroCrew 历史会话文件（.jsonl），请按需勾选。",
+          "verification": "source",
+          "evidence": "kirodotdev/KiroCrew"
+        },
+        {
+          "id": "kirocrew-gateway-log",
+          "displayName": "网关运行日志 (gateway.log)",
+          "path": "{home}/.kiro/crew/gateway.log",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "KiroCrew Gateway 守护进程输出日志，建议清理。",
+          "verification": "source",
+          "evidence": "kirodotdev/KiroCrew"
+        },
+        {
+          "id": "kirocrew-build-cache",
+          "displayName": "构建与 CLI 缓存 (kirocrew-build)",
+          "path": "{home}/.cache/kirocrew-build",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "KiroCrew 下载与构建临时缓存，清理后可自动重建。",
+          "verification": "source",
+          "evidence": "kirodotdev/KiroCrew"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "kirocrew",
+            "root": "{appData}/KiroCrew",
+            "includeCachedData": true
+          },
+          "verification": "source",
+          "evidence": "kirodotdev/KiroCrew"
+        },
+        {
+          "id": "kirocrew-protected-config",
+          "displayName": "核心配置文件 (config.json)",
+          "path": "{home}/.kiro/crew/config.json",
+          "explanation": "保存 KiroCrew 网关与远端主机配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "kirocrew-protected-memory",
+          "displayName": "工作区记忆目录 (workspace/memory)",
+          "path": "{home}/.kiro/crew/workspace/memory",
+          "explanation": "保存用户偏好、项目记忆与历史摘要，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "kirocrew-protected-knowledge",
+          "displayName": "知识库数据库 (workspace/knowledge)",
+          "path": "{home}/.kiro/crew/workspace/knowledge",
+          "explanation": "包含 knowledge.db（FTS5 索引与向量知识图谱），不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "kirocrew-protected-memory-stores",
+          "displayName": "成员记忆库 (memory_stores)",
+          "path": "{home}/.kiro/crew/memory_stores",
+          "explanation": "保存各智能体成员的 SQLite 记忆与经验库，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "kirocrew-protected-members",
+          "displayName": "成员定义目录 (members)",
+          "path": "{home}/.kiro/crew/members",
+          "explanation": "保存自定义 Crew 成员身份与角色定义，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-kirocrew-app",
+            "displayName": "KiroCrew",
+            "paths": [
+              "{localAppData}/Programs/KiroCrew"
+            ],
+            "processNames": [
+              "KiroCrew"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-kirocrew-home",
+            "displayName": "KiroCrew 工作区与配置 (.kiro/crew)",
+            "path": "{home}/.kiro/crew",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-kirocrew-appdata",
+            "displayName": "KiroCrew 应用数据",
+            "path": "{appData}/KiroCrew",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "kirocrew-sessions",
+          "displayName": "聊天会话记录",
+          "path": "{home}/.kiro/crew/sessions",
+          "category": "sessions",
+          "mode": "recursiveFiles",
+          "allowedFileSuffixes": [
+            ".jsonl"
+          ],
+          "explanation": "按单条对话展示 KiroCrew 历史会话文件（.jsonl），请按需勾选。",
+          "verification": "source",
+          "evidence": "kirodotdev/KiroCrew"
+        },
+        {
+          "id": "kirocrew-gateway-log",
+          "displayName": "网关运行日志 (gateway.log)",
+          "path": "{home}/.kiro/crew/gateway.log",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "KiroCrew Gateway 守护进程输出日志，建议清理。",
+          "verification": "source",
+          "evidence": "kirodotdev/KiroCrew"
+        },
+        {
+          "id": "kirocrew-build-cache",
+          "displayName": "构建与 CLI 缓存 (kirocrew-build)",
+          "path": "{home}/.cache/kirocrew-build",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "KiroCrew 下载与构建临时缓存，清理后可自动重建。",
+          "verification": "source",
+          "evidence": "kirodotdev/KiroCrew"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "kirocrew",
+            "root": "{xdgConfig}/KiroCrew",
+            "includeCachedData": true
+          },
+          "verification": "source",
+          "evidence": "kirodotdev/KiroCrew"
+        },
+        {
+          "id": "kirocrew-protected-config",
+          "displayName": "核心配置文件 (config.json)",
+          "path": "{home}/.kiro/crew/config.json",
+          "explanation": "保存 KiroCrew 网关与远端主机配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "kirocrew-protected-memory",
+          "displayName": "工作区记忆目录 (workspace/memory)",
+          "path": "{home}/.kiro/crew/workspace/memory",
+          "explanation": "保存用户偏好、项目记忆与历史摘要，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "kirocrew-protected-knowledge",
+          "displayName": "知识库数据库 (workspace/knowledge)",
+          "path": "{home}/.kiro/crew/workspace/knowledge",
+          "explanation": "包含 knowledge.db（FTS5 索引与向量知识图谱），不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "kirocrew-protected-memory-stores",
+          "displayName": "成员记忆库 (memory_stores)",
+          "path": "{home}/.kiro/crew/memory_stores",
+          "explanation": "保存各智能体成员的 SQLite 记忆与经验库，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "kirocrew-protected-members",
+          "displayName": "成员定义目录 (members)",
+          "path": "{home}/.kiro/crew/members",
+          "explanation": "保存自定义 Crew 成员身份与角色定义，不建议清理。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "binaries": [
+          {
+            "id": "lnx-kirocrew-appimage",
+            "displayName": "KiroCrew (用户级安装)",
+            "paths": [
+              "{home}/Applications/KiroCrew.AppImage",
+              "{home}/.local/bin/kirocrew"
+            ],
+            "processNames": [
+              "kirocrew",
+              "KiroCrew"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "lnx-kirocrew-home",
+            "displayName": "KiroCrew 工作区与配置 (~/.kiro/crew)",
+            "path": "{home}/.kiro/crew",
+            "tier": "credentials"
+          },
+          {
+            "id": "lnx-kirocrew-config",
+            "displayName": "KiroCrew 应用数据",
+            "path": "{xdgConfig}/KiroCrew",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

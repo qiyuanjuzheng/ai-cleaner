@@ -1,0 +1,61 @@
+{
+  "description": "Session workspaces, task artifacts, caches, and logs for Zhipu ZCode and ChatGLM Desktop",
+  "protectedSummary": "Protected: ~/.zcode/{agents, cli, bundled-agents} and ai.z.zcode credential store",
+  "rules": {
+    "zcode-workspace": {
+      "displayName": "ZCode Session Workspaces (workspace)",
+      "explanation": "Per-task and per-session ZCode working artifacts. Safe to clean once one-off tasks are complete."
+    },
+    "zcode-projects": {
+      "displayName": "ZCode Project Sessions (projects)",
+      "explanation": "Per-project session directories. Select as needed."
+    },
+    "zcode-computer-use": {
+      "displayName": "Computer Use Artifacts (computer-use)",
+      "explanation": "Screenshots and artifacts saved during Computer Use runs. Safe to select once no longer needed."
+    },
+    "zcode-logs": {
+      "displayName": "ZCode Runtime Logs (logs)",
+      "explanation": "ZCode runtime log files. Recommended to clean."
+    },
+    "zcode-cache": {
+      "displayName": "ZCode Local Cache (cache)",
+      "explanation": "Runtime cache. Recommended to clean."
+    },
+    "zcode-backup": {
+      "displayName": "ZCode Historical Backups (backup)",
+      "explanation": "Historical auto-backup temporary directories. Recommended to clean."
+    },
+    "chatglm-dawn-cache": {
+      "displayName": "ChatGLM Dawn Cache",
+      "explanation": "Graphics shader cache. Recommended to clean."
+    },
+    "zcode-protected-agents": {
+      "displayName": "Built-In Agent Engine (agents)",
+      "explanation": "Core ZCode agent runtime. Deleting requires re-downloading hundreds of MB; not recommended to clean."
+    },
+    "zcode-protected-cli": {
+      "displayName": "Built-In CLI Runtime (cli)",
+      "explanation": "Bundled command-line toolchain required for operation. Not recommended to clean."
+    },
+    "zcode-protected-bundled": {
+      "displayName": "Bundled Agent Components (bundled-agents)",
+      "explanation": "Core bundled client components. Not recommended to clean."
+    },
+    "zcode-protected-auth": {
+      "displayName": "Auth & Key Store (ai.z.zcode)",
+      "explanation": "API keys and sign-in credential storage. Locked and protected."
+    }
+  },
+  "installEntries": {
+    "zcode-app": "ZCode",
+    "zcode-home": "ZCode Data (~/.zcode)",
+    "zcode-app-support": "ZCode App Data",
+    "chatglm-app-support": "ChatGLM App Data",
+    "win-zcode-app": "ZCode",
+    "win-zcode-home": "ZCode Data (.zcode)",
+    "win-zcode-appdata": "ZCode App Data",
+    "win-chatglm-appdata": "ChatGLM App Data",
+    "lnx-zcode-home": "ZCode Data (~/.zcode)"
+  }
+}

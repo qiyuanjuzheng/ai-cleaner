@@ -1,0 +1,220 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "ollama",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "Ollama",
+  "description": "Ollama 本地大模型运行时日志（自动保护已下载大模型权重与密钥）",
+  "protectedSummary": "已锁定保护 ~/.ollama/models 本地模型权重与 SSH 密钥对 (id_ed25519)",
+  "symbolName": "cube.transparent.fill",
+  "accentToken": "ollama",
+  "tempSignatures": [
+    {
+      "exact": "ollama"
+    },
+    {
+      "prefix": "ollama-"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "ollama-logs",
+          "displayName": "Ollama 运行日志",
+          "path": "{home}/.ollama/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "Ollama 推理服务运行日志，建议清理，不影响已下载模型。"
+        },
+        {
+          "id": "ollama-protected-models",
+          "displayName": "本地大模型权重库 (models)",
+          "path": "{home}/.ollama/models",
+          "explanation": "已下载的 Ollama 模型权重。移入后需重新下载才能使用。",
+          "protected": true
+        },
+        {
+          "id": "ollama-protected-key",
+          "displayName": "节点身份私钥 (id_ed25519)",
+          "path": "{home}/.ollama/id_ed25519",
+          "explanation": "Ollama 身份认证私钥，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "ollama-app",
+            "displayName": "Ollama",
+            "paths": [
+              "{applications}/Ollama.app",
+              "{home}/Applications/Ollama.app"
+            ],
+            "bundleId": "com.electron.ollama"
+          }
+        ],
+        "packages": [
+          {
+            "id": "ollama-brew",
+            "displayName": "Ollama (Homebrew)",
+            "manager": "brew",
+            "name": "ollama",
+            "kind": "formula",
+            "processNames": [
+              "ollama"
+            ]
+          },
+          {
+            "id": "ollama-brew-cask",
+            "displayName": "Ollama (Homebrew Cask)",
+            "manager": "brew",
+            "name": "ollama",
+            "kind": "cask"
+          }
+        ],
+        "residues": [
+          {
+            "id": "ollama-prefs",
+            "displayName": "偏好设置 (plist)",
+            "path": "{home}/Library/Preferences/com.electron.ollama.plist"
+          },
+          {
+            "id": "ollama-saved-state",
+            "displayName": "窗口恢复状态",
+            "path": "{home}/Library/Saved Application State/com.electron.ollama.savedState"
+          },
+          {
+            "id": "ollama-http-storage",
+            "displayName": "HTTP 存储",
+            "path": "{home}/Library/HTTPStorages/com.electron.ollama"
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "ollama-home",
+            "displayName": "Ollama 数据与模型 (~/.ollama)",
+            "path": "{home}/.ollama",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "ollama-windows-logs",
+          "displayName": "Ollama 运行与更新日志",
+          "path": "{localAppData}/Ollama",
+          "category": "logs",
+          "mode": "recursiveFiles",
+          "explanation": "Ollama 官方 Windows 诊断日志（app.log / server.log / server-#.log / upgrade.log），仅匹配 .log 文件，不触碰模型与配置。",
+          "verification": "source",
+          "evidence": "ollama/ollama docs/troubleshooting.mdx %LOCALAPPDATA%\\Ollama\\{server,server-#,app,upgrade}.log",
+          "allowedFileSuffixes": [
+            ".log"
+          ]
+        },
+        {
+          "id": "ollama-protected-models",
+          "displayName": "本地大模型权重库 (models)",
+          "path": "{home}/.ollama/models",
+          "explanation": "已下载的 Ollama 模型权重。移入后需重新下载才能使用。",
+          "protected": true
+        },
+        {
+          "id": "ollama-protected-key",
+          "displayName": "节点身份私钥 (id_ed25519)",
+          "path": "{home}/.ollama/id_ed25519",
+          "explanation": "Ollama 身份认证私钥，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-ollama-app",
+            "displayName": "Ollama",
+            "paths": [
+              "{localAppData}/Programs/Ollama"
+            ],
+            "processNames": [
+              "ollama",
+              "ollama app"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-ollama-home",
+            "displayName": "Ollama 数据与模型 (.ollama)",
+            "path": "{home}/.ollama",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "ollama-logs",
+          "displayName": "Ollama 运行日志",
+          "path": "{home}/.ollama/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "Ollama 推理服务运行日志，建议清理，不影响已下载模型。",
+          "verification": "docs",
+          "evidence": "Ollama user-mode ~/.ollama/logs (systemd installations use journald)"
+        },
+        {
+          "id": "ollama-snap-logs",
+          "displayName": "Ollama Snap 运行日志",
+          "path": "{home}/snap/ollama/common/.ollama/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "Snap 版 Ollama 的用户运行日志目录，不影响已下载模型权重。",
+          "verification": "community",
+          "evidence": "Snapcraft ollama snap (publisher=mz2) common data directory"
+        },
+        {
+          "id": "ollama-protected-models",
+          "displayName": "本地大模型权重库 (models)",
+          "path": "{home}/.ollama/models",
+          "explanation": "已下载的 Ollama 模型权重。移入后需重新下载才能使用。",
+          "protected": true
+        },
+        {
+          "id": "ollama-protected-key",
+          "displayName": "节点身份私钥 (id_ed25519)",
+          "path": "{home}/.ollama/id_ed25519",
+          "explanation": "Ollama 身份认证私钥，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "binaries": [
+          {
+            "id": "lnx-ollama-local",
+            "displayName": "Ollama 用户级安装",
+            "paths": [
+              "{home}/.local/bin/ollama"
+            ],
+            "processNames": [
+              "ollama"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "lnx-ollama-home",
+            "displayName": "Ollama 数据与模型 (~/.ollama)",
+            "path": "{home}/.ollama",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

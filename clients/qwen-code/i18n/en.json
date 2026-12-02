@@ -1,0 +1,37 @@
+{
+  "description": "Session records, runtime logs, and temporary caches for Alibaba Qwen Code, the open-source terminal coding agent",
+  "protectedSummary": "Protected: ~/.qwen/settings.json and oauth_creds.json sign-in credentials",
+  "rules": {
+    "qwen-code-projects": {
+      "displayName": "Project Chat Sessions",
+      "explanation": "Per-project Qwen Code conversation logs. Select as needed."
+    },
+    "qwen-code-tmp": {
+      "displayName": "Temporary Directory (tmp)",
+      "explanation": "Temporary files generated while running Qwen Code. Recommended to clean."
+    },
+    "qwen-code-cache": {
+      "displayName": "Runtime Cache (cache)",
+      "explanation": "Local Qwen Code runtime cache. Rebuilt automatically after cleanup."
+    },
+    "qwen-code-logs": {
+      "displayName": "Diagnostic Logs (logs)",
+      "explanation": "Qwen Code daemon and execution logs. Recommended to clean."
+    },
+    "qwen-code-protected-settings": {
+      "displayName": "Core Config (settings.json)",
+      "explanation": "Global model and tool preferences. Locked and protected."
+    },
+    "qwen-code-protected-oauth": {
+      "displayName": "Sign-In Credentials (oauth_creds.json)",
+      "explanation": "Qwen account OAuth sign-in session. Locked and protected."
+    }
+  },
+  "installEntries": {
+    "qwen-code-npm": "Qwen Code (npm)",
+    "qwen-code-home": "Qwen Code Config & Data (~/.qwen)",
+    "win-qwen-code-home": "Qwen Code Config & Data (.qwen)",
+    "lnx-qwen-code-npm": "Qwen Code (npm)",
+    "lnx-qwen-code-home": "Qwen Code Config & Data (~/.qwen)"
+  }
+}

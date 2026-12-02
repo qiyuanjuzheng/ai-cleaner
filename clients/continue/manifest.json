@@ -1,0 +1,214 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "continue",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "Continue",
+  "description": "开源 AI 编程助手的聊天会话、可重建代码库索引、运行缓存与日志",
+  "protectedSummary": "已锁定保护 ~/.continue/config.yaml 与 config.json 核心配置",
+  "symbolName": "chevron.left.forwardslash.chevron.right",
+  "accentToken": "continue",
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "continue-sessions",
+          "displayName": "聊天会话记录 (sessions)",
+          "path": "{home}/.continue/sessions",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Continue 保存的历史聊天线程，请按需勾选。"
+        },
+        {
+          "id": "continue-index",
+          "displayName": "代码库索引缓存 (index)",
+          "path": "{home}/.continue/index",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "代码库与文档向量索引缓存，清理后下次在 IDE 中会自动重建。",
+          "recommendation": "reviewSuggested"
+        },
+        {
+          "id": "continue-cache",
+          "displayName": "通用运行缓存 (cache)",
+          "path": "{home}/.continue/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Continue 网络与资源缓存，清理后自动重建。"
+        },
+        {
+          "id": "continue-logs",
+          "displayName": "扩展运行日志 (logs)",
+          "path": "{home}/.continue/logs",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "Continue 核心与扩展诊断日志，建议清理。"
+        },
+        {
+          "id": "continue-protected-yaml",
+          "displayName": "核心配置 (config.yaml)",
+          "path": "{home}/.continue/config.yaml",
+          "explanation": "保存模型、提示词与上下文提供者配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "continue-protected-json",
+          "displayName": "旧版配置 (config.json)",
+          "path": "{home}/.continue/config.json",
+          "explanation": "保存 Continue 兼容配置文件，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "dataRoots": [
+          {
+            "id": "continue-home",
+            "displayName": "Continue 配置与全部数据 (~/.continue)",
+            "path": "{home}/.continue",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "continue-sessions",
+          "displayName": "聊天会话记录 (sessions)",
+          "path": "{home}/.continue/sessions",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Continue 保存的历史聊天线程，请按需勾选。",
+          "verification": "source",
+          "evidence": "continuedev/continue"
+        },
+        {
+          "id": "continue-index",
+          "displayName": "代码库索引缓存 (index)",
+          "path": "{home}/.continue/index",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "代码库与文档向量索引缓存，清理后下次在 IDE 中会自动重建。",
+          "recommendation": "reviewSuggested",
+          "verification": "source",
+          "evidence": "continuedev/continue"
+        },
+        {
+          "id": "continue-cache",
+          "displayName": "通用运行缓存 (cache)",
+          "path": "{home}/.continue/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Continue 网络与资源缓存，清理后自动重建。",
+          "verification": "source",
+          "evidence": "continuedev/continue"
+        },
+        {
+          "id": "continue-logs",
+          "displayName": "扩展运行日志 (logs)",
+          "path": "{home}/.continue/logs",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "Continue 核心与扩展诊断日志，建议清理。",
+          "verification": "source",
+          "evidence": "continuedev/continue"
+        },
+        {
+          "id": "continue-protected-yaml",
+          "displayName": "核心配置 (config.yaml)",
+          "path": "{home}/.continue/config.yaml",
+          "explanation": "保存模型、提示词与上下文提供者配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "continue-protected-json",
+          "displayName": "旧版配置 (config.json)",
+          "path": "{home}/.continue/config.json",
+          "explanation": "保存 Continue 兼容配置文件，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "dataRoots": [
+          {
+            "id": "win-continue-home",
+            "displayName": "Continue 配置与全部数据 (.continue)",
+            "path": "{home}/.continue",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "continue-sessions",
+          "displayName": "聊天会话记录 (sessions)",
+          "path": "{home}/.continue/sessions",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "Continue 保存的历史聊天线程，请按需勾选。",
+          "verification": "source",
+          "evidence": "continuedev/continue"
+        },
+        {
+          "id": "continue-index",
+          "displayName": "代码库索引缓存 (index)",
+          "path": "{home}/.continue/index",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "代码库与文档向量索引缓存，清理后下次在 IDE 中会自动重建。",
+          "recommendation": "reviewSuggested",
+          "verification": "source",
+          "evidence": "continuedev/continue"
+        },
+        {
+          "id": "continue-cache",
+          "displayName": "通用运行缓存 (cache)",
+          "path": "{home}/.continue/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "Continue 网络与资源缓存，清理后自动重建。",
+          "verification": "source",
+          "evidence": "continuedev/continue"
+        },
+        {
+          "id": "continue-logs",
+          "displayName": "扩展运行日志 (logs)",
+          "path": "{home}/.continue/logs",
+          "category": "logs",
+          "mode": "children",
+          "explanation": "Continue 核心与扩展诊断日志，建议清理。",
+          "verification": "source",
+          "evidence": "continuedev/continue"
+        },
+        {
+          "id": "continue-protected-yaml",
+          "displayName": "核心配置 (config.yaml)",
+          "path": "{home}/.continue/config.yaml",
+          "explanation": "保存模型、提示词与上下文提供者配置，已锁定保护。",
+          "protected": true
+        },
+        {
+          "id": "continue-protected-json",
+          "displayName": "旧版配置 (config.json)",
+          "path": "{home}/.continue/config.json",
+          "explanation": "保存 Continue 兼容配置文件，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "dataRoots": [
+          {
+            "id": "lnx-continue-home",
+            "displayName": "Continue 配置与全部数据 (~/.continue)",
+            "path": "{home}/.continue",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

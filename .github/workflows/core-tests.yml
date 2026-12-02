@@ -8,11 +8,12 @@ on:
       - 'Package.swift'
       - 'Sources/**'
       - 'Tests/**'
-      - 'rules/**'
+      - 'clients/**'
       - 'protocol/**'
       - 'scripts/generate-built-in-rules.py'
       - 'apps/desktop/src/styles/tokens.css'
       - 'apps/desktop/src/lib/client-branding.generated.ts'
+      - 'apps/desktop/src/i18n/rules.en.generated.ts'
       - 'apps/desktop/public/client-logos/**'
   push:
     branches: [main]
@@ -21,11 +22,12 @@ on:
       - 'Package.swift'
       - 'Sources/**'
       - 'Tests/**'
-      - 'rules/**'
+      - 'clients/**'
       - 'protocol/**'
       - 'scripts/generate-built-in-rules.py'
       - 'apps/desktop/src/styles/tokens.css'
       - 'apps/desktop/src/lib/client-branding.generated.ts'
+      - 'apps/desktop/src/i18n/rules.en.generated.ts'
       - 'apps/desktop/public/client-logos/**'
   workflow_dispatch:
 

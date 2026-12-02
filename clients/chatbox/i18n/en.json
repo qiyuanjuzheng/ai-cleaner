@@ -1,0 +1,27 @@
+{
+  "description": "Caches and logs for the Chatbox multi-model desktop client",
+  "protectedSummary": "Protected: Local Storage, IndexedDB chat history, and API key configuration",
+  "rules": {
+    "chatbox-protected-storage": {
+      "displayName": "Local Chats & API Keys (Local Storage)",
+      "explanation": "Chat history and model API keys. Locked and protected."
+    },
+    "chatbox-ce-protected-storage": {
+      "displayName": "Chatbox CE Local Storage & Settings",
+      "explanation": "Core settings and chat storage for Chatbox Community Edition. Locked and protected."
+    }
+  },
+  "installEntries": {
+    "chatbox-app": "Chatbox",
+    "chatbox-prefs": "Preferences (plist)",
+    "chatbox-saved-state": "Saved Window State",
+    "chatbox-http-storage": "HTTP Storage",
+    "chatbox-app-support": "Chatbox App Data",
+    "win-chatbox-app": "Chatbox",
+    "win-chatbox-appdata": "Chatbox App Data",
+    "win-chatbox-ce-appdata": "Chatbox CE App Data",
+    "lnx-chatbox-appimage": "Chatbox (User AppImage)",
+    "lnx-chatbox-config": "Chatbox App Data",
+    "lnx-chatbox-ce-config": "Chatbox CE App Data"
+  }
+}

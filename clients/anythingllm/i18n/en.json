@@ -1,0 +1,26 @@
+{
+  "description": "Render caches and logs for the AnythingLLM local knowledge base desktop app",
+  "protectedSummary": "Protected: storage vector knowledge base, databases, Local Storage, and Cookies",
+  "rules": {
+    "anythingllm-dawn-cache": {
+      "displayName": "Dawn Graphics Cache",
+      "explanation": "Graphics rendering cache. Recommended to clean."
+    },
+    "anythingllm-sys-logs": {
+      "displayName": "Runtime Logs",
+      "explanation": "Desktop diagnostic logs. Recommended to clean."
+    },
+    "anythingllm-protected-storage": {
+      "displayName": "Knowledge Base & Vector Store (storage)",
+      "explanation": "Uploaded documents, vector indexes, and chat databases. Deleting erases the entire knowledge base; locked and protected."
+    }
+  },
+  "installEntries": {
+    "anythingllm-app": "AnythingLLM",
+    "anythingllm-app-support": "AnythingLLM App Data",
+    "win-anythingllm-app": "AnythingLLM",
+    "win-anythingllm-appdata": "AnythingLLM App Data",
+    "lnx-anythingllm-appimage": "AnythingLLM (User AppImage)",
+    "lnx-anythingllm-config": "AnythingLLM App Data"
+  }
+}

@@ -1539,4 +1539,96 @@ final class ClientPackLoaderTests: XCTestCase {
         XCTAssertFalse(fullPaths.contains(PlatformPath.normalize(extCacheURL)))
         XCTAssertFalse(fullPaths.contains(PlatformPath.normalize(extSessionsURL)))
     }
+
+    func testClientAndExtensionPacksLoadAndValidateTempSignatures() throws {
+        let validClientManifest = """
+        {
+          "schemaVersion": "1.0",
+          "id": "acme-temp-ai",
+          "kind": "client",
+          "version": "1.0.0",
+          "minCoreVersion": "2.0.0",
+          "name": "Acme Temp AI",
+          "description": "带 /tmp 特征的外部插件",
+          "protectedSummary": "已保护凭据",
+          "tempSignatures": [
+            { "exact": "Acme-Temp" },
+            { "prefix": "acme-temp-" },
+            { "prefix": "acme-run-", "suffix": ".log" }
+          ],
+          "platforms": {
+            "macos": { "rules": [{ "id": "acme-temp-cache", "displayName": "Cache", "path": "{caches}/AcmeTemp", "category": "cache", "mode": "directory", "explanation": "cache" }] },
+            "windows": { "rules": [{ "id": "acme-temp-cache", "displayName": "Cache", "path": "{localAppData}/AcmeTemp", "category": "cache", "mode": "directory", "explanation": "cache" }] },
+            "linux": { "rules": [{ "id": "acme-temp-cache", "displayName": "Cache", "path": "{xdgCache}/AcmeTemp", "category": "cache", "mode": "directory", "explanation": "cache" }] }
+          }
+        }
+        """
+        let validExtManifest = """
+        {
+          "schemaVersion": "1.0",
+          "id": "codex-tmp-ext",
+          "kind": "extension",
+          "extendsClientId": "codex",
+          "version": "1.0.0",
+          "minCoreVersion": "2.0.0",
+          "name": "Codex Temp Ext",
+          "description": "为 Codex 补充 /tmp 特征",
+          "tempSignatures": [
+            { "prefix": "codex-custom-ext-" }
+          ],
+          "platforms": {
+            "macos": { "rules": [{ "id": "codex-tmp-ext-cache", "displayName": "Cache", "path": "{caches}/CodexTmpExt", "category": "cache", "mode": "directory", "explanation": "cache" }] },
+            "windows": { "rules": [{ "id": "codex-tmp-ext-cache", "displayName": "Cache", "path": "{localAppData}/CodexTmpExt", "category": "cache", "mode": "directory", "explanation": "cache" }] },
+            "linux": { "rules": [{ "id": "codex-tmp-ext-cache", "displayName": "Cache", "path": "{xdgCache}/CodexTmpExt", "category": "cache", "mode": "directory", "explanation": "cache" }] }
+          }
+        }
+        """
+        let invalidSigManifest = """
+        {
+          "schemaVersion": "1.0",
+          "id": "bad-temp-sig",
+          "kind": "client",
+          "version": "1.0.0",
+          "minCoreVersion": "2.0.0",
+          "name": "Bad Temp Sig",
+          "description": "非法短前缀",
+          "protectedSummary": "protected",
+          "tempSignatures": [
+            { "prefix": "ab" }
+          ],
+          "platforms": {
+            "macos": { "rules": [{ "id": "bad-sig-cache", "displayName": "Cache", "path": "{caches}/BadSig", "category": "cache", "mode": "directory", "explanation": "cache" }] },
+            "windows": { "rules": [{ "id": "bad-sig-cache", "displayName": "Cache", "path": "{localAppData}/BadSig", "category": "cache", "mode": "directory", "explanation": "cache" }] },
+            "linux": { "rules": [{ "id": "bad-sig-cache", "displayName": "Cache", "path": "{xdgCache}/BadSig", "category": "cache", "mode": "directory", "explanation": "cache" }] }
+          }
+        }
+        """
+
+        try installPack(directoryName: "acme-temp-ai", manifestJSON: validClientManifest)
+        try installPack(directoryName: "codex-tmp-ext", manifestJSON: validExtManifest)
+        try installPack(directoryName: "bad-temp-sig", manifestJSON: invalidSigManifest)
+
+        let result = makeLoader().loadAndMerge(
+            builtInProfiles: builtInProfiles(),
+            builtInInstallSpecs: builtInInstallSpecs()
+        )
+
+        let acmeProfile = try XCTUnwrap(result.mergedProfiles.first { $0.id == "acme-temp-ai" })
+        XCTAssertEqual(
+            acmeProfile.tempSignatures,
+            [
+                .exact("acme-temp"),
+                .prefix("acme-temp-"),
+                .prefixAndSuffix("acme-run-", ".log")
+            ]
+        )
+
+        let codexProfile = try XCTUnwrap(result.mergedProfiles.first { $0.id == "codex" })
+        XCTAssertTrue(codexProfile.tempSignatures.contains(.prefix("codex-custom-ext-")))
+
+        let badSnap = try XCTUnwrap(result.snapshots.first { $0.id == "bad-temp-sig" })
+        XCTAssertEqual(badSnap.status, .error)
+        XCTAssertEqual(badSnap.errorMessage, LocalizedMessage(key: "plugin.error.invalidManifest"))
+        XCTAssertNil(result.mergedProfiles.first { $0.id == "bad-temp-sig" })
+    }
 }

@@ -1,0 +1,35 @@
+{
+  "description": "Render caches, logs, and local storage state for the open-source LobeHub (LobeChat Desktop) workbench",
+  "protectedSummary": "Protected: Local Storage, IndexedDB sign-in state, and local databases",
+  "rules": {
+    "lobehub-sys-cache": {
+      "displayName": "System App Cache",
+      "explanation": "LobeHub cache under macOS Caches. Recommended to clean."
+    },
+    "lobehub-sys-logs": {
+      "displayName": "System Runtime Logs",
+      "explanation": "LobeHub logs under macOS Logs."
+    },
+    "lobehub-protected-local-storage": {
+      "displayName": "Local State (Local Storage)",
+      "explanation": "Sign-in state and preferences. Locked and protected."
+    },
+    "lobehub-protected-indexeddb": {
+      "displayName": "Local Database (IndexedDB)",
+      "explanation": "Local conversations and assistant settings. Locked and protected."
+    },
+    "lobehub-protected-legacy-db": {
+      "displayName": "Legacy Local Database (lobehub-storage)",
+      "explanation": "Local conversations and plugin data from earlier versions. Not recommended to clean."
+    }
+  },
+  "installEntries": {
+    "lobehub-app": "LobeHub",
+    "lobehub-app-support": "LobeHub App Data",
+    "lobehub-legacy-storage": "LobeHub Local Database",
+    "win-lobehub-app": "LobeHub",
+    "win-lobehub-appdata": "LobeHub App Data",
+    "lnx-lobehub-appimage": "LobeHub (User AppImage)",
+    "lnx-lobehub-config": "LobeHub App Data"
+  }
+}

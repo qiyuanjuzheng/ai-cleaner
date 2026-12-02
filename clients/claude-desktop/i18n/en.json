@@ -1,0 +1,44 @@
+{
+  "description": "Local sessions, caches, updater packages, and crash logs for the Claude Desktop app",
+  "protectedSummary": "Protected: claude_desktop_config.json, config.json, Cookies, Local Storage, and Session Storage",
+  "rules": {
+    "claude-desktop-local-agent-sessions": {
+      "displayName": "Local Agent Sessions",
+      "explanation": "Per-session directories created by Claude Desktop local agent mode. Safe to clean once no longer needed."
+    },
+    "claude-desktop-code-sessions": {
+      "displayName": "Desktop Code Sessions",
+      "explanation": "Built-in Claude Desktop coding assistant session directories. Moving to Trash does not affect app settings."
+    },
+    "claude-desktop-sys-cache": {
+      "displayName": "System App Cache",
+      "explanation": "Claude Desktop cache under macOS Caches. Recommended to clean."
+    },
+    "claude-desktop-shipit": {
+      "displayName": "ShipIt Update Cache",
+      "explanation": "Temporary update packages downloaded by the desktop auto-updater. Recommended to clean."
+    },
+    "claude-desktop-logs": {
+      "displayName": "Application Runtime Logs",
+      "explanation": "MCP and main desktop process runtime logs. Recommended to clean."
+    },
+    "claude-desktop-protected-config": {
+      "displayName": "MCP & Desktop Config (claude_desktop_config.json)",
+      "explanation": "Configured MCP servers and environment variables. Locked and protected."
+    },
+    "claude-desktop-protected-storage": {
+      "displayName": "Local Storage & Sign-In State (Local Storage)",
+      "explanation": "Desktop sign-in state and preferences. Deleting requires signing in again; not recommended to clean."
+    }
+  },
+  "installEntries": {
+    "claude-desktop-app": "Claude",
+    "claude-desktop-prefs": "Preferences (plist)",
+    "claude-desktop-saved-state": "Saved Window State",
+    "claude-desktop-http-storage": "HTTP Storage",
+    "claude-desktop-app-support": "Claude Desktop Data",
+    "win-claude-desktop-app": "Claude",
+    "win-claude-desktop-appdata": "Claude Desktop Data",
+    "lnx-claude-desktop-config": "Claude Desktop Data"
+  }
+}

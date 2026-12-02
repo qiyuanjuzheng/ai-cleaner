@@ -1,0 +1,430 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "zcode",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "ZCode / 智谱清言",
+  "description": "智谱 ZCode 与智谱清言桌面端的会话工作区、操作产物、缓存与日志",
+  "protectedSummary": "已锁定保护 ~/.zcode/{agents, cli, bundled-agents} 与 ai.z.zcode 密钥存储",
+  "symbolName": "z.square.fill",
+  "accentToken": "zcode",
+  "tempSignatures": [
+    {
+      "prefix": "zcode-"
+    },
+    {
+      "prefix": "chatglm-"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "zcode-workspace",
+          "displayName": "ZCode 会话工作区 (workspace)",
+          "path": "{home}/.zcode/workspace",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "按任务/会话保存的 ZCode 工作产物，确认一次性任务完成后可清理。"
+        },
+        {
+          "id": "zcode-projects",
+          "displayName": "ZCode 项目会话 (projects)",
+          "path": "{home}/.zcode/projects",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "项目维度保存的会话目录，按需勾选清理。"
+        },
+        {
+          "id": "zcode-computer-use",
+          "displayName": "电脑操作临时产物 (computer-use)",
+          "path": "{home}/.zcode/computer-use",
+          "category": "temporary",
+          "mode": "directory",
+          "recommendation": "reviewSuggested",
+          "explanation": "Computer Use 运行时保存的截图和产物。确认无需回看后可勾选。"
+        },
+        {
+          "id": "zcode-logs",
+          "displayName": "ZCode 运行日志 (logs)",
+          "path": "{home}/.zcode/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "ZCode 运行日志文件，建议清理。"
+        },
+        {
+          "id": "zcode-cache",
+          "displayName": "ZCode 本地缓存 (cache)",
+          "path": "{home}/.zcode/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "运行缓存，建议清理。"
+        },
+        {
+          "id": "zcode-backup",
+          "displayName": "ZCode 历史备份 (backup)",
+          "path": "{home}/.zcode/backup",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "历史自动备份临时目录，建议清理。"
+        },
+        {
+          "id": "chatglm-dawn-cache",
+          "displayName": "智谱清言 Dawn 缓存",
+          "path": "{appSupport}/chatglm/DawnCache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "图形着色器缓存，建议清理。"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "zcode-session",
+            "root": "{appSupport}/ZCode/session",
+            "includeCachedData": false
+          }
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "chatglm",
+            "root": "{appSupport}/chatglm",
+            "includeCachedData": false
+          }
+        },
+        {
+          "id": "zcode-protected-agents",
+          "displayName": "内置代理引擎 (agents)",
+          "path": "{home}/.zcode/agents",
+          "explanation": "ZCode 核心代理运行环境，删除后需重新下载数百 MB，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "zcode-protected-cli",
+          "displayName": "内置 CLI 运行时 (cli)",
+          "path": "{home}/.zcode/cli",
+          "explanation": "内置命令行工具链，删除会影响运行，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "zcode-protected-bundled",
+          "displayName": "预置代理组件 (bundled-agents)",
+          "path": "{home}/.zcode/bundled-agents",
+          "explanation": "客户端自带核心组件，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "zcode-protected-auth",
+          "displayName": "认证与密钥库 (ai.z.zcode)",
+          "path": "{appSupport}/ai.z.zcode",
+          "explanation": "包含 API Key 与登录凭据存储，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "zcode-app",
+            "displayName": "ZCode",
+            "paths": [
+              "{applications}/ZCode.app",
+              "{home}/Applications/ZCode.app"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "zcode-home",
+            "displayName": "ZCode 数据 (~/.zcode)",
+            "path": "{home}/.zcode",
+            "tier": "credentials"
+          },
+          {
+            "id": "zcode-app-support",
+            "displayName": "ZCode 应用数据",
+            "path": "{appSupport}/ZCode",
+            "tier": "credentials"
+          },
+          {
+            "id": "chatglm-app-support",
+            "displayName": "智谱清言应用数据",
+            "path": "{appSupport}/chatglm",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "zcode-workspace",
+          "displayName": "ZCode 会话工作区 (workspace)",
+          "path": "{home}/.zcode/workspace",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "按任务/会话保存的 ZCode 工作产物，确认一次性任务完成后可清理。",
+          "verification": "docs",
+          "evidence": "Winget ZhipuAI.ZCode ~/.zcode/workspace"
+        },
+        {
+          "id": "zcode-projects",
+          "displayName": "ZCode 项目会话 (projects)",
+          "path": "{home}/.zcode/projects",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "项目维度保存的会话目录，按需勾选清理。",
+          "verification": "docs",
+          "evidence": "Winget ZhipuAI.ZCode ~/.zcode/projects"
+        },
+        {
+          "id": "zcode-computer-use",
+          "displayName": "电脑操作临时产物 (computer-use)",
+          "path": "{home}/.zcode/computer-use",
+          "category": "temporary",
+          "mode": "directory",
+          "recommendation": "reviewSuggested",
+          "explanation": "Computer Use 运行时保存的截图和产物。确认无需回看后可勾选。",
+          "verification": "docs",
+          "evidence": "Winget ZhipuAI.ZCode ~/.zcode/computer-use"
+        },
+        {
+          "id": "zcode-logs",
+          "displayName": "ZCode 运行日志 (logs)",
+          "path": "{home}/.zcode/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "ZCode 运行日志文件，建议清理。",
+          "verification": "docs",
+          "evidence": "Winget ZhipuAI.ZCode ~/.zcode/logs"
+        },
+        {
+          "id": "zcode-cache",
+          "displayName": "ZCode 本地缓存 (cache)",
+          "path": "{home}/.zcode/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "运行缓存，建议清理。",
+          "verification": "docs",
+          "evidence": "Winget ZhipuAI.ZCode ~/.zcode/cache"
+        },
+        {
+          "id": "zcode-backup",
+          "displayName": "ZCode 历史备份 (backup)",
+          "path": "{home}/.zcode/backup",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "历史自动备份临时目录，建议清理。",
+          "verification": "docs",
+          "evidence": "Winget ZhipuAI.ZCode ~/.zcode/backup"
+        },
+        {
+          "id": "chatglm-dawn-cache",
+          "displayName": "智谱清言 Dawn 缓存",
+          "path": "{appData}/chatglm/DawnCache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "图形着色器缓存，建议清理。",
+          "verification": "docs",
+          "evidence": "Electron userData %APPDATA%\\chatglm\\DawnCache"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "zcode-session",
+            "root": "{appData}/ZCode/session",
+            "includeCachedData": false
+          },
+          "verification": "docs",
+          "evidence": "Winget ZhipuAI.ZCode %APPDATA%\\ZCode\\session"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "chatglm",
+            "root": "{appData}/chatglm",
+            "includeCachedData": false
+          },
+          "verification": "docs",
+          "evidence": "Electron userData %APPDATA%\\chatglm"
+        },
+        {
+          "id": "zcode-protected-agents",
+          "displayName": "内置代理引擎 (agents)",
+          "path": "{home}/.zcode/agents",
+          "explanation": "ZCode 核心代理运行环境，删除后需重新下载数百 MB，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "zcode-protected-cli",
+          "displayName": "内置 CLI 运行时 (cli)",
+          "path": "{home}/.zcode/cli",
+          "explanation": "内置命令行工具链，删除会影响运行，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "zcode-protected-bundled",
+          "displayName": "预置代理组件 (bundled-agents)",
+          "path": "{home}/.zcode/bundled-agents",
+          "explanation": "客户端自带核心组件，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "zcode-protected-auth",
+          "displayName": "认证与密钥库 (ai.z.zcode)",
+          "path": "{appData}/ai.z.zcode",
+          "explanation": "包含 API Key 与登录凭据存储，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "apps": [
+          {
+            "id": "win-zcode-app",
+            "displayName": "ZCode",
+            "paths": [
+              "{localAppData}/Programs/ZCode"
+            ],
+            "processNames": [
+              "ZCode"
+            ]
+          }
+        ],
+        "dataRoots": [
+          {
+            "id": "win-zcode-home",
+            "displayName": "ZCode 数据 (.zcode)",
+            "path": "{home}/.zcode",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-zcode-appdata",
+            "displayName": "ZCode 应用数据",
+            "path": "{appData}/ZCode",
+            "tier": "credentials"
+          },
+          {
+            "id": "win-chatglm-appdata",
+            "displayName": "智谱清言应用数据",
+            "path": "{appData}/chatglm",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "zcode-workspace",
+          "displayName": "ZCode 会话工作区 (workspace)",
+          "path": "{home}/.zcode/workspace",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "按任务/会话保存的 ZCode 工作产物，确认一次性任务完成后可清理。",
+          "verification": "docs",
+          "evidence": "ZCode ~/.zcode/workspace"
+        },
+        {
+          "id": "zcode-projects",
+          "displayName": "ZCode 项目会话 (projects)",
+          "path": "{home}/.zcode/projects",
+          "category": "sessions",
+          "mode": "children",
+          "explanation": "项目维度保存的会话目录，按需勾选清理。",
+          "verification": "docs",
+          "evidence": "ZCode ~/.zcode/projects"
+        },
+        {
+          "id": "zcode-computer-use",
+          "displayName": "电脑操作临时产物 (computer-use)",
+          "path": "{home}/.zcode/computer-use",
+          "category": "temporary",
+          "mode": "directory",
+          "recommendation": "reviewSuggested",
+          "explanation": "Computer Use 运行时保存的截图和产物。确认无需回看后可勾选。",
+          "verification": "docs",
+          "evidence": "ZCode ~/.zcode/computer-use"
+        },
+        {
+          "id": "zcode-logs",
+          "displayName": "ZCode 运行日志 (logs)",
+          "path": "{home}/.zcode/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "ZCode 运行日志文件，建议清理。",
+          "verification": "docs",
+          "evidence": "ZCode ~/.zcode/logs"
+        },
+        {
+          "id": "zcode-cache",
+          "displayName": "ZCode 本地缓存 (cache)",
+          "path": "{home}/.zcode/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "运行缓存，建议清理。",
+          "verification": "docs",
+          "evidence": "ZCode ~/.zcode/cache"
+        },
+        {
+          "id": "zcode-backup",
+          "displayName": "ZCode 历史备份 (backup)",
+          "path": "{home}/.zcode/backup",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "历史自动备份临时目录，建议清理。",
+          "verification": "docs",
+          "evidence": "ZCode ~/.zcode/backup"
+        },
+        {
+          "use": "electronCache",
+          "with": {
+            "prefix": "zcode-session",
+            "root": "{xdgConfig}/ZCode/session",
+            "includeCachedData": false
+          },
+          "verification": "docs",
+          "evidence": "Electron userData $XDG_CONFIG_HOME/ZCode/session"
+        },
+        {
+          "id": "zcode-protected-agents",
+          "displayName": "内置代理引擎 (agents)",
+          "path": "{home}/.zcode/agents",
+          "explanation": "ZCode 核心代理运行环境，删除后需重新下载数百 MB，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "zcode-protected-cli",
+          "displayName": "内置 CLI 运行时 (cli)",
+          "path": "{home}/.zcode/cli",
+          "explanation": "内置命令行工具链，删除会影响运行，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "zcode-protected-bundled",
+          "displayName": "预置代理组件 (bundled-agents)",
+          "path": "{home}/.zcode/bundled-agents",
+          "explanation": "客户端自带核心组件，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "zcode-protected-auth",
+          "displayName": "认证与密钥库 (ai.z.zcode)",
+          "path": "{xdgConfig}/ai.z.zcode",
+          "explanation": "包含 API Key 与登录凭据存储，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "dataRoots": [
+          {
+            "id": "lnx-zcode-home",
+            "displayName": "ZCode 数据 (~/.zcode)",
+            "path": "{home}/.zcode",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

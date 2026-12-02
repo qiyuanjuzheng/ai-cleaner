@@ -1,0 +1,240 @@
+{
+  "$schema": "../../protocol/client-pack-v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "lingma",
+  "kind": "client",
+  "version": "1.0.0",
+  "minCoreVersion": "2.0.0",
+  "name": "通义灵码",
+  "description": "阿里云通义灵码插件缓存、运行日志与本地代码检索索引",
+  "protectedSummary": "已锁定保护 ~/.lingma/bin 语言服务、model 模型、lingma_mcp.json 与 skills",
+  "symbolName": "text.badge.star",
+  "accentToken": "lingma",
+  "tempSignatures": [
+    {
+      "prefix": "lingma-"
+    }
+  ],
+  "platforms": {
+    "macos": {
+      "rules": [
+        {
+          "id": "lingma-cache",
+          "displayName": "运行缓存 (cache)",
+          "path": "{home}/.lingma/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "通义灵码本地缓存，清理后按需自动重建，建议清理。"
+        },
+        {
+          "id": "lingma-logs",
+          "displayName": "运行日志 (logs)",
+          "path": "{home}/.lingma/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "通义灵码插件诊断日志，建议清理。"
+        },
+        {
+          "id": "lingma-tmp",
+          "displayName": "临时文件 (tmp)",
+          "path": "{home}/.lingma/tmp",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "运行过程产生的临时目录，建议清理。"
+        },
+        {
+          "id": "lingma-index",
+          "displayName": "本地代码检索索引 (index)",
+          "path": "{home}/.lingma/index",
+          "category": "cache",
+          "mode": "directory",
+          "recommendation": "reviewSuggested",
+          "explanation": "本地工程搜索索引，下次打开项目时会重新生成。"
+        },
+        {
+          "id": "lingma-protected-bin",
+          "displayName": "语言服务二进制 (bin)",
+          "path": "{home}/.lingma/bin",
+          "explanation": "通义灵码核心语言服务可执行文件，删除后插件需重新下载，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "lingma-protected-model",
+          "displayName": "本地补全模型 (model)",
+          "path": "{home}/.lingma/model",
+          "explanation": "代码补全依赖的轻量模型文件，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "lingma-protected-mcp",
+          "displayName": "MCP 配置文件 (lingma_mcp.json)",
+          "path": "{home}/.lingma/lingma_mcp.json",
+          "explanation": "保存已配置的 MCP 服务连接，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "dataRoots": [
+          {
+            "id": "lingma-home",
+            "displayName": "通义灵码数据 (~/.lingma)",
+            "path": "{home}/.lingma",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "windows": {
+      "rules": [
+        {
+          "id": "lingma-cache",
+          "displayName": "运行缓存 (cache)",
+          "path": "{home}/.lingma/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "通义灵码本地缓存，清理后按需自动重建，建议清理。",
+          "verification": "docs",
+          "evidence": "Alibaba Lingma cross-platform ~/.lingma/cache"
+        },
+        {
+          "id": "lingma-logs",
+          "displayName": "运行日志 (logs)",
+          "path": "{home}/.lingma/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "通义灵码插件诊断日志，建议清理。",
+          "verification": "docs",
+          "evidence": "Alibaba Lingma cross-platform ~/.lingma/logs"
+        },
+        {
+          "id": "lingma-tmp",
+          "displayName": "临时文件 (tmp)",
+          "path": "{home}/.lingma/tmp",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "运行过程产生的临时目录，建议清理。",
+          "verification": "docs",
+          "evidence": "Alibaba Lingma cross-platform ~/.lingma/tmp"
+        },
+        {
+          "id": "lingma-index",
+          "displayName": "本地代码检索索引 (index)",
+          "path": "{home}/.lingma/index",
+          "category": "cache",
+          "mode": "directory",
+          "recommendation": "reviewSuggested",
+          "explanation": "本地工程搜索索引，下次打开项目时会重新生成。",
+          "verification": "docs",
+          "evidence": "Alibaba Lingma cross-platform ~/.lingma/index"
+        },
+        {
+          "id": "lingma-protected-bin",
+          "displayName": "语言服务二进制 (bin)",
+          "path": "{home}/.lingma/bin",
+          "explanation": "通义灵码核心语言服务可执行文件，删除后插件需重新下载，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "lingma-protected-model",
+          "displayName": "本地补全模型 (model)",
+          "path": "{home}/.lingma/model",
+          "explanation": "代码补全依赖的轻量模型文件，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "lingma-protected-mcp",
+          "displayName": "MCP 配置文件 (lingma_mcp.json)",
+          "path": "{home}/.lingma/lingma_mcp.json",
+          "explanation": "保存已配置的 MCP 服务连接，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "dataRoots": [
+          {
+            "id": "win-lingma-home",
+            "displayName": "通义灵码数据 (.lingma)",
+            "path": "{home}/.lingma",
+            "tier": "credentials"
+          }
+        ]
+      }
+    },
+    "linux": {
+      "rules": [
+        {
+          "id": "lingma-cache",
+          "displayName": "运行缓存 (cache)",
+          "path": "{home}/.lingma/cache",
+          "category": "cache",
+          "mode": "directory",
+          "explanation": "通义灵码本地缓存，清理后按需自动重建，建议清理。",
+          "verification": "docs",
+          "evidence": "Alibaba Lingma cross-platform ~/.lingma/cache"
+        },
+        {
+          "id": "lingma-logs",
+          "displayName": "运行日志 (logs)",
+          "path": "{home}/.lingma/logs",
+          "category": "logs",
+          "mode": "directory",
+          "explanation": "通义灵码插件诊断日志，建议清理。",
+          "verification": "docs",
+          "evidence": "Alibaba Lingma cross-platform ~/.lingma/logs"
+        },
+        {
+          "id": "lingma-tmp",
+          "displayName": "临时文件 (tmp)",
+          "path": "{home}/.lingma/tmp",
+          "category": "temporary",
+          "mode": "directory",
+          "explanation": "运行过程产生的临时目录，建议清理。",
+          "verification": "docs",
+          "evidence": "Alibaba Lingma cross-platform ~/.lingma/tmp"
+        },
+        {
+          "id": "lingma-index",
+          "displayName": "本地代码检索索引 (index)",
+          "path": "{home}/.lingma/index",
+          "category": "cache",
+          "mode": "directory",
+          "recommendation": "reviewSuggested",
+          "explanation": "本地工程搜索索引，下次打开项目时会重新生成。",
+          "verification": "docs",
+          "evidence": "Alibaba Lingma cross-platform ~/.lingma/index"
+        },
+        {
+          "id": "lingma-protected-bin",
+          "displayName": "语言服务二进制 (bin)",
+          "path": "{home}/.lingma/bin",
+          "explanation": "通义灵码核心语言服务可执行文件，删除后插件需重新下载，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "lingma-protected-model",
+          "displayName": "本地补全模型 (model)",
+          "path": "{home}/.lingma/model",
+          "explanation": "代码补全依赖的轻量模型文件，不建议清理。",
+          "protected": true
+        },
+        {
+          "id": "lingma-protected-mcp",
+          "displayName": "MCP 配置文件 (lingma_mcp.json)",
+          "path": "{home}/.lingma/lingma_mcp.json",
+          "explanation": "保存已配置的 MCP 服务连接，已锁定保护。",
+          "protected": true
+        }
+      ],
+      "uninstall": {
+        "dataRoots": [
+          {
+            "id": "lnx-lingma-home",
+            "displayName": "通义灵码数据 (~/.lingma)",
+            "path": "{home}/.lingma",
+            "tier": "credentials"
+          }
+        ]
+      }
+    }
+  }
+}

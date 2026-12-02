@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Validate the built-in rule packs and embed their platform catalogs in Swift.
+"""Validate the built-in client packs in clients/ and embed their platform catalogs in Swift.
 
 Also derives the desktop client branding tables (accent token set, client token
-map, logo specs) from the rule packs, the --client-accent-* tokens in
+map, logo specs) and built-in English i18n tables from clients/<id>/{manifest.json,i18n/en.json},
+clients/_templates.json, clients/_order.json, the --client-accent-* tokens in
 apps/desktop/src/styles/tokens.css, and the bundled client logos.
 Requires jsonschema (pip install jsonschema==4.23.0).
-Run this script after editing a pack; CI runs it with --check.
+Run this script after editing a client pack; CI runs it with --check.
 """
 
 import argparse
@@ -15,27 +16,29 @@ import sys
 from pathlib import Path
 
 from jsonschema import Draft202012Validator, ValidationError
+from referencing import Registry
+from referencing.jsonschema import DRAFT202012
 
 
 REPO = Path(__file__).resolve().parents[1]
-SCHEMA = REPO / "protocol/rules-v1.schema.json"
+PROTOCOL_DIR = REPO / "protocol"
+PROTOCOL_BASE_URI = "https://qiyuanjuzheng.github.io/ai-cleaner/protocol/"
+CLIENTS_DIR = REPO / "clients"
+TEMPLATES_FILE = CLIENTS_DIR / "_templates.json"
+ORDER_FILE = CLIENTS_DIR / "_order.json"
 OUTPUT = REPO / "Sources/AICleanerCore/Rules/EmbeddedBuiltInRules.swift"
 TOKENS_CSS = REPO / "apps/desktop/src/styles/tokens.css"
 LOGO_DIR = REPO / "apps/desktop/public/client-logos"
 LOGO_SOURCES = LOGO_DIR / "SOURCES.md"
 TS_OUTPUT = REPO / "apps/desktop/src/lib/client-branding.generated.ts"
-RULES_I18N_EN = REPO / "rules/i18n/en.json"
-INSTALL_I18N_EN = REPO / "rules/install/i18n/en.json"
 TS_RULES_EN_OUTPUT = REPO / "apps/desktop/src/i18n/rules.en.generated.ts"
+INSTALL_OUTPUT = REPO / "Sources/AICleanerCore/Uninstall/EmbeddedInstallRules.swift"
 SYSTEM_TOKENS = {"custom", "tempAI", "tempUnattributed"}
 ROOTS = {
     "macos": {"home", "appSupport", "caches", "logs", "tmp"},
     "windows": {"home", "appData", "localAppData", "tmp"},
     "linux": {"home", "xdgConfig", "xdgCache", "xdgData", "tmp"},
 }
-INSTALL_SCHEMA = REPO / "protocol/install-rules-v1.schema.json"
-INSTALL_DIR = REPO / "rules/install"
-INSTALL_OUTPUT = REPO / "Sources/AICleanerCore/Uninstall/EmbeddedInstallRules.swift"
 # Install packs may additionally reference the macOS system application directory.
 INSTALL_ROOTS = {**ROOTS, "macos": ROOTS["macos"] | {"applications"}}
 ROOT_PATTERN = re.compile(r"\{([A-Za-z]+)\}/(.+)")
@@ -53,6 +56,38 @@ def read_json(path):
         return result
 
     return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
+
+
+def build_schema_validators():
+    schema_files = (
+        "rules-v1.schema.json",
+        "install-rules-v1.schema.json",
+        "client-pack-v1.schema.json",
+    )
+    loaded = {}
+    resources = []
+    for filename in schema_files:
+        schema_obj = read_json(PROTOCOL_DIR / filename)
+        Draft202012Validator.check_schema(schema_obj)
+        loaded[filename] = schema_obj
+        resource = DRAFT202012.create_resource(schema_obj)
+        resources.append((PROTOCOL_BASE_URI + filename, resource))
+        if "$id" in schema_obj:
+            resources.append((schema_obj["$id"], resource))
+
+    registry = Registry().with_resources(resources)
+    client_pack_validator = Draft202012Validator(
+        loaded["client-pack-v1.schema.json"],
+        registry=registry,
+    )
+    template_validator = Draft202012Validator(
+        {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$ref": PROTOCOL_BASE_URI + "rules-v1.schema.json#/$defs/template",
+        },
+        registry=registry,
+    )
+    return client_pack_validator, template_validator
 
 
 def render_text(value, parameters):
@@ -139,6 +174,8 @@ def compile_rule(rule, platform):
     if "path" in rule:
         paths = [rule["path"]]
     else:
+        if platform not in rule["paths"]:
+            raise ValueError(f"paths missing platform {platform!r}")
         path = rule["paths"][platform]
         paths = path if isinstance(path, list) else [path]
 
@@ -178,52 +215,139 @@ def compile_rule(rule, platform):
     ]
 
 
-def build_catalog(packs):
+def load_templates(template_validator):
+    if not TEMPLATES_FILE.exists():
+        raise ValueError(f"missing {TEMPLATES_FILE.relative_to(REPO)}")
+    doc = read_json(TEMPLATES_FILE)
+    if doc.get("schemaVersion") != 1:
+        raise ValueError("clients/_templates.json must declare schemaVersion=1")
+    templates = doc.get("templates")
+    if not isinstance(templates, dict) or not templates:
+        raise ValueError("clients/_templates.json must declare non-empty templates")
+    for name, body in templates.items():
+        try:
+            template_validator.validate(body)
+        except ValidationError as error:
+            location = ".".join(map(str, error.absolute_path))
+            raise ValueError(f"clients/_templates.json:templates.{name}.{location}: {error.message}") from error
+    i18n_en = doc.get("i18n", {}).get("en")
+    if not isinstance(i18n_en, dict):
+        raise ValueError("clients/_templates.json must declare i18n.en")
+    return templates, i18n_en
+
+
+def load_client_order():
+    if not ORDER_FILE.exists():
+        raise ValueError(f"missing {ORDER_FILE.relative_to(REPO)}")
+    doc = read_json(ORDER_FILE)
+    if doc.get("schemaVersion") != 1:
+        raise ValueError("clients/_order.json must declare schemaVersion=1")
+    order = doc.get("clients")
+    if not isinstance(order, list) or not order or not all(isinstance(cid, str) and cid for cid in order):
+        raise ValueError("clients/_order.json must declare a non-empty list of client IDs")
+    if len(set(order)) != len(order):
+        raise ValueError("clients/_order.json contains duplicate client IDs")
+    return order
+
+
+def load_built_in_packs(client_pack_validator):
+    if not CLIENTS_DIR.is_dir():
+        raise ValueError("missing clients/ directory")
+
+    order = load_client_order()
+    discovered_dirs = sorted(
+        entry.name
+        for entry in CLIENTS_DIR.iterdir()
+        if entry.is_dir() and not entry.name.startswith("_")
+    )
+    if set(discovered_dirs) != set(order):
+        missing_dirs = sorted(set(order) - set(discovered_dirs))
+        extra_dirs = sorted(set(discovered_dirs) - set(order))
+        details = []
+        if missing_dirs:
+            details.append("missing directories: " + ", ".join(missing_dirs))
+        if extra_dirs:
+            details.append("unlisted directories: " + ", ".join(extra_dirs))
+        raise ValueError("clients/_order.json does not match clients/ subdirectories (" + "; ".join(details) + ")")
+
+    packs = []
+    for cid in order:
+        pack_dir = CLIENTS_DIR / cid
+        if pack_dir.is_symlink():
+            raise ValueError(f"clients/{cid}: built-in client directory must not be a symlink")
+        manifest_path = pack_dir / "manifest.json"
+        if not manifest_path.is_file():
+            raise ValueError(f"clients/{cid}: missing manifest.json")
+        manifest = read_json(manifest_path)
+        try:
+            client_pack_validator.validate(manifest)
+        except ValidationError as error:
+            location = ".".join(map(str, error.absolute_path))
+            raise ValueError(f"clients/{cid}/manifest.json:{location}: {error.message}") from error
+
+        if manifest["id"] != cid:
+            raise ValueError(f"clients/{cid}/manifest.json: id {manifest['id']!r} must match directory name {cid!r}")
+        if manifest["kind"] != "client":
+            raise ValueError(f"clients/{cid}/manifest.json: built-in pack must have kind='client'")
+        if not manifest.get("accentToken"):
+            raise ValueError(f"clients/{cid}/manifest.json: built-in pack must declare accentToken")
+        if not manifest.get("symbolName"):
+            raise ValueError(f"clients/{cid}/manifest.json: built-in pack must declare symbolName")
+
+        en_path = pack_dir / "i18n" / "en.json"
+        if not en_path.is_file():
+            raise ValueError(f"clients/{cid}: missing i18n/en.json")
+        en_i18n = read_json(en_path)
+        packs.append((cid, manifest, en_i18n))
+
+    return packs
+
+
+def build_catalog(packs, templates):
     catalogs = {platform: [] for platform in ROOTS}
-    profiles_by_id = {}
     rule_owners = {}
     seen_rules = {platform: set() for platform in ROOTS}
 
-    for pack in packs:
-        pack_profile_ids = set()
-        for profile in pack["profiles"]:
-            profile_id = profile["id"]
-            if profile_id in pack_profile_ids:
-                raise ValueError(f"duplicate profile ID {profile_id!r} in the same pack")
-            pack_profile_ids.add(profile_id)
-            profile_fields = {key: value for key, value in profile.items() if key not in {"rules", "platforms"}}
-            if profiles_by_id.setdefault(profile_id, profile_fields) != profile_fields:
-                raise ValueError(f"profile {profile_id!r} has conflicting metadata across packs")
-            rules_by_platform = {platform: [] for platform in ROOTS}
+    for cid, manifest, _ in packs:
+        profile_fields = {
+            "id": manifest["id"],
+            "name": manifest["name"],
+            "symbolName": manifest["symbolName"],
+            "accentToken": manifest["accentToken"],
+            "description": manifest["description"],
+            "protectedSummary": manifest["protectedSummary"],
+        }
+        if manifest.get("tempSignatures"):
+            profile_fields["tempSignatures"] = manifest["tempSignatures"]
 
-            for entry in profile["rules"]:
-                for rule in expand_rule(entry, pack.get("templates", {})):
+        for platform in ROOTS:
+            plat_entry = manifest["platforms"].get(platform)
+            if plat_entry is None:
+                continue
+
+            compiled_rules = []
+            for entry in plat_entry["rules"]:
+                for rule in expand_rule(entry, templates):
                     rule_id = rule["id"]
-                    platforms = rule.get("platforms", profile.get("platforms", ROOTS))
-                    if "paths" in rule and set(rule["paths"]) != set(platforms):
-                        raise ValueError(f"{rule_id}: paths must match the declared platforms")
-                    if rule_owners.setdefault(rule_id, profile_id) != profile_id:
-                        raise ValueError(f"rule ID {rule_id!r} is shared by more than one profile")
-                    for platform in platforms:
-                        if rule_id in seen_rules[platform]:
-                            raise ValueError(f"duplicate {platform} rule ID {rule_id!r}")
-                        seen_rules[platform].add(rule_id)
-                        try:
-                            rules_by_platform[platform].extend(compile_rule(rule, platform))
-                        except ValueError as error:
-                            raise ValueError(f"{rule_id}: {error}") from error
+                    if rule_owners.setdefault(rule_id, cid) != cid:
+                        raise ValueError(f"rule ID {rule_id!r} is shared by more than one client")
+                    if rule_id in seen_rules[platform]:
+                        raise ValueError(f"duplicate {platform} rule ID {rule_id!r}")
+                    seen_rules[platform].add(rule_id)
+                    try:
+                        compiled_rules.extend(compile_rule(rule, platform))
+                    except ValueError as error:
+                        raise ValueError(f"{rule_id}: {error}") from error
 
-            for platform, rules in rules_by_platform.items():
-                if rules:
-                    if any(existing["id"] == profile_id for existing in catalogs[platform]):
-                        raise ValueError(f"duplicate profile {profile_id!r} in {platform} rules")
-                    catalogs[platform].append(dict(profile_fields, rules=rules))
+            if compiled_rules:
+                catalogs[platform].append(dict(profile_fields, rules=compiled_rules))
+
     return catalogs
 
 
 def swift_source(catalogs):
     lines = [
-        "// Generated by scripts/generate-built-in-rules.py. Edit the JSON packs in rules/.",
+        "// Generated by scripts/generate-built-in-rules.py. Edit the client packs in clients/.",
         "",
         "enum EmbeddedBuiltInRules {",
     ]
@@ -292,7 +416,7 @@ def logo_specs(client_ids):
     bases = singles | themed
     unknown = bases - set(client_ids)
     if unknown:
-        raise ValueError("client logos for unknown clients (no profile in rules/): " + ", ".join(sorted(unknown)))
+        raise ValueError("client logos for unknown clients (no pack in clients/): " + ", ".join(sorted(unknown)))
     sources = LOGO_SOURCES.read_text(encoding="utf-8")
     undocumented = [name for name in pngs if f"`{name}`" not in sources]
     if undocumented:
@@ -307,7 +431,7 @@ def ts_source(tokens, accent_tokens, logos):
         return f"'{name}'"
 
     lines = [
-        "// Generated by scripts/generate-built-in-rules.py. Edit the JSON packs in rules/,",
+        "// Generated by scripts/generate-built-in-rules.py. Edit the client packs in clients/,",
         "// the --client-accent-* tokens in apps/desktop/src/styles/tokens.css, and the",
         "// logos in apps/desktop/public/client-logos/.",
         "",
@@ -331,55 +455,58 @@ def compile_install_path(path, platform):
     return {"root": root, "relativePath": relative_path}
 
 
-def build_install_catalog(platform, pack, profile_ids):
-    """Compile one platform's install pack; every profile must exist in that platform's rule catalog."""
-    seen_ids = set()
-    seen_profiles = set()
-    clients = []
+def build_install_catalogs(packs):
+    """Compile each platform's install catalog from clients/<id>/manifest.json."""
+    compiled_by_platform = {platform: [] for platform in ROOTS}
+    install_owners = {}
 
-    def claim(identifier, owner):
-        if identifier in seen_ids:
-            raise ValueError(f"{owner}: duplicate install id {identifier!r}")
-        seen_ids.add(identifier)
+    for platform in ROOTS:
+        seen_ids = set()
 
-    for client in pack["clients"]:
-        profile_id = client["profileId"]
-        if profile_id not in profile_ids:
-            raise ValueError(f"install pack references unknown {platform} profile {profile_id!r}")
-        if profile_id in seen_profiles:
-            raise ValueError(f"duplicate install entry for profile {profile_id!r}")
-        seen_profiles.add(profile_id)
-        compiled = {"profileId": profile_id}
-        for kind in ("apps", "binaries"):
-            entries = []
-            for entry in client.get(kind, []):
-                claim(entry["id"], profile_id)
-                paths = [compile_install_path(path, platform) for path in entry["paths"]]
-                if kind == "apps" and platform == "macos":
-                    for path in entry["paths"]:
-                        if not path.endswith(".app"):
-                            raise ValueError(f"{entry['id']}: macOS app path must end with .app: {path!r}")
-                entries.append({**{k: v for k, v in entry.items() if k != "paths"}, "paths": paths})
-            if entries:
-                compiled[kind] = entries
-        packages = []
-        for entry in client.get("packages", []):
-            claim(entry["id"], profile_id)
-            packages.append(entry)
-        if packages:
-            compiled["packages"] = packages
-        for kind in ("residues", "dataRoots"):
-            entries = []
-            for entry in client.get(kind, []):
-                claim(entry["id"], profile_id)
-                entries.append({**{k: v for k, v in entry.items() if k != "path"},
-                                "path": compile_install_path(entry["path"], platform)})
-            if entries:
-                compiled[kind] = entries
-        if len(compiled) == 1:
-            raise ValueError(f"install entry for {profile_id!r} declares nothing")
-        clients.append(compiled)
-    return clients
+        def claim(identifier, owner):
+            if identifier in seen_ids:
+                raise ValueError(f"{owner}: duplicate {platform} install id {identifier!r}")
+            seen_ids.add(identifier)
+            if install_owners.setdefault(identifier, owner) != owner:
+                raise ValueError(f"install id {identifier!r} is shared by more than one client")
+
+        for cid, manifest, _ in packs:
+            plat_entry = manifest["platforms"].get(platform)
+            if plat_entry is None or "uninstall" not in plat_entry:
+                continue
+            uninstall = plat_entry["uninstall"]
+            compiled = {"profileId": cid}
+            for kind in ("apps", "binaries"):
+                entries = []
+                for entry in uninstall.get(kind, []):
+                    claim(entry["id"], cid)
+                    paths = [compile_install_path(path, platform) for path in entry["paths"]]
+                    if kind == "apps" and platform == "macos":
+                        for path in entry["paths"]:
+                            if not path.endswith(".app"):
+                                raise ValueError(f"{entry['id']}: macOS app path must end with .app: {path!r}")
+                    entries.append({**{k: v for k, v in entry.items() if k != "paths"}, "paths": paths})
+                if entries:
+                    compiled[kind] = entries
+            packages = []
+            for entry in uninstall.get("packages", []):
+                claim(entry["id"], cid)
+                packages.append(entry)
+            if packages:
+                compiled["packages"] = packages
+            for kind in ("residues", "dataRoots"):
+                entries = []
+                for entry in uninstall.get(kind, []):
+                    claim(entry["id"], cid)
+                    entries.append({**{k: v for k, v in entry.items() if k != "path"},
+                                    "path": compile_install_path(entry["path"], platform)})
+                if entries:
+                    compiled[kind] = entries
+            if len(compiled) == 1:
+                raise ValueError(f"clients/{cid}/manifest.json: {platform}.uninstall declares nothing")
+            compiled_by_platform[platform].append(compiled)
+
+    return compiled_by_platform
 
 
 def install_swift_source(catalogs):
@@ -387,7 +514,7 @@ def install_swift_source(catalogs):
         return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
     lines = [
-        "// Generated by scripts/generate-built-in-rules.py. Edit the JSON packs in rules/install/.",
+        "// Generated by scripts/generate-built-in-rules.py. Edit the client packs in clients/.",
         "",
         "enum EmbeddedInstallRules {",
     ]
@@ -405,150 +532,135 @@ def install_swift_source(catalogs):
     return "\n".join([*lines, "}", ""])
 
 
-def install_outputs(catalogs):
-    schema = read_json(INSTALL_SCHEMA)
-    Draft202012Validator.check_schema(schema)
-    validator = Draft202012Validator(schema)
-    compiled = {platform: [] for platform in ROOTS}
-    for platform in ROOTS:
-        path = INSTALL_DIR / f"{platform}.json"
-        if not path.exists():
-            continue
-        pack = read_json(path)
-        try:
-            validator.validate(pack)
-        except ValidationError as error:
-            location = ".".join(map(str, error.absolute_path))
-            raise ValueError(f"install/{path.name}:{location}: {error.message}") from error
-        compiled[platform] = build_install_catalog(platform, pack, {p["id"] for p in catalogs[platform]})
-    return compiled, {INSTALL_OUTPUT: install_swift_source(compiled)}
-
-
-def rules_i18n_ts_source(packs, catalogs, compiled_install):
-    if not RULES_I18N_EN.exists():
-        raise ValueError(f"missing English rule translations file: {RULES_I18N_EN.relative_to(REPO)}")
-    if not INSTALL_I18N_EN.exists():
-        raise ValueError(f"missing English install translations file: {INSTALL_I18N_EN.relative_to(REPO)}")
-
-    rules_i18n = read_json(RULES_I18N_EN)
-    install_i18n = read_json(INSTALL_I18N_EN)
-
-    if rules_i18n.get("schemaVersion") != 1 or rules_i18n.get("locale") != "en":
-        raise ValueError("rules/i18n/en.json must declare schemaVersion=1 and locale='en'")
-    if install_i18n.get("schemaVersion") != 1 or install_i18n.get("locale") != "en":
-        raise ValueError("rules/install/i18n/en.json must declare schemaVersion=1 and locale='en'")
-
-    i18n_templates = rules_i18n.get("templates", {})
-    i18n_profiles = rules_i18n.get("profiles", {})
-    i18n_rules = rules_i18n.get("rules", {})
-    i18n_install = install_i18n.get("entries", {})
-
-    # Track template origins for expanded rule IDs across all packs.
+def rules_i18n_ts_source(packs, templates, i18n_templates, catalogs, compiled_install):
+    # Track template origins for expanded rule IDs across all packs & platforms.
     template_origin = {}
-    for pack in packs:
-        pack_templates = pack.get("templates", {})
-        for profile in pack["profiles"]:
-            for entry in profile["rules"]:
-                if "use" not in entry:
-                    continue
-                tname = entry["use"]
-                tdef = pack_templates[tname]
-                args = entry["with"]
-                for rule in tdef["rules"]:
-                    if "when" in rule:
-                        param = PARAMETER_PATTERN.fullmatch(rule["when"])[1]
-                        if not args[param]:
-                            continue
-                    expanded_id = render_text(rule["id"], args)
-                    suffix = rule["id"].replace("{{prefix}}", "")
-                    template_origin[expanded_id] = (tname, suffix)
+    expected_rules_by_client = {}
+    for cid, manifest, _ in packs:
+        client_rule_ids = expected_rules_by_client.setdefault(cid, set())
+        for platform, plat_entry in manifest["platforms"].items():
+            for entry in plat_entry["rules"]:
+                if "use" in entry:
+                    tname = entry["use"]
+                    tdef = templates[tname]
+                    args = entry["with"]
+                    for rule in tdef["rules"]:
+                        if "when" in rule:
+                            param = PARAMETER_PATTERN.fullmatch(rule["when"])[1]
+                            if not args[param]:
+                                continue
+                        expanded_id = render_text(rule["id"], args)
+                        suffix = rule["id"].replace("{{prefix}}", "")
+                        template_origin[expanded_id] = (tname, suffix)
+                        client_rule_ids.add(expanded_id)
+                else:
+                    client_rule_ids.add(entry["id"])
 
-    expected_profiles = {p["id"] for profiles in catalogs.values() for p in profiles}
-    expected_rules = {r["id"] for profiles in catalogs.values() for p in profiles for r in p["rules"]}
-    expected_install = {
-        e["id"]
-        for clients in compiled_install.values()
-        for client in clients
-        for kind in ("apps", "packages", "binaries", "residues", "dataRoots")
-        for e in client.get(kind, [])
-    }
+    expected_install_by_client = {}
+    for clients in compiled_install.values():
+        for client in clients:
+            cid = client["profileId"]
+            bucket = expected_install_by_client.setdefault(cid, set())
+            for kind in ("apps", "packages", "binaries", "residues", "dataRoots"):
+                for entry in client.get(kind, []):
+                    bucket.add(entry["id"])
 
-    missing_profiles = sorted(expected_profiles - set(i18n_profiles))
-    if missing_profiles:
-        raise ValueError("rules/i18n/en.json missing profiles: " + ", ".join(missing_profiles))
-    orphan_profiles = sorted(set(i18n_profiles) - expected_profiles)
-    if orphan_profiles:
-        raise ValueError("rules/i18n/en.json has unused profiles: " + ", ".join(orphan_profiles))
-
+    allowed_i18n_top = {"name", "description", "protectedSummary", "rules", "installEntries"}
     resolved_profiles = {}
-    for pid in sorted(expected_profiles):
-        entry = i18n_profiles[pid]
-        desc = entry.get("description") if isinstance(entry, dict) else None
-        prot = entry.get("protectedSummary") if isinstance(entry, dict) else None
-        if not isinstance(desc, str) or not desc.strip() or not isinstance(prot, str) or not prot.strip():
-            raise ValueError(f"rules/i18n/en.json profile {pid!r} must have non-empty description and protectedSummary")
-        resolved_profiles[pid] = {"description": desc, "protectedSummary": prot}
-
-    used_direct_rules = set()
-    used_template_keys = set()
     resolved_rules = {}
-    missing_rules = []
-    for rid in sorted(expected_rules):
-        if rid in i18n_rules:
-            entry = i18n_rules[rid]
-            used_direct_rules.add(rid)
-        elif rid in template_origin:
-            tname, suffix = template_origin[rid]
-            entry = i18n_templates.get(tname, {}).get(suffix)
-            if entry is not None:
-                used_template_keys.add((tname, suffix))
-        else:
-            entry = None
+    resolved_install = {}
+    used_template_keys = set()
 
-        if entry is None:
-            missing_rules.append(rid)
-            continue
-        dn = entry.get("displayName") if isinstance(entry, dict) else None
-        exp = entry.get("explanation") if isinstance(entry, dict) else None
-        if not isinstance(dn, str) or not dn.strip() or not isinstance(exp, str) or not exp.strip():
-            raise ValueError(f"rules/i18n/en.json rule {rid!r} must have non-empty displayName and explanation")
-        resolved_rules[rid] = {"displayName": dn, "explanation": exp}
+    for cid, _, en_bundle in packs:
+        if not isinstance(en_bundle, dict):
+            raise ValueError(f"clients/{cid}/i18n/en.json must be a JSON object")
+        unknown_top = set(en_bundle.keys()) - allowed_i18n_top
+        if unknown_top:
+            raise ValueError(
+                f"clients/{cid}/i18n/en.json has unexpected keys: " + ", ".join(sorted(unknown_top))
+            )
 
-    if missing_rules:
-        raise ValueError(f"rules/i18n/en.json missing {len(missing_rules)} rules: " + ", ".join(missing_rules[:10]))
+        desc = en_bundle.get("description")
+        prot = en_bundle.get("protectedSummary")
+        if not isinstance(desc, str) or not desc.strip() or not isinstance(prot, str) or not prot.strip():
+            raise ValueError(
+                f"clients/{cid}/i18n/en.json must declare non-empty description and protectedSummary"
+            )
+        resolved_profiles[cid] = {"description": desc, "protectedSummary": prot}
 
-    orphan_rules = sorted(set(i18n_rules) - used_direct_rules)
-    if orphan_rules:
-        raise ValueError("rules/i18n/en.json has unused rules: " + ", ".join(orphan_rules[:10]))
+        i18n_rules = en_bundle.get("rules", {})
+        if not isinstance(i18n_rules, dict):
+            raise ValueError(f"clients/{cid}/i18n/en.json field 'rules' must be an object")
+
+        used_direct_rules = set()
+        missing_rules = []
+        for rid in sorted(expected_rules_by_client.get(cid, set())):
+            if rid in i18n_rules:
+                entry = i18n_rules[rid]
+                used_direct_rules.add(rid)
+            elif rid in template_origin:
+                tname, suffix = template_origin[rid]
+                entry = i18n_templates.get(tname, {}).get(suffix)
+                if entry is not None:
+                    used_template_keys.add((tname, suffix))
+            else:
+                entry = None
+
+            if entry is None:
+                missing_rules.append(rid)
+                continue
+            dn = entry.get("displayName") if isinstance(entry, dict) else None
+            exp = entry.get("explanation") if isinstance(entry, dict) else None
+            if not isinstance(dn, str) or not dn.strip() or not isinstance(exp, str) or not exp.strip():
+                raise ValueError(
+                    f"clients/{cid}/i18n/en.json rule {rid!r} must have non-empty displayName and explanation"
+                )
+            resolved_rules[rid] = {"displayName": dn, "explanation": exp}
+
+        if missing_rules:
+            raise ValueError(
+                f"clients/{cid}/i18n/en.json missing {len(missing_rules)} rules: " + ", ".join(missing_rules[:10])
+            )
+        orphan_rules = sorted(set(i18n_rules) - used_direct_rules)
+        if orphan_rules:
+            raise ValueError(
+                f"clients/{cid}/i18n/en.json has unused rules: " + ", ".join(orphan_rules[:10])
+            )
+
+        i18n_install = en_bundle.get("installEntries", {})
+        if not isinstance(i18n_install, dict):
+            raise ValueError(f"clients/{cid}/i18n/en.json field 'installEntries' must be an object")
+        expected_install = expected_install_by_client.get(cid, set())
+        missing_install = sorted(expected_install - set(i18n_install))
+        if missing_install:
+            raise ValueError(
+                f"clients/{cid}/i18n/en.json missing {len(missing_install)} installEntries: "
+                + ", ".join(missing_install[:10])
+            )
+        orphan_install = sorted(set(i18n_install) - expected_install)
+        if orphan_install:
+            raise ValueError(
+                f"clients/{cid}/i18n/en.json has unused installEntries: " + ", ".join(orphan_install[:10])
+            )
+        for eid in sorted(expected_install):
+            val = i18n_install[eid]
+            if not isinstance(val, str) or not val.strip():
+                raise ValueError(f"clients/{cid}/i18n/en.json installEntries[{eid!r}] must be a non-empty string")
+            resolved_install[eid] = val
 
     for tname, tmap in i18n_templates.items():
         if not isinstance(tmap, dict):
-            raise ValueError(f"rules/i18n/en.json template {tname!r} must be an object")
+            raise ValueError(f"clients/_templates.json i18n.en.{tname!r} must be an object")
         for suffix in sorted(tmap):
             if (tname, suffix) not in used_template_keys:
-                raise ValueError(f"rules/i18n/en.json has unused template rule {tname}:{suffix}")
-
-    missing_install = sorted(expected_install - set(i18n_install))
-    if missing_install:
-        raise ValueError(
-            f"rules/install/i18n/en.json missing {len(missing_install)} entries: " + ", ".join(missing_install[:10])
-        )
-    orphan_install = sorted(set(i18n_install) - expected_install)
-    if orphan_install:
-        raise ValueError("rules/install/i18n/en.json has unused entries: " + ", ".join(orphan_install[:10]))
-
-    resolved_install = {}
-    for eid in sorted(expected_install):
-        val = i18n_install[eid]
-        if not isinstance(val, str) or not val.strip():
-            raise ValueError(f"rules/install/i18n/en.json entry {eid!r} must be a non-empty string")
-        resolved_install[eid] = val
+                raise ValueError(f"clients/_templates.json has unused template rule i18n {tname}:{suffix}")
 
     def encode_map(mapping):
-        return json.dumps(mapping, ensure_ascii=False, indent=2)
+        sorted_mapping = {key: mapping[key] for key in sorted(mapping)}
+        return json.dumps(sorted_mapping, ensure_ascii=False, indent=2)
 
     return "\n".join([
-        "// Generated by scripts/generate-built-in-rules.py. Edit rules/i18n/en.json and rules/install/i18n/en.json.",
+        "// Generated by scripts/generate-built-in-rules.py. Edit clients/<id>/i18n/en.json and clients/_templates.json.",
         "",
         "export interface LocalizedProfileCopy {",
         "  readonly description: string;",
@@ -571,31 +683,20 @@ def rules_i18n_ts_source(packs, catalogs, compiled_install):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true", help="verify the committed Swift catalog is current")
+    parser.add_argument("--check", action="store_true", help="verify the committed generated catalogs are current")
     args = parser.parse_args()
     try:
-        schema = read_json(SCHEMA)
-        Draft202012Validator.check_schema(schema)
-        validator = Draft202012Validator(schema)
-        packs = []
-        for path in sorted((REPO / "rules").glob("*.json")):
-            pack = read_json(path)
-            try:
-                validator.validate(pack)
-            except ValidationError as error:
-                location = ".".join(map(str, error.absolute_path))
-                raise ValueError(f"{path.name}:{location}: {error.message}") from error
-            packs.append(pack)
-        if not packs:
-            raise ValueError("no built-in rule packs found in rules/")
-        catalogs = build_catalog(packs)
+        client_pack_validator, template_validator = build_schema_validators()
+        templates, i18n_templates = load_templates(template_validator)
+        packs = load_built_in_packs(client_pack_validator)
+        catalogs = build_catalog(packs, templates)
         tokens = client_token_map(catalogs)
-        compiled_install, install_files = install_outputs(catalogs)
+        compiled_install = build_install_catalogs(packs)
         outputs = {
             OUTPUT: swift_source(catalogs),
             TS_OUTPUT: ts_source(tokens, css_accent_tokens(tokens), logo_specs(tokens)),
-            TS_RULES_EN_OUTPUT: rules_i18n_ts_source(packs, catalogs, compiled_install),
-            **install_files,
+            TS_RULES_EN_OUTPUT: rules_i18n_ts_source(packs, templates, i18n_templates, catalogs, compiled_install),
+            INSTALL_OUTPUT: install_swift_source(compiled_install),
         }
         if args.check:
             for path, expected in outputs.items():

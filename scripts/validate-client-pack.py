@@ -19,7 +19,7 @@ from referencing.jsonschema import DRAFT202012
 
 REPO = Path(__file__).resolve().parents[1]
 PROTOCOL_DIR = REPO / "protocol"
-RULES_DIR = REPO / "rules"
+CLIENTS_DIR = REPO / "clients"
 PROTOCOL_BASE_URI = "https://qiyuanjuzheng.github.io/ai-cleaner/protocol/"
 
 ALLOWED_FILES = {
@@ -109,14 +109,20 @@ def build_schema_validators() -> tuple[Draft202012Validator, Draft202012Validato
 def load_builtin_catalog() -> tuple[set[str], dict[str, dict[str, Any]]]:
     builtin_ids: set[str] = set()
     templates: dict[str, dict[str, Any]] = {}
-    for platform in PLATFORM_ORDER:
-        pack_path = RULES_DIR / f"{platform}.json"
-        if not pack_path.exists():
-            continue
-        pack = json.loads(pack_path.read_text(encoding="utf-8"))
-        for profile in pack.get("profiles", []):
-            builtin_ids.add(profile["id"])
-        for tpl_name, tpl_body in pack.get("templates", {}).items():
+    order_path = CLIENTS_DIR / "_order.json"
+    if order_path.is_file():
+        order_doc = json.loads(order_path.read_text(encoding="utf-8"))
+        for cid in order_doc.get("clients", []):
+            if isinstance(cid, str) and cid:
+                builtin_ids.add(cid)
+    if CLIENTS_DIR.is_dir():
+        for entry in CLIENTS_DIR.iterdir():
+            if entry.is_dir() and not entry.name.startswith("_") and (entry / "manifest.json").is_file():
+                builtin_ids.add(entry.name)
+    templates_path = CLIENTS_DIR / "_templates.json"
+    if templates_path.is_file():
+        templates_doc = json.loads(templates_path.read_text(encoding="utf-8"))
+        for tpl_name, tpl_body in templates_doc.get("templates", {}).items():
             templates.setdefault(tpl_name, tpl_body)
     return builtin_ids, templates
 

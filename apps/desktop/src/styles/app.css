@@ -656,10 +656,9 @@ button:disabled {
   border: 1px solid var(--border-rim);
   border-radius: 15px;
   box-shadow: var(--shadow-card), inset 0 1px 0 rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   position: relative;
   overflow: hidden;
+  contain: layout style;
 }
 
 .glass-card {

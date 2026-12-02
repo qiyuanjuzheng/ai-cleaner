@@ -333,6 +333,7 @@ public struct TempDirectoryScanner: Sendable {
                     sourceBadge: sourceBadge,
                     sourceBadgeKey: sourceBadgeKey,
                     isRecentlyModified: isRecentlyModified,
+                    cleanupSnapshot: inspection.cleanupSnapshot,
                     safetyNoteMessage: safetyNoteMessage
                 )
 
@@ -430,6 +431,7 @@ public struct TempDirectoryScanner: Sendable {
                         sourceBadge: "临时文件（/tmp）",
                         sourceBadgeKey: "tmpSystem",
                         isRecentlyModified: isRecentlyModified,
+                        cleanupSnapshot: inspection.cleanupSnapshot,
                         safetyNoteMessage: safetyNoteMessage
                     )
                 )
@@ -562,6 +564,7 @@ public struct TempDirectoryScanner: Sendable {
                 }
                 return nil
             },
+            captureSnapshot: true,
             isCancelled: isCancelled
         ) else {
             return nil

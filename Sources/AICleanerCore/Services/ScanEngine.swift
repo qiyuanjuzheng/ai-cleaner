@@ -482,6 +482,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                     url: targetURL,
                     safetyGuard: nil,
                     fileManager: fileManager,
+                    captureSnapshot: true,
                     isCancelled: isCancelled
                 ) else {
                     continue
@@ -517,6 +518,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         isDirectory: inspection.isDirectory,
                         isCustom: false,
                         hardProtectionReason: hardProtectionDecision.blockReason,
+                        cleanupSnapshot: hardProtectionDecision.blockReason == nil ? inspection.cleanupSnapshot : nil,
                         hardProtectionMessage: hardProtectionDecision.localizedReason
                     )
                 )
@@ -535,6 +537,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                     url: targetURL,
                     safetyGuard: safetyGuard,
                     fileManager: fileManager,
+                    captureSnapshot: true,
                     isCancelled: isCancelled
                 ) else {
                     continue
@@ -579,6 +582,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         isDirectory: inspection.isDirectory,
                         isCustom: profile.isCustom,
                         requiresIndividualSelection: requiresIndividualSelection,
+                        cleanupSnapshot: inspection.cleanupSnapshot,
                         safetyNoteMessage: noteMessage
                     )
                 )
@@ -598,7 +602,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                 guard isDirectory else {
                     let fileCheck = safetyGuard.validateTarget(targetURL, fileManager: fileManager)
                     guard fileCheck.isAllowed,
-                          let inspection = sizer.inspect(url: targetURL, safetyGuard: safetyGuard, fileManager: fileManager, isCancelled: isCancelled) else {
+                          let inspection = sizer.inspect(url: targetURL, safetyGuard: safetyGuard, fileManager: fileManager, captureSnapshot: true, isCancelled: isCancelled) else {
                         skippedProtectedCount += 1
                         continue
                     }
@@ -629,6 +633,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                             isDirectory: false,
                             isCustom: profile.isCustom,
                             requiresIndividualSelection: requiresIndividualSelection,
+                            cleanupSnapshot: inspection.cleanupSnapshot,
                             safetyNoteMessage: noteMessage
                         )
                     )
@@ -657,6 +662,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         url: childURL,
                         safetyGuard: safetyGuard,
                         fileManager: fileManager,
+                        captureSnapshot: true,
                         isCancelled: isCancelled
                     ) else {
                         continue
@@ -675,7 +681,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                     let canonicalPath = childURL.standardizedFileURL.path
                     guard seenCleanablePaths.insert(canonicalPath).inserted else { continue }
 
-                    let snapshot = isProjectRule ? FileCleanupSnapshot.capture(at: childURL, platform: platform) : nil
+                    let snapshot = inspection.cleanupSnapshot
                     let metadata: SessionItemMetadata
                     if rule.category == .sessions {
                         metadata = sessionReader.flatSessionMetadata(
@@ -787,6 +793,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                             url: sessionURL,
                             safetyGuard: safetyGuard,
                             fileManager: fileManager,
+                            captureSnapshot: true,
                             isCancelled: isCancelled
                         ) else {
                             continue
@@ -805,7 +812,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         let canonicalPath = sessionURL.standardizedFileURL.path
                         guard seenCleanablePaths.insert(canonicalPath).inserted else { continue }
 
-                        let snapshot = FileCleanupSnapshot.capture(at: sessionURL, platform: platform)
+                        let snapshot = inspection.cleanupSnapshot
                         let metadata = sessionReader.projectSessionMetadata(
                             itemURL: sessionURL,
                             projectFolderName: projectFolderName,
@@ -896,6 +903,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         url: fileURL,
                         safetyGuard: nil,
                         fileManager: fileManager,
+                        captureSnapshot: true,
                         isCancelled: isCancelled
                     ) else {
                         continue
@@ -905,7 +913,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                     let canonicalPath = fileURL.standardizedFileURL.path
                     guard seenCleanablePaths.insert(canonicalPath).inserted else { continue }
 
-                    let snapshot = isProjectRule ? FileCleanupSnapshot.capture(at: fileURL, platform: platform) : nil
+                    let snapshot = inspection.cleanupSnapshot
                     let metadata = sessionReader.flatSessionMetadata(
                         itemURL: fileURL,
                         isDirectory: false,
@@ -1024,6 +1032,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         safetyGuard: safetyGuard,
                         safetyProfile: rule.safetyProfile,
                         fileManager: fileManager,
+                        captureSnapshot: true,
                         isCancelled: isCancelled
                     ) else {
                         continue
@@ -1051,7 +1060,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                     guard seenCleanablePaths.insert(canonicalPath).inserted else { continue }
 
                     let hasGCCompletedMarker = (try? platform.identity(at: taskURL.appendingPathComponent(".gc_meta.json"))) != nil
-                    let snapshot = FileCleanupSnapshot.capture(at: taskURL, platform: platform)
+                    let snapshot = inspection.cleanupSnapshot
                     let metadata = sessionReader.taskWorkspaceMetadata(
                         itemURL: taskURL,
                         parentFolderName: candidate.parentFolderName,

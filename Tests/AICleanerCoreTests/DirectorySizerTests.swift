@@ -76,4 +76,26 @@ final class DirectorySizerTests: XCTestCase {
         let missing = sandbox.homeURL.appendingPathComponent("does-not-exist")
         XCTAssertNil(DirectorySizer().inspect(url: missing))
     }
+
+    func testSinglePassSnapshotMatchesDirectCaptureAndDetectsNestedChanges() throws {
+        let rootDir = try sandbox.createDirectory(relativeToHome: "snapshot-parity")
+        let nested = try sandbox.createFile(relativeToHome: "snapshot-parity/sub/data.bin", byteCount: 256)
+        try sandbox.createFile(relativeToHome: "snapshot-parity/top.txt", byteCount: 64)
+
+        let sizer = DirectorySizer()
+        let inspected = try XCTUnwrap(sizer.inspect(url: rootDir, captureSnapshot: true))
+        let singlePass = try XCTUnwrap(inspected.cleanupSnapshot)
+        let direct = try XCTUnwrap(FileCleanupSnapshot.capture(at: rootDir))
+        XCTAssertEqual(singlePass, direct)
+
+        // Modifying a nested file must invalidate equality with a fresh capture.
+        try Data(repeating: 0x42, count: 300).write(to: nested)
+        let afterModify = try XCTUnwrap(FileCleanupSnapshot.capture(at: rootDir))
+        XCTAssertNotEqual(singlePass, afterModify)
+
+        // Adding a new nested file must also invalidate equality.
+        try sandbox.createFile(relativeToHome: "snapshot-parity/sub/extra.bin", byteCount: 16)
+        let afterAdd = try XCTUnwrap(FileCleanupSnapshot.capture(at: rootDir))
+        XCTAssertNotEqual(afterModify, afterAdd)
+    }
 }

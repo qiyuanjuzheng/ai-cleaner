@@ -1,3 +1,4 @@
+import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual';
 import {
   Check,
   ChevronDown,
@@ -8,7 +9,26 @@ import {
   LockOpen,
   MessageSquareText,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+function observeNonEmptyRect(
+  instance: Virtualizer<HTMLDivElement, Element>,
+  cb: (rect: { width: number; height: number }) => void
+): (() => void) | void {
+  const el = instance.scrollElement;
+  if (!el) return;
+  const emit = () => {
+    const rect = el.getBoundingClientRect();
+    if (rect.width > 0 || rect.height > 0) {
+      cb({ width: rect.width, height: rect.height });
+    }
+  };
+  emit();
+  if (typeof ResizeObserver === 'undefined') return;
+  const observer = new ResizeObserver(emit);
+  observer.observe(el);
+  return () => observer.disconnect();
+}
 import { localizeClientName, localizeItem, useI18n } from '../i18n';
 import { abbreviatePath, formatBytes, formatDateTime, revealActionTitle } from '../lib/format';
 import { RECOMMENDATION_FILL } from '../lib/theme';
@@ -65,6 +85,26 @@ export function ProjectSessionsView({
   const [sessions, setSessions] = useState<CleanableItemDTO[]>([]);
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const projectsScrollRef = useRef<HTMLDivElement | null>(null);
+  const sessionsScrollRef = useRef<HTMLDivElement | null>(null);
+
+  const projectsVirtualizer = useVirtualizer({
+    count: projects.length,
+    getScrollElement: () => projectsScrollRef.current,
+    estimateSize: (index) => (projects[index]?.workspacePath ? 52 : 38),
+    overscan: 8,
+    initialRect: { width: 260, height: 640 },
+    observeElementRect: observeNonEmptyRect,
+  });
+
+  const sessionsVirtualizer = useVirtualizer({
+    count: sessions.length,
+    getScrollElement: () => sessionsScrollRef.current,
+    estimateSize: (index) => (sessions[index]?.id === expandedSessionId ? 170 : 58),
+    overscan: 8,
+    initialRect: { width: 640, height: 640 },
+    observeElementRect: observeNonEmptyRect,
+  });
 
   const loadProjects = useCallback(async () => {
     if (!scanId || !client) {
@@ -161,7 +201,7 @@ export function ProjectSessionsView({
 
   return (
     <div className="projects-split" data-testid="project-sessions-view">
-      <div className="page-scroll projects-left">
+      <div className="page-scroll projects-left" ref={projectsScrollRef}>
         <div
           className="page-scroll-header"
           style={{
@@ -182,70 +222,87 @@ export function ProjectSessionsView({
           </button>
         </div>
 
-        <div style={{ padding: '0 8px calc(var(--dock-height, 0px) + 28px)', display: 'flex', flexDirection: 'column', gap: 3 }}>
-          {projects.map((project) => {
-            const isSelected = project.projectId === selectedProjectId;
-            return (
-              <button
-                key={project.projectId}
-                type="button"
-                onClick={() => setSelectedProjectId(project.projectId)}
-                style={{
-                  width: '100%',
-                  border: 'none',
-                  borderRadius: 8,
-                  padding: '8px 9px',
-                  textAlign: 'left',
-                  background: isSelected ? 'color-mix(in srgb, var(--fill-link) 14%, transparent)' : 'transparent',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 3,
-                }}
-                data-testid={`project-row-${project.name}`}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  {project.isProtected ? (
-                    <Lock size={13} style={{ color: 'var(--fill-risk)', flexShrink: 0 }} />
-                  ) : (
-                    <Folder size={13} style={{ color: isSelected ? 'var(--fill-link)' : 'var(--text-secondary)', flexShrink: 0 }} />
-                  )}
-                  <span
+        <div style={{ padding: '0 8px calc(var(--dock-height, 0px) + 28px)' }}>
+          <div style={{ position: 'relative', width: '100%', height: projectsVirtualizer.getTotalSize() }}>
+            {projectsVirtualizer.getVirtualItems().map((vRow) => {
+              const project = projects[vRow.index];
+              if (!project) return null;
+              const isSelected = project.projectId === selectedProjectId;
+              return (
+                <div
+                  key={project.projectId}
+                  data-index={vRow.index}
+                  ref={projectsVirtualizer.measureElement}
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    width: '100%',
+                    transform: `translateY(${vRow.start}px)`,
+                    paddingBottom: 3,
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setSelectedProjectId(project.projectId)}
                     style={{
-                      flex: 1,
-                      fontWeight: isSelected ? 600 : 500,
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
+                      width: '100%',
+                      border: 'none',
+                      borderRadius: 8,
+                      padding: '8px 9px',
+                      textAlign: 'left',
+                      background: isSelected ? 'color-mix(in srgb, var(--fill-link) 14%, transparent)' : 'transparent',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 3,
                     }}
+                    data-testid={`project-row-${project.name}`}
                   >
-                    {project.name}
-                  </span>
-                  <span className="mono-num" style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                    {project.sessionCount}
-                  </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      {project.isProtected ? (
+                        <Lock size={13} style={{ color: 'var(--fill-risk)', flexShrink: 0 }} />
+                      ) : (
+                        <Folder size={13} style={{ color: isSelected ? 'var(--fill-link)' : 'var(--text-secondary)', flexShrink: 0 }} />
+                      )}
+                      <span
+                        style={{
+                          flex: 1,
+                          fontWeight: isSelected ? 600 : 500,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {project.name}
+                      </span>
+                      <span className="mono-num" style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                        {project.sessionCount}
+                      </span>
+                    </div>
+                    {project.workspacePath && (
+                      <div
+                        className="mono-path"
+                        style={{
+                          fontSize: 10.5,
+                          color: 'var(--text-tertiary)',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                        title={project.workspacePath}
+                      >
+                        {abbreviatePath(project.workspacePath, platform)}
+                      </div>
+                    )}
+                  </button>
                 </div>
-                {project.workspacePath && (
-                  <div
-                    className="mono-path"
-                    style={{
-                      fontSize: 10.5,
-                      color: 'var(--text-tertiary)',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                    }}
-                    title={project.workspacePath}
-                  >
-                    {abbreviatePath(project.workspacePath, platform)}
-                  </div>
-                )}
-              </button>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       </div>
 
-      <div className="page-scroll projects-right">
+      <div className="page-scroll projects-right" ref={sessionsScrollRef}>
         {activeProject && (
           <>
             <div
@@ -359,157 +416,168 @@ export function ProjectSessionsView({
                   {ageFilter === 'all' ? t('projects.noSessions') : t('projects.noSessions90d')}
                 </div>
               ) : (
-                sessions.map((session) => {
-                  const isExpanded = expandedSessionId === session.id;
-                  const localized = localizeItem(session, translator);
-                  const isLocked = Boolean(localized.hardProtectionReason);
-                  const recColor = RECOMMENDATION_FILL[session.recommendation];
-                  return (
-                    <div
-                      key={session.id}
-                      style={{
-                        borderBottom: '1px solid var(--divider)',
-                        padding: '8px 4px',
-                      }}
-                      data-testid="project-session-row"
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-                        {isLocked ? (
-                          <span className="check-btn locked" title={localized.hardProtectionReason}>
-                            <Lock size={11} />
-                          </span>
-                        ) : (
+                <div style={{ position: 'relative', width: '100%', height: sessionsVirtualizer.getTotalSize() }}>
+                  {sessionsVirtualizer.getVirtualItems().map((vRow) => {
+                    const session = sessions[vRow.index];
+                    if (!session) return null;
+                    const isExpanded = expandedSessionId === session.id;
+                    const localized = localizeItem(session, translator);
+                    const isLocked = Boolean(localized.hardProtectionReason);
+                    const recColor = RECOMMENDATION_FILL[session.recommendation];
+                    return (
+                      <div
+                        key={session.id}
+                        data-index={vRow.index}
+                        ref={sessionsVirtualizer.measureElement}
+                        style={{
+                          position: 'absolute',
+                          top: 0,
+                          left: 0,
+                          width: '100%',
+                          transform: `translateY(${vRow.start}px)`,
+                          borderBottom: '1px solid var(--divider)',
+                          padding: '8px 4px',
+                        }}
+                        data-testid="project-session-row"
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                          {isLocked ? (
+                            <span className="check-btn locked" title={localized.hardProtectionReason}>
+                              <Lock size={11} />
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              className={`check-btn ${session.selected ? 'checked' : ''}`}
+                              style={{ '--check-color': recColor } as React.CSSProperties}
+                              disabled={isBusy}
+                              onClick={() => void onToggleSessionItem(session, activeProject.projectId, showsAllClients)}
+                              aria-label={t('projects.selectSessionAria', { title: localized.preferredTitle })}
+                            >
+                              {session.selected && <Check size={12} strokeWidth={3} />}
+                            </button>
+                          )}
+
                           <button
                             type="button"
-                            className={`check-btn ${session.selected ? 'checked' : ''}`}
-                            style={{ '--check-color': recColor } as React.CSSProperties}
-                            disabled={isBusy}
-                            onClick={() => void onToggleSessionItem(session, activeProject.projectId, showsAllClients)}
-                            aria-label={t('projects.selectSessionAria', { title: localized.preferredTitle })}
+                            aria-expanded={isExpanded}
+                            onClick={() => setExpandedSessionId(isExpanded ? null : session.id)}
+                            data-testid="session-expand-btn"
+                            style={{
+                              flex: 1,
+                              minWidth: 0,
+                              border: 'none',
+                              background: 'transparent',
+                              textAlign: 'left',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 8,
+                              padding: '4px 0',
+                            }}
                           >
-                            {session.selected && <Check size={12} strokeWidth={3} />}
-                          </button>
-                        )}
-
-                        <button
-                          type="button"
-                          aria-expanded={isExpanded}
-                          onClick={() => setExpandedSessionId(isExpanded ? null : session.id)}
-                          data-testid="session-expand-btn"
-                          style={{
-                            flex: 1,
-                            minWidth: 0,
-                            border: 'none',
-                            background: 'transparent',
-                            textAlign: 'left',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 8,
-                            padding: '4px 0',
-                          }}
-                        >
-                          {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div
-                              style={{
-                                fontWeight: 600,
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap',
-                              }}
-                            >
-                              {localized.preferredTitle}
-                            </div>
-                            <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', display: 'flex', gap: 8 }}>
-                              <span>{localized.clientName}</span>
-                              <span className="mono-num">{formatDateTime(session.modifiedAt, locale)}</span>
-                            </div>
-                          </div>
-                          <span className="mono-num" style={{ fontSize: 12, color: 'var(--text-secondary)', flexShrink: 0 }}>
-                            {formatBytes(session.sizeBytes)}
-                          </span>
-                        </button>
-
-                        <button
-                          type="button"
-                          className="row-action-btn"
-                          title={t('items.row.viewFullTitleAria')}
-                          onClick={() => onInspectFullTitle(session)}
-                        >
-                          <MessageSquareText size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          className="row-action-btn"
-                          title={revealActionTitle(platform, locale)}
-                          onClick={() => onRevealItem(session)}
-                        >
-                          <FolderOpen size={13} />
-                        </button>
-                      </div>
-
-                      <Presence present={isExpanded} exitDuration="exit">
-                        <div
-                          className="session-detail-panel"
-                          data-testid="session-detail-panel"
-                          style={{
-                            marginLeft: 38,
-                            marginTop: 6,
-                            padding: '8px 12px',
-                            borderRadius: 10,
-                            background: 'var(--surface-muted)',
-                            fontSize: 12,
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: 6,
-                          }}
-                        >
-                          <div style={{ userSelect: 'text' }}>{localized.hardProtectionReason || localized.safetyNote}</div>
-                          <div className="mono-path" style={{ fontSize: 11, color: 'var(--text-secondary)', wordBreak: 'break-all', userSelect: 'text' }}>
-                            {session.path}
-                          </div>
-
-                          {session.artifacts && session.artifacts.length > 0 && (
-                            <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                              <div style={{ fontWeight: 600, fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                                {t('projects.artifactsLabel', { count: session.artifacts.length })}
+                            {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div
+                                style={{
+                                  fontWeight: 600,
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {localized.preferredTitle}
                               </div>
-                              {session.artifacts.map((art) => {
-                                const localizedArt = localizeItem(art, translator);
-                                const artLocked = Boolean(localizedArt.hardProtectionReason);
-                                return (
-                                  <div key={art.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                    {artLocked ? (
-                                      <span className="check-btn locked">
-                                        <Lock size={10} />
-                                      </span>
-                                    ) : (
-                                      <button
-                                        type="button"
-                                        className={`check-btn ${art.selected ? 'checked' : ''}`}
-                                        style={{ '--check-color': RECOMMENDATION_FILL[art.recommendation] } as React.CSSProperties}
-                                        disabled={isBusy}
-                                        onClick={() => void onToggleSessionItem(art, activeProject.projectId, showsAllClients)}
-                                      >
-                                        {art.selected && <Check size={11} strokeWidth={3} />}
-                                      </button>
-                                    )}
-                                    <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                      {localizedArt.preferredTitle}
-                                    </span>
-                                    <span className="mono-num" style={{ color: 'var(--text-secondary)' }}>
-                                      {formatBytes(art.sizeBytes)}
-                                    </span>
-                                  </div>
-                                );
-                              })}
+                              <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', display: 'flex', gap: 8 }}>
+                                <span>{localized.clientName}</span>
+                                <span className="mono-num">{formatDateTime(session.modifiedAt, locale)}</span>
+                              </div>
                             </div>
-                          )}
+                            <span className="mono-num" style={{ fontSize: 12, color: 'var(--text-secondary)', flexShrink: 0 }}>
+                              {formatBytes(session.sizeBytes)}
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            className="row-action-btn"
+                            title={t('items.row.viewFullTitleAria')}
+                            onClick={() => onInspectFullTitle(session)}
+                          >
+                            <MessageSquareText size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className="row-action-btn"
+                            title={revealActionTitle(platform, locale)}
+                            onClick={() => onRevealItem(session)}
+                          >
+                            <FolderOpen size={13} />
+                          </button>
                         </div>
-                      </Presence>
-                    </div>
-                  );
-                })
+
+                        <Presence present={isExpanded} exitDuration="exit">
+                          <div
+                            className="session-detail-panel"
+                            data-testid="session-detail-panel"
+                            style={{
+                              marginLeft: 38,
+                              marginTop: 6,
+                              padding: '8px 12px',
+                              borderRadius: 10,
+                              background: 'var(--surface-muted)',
+                              fontSize: 12,
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 6,
+                            }}
+                          >
+                            <div style={{ userSelect: 'text' }}>{localized.hardProtectionReason || localized.safetyNote}</div>
+                            <div className="mono-path" style={{ fontSize: 11, color: 'var(--text-secondary)', wordBreak: 'break-all', userSelect: 'text' }}>
+                              {session.path}
+                            </div>
+
+                            {session.artifacts && session.artifacts.length > 0 && (
+                              <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                <div style={{ fontWeight: 600, fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                                  {t('projects.artifactsLabel', { count: session.artifacts.length })}
+                                </div>
+                                {session.artifacts.map((art) => {
+                                  const localizedArt = localizeItem(art, translator);
+                                  const artLocked = Boolean(localizedArt.hardProtectionReason);
+                                  return (
+                                    <div key={art.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                      {artLocked ? (
+                                        <span className="check-btn locked">
+                                          <Lock size={10} />
+                                        </span>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          className={`check-btn ${art.selected ? 'checked' : ''}`}
+                                          style={{ '--check-color': RECOMMENDATION_FILL[art.recommendation] } as React.CSSProperties}
+                                          disabled={isBusy}
+                                          onClick={() => void onToggleSessionItem(art, activeProject.projectId, showsAllClients)}
+                                        >
+                                          {art.selected && <Check size={11} strokeWidth={3} />}
+                                        </button>
+                                      )}
+                                      <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                        {localizedArt.preferredTitle}
+                                      </span>
+                                      <span className="mono-num" style={{ color: 'var(--text-secondary)' }}>
+                                        {formatBytes(art.sizeBytes)}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        </Presence>
+                      </div>
+                    );
+                  })}
+                </div>
               )}
             </div>
           </>

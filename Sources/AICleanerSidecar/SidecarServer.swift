@@ -49,6 +49,26 @@ actor SidecarServer {
         let isProjectScope: Bool
     }
 
+    private struct QueryCacheKey: Equatable {
+        let scanID: String
+        let reportRevision: Int
+        let projectID: SessionProjectID?
+        let projectClientID: String?
+        let scope: RPCValue?
+        let filter: RPCValue?
+        let sort: ScanItemSort
+        let groupBy: ScanItemGroupBy
+    }
+
+    private struct CachedQuery {
+        let key: QueryCacheKey
+        let total: Int
+        let isProjectScope: Bool
+        let buckets: ScanItemBuckets
+        let projectBuckets: ScanItemProjectBuckets?
+        let orderedItems: [CleanableItem]
+    }
+
     private struct Preview {
         let token: String
         let scanID: String
@@ -94,6 +114,7 @@ actor SidecarServer {
     private var activeScanCancelFlag: CoreLock<Bool>?
     private var scanTask: Task<Void, Never>?
     private var session: Session?
+    private var cachedQuery: CachedQuery?
     private var reportRevision = 0
     private var selectionRevision = 0
     private var selectedIDs: Set<String> = []
@@ -457,6 +478,7 @@ actor SidecarServer {
         activeScanCancelFlag = cancelFlag
         lastProgressAt = nil
         session = nil
+        cachedQuery = nil
         replaceSelection([])
         preview = nil
         uninstallPreview = nil
@@ -520,6 +542,7 @@ actor SidecarServer {
                 let next = Session(id: id, report: report, snapshots: snapshots, protectedPaths: paths,
                                    excludedItems: excludedItems, platform: platform)
                 session = next
+                cachedQuery = nil
                 reportRevision += 1
                 params["status"] = .string("completed")
                 params["summary"] = RPCWire.summary(next.report)
@@ -594,54 +617,74 @@ actor SidecarServer {
         let offset = try optionalInt("offset", in: params) ?? 0
         let limit = try optionalInt("limit", in: params) ?? 200
         guard offset >= 0, (1...200).contains(limit) else { throw RPCError.invalidParams }
-        let scoped = try scopedItems(params, scan: scan, project: project)
-        let items = sort.sorting(scoped.filtered)
-        let buckets = ScanItemBuckets(items: items)
-        let fullySelected = ScanItemSelection.fullySelectedSections(in: buckets.bulkSelectable, selectedIDs: selectedIDs)
-        let groups = buckets.sections.map { section in
+
+        let cacheKey = QueryCacheKey(
+            scanID: scan.id,
+            reportRevision: reportRevision,
+            projectID: project?.project.id,
+            projectClientID: project?.clientID,
+            scope: params["scope"],
+            filter: params["filter"],
+            sort: sort,
+            groupBy: groupBy
+        )
+
+        let resolved: CachedQuery
+        if let cachedQuery, cachedQuery.key == cacheKey {
+            resolved = cachedQuery
+        } else {
+            let scoped = try scopedItems(params, scan: scan, project: project)
+            let items = sort.sorting(scoped.filtered)
+            let buckets = ScanItemBuckets(items: items)
+            let projectBuckets = groupBy == .project ? ScanItemProjectBuckets(items: items, catalog: scan.catalog) : nil
+            let orderedItems = projectBuckets?.sections.flatMap(\.items) ?? buckets.sections.flatMap(\.items)
+            resolved = CachedQuery(
+                key: cacheKey,
+                total: items.count,
+                isProjectScope: scoped.isProjectScope,
+                buckets: buckets,
+                projectBuckets: projectBuckets,
+                orderedItems: orderedItems
+            )
+            self.cachedQuery = resolved
+        }
+
+        let selectedIDs = self.selectedIDs
+        let fullySelected = ScanItemSelection.fullySelectedSections(in: resolved.buckets.bulkSelectable, selectedIDs: selectedIDs)
+        let groups = resolved.buckets.sections.map { section in
             RPCValue.object([
                 "recommendation": .string(section.recommendation.rawValue), "itemCount": .count(section.items.count),
                 "totalBytes": .integer(section.totalBytes), "allBulkSelected": .bool(fullySelected.contains(section.recommendation))
             ])
         }
-        let selectedIDs = self.selectedIDs
-        let orderedItems: [CleanableItem]
-        let projectGroupsPayload: [RPCValue]?
-        if groupBy == .project {
-            let projectBuckets = ScanItemProjectBuckets(items: items, catalog: scan.catalog)
-            orderedItems = projectBuckets.sections.flatMap(\.items)
-            projectGroupsPayload = projectBuckets.sections.map { section in
-                let bulkIDs = section.items.lazy.filter(\.isBulkSelectable).map(\.id)
-                let isAllBulkSelected = section.bulkSelectableCount > 0 && bulkIDs.allSatisfy(selectedIDs.contains)
-                let path = section.project.workspacePath
-                let isProtected = path.map(scan.protectedPaths.contains) ?? false
-                var fields: [String: RPCValue] = [
-                    "projectId": .string(projectID(section.project)),
-                    "name": .string(section.project.name),
-                    "itemCount": .count(section.items.count),
-                    "totalBytes": .integer(section.totalBytes),
-                    "bulkSelectableCount": .count(section.bulkSelectableCount),
-                    "individualOnlyCount": .count(section.individualOnlyCount),
-                    "allBulkSelected": .bool(isAllBulkSelected),
-                    "isProtected": .bool(isProtected),
-                ]
-                if let path { fields["workspacePath"] = .string(path) }
-                return .object(fields)
-            }
-        } else {
-            orderedItems = buckets.sections.flatMap(\.items)
-            projectGroupsPayload = nil
+        let projectGroupsPayload: [RPCValue]? = resolved.projectBuckets?.sections.map { section in
+            let bulkIDs = section.items.lazy.filter(\.isBulkSelectable).map(\.id)
+            let isAllBulkSelected = section.bulkSelectableCount > 0 && bulkIDs.allSatisfy(selectedIDs.contains)
+            let path = section.project.workspacePath
+            let isProtected = path.map(scan.protectedPaths.contains) ?? false
+            var fields: [String: RPCValue] = [
+                "projectId": .string(projectID(section.project)),
+                "name": .string(section.project.name),
+                "itemCount": .count(section.items.count),
+                "totalBytes": .integer(section.totalBytes),
+                "bulkSelectableCount": .count(section.bulkSelectableCount),
+                "individualOnlyCount": .count(section.individualOnlyCount),
+                "allBulkSelected": .bool(isAllBulkSelected),
+                "isProtected": .bool(isProtected),
+            ]
+            if let path { fields["workspacePath"] = .string(path) }
+            return .object(fields)
         }
-        let page = orderedItems.dropFirst(min(offset, orderedItems.count)).prefix(limit)
+        let page = resolved.orderedItems.dropFirst(min(offset, resolved.orderedItems.count)).prefix(limit)
         let rows = Array(page.map { item in
             let row = RPCWire.item(item, selected: selectedIDs)
-            guard scoped.isProjectScope, var fields = row.object else { return row }
+            guard resolved.isProjectScope, var fields = row.object else { return row }
             let artifacts = scan.catalog.artifacts(for: item).compactMap { scan.itemsByID[$0.id] }
             fields["artifacts"] = .array(artifacts.map { RPCWire.item($0, selected: selectedIDs) })
             return .object(fields)
         })
         var reply: [String: RPCValue] = [
-            "reportRevision": .count(reportRevision), "total": .count(items.count),
+            "reportRevision": .count(reportRevision), "total": .count(resolved.total),
             "groups": .array(groups), "items": .array(rows)
         ]
         if let projectGroupsPayload {

@@ -3,11 +3,26 @@ import FoundationEssentials
 #else
 import Foundation
 #endif
+import Dispatch
 
 /// Discovers client-owned worktrees from Git registrations in repositories already known to this scan.
 struct RepoWorktreeScanner: Sendable {
     static let badgeKey = "repoWorktree"
     private static let maxAncestorLevels = 8
+    private static let maxConcurrentWorkers = 6
+
+    private struct Candidate: Sendable {
+        let repo: URL
+        let common: URL
+        let checkout: URL
+        let profile: AIClientProfile
+    }
+
+    private enum CandidateOutcome: Sendable {
+        case item(clientID: String, item: CleanableItem)
+        case skipped(clientID: String)
+        case ignored
+    }
 
     struct Result {
         var itemsByClient: [String: [CleanableItem]] = [:]
@@ -48,7 +63,7 @@ struct RepoWorktreeScanner: Sendable {
         let foldedPaths = Set(existingPaths.map { $0.lowercased() })
         let foldedDirectories = Set(existingDirectories.map { $0.lowercased() })
         var seen = Set<Data>()
-        var result = Result()
+        var candidates: [Candidate] = []
         for common in discoverRepositories(workspaceHints: workspaceHints, commonGitDirHints: commonGitDirHints,
                                            isCancelled: isCancelled) {
             if isCancelled() { break }
@@ -75,48 +90,96 @@ struct RepoWorktreeScanner: Sendable {
                 PlatformPath.forEachAncestor(of: checkoutKey) {
                     if priorDirectories.contains($0) { alreadyCovered = true }
                 }
-                guard !alreadyCovered else { continue }
+                guard !alreadyCovered, seen.insert(identityKey).inserted else { continue }
+                candidates.append(Candidate(repo: repo, common: common, checkout: checkout, profile: declaration.profile))
+            }
+        }
 
-                let profile = declaration.profile
-                guard safetyGuard.validateTarget(checkout, safetyProfile: .repoWorktree).isAllowed else {
-                    result.skippedByClient[profile.id, default: 0] += 1
-                    continue
+        guard !candidates.isEmpty, !isCancelled() else { return Result() }
+
+        let workItems = candidates
+        let workerCount = min(workItems.count, Self.maxConcurrentWorkers)
+        let outcomesLock = CoreLock(initialState: [CandidateOutcome](repeating: .ignored, count: workItems.count))
+        let nextIndex = CoreLock(initialState: 0)
+        if workerCount == 1 {
+            let outcome = inspectCandidate(workItems[0], isCancelled: isCancelled)
+            outcomesLock.withLock { $0[0] = outcome }
+        } else {
+            DispatchQueue.concurrentPerform(iterations: workerCount) { _ in
+                while !isCancelled() {
+                    let index: Int? = nextIndex.withLock { cursor in
+                        guard cursor < workItems.count else { return nil }
+                        let current = cursor
+                        cursor += 1
+                        return current
+                    }
+                    guard let index else { break }
+                    let outcome = inspectCandidate(workItems[index], isCancelled: isCancelled)
+                    outcomesLock.withLock { $0[index] = outcome }
                 }
-                guard let registration = git.inspectWorktree(at: checkout, checkDirtyStatus: false,
-                                                             expectedCommonGitDir: common) else { continue }
-                guard !registration.isLocked, !Self.hasGitLock(in: registration, platform: platform) else {
-                    result.skippedByClient[profile.id, default: 0] += 1
-                    continue
-                }
-                guard let inspection = sizer.inspect(url: checkout, safetyGuard: safetyGuard, safetyProfile: .repoWorktree,
-                                                    isCancelled: isCancelled), !isCancelled() else { continue }
-                guard inspection.protectedDescendantReason == nil else {
-                    result.skippedByClient[profile.id, default: 0] += 1
-                    continue
-                }
-                guard let snapshot = FileCleanupSnapshot.capture(at: checkout, platform: platform, isCancelled: isCancelled),
-                      snapshot.modifiedAt != nil,
-                      let registrationSnapshot = FileCleanupSnapshot.capture(at: registration.gitDirURL, platform: platform,
-                                                                             isCancelled: isCancelled),
-                      let status = git.inspectWorktree(at: checkout, expectedCommonGitDir: common),
-                      !status.isLocked, !isCancelled() else { continue }
-                guard seen.insert(identityKey).inserted else { continue }
-                let note = Self.guidance(for: status)
-                let name = checkout.lastPathComponent
-                result.itemsByClient[profile.id, default: []].append(CleanableItem(
-                    clientID: profile.id, clientName: profile.name, ruleID: "\(profile.id)-repo-worktrees",
-                    displayName: "\(repo.lastPathComponent) / \(name)", fileName: name, url: checkout,
-                    category: .sessions, recommendation: .reviewSuggested, safetyNote: note.text,
-                    sizeBytes: inspection.sizeBytes, fileCount: inspection.fileCount, modifiedAt: inspection.modifiedAt,
-                    isDirectory: true, isCustom: false, requiresIndividualSelection: true,
-                    sessionProjectName: repo.lastPathComponent, sourceBadge: "仓库内 Worktree", sourceBadgeKey: Self.badgeKey,
-                    projectEvidence: .reported(normalize(repo)), cleanupSnapshot: snapshot,
-                    safetyNoteMessage: LocalizedMessage(key: note.key), safetyProfile: .repoWorktree,
-                    worktreeSubpath: ".", worktreeRegistrationSnapshot: registrationSnapshot
-                ))
+            }
+        }
+
+        var result = Result()
+        for outcome in outcomesLock.withLock({ $0 }) {
+            switch outcome {
+            case let .item(clientID, item):
+                result.itemsByClient[clientID, default: []].append(item)
+            case let .skipped(clientID):
+                result.skippedByClient[clientID, default: 0] += 1
+            case .ignored:
+                break
             }
         }
         return result
+    }
+
+    private func inspectCandidate(_ candidate: Candidate, isCancelled: @escaping @Sendable () -> Bool) -> CandidateOutcome {
+        let profile = candidate.profile
+        let checkout = candidate.checkout
+        let repo = candidate.repo
+        let common = candidate.common
+
+        guard safetyGuard.validateTarget(checkout, safetyProfile: .repoWorktree).isAllowed else {
+            return .skipped(clientID: profile.id)
+        }
+        guard let registration = git.inspectWorktree(at: checkout, checkDirtyStatus: false,
+                                                     expectedCommonGitDir: common) else {
+            return .ignored
+        }
+        guard !registration.isLocked, !Self.hasGitLock(in: registration, platform: platform) else {
+            return .skipped(clientID: profile.id)
+        }
+        guard let inspection = sizer.inspect(url: checkout, safetyGuard: safetyGuard, safetyProfile: .repoWorktree,
+                                             captureSnapshot: true, isCancelled: isCancelled),
+              !isCancelled() else {
+            return .ignored
+        }
+        guard inspection.protectedDescendantReason == nil else {
+            return .skipped(clientID: profile.id)
+        }
+        guard let snapshot = inspection.cleanupSnapshot,
+              snapshot.modifiedAt != nil,
+              let registrationSnapshot = FileCleanupSnapshot.capture(at: registration.gitDirURL, platform: platform,
+                                                                     isCancelled: isCancelled),
+              let status = git.inspectWorktree(at: checkout, expectedCommonGitDir: common),
+              !status.isLocked, !isCancelled() else {
+            return .ignored
+        }
+        let note = Self.guidance(for: status)
+        let name = checkout.lastPathComponent
+        let item = CleanableItem(
+            clientID: profile.id, clientName: profile.name, ruleID: "\(profile.id)-repo-worktrees",
+            displayName: "\(repo.lastPathComponent) / \(name)", fileName: name, url: checkout,
+            category: .sessions, recommendation: .reviewSuggested, safetyNote: note.text,
+            sizeBytes: inspection.sizeBytes, fileCount: inspection.fileCount, modifiedAt: inspection.modifiedAt,
+            isDirectory: true, isCustom: false, requiresIndividualSelection: true,
+            sessionProjectName: repo.lastPathComponent, sourceBadge: "仓库内 Worktree", sourceBadgeKey: Self.badgeKey,
+            projectEvidence: .reported(normalize(repo)), cleanupSnapshot: snapshot,
+            safetyNoteMessage: LocalizedMessage(key: note.key), safetyProfile: .repoWorktree,
+            worktreeSubpath: ".", worktreeRegistrationSnapshot: registrationSnapshot
+        )
+        return .item(clientID: profile.id, item: item)
     }
 
     private func discoverRepositories(

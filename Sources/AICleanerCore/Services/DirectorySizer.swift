@@ -12,26 +12,31 @@ public struct PathInspectionResult: Sendable {
     public let isDirectory: Bool
     /// 若在目录内发现受保护文件/目录，记录首个命中信息以触发安全拦截
     public let protectedDescendantReason: String?
+    /// 当 `captureSnapshot == true` 且完整遍历无异常时，单次遍历同步捕获的 TOCTOU 快照
+    public let cleanupSnapshot: FileCleanupSnapshot?
 
     public init(
         sizeBytes: Int64,
         fileCount: Int,
         modifiedAt: Date,
         isDirectory: Bool,
-        protectedDescendantReason: String? = nil
+        protectedDescendantReason: String? = nil,
+        cleanupSnapshot: FileCleanupSnapshot? = nil
     ) {
         self.sizeBytes = sizeBytes
         self.fileCount = fileCount
         self.modifiedAt = modifiedAt
         self.isDirectory = isDirectory
         self.protectedDescendantReason = protectedDescendantReason
+        self.cleanupSnapshot = cleanupSnapshot
     }
 }
 
 /// 严格只读的目录体积与元数据计算器：
 /// - 全部经由 `PlatformAdapter` 读取文件身份与目录子项，不修改任何文件或目录属性；
 /// - 绝不递归穿透符号链接或 Windows 重解析点/目录联接，避免循环引用、越界与重复计费；
-/// - 同步检测内部是否存在受保护的凭据/配置/数据库文件或特殊系统节点。
+/// - 同步检测内部是否存在受保护的凭据/配置/数据库文件或特殊系统节点；
+/// - 可选在同一次遍历内构建 `FileCleanupSnapshot`，消除二次全树递归扫描。
 public struct DirectorySizer: Sendable {
     public let platform: any PlatformAdapter
 
@@ -45,6 +50,7 @@ public struct DirectorySizer: Sendable {
         safetyProfile: RuleSafetyProfile = .standard,
         fileManager: FileManager = .default,
         descendantValidator: ((URL, FileIdentity) -> String?)? = nil,
+        captureSnapshot: Bool = false,
         isCancelled: @Sendable () -> Bool = { Task.isCancelled }
     ) -> PathInspectionResult? {
         if isCancelled() {
@@ -66,6 +72,7 @@ public struct DirectorySizer: Sendable {
 
         let isDirectory = rootIdentity.kind == .directory
         var latestModified = rootIdentity.modifiedAt
+        var snapshotBuilder = captureSnapshot ? FileCleanupSnapshot.Builder(rootIdentity: rootIdentity) : nil
 
         if !isDirectory {
             return PathInspectionResult(
@@ -73,7 +80,8 @@ public struct DirectorySizer: Sendable {
                 fileCount: 1,
                 modifiedAt: latestModified,
                 isDirectory: false,
-                protectedDescendantReason: nil
+                protectedDescendantReason: nil,
+                cleanupSnapshot: snapshotBuilder?.finishNonDirectory()
             )
         }
 
@@ -81,17 +89,20 @@ public struct DirectorySizer: Sendable {
         var totalFiles = 0
         var protectedReason: String?
 
-        var dirStack: [URL] = [url]
-        while let currentDir = dirStack.popLast(), protectedReason == nil {
+        var dirStack: [(url: URL, prefix: String)] = [(url, "")]
+        while let current = dirStack.popLast(), protectedReason == nil {
             if isCancelled() {
+                snapshotBuilder?.invalidate()
                 break
             }
+            let currentDir = current.url
             let children: [URL]
             do {
                 children = try withCoreAutoreleasePool {
                     try platform.contentsOfDirectory(at: currentDir)
                 }
             } catch {
+                snapshotBuilder?.invalidate()
                 if safetyGuard != nil && (platform.platform != .macos || safetyProfile == .repoWorktree) {
                     protectedReason = "无法检查目录：\(currentDir.lastPathComponent)"
                 }
@@ -100,9 +111,11 @@ public struct DirectorySizer: Sendable {
 
             for childURL in children {
                 if isCancelled() {
+                    snapshotBuilder?.invalidate()
                     break
                 }
                 guard let identity = try? platform.identity(at: childURL) else {
+                    snapshotBuilder?.invalidate()
                     if safetyGuard != nil && (platform.platform != .macos || safetyProfile == .repoWorktree) {
                         protectedReason = "无法检查目录内的条目：\(childURL.lastPathComponent)"
                         break
@@ -136,6 +149,15 @@ public struct DirectorySizer: Sendable {
                     break
                 }
 
+                let relativePath: String
+                if snapshotBuilder != nil {
+                    let name = childURL.lastPathComponent
+                    relativePath = current.prefix.isEmpty ? name : "\(current.prefix)/\(name)"
+                    snapshotBuilder?.recordDescendant(relativePath: relativePath, identity: identity)
+                } else {
+                    relativePath = ""
+                }
+
                 if identity.modifiedAt > latestModified {
                     latestModified = identity.modifiedAt
                 }
@@ -151,17 +173,22 @@ public struct DirectorySizer: Sendable {
                     totalBytes += max(0, identity.size)
                     totalFiles += 1
                 } else if childIsDir {
-                    dirStack.append(childURL)
+                    dirStack.append((childURL, relativePath))
                 }
             }
         }
+
+        let snapshot = (protectedReason == nil && !isCancelled())
+            ? snapshotBuilder?.finishDirectory(at: url, platform: platform)
+            : nil
 
         return PathInspectionResult(
             sizeBytes: totalBytes,
             fileCount: totalFiles,
             modifiedAt: latestModified,
             isDirectory: true,
-            protectedDescendantReason: protectedReason
+            protectedDescendantReason: protectedReason,
+            cleanupSnapshot: snapshot
         )
     }
 }

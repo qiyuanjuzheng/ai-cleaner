@@ -17,20 +17,109 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ClientLogo } from '../components/ClientLogo';
 import { Presence, useRetainedValue } from '../components/Presence';
 import { useI18n } from '../i18n';
 import { EN_PROFILE_COPY, EN_RULE_COPY } from '../i18n/rules.en.generated';
 import {
   categoryDisplayName,
-  formatBytes,
   formatDateTime,
   recommendationDisplayName,
 } from '../lib/format';
 import type { PluginRegistryEntry, RegistryFetchResponse } from '../lib/pluginHost';
-import type { BuiltInClientPackDTO, InstalledPluginDTO, PlatformKind } from '../rpc/types';
+import {
+  type PluginLogoSet,
+  resolveThemedPluginLogoSrc,
+  sanitizePluginAccentColor,
+} from '../lib/theme';
+import type {
+  BuiltInClientPackDTO,
+  InstalledPluginDTO,
+  PlatformKind,
+  PluginKind,
+} from '../rpc/types';
 import './PluginsView.css';
+
+interface PluginCardIconProps {
+  id: string;
+  kind: PluginKind;
+  effectiveTheme: 'light' | 'dark';
+  installedLogos?: PluginLogoSet;
+  registryLogos?: PluginLogoSet;
+  accentColor?: string;
+}
+
+function PluginCardIcon({
+  id,
+  kind,
+  effectiveTheme,
+  installedLogos,
+  registryLogos,
+  accentColor,
+}: PluginCardIconProps) {
+  const [extImgFailed, setExtImgFailed] = useState(false);
+  const registryLogoSrc = resolveThemedPluginLogoSrc(registryLogos, effectiveTheme);
+  const extensionLogoSrc =
+    kind === 'extension'
+      ? resolveThemedPluginLogoSrc(installedLogos, effectiveTheme) ?? registryLogoSrc
+      : null;
+
+  useEffect(() => {
+    setExtImgFailed(false);
+  }, [id, extensionLogoSrc]);
+
+  if (kind === 'client') {
+    return (
+      <ClientLogo
+        clientId={id}
+        effectiveTheme={effectiveTheme}
+        size={32}
+        fallbackLogoSrc={registryLogoSrc}
+        fallbackAccentColor={accentColor}
+      />
+    );
+  }
+
+  if (extensionLogoSrc && !extImgFailed) {
+    return (
+      <img
+        key={extensionLogoSrc}
+        src={extensionLogoSrc}
+        alt=""
+        aria-hidden="true"
+        width={32}
+        height={32}
+        onError={() => setExtImgFailed(true)}
+        style={{
+          width: 32,
+          height: 32,
+          borderRadius: 8,
+          objectFit: 'contain',
+          flexShrink: 0,
+        }}
+      />
+    );
+  }
+
+  const safeAccent = sanitizePluginAccentColor(accentColor);
+  return (
+    <span
+      className="plugin-icon-shell"
+      aria-hidden="true"
+      style={
+        safeAccent
+          ? {
+              background: `color-mix(in srgb, ${safeAccent} 18%, transparent)`,
+              color: safeAccent,
+            }
+          : undefined
+      }
+    >
+      <Puzzle size={17} />
+    </span>
+  );
+}
 
 export interface PluginsViewProps {
   visible: boolean;
@@ -513,13 +602,14 @@ export function PluginsView({
                     data-testid={`plugin-card-${plugin.id}`}
                   >
                     <div className="plugin-card-main">
-                      {plugin.kind === 'client' ? (
-                        <ClientLogo clientId={plugin.id} effectiveTheme={effectiveTheme} size={32} />
-                      ) : (
-                        <span className="plugin-icon-shell" aria-hidden="true">
-                          <Puzzle size={17} />
-                        </span>
-                      )}
+                      <PluginCardIcon
+                        id={plugin.id}
+                        kind={plugin.kind}
+                        effectiveTheme={effectiveTheme}
+                        installedLogos={plugin}
+                        registryLogos={registryResponse?.pluginIcons?.[plugin.id]}
+                        accentColor={plugin.accentColor ?? registryMatch?.accentColor}
+                      />
 
                       <div className="plugin-card-body">
                         <div className="plugin-card-title-row">
@@ -931,13 +1021,14 @@ export function PluginsView({
                       data-testid={`registry-card-${entry.id}`}
                     >
                       <div className="plugin-card-main">
-                        {entry.kind === 'client' ? (
-                          <ClientLogo clientId={entry.id} effectiveTheme={effectiveTheme} size={32} />
-                        ) : (
-                          <span className="plugin-icon-shell" aria-hidden="true">
-                            <Puzzle size={17} />
-                          </span>
-                        )}
+                        <PluginCardIcon
+                          id={entry.id}
+                          kind={entry.kind}
+                          effectiveTheme={effectiveTheme}
+                          installedLogos={installed}
+                          registryLogos={registryResponse?.pluginIcons?.[entry.id]}
+                          accentColor={installed?.accentColor ?? entry.accentColor}
+                        />
 
                         <div className="plugin-card-body">
                           <div className="plugin-card-title-row">
@@ -1082,23 +1173,6 @@ export function PluginsView({
                   <span>{t('plugins.modal.uninstallWarning')}</span>
                 </div>
               )}
-
-              <div className="plugins-modal-files">
-                <span className="plugins-modal-files-heading">{t('plugins.modal.filesHeading')}</span>
-                <div className="plugins-modal-file-list">
-                  {Object.entries(retainedInstall.entry.files).map(([fileName, digest]) => (
-                    <div key={fileName} className="plugins-modal-file-row">
-                      <div className="plugins-modal-file-head">
-                        <span className="plugins-modal-file-name mono-path">{fileName}</span>
-                        <span className="plugins-modal-file-size mono-num">
-                          {formatBytes(digest.bytes)}
-                        </span>
-                      </div>
-                      <span className="plugins-modal-file-hash mono-path">{digest.sha256}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
 
               <div className="plugins-modal-actions">
                 <button

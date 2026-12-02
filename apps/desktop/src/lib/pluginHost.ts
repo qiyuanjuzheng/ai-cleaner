@@ -29,10 +29,17 @@ export interface PluginRegistry {
   readonly plugins: readonly PluginRegistryEntry[];
 }
 
+export interface RegistryPluginIcons {
+  readonly logoDataUrl?: string;
+  readonly logoLightDataUrl?: string;
+  readonly logoDarkDataUrl?: string;
+}
+
 export interface RegistryFetchResponse {
   readonly registry: PluginRegistry;
   readonly fromCache: boolean;
   readonly cachedAt?: string;
+  readonly pluginIcons?: Readonly<Record<string, RegistryPluginIcons>>;
 }
 
 export interface PluginInstallResult {

@@ -92,6 +92,25 @@ struct RegistryCacheFile {
     registry: PluginRegistry,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RegistryPluginIcons {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub logo_data_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub logo_light_data_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub logo_dark_data_url: Option<String>,
+}
+
+impl RegistryPluginIcons {
+    fn is_empty(&self) -> bool {
+        self.logo_data_url.is_none()
+            && self.logo_light_data_url.is_none()
+            && self.logo_dark_data_url.is_none()
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct RegistryFetchResponse {
@@ -99,6 +118,8 @@ pub struct RegistryFetchResponse {
     pub from_cache: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cached_at: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub plugin_icons: BTreeMap<String, RegistryPluginIcons>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -295,6 +316,35 @@ fn max_bytes_for_file(rel_path: &str) -> Option<usize> {
 
 fn is_valid_png(bytes: &[u8]) -> bool {
     bytes.len() >= PNG_MAGIC.len() && bytes[..PNG_MAGIC.len()] == PNG_MAGIC
+}
+
+/// Standard RFC 4648 base64 encoder without external crate dependencies.
+fn base64_encode(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((triple >> 18) & 0x3F) as usize] as char);
+        out.push(TABLE[((triple >> 12) & 0x3F) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[((triple >> 6) & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[(triple & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
+}
+
+fn png_to_data_url(bytes: &[u8]) -> String {
+    format!("data:image/png;base64,{}", base64_encode(bytes))
 }
 
 fn is_valid_sha256_hex(s: &str) -> bool {
@@ -712,6 +762,10 @@ impl PluginManager {
         self.plugins_root.join("registry-cache.json")
     }
 
+    fn icon_cache_dir(&self) -> PathBuf {
+        self.plugins_root.join("icon-cache")
+    }
+
     fn build_http_client(&self) -> Result<reqwest::Client, FetchError> {
         if rustls::crypto::CryptoProvider::get_default().is_none() {
             let _ = rustls::crypto::ring::default_provider().install_default();
@@ -738,6 +792,15 @@ impl PluginManager {
     }
 
     async fn fetch_bytes_bounded(&self, url: &str, max_bytes: usize) -> Result<Vec<u8>, FetchError> {
+        self.fetch_bytes_with_client(None, url, max_bytes).await
+    }
+
+    async fn fetch_bytes_with_client(
+        &self,
+        shared_client: Option<&reqwest::Client>,
+        url: &str,
+        max_bytes: usize,
+    ) -> Result<Vec<u8>, FetchError> {
         if !validate_url_scheme(url, self.allow_loopback_http) {
             return Err(FetchError::Transport(format!("不允许的请求协议：{url}")));
         }
@@ -751,7 +814,14 @@ impl PluginManager {
             return Ok(bytes);
         }
 
-        let client = self.build_http_client()?;
+        let owned_client;
+        let client = match shared_client {
+            Some(c) => c,
+            None => {
+                owned_client = self.build_http_client()?;
+                &owned_client
+            }
+        };
         let mut response = client
             .get(url)
             .header("User-Agent", "ai-cleaner-desktop")
@@ -784,6 +854,161 @@ impl PluginManager {
             buf.extend_from_slice(&chunk);
         }
         Ok(buf)
+    }
+
+    fn load_cached_icon_png(&self, digest: &FileDigest) -> Option<Vec<u8>> {
+        if digest.bytes == 0
+            || digest.bytes > MAX_ASSET_BYTES as u64
+            || !is_valid_sha256_hex(&digest.sha256)
+        {
+            return None;
+        }
+        let path = self.icon_cache_dir().join(format!("{}.png", digest.sha256));
+        let bytes = read_bounded_regular_file(&path, MAX_ASSET_BYTES).ok()?;
+        if bytes.len() as u64 != digest.bytes
+            || sha256_hex(&bytes) != digest.sha256
+            || !is_valid_png(&bytes)
+        {
+            return None;
+        }
+        Some(bytes)
+    }
+
+    async fn resolve_registry_icon(
+        &self,
+        shared_client: Option<&reqwest::Client>,
+        base_url: &str,
+        plugin_id: &str,
+        rel_path: &str,
+        digest: &FileDigest,
+        allow_network: bool,
+    ) -> Option<String> {
+        if validate_plugin_id(plugin_id).is_err()
+            || digest.bytes == 0
+            || digest.bytes > MAX_ASSET_BYTES as u64
+            || !is_valid_sha256_hex(&digest.sha256)
+        {
+            return None;
+        }
+
+        if let Some(cached) = self.load_cached_icon_png(digest) {
+            return Some(png_to_data_url(&cached));
+        }
+
+        if !allow_network {
+            return None;
+        }
+
+        let file_url = format!("{base_url}{plugin_id}/{rel_path}");
+        let bytes = self
+            .fetch_bytes_with_client(shared_client, &file_url, MAX_ASSET_BYTES)
+            .await
+            .ok()?;
+
+        if bytes.len() as u64 != digest.bytes
+            || sha256_hex(&bytes) != digest.sha256
+            || !is_valid_png(&bytes)
+        {
+            return None;
+        }
+
+        let cache_path = self.icon_cache_dir().join(format!("{}.png", digest.sha256));
+        let _ = write_file_atomic(&cache_path, &bytes);
+        Some(png_to_data_url(&bytes))
+    }
+
+    fn prune_unused_icon_cache(&self, active_hashes: &std::collections::BTreeSet<String>) {
+        let dir = self.icon_cache_dir();
+        let Ok(meta) = fs::symlink_metadata(&dir) else {
+            return;
+        };
+        if is_symlink_or_reparse(&meta) || !meta.is_dir() {
+            return;
+        }
+        let Ok(entries) = fs::read_dir(&dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(entry_meta) = fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if is_symlink_or_reparse(&entry_meta) || !entry_meta.is_file() {
+                continue;
+            }
+            let keep = path
+                .file_name()
+                .and_then(OsStr::to_str)
+                .and_then(|name| name.strip_suffix(".png"))
+                .map(|stem| active_hashes.contains(stem))
+                .unwrap_or(false);
+            if !keep {
+                let _ = fs::remove_file(&path);
+            }
+        }
+    }
+
+    async fn hydrate_registry_icons(
+        &self,
+        registry: &PluginRegistry,
+        allow_network: bool,
+    ) -> BTreeMap<String, RegistryPluginIcons> {
+        let shared_client = if allow_network {
+            #[cfg(test)]
+            {
+                if self.mock_responder.is_some() {
+                    None
+                } else {
+                    self.build_http_client().ok()
+                }
+            }
+            #[cfg(not(test))]
+            {
+                self.build_http_client().ok()
+            }
+        } else {
+            None
+        };
+
+        let mut active_hashes = std::collections::BTreeSet::new();
+        let mut icons_by_id = BTreeMap::new();
+
+        for entry in &registry.plugins {
+            let mut icons = RegistryPluginIcons::default();
+            for rel_path in ["logo.png", "logo-light.png", "logo-dark.png"] {
+                let Some(digest) = entry.files.get(rel_path) else {
+                    continue;
+                };
+                if is_valid_sha256_hex(&digest.sha256) {
+                    active_hashes.insert(digest.sha256.clone());
+                }
+                let data_url = self
+                    .resolve_registry_icon(
+                        shared_client.as_ref(),
+                        &registry.base_url,
+                        &entry.id,
+                        rel_path,
+                        digest,
+                        allow_network,
+                    )
+                    .await;
+                match rel_path {
+                    "logo.png" => icons.logo_data_url = data_url,
+                    "logo-light.png" => icons.logo_light_data_url = data_url,
+                    "logo-dark.png" => icons.logo_dark_data_url = data_url,
+                    _ => {}
+                }
+            }
+            if !icons.is_empty() {
+                icons_by_id.insert(entry.id.clone(), icons);
+            }
+        }
+
+        if allow_network {
+            self.prune_unused_icon_cache(&active_hashes);
+        }
+
+        icons_by_id
     }
 
     fn validate_registry(&self, registry: &PluginRegistry) -> Result<(), String> {
@@ -946,19 +1171,15 @@ impl PluginManager {
         Ok(())
     }
 
-    pub async fn fetch_registry(
+    async fn fetch_registry_core(
         &self,
         force_refresh: bool,
-    ) -> Result<RegistryFetchResponse, HostError> {
+    ) -> Result<(PluginRegistry, bool, Option<String>), HostError> {
         if !force_refresh {
             if let Some((cache, Some(mtime))) = self.load_cached_registry() {
                 if let Ok(age) = SystemTime::now().duration_since(mtime) {
                     if age <= REGISTRY_CACHE_TTL {
-                        return Ok(RegistryFetchResponse {
-                            registry: cache.registry,
-                            from_cache: true,
-                            cached_at: Some(cache.cached_at),
-                        });
+                        return Ok((cache.registry, true, Some(cache.cached_at)));
                     }
                 }
             }
@@ -992,19 +1213,11 @@ impl PluginManager {
                     serialized.push(b'\n');
                     let _ = write_file_atomic(&self.registry_cache_path(), &serialized);
                 }
-                Ok(RegistryFetchResponse {
-                    registry,
-                    from_cache: false,
-                    cached_at: Some(cached_at),
-                })
+                Ok((registry, false, Some(cached_at)))
             }
             Err(detail) => {
                 if let Some((cache, _)) = self.load_cached_registry() {
-                    return Ok(RegistryFetchResponse {
-                        registry: cache.registry,
-                        from_cache: true,
-                        cached_at: Some(cache.cached_at),
-                    });
+                    return Ok((cache.registry, true, Some(cache.cached_at)));
                 }
                 Err(HostError::with_params(
                     "host.plugins.registryFetchFailed",
@@ -1015,21 +1228,34 @@ impl PluginManager {
         }
     }
 
+    pub async fn fetch_registry(
+        &self,
+        force_refresh: bool,
+    ) -> Result<RegistryFetchResponse, HostError> {
+        let (registry, from_cache, cached_at) = self.fetch_registry_core(force_refresh).await?;
+        let plugin_icons = self.hydrate_registry_icons(&registry, !from_cache).await;
+        Ok(RegistryFetchResponse {
+            registry,
+            from_cache,
+            cached_at,
+            plugin_icons,
+        })
+    }
+
     pub async fn install_from_registry(
         &self,
         plugin_id: &str,
     ) -> Result<PluginInstallResult, HostError> {
         validate_plugin_id(plugin_id)?;
 
-        let mut fetched = self.fetch_registry(false).await?;
-        if !fetched.registry.plugins.iter().any(|p| p.id == plugin_id) && fetched.from_cache {
-            if let Ok(refreshed) = self.fetch_registry(true).await {
-                fetched = refreshed;
+        let (mut registry, from_cache, _) = self.fetch_registry_core(false).await?;
+        if !registry.plugins.iter().any(|p| p.id == plugin_id) && from_cache {
+            if let Ok((refreshed, _, _)) = self.fetch_registry_core(true).await {
+                registry = refreshed;
             }
         }
 
-        let entry = fetched
-            .registry
+        let entry = registry
             .plugins
             .iter()
             .find(|p| p.id == plugin_id)
@@ -1081,7 +1307,7 @@ impl PluginManager {
 
         for (rel_path, digest) in &entry.files {
             let max_bytes = max_bytes_for_file(rel_path).expect("pre-validated file");
-            let file_url = format!("{}{}/{}", fetched.registry.base_url, plugin_id, rel_path);
+            let file_url = format!("{}{}/{}", registry.base_url, plugin_id, rel_path);
             let bytes = self
                 .fetch_bytes_bounded(&file_url, max_bytes)
                 .await
@@ -1820,6 +2046,14 @@ mod tests {
             .expect("real HTTP fetch_registry");
         assert!(!fetched.from_cache);
         assert_eq!(fetched.registry.plugins[0].id, "loopback-ai");
+        let expected_logo_url = png_to_data_url(&logo);
+        assert_eq!(
+            fetched
+                .plugin_icons
+                .get("loopback-ai")
+                .and_then(|icons| icons.logo_data_url.as_deref()),
+            Some(expected_logo_url.as_str())
+        );
 
         let installed = manager
             .install_from_registry("loopback-ai")
@@ -1838,6 +2072,13 @@ mod tests {
             .expect("offline fallback after server shutdown");
         assert!(cached.from_cache);
         assert!(cached.cached_at.is_some());
+        assert_eq!(
+            cached
+                .plugin_icons
+                .get("loopback-ai")
+                .and_then(|icons| icons.logo_data_url.as_deref()),
+            Some(expected_logo_url.as_str())
+        );
     }
 
     #[tokio::test]
@@ -2449,5 +2690,151 @@ mod tests {
             .expect_err("remove must reject symlinked plugins-state.json");
         assert_eq!(remove_err.code, "host.plugins.symlinkRejected");
         assert_eq!(fs::read(&outside_target).unwrap(), b"do-not-overwrite");
+    }
+
+    #[test]
+    fn base64_encodes_rfc4648_vectors() {
+        assert_eq!(base64_encode(b""), "");
+        assert_eq!(base64_encode(b"f"), "Zg==");
+        assert_eq!(base64_encode(b"fo"), "Zm8=");
+        assert_eq!(base64_encode(b"foo"), "Zm9v");
+        assert_eq!(base64_encode(b"foob"), "Zm9vYg==");
+        assert_eq!(base64_encode(b"fooba"), "Zm9vYmE=");
+        assert_eq!(base64_encode(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[tokio::test]
+    async fn fetch_registry_hydrates_caches_verifies_and_prunes_plugin_icons() {
+        let tmp = TempDir::new("registry-icons");
+        let manifest = sample_manifest_bytes("themed-ai", "1.0.0");
+        let mut light_png = valid_png_bytes();
+        light_png.extend_from_slice(b"light");
+        let mut dark_png = valid_png_bytes();
+        dark_png.extend_from_slice(b"dark");
+        let fake_svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>".to_vec();
+
+        let light_sha = sha256_hex(&light_png);
+        let dark_sha = sha256_hex(&dark_png);
+        let fake_svg_sha = sha256_hex(&fake_svg);
+
+        // Pre-seed a stale icon cache entry to verify live fetches prune unused icons.
+        let stale_cache_file = tmp
+            .path()
+            .join("icon-cache")
+            .join("0000000000000000000000000000000000000000000000000000000000000000.png");
+        write_file_atomic(&stale_cache_file, &valid_png_bytes()).unwrap();
+
+        let mut files = BTreeMap::new();
+        files.insert(
+            "manifest.json".to_string(),
+            FileDigest {
+                sha256: sha256_hex(&manifest),
+                bytes: manifest.len() as u64,
+            },
+        );
+        files.insert(
+            "logo-light.png".to_string(),
+            FileDigest {
+                sha256: light_sha.clone(),
+                bytes: light_png.len() as u64,
+            },
+        );
+        files.insert(
+            "logo-dark.png".to_string(),
+            FileDigest {
+                sha256: dark_sha.clone(),
+                bytes: dark_png.len() as u64,
+            },
+        );
+        // Declared logo.png points at non-PNG SVG bytes (even with matching sha256) -> must be rejected.
+        files.insert(
+            "logo.png".to_string(),
+            FileDigest {
+                sha256: fake_svg_sha.clone(),
+                bytes: fake_svg.len() as u64,
+            },
+        );
+
+        let base_url = "https://example.invalid/plugins/".to_string();
+        let registry_url = format!("{base_url}registry.json");
+        let registry_bytes = sample_registry_bytes(&base_url, "themed-ai", "1.0.0", files);
+
+        let online = Arc::new(AtomicBool::new(true));
+        let icon_fetches = Arc::new(AtomicU64::new(0));
+        let online_flag = Arc::clone(&online);
+        let icon_fetches_clone = Arc::clone(&icon_fetches);
+        let reg_url_clone = registry_url.clone();
+        let light_url = format!("{base_url}themed-ai/logo-light.png");
+        let dark_url = format!("{base_url}themed-ai/logo-dark.png");
+        let bad_url = format!("{base_url}themed-ai/logo.png");
+        let light_bytes = light_png.clone();
+        let dark_bytes = dark_png.clone();
+        let bad_bytes = fake_svg.clone();
+
+        let manager = PluginManager::with_mock_transport(
+            tmp.path().to_path_buf(),
+            registry_url,
+            Arc::new(move |url| {
+                if !online_flag.load(Ordering::SeqCst) {
+                    return Err("offline".to_string());
+                }
+                if url == reg_url_clone {
+                    Ok(registry_bytes.clone())
+                } else if url == light_url {
+                    icon_fetches_clone.fetch_add(1, Ordering::SeqCst);
+                    Ok(light_bytes.clone())
+                } else if url == dark_url {
+                    icon_fetches_clone.fetch_add(1, Ordering::SeqCst);
+                    Ok(dark_bytes.clone())
+                } else if url == bad_url {
+                    icon_fetches_clone.fetch_add(1, Ordering::SeqCst);
+                    Ok(bad_bytes.clone())
+                } else {
+                    Err(format!("unexpected url: {url}"))
+                }
+            }),
+        );
+
+        let first = manager.fetch_registry(true).await.expect("online fetch");
+        assert!(!first.from_cache);
+        let icons = first
+            .plugin_icons
+            .get("themed-ai")
+            .expect("themed-ai icons hydrated");
+        assert_eq!(
+            icons.logo_light_data_url.as_deref(),
+            Some(png_to_data_url(&light_png).as_str())
+        );
+        assert_eq!(
+            icons.logo_dark_data_url.as_deref(),
+            Some(png_to_data_url(&dark_png).as_str())
+        );
+        assert!(
+            icons.logo_data_url.is_none(),
+            "non-PNG SVG payload must be dropped"
+        );
+        assert!(tmp.path().join("icon-cache").join(format!("{light_sha}.png")).is_file());
+        assert!(tmp.path().join("icon-cache").join(format!("{dark_sha}.png")).is_file());
+        assert!(!tmp.path().join("icon-cache").join(format!("{fake_svg_sha}.png")).exists());
+        assert!(!stale_cache_file.exists(), "stale icon cache file must be pruned");
+
+        // Go offline and verify cached icons are served with zero additional network requests.
+        let fetches_before_offline = icon_fetches.load(Ordering::SeqCst);
+        online.store(false, Ordering::SeqCst);
+        let offline = manager.fetch_registry(true).await.expect("offline fallback");
+        assert!(offline.from_cache);
+        assert_eq!(icon_fetches.load(Ordering::SeqCst), fetches_before_offline);
+        let offline_icons = offline
+            .plugin_icons
+            .get("themed-ai")
+            .expect("cached icons available offline");
+        assert_eq!(
+            offline_icons.logo_light_data_url.as_deref(),
+            Some(png_to_data_url(&light_png).as_str())
+        );
+        assert_eq!(
+            offline_icons.logo_dark_data_url.as_deref(),
+            Some(png_to_data_url(&dark_png).as_str())
+        );
     }
 }

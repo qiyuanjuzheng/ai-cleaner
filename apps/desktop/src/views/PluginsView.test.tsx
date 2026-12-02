@@ -375,7 +375,7 @@ describe('PluginsView', () => {
     expect(screen.getByText('没有匹配的插件')).toBeInTheDocument();
   });
 
-  it('shows permission preview modal with files, SHA-256, and uninstall warning before installing from registry', async () => {
+  it('shows concise install confirmation modal with uninstall warning without exposing raw SHA-256 digests', async () => {
     const { props } = renderPluginsView();
 
     fireEvent.click(screen.getByTestId('plugins-tab-community'));
@@ -385,8 +385,9 @@ describe('PluginsView', () => {
     expect(modal).toHaveTextContent('Nova Code');
     expect(modal).toHaveTextContent('v2.1.0');
     expect(modal).toHaveTextContent('官方认证');
-    expect(modal).toHaveTextContent('manifest.json');
-    expect(modal).toHaveTextContent('abcd1234');
+    expect(modal).not.toHaveTextContent('SHA-256');
+    expect(modal).not.toHaveTextContent('abcd1234');
+    expect(modal).not.toHaveTextContent('manifest.json');
     expect(within(modal).getByTestId('plugin-install-uninstall-warning')).toHaveTextContent('此插件包含卸载规则');
 
     // Confirm triggers install
@@ -440,6 +441,74 @@ describe('PluginsView', () => {
     expect(screen.getByTestId('registry-action-btn-acme-ai')).toBeDisabled();
     expect(screen.getByTestId('registry-action-btn-nova-code')).toBeDisabled();
     expect(screen.getByTestId('registry-action-btn-claude-extra')).toBeDisabled();
+  });
+
+  it('renders pre-install registry PNG logos and extension logos in both installed and community tabs', () => {
+    const novaLightPng = 'data:image/png;base64,bm92YWxpZ2h0';
+    const novaDarkPng = 'data:image/png;base64,bm92YWRhcms=';
+    const extPng = 'data:image/png;base64,ZXh0bG9nbw==';
+    const installed = makeInstalledPlugins();
+    installed[2] = { ...installed[2], logoDataUrl: extPng };
+
+    renderPluginsView({
+      effectiveTheme: 'dark',
+      plugins: installed,
+      registryResponse: makeRegistryResponse({
+        pluginIcons: {
+          'nova-code': {
+            logoLightDataUrl: novaLightPng,
+            logoDarkDataUrl: novaDarkPng,
+          },
+          'claude-extra': {
+            logoDataUrl: extPng,
+          },
+        },
+      }),
+    });
+
+    // Installed extension plugin renders its custom PNG logo
+    const installedExtCard = screen.getByTestId('plugin-card-cursor-extra');
+    const installedExtImg = installedExtCard.querySelector('img');
+    expect(installedExtImg).not.toBeNull();
+    expect(installedExtImg).toHaveAttribute('src', extPng);
+
+    // Community Registry tab renders themed PNG logo for uninstalled client & extension plugins
+    fireEvent.click(screen.getByTestId('plugins-tab-community'));
+    const novaCard = screen.getByTestId('registry-card-nova-code');
+    const novaImg = novaCard.querySelector('img');
+    expect(novaImg).not.toBeNull();
+    expect(novaImg).toHaveAttribute('src', novaDarkPng);
+
+    const extRegistryCard = screen.getByTestId('registry-card-claude-extra');
+    const extRegistryImg = extRegistryCard.querySelector('img');
+    expect(extRegistryImg).not.toBeNull();
+    expect(extRegistryImg).toHaveAttribute('src', extPng);
+  });
+
+  it('rejects non-PNG preview icon URLs and falls back to accentColor tint for uninstalled registry plugins', () => {
+    const response = makeRegistryResponse({
+      pluginIcons: {
+        'nova-code': {
+          logoDataUrl: 'https://evil.example/logo.png',
+        },
+      },
+    });
+    const pluginsWithAccent = response.registry.plugins.map((entry) =>
+      entry.id === 'nova-code' ? { ...entry, accentColor: '#9075FA' } : entry
+    );
+
+    renderPluginsView({
+      registryResponse: {
+        ...response,
+        registry: { ...response.registry, plugins: pluginsWithAccent },
+      },
+    });
+
+    fireEvent.click(screen.getByTestId('plugins-tab-community'));
+    const novaCard = screen.getByTestId('registry-card-nova-code');
+    expect(novaCard.querySelector('img')).toBeNull();
+    const fallbackIcon = novaCard.querySelector('span[style*="#9075FA"], span[style*="rgb(144, 117, 250)"]');
+    expect(fallbackIcon).not.toBeNull();
   });
 
   it('lists, searches, toggles, and expands details for built-in client packs', async () => {

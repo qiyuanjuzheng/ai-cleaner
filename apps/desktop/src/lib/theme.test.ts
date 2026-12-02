@@ -12,6 +12,7 @@ import {
   accentColorForToken,
   clientAccentById,
   resolveClientLogoSrc,
+  resolveThemedPluginLogoSrc,
   setPluginBrandingCatalog,
 } from './theme';
 
@@ -226,5 +227,21 @@ describe('dynamic plugin branding catalog', () => {
     setPluginBrandingCatalog([]);
     expect(clientAccentById('acme-temp')).toBe('var(--client-accent-custom)');
     expect(resolveClientLogoSrc('acme-temp', 'light')).toBeNull();
+  });
+
+  it('uses sanitized fallback accent color for uninstalled clients without overriding built-in clients', () => {
+    expect(clientAccentById('uninstalled-pack', '#9075FA')).toBe('#9075FA');
+    expect(clientAccentById('uninstalled-pack', 'javascript:alert(1)')).toBe('var(--client-accent-custom)');
+    expect(clientAccentById('cursor', '#9075FA')).toBe('var(--client-accent-cursor)');
+
+    const lightPng = 'data:image/png;base64,bGlnaHQ=';
+    const darkPng = 'data:image/png;base64,ZGFyaw==';
+    expect(resolveThemedPluginLogoSrc({ logoLightDataUrl: lightPng, logoDarkDataUrl: darkPng }, 'light')).toBe(
+      lightPng
+    );
+    expect(resolveThemedPluginLogoSrc({ logoLightDataUrl: lightPng, logoDarkDataUrl: darkPng }, 'dark')).toBe(
+      darkPng
+    );
+    expect(resolveThemedPluginLogoSrc({ logoDataUrl: 'https://evil.example/a.png' }, 'light')).toBeNull();
   });
 });

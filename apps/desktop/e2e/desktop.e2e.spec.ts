@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -46,11 +47,21 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       repoRoot,
       distDir,
       setupSandbox(home) {
-        const bucket = path.join(home, 'Documents', 'Codex', '2026-01-15');
+        // Codex linked worktrees are scanned on macOS, Linux, and Windows.
+        const seed = path.join(home, 'worktree-seed');
+        const bareOrigin = path.join(home, 'worktree-origin.git');
+        execFileSync('git', ['init', '--quiet', '--template=', seed]);
+        execFileSync('git', [
+          '-C', seed, '-c', 'user.name=E2E fixture', '-c', 'user.email=e2e@example.invalid',
+          '-c', 'commit.gpgSign=false', 'commit', '--quiet', '--allow-empty', '-m', 'Initial fixture',
+        ]);
+        execFileSync('git', ['clone', '--quiet', '--bare', seed, bareOrigin]);
+        const bucket = path.join(home, '.codex', 'worktrees', '2026-01-15');
+        fs.mkdirSync(bucket, { recursive: true });
         const workspace = path.join(bucket, slug);
         for (const dir of [workspace, path.join(bucket, manualSlug)]) {
-          fs.mkdirSync(path.join(dir, 'work'), { recursive: true });
-          fs.writeFileSync(path.join(dir, 'work', 'script.js'), 'console.log(1);');
+          execFileSync('git', ['--git-dir', bareOrigin, 'worktree', 'add', '--quiet', '--detach', dir, 'HEAD']);
+          fs.writeFileSync(path.join(dir, 'scratch.txt'), 'uncommitted work');
         }
         const archive = path.join(home, '.codex', 'archived_sessions');
         fs.mkdirSync(archive, { recursive: true });
@@ -69,7 +80,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await page.getByTestId('cat-filter-sessions').click();
       const mixed = page.getByTestId('project-group-header').filter({ hasText: groupName });
       const archived = page.getByTestId('scan-item-row').and(page.locator(`[data-item-id$="${archiveFile}"]`));
-      const manual = page.getByTestId('scan-item-row').and(page.locator(`[data-item-id$="/${slug}"]`));
+      const manual = page.getByTestId('scan-item-row').and(page.locator(`[data-item-id$="${slug}"]`));
       await expect(archived).toBeVisible();
       await expect(manual).toHaveCount(1);
       const select = mixed.getByTestId('project-group-toggle');
@@ -213,8 +224,17 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await expect(page.getByTestId('submit-custom-dir-btn')).toBeDisabled();
 
       await customPathInput.fill(bridge.fixtureInfo.safeCustomDir);
-      await expect(page.getByTestId('submit-custom-dir-btn')).toBeEnabled();
-      await page.getByTestId('submit-custom-dir-btn').click();
+      const submitCustomDir = page.getByTestId('submit-custom-dir-btn');
+      await expect(submitCustomDir).toBeEnabled();
+      const [addDirectoryResponse] = await Promise.all([
+        page.waitForResponse((response) => (
+          response.url() === `${bridge.baseUrl}/rpc` &&
+          response.request().method() === 'POST' &&
+          response.request().postDataJSON()?.method === 'customDirs.add'
+        )),
+        submitCustomDir.click(),
+      ]);
+      expect(await addDirectoryResponse.json()).toHaveProperty('result.directory');
       await expect(page.getByTestId('add-custom-dir-modal')).toBeHidden();
       // Triggers scan automatically and returns to overview with new custom dir scanned
       await expect(page.getByTestId('item-list-view')).toBeVisible();

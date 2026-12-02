@@ -1114,6 +1114,8 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
     }
   }, [core, handleCoreError, refreshExcluded, refreshReportSnapshot, scanId]);
 
+  const validateCustomDir = useCallback((path: string) => core.validateCustomDir(path), [core]);
+
   const handleAddCustomDir = useCallback(
     async (params: { path: string; displayName?: string; category: ScanCategory; mode: ScanTargetMode }) => {
       await core.addCustomDir(params);
@@ -1624,7 +1626,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
           platform={platform}
           onClose={() => setShowingAddCustom(false)}
           onPickDirectory={() => core.transport.pickDirectory(t('app.pickDirTitle'))}
-          onValidate={(path) => core.validateCustomDir(path)}
+          onValidate={validateCustomDir}
           onSubmit={handleAddCustomDir}
         />
       </Presence>

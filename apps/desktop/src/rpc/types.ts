@@ -433,6 +433,8 @@ export interface SettingsDTO {
   seasonalPromptYear?: number | null;
   /** 旧版边车不返回该字段。 */
   language?: LanguagePreference;
+  /** 已停用的内置客户端 ID 列表（缺省为空）。 */
+  disabledBuiltInClientIds?: string[];
 }
 
 /** `settings.set` 的部分补丁：只更新传入的字段。 */
@@ -472,6 +474,38 @@ export interface PluginLocaleBundleDTO {
   readonly protectedSummary?: string;
   readonly rules: Readonly<Record<string, PluginLocaleRuleCopyDTO>>;
   readonly installEntries: Readonly<Record<string, string>>;
+}
+
+export interface BuiltInClientRuleSummaryDTO {
+  readonly id: string;
+  readonly displayName: string;
+  readonly category: ScanCategory;
+  readonly path: string;
+  readonly recommendation: CleanupRecommendation;
+}
+
+export interface BuiltInClientPackDTO {
+  readonly id: string;
+  readonly name: string;
+  readonly symbolName: string;
+  readonly accentToken: string;
+  readonly description: string;
+  readonly protectedSummary: string;
+  readonly enabled: boolean;
+  readonly ruleCount: number;
+  readonly hasUninstall: boolean;
+  readonly tempSignatures: readonly string[];
+  readonly rules: readonly BuiltInClientRuleSummaryDTO[];
+}
+
+export interface PluginsListResponse {
+  readonly plugins: InstalledPluginDTO[];
+  readonly builtInClients?: BuiltInClientPackDTO[];
+}
+
+export interface PluginSetEnabledResponse {
+  readonly plugin?: InstalledPluginDTO;
+  readonly builtInClient?: BuiltInClientPackDTO;
 }
 
 export interface InstalledPluginDTO {

@@ -10,7 +10,6 @@ import type {
   ExcludedListResponse,
   FilterDTO,
   HandshakeResult,
-  InstalledPluginDTO,
   ItemGroupBy,
   ItemSortOrder,
   ItemsQueryResponse,
@@ -19,6 +18,8 @@ import type {
   MenuActionId,
   NormalizedSettingsDTO,
   PlatformKind,
+  PluginSetEnabledResponse,
+  PluginsListResponse,
   ProjectSummaryDTO,
   ReportSummaryDTO,
   ResolvedLocale,
@@ -537,15 +538,15 @@ export class CoreClient {
     return normalizeSettings(dto);
   }
 
-  listPlugins(): Promise<{ plugins: InstalledPluginDTO[] }> {
+  listPlugins(): Promise<PluginsListResponse> {
     return this.transport.request('plugins.list', {});
   }
 
-  setPluginEnabled(id: string, enabled: boolean): Promise<{ plugin: InstalledPluginDTO }> {
+  setPluginEnabled(id: string, enabled: boolean): Promise<PluginSetEnabledResponse> {
     return this.transport.request('plugins.setEnabled', { id, enabled });
   }
 
-  reloadPlugins(): Promise<{ plugins: InstalledPluginDTO[] }> {
+  reloadPlugins(): Promise<PluginsListResponse> {
     return this.transport.request('plugins.reload', {});
   }
 }

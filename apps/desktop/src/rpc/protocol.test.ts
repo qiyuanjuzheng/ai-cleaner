@@ -25,6 +25,14 @@ describe('RPC v1 schema and cross-language contract conformance', () => {
     }
   });
 
+  it('accepts only a scan, client, and project identity for project exclusion', () => {
+    const request = { jsonrpc: '2.0', id: 1, method: 'excluded.addProject' };
+    const params = { scanId: 'scan', clientId: 'codex', projectId: 'workspace:/home/projects/sample' };
+    expect(validate({ ...request, params })).toBe(true);
+    expect(validate({ ...request, params: { ...params, clientId: '' } })).toBe(false);
+    expect(validate({ ...request, params: { ...params, filter: { search: 'sample' } } })).toBe(false);
+  });
+
   it('validates all shared notification fixtures against rpc-v1.schema.json', () => {
     expect(fixtures.notifications.length).toBeGreaterThan(0);
     for (const note of fixtures.notifications) {

@@ -1140,6 +1140,16 @@ button:disabled {
   flex-shrink: 0;
 }
 
+.project-group-skipped {
+  color: var(--text-secondary);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.item-row-card.project-child-row {
+  margin-inline-start: 36px;
+}
+
 .project-group-bulk-btn {
   border: 1px solid var(--border-rim);
   background: var(--surface-subtle);

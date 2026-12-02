@@ -187,7 +187,11 @@ export const en = {
   'items.section.deselectGroup': 'Deselect Group',
   'items.section.selectGroup': 'Select Group',
   'items.project.deselectTooltip': 'Deselect visible items in "{name}"',
-  'items.project.selectTooltipWithIndividual': 'Select {bulk} bulk-selectable sessions in this project (skipping {individual} recently modified or manual-only items)',
+  'items.project.bulkSkipped': 'Skipped by bulk: {count}',
+  'items.project.expand': 'Expand project “{name}”',
+  'items.project.collapse': 'Collapse project “{name}”',
+  'items.project.excludeAll': 'Exclude project sessions',
+  'items.project.excludeAllTooltip': 'Exclude every session in this project for the current client, including sessions hidden by filters',
   'items.project.selectTooltip': {
     one: 'Select {bulk} visible session in this project',
     other: 'Select {bulk} visible sessions in this project',
@@ -363,6 +367,7 @@ export const en = {
   'history.range.days90': 'Last 90 Days',
   'history.range.allTime': 'All Time',
   'excluded.title': 'Excluded',
+  'excluded.projectBadge': 'All project sessions',
   'excluded.subtitle': {
     one: '{count} item automatically skipped during scans',
     other: '{count} items automatically skipped during scans',

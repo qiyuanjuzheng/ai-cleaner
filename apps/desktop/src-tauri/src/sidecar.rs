@@ -34,6 +34,7 @@ pub const ALLOWED_METHODS: &[&str] = &[
     "history.clear",
     "excluded.list",
     "excluded.add",
+    "excluded.addProject",
     "excluded.restore",
     "excluded.restoreAll",
     "customDirs.list",
@@ -491,12 +492,13 @@ mod tests {
 
     #[test]
     fn whitelist_enforces_exact_rpc_v1_methods() {
-        assert_eq!(ALLOWED_METHODS.len(), 36);
+        assert_eq!(ALLOWED_METHODS.len(), 37);
         assert!(is_allowed_method("core.handshake"));
         assert!(is_allowed_method("items.resolvePath"));
         assert!(is_allowed_method("trash.execute"));
         assert!(is_allowed_method("uninstall.preview"));
         assert!(is_allowed_method("uninstall.execute"));
+        assert!(is_allowed_method("excluded.addProject"));
         assert!(is_allowed_method("plugins.list"));
         assert!(is_allowed_method("plugins.setEnabled"));
         assert!(is_allowed_method("plugins.reload"));

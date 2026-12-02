@@ -585,6 +585,20 @@ describe('App integration with CoreClient', () => {
     expect(screen.getByTestId('submit-custom-dir-btn')).toBeDisabled();
   });
 
+  it('keeps a validated custom directory ready to submit when the app rerenders', async () => {
+    const { transport } = createMockTransport();
+    const client = new CoreClient(transport);
+    const { rerender } = render(<App client={client} />);
+    fireEvent.click(await screen.findByTestId('sidebar-add-custom'));
+    fireEvent.change(screen.getByTestId('custom-dir-path-input'), { target: { value: '/Users/test/custom-cache' } });
+    const submit = screen.getByTestId('submit-custom-dir-btn');
+    await waitFor(() => expect(submit).toBeEnabled());
+
+    rerender(<App client={client} />);
+
+    expect(submit).toBeEnabled();
+  });
+
   it('mounts kiroween decorations only while Kiroween is active', async () => {
     const { transport, request } = createMockTransport();
     render(<App client={new CoreClient(transport)} />);

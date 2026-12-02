@@ -204,7 +204,7 @@ final class SidecarFlowTests: XCTestCase {
             try FileManager.default.setAttributes([.modificationDate: mtime], ofItemAtPath: url.path)
         }
 
-        // Alpha: 1 old bulk-selectable (500B) + 1 recent individual-only (200B)
+        // Alpha: 2 bulk-selectable Claude sessions, including a recent session.
         try writeClaudeSession(id: "11111111-1111-4111-8111-111111111111", cwd: workspaceA.path, payloadSize: 500, ageDays: 10)
         try writeClaudeSession(id: "22222222-2222-4222-8222-222222222222", cwd: workspaceA.path, payloadSize: 200, ageDays: 0)
         // Beta: 1 old bulk-selectable (900B) -> largest identified, so appears first
@@ -232,6 +232,7 @@ final class SidecarFlowTests: XCTestCase {
         XCTAssertEqual(alphaGroup["bulkSelectableCount"]?.int, 2)
         XCTAssertEqual(alphaGroup["individualOnlyCount"]?.int, 0)
         XCTAssertEqual(alphaGroup["allBulkSelected"]?.bool, false)
+        XCTAssertEqual(alphaGroup["selectedCount"]?.int, 0)
 
         // Pagination follows project group order: beta (1), alpha (2), unidentified (1)
         let pageItems = try XCTUnwrap(query["items"]?.array)
@@ -271,6 +272,7 @@ final class SidecarFlowTests: XCTestCase {
         ])
         let updatedAlpha = try XCTUnwrap(afterQuery["projectGroups"]?.array?[1])
         XCTAssertEqual(updatedAlpha["allBulkSelected"]?.bool, true)
+        XCTAssertEqual(updatedAlpha["selectedCount"]?.int, 2)
         XCTAssertEqual(afterQuery["projectGroups"]?.array?[0]["allBulkSelected"]?.bool, false)
 
         // Toggle again deselects alpha's visible items
@@ -293,6 +295,111 @@ final class SidecarFlowTests: XCTestCase {
         let protectedBeta = try XCTUnwrap(protectedQuery["projectGroups"]?.array?[0])
         XCTAssertEqual(protectedBeta["isProtected"]?.bool, true)
         XCTAssertEqual(protectedBeta["bulkSelectableCount"]?.int, 0)
+        let skipped = try await client.call("selection.apply", [
+            "scanId": scanID, "op": .string("toggleProjectGroup"),
+            "filter": filter, "projectId": .string(betaProjectID),
+        ])
+        XCTAssertEqual(skipped["selectedCount"]?.int, 0)
+    }
+
+    func testProjectExclusionPersistsAcrossNewScansAndRestoresOnlyItsClientAndWorkspace() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let workspace = fixture.root.appendingPathComponent("work/app", isDirectory: true)
+        let otherWorkspace = fixture.root.appendingPathComponent("personal/app", isDirectory: true)
+        for url in [workspace, otherWorkspace] {
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        }
+
+        func writeClaudeSession(_ title: String, at workspace: URL) throws -> String {
+            let id = UUID().uuidString.lowercased()
+            let url = fixture.root.appendingPathComponent(".claude/projects/fixture/\(id).jsonl")
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let record: [String: Any] = [
+                "type": "user", "sessionId": id, "cwd": workspace.path,
+                "message": ["role": "user", "content": title],
+            ]
+            try (JSONSerialization.data(withJSONObject: record) + Data([10])).write(to: url)
+            return url.lastPathComponent
+        }
+
+        let visible = try writeClaudeSession("matching filter", at: workspace)
+        let hidden = try writeClaudeSession("hidden by filter", at: workspace)
+        let individual = try writeClaudeSession("individually excluded", at: workspace)
+        let other = try writeClaudeSession("same name in another workspace", at: otherWorkspace)
+        let codexID = UUID().uuidString.lowercased()
+        let codex = fixture.root.appendingPathComponent(".codex/sessions/2026/01/15/rollout-2026-01-15T01-00-00-\(codexID).jsonl")
+        try FileManager.default.createDirectory(at: codex.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let meta = ["type": "session_meta", "payload": ["id": codexID, "cwd": workspace.path]] as [String: Any]
+        try (JSONSerialization.data(withJSONObject: meta) + Data([10])).write(to: codex)
+        let scanner = ScanEngine(builtInProfiles: [
+            BuiltInClientRules.profile(forID: "claude-code"), BuiltInClientRules.profile(forID: "codex"),
+        ], systemTempRoot: nil, platform: fixture.platform)
+        let client = TestClient(platform: fixture.platform, scanner: scanner)
+        let scanID = try await client.scan()
+        let query: [String: RPCValue] = [
+            "scanId": scanID, "groupBy": .string("project"), "filter": .object(["category": .string("sessions")]),
+        ]
+        func names(_ response: RPCValue) -> Set<String> {
+            Set(response["items"]?.array?.compactMap { $0["fileName"]?.string } ?? [])
+        }
+
+        let original = try await client.call("items.query", query)
+        XCTAssertEqual(names(original), [visible, hidden, individual, other, codex.lastPathComponent])
+        let individualRow = try XCTUnwrap(original["items"]?.array?.first { $0["fileName"]?.string == individual })
+        _ = try await client.call("excluded.add", ["scanId": scanID, "itemId": try XCTUnwrap(individualRow["id"])])
+
+        var filtered = query
+        filtered["filter"] = .object(["category": .string("sessions"), "search": .string("matching filter")])
+        let matches = try await client.call("items.query", filtered)
+        XCTAssertEqual(names(matches), [visible])
+        let projectID = try XCTUnwrap(matches["projectGroups"]?.array?.first?["projectId"])
+        _ = try await client.call("selection.apply", [
+            "scanId": scanID, "op": .string("selectProjectGroup"), "projectId": projectID,
+            "scope": .object(["kind": .string("client"), "clientId": .string("claude-code")]),
+        ])
+        let cacheQuery = try await client.call("items.query", [
+            "scanId": scanID, "filter": .object(["category": .string("cache")]),
+        ])
+        let cacheRow = try XCTUnwrap(cacheQuery["items"]?.array?.first)
+        let selection = try await client.call("selection.apply", [
+            "scanId": scanID, "op": .string("toggle"), "itemIds": .array([try XCTUnwrap(cacheRow["id"])]),
+        ])
+        XCTAssertEqual(selection["selectedCount"]?.int, 3)
+        let preview = try await client.call("trash.preview", ["scanId": scanID])
+
+        let params: [String: RPCValue] = ["scanId": scanID, "clientId": .string("claude-code"), "projectId": projectID]
+        let excluded = try await client.call("excluded.addProject", params)
+        let recordID = try XCTUnwrap(excluded["record"]?["id"])
+        XCTAssertEqual(excluded["record"]?["isProject"]?.bool, true)
+        XCTAssertEqual(excluded["selection"]?["selectedCount"]?.int, 1)
+        try await client.expectError(-32006, from: "trash.execute", [
+            "scanId": scanID, "confirmationToken": try XCTUnwrap(preview["confirmationToken"]),
+        ])
+        let repeated = try await client.call("excluded.addProject", params)
+        XCTAssertEqual(repeated["record"]?["id"], recordID)
+        let afterExclusion = try await client.call("items.query", query)
+        XCTAssertEqual(names(afterExclusion), [other, codex.lastPathComponent])
+        let nextPreview = try await client.call("trash.preview", ["scanId": scanID])
+        let cleaned = try await client.call("trash.execute", [
+            "scanId": scanID, "confirmationToken": try XCTUnwrap(nextPreview["confirmationToken"]),
+        ])
+        XCTAssertEqual(cleaned["result"]?["trashedCount"]?.int, 1)
+
+        let newSession = try writeClaudeSession("newly discovered session", at: workspace)
+        let restarted = TestClient(platform: fixture.platform, scanner: scanner)
+        var afterRestartQuery = query
+        afterRestartQuery["scanId"] = try await restarted.scan()
+        let afterRescan = try await restarted.call("items.query", afterRestartQuery)
+        XCTAssertEqual(names(afterRescan), [other, codex.lastPathComponent])
+        let records = try await restarted.call("excluded.list")
+        XCTAssertEqual(records["records"]?.array?.count, 2)
+        _ = try await restarted.call("excluded.restore", ["id": recordID])
+        let restored = try await restarted.call("items.query", afterRestartQuery)
+        XCTAssertEqual(names(restored), [visible, hidden, newSession, other, codex.lastPathComponent])
+        XCTAssertTrue(restored["items"]?.array?.allSatisfy { $0["selected"]?.bool == false } == true)
+        let remaining = try await restarted.call("excluded.list")
+        XCTAssertEqual(remaining["records"]?.array?.count, 1)
     }
 
     func testSettingsMigrationPersistenceAndCorruptBackup() async throws {

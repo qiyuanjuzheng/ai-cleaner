@@ -353,9 +353,31 @@ public struct ScanReport: Sendable {
         return rebuilding { !matcher.isExcluded($0.url) }
     }
 
-    /// 便捷重载：直接传入已排除记录数组过滤扫描报告
-    public func filtering(excludedItems: [ExcludedItemRecord]) -> ScanReport {
-        filtering(excluding: ExcludedItemMatcher(records: excludedItems))
+    public func filtering(
+        excludedItems: [ExcludedItemRecord],
+        catalog: ProjectSessionCatalog? = nil,
+        platform: (any PlatformAdapter)? = nil
+    ) -> ScanReport {
+        let paths = ExcludedItemMatcher(records: excludedItems, caseInsensitive: platform?.pathsAreCaseInsensitive)
+        var clientsByWorkspace: [String: Set<String>] = [:]
+        for record in excludedItems where record.isProject == true {
+            clientsByWorkspace[record.normalizedPath, default: []].insert(record.clientID)
+        }
+        guard !clientsByWorkspace.isEmpty else { return filtering(excluding: paths) }
+
+        let catalog = catalog ?? ProjectSessionCatalog(items: projectItems)
+        let sessions = catalog.projects.flatMap { project -> [CleanableItem] in
+            guard let path = project.id.workspacePath, let clientIDs = clientsByWorkspace[path] else { return [] }
+            return project.sessions.filter { clientIDs.contains($0.clientID) }
+        }
+        guard !sessions.isEmpty else { return filtering(excluding: paths) }
+        let excludedIDs = Set(sessions.map(\.id))
+        // A directory candidate must not remove a session excluded by its project.
+        let locations = ProjectLocationMatcher(urls: sessions.map(\.url), platform: platform)
+        return rebuilding { item in
+            !excludedIDs.contains(item.id) && !paths.isExcluded(item.url)
+                && !(item.isDirectory && locations.contains(atOrBelow: item.url, platform: platform))
+        }
     }
 
     /// 原位移除已成功移入废纸篓的条目（含按规范化路径前缀归属已清理目录内部的残留子条目），

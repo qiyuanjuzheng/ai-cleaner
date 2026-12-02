@@ -27,6 +27,7 @@ import { ExcludedItemsView } from '../views/ExcludedItemsView';
 import { ItemListView } from '../views/ItemListView';
 import { PluginsView } from '../views/PluginsView';
 import { ProjectSessionsView } from '../views/ProjectSessionsView';
+import { WorktreesView } from '../views/WorktreesView';
 import { LocaleProvider } from './localeController';
 
 const CJK_RE = /[\u4e00-\u9fff]/;
@@ -841,5 +842,57 @@ describe('Live language switching in App', () => {
     });
     expect(document.documentElement.lang).toBe('zh-CN');
     expect(scanStartCalls).toBe(1);
+  });
+
+  it('renders WorktreesView and its Scan Folders popover in English with zero residual CJK', async () => {
+    const wtItem = makeRepoWorktreeItem('feat-bilingual', 'core.workspace.dirtyAndUnmerged', 'repoWorktree');
+    const transport: CoreTransport = {
+      async request<T>(method: string): Promise<T> {
+        if (method === 'items.query') {
+          return { reportRevision: 1, total: 1, groups: [], items: [wtItem] } as T;
+        }
+        return {} as T;
+      },
+      onNotification: () => () => {},
+      onMenuAction: () => () => {},
+      revealScanItem: async () => {},
+      revealExcludedItem: async () => {},
+      pickDirectory: async () => null,
+      getHostPlatform: async () => 'macos',
+    };
+
+    const { container } = render(
+      <LocaleProvider initialPreference="en">
+        <WorktreesView
+          visible
+          core={new CoreClient(transport)}
+          scanId="scan-en"
+          reportRevision={1}
+          selectionRevision={0}
+          isScanning={false}
+          isCleaning={false}
+          platform="macos"
+          effectiveTheme="light"
+          repoRoots={[
+            { id: 'r1', displayName: 'workspace', path: '/Users/demo/workspace', addedAt: '2026-12-01T00:00:00Z' },
+          ]}
+          repoRootStatuses={{ r1: false }}
+          onAddRepoRoot={vi.fn(async () => {})}
+          onRemoveRepoRoot={vi.fn(async () => {})}
+          onPickDirectory={vi.fn(async () => null)}
+          onToggleItem={vi.fn()}
+          onRevealItem={vi.fn()}
+          onStartScan={vi.fn()}
+          onScanNotFound={vi.fn()}
+        />
+      </LocaleProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId(`worktree-row-${wtItem.id}`)).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId('worktrees-scan-folders-btn'));
+    expect(screen.getByTestId('worktrees-scan-folders-popover')).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(CJK_RE);
   });
 });

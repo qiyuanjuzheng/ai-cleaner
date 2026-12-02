@@ -24,7 +24,8 @@
         "uninstall.preview", "uninstall.execute",
         "history.list", "history.delete", "history.clear", "excluded.list", "excluded.add",
         "excluded.restore", "excluded.restoreAll", "customDirs.list", "customDirs.validate",
-        "customDirs.add", "customDirs.remove", "projects.list", "projects.sessions",
+        "customDirs.add", "customDirs.remove", "repoRoots.list", "repoRoots.validate",
+        "repoRoots.add", "repoRoots.remove", "projects.list", "projects.sessions",
         "projects.setProtection", "disk.capacity", "settings.get", "settings.set",
         "plugins.list", "plugins.setEnabled", "plugins.reload"
       ]
@@ -106,6 +107,33 @@
           "if": { "properties": { "method": { "const": "plugins.reload" } } },
           "then": {
             "properties": { "params": { "$ref": "#/$defs/emptyParams" } }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "repoRoots.list" } } },
+          "then": {
+            "properties": { "params": { "$ref": "#/$defs/emptyParams" } }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "repoRoots.validate" } } },
+          "then": {
+            "required": ["params"],
+            "properties": { "params": { "$ref": "#/$defs/repoRootValidateParams" } }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "repoRoots.add" } } },
+          "then": {
+            "required": ["params"],
+            "properties": { "params": { "$ref": "#/$defs/repoRootAddParams" } }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "repoRoots.remove" } } },
+          "then": {
+            "required": ["params"],
+            "properties": { "params": { "$ref": "#/$defs/repoRootRemoveParams" } }
           }
         }
       ]
@@ -189,7 +217,7 @@
       "type": "object",
       "required": ["kind"],
       "properties": {
-        "kind": { "enum": ["all", "client", "clientProjects"] },
+        "kind": { "enum": ["all", "client", "clientProjects", "worktrees"] },
         "clientId": { "type": "string", "minLength": 1 }, "projectId": { "type": "string", "minLength": 1 }
       },
       "allOf": [
@@ -309,6 +337,31 @@
       "properties": {
         "id": { "type": "string", "minLength": 1 },
         "enabled": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "repoRootValidateParams": {
+      "type": "object",
+      "required": ["path"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "repoRootAddParams": {
+      "type": "object",
+      "required": ["path"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "displayName": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false
+    },
+    "repoRootRemoveParams": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 }
       },
       "additionalProperties": false
     },
@@ -453,6 +506,7 @@
         "recommendation": { "$ref": "#/$defs/recommendation" }, "safetyNote": { "type": "string" },
         "hardProtectionReason": { "type": "string" }, "requiresIndividualSelection": { "type": "boolean" },
         "bulkSelectable": { "type": "boolean" }, "selected": { "type": "boolean" }, "sourceBadge": { "type": "string" },
+        "sourceBadgeKey": { "type": "string" }, "isWorktree": { "type": "boolean" },
         "isRecentlyModified": { "type": "boolean" }, "isSessionArtifact": { "type": "boolean" },
         "isDirectory": { "type": "boolean" }, "isCustom": { "type": "boolean" },
         "sizeBytes": { "$ref": "#/$defs/count" }, "fileCount": { "$ref": "#/$defs/count" },

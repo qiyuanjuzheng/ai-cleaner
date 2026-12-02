@@ -97,4 +97,15 @@ describe('Sidebar AI 客户端 empty state (11.11)', () => {
     expect(img).toHaveAttribute('src', '/app-icon.png');
     expect(img).toHaveAttribute('draggable', 'false');
   });
+
+  it('places Worktrees directly below Space Overview and shows worktree size after scan', () => {
+    const { container } = renderSidebar({
+      reportSummary: { ...summary, worktreeCount: 3, worktreeSizeBytes: 5 * 1024 * 1024 },
+    });
+    const navButtons = Array.from(container.querySelectorAll('nav.sidebar-scroll > button.sidebar-tile'));
+    expect(navButtons[0]).toHaveAttribute('data-testid', 'nav-all-clients');
+    expect(navButtons[1]).toHaveAttribute('data-testid', 'nav-worktrees');
+    expect(navButtons[1]).toHaveTextContent('Worktrees');
+    expect(navButtons[1]).toHaveTextContent('MB');
+  });
 });

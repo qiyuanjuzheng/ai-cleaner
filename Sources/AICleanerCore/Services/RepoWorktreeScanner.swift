@@ -10,6 +10,12 @@ struct RepoWorktreeScanner: Sendable {
     static let badgeKey = "repoWorktree"
     private static let maxAncestorLevels = 8
     private static let maxConcurrentWorkers = 6
+    private static let maxCrawlDepth = 4
+    private static let maxVisitedDirs = 4_000
+    private static let ignoredCrawlDirNames: Set<String> = [
+        "node_modules", "target", "dist", "build", "out", "vendor",
+        "venv", "pods", "deriveddata", "__pycache__", "carthage", "bower_components"
+    ]
 
     private struct Candidate: Sendable {
         let repo: URL
@@ -40,6 +46,7 @@ struct RepoWorktreeScanner: Sendable {
         profiles: [AIClientProfile],
         workspaceHints: Set<String>,
         commonGitDirHints: Set<URL>,
+        repoRoots: [RepoRoot] = [],
         existingItems: [CleanableItem],
         exclusions: ExcludedItemMatcher,
         isCancelled: @escaping @Sendable () -> Bool
@@ -65,7 +72,7 @@ struct RepoWorktreeScanner: Sendable {
         var seen = Set<Data>()
         var candidates: [Candidate] = []
         for common in discoverRepositories(workspaceHints: workspaceHints, commonGitDirHints: commonGitDirHints,
-                                           isCancelled: isCancelled) {
+                                           repoRoots: repoRoots, isCancelled: isCancelled) {
             if isCancelled() { break }
             let repo = common.deletingLastPathComponent()
             let caseInsensitive = !platform.volumeIsCaseSensitive(at: repo)
@@ -183,15 +190,19 @@ struct RepoWorktreeScanner: Sendable {
     }
 
     private func discoverRepositories(
-        workspaceHints: Set<String>, commonGitDirHints: Set<URL>, isCancelled: () -> Bool
+        workspaceHints: Set<String>,
+        commonGitDirHints: Set<URL>,
+        repoRoots: [RepoRoot],
+        isCancelled: () -> Bool
     ) -> [URL] {
         var seen = Set<Data>()
         var checkedDirectories: [String: Bool] = [:]
         var repositories: [URL] = []
-        func insert(_ rawCommon: URL) {
+        func insert(_ rawCommon: URL, bypassAutoBoundary: Bool = false) {
             let common = fileURL(normalize(rawCommon))
             let repo = common.deletingLastPathComponent()
-            guard common.lastPathComponent == ".git", !isSearchBoundary(normalize(repo)),
+            guard common.lastPathComponent == ".git",
+                  (bypassAutoBoundary || !isSearchBoundary(normalize(repo))),
                   isPlainDirectory(common), safetyGuard.validateBuiltInContainer(repo).isAllowed,
                   (try? platform.identity(at: common.appendingPathComponent("worktrees", isDirectory: true)))?.kind == .directory,
                   seen.insert(Data(pathKey(common).utf8)).inserted else { return }
@@ -224,6 +235,55 @@ struct RepoWorktreeScanner: Sendable {
                 current = parent
             }
         }
+
+        // 受控浅层遍历用户显式配置的代码目录（最多向下 4 层、总目录访问上限 4000、遇到 .git 即停止深入源码树）
+        var visitedDirs = 0
+        for root in repoRoots {
+            if isCancelled() || visitedDirs >= Self.maxVisitedDirs { break }
+            let rootURL = fileURL(normalize(root.url))
+            guard safetyGuard.validateRepoScanRoot(rootURL).isAllowed,
+                  let rootIdentity = try? platform.identity(at: rootURL),
+                  rootIdentity.kind == .directory else { continue }
+
+            var queue: [(url: URL, depth: Int)] = [(rootURL, 0)]
+            var cursor = 0
+            while cursor < queue.count, !isCancelled(), visitedDirs < Self.maxVisitedDirs {
+                let current = queue[cursor]
+                cursor += 1
+                visitedDirs += 1
+
+                let dotGit = current.url.appendingPathComponent(".git", isDirectory: false)
+                if let gitIdentity = try? platform.identity(at: dotGit) {
+                    if gitIdentity.kind == .directory {
+                        insert(dotGit, bypassAutoBoundary: true)
+                    } else if gitIdentity.kind == .regular,
+                              let info = git.inspectWorktree(at: current.url, checkDirtyStatus: false) {
+                        insert(info.commonGitDirURL, bypassAutoBoundary: true)
+                    }
+                    // 命中 Git 仓库后立即剪枝，不再深入项目源码或构建产物
+                    continue
+                }
+
+                guard current.depth < Self.maxCrawlDepth,
+                      let children = try? platform.contentsOfDirectory(at: current.url) else {
+                    continue
+                }
+                for child in children {
+                    if isCancelled() { break }
+                    let name = child.lastPathComponent
+                    if name.hasPrefix(".") { continue }
+                    if Self.ignoredCrawlDirNames.contains(name.lowercased()) { continue }
+                    guard let childIdentity = try? platform.identity(at: child),
+                          childIdentity.kind == .directory,
+                          childIdentity.volumeID == rootIdentity.volumeID,
+                          safetyGuard.validateBuiltInContainer(child).isAllowed else {
+                        continue
+                    }
+                    queue.append((child, current.depth + 1))
+                }
+            }
+        }
+
         return repositories
     }
 

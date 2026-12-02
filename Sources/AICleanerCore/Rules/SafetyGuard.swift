@@ -84,6 +84,47 @@ public struct SafetyGuard: Sendable {
         return .allowed
     }
 
+    /// 校验用户显式添加的「只读代码扫描根目录」是否安全：
+    /// 严禁根目录、用户主目录、系统与隐私敏感目录、顶层个人文件夹、云盘同步目录及符号链接；
+    /// 允许具体的工作区文件夹（如 `~/workspace`、`~/Documents/code`）或单个 Git 仓库目录。
+    public func validateRepoScanRoot(_ url: URL) -> SafetyDecision {
+        let pathCheck = validateBasePath(url, allowHomeSubdirectoryRoots: false)
+        guard pathCheck.isAllowed else { return pathCheck }
+
+        if let identity = try? platform.identity(at: url), identity.kind.isLinkOrReparsePoint {
+            if case .reparsePoint = identity.kind {
+                return .blocked("跳过指向扫描目录外部的重解析点/目录联接", key: "safety.reparseOutside")
+            }
+            return .blocked("跳过指向扫描目录外部的符号链接", key: "safety.symlinkOutside")
+        }
+
+        let caseInsensitive = platform.pathsAreCaseInsensitive
+        let homes = caseInsensitive ? lowerHomePathVariants : homePathVariants
+        for candidate in pathCandidates(for: url) {
+            let comparable = caseInsensitive ? candidate.lowercased() : candidate
+            if platform.platform == .windows && !PlatformPath.hasWindowsDrivePrefix(candidate) {
+                return .blocked("系统、同步目录或用户数据受保护：\(candidate)",
+                                key: "safety.platform.systemOrSyncProtected",
+                                params: ["path": .string(candidate)])
+            }
+            for home in homes {
+                guard comparable.hasPrefix(home + "/") else { continue }
+                let relative = String(comparable.dropFirst(home.count + 1)).lowercased()
+                let cloudPrefixes = ["library/mobile documents", "onedrive", "dropbox", "google drive"]
+                if cloudPrefixes.contains(where: { relative == $0 || relative.hasPrefix($0 + "/") })
+                    || relative.hasPrefix("onedrive - ") {
+                    return .blocked(
+                        "云盘同步目录受保护，禁止作为代码根目录：\(candidate)",
+                        key: "safety.repoRoot.cloudSyncProtected",
+                        params: ["path": .string(candidate)]
+                    )
+                }
+            }
+        }
+
+        return .allowed
+    }
+
     /// 校验单条待展示或待移入废纸篓的目标路径，不遍历目录内容。
     public func validateTarget(
         _ url: URL,

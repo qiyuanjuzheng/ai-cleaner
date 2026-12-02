@@ -1,4 +1,4 @@
-import { EyeOff, FolderPlus, Puzzle, Shield, Sparkles, TrendingUp, X } from 'lucide-react';
+import { EyeOff, FolderPlus, GitBranch, Puzzle, Shield, Sparkles, TrendingUp, X } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { useI18n } from '../i18n';
 import { extractCustomDirectoryId, formatBytes } from '../lib/format';
@@ -108,6 +108,22 @@ export function Sidebar({
             <Shield size={13} style={{ color: 'var(--fill-risk)' }} aria-label={t('sidebar.nav.protectedOnlyAria')} />
           ) : overviewBytesText ? (
             <span className="sidebar-tile-meta mono-num">{overviewBytesText}</span>
+          ) : null}
+        </button>
+
+        <button
+          type="button"
+          className={`sidebar-tile ${selection.kind === 'worktrees' ? 'selected' : ''}`}
+          style={{ '--tile-tint': 'var(--cat-sessions)' } as CSSProperties}
+          onClick={() => onSelect({ kind: 'worktrees' })}
+          data-testid="nav-worktrees"
+        >
+          <GitBranch size={16} style={{ color: 'var(--cat-sessions)', flexShrink: 0 }} />
+          <span className="sidebar-tile-title">{t('sidebar.nav.worktrees')}</span>
+          {reportSummary && (reportSummary.worktreeCount ?? 0) > 0 ? (
+            <span className="sidebar-tile-meta mono-num">
+              {formatBytes(reportSummary.worktreeSizeBytes ?? 0)}
+            </span>
           ) : null}
         </button>
 

@@ -1510,4 +1510,96 @@ extension SidecarFlowTests {
             XCTAssertFalse(names.contains { $0.hasPrefix("settings.corrupt-") }, "\(context): \(names)")
         }
     }
+
+    func testRepoRootsCRUDAndWorktreesScopeQuery() async throws {
+        #if os(Windows)
+        let gitCandidates = ["C:\\Program Files\\Git\\cmd\\git.exe", "C:\\Program Files (x86)\\Git\\cmd\\git.exe"]
+        #else
+        let gitCandidates = ["/usr/bin/git", "/opt/homebrew/bin/git", "/usr/local/bin/git", "/bin/git"]
+        #endif
+        guard let gitPath = gitCandidates.first(where: FileManager.default.isExecutableFile(atPath:)) else {
+            throw XCTSkip("Git is required for worktree sidecar tests")
+        }
+        let gitExecutable = URL(fileURLWithPath: gitPath)
+
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let workspace = fixture.root.appendingPathComponent("workspace", isDirectory: true)
+        let repo = workspace.appendingPathComponent("sample-repo", isDirectory: true)
+        try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+
+        func runGit(_ args: [String]) throws {
+            let env = ProcessInfo.processInfo.environment.merging([
+                "GIT_AUTHOR_NAME": "Test",
+                "GIT_AUTHOR_EMAIL": "test@example.com",
+                "GIT_COMMITTER_NAME": "Test",
+                "GIT_COMMITTER_EMAIL": "test@example.com",
+                "GIT_CONFIG_NOSYSTEM": "1",
+                "GIT_CONFIG_GLOBAL": PlatformPath.fileSystemPath(for: fixture.root.appendingPathComponent("gitconfig"))
+            ]) { _, new in new }
+            let result = try XCTUnwrap(SystemProcessLauncher().run(
+                executable: gitExecutable,
+                arguments: ["-C", PlatformPath.fileSystemPath(for: repo)] + args,
+                environment: env,
+                timeout: 15,
+                outputLimit: 4096
+            ))
+            guard result.succeeded else { throw NSError(domain: result.standardError, code: 1) }
+        }
+
+        try runGit(["init", "-b", "main"])
+        try Data("hello".utf8).write(to: repo.appendingPathComponent("README.md"))
+        try runGit(["add", "README.md"])
+        try runGit(["commit", "-m", "init"])
+        let wtURL = repo.appendingPathComponent(".claude/worktrees/sidecar-wt", isDirectory: true)
+        try runGit(["worktree", "add", "-b", "sidecar-wt", PlatformPath.fileSystemPath(for: wtURL)])
+
+        let claude = AIClientProfile(
+            id: "claude-code", name: "Claude Code", symbolName: "terminal", accentToken: "claude",
+            description: "Claude", protectedSummary: "Protected", rules: [],
+            repoWorktreePaths: [".claude/worktrees"]
+        )
+        let scanner = ScanEngine(homeDirectory: fixture.root, builtInProfiles: [claude], systemTempRoot: nil, platform: fixture.platform)
+        let client = TestClient(platform: fixture.platform, scanner: scanner)
+        try await client.handshake()
+
+        // 1. Validate blocked home root vs allowed workspace root
+        let homeValidation = try await client.call("repoRoots.validate", ["path": .string(PlatformPath.fileSystemPath(for: fixture.root))])
+        XCTAssertEqual(homeValidation["allowed"], .bool(false))
+        let workspacePath = PlatformPath.fileSystemPath(for: workspace)
+        let okValidation = try await client.call("repoRoots.validate", ["path": .string(workspacePath)])
+        XCTAssertEqual(okValidation["allowed"], .bool(true))
+
+        // 2. Add repoRoot and list it with status
+        let added = try await client.call("repoRoots.add", ["path": .string(workspacePath), "displayName": .string("My Workspace")])
+        let rootID = try XCTUnwrap(added["root"]?["id"]?.string)
+        let listed = try await client.call("repoRoots.list")
+        XCTAssertEqual(listed["roots"]?.array?.count, 1)
+        XCTAssertEqual(listed["statuses"]?[rootID], .bool(true))
+
+        // Duplicate add fails with INVALID_PATH (-32011)
+        try await client.expectError(-32011, from: "repoRoots.add", ["path": .string(workspacePath)])
+
+        // 3. Scan discovers worktree via repoRoot, summary reports worktreeCount/worktreeSizeBytes, and scope=worktrees returns only worktrees
+        let started = try await client.call("scan.start")
+        let scanID = try XCTUnwrap(started["scanId"])
+        let completed = try await client.completedScan(scanID)
+        XCTAssertEqual(completed["status"], .string("completed"))
+        XCTAssertEqual(completed["summary"]?["worktreeCount"]?.int, 1)
+        XCTAssertGreaterThan(completed["summary"]?["worktreeSizeBytes"]?.int ?? 0, 0)
+
+        let wtQuery = try await client.call("items.query", [
+            "scanId": scanID,
+            "scope": .object(["kind": .string("worktrees")])
+        ])
+        XCTAssertEqual(wtQuery["total"]?.int, 1)
+        let wtItem = try XCTUnwrap(wtQuery["items"]?.array?.first)
+        XCTAssertEqual(wtItem["fileName"], .string("sidecar-wt"))
+        XCTAssertEqual(wtItem["isWorktree"], .bool(true))
+        XCTAssertEqual(wtItem["sourceBadgeKey"], .string("repoWorktree"))
+
+        // 4. Remove repoRoot and confirm list is empty
+        let removed = try await client.call("repoRoots.remove", ["id": .string(rootID)])
+        XCTAssertEqual(removed["roots"]?.array?.count, 0)
+    }
 }

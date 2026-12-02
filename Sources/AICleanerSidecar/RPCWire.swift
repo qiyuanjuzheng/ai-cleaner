@@ -17,6 +17,7 @@ enum RPCWire {
             "requiresIndividualSelection": .bool(item.requiresIndividualSelection),
             "bulkSelectable": .bool(item.isBulkSelectable), "selected": .bool(selected.contains(item.id)),
             "isRecentlyModified": .bool(item.isRecentlyModified), "isSessionArtifact": .bool(item.isSessionArtifact),
+            "isWorktree": .bool(item.worktreeSubpath != nil),
             "isDirectory": .bool(item.isDirectory), "isCustom": .bool(item.isCustom),
             "sizeBytes": .integer(item.sizeBytes), "fileCount": .count(item.fileCount),
             "modifiedAt": timestamp(item.modifiedAt)
@@ -50,7 +51,9 @@ enum RPCWire {
     }
 
     static func summary(_ report: ScanReport) -> RPCValue {
-        .object([
+        let worktrees = report.allDisplayedItems.filter { $0.worktreeSubpath != nil }
+        let worktreeSizeBytes = worktrees.reduce(Int64(0)) { $0 + $1.sizeBytes }
+        return .object([
             "scannedAt": timestamp(report.scannedAt),
             "totalBuiltInProfilesCount": .count(report.totalBuiltInProfilesCount),
             "detectedBuiltInClientsCount": .count(report.detectedBuiltInClientsCount),
@@ -63,7 +66,9 @@ enum RPCWire {
             "totalItemCount": .count(report.totalItemCount),
             "totalRecommendedCount": .count(report.totalRecommendedCount),
             "totalReviewSuggestedCount": .count(report.totalReviewSuggestedCount),
-            "totalProtectedItemCount": .count(report.totalProtectedItemCount)
+            "totalProtectedItemCount": .count(report.totalProtectedItemCount),
+            "worktreeCount": .count(worktrees.count),
+            "worktreeSizeBytes": .integer(worktreeSizeBytes)
         ])
     }
 

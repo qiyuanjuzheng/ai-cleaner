@@ -94,6 +94,7 @@ actor SidecarServer {
     private var uninstallPlanner: UninstallPlanner
     private let uninstallExecutor: UninstallExecutor
     private let directories: CustomDirectoryStore
+    private let repoRoots: RepoRootStore
     private let exclusions: ExcludedItemStore
     private let history: CleanupHistoryStore
     private let projectProtection: ProjectProtectionStore
@@ -174,6 +175,7 @@ actor SidecarServer {
             platform: platform, safetyGuard: resolvedScanner.safetyGuard, projectProtection: projectProtection
         )
         self.directories = CustomDirectoryStore(platform: platform, safetyGuard: resolvedScanner.safetyGuard)
+        self.repoRoots = RepoRootStore(platform: platform, safetyGuard: resolvedScanner.safetyGuard)
         self.exclusions = ExcludedItemStore(platform: platform)
         self.history = CleanupHistoryStore(platform: platform)
         self.projectProtection = projectProtection
@@ -249,7 +251,7 @@ actor SidecarServer {
                 "protocolVersion": .string(Self.protocolVersion), "coreVersion": .string(Self.protocolVersion),
                 "platform": .string(platform.platform.rawValue),
                 "capabilities": .array([
-                    "scan", "scan.progress", "items", "selection", "trash", "uninstall", "customDirs", "history", "excluded", "projects", "settings", "plugins"
+                    "scan", "scan.progress", "items", "selection", "trash", "uninstall", "customDirs", "repoRoots", "worktrees", "history", "excluded", "projects", "settings", "plugins"
                 ].map(RPCValue.string))
             ])
         }
@@ -336,6 +338,15 @@ actor SidecarServer {
             let id = try requiredUUID("id", in: params)
             do { _ = try directories.remove(id: id) } catch { throw RPCError.storage(error) }
             return .object([:])
+        case "repoRoots.list":
+            guard params.isEmpty else { throw RPCError.invalidParams }
+            return try listRepoRoots()
+        case "repoRoots.validate":
+            return try validateRepoRoot(params)
+        case "repoRoots.add":
+            return try addRepoRoot(params)
+        case "repoRoots.remove":
+            return try removeRepoRoot(params)
         case "disk.capacity":
             let capacity = StartupDiskCapacityReader(platform: platform).read()
             return .object(["total": capacity.map { .integer($0.totalBytes) } ?? .null,
@@ -466,6 +477,7 @@ actor SidecarServer {
         guard scanTask == nil else { throw RPCError.scanInProgress }
         let id = UUID().uuidString
         let customDirectories = try withStorage { try directories.loadChecked() }
+        let configuredRepoRoots = try withStorage { try repoRoots.loadChecked() }
         let excludedItems = try withStorage { try exclusions.loadChecked() }
         let scanner = self.scanner
         let platform = self.platform
@@ -491,6 +503,7 @@ actor SidecarServer {
                 DispatchQueue.global(qos: .utility).async {
                     let report = scanner.scan(
                         customDirectories: customDirectories,
+                        repoRoots: configuredRepoRoots,
                         excludedItems: excludedItems,
                         now: nil,
                         onProgress: { event in
@@ -571,6 +584,8 @@ actor SidecarServer {
             guard let scope = value.object else { throw RPCError.invalidParams }
             switch try requiredString("kind", in: scope) {
             case "all": all = scan.report.allDisplayedItems
+            case "worktrees":
+                all = scan.report.allDisplayedItems.filter { $0.worktreeSubpath != nil }
             case "client":
                 let id = try requiredString("clientId", in: scope)
                 all = scan.report.clientSummaries.first { $0.id == id }?.allDisplayedItems ?? []
@@ -961,6 +976,7 @@ actor SidecarServer {
         let next = Session(id: scan.id, report: report, snapshots: scan.snapshots, protectedPaths: protectedPaths,
                            excludedItems: excludedItems, platform: platform)
         session = next
+        cachedQuery = nil
         reportRevision += 1
         preview = nil
         replaceSelection(selectedIDs.filter { id in
@@ -1004,6 +1020,56 @@ actor SidecarServer {
         } catch {
             throw RPCError.storage(error)
         }
+    }
+
+    private func listRepoRoots() throws -> RPCValue {
+        let roots = try withStorage { try repoRoots.loadChecked() }
+        let statuses = Dictionary(roots.map { root in
+            let exists = (try? platform.identity(at: root.url))?.kind == .directory
+            return (root.id.uuidString, RPCValue.bool(exists))
+        }, uniquingKeysWith: { first, _ in first })
+        return try .object(["roots": .model(roots), "statuses": .object(statuses)])
+    }
+
+    private func validateRepoRoot(_ params: [String: RPCValue]) throws -> RPCValue {
+        guard Set(params.keys) == ["path"] else { throw RPCError.invalidParams }
+        let url = try directoryURL(params)
+        let decision = repoRoots.validate(url: url)
+        if let reason = decision.blockReason {
+            var payload: [String: RPCValue] = ["allowed": .bool(false), "reason": .string(reason)]
+            if let localized = decision.localizedReason {
+                payload["reasonMessage"] = RPCWire.localizedMessage(localized)
+            }
+            return .object(payload)
+        }
+        return .object(["allowed": .bool(true)])
+    }
+
+    private func addRepoRoot(_ params: [String: RPCValue]) throws -> RPCValue {
+        guard params["path"] != nil,
+              params.keys.allSatisfy({ $0 == "path" || $0 == "displayName" }) else {
+            throw RPCError.invalidParams
+        }
+        let url = try directoryURL(params)
+        let title = try optionalString("displayName", in: params)
+        do {
+            let added = try repoRoots.add(url: url, displayName: title)
+            return try .object(["root": .model(added)])
+        } catch RepoRootError.protectedPath(let reason) {
+            let decision = repoRoots.validate(url: url)
+            throw safetyBlocked(reason, localized: decision.localizedReason)
+        } catch let error as RepoRootError {
+            throw RPCError(-32011, "Invalid path", name: "INVALID_PATH", reason: error.description, localizedMessage: error.localizedMessage())
+        } catch {
+            throw RPCError.storage(error)
+        }
+    }
+
+    private func removeRepoRoot(_ params: [String: RPCValue]) throws -> RPCValue {
+        guard Set(params.keys) == ["id"] else { throw RPCError.invalidParams }
+        let id = try requiredUUID("id", in: params)
+        let remaining = try withStorage { try repoRoots.remove(id: id) }
+        return try .object(["roots": .model(remaining)])
     }
 
     private func directoryURL(_ params: [String: RPCValue]) throws -> URL {

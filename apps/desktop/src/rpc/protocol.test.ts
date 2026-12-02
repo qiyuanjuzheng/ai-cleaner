@@ -150,5 +150,42 @@ describe('RPC v1 schema and cross-language contract conformance', () => {
     expect(rustMethods).toContain('plugins.list');
     expect(rustMethods).toContain('plugins.setEnabled');
     expect(rustMethods).toContain('plugins.reload');
+    expect(rustMethods).toContain('repoRoots.list');
+    expect(rustMethods).toContain('repoRoots.validate');
+    expect(rustMethods).toContain('repoRoots.add');
+    expect(rustMethods).toContain('repoRoots.remove');
+  });
+
+  it('validates repoRoots.* requests and worktrees query/selection scopes', () => {
+    const validRequests = [
+      { jsonrpc: '2.0', id: 200, method: 'repoRoots.list' },
+      { jsonrpc: '2.0', id: 201, method: 'repoRoots.list', params: {} },
+      { jsonrpc: '2.0', id: 202, method: 'repoRoots.validate', params: { path: '/Users/demo/workspace' } },
+      { jsonrpc: '2.0', id: 203, method: 'repoRoots.add', params: { path: '/Users/demo/workspace' } },
+      { jsonrpc: '2.0', id: 204, method: 'repoRoots.add', params: { path: '/Users/demo/workspace', displayName: 'Workspace' } },
+      { jsonrpc: '2.0', id: 205, method: 'repoRoots.remove', params: { id: '00000000-0000-0000-0000-000000000001' } },
+      { jsonrpc: '2.0', id: 206, method: 'items.query', params: { scanId: 'scan-1', scope: { kind: 'worktrees' } } },
+      {
+        jsonrpc: '2.0',
+        id: 207,
+        method: 'selection.apply',
+        params: { scanId: 'scan-1', op: 'clearVisible', scope: { kind: 'worktrees' } },
+      },
+    ];
+    for (const req of validRequests) {
+      expect(validate(req), `${req.method}: ${JSON.stringify(validate.errors)}`).toBe(true);
+    }
+
+    const invalidRequests = [
+      { jsonrpc: '2.0', id: 210, method: 'repoRoots.list', params: { extra: 1 } },
+      { jsonrpc: '2.0', id: 211, method: 'repoRoots.validate', params: {} },
+      { jsonrpc: '2.0', id: 212, method: 'repoRoots.validate', params: { path: '' } },
+      { jsonrpc: '2.0', id: 213, method: 'repoRoots.add', params: { path: '/tmp', extra: true } },
+      { jsonrpc: '2.0', id: 214, method: 'repoRoots.remove', params: {} },
+      { jsonrpc: '2.0', id: 215, method: 'repoRoots.remove', params: { id: 'abc', extra: true } },
+    ];
+    for (const req of invalidRequests) {
+      expect(validate(req), JSON.stringify(req)).toBe(false);
+    }
   });
 });

@@ -57,6 +57,7 @@ export type SelectionOp =
 
 export type ScopeDTO =
   | { kind: 'all' }
+  | { kind: 'worktrees' }
   | { kind: 'client'; clientId: string }
   | { kind: 'clientProjects'; clientId: string; projectId: string };
 
@@ -128,6 +129,8 @@ export interface ReportSummaryDTO {
   totalRecommendedCount: number;
   totalReviewSuggestedCount: number;
   totalProtectedItemCount: number;
+  worktreeCount?: number;
+  worktreeSizeBytes?: number;
 }
 
 export interface ScanCompletedNotification {
@@ -187,6 +190,7 @@ export interface CleanableItemDTO {
   sourceBadgeKey?: 'tmpSystem' | 'tmpUser' | 'repoWorktree' | string;
   isRecentlyModified: boolean;
   isSessionArtifact: boolean;
+  isWorktree?: boolean;
   isDirectory: boolean;
   isCustom: boolean;
   sizeBytes: number;
@@ -409,6 +413,24 @@ export interface CustomDirValidateResponse {
   reasonMessage?: LocalizedMessageDTO;
 }
 
+export interface RepoRootDTO {
+  id: string;
+  displayName: string;
+  path: string;
+  addedAt: string;
+}
+
+export interface RepoRootsListResponse {
+  roots: RepoRootDTO[];
+  statuses: Record<string, boolean>;
+}
+
+export interface RepoRootValidateResponse {
+  allowed: boolean;
+  reason?: string;
+  reasonMessage?: LocalizedMessageDTO;
+}
+
 export interface ProjectSummaryDTO {
   projectId: string;
   name: string;
@@ -536,6 +558,7 @@ export interface InstalledPluginDTO {
 
 export type SidebarSelection =
   | { kind: 'allClients' }
+  | { kind: 'worktrees' }
   | { kind: 'history' }
   | { kind: 'excluded' }
   | { kind: 'plugins' }

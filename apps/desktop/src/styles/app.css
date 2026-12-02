@@ -2678,4 +2678,536 @@ button:disabled {
     transform: scale(1);
   }
 }
+
+/* ---------------------------------------------------------------- Worktrees Overview */
+.worktrees-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  padding: 6px 24px 16px;
+  gap: 12px;
+}
+
+.worktrees-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.worktrees-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.worktrees-title-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--cat-sessions) 14%, transparent);
+  color: var(--cat-sessions);
+  flex-shrink: 0;
+}
+
+.worktrees-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+}
+
+.worktrees-summary-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--surface-muted);
+  border: 1px solid var(--border-subtle);
+  white-space: nowrap;
+}
+
+.worktrees-header-actions {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.worktrees-folders-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.worktrees-folders-btn.active {
+  background: var(--surface-pill-active);
+  border-color: var(--border-rim);
+  box-shadow: var(--shadow-pill);
+}
+
+.worktrees-folders-count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--cat-sessions) 16%, transparent);
+  color: var(--cat-sessions);
+}
+
+.worktrees-folders-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 340px;
+  max-width: calc(100vw - 300px);
+  z-index: 45;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-rim);
+  box-shadow: var(--shadow-popover);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.worktrees-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.worktrees-popover-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.worktrees-popover-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.worktrees-popover-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-risk);
+  background: color-mix(in srgb, var(--fill-risk) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--fill-risk) 28%, transparent);
+}
+
+.worktrees-popover-empty {
+  padding: 14px 8px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.worktrees-popover-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.worktrees-popover-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 9px;
+  background: var(--surface-3);
+  border: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.worktrees-popover-item-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.worktrees-popover-item-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.worktrees-popover-item-path {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.worktrees-missing-tag {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: var(--text-review);
+  background: color-mix(in srgb, var(--fill-review) 15%, transparent);
+}
+
+.worktrees-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.worktrees-client-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.worktrees-client-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-1);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    background-color var(--dur-hover) var(--ease-standard),
+    color var(--dur-hover) var(--ease-standard);
+}
+
+.worktrees-client-chip:hover {
+  background: var(--surface-3);
+  color: var(--text-primary);
+}
+
+.worktrees-client-chip.active {
+  background: var(--surface-pill-active);
+  border-color: color-mix(in srgb, var(--cat-sessions) 42%, var(--border-rim));
+  color: var(--text-primary);
+  box-shadow: var(--shadow-pill);
+}
+
+.worktrees-chip-meta {
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.worktrees-client-chip.active .worktrees-chip-meta {
+  color: var(--text-secondary);
+}
+
+.worktrees-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.worktrees-search-box {
+  position: relative;
+  flex: 1 1 200px;
+  min-width: 160px;
+  display: flex;
+  align-items: center;
+}
+
+.worktrees-search-icon {
+  position: absolute;
+  left: 10px;
+  color: var(--text-tertiary);
+  pointer-events: none;
+}
+
+.worktrees-search-box input {
+  width: 100%;
+  height: 30px;
+  padding: 0 10px 0 30px;
+  border-radius: 9px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-1);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.worktrees-search-box input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.worktrees-segmented {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.worktrees-seg-btn {
+  border: none;
+  background: transparent;
+  padding: 4px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.worktrees-seg-btn:hover {
+  color: var(--text-primary);
+}
+
+.worktrees-seg-btn.active {
+  background: var(--surface-pill-active);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: var(--shadow-pill);
+}
+
+.worktrees-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.worktrees-empty-card {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 36px 24px;
+  border-radius: 16px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  text-align: center;
+}
+
+.worktrees-empty-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.worktrees-list-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 2px;
+}
+
+.worktrees-group-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 8px 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+  contain: layout style;
+}
+
+.worktrees-group-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.worktrees-group-meta {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.worktrees-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  contain: layout style;
+  transition: background-color var(--dur-hover) var(--ease-standard);
+}
+
+.worktrees-row:hover {
+  background: var(--surface-3);
+  border-color: var(--border-rim);
+}
+
+.worktrees-row.selected {
+  background: var(--surface-selected-review);
+  border-color: color-mix(in srgb, var(--fill-review) 34%, var(--border-rim));
+}
+
+.worktrees-row.protected {
+  opacity: 0.72;
+}
+
+.worktrees-row-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.worktrees-row-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.worktrees-row-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 240px;
+}
+
+.worktrees-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.worktrees-tag-repo,
+.worktrees-tag-client {
+  color: var(--text-secondary);
+  background: var(--surface-muted);
+  border: 1px solid var(--border-subtle);
+}
+
+.worktrees-tag-inrepo {
+  color: var(--cat-sessions);
+  background: color-mix(in srgb, var(--cat-sessions) 12%, transparent);
+}
+
+.worktrees-tag-central {
+  color: var(--text-secondary);
+  background: var(--surface-muted);
+}
+
+.worktrees-status-pill {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.worktrees-status-pill.status-clean {
+  color: var(--text-recommended);
+  background: color-mix(in srgb, var(--fill-recommended) 14%, transparent);
+}
+
+.worktrees-status-pill.status-dirty,
+.worktrees-status-pill.status-unmerged,
+.worktrees-status-pill.status-unknown {
+  color: var(--text-review);
+  background: color-mix(in srgb, var(--fill-review) 15%, transparent);
+}
+
+.worktrees-status-pill.status-dirtyAndUnmerged,
+.worktrees-status-pill.status-protected {
+  color: var(--text-risk);
+  background: color-mix(in srgb, var(--fill-risk) 14%, transparent);
+}
+
+.worktrees-row-sub {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.worktrees-row-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.worktrees-row-date {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.worktrees-row-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.worktrees-row-size {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
 /* Reduced_Motion 规则统一放在 styles/motion.css。 */

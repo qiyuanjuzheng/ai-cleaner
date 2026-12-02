@@ -31,6 +31,15 @@ public protocol ScanPerforming: Sendable {
         onProgress: ScanProgressHandler?,
         isCancelled: @escaping @Sendable () -> Bool
     ) -> ScanReport
+    /// 带额外用户配置代码目录的只读扫描。
+    func scan(
+        customDirectories: [CustomScanDirectory],
+        repoRoots: [RepoRoot],
+        excludedItems: [ExcludedItemRecord],
+        now: Date?,
+        onProgress: ScanProgressHandler?,
+        isCancelled: @escaping @Sendable () -> Bool
+    ) -> ScanReport
 }
 
 extension ScanPerforming {
@@ -60,6 +69,23 @@ extension ScanPerforming {
             excludedItems: excludedItems,
             now: now,
             onProgress: onProgress
+        )
+    }
+
+    public func scan(
+        customDirectories: [CustomScanDirectory],
+        repoRoots: [RepoRoot],
+        excludedItems: [ExcludedItemRecord],
+        now: Date?,
+        onProgress: ScanProgressHandler?,
+        isCancelled: @escaping @Sendable () -> Bool
+    ) -> ScanReport {
+        scan(
+            customDirectories: customDirectories,
+            excludedItems: excludedItems,
+            now: now,
+            onProgress: onProgress,
+            isCancelled: isCancelled
         )
     }
 }
@@ -207,6 +233,25 @@ public struct ScanEngine: ScanPerforming, Sendable {
         onProgress: ScanProgressHandler? = nil,
         isCancelled: @escaping @Sendable () -> Bool
     ) -> ScanReport {
+        scan(
+            customDirectories: customDirectories,
+            repoRoots: [],
+            excludedItems: excludedItems,
+            now: now,
+            onProgress: onProgress,
+            isCancelled: isCancelled
+        )
+    }
+
+    /// 执行全量只读扫描（支持用户显式配置的代码根目录与跨线程取消回调）
+    public func scan(
+        customDirectories: [CustomScanDirectory] = [],
+        repoRoots: [RepoRoot],
+        excludedItems: [ExcludedItemRecord] = [],
+        now: Date? = nil,
+        onProgress: ScanProgressHandler? = nil,
+        isCancelled: @escaping @Sendable () -> Bool = { Task.isCancelled }
+    ) -> ScanReport {
         let referenceNow = now ?? fixedNow ?? Date()
         let excludedMatcher = ExcludedItemMatcher(records: excludedItems, caseInsensitive: platform.pathsAreCaseInsensitive)
         let progress = onProgress.map { ScanProgressEmitter(handler: $0) }
@@ -282,7 +327,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
             repoWorktreeResult = RepoWorktreeScanner(homeDirectory: homeDirectory, safetyGuard: safetyGuard,
                                                     sizer: sizer, git: gitWorktreeService).scan(
                 profiles: profiles, workspaceHints: workspaceHints, commonGitDirHints: commonGitDirHints,
-                existingItems: existingItems, exclusions: excludedMatcher, isCancelled: isCancelled
+                repoRoots: repoRoots, existingItems: existingItems, exclusions: excludedMatcher, isCancelled: isCancelled
             )
         }
 

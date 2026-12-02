@@ -94,6 +94,95 @@ final class RepoWorktreeScannerTests: XCTestCase {
         XCTAssertTrue(trash.moved.isEmpty)
         XCTAssertTrue(FileManager.default.fileExists(atPath: checkout.path))
     }
+
+    func testRepoRootStoreValidatesPersistsDeduplicatesAndBlocksSensitiveOrCloudDirs() throws {
+        let sandbox = try TestSandbox(prefix: "RepoRootStoreTests")
+        defer { sandbox.cleanup() }
+        let platform = SandboxPlatformAdapter(
+            wrapping: HostPlatformAdapter.shared,
+            platform: HostPlatformAdapter.shared.platform,
+            homeDirectory: sandbox.homeURL
+        )
+        let storageURL = sandbox.homeURL.appendingPathComponent("repo-roots.json")
+        let store = RepoRootStore(platform: platform, storageURL: storageURL)
+
+        let workspace = try sandbox.createDirectory(relativeToHome: "workspace")
+        let docsCode = try sandbox.createDirectory(relativeToHome: "Documents/code")
+        let exactDocs = sandbox.homeURL.appendingPathComponent("Documents", isDirectory: true)
+        let sshDir = try sandbox.createDirectory(relativeToHome: ".ssh")
+        let oneDriveCode = try sandbox.createDirectory(relativeToHome: "OneDrive/code")
+        let iCloudDir = try sandbox.createDirectory(relativeToHome: "Library/Mobile Documents/com~apple~CloudDocs/code")
+        let regularFile = try sandbox.createFile(relativeToHome: "workspace/notes.txt", byteCount: 16)
+        let missingDir = sandbox.homeURL.appendingPathComponent("does-not-exist", isDirectory: true)
+
+        XCTAssertFalse(store.validate(url: URL(fileURLWithPath: "/", isDirectory: true)).isAllowed)
+        XCTAssertFalse(store.validate(url: sandbox.homeURL).isAllowed)
+        XCTAssertFalse(store.validate(url: exactDocs).isAllowed)
+        XCTAssertFalse(store.validate(url: sshDir).isAllowed)
+        let oneDriveDecision = store.validate(url: oneDriveCode)
+        XCTAssertFalse(oneDriveDecision.isAllowed)
+        XCTAssertEqual(oneDriveDecision.localizedReason?.key, "safety.repoRoot.cloudSyncProtected")
+        XCTAssertFalse(store.validate(url: iCloudDir).isAllowed)
+        XCTAssertFalse(store.validate(url: regularFile).isAllowed)
+        XCTAssertFalse(store.validate(url: missingDir).isAllowed)
+        #if !os(Windows)
+        let link = try sandbox.createSymlink(relativeToHome: "workspace-link", destination: workspace)
+        XCTAssertFalse(store.validate(url: link).isAllowed)
+        #endif
+
+        XCTAssertTrue(store.validate(url: workspace).isAllowed)
+        XCTAssertTrue(store.validate(url: docsCode).isAllowed)
+
+        let addedWorkspace = try store.add(url: workspace)
+        let addedDocsCode = try store.add(url: docsCode, displayName: "Docs Code")
+        XCTAssertEqual(addedWorkspace.displayName, "workspace")
+        XCTAssertEqual(addedDocsCode.displayName, "Docs Code")
+        XCTAssertEqual(try store.loadChecked().count, 2)
+
+        // Duplicate canonical path is rejected
+        let dupDecision = store.validate(url: workspace)
+        XCTAssertFalse(dupDecision.isAllowed)
+        XCTAssertEqual(dupDecision.localizedReason?.key, "core.repoRoot.duplicate")
+        XCTAssertThrowsError(try store.add(url: workspace)) { error in
+            guard case RepoRootError.duplicatePath = error else {
+                return XCTFail("Expected duplicatePath, got \(error)")
+            }
+        }
+
+        let remaining = try store.remove(id: addedWorkspace.id)
+        XCTAssertEqual(remaining.map(\.id), [addedDocsCode.id])
+        XCTAssertEqual(try store.loadChecked().map(\.id), [addedDocsCode.id])
+    }
+
+    func testRepoRootsDiscoverWorktreesWithoutSessionsIncludingDocumentsSubtreeAndRespectsDepthAndPruning() throws {
+        let fixture = try Fixture()
+        defer { fixture.sandbox.cleanup() }
+
+        // 1. Repo inside ~/Documents/code (normally blocked by auto-boundary, allowed when explicitly configured as repoRoot)
+        let docsCodeRoot = try fixture.sandbox.createDirectory(relativeToHome: "Documents/code")
+        let docsRepo = try fixture.initExtraRepo(relativeToHome: "Documents/code/app-one")
+        _ = try fixture.addWorktree(in: docsRepo, ".claude/worktrees/feature-docs", branch: "feat-docs")
+
+        // 2. Repo at depth 4 under ~/workspace (should be discovered) vs depth 5 (should be skipped)
+        let workspaceRoot = try fixture.sandbox.createDirectory(relativeToHome: "workspace")
+        let depth4Repo = try fixture.initExtraRepo(relativeToHome: "workspace/a/b/c/depth4-repo")
+        _ = try fixture.addWorktree(in: depth4Repo, ".claude/worktrees/d4-task", branch: "d4-task")
+        let depth5Repo = try fixture.initExtraRepo(relativeToHome: "workspace/a/b/c/d/depth5-repo")
+        _ = try fixture.addWorktree(in: depth5Repo, ".claude/worktrees/d5-task", branch: "d5-task")
+
+        // 3. Repo inside node_modules under ~/workspace (should be skipped by crawl ignore list)
+        let ignoredRepo = try fixture.initExtraRepo(relativeToHome: "workspace/node_modules/vendor-repo")
+        _ = try fixture.addWorktree(in: ignoredRepo, ".claude/worktrees/vendor-task", branch: "vendor-task")
+
+        // Zero sessions written — discovery depends solely on repoRoots.
+        let roots = [
+            RepoRoot(displayName: "Docs Code", path: PlatformPath.normalize(docsCodeRoot)),
+            RepoRoot(displayName: "Workspace", path: PlatformPath.normalize(workspaceRoot))
+        ]
+        let report = fixture.scan(repoRoots: roots)
+        let discovered = report.allItems.filter { $0.sourceBadgeKey == "repoWorktree" }
+        XCTAssertEqual(Set(discovered.map(\.fileName)), ["feature-docs", "d4-task"])
+    }
 }
 
 private struct Fixture {
@@ -124,9 +213,22 @@ private struct Fixture {
     }
 
     func addWorktree(_ relativePath: String, branch: String) throws -> URL {
-        let url = repo.appendingPathComponent(relativePath, isDirectory: true).standardizedFileURL
-        try git(["worktree", "add", "-b", branch, PlatformPath.fileSystemPath(for: url)])
+        try addWorktree(in: repo, relativePath, branch: branch)
+    }
+
+    func addWorktree(in targetRepo: URL, _ relativePath: String, branch: String) throws -> URL {
+        let url = targetRepo.appendingPathComponent(relativePath, isDirectory: true).standardizedFileURL
+        try gitCommand(["worktree", "add", "-b", branch, PlatformPath.fileSystemPath(for: url)], in: targetRepo)
         return url
+    }
+
+    func initExtraRepo(relativeToHome path: String) throws -> URL {
+        let target = try sandbox.createDirectory(relativeToHome: path)
+        try gitCommand(["init", "-b", "main"], in: target)
+        try sandbox.createFile(relativeToHome: "\(path)/README.md", byteCount: 32)
+        try gitCommand(["add", "README.md"], in: target)
+        try gitCommand(["commit", "-m", "initial"], in: target)
+        return target
     }
 
     func writeCodexSession(cwd: URL) throws {
@@ -135,7 +237,11 @@ private struct Fixture {
         try JSONSerialization.data(withJSONObject: record).write(to: dir.appendingPathComponent("rollout-2026-12-02.jsonl"))
     }
 
-    func scan(extraRule: ScanRule? = nil, excluded: [ExcludedItemRecord] = []) -> ScanReport {
+    func scan(
+        extraRule: ScanRule? = nil,
+        excluded: [ExcludedItemRecord] = [],
+        repoRoots: [RepoRoot] = []
+    ) -> ScanReport {
         var rules = [ScanRule(id: "codex-sessions", displayName: "Codex sessions", path: ".codex/sessions",
                               category: .sessions, mode: .recursiveFiles, explanation: "Sessions", allowedFileSuffixes: [".jsonl"])]
         if let extraRule { rules.append(extraRule) }
@@ -145,19 +251,20 @@ private struct Fixture {
                                      description: "Claude", protectedSummary: "Protected", rules: [],
                                      repoWorktreePaths: [".claude/worktrees"])
         return ScanEngine(homeDirectory: sandbox.homeURL, builtInProfiles: [codex, claude],
-                          systemTempRoot: nil, platform: platform).scan(excludedItems: excluded)
+                          systemTempRoot: nil, platform: platform).scan(repoRoots: repoRoots, excludedItems: excluded)
     }
 
-    func git(_ arguments: [String]) throws { try gitCommand(arguments) }
+    func git(_ arguments: [String]) throws { try gitCommand(arguments, in: repo) }
 
-    private func gitCommand(_ arguments: [String]) throws {
+    private func gitCommand(_ arguments: [String], in targetRepo: URL? = nil) throws {
+        let workingRepo = targetRepo ?? repo
         let env = ProcessInfo.processInfo.environment.merging([
             "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.com",
             "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.com", "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_CONFIG_GLOBAL": PlatformPath.fileSystemPath(for: sandbox.homeURL.appendingPathComponent("gitconfig"))
         ]) { _, new in new }
         let result = try XCTUnwrap(SystemProcessLauncher().run(executable: executable,
-            arguments: ["-C", PlatformPath.fileSystemPath(for: repo)] + arguments, environment: env, timeout: 15, outputLimit: 4096))
+            arguments: ["-C", PlatformPath.fileSystemPath(for: workingRepo)] + arguments, environment: env, timeout: 15, outputLimit: 4096))
         guard result.succeeded else { throw NSError(domain: result.standardError, code: 1) }
     }
 }

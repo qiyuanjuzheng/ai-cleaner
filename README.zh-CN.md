@@ -34,7 +34,7 @@ Tauri 版在工具栏提供「检查更新」。macOS、Windows 和 Linux AppIma
 
 ## 卸载 AI 客户端
 
-- **白名单规则驱动**：安装位置与包管理器包名均声明在 `rules/install/`，由 Core 统一生成卸载计划，前端不传入任意路径或命令。
+- **白名单规则驱动**：安装位置与包管理器包名均声明在 `clients/<id>/manifest.json`（`platforms.<os>.uninstall`）或经官方社区市场验签的插件包中，由 Core 统一生成卸载计划，前端不传入任意路径或命令。
 - **默认保留用户数据**：默认仅处理「应用本体 + 缓存、日志与系统残留」；「聊天会话与用户数据」和「配置、登录态与主数据库」默认不勾选，其中凭据层须完成勾选与输入客户端名的二次确认。
 - **安全护栏**：客户端仍在运行时阻断卸载（不强杀进程）；已设置受保护项目时自动跳过涉及会话与用户数据的条目；所有文件目标统一移入系统废纸篓，不执行永久删除。
 - **受控包管理器执行**：对 npm / pnpm / yarn / bun / brew / pipx / uv 安装的 CLI 工具，先验证确实由该管理器安装，再通过固定参数模板直接执行（不经过 shell、不使用 sudo），并在界面明确提示包管理器卸载无法从废纸篓恢复。
@@ -125,6 +125,18 @@ Tauri 版在工具栏提供「检查更新」。macOS、Windows 和 Linux AppIma
 | Jan | 本地模型桌面端 | 支持（含卸载） | 支持（含卸载） | 支持（仅扫描） |
 | Zed | AI 编辑器 | 支持（含卸载） | 支持（含卸载） | 支持（含卸载） |
 
+## 客户端插件（编写与扩展）
+
+除内置 42 款客户端外，AI Cleaner 支持通过纯声明式 JSON **Client Pack v1** 插件新增独立客户端（`kind: "client"`）或为现有客户端补充扫描规则与 `/tmp` 归属特征（`kind: "extension"`），无需修改主程序代码或等待发版：
+
+- **应用内管理**：在左侧栏打开 **客户端插件**，可从社区市场一键安装，或直接点击 **导入插件目录… / 导入 manifest.json…** 导入本地插件，支持一键启停与诊断详情查看。
+- **安全边界**：插件不含任何可执行脚本，所有扫描规则均受 `SafetyGuard` 与「仅移入废纸篓 / 回收站」保护；本地未验证插件自动禁用卸载规则，官方市场插件经 SHA-256 逐文件验签并在加载期防篡改校验。
+- **编写文档与示例**：
+  - 完整编写与字段参考指南：[`community-plugins/README.md`](community-plugins/README.md)
+  - 独立客户端示例：[`community-plugins/examples/sample-ai-client/`](community-plugins/examples/sample-ai-client/)
+  - 规则扩展示例：[`community-plugins/examples/sample-codex-extension/`](community-plugins/examples/sample-codex-extension/)
+  - 静态校验命令：`python3 scripts/validate-client-pack.py <your-plugin-dir>`
+
 ## macOS 源码构建环境
 
 - macOS 14.0（Sonoma）或更新版本，Xcode 16 或更新版本（Swift 6+）
@@ -154,12 +166,12 @@ open -n "$sandbox/AI Cleaner.app" --env "AI_CLEANER_HOME=$sandbox/home" \
   --env "AI_CLEANER_SYSTEM_TMP=$sandbox/tmp"
 ```
 
-内置清理规则定义在 `rules/`。编辑规则后，用装有 `jsonschema==4.23.0` 的 Python 环境运行
+内置客户端规则包以单客户端目录定义在 `clients/<id>/`（含 `manifest.json`、`i18n/en.json` 以及共享 `clients/_templates.json`、`clients/_order.json`）。编辑规则后，用装有 `jsonschema==4.23.0` 的 Python 环境运行
 `python3 scripts/generate-built-in-rules.py`，并提交生成的 Swift 与 TypeScript 文件。CI 会校验规则格式和生成结果。
 
-新增一个 AI 客户端只需要改数据，不需要改代码：
+新增一个内置 AI 客户端只需要改数据，不需要改代码（若以社区插件方式分发，见 [`community-plugins/README.md`](community-plugins/README.md)）：
 
-1. 在 `rules/` 各平台 JSON 包中添加该客户端的 profile（含 `accentToken`）；
+1. 创建 `clients/<id>/manifest.json`（声明各平台扫描规则、可选卸载规则、可选 `/tmp` `tempSignatures` 与 `accentToken`）及 `clients/<id>/i18n/en.json`，并在 `clients/_order.json` 登记 `<id>`；
 2. 在 `apps/desktop/src/styles/tokens.css` 的各主题块中为该 token 添加 `--client-accent-<token>` 颜色变量（随主题浅色/深色自动切换）；
 3. 可选：在 `apps/desktop/public/client-logos/` 放置 `<id>.png`（或 `<id>-light.png` + `<id>-dark.png` 双主题），并在 `SOURCES.md` 登记来源与许可；
 4. 运行 `python3 scripts/generate-built-in-rules.py` 并提交生成物。
@@ -236,8 +248,9 @@ ai-cleaner/
 │   ├── src/                     # React + TypeScript 桌面界面
 │   ├── src-tauri/               # Rust 宿主和应用内更新
 │   └── e2e/                     # 桌面端与真实 sidecar 的端到端测试
-├── rules/                       # 分平台清理规则
-├── protocol/                    # 规则、JSON-RPC 契约与测试夹具
+├── clients/                      # 42 款内置客户端 Client Pack 规则包与翻译
+├── community-plugins/            # 社区插件编写指南、示例插件与市场发布 CI 模板
+├── protocol/                     # Client Pack、规则、JSON-RPC 契约与测试夹具
 ├── scripts/                      # 构建、打包和发布脚本
 ├── .github/workflows/            # 三端测试、打包与自动发布
 └── site/                         # 官网

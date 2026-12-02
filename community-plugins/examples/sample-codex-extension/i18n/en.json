@@ -1,0 +1,10 @@
+{
+  "name": "Codex Extra Rules (Sample)",
+  "description": "Example extension pack adding extra build cache rules and /tmp signatures to Codex",
+  "rules": {
+    "sample-codex-ext-build-cache": {
+      "displayName": "Extra Build Cache",
+      "explanation": "Rebuildable build cache created by companion tooling. Does not affect Codex login or sessions."
+    }
+  }
+}

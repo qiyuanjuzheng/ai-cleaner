@@ -34,7 +34,7 @@ The Tauri build offers "Check for Updates" in the toolbar. macOS, Windows, and L
 
 ## Uninstalling an AI Client
 
-- **Rule-driven allowlist**: Install locations and package-manager package names are declared in `rules/install/`, with Core generating the uninstall plan uniformly; the frontend never passes arbitrary paths or commands.
+- **Rule-driven allowlist**: Install locations and package-manager package names are declared in `clients/<id>/manifest.json` (`platforms.<os>.uninstall`) or official-registry verified client packs, with Core generating the uninstall plan uniformly; the frontend never passes arbitrary paths or commands.
 - **User data kept by default**: By default, only "the app itself + caches, logs, and system leftovers" are processed; "chat sessions and user data" and "configuration, login state, and primary databases" are unchecked by default, with the credentials tier requiring a checkbox confirmation and typing the client name.
 - **Safety guardrails**: Uninstall is blocked while the client is still running (no force-killing processes); items involving sessions and user data are automatically skipped when protected items have been set; all file targets are uniformly moved to the system Trash — never permanently deleted.
 - **Controlled package-manager execution**: For CLI tools installed via npm / pnpm / yarn / bun / brew / pipx / uv, it first verifies the tool was actually installed by that manager, then executes directly via a fixed argument template (no shell, no sudo), with the UI clearly noting that package-manager uninstalls cannot be recovered from the Trash.
@@ -125,6 +125,18 @@ Currently **42** built-in AI clients (macOS 42 / Windows 41 / Linux 35).
 | Jan | Local Model Desktop | Supported (uninstall included) | Supported (uninstall included) | Supported (scan only) |
 | Zed | AI Editor | Supported (uninstall included) | Supported (uninstall included) | Supported (uninstall included) |
 
+## Client Plugins (Authoring & Extensions)
+
+In addition to the 42 built-in clients, AI Cleaner supports declarative JSON **Client Pack v1** plugins to add standalone clients (`kind: "client"`) or append scan rules and `/tmp` attribution signatures to existing clients (`kind: "extension"`) without waiting for an app release:
+
+- **In-app management**: Open **Client Plugins** in the sidebar to browse/install from the community registry or import a local plugin directory / `manifest.json`, toggle packs on/off, and inspect rule diagnostics.
+- **Safety boundaries**: Packs contain no executable code and remain bounded by `SafetyGuard` and Trash-only invariants; locally imported (`localUnverified`) packs automatically disable uninstall rules, while official registry packs are SHA-256 verified on install and tamper-checked on every load.
+- **Authoring guide & runnable examples**:
+  - Full authoring guide & field reference: [`community-plugins/README.md`](community-plugins/README.md)
+  - Standalone client example: [`community-plugins/examples/sample-ai-client/`](community-plugins/examples/sample-ai-client/)
+  - Extension pack example: [`community-plugins/examples/sample-codex-extension/`](community-plugins/examples/sample-codex-extension/)
+  - Static validation: `python3 scripts/validate-client-pack.py <your-plugin-dir>`
+
 ## macOS Build Environment
 
 - macOS 14.0 (Sonoma) or later, Xcode 16 or later (Swift 6+)
@@ -154,11 +166,11 @@ open -n "$sandbox/AI Cleaner.app" --env "AI_CLEANER_HOME=$sandbox/home" \
   --env "AI_CLEANER_SYSTEM_TMP=$sandbox/tmp"
 ```
 
-Built-in cleanup rules are defined in `rules/`. After editing rules, run `python3 scripts/generate-built-in-rules.py` with a Python environment that has `jsonschema==4.23.0` installed, and commit the generated Swift and TypeScript files. CI validates the rule format and generated output.
+Built-in client packs are defined per client in `clients/<id>/` (`manifest.json`, `i18n/en.json`, plus shared `clients/_templates.json` and `clients/_order.json`). After editing packs, run `python3 scripts/generate-built-in-rules.py` with a Python environment that has `jsonschema==4.23.0` installed, and commit the generated Swift and TypeScript files. CI validates the pack schemas and generated output.
 
-Adding a new AI client only requires changing data, not code:
+Adding a new built-in AI client only requires changing data, not code (for community plugins, see [`community-plugins/README.md`](community-plugins/README.md)):
 
-1. Add that client's profile (including `accentToken`) to the platform-specific JSON packs in `rules/`;
+1. Create `clients/<id>/manifest.json` (declaring per-platform `rules`, optional `uninstall`, optional `/tmp` `tempSignatures`, and `accentToken`) and `clients/<id>/i18n/en.json`, then register `<id>` in `clients/_order.json`;
 2. Add the `--client-accent-<token>` color variable to each theme block in `apps/desktop/src/styles/tokens.css` (automatically switching with light/dark theme);
 3. Optionally, place `<id>.png` (or `<id>-light.png` + `<id>-dark.png` for dual themes) under `apps/desktop/public/client-logos/`, and register the source and license in `SOURCES.md`;
 4. Run `python3 scripts/generate-built-in-rules.py` and commit the generated output.
@@ -235,8 +247,9 @@ ai-cleaner/
 │   ├── src/                     # React + TypeScript desktop UI
 │   ├── src-tauri/               # Rust host and in-app updates
 │   └── e2e/                     # End-to-end tests for the desktop app with the real sidecar
-├── rules/                       # Per-platform cleanup rules
-├── protocol/                    # Rules, JSON-RPC contract, and test fixtures
+├── clients/                      # 42 built-in Client Pack manifests & i18n
+├── community-plugins/            # Plugin authoring guide, examples, and registry CI template
+├── protocol/                     # Client Pack, rules, JSON-RPC schemas, and test fixtures
 ├── scripts/                      # Build, packaging, and release scripts
 ├── .github/workflows/            # Three-platform testing, packaging, and automated release
 └── site/                         # Website

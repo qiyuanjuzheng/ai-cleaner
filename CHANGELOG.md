@@ -1,5 +1,15 @@
 ## [Unreleased]
 
+## [v2.1.0] - 2026-12-02
+
+### 新增
+
+- cache and render pre-install and extension plugin logos (#93)
+
+### 优化与变更
+
+- extract WorkDaddy into official community plugin registry (#91)
+
 ## [v2.0.0] - 2026-12-02
 
 ### 破坏性变更

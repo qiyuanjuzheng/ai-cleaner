@@ -28,6 +28,28 @@ html[data-theme-transition='dawn']::view-transition-new(root) {
   mask-image: linear-gradient(transparent, transparent);
 }
 
+/* 进入时单独捕获原有扫把，让它在 Kiro 淡入期间原地淡出。 */
+html[data-theme-transition='summon'] .hero-center-stage .logo-broom-stage {
+  view-transition-name: kiroween-scan-broom;
+}
+
+/* 退出时单独捕获扫描区正在显示的 Kiro，让旧快照接着原位置和尺寸退场。 */
+html[data-theme-transition='dawn'] .kw-hero-ghost .kw-ghost-svg {
+  view-transition-name: kiroween-scan-ghost;
+}
+
+html[data-theme-transition='summon']::view-transition-group(kiroween-scan-broom),
+html[data-theme-transition='summon']::view-transition-old(kiroween-scan-broom),
+html[data-theme-transition='dawn']::view-transition-group(kiroween-scan-ghost),
+html[data-theme-transition='dawn']::view-transition-old(kiroween-scan-ghost) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html[data-theme-transition='dawn']::view-transition-old(kiroween-scan-ghost) {
+  transform-origin: 50% 42%;
+}
+
 html.theme-xfade,
 html.theme-xfade *,
 html.theme-xfade *::before,
@@ -158,12 +180,10 @@ html[data-theme-transition] *::after {
   will-change: transform, opacity;
 }
 
-/* summon / dawn：Kiro 幽灵精灵（需求 8.3、8.4、13.7）。位置与尺寸由 animator 写入。 */
+/* summon：Kiro 幽灵精灵（需求 8.3、8.4、13.7）。位置与尺寸由 animator 写入。 */
 .theme-fx-ghost {
   position: absolute;
   color: #fff;
-  filter: drop-shadow(0 0 14px var(--fx-ring)) drop-shadow(0 0 4px rgba(255, 255, 255, 0.55));
-  transform-origin: 50% 42%;
   will-change: transform, opacity;
 }
 .theme-fx-ghost svg {
@@ -175,9 +195,6 @@ html[data-theme-transition] *::after {
  * summon：精灵画在新快照里、由同形遮罩露出，外侧的 drop-shadow 会被遮罩裁掉。
  * 改为在遮罩范围内铺一层同形光晕底（纯黑叠 --fx-ring 的暗紫），白色幽灵自身的光晕落在它上面。
  */
-.theme-fx-summon .theme-fx-ghost {
-  filter: none;
-}
 .theme-fx-summon .theme-fx-ghost > svg {
   position: relative;
   filter: drop-shadow(0 0 10px var(--fx-ring)) drop-shadow(0 0 3px rgba(255, 255, 255, 0.6));
@@ -207,19 +224,7 @@ html[data-theme-transition] *::after {
   height: 100%;
   overflow: visible;
 }
-/* dawn：幽灵消散微光环、尾随日光线的晨光光幕与主日光线。 */
-.theme-fx-dawn-ring {
-  position: absolute;
-  width: 140px;
-  height: 140px;
-  margin: -70px 0 0 -70px;
-  border-radius: 50%;
-  border: 2px solid color-mix(in srgb, var(--fx-ring) 75%, #fff);
-  box-shadow: 0 0 24px 4px color-mix(in srgb, var(--fx-ring) 45%, transparent);
-  opacity: 0;
-  will-change: transform, opacity;
-}
-
+/* dawn：尾随日光线的晨光光幕与主日光线。 */
 .theme-fx-dawn-wash {
   position: absolute;
   left: 0;

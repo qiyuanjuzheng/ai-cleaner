@@ -107,7 +107,6 @@ describe('keyframes', () => {
       ...summon.track,
       ...summon.engulf,
       ...dawn.vanish,
-      ...dawn.vanishRing,
       ...dawn.wipe,
       ...dawn.sunline,
       ...dawn.dawnWash,
@@ -195,11 +194,82 @@ describe('summon and dawn animators', () => {
     expect(document.documentElement.dataset.themeTransition).toBeUndefined();
   });
 
+  it.each([64, 108])('summon stays at the destination Kiro (%ipx SVG)', async (width) => {
+    const ghost = document.createElement('div');
+    ghost.className = 'kw-hero-ghost';
+    ghost.innerHTML = '<svg class="kw-ghost-svg"></svg>';
+    const svg = ghost.querySelector('svg')!;
+    const x = 420;
+    const y = 180;
+    const height = width * 1.2;
+    vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue(new DOMRect(x, y, width, height));
+
+    try {
+      const handle = runThemeTransition({
+        kind: 'summon',
+        origin: { x: 900, y: 20 },
+        commit: () => document.body.appendChild(ghost),
+      });
+      expect(await handle.finished).toBe('animated');
+
+      const flight = calls.find((call) => (call.target as HTMLElement).className === 'theme-fx-ghost')!;
+      const sprite = flight.target as HTMLElement;
+      const svgScale = height / KIRO_MARK_VIEWBOX.height;
+      const spriteWidth = KIRO_MARK_VIEWBOX.width * svgScale;
+      const left = x + (width - spriteWidth) / 2;
+      expect(parseFloat(sprite.style.left)).toBeCloseTo(left);
+      expect(parseFloat(sprite.style.top)).toBeCloseTo(y);
+      expect(parseFloat(sprite.style.width)).toBeCloseTo(spriteWidth);
+
+      expect(calls.filter((call) => call.target === sprite).flatMap((call) => call.keyframes)).toEqual([{ opacity: 1 }, { opacity: 0 }]);
+      expect(sprite.style.transform).toBe('');
+      expect(calls.some((call) => call.target.parentElement === sprite)).toBe(false);
+
+      const incoming = calls.filter((call) => call.options.pseudoElement === '::view-transition-new(root)');
+      const fadeIn = incoming.find((call) => call.keyframes[0].opacity === 0)!;
+      const fadeOut = calls.find((call) => call.options.pseudoElement === '::view-transition-old(kiroween-scan-broom)')!;
+      expect(fadeIn?.keyframes).toEqual([{ opacity: 0 }, { opacity: 1 }]);
+      expect(fadeOut?.keyframes).toEqual([{ opacity: 1 }, { opacity: 0 }]);
+      expect(timingOf(fadeIn)).toEqual({ delay: 0, duration: 160 });
+      expect(timingOf(fadeOut)).toEqual(timingOf(fadeIn));
+      expect(fadeOut.options.fill).toBe('both');
+
+      const masks = incoming.filter((call) => call.keyframes[0].maskSize);
+      expect(timingOf(masks[0])).toEqual(timingOf(fadeIn));
+      expect(masks[1].options.delay).toBe(160);
+      const wave = calls.find((call) => (call.target as HTMLElement).className === 'theme-fx-summon-wave');
+      expect(wave?.options.delay).toBe(160);
+      expect(parseFloat(String(masks[0].keyframes[0].maskSize))).toBeCloseTo(spriteWidth * GHOST_HALO_SCALE);
+      const anchor = {
+        x: left + (KIRO_MARK_DOME.cx - KIRO_MARK_VIEWBOX.x) * svgScale,
+        y: y + (KIRO_MARK_DOME.cy - KIRO_MARK_VIEWBOX.y) * svgScale,
+      };
+      for (const { keyframes } of masks) {
+        for (const frame of keyframes) {
+          const size = parseFloat(String(frame.maskSize));
+          const expected = ghostMaskGeometry(anchor, size);
+          const [maskX, maskY] = String(frame.maskPosition).split(' ').map(parseFloat);
+          const [expectedX, expectedY] = expected.position.split(' ').map(parseFloat);
+          expect(maskX).toBeCloseTo(expectedX);
+          expect(maskY).toBeCloseTo(expectedY);
+        }
+      }
+      const finalMaskWidth = parseFloat(String(masks[1].keyframes.at(-1)?.maskSize));
+      const farthestCorner = Math.hypot(Math.max(anchor.x, innerWidth - anchor.x), Math.max(anchor.y, innerHeight - anchor.y));
+      expect(finalMaskWidth * KIRO_MARK_DOME.r / KIRO_MARK_VIEWBOX.width).toBeGreaterThanOrEqual(farthestCorner);
+    } finally {
+      ghost.remove();
+    }
+  });
+
   it('dawn finishes the vanish before the wipe starts and cleans up', async () => {
     const handle = runThemeTransition({ kind: 'dawn', commit: vi.fn() });
     expect(await handle.finished).toBe('animated');
 
-    const vanish = calls.find((call) => (call.target as HTMLElement).className === 'theme-fx-ghost');
+    const vanish = calls.find((call) => call.options.pseudoElement === '::view-transition-old(kiroween-scan-ghost)');
+    expect(vanish?.target).toBe(document.documentElement);
+    expect(vanish?.keyframes[0]).toMatchObject({ transform: 'translateY(0px) rotate(0deg) scale(1)', opacity: 1 });
+    expect(calls.some((call) => (call.target as HTMLElement).className === 'theme-fx-ghost')).toBe(false);
     const wipe = calls.find((call) => call.options.pseudoElement === '::view-transition-new(root)');
     const sunline = calls.find((call) => (call.target as HTMLElement).className === 'theme-fx-sunline');
     expect(timingOf(vanish!)).toEqual(phaseTiming(DAWN_TRANSITION, 'vanish'));

@@ -46,6 +46,9 @@ pub const ALLOWED_METHODS: &[&str] = &[
     "disk.capacity",
     "settings.get",
     "settings.set",
+    "plugins.list",
+    "plugins.setEnabled",
+    "plugins.reload",
 ];
 
 pub fn is_allowed_method(method: &str) -> bool {
@@ -488,12 +491,15 @@ mod tests {
 
     #[test]
     fn whitelist_enforces_exact_rpc_v1_methods() {
-        assert_eq!(ALLOWED_METHODS.len(), 33);
+        assert_eq!(ALLOWED_METHODS.len(), 36);
         assert!(is_allowed_method("core.handshake"));
         assert!(is_allowed_method("items.resolvePath"));
         assert!(is_allowed_method("trash.execute"));
         assert!(is_allowed_method("uninstall.preview"));
         assert!(is_allowed_method("uninstall.execute"));
+        assert!(is_allowed_method("plugins.list"));
+        assert!(is_allowed_method("plugins.setEnabled"));
+        assert!(is_allowed_method("plugins.reload"));
         assert!(!is_allowed_method("fs.remove"));
         assert!(!is_allowed_method("shell.exec"));
         assert!(!is_allowed_method("core.unknown"));

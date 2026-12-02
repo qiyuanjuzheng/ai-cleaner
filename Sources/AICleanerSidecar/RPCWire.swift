@@ -232,6 +232,63 @@ enum RPCWire {
         return .object(fields)
     }
 
+    static func plugin(_ snapshot: InstalledPluginSnapshot) -> RPCValue {
+        var fields: [String: RPCValue] = [
+            "id": .string(snapshot.id),
+            "kind": .string(snapshot.kind.rawValue),
+            "version": .string(snapshot.version),
+            "name": .string(snapshot.name),
+            "description": .string(snapshot.description),
+            "enabled": .bool(snapshot.enabled),
+            "status": .string(snapshot.status.rawValue),
+            "trustTier": .string(snapshot.trustTier.rawValue),
+            "tampered": .bool(snapshot.tampered),
+            "ruleCount": .count(snapshot.ruleCount),
+            "droppedRules": .array(snapshot.droppedRules.map(droppedPluginRule)),
+            "hasUninstall": .bool(snapshot.hasUninstall),
+            "uninstallActive": .bool(snapshot.uninstallActive),
+            "locales": .object(snapshot.locales.mapValues(pluginLocaleBundle))
+        ]
+        if let extendsClientID = snapshot.extendsClientID { fields["extendsClientId"] = .string(extendsClientID) }
+        if let author = snapshot.author { fields["author"] = .string(author) }
+        if let homepage = snapshot.homepage { fields["homepage"] = .string(homepage) }
+        if let accentColor = snapshot.accentColor { fields["accentColor"] = .string(accentColor) }
+        if let logoDataURL = snapshot.logoDataURL { fields["logoDataUrl"] = .string(logoDataURL) }
+        if let logoLightDataURL = snapshot.logoLightDataURL { fields["logoLightDataUrl"] = .string(logoLightDataURL) }
+        if let logoDarkDataURL = snapshot.logoDarkDataURL { fields["logoDarkDataUrl"] = .string(logoDarkDataURL) }
+        if let errorReason = snapshot.errorReason { fields["errorReason"] = .string(errorReason) }
+        if let errorMessage = snapshot.errorMessage { fields["errorMessage"] = localizedMessage(errorMessage) }
+        return .object(fields)
+    }
+
+    private static func droppedPluginRule(_ rule: DroppedPluginRule) -> RPCValue {
+        var fields: [String: RPCValue] = [
+            "ruleId": .string(rule.ruleID),
+            "path": .string(rule.path),
+            "reason": .string(rule.reason)
+        ]
+        if let msg = rule.reasonMessage { fields["reasonMessage"] = localizedMessage(msg) }
+        return .object(fields)
+    }
+
+    private static func pluginLocaleBundle(_ bundle: PluginLocaleBundle) -> RPCValue {
+        var fields: [String: RPCValue] = [
+            "rules": .object(bundle.rules.mapValues(pluginLocaleRuleCopy)),
+            "installEntries": .object(bundle.installEntries.mapValues(RPCValue.string))
+        ]
+        if let name = bundle.name { fields["name"] = .string(name) }
+        if let description = bundle.description { fields["description"] = .string(description) }
+        if let protectedSummary = bundle.protectedSummary { fields["protectedSummary"] = .string(protectedSummary) }
+        return .object(fields)
+    }
+
+    private static func pluginLocaleRuleCopy(_ copy: PluginLocaleRuleCopy) -> RPCValue {
+        var fields: [String: RPCValue] = [:]
+        if let displayName = copy.displayName { fields["displayName"] = .string(displayName) }
+        if let explanation = copy.explanation { fields["explanation"] = .string(explanation) }
+        return .object(fields)
+    }
+
     private static func timestamp(_ date: Date) -> RPCValue {
         .string(Date.ISO8601FormatStyle().format(date))
     }

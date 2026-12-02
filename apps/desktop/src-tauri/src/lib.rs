@@ -1,4 +1,5 @@
 pub mod menu;
+pub mod plugins;
 pub mod reveal;
 pub mod sidecar;
 mod updater;
@@ -215,7 +216,11 @@ pub fn run() {
             set_app_locale,
             updater::check_for_updates,
             updater::install_update,
-            updater::open_releases_page
+            updater::open_releases_page,
+            plugins::plugins_fetch_registry,
+            plugins::plugins_install_from_registry,
+            plugins::plugins_import_local,
+            plugins::plugins_remove
         ])
         .build(context)
         .expect("error while building AI Cleaner Tauri application");

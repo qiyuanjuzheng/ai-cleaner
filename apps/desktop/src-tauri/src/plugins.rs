@@ -1,0 +1,2193 @@
+use std::collections::BTreeMap;
+use std::ffi::OsStr;
+use std::fs::{self, File};
+use std::io::{ErrorKind, Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+use crate::HostError;
+
+pub const OFFICIAL_REGISTRY_URL: &str =
+    "https://raw.githubusercontent.com/qiyuanjuzheng/ai-cleaner-plugins/main/registry.json";
+
+pub const ALLOWED_PACK_FILES: &[&str] = &[
+    "manifest.json",
+    "logo.png",
+    "logo-light.png",
+    "logo-dark.png",
+    "i18n/en.json",
+    "i18n/zh-CN.json",
+];
+
+pub const MAX_MANIFEST_BYTES: usize = 256 * 1024;
+pub const MAX_ASSET_BYTES: usize = 128 * 1024;
+const MAX_REGISTRY_BYTES: usize = 4 * 1024 * 1024;
+const MAX_STATE_BYTES: usize = 4 * 1024 * 1024;
+const HTTP_TIMEOUT: Duration = Duration::from_secs(15);
+const REGISTRY_CACHE_TTL: Duration = Duration::from_secs(300);
+const PNG_MAGIC: [u8; 8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+
+const WINDOWS_RESERVED_NAMES: &[&str] = &[
+    "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
+    "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
+];
+
+static TEMP_COUNTER: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct FileDigest {
+    pub sha256: String,
+    pub bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RegistryPluginEntry {
+    pub id: String,
+    pub kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extends_client_id: Option<String>,
+    pub version: String,
+    pub min_core_version: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub homepage: Option<String>,
+    pub description: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description_en: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accent_color: Option<String>,
+    pub platforms: Vec<String>,
+    pub has_uninstall: bool,
+    pub files: BTreeMap<String, FileDigest>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginRegistry {
+    pub registry_version: String,
+    pub generated_at: String,
+    pub base_url: String,
+    pub plugins: Vec<RegistryPluginEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RegistryCacheFile {
+    cached_at: String,
+    registry: PluginRegistry,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RegistryFetchResponse {
+    pub registry: PluginRegistry,
+    pub from_cache: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cached_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginInstallResult {
+    pub id: String,
+    pub version: String,
+    pub trust_tier: String,
+    pub manifest_sha256: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginStateRecord {
+    #[serde(default = "default_enabled")]
+    pub enabled: bool,
+    #[serde(default = "default_trust_tier")]
+    pub trust_tier: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub manifest_sha256: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub installed_at: Option<String>,
+}
+
+fn default_enabled() -> bool {
+    true
+}
+
+fn default_trust_tier() -> String {
+    "localUnverified".to_string()
+}
+
+fn default_state_schema_version() -> u32 {
+    1
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginStateFile {
+    #[serde(default = "default_state_schema_version")]
+    pub schema_version: u32,
+    #[serde(default)]
+    pub plugins: BTreeMap<String, PluginStateRecord>,
+}
+
+impl Default for PluginStateFile {
+    fn default() -> Self {
+        Self {
+            schema_version: 1,
+            plugins: BTreeMap::new(),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PackManifestHeader {
+    id: String,
+    version: String,
+}
+
+/// Pure-Rust FIPS 180-4 SHA-256 digest returning a 64-character lowercase hex string.
+pub fn sha256_hex(data: &[u8]) -> String {
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+        0xc67178f2,
+    ];
+
+    let mut h: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
+    ];
+
+    let compress = |state: &mut [u32; 8], block: &[u8; 64]| {
+        let mut w = [0u32; 64];
+        for i in 0..16 {
+            let j = i * 4;
+            w[i] = u32::from_be_bytes([block[j], block[j + 1], block[j + 2], block[j + 3]]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
+        }
+
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = *state;
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ ((!e) & g);
+            let temp1 = hh
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(K[i])
+                .wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let temp2 = s0.wrapping_add(maj);
+
+            hh = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(temp1);
+            d = c;
+            c = b;
+            b = a;
+            a = temp1.wrapping_add(temp2);
+        }
+
+        state[0] = state[0].wrapping_add(a);
+        state[1] = state[1].wrapping_add(b);
+        state[2] = state[2].wrapping_add(c);
+        state[3] = state[3].wrapping_add(d);
+        state[4] = state[4].wrapping_add(e);
+        state[5] = state[5].wrapping_add(f);
+        state[6] = state[6].wrapping_add(g);
+        state[7] = state[7].wrapping_add(hh);
+    };
+
+    let mut chunks = data.chunks_exact(64);
+    for chunk in &mut chunks {
+        let block: &[u8; 64] = chunk.try_into().expect("64-byte chunk");
+        compress(&mut h, block);
+    }
+
+    let rem = chunks.remainder();
+    let bit_len = (data.len() as u64).wrapping_mul(8);
+    let mut tail = [0u8; 128];
+    tail[..rem.len()].copy_from_slice(rem);
+    tail[rem.len()] = 0x80;
+
+    let final_len = if rem.len() < 56 { 64 } else { 128 };
+    tail[final_len - 8..final_len].copy_from_slice(&bit_len.to_be_bytes());
+
+    let first_block: &[u8; 64] = tail[..64].try_into().expect("first tail block");
+    compress(&mut h, first_block);
+    if final_len == 128 {
+        let second_block: &[u8; 64] = tail[64..128].try_into().expect("second tail block");
+        compress(&mut h, second_block);
+    }
+
+    let mut hex = String::with_capacity(64);
+    for word in h {
+        use std::fmt::Write as _;
+        let _ = write!(&mut hex, "{word:08x}");
+    }
+    hex
+}
+
+/// Validates a plugin ID against `^[a-z0-9][a-z0-9-]{1,38}$` and rejects Windows reserved names.
+pub fn validate_plugin_id(id: &str) -> Result<(), HostError> {
+    let bytes = id.as_bytes();
+    let valid_shape = (2..=39).contains(&bytes.len())
+        && is_lower_ascii_alnum(bytes[0])
+        && bytes[1..]
+            .iter()
+            .all(|&b| is_lower_ascii_alnum(b) || b == b'-');
+
+    if !valid_shape || WINDOWS_RESERVED_NAMES.contains(&id) {
+        return Err(HostError::with_params(
+            "host.plugins.invalidId",
+            json!({ "id": id }),
+            format!("无效的插件 ID：{id}"),
+        ));
+    }
+    Ok(())
+}
+
+#[inline]
+fn is_lower_ascii_alnum(byte: u8) -> bool {
+    byte.is_ascii_lowercase() || byte.is_ascii_digit()
+}
+
+fn max_bytes_for_file(rel_path: &str) -> Option<usize> {
+    if !ALLOWED_PACK_FILES.contains(&rel_path) {
+        return None;
+    }
+    if rel_path == "manifest.json" {
+        Some(MAX_MANIFEST_BYTES)
+    } else {
+        Some(MAX_ASSET_BYTES)
+    }
+}
+
+fn is_valid_png(bytes: &[u8]) -> bool {
+    bytes.len() >= PNG_MAGIC.len() && bytes[..PNG_MAGIC.len()] == PNG_MAGIC
+}
+
+fn is_valid_sha256_hex(s: &str) -> bool {
+    s.len() == 64
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn is_symlink_or_reparse(meta: &fs::Metadata) -> bool {
+    if meta.file_type().is_symlink() {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+        if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return true;
+        }
+    }
+    false
+}
+
+/// Resolves the plugins root directory matching Swift `SidecarMain` / `HostPlatformAdapter`.
+///
+/// When `AI_CLEANER_HOME` is set, `aicleaner-core` (`SidecarMain.swift`) overrides
+/// `userDataDirectory()` to `<AI_CLEANER_HOME>/.aicleaner-data` across all platforms,
+/// so we resolve `<AI_CLEANER_HOME>/.aicleaner-data/plugins` to share the exact directory.
+pub fn plugins_root_for_host() -> Result<PathBuf, HostError> {
+    plugins_root_from_env(|key| std::env::var(key).ok())
+}
+
+fn plugins_root_from_env<F>(get_env: F) -> Result<PathBuf, HostError>
+where
+    F: Fn(&str) -> Option<String>,
+{
+    if let Some(raw_home) = get_env("AI_CLEANER_HOME") {
+        let trimmed = raw_home.trim();
+        if !trimmed.is_empty() {
+            return Ok(PathBuf::from(trimmed).join(".aicleaner-data").join("plugins"));
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let home = get_env("HOME")
+            .filter(|v| !v.trim().is_empty())
+            .ok_or_else(|| {
+                HostError::new("host.plugins.dataDirUnavailable", "无法确定插件存储目录")
+            })?;
+        Ok(PathBuf::from(home)
+            .join("Library")
+            .join("Application Support")
+            .join("AICleaner")
+            .join("plugins"))
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(local_app_data) = get_env("LOCALAPPDATA").filter(|v| !v.trim().is_empty()) {
+            return Ok(PathBuf::from(local_app_data)
+                .join("AICleaner")
+                .join("plugins"));
+        }
+        let home = get_env("USERPROFILE")
+            .or_else(|| get_env("HOME"))
+            .filter(|v| !v.trim().is_empty())
+            .ok_or_else(|| {
+                HostError::new("host.plugins.dataDirUnavailable", "无法确定插件存储目录")
+            })?;
+        Ok(PathBuf::from(home)
+            .join("AppData")
+            .join("Local")
+            .join("AICleaner")
+            .join("plugins"))
+    }
+
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    {
+        if let Some(xdg_data) = get_env("XDG_DATA_HOME").filter(|v| v.starts_with('/')) {
+            return Ok(PathBuf::from(xdg_data).join("aicleaner").join("plugins"));
+        }
+        let home = get_env("HOME")
+            .filter(|v| !v.trim().is_empty())
+            .ok_or_else(|| {
+                HostError::new("host.plugins.dataDirUnavailable", "无法确定插件存储目录")
+            })?;
+        Ok(PathBuf::from(home)
+            .join(".local")
+            .join("share")
+            .join("aicleaner")
+            .join("plugins"))
+    }
+}
+
+fn validate_url_scheme(url: &str, allow_loopback_http: bool) -> bool {
+    if url.is_empty() || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return false;
+    }
+    if let Some(rest) = url.strip_prefix("https://") {
+        return !rest.is_empty() && !rest.starts_with('/');
+    }
+    if allow_loopback_http {
+        if let Some(rest) = url.strip_prefix("http://127.0.0.1:") {
+            return !rest.is_empty();
+        }
+    }
+    false
+}
+
+fn validate_base_url(base_url: &str, allow_loopback_http: bool) -> Result<(), String> {
+    if !validate_url_scheme(base_url, allow_loopback_http) {
+        return Err(format!("不允许的插件仓库地址协议：{base_url}"));
+    }
+    if !base_url.ends_with('/') {
+        return Err(format!("插件仓库 baseUrl 必须以 / 结尾：{base_url}"));
+    }
+    Ok(())
+}
+
+fn format_unix_secs_rfc3339(secs: u64) -> String {
+    let days = (secs / 86_400) as i64;
+    let rem = secs % 86_400;
+    let hour = rem / 3600;
+    let min = (rem % 3600) / 60;
+    let sec = rem % 60;
+
+    // Howard Hinnant's civil_from_days algorithm (accurate for all Gregorian dates).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = (yoe as i64) + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if m <= 2 { y + 1 } else { y };
+
+    format!("{year:04}-{m:02}-{d:02}T{hour:02}:{min:02}:{sec:02}Z")
+}
+
+fn now_rfc3339_utc() -> String {
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    format_unix_secs_rfc3339(secs)
+}
+
+fn unique_suffix() -> String {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    format!("{}-{nanos}-{seq}", std::process::id())
+}
+
+fn read_bounded_regular_file(path: &Path, max_bytes: usize) -> Result<Vec<u8>, HostError> {
+    let meta = fs::symlink_metadata(path).map_err(|e| {
+        if e.kind() == ErrorKind::NotFound {
+            HostError::with_params(
+                "host.plugins.sourceNotFound",
+                json!({ "path": path.to_string_lossy() }),
+                format!("文件不存在：{}", path.display()),
+            )
+        } else {
+            HostError::with_params(
+                "host.plugins.ioError",
+                json!({ "detail": e.to_string() }),
+                format!("无法读取文件元数据：{e}"),
+            )
+        }
+    })?;
+    if is_symlink_or_reparse(&meta) {
+        return Err(HostError::with_params(
+            "host.plugins.symlinkRejected",
+            json!({ "path": path.to_string_lossy() }),
+            format!("不允许读取符号链接：{}", path.display()),
+        ));
+    }
+    if !meta.is_file() {
+        return Err(HostError::with_params(
+            "host.plugins.invalidSourcePath",
+            json!({ "path": path.to_string_lossy() }),
+            format!("目标不是常规文件：{}", path.display()),
+        ));
+    }
+    if meta.len() > max_bytes as u64 {
+        return Err(HostError::with_params(
+            "host.plugins.fileTooLarge",
+            json!({ "file": path.file_name().and_then(OsStr::to_str).unwrap_or(""), "maxBytes": max_bytes }),
+            format!("文件大小超出上限（最大 {max_bytes} 字节）"),
+        ));
+    }
+
+    let file = File::open(path).map_err(|e| {
+        HostError::with_params(
+            "host.plugins.ioError",
+            json!({ "detail": e.to_string() }),
+            format!("无法打开文件：{e}"),
+        )
+    })?;
+    let mut buf = Vec::with_capacity((meta.len() as usize).min(max_bytes));
+    file.take((max_bytes as u64) + 1)
+        .read_to_end(&mut buf)
+        .map_err(|e| {
+            HostError::with_params(
+                "host.plugins.ioError",
+                json!({ "detail": e.to_string() }),
+                format!("读取文件失败：{e}"),
+            )
+        })?;
+    if buf.len() > max_bytes {
+        return Err(HostError::with_params(
+            "host.plugins.fileTooLarge",
+            json!({ "file": path.file_name().and_then(OsStr::to_str).unwrap_or(""), "maxBytes": max_bytes }),
+            format!("文件大小超出上限（最大 {max_bytes} 字节）"),
+        ));
+    }
+    Ok(buf)
+}
+
+fn write_file_atomic(dest: &Path, data: &[u8]) -> Result<(), HostError> {
+    let parent = dest.parent().ok_or_else(|| {
+        HostError::new("host.plugins.ioError", "目标文件路径缺少父目录")
+    })?;
+    fs::create_dir_all(parent).map_err(|e| {
+        HostError::with_params(
+            "host.plugins.ioError",
+            json!({ "detail": e.to_string() }),
+            format!("无法创建目录：{e}"),
+        )
+    })?;
+
+    if let Ok(meta) = fs::symlink_metadata(dest) {
+        if is_symlink_or_reparse(&meta) {
+            return Err(HostError::with_params(
+                "host.plugins.symlinkRejected",
+                json!({ "path": dest.to_string_lossy() }),
+                "目标文件为符号链接，已拒绝写入",
+            ));
+        }
+    }
+
+    let file_name = dest
+        .file_name()
+        .and_then(OsStr::to_str)
+        .unwrap_or("file");
+    let tmp_path = parent.join(format!(".{file_name}.{}.tmp", unique_suffix()));
+
+    let write_res = (|| -> std::io::Result<()> {
+        let mut file = File::create(&tmp_path)?;
+        file.write_all(data)?;
+        file.sync_all()?;
+        Ok(())
+    })();
+
+    if let Err(e) = write_res {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(HostError::with_params(
+            "host.plugins.ioError",
+            json!({ "detail": e.to_string() }),
+            format!("写入临时文件失败：{e}"),
+        ));
+    }
+
+    if let Err(e) = fs::rename(&tmp_path, dest) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(HostError::with_params(
+            "host.plugins.ioError",
+            json!({ "detail": e.to_string() }),
+            format!("原子替换文件失败：{e}"),
+        ));
+    }
+
+    Ok(())
+}
+
+struct StagingDir {
+    path: PathBuf,
+    armed: bool,
+}
+
+impl StagingDir {
+    fn create(plugins_root: &Path, plugin_id: &str) -> Result<Self, HostError> {
+        let staging_root = plugins_root.join(".staging");
+        fs::create_dir_all(&staging_root).map_err(|e| {
+            HostError::with_params(
+                "host.plugins.ioError",
+                json!({ "detail": e.to_string() }),
+                format!("无法创建插件暂存目录：{e}"),
+            )
+        })?;
+        let path = staging_root.join(format!("{plugin_id}-{}", unique_suffix()));
+        fs::create_dir_all(&path).map_err(|e| {
+            HostError::with_params(
+                "host.plugins.ioError",
+                json!({ "detail": e.to_string() }),
+                format!("无法创建插件暂存目录：{e}"),
+            )
+        })?;
+        Ok(Self { path, armed: true })
+    }
+
+    fn path(&self) -> &Path {
+        &self.path
+    }
+
+    fn write_whitelisted(&self, rel_path: &str, bytes: &[u8]) -> Result<(), HostError> {
+        if !ALLOWED_PACK_FILES.contains(&rel_path) {
+            return Err(HostError::with_params(
+                "host.plugins.disallowedFile",
+                json!({ "file": rel_path }),
+                format!("不允许的插件文件：{rel_path}"),
+            ));
+        }
+        let mut dest = self.path.clone();
+        for segment in rel_path.split('/') {
+            dest.push(segment);
+        }
+        if let Some(parent) = dest.parent() {
+            fs::create_dir_all(parent).map_err(|e| {
+                HostError::with_params(
+                    "host.plugins.ioError",
+                    json!({ "detail": e.to_string() }),
+                    format!("无法创建暂存子目录：{e}"),
+                )
+            })?;
+        }
+        fs::write(&dest, bytes).map_err(|e| {
+            HostError::with_params(
+                "host.plugins.ioError",
+                json!({ "detail": e.to_string() }),
+                format!("写入暂存文件失败：{e}"),
+            )
+        })
+    }
+
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for StagingDir {
+    fn drop(&mut self) {
+        if self.armed {
+            let _ = fs::remove_dir_all(&self.path);
+        }
+    }
+}
+
+#[cfg(test)]
+type MockResponder =
+    std::sync::Arc<dyn Fn(&str) -> Result<Vec<u8>, String> + Send + Sync + 'static>;
+
+enum FetchError {
+    TooLarge { max_bytes: usize },
+    Transport(String),
+}
+
+pub struct PluginManager {
+    plugins_root: PathBuf,
+    registry_url: String,
+    allow_loopback_http: bool,
+    #[cfg(test)]
+    mock_responder: Option<MockResponder>,
+}
+
+impl PluginManager {
+    pub fn for_host() -> Result<Self, HostError> {
+        Ok(Self {
+            plugins_root: plugins_root_for_host()?,
+            registry_url: OFFICIAL_REGISTRY_URL.to_string(),
+            allow_loopback_http: false,
+            #[cfg(test)]
+            mock_responder: None,
+        })
+    }
+
+    #[cfg(test)]
+    pub fn with_http_registry(plugins_root: PathBuf, registry_url: String) -> Self {
+        Self {
+            plugins_root,
+            registry_url,
+            allow_loopback_http: true,
+            mock_responder: None,
+        }
+    }
+
+    #[cfg(test)]
+    pub fn with_mock_transport(
+        plugins_root: PathBuf,
+        registry_url: String,
+        responder: MockResponder,
+    ) -> Self {
+        Self {
+            plugins_root,
+            registry_url,
+            allow_loopback_http: false,
+            mock_responder: Some(responder),
+        }
+    }
+
+    fn installed_root(&self) -> PathBuf {
+        self.plugins_root.join("installed")
+    }
+
+    fn state_file_path(&self) -> PathBuf {
+        self.plugins_root.join("plugins-state.json")
+    }
+
+    fn registry_cache_path(&self) -> PathBuf {
+        self.plugins_root.join("registry-cache.json")
+    }
+
+    fn build_http_client(&self) -> Result<reqwest::Client, FetchError> {
+        if rustls::crypto::CryptoProvider::get_default().is_none() {
+            let _ = rustls::crypto::ring::default_provider().install_default();
+        }
+        let allow_loopback = self.allow_loopback_http;
+        let policy = reqwest::redirect::Policy::custom(move |attempt| {
+            if attempt.previous().len() >= 5 {
+                return attempt.error("too many redirects");
+            }
+            if !validate_url_scheme(attempt.url().as_str(), allow_loopback) {
+                return attempt.error("redirect to disallowed URL scheme");
+            }
+            attempt.follow()
+        });
+        let mut builder = reqwest::Client::builder()
+            .timeout(HTTP_TIMEOUT)
+            .redirect(policy);
+        if self.allow_loopback_http {
+            builder = builder.no_proxy();
+        }
+        builder
+            .build()
+            .map_err(|e| FetchError::Transport(format!("创建 HTTP 客户端失败：{e}")))
+    }
+
+    async fn fetch_bytes_bounded(&self, url: &str, max_bytes: usize) -> Result<Vec<u8>, FetchError> {
+        if !validate_url_scheme(url, self.allow_loopback_http) {
+            return Err(FetchError::Transport(format!("不允许的请求协议：{url}")));
+        }
+
+        #[cfg(test)]
+        if let Some(ref mock) = self.mock_responder {
+            let bytes = mock(url).map_err(FetchError::Transport)?;
+            if bytes.len() > max_bytes {
+                return Err(FetchError::TooLarge { max_bytes });
+            }
+            return Ok(bytes);
+        }
+
+        let client = self.build_http_client()?;
+        let mut response = client
+            .get(url)
+            .header("User-Agent", "ai-cleaner-desktop")
+            .send()
+            .await
+            .map_err(|e| FetchError::Transport(e.to_string()))?;
+
+        if !response.status().is_success() {
+            return Err(FetchError::Transport(format!(
+                "HTTP 状态码 {}",
+                response.status()
+            )));
+        }
+
+        if let Some(content_len) = response.content_length() {
+            if content_len > max_bytes as u64 {
+                return Err(FetchError::TooLarge { max_bytes });
+            }
+        }
+
+        let mut buf = Vec::new();
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|e| FetchError::Transport(e.to_string()))?
+        {
+            if buf.len().saturating_add(chunk.len()) > max_bytes {
+                return Err(FetchError::TooLarge { max_bytes });
+            }
+            buf.extend_from_slice(&chunk);
+        }
+        Ok(buf)
+    }
+
+    fn validate_registry(&self, registry: &PluginRegistry) -> Result<(), String> {
+        if registry.registry_version != "1.0" {
+            return Err(format!(
+                "不支持的插件市场版本：{}",
+                registry.registry_version
+            ));
+        }
+        validate_base_url(&registry.base_url, self.allow_loopback_http)?;
+        Ok(())
+    }
+
+    fn load_cached_registry(&self) -> Option<(RegistryCacheFile, Option<SystemTime>)> {
+        let path = self.registry_cache_path();
+        let meta = fs::symlink_metadata(&path).ok()?;
+        if is_symlink_or_reparse(&meta) || !meta.is_file() {
+            return None;
+        }
+        let mtime = meta.modified().ok();
+        let bytes = read_bounded_regular_file(&path, MAX_REGISTRY_BYTES).ok()?;
+        let cache: RegistryCacheFile = serde_json::from_slice(&bytes).ok()?;
+        self.validate_registry(&cache.registry).ok()?;
+        Some((cache, mtime))
+    }
+
+    fn load_state_lenient(&self) -> PluginStateFile {
+        let path = self.state_file_path();
+        let Ok(bytes) = read_bounded_regular_file(&path, MAX_STATE_BYTES) else {
+            return PluginStateFile::default();
+        };
+        serde_json::from_slice(&bytes).unwrap_or_default()
+    }
+
+    fn save_state_atomic(&self, state: &PluginStateFile) -> Result<(), HostError> {
+        let mut json_bytes = serde_json::to_vec_pretty(state).map_err(|e| {
+            HostError::with_params(
+                "host.plugins.ioError",
+                json!({ "detail": e.to_string() }),
+                format!("序列化插件状态失败：{e}"),
+            )
+        })?;
+        json_bytes.push(b'\n');
+        write_file_atomic(&self.state_file_path(), &json_bytes)
+    }
+
+    fn replace_installed_dir_atomic(
+        &self,
+        plugin_id: &str,
+        staging: &mut StagingDir,
+    ) -> Result<(), HostError> {
+        let installed_root = self.installed_root();
+        fs::create_dir_all(&installed_root).map_err(|e| {
+            HostError::with_params(
+                "host.plugins.ioError",
+                json!({ "detail": e.to_string() }),
+                format!("无法创建插件安装目录：{e}"),
+            )
+        })?;
+        let installed_meta = fs::symlink_metadata(&installed_root).map_err(|e| {
+            HostError::with_params(
+                "host.plugins.ioError",
+                json!({ "detail": e.to_string() }),
+                format!("无法检查插件安装目录：{e}"),
+            )
+        })?;
+        if is_symlink_or_reparse(&installed_meta) || !installed_meta.is_dir() {
+            return Err(HostError::with_params(
+                "host.plugins.symlinkRejected",
+                json!({ "path": installed_root.to_string_lossy() }),
+                "插件安装目录异常（不允许符号链接）",
+            ));
+        }
+
+        let target_dir = installed_root.join(plugin_id);
+        let backup_dir = self
+            .plugins_root
+            .join(".staging")
+            .join(format!("{plugin_id}-backup-{}", unique_suffix()));
+
+        let moved_old = match fs::symlink_metadata(&target_dir) {
+            Ok(_) => {
+                fs::rename(&target_dir, &backup_dir).map_err(|e| {
+                    HostError::with_params(
+                        "host.plugins.installFailed",
+                        json!({ "detail": e.to_string() }),
+                        format!("无法备份旧版本插件目录：{e}"),
+                    )
+                })?;
+                true
+            }
+            Err(e) if e.kind() == ErrorKind::NotFound => false,
+            Err(e) => {
+                return Err(HostError::with_params(
+                    "host.plugins.installFailed",
+                    json!({ "detail": e.to_string() }),
+                    format!("无法检查插件目标目录：{e}"),
+                ));
+            }
+        };
+
+        if let Err(e) = fs::rename(staging.path(), &target_dir) {
+            if moved_old {
+                let _ = fs::rename(&backup_dir, &target_dir);
+            }
+            return Err(HostError::with_params(
+                "host.plugins.installFailed",
+                json!({ "detail": e.to_string() }),
+                format!("无法原子替换插件目录：{e}"),
+            ));
+        }
+
+        staging.disarm();
+        if moved_old {
+            let _ = remove_path_safely(&backup_dir);
+        }
+        Ok(())
+    }
+
+    pub async fn fetch_registry(
+        &self,
+        force_refresh: bool,
+    ) -> Result<RegistryFetchResponse, HostError> {
+        if !force_refresh {
+            if let Some((cache, Some(mtime))) = self.load_cached_registry() {
+                if let Ok(age) = SystemTime::now().duration_since(mtime) {
+                    if age <= REGISTRY_CACHE_TTL {
+                        return Ok(RegistryFetchResponse {
+                            registry: cache.registry,
+                            from_cache: true,
+                            cached_at: Some(cache.cached_at),
+                        });
+                    }
+                }
+            }
+        }
+
+        let fetch_result: Result<PluginRegistry, String> = async {
+            let bytes = self
+                .fetch_bytes_bounded(&self.registry_url, MAX_REGISTRY_BYTES)
+                .await
+                .map_err(|e| match e {
+                    FetchError::TooLarge { max_bytes } => {
+                        format!("插件市场索引超过大小上限（{max_bytes} 字节）")
+                    }
+                    FetchError::Transport(detail) => detail,
+                })?;
+            let registry: PluginRegistry = serde_json::from_slice(&bytes)
+                .map_err(|e| format!("解析插件市场索引失败：{e}"))?;
+            self.validate_registry(&registry)?;
+            Ok(registry)
+        }
+        .await;
+
+        match fetch_result {
+            Ok(registry) => {
+                let cached_at = now_rfc3339_utc();
+                let cache_file = RegistryCacheFile {
+                    cached_at: cached_at.clone(),
+                    registry: registry.clone(),
+                };
+                if let Ok(mut serialized) = serde_json::to_vec_pretty(&cache_file) {
+                    serialized.push(b'\n');
+                    let _ = write_file_atomic(&self.registry_cache_path(), &serialized);
+                }
+                Ok(RegistryFetchResponse {
+                    registry,
+                    from_cache: false,
+                    cached_at: Some(cached_at),
+                })
+            }
+            Err(detail) => {
+                if let Some((cache, _)) = self.load_cached_registry() {
+                    return Ok(RegistryFetchResponse {
+                        registry: cache.registry,
+                        from_cache: true,
+                        cached_at: Some(cache.cached_at),
+                    });
+                }
+                Err(HostError::with_params(
+                    "host.plugins.registryFetchFailed",
+                    json!({ "detail": detail }),
+                    format!("获取插件市场索引失败：{detail}"),
+                ))
+            }
+        }
+    }
+
+    pub async fn install_from_registry(
+        &self,
+        plugin_id: &str,
+    ) -> Result<PluginInstallResult, HostError> {
+        validate_plugin_id(plugin_id)?;
+
+        let mut fetched = self.fetch_registry(false).await?;
+        if !fetched.registry.plugins.iter().any(|p| p.id == plugin_id) && fetched.from_cache {
+            if let Ok(refreshed) = self.fetch_registry(true).await {
+                fetched = refreshed;
+            }
+        }
+
+        let entry = fetched
+            .registry
+            .plugins
+            .iter()
+            .find(|p| p.id == plugin_id)
+            .cloned()
+            .ok_or_else(|| {
+                HostError::with_params(
+                    "host.plugins.notFoundInRegistry",
+                    json!({ "id": plugin_id }),
+                    format!("插件市场中未找到插件：{plugin_id}"),
+                )
+            })?;
+
+        if !entry.files.contains_key("manifest.json") {
+            return Err(HostError::with_params(
+                "host.plugins.invalidManifest",
+                json!({ "id": plugin_id }),
+                "插件市场条目缺少 manifest.json",
+            ));
+        }
+
+        // Pre-validate all listed filenames, declared byte limits, and digest format.
+        for (rel_path, digest) in &entry.files {
+            let max_bytes = max_bytes_for_file(rel_path).ok_or_else(|| {
+                HostError::with_params(
+                    "host.plugins.disallowedFile",
+                    json!({ "file": rel_path }),
+                    format!("插件包含不在白名单中的文件：{rel_path}"),
+                )
+            })?;
+            if digest.bytes > max_bytes as u64 {
+                return Err(HostError::with_params(
+                    "host.plugins.fileTooLarge",
+                    json!({ "file": rel_path, "maxBytes": max_bytes }),
+                    format!("插件文件 {rel_path} 超过大小上限（最大 {max_bytes} 字节）"),
+                ));
+            }
+            if digest.bytes == 0 || !is_valid_sha256_hex(&digest.sha256) {
+                return Err(HostError::with_params(
+                    "host.plugins.checksumMismatch",
+                    json!({ "file": rel_path }),
+                    format!("插件文件 {rel_path} 摘要声明无效"),
+                ));
+            }
+        }
+
+        let mut staging = StagingDir::create(&self.plugins_root, plugin_id)?;
+        let mut manifest_sha256: Option<String> = None;
+        let mut manifest_version: Option<String> = None;
+
+        for (rel_path, digest) in &entry.files {
+            let max_bytes = max_bytes_for_file(rel_path).expect("pre-validated file");
+            let file_url = format!("{}{}/{}", fetched.registry.base_url, plugin_id, rel_path);
+            let bytes = self
+                .fetch_bytes_bounded(&file_url, max_bytes)
+                .await
+                .map_err(|e| match e {
+                    FetchError::TooLarge { max_bytes } => HostError::with_params(
+                        "host.plugins.fileTooLarge",
+                        json!({ "file": rel_path, "maxBytes": max_bytes }),
+                        format!("下载文件 {rel_path} 超过大小上限（最大 {max_bytes} 字节）"),
+                    ),
+                    FetchError::Transport(detail) => HostError::with_params(
+                        "host.plugins.downloadFailed",
+                        json!({ "file": rel_path, "detail": detail }),
+                        format!("下载插件文件 {rel_path} 失败：{detail}"),
+                    ),
+                })?;
+
+            let actual_sha256 = sha256_hex(&bytes);
+            if bytes.len() as u64 != digest.bytes || actual_sha256 != digest.sha256 {
+                return Err(HostError::with_params(
+                    "host.plugins.checksumMismatch",
+                    json!({
+                        "file": rel_path,
+                        "expected": digest.sha256,
+                        "actual": actual_sha256
+                    }),
+                    format!("插件文件 {rel_path} SHA-256 校验失败"),
+                ));
+            }
+
+            if rel_path.ends_with(".png") && !is_valid_png(&bytes) {
+                return Err(HostError::with_params(
+                    "host.plugins.invalidPng",
+                    json!({ "file": rel_path }),
+                    format!("插件图标 {rel_path} 不是有效的 PNG 文件"),
+                ));
+            }
+
+            if rel_path == "manifest.json" {
+                let header: PackManifestHeader =
+                    serde_json::from_slice(&bytes).map_err(|e| {
+                        HostError::with_params(
+                            "host.plugins.invalidManifest",
+                            json!({ "detail": e.to_string() }),
+                            format!("解析 manifest.json 失败：{e}"),
+                        )
+                    })?;
+                if header.id != plugin_id {
+                    return Err(HostError::with_params(
+                        "host.plugins.manifestIdMismatch",
+                        json!({ "expected": plugin_id, "actual": header.id }),
+                        format!(
+                            "manifest.json 中的插件 ID（{}）与目标（{plugin_id}）不一致",
+                            header.id
+                        ),
+                    ));
+                }
+                if header.version.trim().is_empty() {
+                    return Err(HostError::with_params(
+                        "host.plugins.invalidManifest",
+                        json!({ "detail": "missing version" }),
+                        "manifest.json 缺少有效的版本号",
+                    ));
+                }
+                manifest_sha256 = Some(actual_sha256);
+                manifest_version = Some(header.version);
+            } else if rel_path.ends_with(".json") {
+                serde_json::from_slice::<Value>(&bytes).map_err(|e| {
+                    HostError::with_params(
+                        "host.plugins.invalidJson",
+                        json!({ "file": rel_path, "detail": e.to_string() }),
+                        format!("插件翻译文件 {rel_path} JSON 格式无效：{e}"),
+                    )
+                })?;
+            }
+
+            staging.write_whitelisted(rel_path, &bytes)?;
+        }
+
+        let manifest_sha256 = manifest_sha256.ok_or_else(|| {
+            HostError::new("host.plugins.invalidManifest", "缺少 manifest.json")
+        })?;
+        let version = manifest_version.unwrap_or(entry.version);
+
+        self.replace_installed_dir_atomic(plugin_id, &mut staging)?;
+
+        let mut state = self.load_state_lenient();
+        let enabled = state
+            .plugins
+            .get(plugin_id)
+            .map(|existing| existing.enabled)
+            .unwrap_or(true);
+        state.plugins.insert(
+            plugin_id.to_string(),
+            PluginStateRecord {
+                enabled,
+                trust_tier: "officialRegistry".to_string(),
+                manifest_sha256: Some(manifest_sha256.clone()),
+                installed_at: Some(now_rfc3339_utc()),
+            },
+        );
+        self.save_state_atomic(&state)?;
+
+        Ok(PluginInstallResult {
+            id: plugin_id.to_string(),
+            version,
+            trust_tier: "officialRegistry".to_string(),
+            manifest_sha256,
+        })
+    }
+
+    pub fn import_local(&self, source_path: &Path) -> Result<PluginInstallResult, HostError> {
+        if source_path.as_os_str().is_empty() {
+            return Err(HostError::new(
+                "host.plugins.invalidSourcePath",
+                "导入路径不能为空",
+            ));
+        }
+
+        let src_meta = fs::symlink_metadata(source_path).map_err(|e| {
+            if e.kind() == ErrorKind::NotFound {
+                HostError::with_params(
+                    "host.plugins.sourceNotFound",
+                    json!({ "path": source_path.to_string_lossy() }),
+                    format!("导入路径不存在：{}", source_path.display()),
+                )
+            } else {
+                HostError::with_params(
+                    "host.plugins.ioError",
+                    json!({ "detail": e.to_string() }),
+                    format!("无法访问导入路径：{e}"),
+                )
+            }
+        })?;
+
+        if is_symlink_or_reparse(&src_meta) {
+            return Err(HostError::with_params(
+                "host.plugins.symlinkRejected",
+                json!({ "path": source_path.to_string_lossy() }),
+                "不允许导入符号链接路径",
+            ));
+        }
+
+        let (source_dir_opt, manifest_path) = if src_meta.is_dir() {
+            (Some(source_path), source_path.join("manifest.json"))
+        } else if src_meta.is_file() {
+            if source_path.file_name() != Some(OsStr::new("manifest.json")) {
+                return Err(HostError::with_params(
+                    "host.plugins.invalidManifest",
+                    json!({ "path": source_path.to_string_lossy() }),
+                    "单文件导入仅支持 manifest.json",
+                ));
+            }
+            (None, source_path.to_path_buf())
+        } else {
+            return Err(HostError::with_params(
+                "host.plugins.invalidSourcePath",
+                json!({ "path": source_path.to_string_lossy() }),
+                "导入路径必须是插件目录或 manifest.json 文件",
+            ));
+        };
+
+        let manifest_bytes = read_bounded_regular_file(&manifest_path, MAX_MANIFEST_BYTES)?;
+        let header: PackManifestHeader =
+            serde_json::from_slice(&manifest_bytes).map_err(|e| {
+                HostError::with_params(
+                    "host.plugins.invalidManifest",
+                    json!({ "detail": e.to_string() }),
+                    format!("解析 manifest.json 失败：{e}"),
+                )
+            })?;
+        validate_plugin_id(&header.id)?;
+        if header.version.trim().is_empty() {
+            return Err(HostError::with_params(
+                "host.plugins.invalidManifest",
+                json!({ "detail": "missing version" }),
+                "manifest.json 缺少有效的版本号",
+            ));
+        }
+
+        let manifest_sha256 = sha256_hex(&manifest_bytes);
+        let mut staging = StagingDir::create(&self.plugins_root, &header.id)?;
+        staging.write_whitelisted("manifest.json", &manifest_bytes)?;
+
+        if let Some(source_dir) = source_dir_opt {
+            let i18n_dir = source_dir.join("i18n");
+            let i18n_is_dir = match fs::symlink_metadata(&i18n_dir) {
+                Ok(meta) => {
+                    if is_symlink_or_reparse(&meta) {
+                        return Err(HostError::with_params(
+                            "host.plugins.symlinkRejected",
+                            json!({ "path": i18n_dir.to_string_lossy() }),
+                            "不允许导入包含符号链接的 i18n 目录",
+                        ));
+                    }
+                    meta.is_dir()
+                }
+                Err(e) if e.kind() == ErrorKind::NotFound => false,
+                Err(e) => {
+                    return Err(HostError::with_params(
+                        "host.plugins.ioError",
+                        json!({ "detail": e.to_string() }),
+                        format!("无法检查 i18n 目录：{e}"),
+                    ));
+                }
+            };
+
+            for &rel_path in ALLOWED_PACK_FILES {
+                if rel_path == "manifest.json" {
+                    continue;
+                }
+                if rel_path.starts_with("i18n/") && !i18n_is_dir {
+                    continue;
+                }
+                let mut candidate = source_dir.to_path_buf();
+                for segment in rel_path.split('/') {
+                    candidate.push(segment);
+                }
+
+                match fs::symlink_metadata(&candidate) {
+                    Err(e) if e.kind() == ErrorKind::NotFound => continue,
+                    Err(e) => {
+                        return Err(HostError::with_params(
+                            "host.plugins.ioError",
+                            json!({ "detail": e.to_string() }),
+                            format!("无法读取插件资源 {rel_path}：{e}"),
+                        ));
+                    }
+                    Ok(meta) => {
+                        if is_symlink_or_reparse(&meta) {
+                            return Err(HostError::with_params(
+                                "host.plugins.symlinkRejected",
+                                json!({ "path": candidate.to_string_lossy() }),
+                                format!("不允许导入符号链接文件：{rel_path}"),
+                            ));
+                        }
+                        if !meta.is_file() {
+                            return Err(HostError::with_params(
+                                "host.plugins.invalidSourcePath",
+                                json!({ "path": candidate.to_string_lossy() }),
+                                format!("插件资源不是常规文件：{rel_path}"),
+                            ));
+                        }
+                    }
+                }
+
+                let bytes = read_bounded_regular_file(&candidate, MAX_ASSET_BYTES)?;
+                if rel_path.ends_with(".png") && !is_valid_png(&bytes) {
+                    return Err(HostError::with_params(
+                        "host.plugins.invalidPng",
+                        json!({ "file": rel_path }),
+                        format!("插件图标 {rel_path} 不是有效的 PNG 文件"),
+                    ));
+                }
+                if rel_path.ends_with(".json") {
+                    serde_json::from_slice::<Value>(&bytes).map_err(|e| {
+                        HostError::with_params(
+                            "host.plugins.invalidJson",
+                            json!({ "file": rel_path, "detail": e.to_string() }),
+                            format!("插件翻译文件 {rel_path} JSON 格式无效：{e}"),
+                        )
+                    })?;
+                }
+                staging.write_whitelisted(rel_path, &bytes)?;
+            }
+        }
+
+        self.replace_installed_dir_atomic(&header.id, &mut staging)?;
+
+        let mut state = self.load_state_lenient();
+        state.plugins.insert(
+            header.id.clone(),
+            PluginStateRecord {
+                enabled: true,
+                trust_tier: "localUnverified".to_string(),
+                manifest_sha256: Some(manifest_sha256.clone()),
+                installed_at: Some(now_rfc3339_utc()),
+            },
+        );
+        self.save_state_atomic(&state)?;
+
+        Ok(PluginInstallResult {
+            id: header.id,
+            version: header.version,
+            trust_tier: "localUnverified".to_string(),
+            manifest_sha256,
+        })
+    }
+
+    pub fn remove(&self, plugin_id: &str) -> Result<(), HostError> {
+        validate_plugin_id(plugin_id)?;
+
+        let target_dir = self.installed_root().join(plugin_id);
+        remove_path_safely(&target_dir)?;
+
+        let mut state = self.load_state_lenient();
+        if state.plugins.remove(plugin_id).is_some() {
+            self.save_state_atomic(&state)?;
+        }
+        Ok(())
+    }
+}
+
+fn remove_path_safely(path: &Path) -> Result<(), HostError> {
+    let meta = match fs::symlink_metadata(path) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(e) => {
+            return Err(HostError::with_params(
+                "host.plugins.removeFailed",
+                json!({ "detail": e.to_string() }),
+                format!("无法检查待删除插件目录：{e}"),
+            ));
+        }
+    };
+
+    let result = if is_symlink_or_reparse(&meta) {
+        fs::remove_file(path).or_else(|_| fs::remove_dir(path))
+    } else if meta.is_dir() {
+        fs::remove_dir_all(path)
+    } else {
+        fs::remove_file(path)
+    };
+
+    result.map_err(|e| {
+        HostError::with_params(
+            "host.plugins.removeFailed",
+            json!({ "detail": e.to_string() }),
+            format!("删除插件目录失败：{e}"),
+        )
+    })
+}
+
+#[tauri::command]
+pub async fn plugins_fetch_registry(
+    force_refresh: Option<bool>,
+) -> Result<RegistryFetchResponse, HostError> {
+    let manager = PluginManager::for_host()?;
+    manager
+        .fetch_registry(force_refresh.unwrap_or(false))
+        .await
+}
+
+#[tauri::command]
+pub async fn plugins_install_from_registry(
+    plugin_id: String,
+) -> Result<PluginInstallResult, HostError> {
+    let manager = PluginManager::for_host()?;
+    manager.install_from_registry(&plugin_id).await
+}
+
+#[tauri::command]
+pub async fn plugins_import_local(source_path: String) -> Result<PluginInstallResult, HostError> {
+    let manager = PluginManager::for_host()?;
+    manager.import_local(Path::new(&source_path))
+}
+
+#[tauri::command]
+pub async fn plugins_remove(plugin_id: String) -> Result<(), HostError> {
+    let manager = PluginManager::for_host()?;
+    manager.remove(&plugin_id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    use std::sync::Arc;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    static NEXT_TMP_ID: AtomicU64 = AtomicU64::new(1);
+
+    struct TempDir {
+        path: PathBuf,
+    }
+
+    impl TempDir {
+        fn new(prefix: &str) -> Self {
+            let id = NEXT_TMP_ID.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!(
+                "aicleaner-plugins-test-{prefix}-{}-{id}",
+                std::process::id()
+            ));
+            fs::create_dir_all(&path).expect("create temp dir");
+            Self { path }
+        }
+
+        fn path(&self) -> &Path {
+            &self.path
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.path);
+        }
+    }
+
+    fn valid_png_bytes() -> Vec<u8> {
+        vec![
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48,
+            0x44, 0x52,
+        ]
+    }
+
+    fn sample_manifest_bytes(id: &str, version: &str) -> Vec<u8> {
+        serde_json::to_vec_pretty(&json!({
+            "schemaVersion": "1.0",
+            "id": id,
+            "kind": "client",
+            "version": version,
+            "minCoreVersion": "2.0.0",
+            "name": "Acme AI",
+            "description": "Acme AI cleanup rules",
+            "protectedSummary": "Protects auth tokens",
+            "platforms": {
+                "macos": { "rules": [] }
+            }
+        }))
+        .expect("serialize sample manifest")
+    }
+
+    fn sample_registry_bytes(
+        base_url: &str,
+        id: &str,
+        version: &str,
+        files: BTreeMap<String, FileDigest>,
+    ) -> Vec<u8> {
+        serde_json::to_vec_pretty(&json!({
+            "registryVersion": "1.0",
+            "generatedAt": "2026-12-01T00:00:00Z",
+            "baseUrl": base_url,
+            "plugins": [
+                {
+                    "id": id,
+                    "kind": "client",
+                    "version": version,
+                    "minCoreVersion": "2.0.0",
+                    "name": "Acme AI",
+                    "description": "Acme AI cleanup rules",
+                    "descriptionEn": "Acme AI cleanup rules",
+                    "platforms": ["macos", "windows", "linux"],
+                    "hasUninstall": false,
+                    "files": files
+                }
+            ]
+        }))
+        .expect("serialize sample registry")
+    }
+
+    async fn spawn_http_mock_with_builder<F>(
+        build_routes: F,
+    ) -> Option<(String, tokio::task::JoinHandle<()>)>
+    where
+        F: FnOnce(&str) -> HashMap<String, Vec<u8>>,
+    {
+        let listener = TcpListener::bind("127.0.0.1:0").await.ok()?;
+        let addr = listener.local_addr().ok()?;
+        // Probe whether loopback TCP connect is permitted in the current sandbox.
+        match tokio::net::TcpStream::connect(addr).await {
+            Ok(probe_client) => {
+                drop(probe_client);
+                let _ = listener.accept().await;
+            }
+            Err(e) if e.kind() == ErrorKind::PermissionDenied => return None,
+            Err(_) => return None,
+        }
+        let base_url = format!("http://{addr}/");
+        let routes = Arc::new(build_routes(&base_url));
+        let handle = tokio::spawn(async move {
+            loop {
+                let Ok((mut socket, _)) = listener.accept().await else {
+                    break;
+                };
+                let routes = Arc::clone(&routes);
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 4096];
+                    let Ok(n) = socket.read(&mut buf).await else {
+                        return;
+                    };
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let path = req
+                        .lines()
+                        .next()
+                        .and_then(|line| line.split_whitespace().nth(1))
+                        .unwrap_or("/");
+                    if let Some(body) = routes.get(path) {
+                        let header = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            body.len()
+                        );
+                        let _ = socket.write_all(header.as_bytes()).await;
+                        let _ = socket.write_all(body).await;
+                    } else {
+                        let _ = socket
+                            .write_all(
+                                b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                            )
+                            .await;
+                    }
+                    let _ = socket.shutdown().await;
+                });
+            }
+        });
+        Some((base_url, handle))
+    }
+
+    #[test]
+    fn sha256_matches_nist_fips_180_4_vectors() {
+        assert_eq!(
+            sha256_hex(b""),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        assert_eq!(
+            sha256_hex(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        assert_eq!(
+            sha256_hex(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+        );
+        assert_eq!(
+            sha256_hex(
+                b"abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu"
+            ),
+            "cf5b16a778af8380036ce59e7b0492370b249b11e8f07a51afac45037afee9d1"
+        );
+        assert_eq!(
+            sha256_hex(&vec![b'a'; 1_000_000]),
+            "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
+        );
+    }
+
+    #[test]
+    fn validates_plugin_ids_and_rejects_traversal_and_windows_reserved_names() {
+        for valid in [
+            "ab",
+            "acme-ai",
+            "0-client",
+            "a12345678901234567890123456789012345678",
+        ] {
+            assert!(validate_plugin_id(valid).is_ok(), "should accept {valid}");
+        }
+        for invalid in [
+            "",
+            "a",
+            "-leading",
+            "UpperCase",
+            "../escape",
+            "a/b",
+            "a\\b",
+            "has_underscore",
+            "has.dot",
+            "con",
+            "prn",
+            "aux",
+            "nul",
+            "com1",
+            "com9",
+            "lpt1",
+            "lpt9",
+            "a123456789012345678901234567890123456789", // 40 chars
+        ] {
+            let err = validate_plugin_id(invalid).expect_err(&format!("should reject {invalid}"));
+            assert_eq!(err.code, "host.plugins.invalidId");
+        }
+    }
+
+    #[test]
+    fn formats_rfc3339_utc_timestamps_accurately() {
+        assert_eq!(format_unix_secs_rfc3339(0), "1970-01-01T00:00:00Z");
+        assert_eq!(format_unix_secs_rfc3339(1_709_164_800), "2024-02-29T00:00:00Z");
+        assert_eq!(format_unix_secs_rfc3339(1_796_083_200), "2026-12-01T00:00:00Z");
+    }
+
+    #[test]
+    fn resolves_plugins_root_for_sandbox_and_host() {
+        let sandbox = plugins_root_from_env(|key| match key {
+            "AI_CLEANER_HOME" => Some("/tmp/sandbox-home".to_string()),
+            "HOME" => Some("/Users/real".to_string()),
+            _ => None,
+        })
+        .expect("sandbox root");
+        assert_eq!(
+            sandbox,
+            PathBuf::from("/tmp/sandbox-home")
+                .join(".aicleaner-data")
+                .join("plugins")
+        );
+
+        #[cfg(target_os = "macos")]
+        {
+            let host = plugins_root_from_env(|key| match key {
+                "HOME" => Some("/Users/alice".to_string()),
+                _ => None,
+            })
+            .expect("macos host root");
+            assert_eq!(
+                host,
+                PathBuf::from("/Users/alice/Library/Application Support/AICleaner/plugins")
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn fetch_registry_happy_path_and_offline_cache_fallback() {
+        let tmp = TempDir::new("registry");
+        let manifest = sample_manifest_bytes("acme-ai", "1.0.0");
+        let mut files = BTreeMap::new();
+        files.insert(
+            "manifest.json".to_string(),
+            FileDigest {
+                sha256: sha256_hex(&manifest),
+                bytes: manifest.len() as u64,
+            },
+        );
+
+        let online = Arc::new(AtomicBool::new(true));
+        let base_url = "https://example.invalid/plugins/".to_string();
+        let registry_url = format!("{base_url}registry.json");
+        let registry_bytes = sample_registry_bytes(&base_url, "acme-ai", "1.0.0", files.clone());
+
+        let online_flag = Arc::clone(&online);
+        let reg_url_clone = registry_url.clone();
+        let reg_bytes_clone = registry_bytes.clone();
+        let manager = PluginManager::with_mock_transport(
+            tmp.path().to_path_buf(),
+            registry_url.clone(),
+            Arc::new(move |url| {
+                if !online_flag.load(Ordering::SeqCst) {
+                    return Err("network offline".to_string());
+                }
+                if url == reg_url_clone {
+                    Ok(reg_bytes_clone.clone())
+                } else {
+                    Err(format!("unexpected url: {url}"))
+                }
+            }),
+        );
+
+        let first = manager.fetch_registry(true).await.expect("online fetch");
+        assert!(!first.from_cache);
+        assert_eq!(first.registry.plugins.len(), 1);
+        assert!(tmp.path().join("registry-cache.json").is_file());
+
+        // Go offline and verify fallback returns cached registry.
+        online.store(false, Ordering::SeqCst);
+        let fallback = manager
+            .fetch_registry(true)
+            .await
+            .expect("offline cache fallback");
+        assert!(fallback.from_cache);
+        assert!(fallback.cached_at.is_some());
+        assert_eq!(fallback.registry.plugins[0].id, "acme-ai");
+
+        // Offline with no cache returns structured registryFetchFailed error.
+        let empty_tmp = TempDir::new("registry-no-cache");
+        let offline_mgr = PluginManager::with_mock_transport(
+            empty_tmp.path().to_path_buf(),
+            registry_url,
+            Arc::new(|_| Err("connection refused".to_string())),
+        );
+        let err = offline_mgr
+            .fetch_registry(true)
+            .await
+            .expect_err("must fail without cache");
+        assert_eq!(err.code, "host.plugins.registryFetchFailed");
+    }
+
+    #[test]
+    fn reqwest_client_builds_cleanly_with_rustls_ring_provider() {
+        let tmp = TempDir::new("tls-client");
+        let manager = PluginManager::with_http_registry(
+            tmp.path().to_path_buf(),
+            OFFICIAL_REGISTRY_URL.to_string(),
+        );
+        assert!(manager.build_http_client().is_ok());
+    }
+
+    #[tokio::test]
+    async fn fetch_and_install_via_loopback_tcp_http_server_when_permitted() {
+        let manifest = sample_manifest_bytes("loopback-ai", "1.1.0");
+        let logo = valid_png_bytes();
+        let mut files = BTreeMap::new();
+        files.insert(
+            "manifest.json".to_string(),
+            FileDigest {
+                sha256: sha256_hex(&manifest),
+                bytes: manifest.len() as u64,
+            },
+        );
+        files.insert(
+            "logo.png".to_string(),
+            FileDigest {
+                sha256: sha256_hex(&logo),
+                bytes: logo.len() as u64,
+            },
+        );
+
+        let manifest_clone = manifest.clone();
+        let logo_clone = logo.clone();
+        let files_clone = files.clone();
+        let Some((base_url, handle)) = spawn_http_mock_with_builder(move |base| {
+            let mut routes = HashMap::new();
+            routes.insert(
+                "/registry.json".to_string(),
+                sample_registry_bytes(base, "loopback-ai", "1.1.0", files_clone),
+            );
+            routes.insert("/loopback-ai/manifest.json".to_string(), manifest_clone);
+            routes.insert("/loopback-ai/logo.png".to_string(), logo_clone);
+            routes
+        })
+        .await
+        else {
+            // Sandbox disallows local TCP bind; mock-transport tests still provide full coverage.
+            return;
+        };
+
+        let tmp = TempDir::new("loopback-http");
+        let manager = PluginManager::with_http_registry(
+            tmp.path().to_path_buf(),
+            format!("{base_url}registry.json"),
+        );
+
+        let fetched = manager
+            .fetch_registry(true)
+            .await
+            .expect("real HTTP fetch_registry");
+        assert!(!fetched.from_cache);
+        assert_eq!(fetched.registry.plugins[0].id, "loopback-ai");
+
+        let installed = manager
+            .install_from_registry("loopback-ai")
+            .await
+            .expect("real HTTP install_from_registry");
+        assert_eq!(installed.id, "loopback-ai");
+        assert_eq!(installed.trust_tier, "officialRegistry");
+        assert_eq!(installed.manifest_sha256, sha256_hex(&manifest));
+
+        // Stop server and verify offline cache fallback over real Reqwest transport.
+        handle.abort();
+        let _ = handle.await;
+        let cached = manager
+            .fetch_registry(true)
+            .await
+            .expect("offline fallback after server shutdown");
+        assert!(cached.from_cache);
+        assert!(cached.cached_at.is_some());
+    }
+
+    #[tokio::test]
+    async fn rejects_non_https_registry_and_base_url_in_production_mode() {
+        let tmp = TempDir::new("https-only");
+        let manifest = sample_manifest_bytes("acme-ai", "1.0.0");
+        let mut files = BTreeMap::new();
+        files.insert(
+            "manifest.json".to_string(),
+            FileDigest {
+                sha256: sha256_hex(&manifest),
+                bytes: manifest.len() as u64,
+            },
+        );
+        let bad_registry =
+            sample_registry_bytes("http://insecure.example/plugins/", "acme-ai", "1.0.0", files);
+        let manager = PluginManager::with_mock_transport(
+            tmp.path().to_path_buf(),
+            "https://example.invalid/registry.json".to_string(),
+            Arc::new(move |_| Ok(bad_registry.clone())),
+        );
+        let err = manager
+            .fetch_registry(true)
+            .await
+            .expect_err("must reject http:// baseUrl");
+        assert_eq!(err.code, "host.plugins.registryFetchFailed");
+    }
+
+    #[tokio::test]
+    async fn install_from_registry_happy_path_writes_files_and_preserves_enabled_state() {
+        let tmp = TempDir::new("install-ok");
+        let manifest = sample_manifest_bytes("acme-ai", "1.2.3");
+        let logo = valid_png_bytes();
+        let i18n_en = br#"{"name":"Acme AI"}"#.to_vec();
+
+        let mut files = BTreeMap::new();
+        files.insert(
+            "manifest.json".to_string(),
+            FileDigest {
+                sha256: sha256_hex(&manifest),
+                bytes: manifest.len() as u64,
+            },
+        );
+        files.insert(
+            "logo.png".to_string(),
+            FileDigest {
+                sha256: sha256_hex(&logo),
+                bytes: logo.len() as u64,
+            },
+        );
+        files.insert(
+            "i18n/en.json".to_string(),
+            FileDigest {
+                sha256: sha256_hex(&i18n_en),
+                bytes: i18n_en.len() as u64,
+            },
+        );
+
+        let base_url = "https://example.invalid/plugins/".to_string();
+        let registry_url = format!("{base_url}registry.json");
+        let registry_bytes = sample_registry_bytes(&base_url, "acme-ai", "1.2.3", files);
+
+        let mut responses = HashMap::new();
+        responses.insert(registry_url.clone(), registry_bytes);
+        responses.insert(format!("{base_url}acme-ai/manifest.json"), manifest.clone());
+        responses.insert(format!("{base_url}acme-ai/logo.png"), logo.clone());
+        responses.insert(format!("{base_url}acme-ai/i18n/en.json"), i18n_en.clone());
+
+        let manager = PluginManager::with_mock_transport(
+            tmp.path().to_path_buf(),
+            registry_url,
+            Arc::new(move |url| {
+                responses
+                    .get(url)
+                    .cloned()
+                    .ok_or_else(|| format!("404: {url}"))
+            }),
+        );
+
+        let installed = manager
+            .install_from_registry("acme-ai")
+            .await
+            .expect("install acme-ai");
+        assert_eq!(installed.id, "acme-ai");
+        assert_eq!(installed.version, "1.2.3");
+        assert_eq!(installed.trust_tier, "officialRegistry");
+        assert_eq!(installed.manifest_sha256, sha256_hex(&manifest));
+
+        let pack_dir = tmp.path().join("installed").join("acme-ai");
+        assert_eq!(fs::read(pack_dir.join("manifest.json")).unwrap(), manifest);
+        assert_eq!(fs::read(pack_dir.join("logo.png")).unwrap(), logo);
+        assert_eq!(fs::read(pack_dir.join("i18n/en.json")).unwrap(), i18n_en);
+
+        let state_raw = fs::read_to_string(tmp.path().join("plugins-state.json")).unwrap();
+        let state_json: Value = serde_json::from_str(&state_raw).unwrap();
+        assert_eq!(state_json["schemaVersion"], 1);
+        assert_eq!(state_json["plugins"]["acme-ai"]["enabled"], true);
+        assert_eq!(
+            state_json["plugins"]["acme-ai"]["trustTier"],
+            "officialRegistry"
+        );
+        assert_eq!(
+            state_json["plugins"]["acme-ai"]["manifestSha256"],
+            installed.manifest_sha256
+        );
+        assert!(state_json["plugins"]["acme-ai"]["installedAt"].is_string());
+
+        let installed_json = serde_json::to_value(&installed).unwrap();
+        assert_eq!(installed_json["trustTier"], "officialRegistry");
+        assert_eq!(installed_json["manifestSha256"], installed.manifest_sha256);
+
+        let mut state: PluginStateFile = serde_json::from_str(&state_raw).unwrap();
+        assert_eq!(state.schema_version, 1);
+        let record = state.plugins.get_mut("acme-ai").expect("state record");
+        assert!(record.enabled);
+        assert_eq!(record.trust_tier, "officialRegistry");
+        assert_eq!(
+            record.manifest_sha256.as_deref(),
+            Some(installed.manifest_sha256.as_str())
+        );
+        assert!(record.installed_at.is_some());
+
+        // Missing plugin returns host.plugins.notFoundInRegistry.
+        let missing_err = manager
+            .install_from_registry("nonexistent-pack")
+            .await
+            .expect_err("must report notFoundInRegistry");
+        assert_eq!(missing_err.code, "host.plugins.notFoundInRegistry");
+
+        // Disable plugin and re-install from registry: enabled: false must be preserved.
+        record.enabled = false;
+        fs::write(
+            tmp.path().join("plugins-state.json"),
+            serde_json::to_vec_pretty(&state).unwrap(),
+        )
+        .unwrap();
+        manager
+            .install_from_registry("acme-ai")
+            .await
+            .expect("re-install acme-ai");
+        let updated: PluginStateFile = serde_json::from_str(
+            &fs::read_to_string(tmp.path().join("plugins-state.json")).unwrap(),
+        )
+        .unwrap();
+        assert!(!updated.plugins["acme-ai"].enabled);
+    }
+
+    #[tokio::test]
+    async fn install_from_registry_rolls_back_on_sha256_mismatch() {
+        let tmp = TempDir::new("install-sha-mismatch");
+        let manifest = sample_manifest_bytes("acme-ai", "1.0.0");
+        let mut files = BTreeMap::new();
+        files.insert(
+            "manifest.json".to_string(),
+            FileDigest {
+                sha256: "0".repeat(64),
+                bytes: manifest.len() as u64,
+            },
+        );
+        let base_url = "https://example.invalid/plugins/".to_string();
+        let registry_url = format!("{base_url}registry.json");
+        let registry_bytes = sample_registry_bytes(&base_url, "acme-ai", "1.0.0", files);
+
+        let mut responses = HashMap::new();
+        responses.insert(registry_url.clone(), registry_bytes);
+        responses.insert(format!("{base_url}acme-ai/manifest.json"), manifest);
+
+        let manager = PluginManager::with_mock_transport(
+            tmp.path().to_path_buf(),
+            registry_url,
+            Arc::new(move |url| {
+                responses
+                    .get(url)
+                    .cloned()
+                    .ok_or_else(|| format!("404: {url}"))
+            }),
+        );
+
+        let err = manager
+            .install_from_registry("acme-ai")
+            .await
+            .expect_err("must fail on sha256 mismatch");
+        assert_eq!(err.code, "host.plugins.checksumMismatch");
+        assert!(!tmp.path().join("installed").join("acme-ai").exists());
+        // Staging directory must be cleaned up on error.
+        let staging_entries = fs::read_dir(tmp.path().join(".staging"))
+            .map(|iter| iter.count())
+            .unwrap_or(0);
+        assert_eq!(staging_entries, 0);
+    }
+
+    #[tokio::test]
+    async fn install_from_registry_rejects_disallowed_filename_and_manifest_id_mismatch() {
+        let tmp = TempDir::new("install-disallowed");
+        let manifest = sample_manifest_bytes("acme-ai", "1.0.0");
+        let evil = b"owned".to_vec();
+        let mut files = BTreeMap::new();
+        files.insert(
+            "manifest.json".to_string(),
+            FileDigest {
+                sha256: sha256_hex(&manifest),
+                bytes: manifest.len() as u64,
+            },
+        );
+        files.insert(
+            "../evil.txt".to_string(),
+            FileDigest {
+                sha256: sha256_hex(&evil),
+                bytes: evil.len() as u64,
+            },
+        );
+        let base_url = "https://example.invalid/plugins/".to_string();
+        let registry_url = format!("{base_url}registry.json");
+        let registry_bytes = sample_registry_bytes(&base_url, "acme-ai", "1.0.0", files);
+
+        let mut responses = HashMap::new();
+        responses.insert(registry_url.clone(), registry_bytes);
+
+        let manager = PluginManager::with_mock_transport(
+            tmp.path().to_path_buf(),
+            registry_url.clone(),
+            Arc::new(move |url| {
+                responses
+                    .get(url)
+                    .cloned()
+                    .ok_or_else(|| format!("404: {url}"))
+            }),
+        );
+
+        let err = manager
+            .install_from_registry("acme-ai")
+            .await
+            .expect_err("must reject ../evil.txt");
+        assert_eq!(err.code, "host.plugins.disallowedFile");
+        assert!(!tmp.path().join("installed").join("acme-ai").exists());
+
+        // Also verify manifest.id mismatch is rejected.
+        let tmp2 = TempDir::new("install-id-mismatch");
+        let wrong_manifest = sample_manifest_bytes("other-id", "1.0.0");
+        let mut files2 = BTreeMap::new();
+        files2.insert(
+            "manifest.json".to_string(),
+            FileDigest {
+                sha256: sha256_hex(&wrong_manifest),
+                bytes: wrong_manifest.len() as u64,
+            },
+        );
+        let reg2 = sample_registry_bytes(&base_url, "acme-ai", "1.0.0", files2);
+        let mut resp2 = HashMap::new();
+        resp2.insert(registry_url.clone(), reg2);
+        resp2.insert(format!("{base_url}acme-ai/manifest.json"), wrong_manifest);
+        let mgr2 = PluginManager::with_mock_transport(
+            tmp2.path().to_path_buf(),
+            registry_url,
+            Arc::new(move |url| resp2.get(url).cloned().ok_or_else(|| format!("404: {url}"))),
+        );
+        let err2 = mgr2
+            .install_from_registry("acme-ai")
+            .await
+            .expect_err("must reject manifest id mismatch");
+        assert_eq!(err2.code, "host.plugins.manifestIdMismatch");
+        assert!(!tmp2.path().join("installed").join("acme-ai").exists());
+    }
+
+    #[test]
+    fn import_local_supports_directory_and_single_manifest_and_rejects_bad_png_and_symlinks() {
+        let tmp = TempDir::new("import-local");
+        let manager = PluginManager::with_mock_transport(
+            tmp.path().join("plugins"),
+            OFFICIAL_REGISTRY_URL.to_string(),
+            Arc::new(|_| Err("offline".to_string())),
+        );
+
+        // 1. Directory import copies only whitelisted files.
+        let src_dir = tmp.path().join("src-dir");
+        fs::create_dir_all(src_dir.join("i18n")).unwrap();
+        let manifest = sample_manifest_bytes("local-pack", "0.1.0");
+        let logo = valid_png_bytes();
+        fs::write(src_dir.join("manifest.json"), &manifest).unwrap();
+        fs::write(src_dir.join("logo.png"), &logo).unwrap();
+        fs::write(src_dir.join("i18n/en.json"), br#"{"name":"Local"}"#).unwrap();
+        fs::write(src_dir.join("ignored.txt"), b"do not copy").unwrap();
+
+        let res = manager.import_local(&src_dir).expect("import directory");
+        assert_eq!(res.id, "local-pack");
+        assert_eq!(res.trust_tier, "localUnverified");
+        let installed_dir = tmp.path().join("plugins/installed/local-pack");
+        assert!(installed_dir.join("manifest.json").is_file());
+        assert!(installed_dir.join("logo.png").is_file());
+        assert!(installed_dir.join("i18n/en.json").is_file());
+        assert!(!installed_dir.join("ignored.txt").exists());
+
+        // 2. Single manifest.json import.
+        let single_dir = tmp.path().join("single-src");
+        fs::create_dir_all(&single_dir).unwrap();
+        let single_manifest_path = single_dir.join("manifest.json");
+        let single_manifest = sample_manifest_bytes("single-pack", "0.2.0");
+        fs::write(&single_manifest_path, &single_manifest).unwrap();
+        let single_res = manager
+            .import_local(&single_manifest_path)
+            .expect("import single manifest.json");
+        assert_eq!(single_res.id, "single-pack");
+        assert_eq!(single_res.version, "0.2.0");
+        assert_eq!(single_res.trust_tier, "localUnverified");
+
+        // 3. Invalid PNG magic rejection.
+        let bad_png_dir = tmp.path().join("bad-png");
+        fs::create_dir_all(&bad_png_dir).unwrap();
+        fs::write(
+            bad_png_dir.join("manifest.json"),
+            sample_manifest_bytes("bad-png-pack", "0.1.0"),
+        )
+        .unwrap();
+        fs::write(bad_png_dir.join("logo.png"), b"not a real png").unwrap();
+        let err = manager
+            .import_local(&bad_png_dir)
+            .expect_err("must reject invalid PNG");
+        assert_eq!(err.code, "host.plugins.invalidPng");
+        assert!(!tmp.path().join("plugins/installed/bad-png-pack").exists());
+
+        // 4. Oversized asset rejection.
+        let big_png_dir = tmp.path().join("big-png");
+        fs::create_dir_all(&big_png_dir).unwrap();
+        fs::write(
+            big_png_dir.join("manifest.json"),
+            sample_manifest_bytes("big-png-pack", "0.1.0"),
+        )
+        .unwrap();
+        let mut oversized = valid_png_bytes();
+        oversized.resize(MAX_ASSET_BYTES + 1, 0);
+        fs::write(big_png_dir.join("logo.png"), &oversized).unwrap();
+        let err = manager
+            .import_local(&big_png_dir)
+            .expect_err("must reject oversized logo.png");
+        assert_eq!(err.code, "host.plugins.fileTooLarge");
+
+        // 5. Unix symlink rejection (root dir, asset file, and i18n directory).
+        #[cfg(unix)]
+        {
+            let link_path = tmp.path().join("symlink-src");
+            std::os::unix::fs::symlink(&src_dir, &link_path).unwrap();
+            let err = manager
+                .import_local(&link_path)
+                .expect_err("must reject symlink root");
+            assert_eq!(err.code, "host.plugins.symlinkRejected");
+
+            let sym_i18n_dir = tmp.path().join("sym-i18n");
+            fs::create_dir_all(&sym_i18n_dir).unwrap();
+            fs::write(
+                sym_i18n_dir.join("manifest.json"),
+                sample_manifest_bytes("sym-i18n-pack", "0.1.0"),
+            )
+            .unwrap();
+            std::os::unix::fs::symlink(src_dir.join("i18n"), sym_i18n_dir.join("i18n")).unwrap();
+            let err = manager
+                .import_local(&sym_i18n_dir)
+                .expect_err("must reject symlink i18n dir");
+            assert_eq!(err.code, "host.plugins.symlinkRejected");
+            assert!(!tmp.path().join("plugins/installed/sym-i18n-pack").exists());
+
+            let sym_logo_dir = tmp.path().join("sym-logo");
+            fs::create_dir_all(&sym_logo_dir).unwrap();
+            fs::write(
+                sym_logo_dir.join("manifest.json"),
+                sample_manifest_bytes("sym-logo-pack", "0.1.0"),
+            )
+            .unwrap();
+            std::os::unix::fs::symlink(src_dir.join("logo.png"), sym_logo_dir.join("logo.png"))
+                .unwrap();
+            let err = manager
+                .import_local(&sym_logo_dir)
+                .expect_err("must reject symlink logo.png");
+            assert_eq!(err.code, "host.plugins.symlinkRejected");
+            assert!(!tmp.path().join("plugins/installed/sym-logo-pack").exists());
+        }
+    }
+
+    #[test]
+    fn remove_deletes_installed_dir_and_state_entry_and_rejects_traversal() {
+        let tmp = TempDir::new("remove");
+        let plugins_root = tmp.path().join("plugins");
+        let manager = PluginManager::with_mock_transport(
+            plugins_root.clone(),
+            OFFICIAL_REGISTRY_URL.to_string(),
+            Arc::new(|_| Err("offline".to_string())),
+        );
+
+        let src_dir = tmp.path().join("src");
+        fs::create_dir_all(&src_dir).unwrap();
+        fs::write(
+            src_dir.join("manifest.json"),
+            sample_manifest_bytes("removable-pack", "1.0.0"),
+        )
+        .unwrap();
+        manager.import_local(&src_dir).expect("import");
+
+        let err = manager
+            .remove("../outside")
+            .expect_err("must reject traversal");
+        assert_eq!(err.code, "host.plugins.invalidId");
+
+        manager.remove("removable-pack").expect("remove pack");
+        assert!(!plugins_root.join("installed/removable-pack").exists());
+        let state: PluginStateFile = serde_json::from_str(
+            &fs::read_to_string(plugins_root.join("plugins-state.json")).unwrap(),
+        )
+        .unwrap();
+        assert!(!state.plugins.contains_key("removable-pack"));
+    }
+}

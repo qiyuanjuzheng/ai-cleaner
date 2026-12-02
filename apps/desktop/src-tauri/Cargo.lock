@@ -22,6 +22,7 @@ name = "ai-cleaner-desktop"
 version = "2.0.0"
 dependencies = [
  "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "tauri",

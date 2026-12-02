@@ -21,14 +21,24 @@ import { useEffect, useMemo, useState } from 'react';
 import { ClientLogo } from '../components/ClientLogo';
 import { Presence, useRetainedValue } from '../components/Presence';
 import { useI18n } from '../i18n';
-import { formatDateTime } from '../lib/format';
+import { EN_PROFILE_COPY, EN_RULE_COPY } from '../i18n/rules.en.generated';
+import {
+  categoryDisplayName,
+  formatDateTime,
+  recommendationDisplayName,
+} from '../lib/format';
 import type { PluginRegistryEntry, RegistryFetchResponse } from '../lib/pluginHost';
 import {
   type PluginLogoSet,
   resolveThemedPluginLogoSrc,
   sanitizePluginAccentColor,
 } from '../lib/theme';
-import type { InstalledPluginDTO, PlatformKind, PluginKind } from '../rpc/types';
+import type {
+  BuiltInClientPackDTO,
+  InstalledPluginDTO,
+  PlatformKind,
+  PluginKind,
+} from '../rpc/types';
 import './PluginsView.css';
 
 interface PluginCardIconProps {
@@ -116,6 +126,7 @@ export interface PluginsViewProps {
   effectiveTheme: 'light' | 'dark';
   hostPlatform: PlatformKind;
   plugins: readonly InstalledPluginDTO[];
+  builtInClients?: readonly BuiltInClientPackDTO[];
   loadingPlugins: boolean;
   registryResponse: RegistryFetchResponse | null;
   loadingRegistry: boolean;
@@ -192,13 +203,14 @@ export function isNewerSemVer(candidate: string, current: string): boolean {
   return false;
 }
 
-type PluginsTab = 'installed' | 'community';
+type PluginsTab = 'installed' | 'builtin' | 'community';
 
 export function PluginsView({
   visible,
   effectiveTheme,
   hostPlatform,
   plugins,
+  builtInClients = [],
   loadingPlugins,
   registryResponse,
   loadingRegistry,
@@ -215,6 +227,7 @@ export function PluginsView({
   const { locale, t, translator, localizeClientName, localizeError } = useI18n();
   const [activeTab, setActiveTab] = useState<PluginsTab>('installed');
   const [search, setSearch] = useState('');
+  const [builtInSearch, setBuiltInSearch] = useState('');
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [pendingInstall, setPendingInstall] = useState<{ entry: PluginRegistryEntry; isUpdate: boolean } | null>(null);
   const [pendingRemove, setPendingRemove] = useState<InstalledPluginDTO | null>(null);
@@ -254,6 +267,26 @@ export function PluginsView({
     });
   }, [registryResponse, search]);
 
+  const filteredBuiltInClients = useMemo(() => {
+    const q = builtInSearch.trim().toLowerCase();
+    if (!q) return builtInClients;
+    return builtInClients.filter((client) => {
+      const enCopy = EN_PROFILE_COPY[client.id];
+      return (
+        client.name.toLowerCase().includes(q) ||
+        client.id.toLowerCase().includes(q) ||
+        client.description.toLowerCase().includes(q) ||
+        (enCopy?.description.toLowerCase().includes(q) ?? false) ||
+        client.tempSignatures.some((sig) => sig.toLowerCase().includes(q))
+      );
+    });
+  }, [builtInClients, builtInSearch]);
+
+  const enabledBuiltInCount = useMemo(
+    () => builtInClients.filter((client) => client.enabled).length,
+    [builtInClients]
+  );
+
   if (!visible) return null;
 
   const localizedPluginName = (plugin: InstalledPluginDTO): string => {
@@ -282,9 +315,9 @@ export function PluginsView({
     });
   };
 
-  const handleToggleEnabled = async (plugin: InstalledPluginDTO) => {
+  const handleToggleEnabled = async (id: string, currentlyEnabled: boolean) => {
     try {
-      await onToggleEnabled(plugin.id, !plugin.enabled);
+      await onToggleEnabled(id, !currentlyEnabled);
       setNeedsRescanHint(true);
     } catch {
       // Error surfaced by parent handler
@@ -352,6 +385,17 @@ export function PluginsView({
             <button
               type="button"
               role="tab"
+              aria-selected={activeTab === 'builtin'}
+              className={`segmented-btn ${activeTab === 'builtin' ? 'active' : ''}`}
+              onClick={() => setActiveTab('builtin')}
+              data-testid="plugins-tab-builtin"
+            >
+              <span>{t('plugins.tab.builtin')}</span>
+              <span className="plugins-tab-count mono-num">{builtInClients.length}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
               aria-selected={activeTab === 'community'}
               className={`segmented-btn ${activeTab === 'community' ? 'active' : ''}`}
               onClick={() => setActiveTab('community')}
@@ -395,6 +439,37 @@ export function PluginsView({
               <RefreshCw size={13} className={loadingPlugins ? 'spin-icon' : undefined} />
               <span>{t('plugins.reload')}</span>
             </button>
+          </div>
+        ) : activeTab === 'builtin' ? (
+          <div className="plugins-controls-row">
+            <div className="search-box">
+              <Search size={13} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
+              <input
+                type="text"
+                value={builtInSearch}
+                onChange={(e) => setBuiltInSearch(e.target.value)}
+                placeholder={t('plugins.builtinSearchPlaceholder')}
+                aria-label={t('plugins.builtinSearchPlaceholder')}
+                data-testid="plugins-builtin-search-input"
+              />
+              {builtInSearch && (
+                <button
+                  type="button"
+                  style={{ border: 'none', background: 'transparent', padding: 0, color: 'var(--text-tertiary)' }}
+                  onClick={() => setBuiltInSearch('')}
+                  aria-label={t('items.clearSearchAria')}
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+            <span className="plugins-controls-spacer" />
+            <span className="plugin-builtin-summary mono-num" data-testid="plugins-builtin-summary">
+              {t('plugins.builtinSummary', {
+                enabled: enabledBuiltInCount,
+                total: builtInClients.length,
+              })}
+            </span>
           </div>
         ) : (
           <div className="plugins-controls-row">
@@ -612,7 +687,7 @@ export function PluginsView({
                           aria-checked={plugin.enabled}
                           className={`plugin-switch-btn ${plugin.enabled ? 'is-enabled' : ''}`}
                           disabled={anyMutationBusy}
-                          onClick={() => void handleToggleEnabled(plugin)}
+                          onClick={() => void handleToggleEnabled(plugin.id, plugin.enabled)}
                           data-testid={`plugin-toggle-${plugin.id}`}
                         >
                           <span className="plugin-switch-track" aria-hidden="true">
@@ -690,6 +765,174 @@ export function PluginsView({
                             </div>
                           </div>
                         )}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )
+        ) : activeTab === 'builtin' ? (
+          loadingPlugins && builtInClients.length === 0 ? (
+            <div className="plugins-empty-stage">
+              <RefreshCw size={20} className="spin-icon" />
+              <span>{t('common.loading')}</span>
+            </div>
+          ) : filteredBuiltInClients.length === 0 ? (
+            <div className="plugins-empty-stage" data-testid="plugins-empty-builtin">
+              <div className="plugins-empty-icon">
+                <Search size={20} />
+              </div>
+              <strong>{t('plugins.emptyBuiltInSearch')}</strong>
+            </div>
+          ) : (
+            <div className="plugins-list" data-testid="plugins-builtin-list">
+              {filteredBuiltInClients.map((client) => {
+                const detailKey = `builtin:${client.id}`;
+                const isExpanded = expandedIds.has(detailKey);
+                const enCopy = EN_PROFILE_COPY[client.id];
+                const displayName = localizeClientName(client.id, client.name);
+                const description =
+                  locale === 'en' && enCopy?.description ? enCopy.description : client.description;
+                const protectedSummary =
+                  locale === 'en' && enCopy?.protectedSummary
+                    ? enCopy.protectedSummary
+                    : client.protectedSummary;
+
+                return (
+                  <article
+                    key={client.id}
+                    className={`glass-card plugin-card ${client.enabled ? '' : 'plugin-card-disabled'}`}
+                    data-testid={`builtin-card-${client.id}`}
+                  >
+                    <div className="plugin-card-main">
+                      <ClientLogo clientId={client.id} effectiveTheme={effectiveTheme} size={32} />
+
+                      <div className="plugin-card-body">
+                        <div className="plugin-card-title-row">
+                          <span className="plugin-card-name">{displayName}</span>
+                          <span className="plugin-card-version mono-path">{client.id}</span>
+                        </div>
+
+                        {description && <p className="plugin-card-desc">{description}</p>}
+
+                        <div className="plugin-badges-row">
+                          <span className="badge-pill plugin-badge-link">{t('plugins.builtinBadge')}</span>
+                          <span
+                            className={`badge-pill ${client.enabled ? 'plugin-badge-recommended' : 'plugin-badge-neutral'}`}
+                            data-testid={`builtin-status-${client.id}`}
+                          >
+                            {client.enabled ? t('plugins.status.active') : t('plugins.status.disabled')}
+                          </span>
+                          <span className="badge-pill plugin-badge-neutral mono-num">
+                            {t('plugins.rulesCount', { count: client.ruleCount })}
+                          </span>
+                          {client.hasUninstall && (
+                            <span className="badge-pill plugin-badge-link">
+                              {t('plugins.uninstallSupported')}
+                            </span>
+                          )}
+                          {client.tempSignatures.length > 0 && (
+                            <span className="badge-pill plugin-badge-neutral mono-num">
+                              {t('plugins.tempSignaturesCount', { count: client.tempSignatures.length })}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="plugin-card-actions">
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={client.enabled}
+                          className={`plugin-switch-btn ${client.enabled ? 'is-enabled' : ''}`}
+                          disabled={anyMutationBusy}
+                          onClick={() => void handleToggleEnabled(client.id, client.enabled)}
+                          data-testid={`builtin-toggle-${client.id}`}
+                        >
+                          <span className="plugin-switch-track" aria-hidden="true">
+                            <span className="plugin-switch-thumb" />
+                          </span>
+                          <span>{client.enabled ? t('plugins.action.disable') : t('plugins.action.enable')}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          className="btn-subtle-pill"
+                          aria-expanded={isExpanded}
+                          onClick={() => toggleDetails(detailKey)}
+                          data-testid={`builtin-details-btn-${client.id}`}
+                        >
+                          {isExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                          <span>{isExpanded ? t('plugins.action.hideDetails') : t('plugins.action.details')}</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {isExpanded && (
+                      <div
+                        className="plugin-details-panel"
+                        data-testid={`builtin-details-panel-${client.id}`}
+                      >
+                        <div className="plugin-builtin-section">
+                          <span className="plugin-dropped-heading">
+                            {t('plugins.builtinDetails.protectedHeading')}
+                          </span>
+                          <p className="plugin-builtin-protected">{protectedSummary}</p>
+                        </div>
+
+                        {client.tempSignatures.length > 0 && (
+                          <div className="plugin-builtin-section">
+                            <span className="plugin-dropped-heading">
+                              {t('plugins.builtinDetails.tempSignaturesHeading', {
+                                count: client.tempSignatures.length,
+                              })}
+                            </span>
+                            <div className="plugin-sig-list">
+                              {client.tempSignatures.map((sig) => (
+                                <span key={sig} className="plugin-sig-pill mono-path">
+                                  {sig}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="plugin-builtin-section">
+                          <span className="plugin-dropped-heading">
+                            {t('plugins.builtinDetails.rulesHeading', { count: client.rules.length })}
+                          </span>
+                          <div className="plugin-rule-list">
+                            {client.rules.map((rule) => {
+                              const ruleName =
+                                locale === 'en' && EN_RULE_COPY[rule.id]?.displayName
+                                  ? EN_RULE_COPY[rule.id].displayName
+                                  : rule.displayName;
+                              const recClass =
+                                rule.recommendation === 'recommended'
+                                  ? 'plugin-badge-recommended'
+                                  : rule.recommendation === 'reviewSuggested'
+                                    ? 'plugin-badge-review'
+                                    : 'plugin-badge-risk';
+                              return (
+                                <div key={`${rule.id}:${rule.path}`} className="plugin-rule-row">
+                                  <div className="plugin-rule-top">
+                                    <span className="plugin-rule-name">{ruleName}</span>
+                                    <span className="badge-pill plugin-badge-neutral">
+                                      {categoryDisplayName(rule.category, locale)}
+                                    </span>
+                                    <span className={`badge-pill ${recClass}`}>
+                                      {recommendationDisplayName(rule.recommendation, locale)}
+                                    </span>
+                                  </div>
+                                  <span className="plugin-rule-path mono-path" title={rule.path}>
+                                    {rule.path}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
                       </div>
                     )}
                   </article>

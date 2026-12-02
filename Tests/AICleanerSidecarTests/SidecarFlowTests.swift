@@ -1035,6 +1035,92 @@ final class SidecarFlowTests: XCTestCase {
             "includeCredentials": .bool(false)
         ])
     }
+
+    func testBuiltInClientsListedToggledAndPersistedAcrossRestart() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AICleanerBuiltInToggle-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let homeDir = root.appendingPathComponent("home", isDirectory: true)
+        let dataDir = root.appendingPathComponent("data", isDirectory: true)
+        let sysTmp = root.appendingPathComponent("sys-tmp", isDirectory: true)
+        let userTmp = root.appendingPathComponent("user-tmp", isDirectory: true)
+        let trashDir = root.appendingPathComponent("trash", isDirectory: true)
+        for dir in [homeDir, dataDir, sysTmp, userTmp, trashDir] {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+
+        let platform = SandboxPlatformAdapter(
+            wrapping: HostPlatformAdapter.shared,
+            homeDirectory: homeDir,
+            userDataDirectory: dataDir,
+            temporaryRoots: TemporaryRoots(shared: sysTmp, user: userTmp),
+            mockTrashDirectory: trashDir
+        )
+
+        // Seed a cleanable Codex cache file so ScanEngine detects codex when enabled
+        let codexCacheDir = homeDir.appendingPathComponent(".codex/cache", isDirectory: true)
+        try FileManager.default.createDirectory(at: codexCacheDir, withIntermediateDirectories: true)
+        try Data("codex-cache-bytes".utf8).write(to: codexCacheDir.appendingPathComponent("entry.bin"))
+
+        let client1 = TestClient(platform: platform)
+        try await client1.handshake()
+
+        // 1. plugins.list exposes builtInClients including codex with tempSignatures & rules
+        let listRes = try await client1.call("plugins.list")
+        let builtIns = try XCTUnwrap(listRes["builtInClients"]?.array)
+        XCTAssertFalse(builtIns.isEmpty)
+        let codex = try XCTUnwrap(builtIns.first { $0["id"] == .string("codex") })
+        XCTAssertEqual(codex["enabled"], .bool(true))
+        XCTAssertGreaterThan(codex["ruleCount"]?.int ?? 0, 0)
+        XCTAssertTrue(codex["tempSignatures"]?.array?.contains(.string("codex-*")) == true)
+        XCTAssertFalse(codex["rules"]?.array?.isEmpty ?? true)
+
+        // 2. Scan detects codex while enabled
+        let firstScan = try await client1.scan()
+        let firstClients = try await client1.call("clients.list", ["scanId": firstScan])
+        let firstIDs = firstClients["clients"]?.array?.compactMap { $0["id"]?.string } ?? []
+        XCTAssertTrue(firstIDs.contains("codex"))
+
+        // 3. Disable built-in codex via plugins.setEnabled
+        let toggleOff = try await client1.call("plugins.setEnabled", [
+            "id": .string("codex"),
+            "enabled": .bool(false)
+        ])
+        XCTAssertEqual(toggleOff["builtInClient"]?["id"], .string("codex"))
+        XCTAssertEqual(toggleOff["builtInClient"]?["enabled"], .bool(false))
+
+        // Next scan excludes codex
+        let secondScan = try await client1.scan()
+        let secondClients = try await client1.call("clients.list", ["scanId": secondScan])
+        let secondIDs = secondClients["clients"]?.array?.compactMap { $0["id"]?.string } ?? []
+        XCTAssertFalse(secondIDs.contains("codex"))
+
+        // 4. Fresh SidecarServer instance loads persisted disabledBuiltInClientIds from settings.json
+        let client2 = TestClient(platform: platform)
+        try await client2.handshake()
+        let listAfterRestart = try await client2.call("plugins.list")
+        let codexAfterRestart = try XCTUnwrap(
+            listAfterRestart["builtInClients"]?.array?.first { $0["id"] == .string("codex") }
+        )
+        XCTAssertEqual(codexAfterRestart["enabled"], .bool(false))
+
+        let thirdScan = try await client2.scan()
+        let thirdClients = try await client2.call("clients.list", ["scanId": thirdScan])
+        let thirdIDs = thirdClients["clients"]?.array?.compactMap { $0["id"]?.string } ?? []
+        XCTAssertFalse(thirdIDs.contains("codex"))
+
+        // 5. Re-enable codex and confirm it is scanned again
+        let toggleOn = try await client2.call("plugins.setEnabled", [
+            "id": .string("codex"),
+            "enabled": .bool(true)
+        ])
+        XCTAssertEqual(toggleOn["builtInClient"]?["enabled"], .bool(true))
+        let fourthScan = try await client2.scan()
+        let fourthClients = try await client2.call("clients.list", ["scanId": fourthScan])
+        let fourthIDs = fourthClients["clients"]?.array?.compactMap { $0["id"]?.string } ?? []
+        XCTAssertTrue(fourthIDs.contains("codex"))
+    }
 }
 
 private struct Fixture {

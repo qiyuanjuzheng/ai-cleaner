@@ -291,7 +291,11 @@
         "appearanceMode": { "$ref": "#/$defs/appearanceMode" },
         "themeId": { "$ref": "#/$defs/themeId" },
         "seasonalPromptYear": { "type": ["integer", "null"], "minimum": 2000, "maximum": 9999 },
-        "language": { "$ref": "#/$defs/languagePreference" }
+        "language": { "$ref": "#/$defs/languagePreference" },
+        "disabledBuiltInClientIds": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        }
       }
     },
     "emptyParams": {
@@ -350,6 +354,46 @@
         "installEntries": {
           "type": "object",
           "additionalProperties": { "type": "string" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "builtInClientRuleSummaryDTO": {
+      "type": "object",
+      "required": ["id", "displayName", "category", "path", "recommendation"],
+      "properties": {
+        "id": { "type": "string" },
+        "displayName": { "type": "string" },
+        "category": { "$ref": "#/$defs/category" },
+        "path": { "type": "string" },
+        "recommendation": { "$ref": "#/$defs/recommendation" }
+      },
+      "additionalProperties": false
+    },
+    "builtInClientPackDTO": {
+      "type": "object",
+      "required": [
+        "id", "name", "symbolName", "accentToken", "description",
+        "protectedSummary", "enabled", "ruleCount", "hasUninstall",
+        "tempSignatures", "rules"
+      ],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "symbolName": { "type": "string" },
+        "accentToken": { "type": "string" },
+        "description": { "type": "string" },
+        "protectedSummary": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "ruleCount": { "$ref": "#/$defs/count" },
+        "hasUninstall": { "type": "boolean" },
+        "tempSignatures": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "rules": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/builtInClientRuleSummaryDTO" }
         }
       },
       "additionalProperties": false

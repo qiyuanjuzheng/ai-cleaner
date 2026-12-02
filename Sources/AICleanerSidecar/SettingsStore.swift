@@ -26,25 +26,29 @@ struct SidecarSettings: Codable, Equatable, Sendable {
     var themeId: ThemeID
     var seasonalPromptYear: Int?
     var language: LanguagePreference
+    var disabledBuiltInClientIds: [String]
 
     private enum CodingKeys: String, CodingKey {
-        case appearanceMode, themeId, seasonalPromptYear, language
+        case appearanceMode, themeId, seasonalPromptYear, language, disabledBuiltInClientIds
     }
 
     init(appearanceMode: AppearanceMode,
          themeId: ThemeID = .default,
          seasonalPromptYear: Int? = nil,
-         language: LanguagePreference = .system) {
+         language: LanguagePreference = .system,
+         disabledBuiltInClientIds: [String] = []) {
         self.appearanceMode = appearanceMode
         self.themeId = themeId
         self.seasonalPromptYear = seasonalPromptYear
         self.language = language
+        self.disabledBuiltInClientIds = Self.normalizeDisabledClientIds(disabledBuiltInClientIds)
     }
 
     /// Lenient file decoding: a missing or unknown `themeId` becomes `.default`,
-    /// a missing `seasonalPromptYear` becomes `nil`, and a missing or unknown
-    /// `language` becomes `.system`. None of these throw, so files written by
-    /// older or newer versions are not treated as corrupt.
+    /// a missing `seasonalPromptYear` becomes `nil`, a missing or unknown
+    /// `language` becomes `.system`, and a missing or invalid
+    /// `disabledBuiltInClientIds` becomes `[]`. None of these throw, so files
+    /// written by older or newer versions are not treated as corrupt.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         appearanceMode = try container.decode(AppearanceMode.self, forKey: .appearanceMode)
@@ -53,6 +57,8 @@ struct SidecarSettings: Codable, Equatable, Sendable {
         seasonalPromptYear = try? container.decodeIfPresent(Int.self, forKey: .seasonalPromptYear)
         let rawLanguage = try? container.decodeIfPresent(String.self, forKey: .language)
         language = rawLanguage.flatMap { LanguagePreference(rawValue: $0) } ?? .system
+        let rawDisabled = (try? container.decodeIfPresent([String].self, forKey: .disabledBuiltInClientIds)) ?? []
+        disabledBuiltInClientIds = Self.normalizeDisabledClientIds(rawDisabled)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -61,6 +67,13 @@ struct SidecarSettings: Codable, Equatable, Sendable {
         try container.encode(themeId, forKey: .themeId)
         try container.encode(seasonalPromptYear, forKey: .seasonalPromptYear)
         try container.encode(language, forKey: .language)
+        if !disabledBuiltInClientIds.isEmpty {
+            try container.encode(disabledBuiltInClientIds, forKey: .disabledBuiltInClientIds)
+        }
+    }
+
+    static func normalizeDisabledClientIds(_ ids: [String]) -> [String] {
+        Array(Set(ids.filter { ClientPackValidation.isValidPluginID($0) })).sorted()
     }
 }
 
@@ -86,12 +99,29 @@ struct SettingsStore: Sendable {
     func update(appearanceMode: AppearanceMode? = nil,
                 themeId: ThemeID? = nil,
                 seasonalPromptYear: Int? = nil,
-                language: LanguagePreference? = nil) throws -> SidecarSettings {
+                language: LanguagePreference? = nil,
+                disabledBuiltInClientIds: [String]? = nil) throws -> SidecarSettings {
         var settings = try load()
         if let appearanceMode { settings.appearanceMode = appearanceMode }
         if let themeId { settings.themeId = themeId }
         if let seasonalPromptYear { settings.seasonalPromptYear = seasonalPromptYear }
         if let language { settings.language = language }
+        if let disabledBuiltInClientIds {
+            settings.disabledBuiltInClientIds = SidecarSettings.normalizeDisabledClientIds(disabledBuiltInClientIds)
+        }
+        try save(settings)
+        return settings
+    }
+
+    func setBuiltInClientEnabled(clientID: String, enabled: Bool) throws -> SidecarSettings {
+        var settings = try load()
+        var disabled = Set(settings.disabledBuiltInClientIds)
+        if enabled {
+            disabled.remove(clientID)
+        } else {
+            disabled.insert(clientID)
+        }
+        settings.disabledBuiltInClientIds = SidecarSettings.normalizeDisabledClientIds(Array(disabled))
         try save(settings)
         return settings
     }

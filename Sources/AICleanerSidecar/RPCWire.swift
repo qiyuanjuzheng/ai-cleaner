@@ -232,6 +232,48 @@ enum RPCWire {
         return .object(fields)
     }
 
+    static func builtInClientPack(
+        profile: AIClientProfile,
+        enabled: Bool,
+        hasUninstall: Bool,
+        homeDirectory: URL
+    ) -> RPCValue {
+        let normalizedHome = PlatformPath.normalize(homeDirectory)
+        let rulePayloads: [RPCValue] = profile.rules.map { rule in
+            let displayPath: String
+            if rule.path.hasPrefix("/") || PlatformPath.hasWindowsDrivePrefix(rule.path) {
+                let normalizedRule = PlatformPath.normalize(rule.path)
+                if normalizedRule.hasPrefix(normalizedHome + "/") {
+                    displayPath = "~/" + normalizedRule.dropFirst(normalizedHome.count + 1)
+                } else {
+                    displayPath = normalizedRule
+                }
+            } else {
+                displayPath = "~/" + rule.path
+            }
+            return .object([
+                "id": .string(rule.id),
+                "displayName": .string(rule.displayName),
+                "category": .string(rule.category.rawValue),
+                "path": .string(displayPath),
+                "recommendation": .string(rule.recommendation.rawValue)
+            ])
+        }
+        return .object([
+            "id": .string(profile.id),
+            "name": .string(profile.name),
+            "symbolName": .string(profile.symbolName),
+            "accentToken": .string(profile.accentToken),
+            "description": .string(profile.description),
+            "protectedSummary": .string(profile.protectedSummary),
+            "enabled": .bool(enabled),
+            "ruleCount": .count(profile.rules.count),
+            "hasUninstall": .bool(hasUninstall),
+            "tempSignatures": .array(profile.tempSignatures.map { .string($0.displayPattern) }),
+            "rules": .array(rulePayloads)
+        ])
+    }
+
     static func plugin(_ snapshot: InstalledPluginSnapshot) -> RPCValue {
         var fields: [String: RPCValue] = [
             "id": .string(snapshot.id),

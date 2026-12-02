@@ -20,7 +20,7 @@ interface ScanReadyHeroProps {
   effectiveTheme?: 'light' | 'dark';
 }
 
-/** 首页展示的代表性 AI 客户端官方图标（总数 42 款，其余以 +32 收纳）。 */
+/** 首页展示的代表性 AI 客户端官方图标（总数 41 款，其余以 +31 收纳）。 */
 const SHOWCASE_CLIENTS: ReadonlyArray<{ id: string; name: string }> = [
   { id: 'cursor', name: 'Cursor' },
   { id: 'claude-desktop', name: 'Claude' },
@@ -34,7 +34,7 @@ const SHOWCASE_CLIENTS: ReadonlyArray<{ id: string; name: string }> = [
   { id: 'kimi', name: 'Kimi' },
 ];
 
-const EXTRA_CLIENT_COUNT = 42 - SHOWCASE_CLIENTS.length;
+const EXTRA_CLIENT_COUNT = 41 - SHOWCASE_CLIENTS.length;
 
 /** 60 格精密光学表盘刻度（静态预计算，零运行时开销）。 */
 const DIAL_TICKS = Array.from({ length: 60 }, (_, idx) => {

@@ -62,6 +62,12 @@ actor SidecarServer {
         let plan: UninstallPlan
     }
 
+    private struct BuiltInClientState {
+        let profile: AIClientProfile
+        let enabled: Bool
+        let hasUninstall: Bool
+    }
+
     private let platform: any PlatformAdapter
     private var scanner: any ScanPerforming
     private let cleaner: TrashCleaner
@@ -77,6 +83,7 @@ actor SidecarServer {
     private let usingDefaultScanner: Bool
     private let usingDefaultUninstallPlanner: Bool
     private var pluginSnapshots: [InstalledPluginSnapshot]
+    private var builtInClientStates: [BuiltInClientState]
     private let emit: @Sendable (RPCValue) -> Void
 
     private var handshaken = false
@@ -101,15 +108,27 @@ actor SidecarServer {
         let usingDefaultUninstallPlanner = uninstallPlanner == nil
         let projectProtection = ProjectProtectionStore(platform: platform)
         let safetyGuard = scanner?.safetyGuard ?? SafetyGuard(platform: platform)
+        let settings = SettingsStore(directory: platform.userDataDirectory(), legacyAppearance: legacyAppearance)
+        let disabledBuiltInIDs = Set((try? settings.load().disabledBuiltInClientIds) ?? [])
         let pluginStore = ClientPackStore(platform: platform)
         let pluginLoader = ClientPackLoader(platform: platform, safetyGuard: safetyGuard, store: pluginStore)
+        let allBuiltInProfiles = BuiltInClientRules.profiles(for: platform, safetyGuard: safetyGuard)
+        let allBuiltInInstallSpecs = InstallRuleCatalog.specs(for: platform)
         let catalog = pluginLoader.loadAndMerge(
-            builtInProfiles: BuiltInClientRules.profiles(for: platform, safetyGuard: safetyGuard),
-            builtInInstallSpecs: InstallRuleCatalog.specs(for: platform)
+            builtInProfiles: allBuiltInProfiles,
+            builtInInstallSpecs: allBuiltInInstallSpecs
         )
+        let activeScanProfiles = catalog.mergedProfiles.filter { !disabledBuiltInIDs.contains($0.id) }
+        let builtInStates = allBuiltInProfiles.map { profile in
+            BuiltInClientState(
+                profile: profile,
+                enabled: !disabledBuiltInIDs.contains(profile.id),
+                hasUninstall: allBuiltInInstallSpecs[profile.id] != nil
+            )
+        }
         let resolvedScanner: any ScanPerforming = scanner ?? ScanEngine(
             homeDirectory: platform.homeDirectory,
-            builtInProfiles: catalog.mergedProfiles,
+            builtInProfiles: activeScanProfiles,
             safetyGuard: safetyGuard,
             platform: platform
         )
@@ -126,6 +145,7 @@ actor SidecarServer {
         self.pluginStore = pluginStore
         self.pluginLoader = pluginLoader
         self.pluginSnapshots = catalog.snapshots
+        self.builtInClientStates = builtInStates
         self.scanner = resolvedScanner
         self.cleaner = TrashCleaner(safetyGuard: resolvedScanner.safetyGuard)
         self.uninstallPlanner = resolvedUninstallPlanner
@@ -136,7 +156,7 @@ actor SidecarServer {
         self.exclusions = ExcludedItemStore(platform: platform)
         self.history = CleanupHistoryStore(platform: platform)
         self.projectProtection = projectProtection
-        self.settings = SettingsStore(directory: platform.userDataDirectory(), legacyAppearance: legacyAppearance)
+        self.settings = settings
         self.emit = emit
     }
 
@@ -281,13 +301,13 @@ actor SidecarServer {
         case "settings.set": return try setSettings(params)
         case "plugins.list":
             guard params.isEmpty else { throw RPCError.invalidParams }
-            return .object(["plugins": .array(pluginSnapshots.map(RPCWire.plugin))])
+            return pluginsListPayload()
         case "plugins.setEnabled":
             return try setPluginEnabled(params)
         case "plugins.reload":
             guard params.isEmpty else { throw RPCError.invalidParams }
             reloadPluginCatalog()
-            return .object(["plugins": .array(pluginSnapshots.map(RPCWire.plugin))])
+            return pluginsListPayload()
         case "customDirs.list": return try .object(["directories": .model(withStorage { try directories.loadChecked() })])
         case "customDirs.validate": return try validateDirectory(params)
         case "customDirs.add": return try addDirectory(params)
@@ -332,19 +352,42 @@ actor SidecarServer {
         })
     }
 
+    private func pluginsListPayload() -> RPCValue {
+        .object([
+            "plugins": .array(pluginSnapshots.map(RPCWire.plugin)),
+            "builtInClients": .array(builtInClientStates.map { state in
+                RPCWire.builtInClientPack(
+                    profile: state.profile,
+                    enabled: state.enabled,
+                    hasUninstall: state.hasUninstall,
+                    homeDirectory: platform.homeDirectory
+                )
+            })
+        ])
+    }
+
     private func reloadPluginCatalog() {
         let safetyGuard = scanner.safetyGuard
+        let disabledBuiltInIDs = Set((try? settings.load().disabledBuiltInClientIds) ?? [])
         let builtInProfiles = BuiltInClientRules.profiles(for: platform, safetyGuard: safetyGuard)
         let builtInInstallSpecs = InstallRuleCatalog.specs(for: platform)
         let catalog = pluginLoader.loadAndMerge(
             builtInProfiles: builtInProfiles,
             builtInInstallSpecs: builtInInstallSpecs
         )
+        let activeScanProfiles = catalog.mergedProfiles.filter { !disabledBuiltInIDs.contains($0.id) }
         pluginSnapshots = catalog.snapshots
+        builtInClientStates = builtInProfiles.map { profile in
+            BuiltInClientState(
+                profile: profile,
+                enabled: !disabledBuiltInIDs.contains(profile.id),
+                hasUninstall: builtInInstallSpecs[profile.id] != nil
+            )
+        }
         if usingDefaultScanner {
             scanner = ScanEngine(
                 homeDirectory: platform.homeDirectory,
-                builtInProfiles: catalog.mergedProfiles,
+                builtInProfiles: activeScanProfiles,
                 safetyGuard: safetyGuard,
                 platform: platform
             )
@@ -365,18 +408,37 @@ actor SidecarServer {
         guard Set(params.keys) == ["id", "enabled"] else { throw RPCError.invalidParams }
         let id = try requiredString("id", in: params)
         guard let enabled = params["enabled"]?.bool else { throw RPCError.invalidParams }
-        guard ClientPackValidation.isValidPluginID(id),
-              pluginSnapshots.contains(where: { $0.id == id }) else {
+        guard ClientPackValidation.isValidPluginID(id) else {
             throw RPCError.invalidParams
         }
-        try withStorage {
-            _ = try pluginStore.setEnabled(pluginID: id, enabled: enabled)
+        if pluginSnapshots.contains(where: { $0.id == id }) {
+            try withStorage {
+                _ = try pluginStore.setEnabled(pluginID: id, enabled: enabled)
+            }
+            reloadPluginCatalog()
+            guard let updated = pluginSnapshots.first(where: { $0.id == id }) else {
+                throw RPCError.invalidParams
+            }
+            return .object(["plugin": RPCWire.plugin(updated)])
         }
-        reloadPluginCatalog()
-        guard let updated = pluginSnapshots.first(where: { $0.id == id }) else {
-            throw RPCError.invalidParams
+        if builtInClientStates.contains(where: { $0.profile.id == id }) {
+            try withStorage {
+                _ = try settings.setBuiltInClientEnabled(clientID: id, enabled: enabled)
+            }
+            reloadPluginCatalog()
+            guard let updated = builtInClientStates.first(where: { $0.profile.id == id }) else {
+                throw RPCError.invalidParams
+            }
+            return .object([
+                "builtInClient": RPCWire.builtInClientPack(
+                    profile: updated.profile,
+                    enabled: updated.enabled,
+                    hasUninstall: updated.hasUninstall,
+                    homeDirectory: platform.homeDirectory
+                )
+            ])
         }
-        return .object(["plugin": RPCWire.plugin(updated)])
+        throw RPCError.invalidParams
     }
 
     private func startScan() throws -> RPCValue {

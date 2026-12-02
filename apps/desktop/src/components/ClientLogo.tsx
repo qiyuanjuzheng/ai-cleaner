@@ -1,18 +1,33 @@
 import { Clock, Cpu, Folder, FolderPlus, HelpCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { clientAccentById, resolveClientLogoSrc } from '../lib/theme';
+import {
+  clientAccentById,
+  resolveClientLogoSrc,
+  sanitizePluginLogoDataUrl,
+} from '../lib/theme';
 import { OTHER_AI_TEMP_CLIENT_ID, UNATTRIBUTED_TEMP_CLIENT_ID } from '../rpc/types';
 
 interface ClientLogoProps {
   clientId: string;
   effectiveTheme: 'light' | 'dark';
   size?: number;
+  fallbackLogoSrc?: string | null;
+  fallbackAccentColor?: string;
 }
 
-export function ClientLogo({ clientId, effectiveTheme, size = 20 }: ClientLogoProps) {
+export function ClientLogo({
+  clientId,
+  effectiveTheme,
+  size = 20,
+  fallbackLogoSrc,
+  fallbackAccentColor,
+}: ClientLogoProps) {
   const [imgFailed, setImgFailed] = useState(false);
-  const tint = clientAccentById(clientId);
-  const logoSrc = resolveClientLogoSrc(clientId, effectiveTheme);
+  const tint = clientAccentById(clientId, fallbackAccentColor);
+  const logoSrc =
+    resolveClientLogoSrc(clientId, effectiveTheme) ??
+    sanitizePluginLogoDataUrl(fallbackLogoSrc ?? undefined) ??
+    null;
 
   useEffect(() => {
     setImgFailed(false);

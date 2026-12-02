@@ -6,11 +6,14 @@ export { ACCENT_TOKENS };
 const PLUGIN_ACCENT_HEX_RE = /^#[0-9A-Fa-f]{6}$/;
 const PLUGIN_PNG_DATA_URL_RE = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
 
-interface PluginBrandingEntry {
-  readonly accentColor?: string;
+export interface PluginLogoSet {
   readonly logoDataUrl?: string;
   readonly logoLightDataUrl?: string;
   readonly logoDarkDataUrl?: string;
+}
+
+interface PluginBrandingEntry extends PluginLogoSet {
+  readonly accentColor?: string;
 }
 
 let pluginBrandingById = new Map<string, PluginBrandingEntry>();
@@ -21,6 +24,28 @@ function sanitizeHexAccent(value: string | undefined): string | undefined {
 
 function sanitizePngDataUrl(value: string | undefined): string | undefined {
   return typeof value === 'string' && PLUGIN_PNG_DATA_URL_RE.test(value) ? value : undefined;
+}
+
+export function sanitizePluginAccentColor(value: string | undefined): string | undefined {
+  return sanitizeHexAccent(value);
+}
+
+export function sanitizePluginLogoDataUrl(value: string | undefined): string | undefined {
+  return sanitizePngDataUrl(value);
+}
+
+export function resolveThemedPluginLogoSrc(
+  logos: PluginLogoSet | undefined,
+  effectiveTheme: 'light' | 'dark'
+): string | null {
+  if (!logos) return null;
+  const light = sanitizePngDataUrl(logos.logoLightDataUrl);
+  const dark = sanitizePngDataUrl(logos.logoDarkDataUrl);
+  const fallback = sanitizePngDataUrl(logos.logoDataUrl);
+  if (effectiveTheme === 'dark') {
+    return dark ?? fallback ?? light ?? null;
+  }
+  return light ?? fallback ?? dark ?? null;
 }
 
 export function setPluginBrandingCatalog(plugins: readonly InstalledPluginDTO[]): void {
@@ -79,7 +104,7 @@ export function accentColorForToken(token: string): string {
   return `var(--client-accent-${key})`;
 }
 
-export function clientAccentById(clientId: string): string {
+export function clientAccentById(clientId: string, fallbackAccentColor?: string): string {
   if (clientId.startsWith('custom-')) return accentColorForToken('custom');
   if (clientId === 'other-ai-temp') return accentColorForToken('tempAI');
   if (clientId === 'system-tmp-unattributed') return accentColorForToken('tempUnattributed');
@@ -88,6 +113,8 @@ export function clientAccentById(clientId: string): string {
   }
   const pluginAccent = pluginBrandingById.get(clientId)?.accentColor;
   if (pluginAccent) return pluginAccent;
+  const fallbackAccent = sanitizeHexAccent(fallbackAccentColor);
+  if (fallbackAccent) return fallbackAccent;
   return accentColorForToken(clientId);
 }
 

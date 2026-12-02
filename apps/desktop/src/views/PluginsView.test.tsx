@@ -321,7 +321,7 @@ describe('PluginsView', () => {
     expect(screen.getByText('没有匹配的插件')).toBeInTheDocument();
   });
 
-  it('shows permission preview modal with files, SHA-256, and uninstall warning before installing from registry', async () => {
+  it('shows concise install confirmation modal with uninstall warning without exposing raw SHA-256 digests', async () => {
     const { props } = renderPluginsView();
 
     fireEvent.click(screen.getByTestId('plugins-tab-community'));
@@ -331,8 +331,9 @@ describe('PluginsView', () => {
     expect(modal).toHaveTextContent('Nova Code');
     expect(modal).toHaveTextContent('v2.1.0');
     expect(modal).toHaveTextContent('官方认证');
-    expect(modal).toHaveTextContent('manifest.json');
-    expect(modal).toHaveTextContent('abcd1234');
+    expect(modal).not.toHaveTextContent('SHA-256');
+    expect(modal).not.toHaveTextContent('abcd1234');
+    expect(modal).not.toHaveTextContent('manifest.json');
     expect(within(modal).getByTestId('plugin-install-uninstall-warning')).toHaveTextContent('此插件包含卸载规则');
 
     // Confirm triggers install

@@ -21,7 +21,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ClientLogo } from '../components/ClientLogo';
 import { Presence, useRetainedValue } from '../components/Presence';
 import { useI18n } from '../i18n';
-import { formatBytes, formatDateTime } from '../lib/format';
+import { formatDateTime } from '../lib/format';
 import type { PluginRegistryEntry, RegistryFetchResponse } from '../lib/pluginHost';
 import {
   type PluginLogoSet,
@@ -930,23 +930,6 @@ export function PluginsView({
                   <span>{t('plugins.modal.uninstallWarning')}</span>
                 </div>
               )}
-
-              <div className="plugins-modal-files">
-                <span className="plugins-modal-files-heading">{t('plugins.modal.filesHeading')}</span>
-                <div className="plugins-modal-file-list">
-                  {Object.entries(retainedInstall.entry.files).map(([fileName, digest]) => (
-                    <div key={fileName} className="plugins-modal-file-row">
-                      <div className="plugins-modal-file-head">
-                        <span className="plugins-modal-file-name mono-path">{fileName}</span>
-                        <span className="plugins-modal-file-size mono-num">
-                          {formatBytes(digest.bytes)}
-                        </span>
-                      </div>
-                      <span className="plugins-modal-file-hash mono-path">{digest.sha256}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
 
               <div className="plugins-modal-actions">
                 <button

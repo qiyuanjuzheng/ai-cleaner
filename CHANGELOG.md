@@ -1,5 +1,17 @@
 ## [Unreleased]
 
+## [v2.0.0] - 2026-12-02
+
+### 破坏性变更
+
+- **license**：切换为 AGPL-3.0-only + 商业双授权 (#90)
+
+### 新增
+
+- show built-in client packs in Plugins view with enable/disable toggles (#89)
+- unify built-in clients into client packs and data-drive /tmp signatures (#88)
+- **plugins**：add declarative Client Pack v1 plugin system (Phase 1) (#86)
+
 ## [v1.8.0] - 2026-12-01
 
 ### 新增

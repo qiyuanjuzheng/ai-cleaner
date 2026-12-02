@@ -606,6 +606,7 @@ export function WorktreesView({
                       top: 0,
                       left: 0,
                       width: '100%',
+                      paddingBottom: row.kind === 'item' ? 6 : 0,
                       transform: `translateY(${vRow.start}px)`,
                     }}
                   >

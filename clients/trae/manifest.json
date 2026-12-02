@@ -51,6 +51,36 @@
           "explanation": "Trae CN 运行日志，建议清理。"
         },
         {
+          "id": "trae-worktrees",
+          "displayName": "Trae Git 代码工作树 (worktrees)",
+          "path": "{home}/.trae/worktrees",
+          "category": "sessions",
+          "mode": "taskWorkspaces",
+          "recommendation": "reviewSuggested",
+          "safetyProfile": "ephemeralWorkspace",
+          "workspaceMaxDepth": 2,
+          "anyMarkers": [
+            ".git"
+          ],
+          "worktreeSubpath": ".",
+          "explanation": "Trae 为任务创建的 Git Worktree 工作副本，自动检测未提交改动与锁定状态，仅支持逐条勾选并在移入废纸篓后同步注销主仓库 worktree 登记。"
+        },
+        {
+          "id": "trae-cn-worktrees",
+          "displayName": "Trae CN Git 代码工作树 (worktrees)",
+          "path": "{home}/.trae-cn/worktrees",
+          "category": "sessions",
+          "mode": "taskWorkspaces",
+          "recommendation": "reviewSuggested",
+          "safetyProfile": "ephemeralWorkspace",
+          "workspaceMaxDepth": 2,
+          "anyMarkers": [
+            ".git"
+          ],
+          "worktreeSubpath": ".",
+          "explanation": "Trae CN 为任务创建的 Git Worktree 工作副本，自动检测未提交改动与锁定状态，仅支持逐条勾选并在移入废纸篓后同步注销主仓库 worktree 登记。"
+        },
+        {
           "use": "electronCache",
           "with": {
             "prefix": "trae",
@@ -211,6 +241,40 @@
           },
           "verification": "docs",
           "evidence": "ByteDance Trae CN + Electron userData %APPDATA%\\Trae CN"
+        },
+        {
+          "id": "trae-worktrees",
+          "displayName": "Trae Git 代码工作树 (worktrees)",
+          "path": "{home}/.trae/worktrees",
+          "category": "sessions",
+          "mode": "taskWorkspaces",
+          "recommendation": "reviewSuggested",
+          "safetyProfile": "ephemeralWorkspace",
+          "workspaceMaxDepth": 2,
+          "anyMarkers": [
+            ".git"
+          ],
+          "worktreeSubpath": ".",
+          "explanation": "Trae 为任务创建的 Git Worktree 工作副本，自动检测未提交改动与锁定状态，仅支持逐条勾选并在移入废纸篓后同步注销主仓库 worktree 登记。",
+          "verification": "community",
+          "evidence": "Trae stores per-repo Git worktrees under %USERPROFILE%\\.trae\\worktrees"
+        },
+        {
+          "id": "trae-cn-worktrees",
+          "displayName": "Trae CN Git 代码工作树 (worktrees)",
+          "path": "{home}/.trae-cn/worktrees",
+          "category": "sessions",
+          "mode": "taskWorkspaces",
+          "recommendation": "reviewSuggested",
+          "safetyProfile": "ephemeralWorkspace",
+          "workspaceMaxDepth": 2,
+          "anyMarkers": [
+            ".git"
+          ],
+          "worktreeSubpath": ".",
+          "explanation": "Trae CN 为任务创建的 Git Worktree 工作副本，自动检测未提交改动与锁定状态，仅支持逐条勾选并在移入废纸篓后同步注销主仓库 worktree 登记。",
+          "verification": "community",
+          "evidence": "Trae CN stores per-repo Git worktrees under %USERPROFILE%\\.trae-cn\\worktrees"
         },
         {
           "id": "trae-protected-extensions",

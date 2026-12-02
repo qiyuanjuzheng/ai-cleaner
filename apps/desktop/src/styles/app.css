@@ -2970,7 +2970,7 @@ button:disabled {
   z-index: 45;
   padding: 12px;
   border-radius: 14px;
-  background: var(--surface-2);
+  background: linear-gradient(var(--surface-2), var(--surface-2)), var(--surface-0);
   border: 1px solid var(--border-rim);
   box-shadow: var(--shadow-popover);
   display: flex;

@@ -468,6 +468,11 @@ export const zhCN = {
   'safety.worktree.nestedRepository': '此工作树包含嵌套的 Git 仓库。为保护仓库内容，已阻止清理。',
   'safety.worktree.activeGitLock': '检测到活跃的 Git 锁。请等待 Git 操作结束后重新扫描。',
   'safety.repoRoot.cloudSyncProtected': '云盘同步目录受保护，禁止作为扫描目录：{path}',
+  'safety.repoRoot.homeDir': '不能将用户主目录作为扫描目录，请选择具体的代码目录',
+  'safety.repoRoot.systemDir': '系统目录不可作为扫描目录：{path}',
+  'safety.repoRoot.sensitiveUserDir': '系统或隐私配置目录不可作为扫描目录：{path}',
+  'safety.repoRoot.topLevelUserDir': '请勿直接选择整个个人目录（{path}），请选择其中的代码子目录',
+  'safety.repoRoot.builtInClientDir': '该目录已由内置客户端规则自动扫描，无需手动添加：{path}',
 
   // Tauri Host & RPC error messages
   'host.locale.invalid': '不支持的语言标识：{locale}',

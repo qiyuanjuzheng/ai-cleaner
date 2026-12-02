@@ -145,23 +145,34 @@ public struct TrashCleaner: Sendable {
             }
 
             // 若条目关联 linked Git worktree，清理前复核锁定状态并预先捕获主仓库信息（供移入废纸篓后 prune）
-            var verifiedWorktree: GitWorktreeInfo? = nil
+            var verifiedWorktrees: [GitWorktreeInfo] = []
             if !isRepoWorktree, let subpath = item.worktreeSubpath {
-                let worktreeURL = (subpath == "." || subpath.isEmpty) ? url : url.appendingPathComponent(subpath)
-                guard let info = gitWorktreeService.inspectWorktree(at: worktreeURL, checkDirtyStatus: false) else {
+                let candidateURLs = resolveWorktreeURLs(in: url, subpath: subpath, platform: platform)
+                var worktreeCheckFailed = false
+                for worktreeURL in candidateURLs {
+                    guard let info = gitWorktreeService.inspectWorktree(at: worktreeURL, checkDirtyStatus: false) else {
+                        failed.append(CleanupFailure(item: item, reason: "工作树登记已变更，请重新扫描",
+                                                     reasonMessage: LocalizedMessage(key: "core.cleanup.itemModified")))
+                        worktreeCheckFailed = true
+                        break
+                    }
+                    if info.isLocked {
+                        skippedProtected.append(CleanupFailure(
+                            item: item,
+                            reason: "Git worktree 已被锁定，请先解除锁定后再清理",
+                            reasonMessage: LocalizedMessage(key: "safety.worktree.locked")
+                        ))
+                        worktreeCheckFailed = true
+                        break
+                    }
+                    verifiedWorktrees.append(info)
+                }
+                if worktreeCheckFailed { continue }
+                if verifiedWorktrees.isEmpty {
                     failed.append(CleanupFailure(item: item, reason: "工作树登记已变更，请重新扫描",
                                                  reasonMessage: LocalizedMessage(key: "core.cleanup.itemModified")))
                     continue
                 }
-                if info.isLocked {
-                    skippedProtected.append(CleanupFailure(
-                        item: item,
-                        reason: "Git worktree 已被锁定，请先解除锁定后再清理",
-                        reasonMessage: LocalizedMessage(key: "safety.worktree.locked")
-                    ))
-                    continue
-                }
-                verifiedWorktree = info
             }
 
             // 在最后一次安全校验前计算大小，缩短校验与移动之间的间隔。
@@ -249,13 +260,13 @@ public struct TrashCleaner: Sendable {
                     failed.append(CleanupFailure(item: item, reason: detail.reason, reasonMessage: detail.localized))
                     continue
                 }
-                verifiedWorktree = info
+                verifiedWorktrees = [info]
             }
 
             do {
                 let resultingURL = try performer.trashItem(at: url)
                 trashedNormalizedPaths.append(normalizedPath)
-                if let worktreeInfo = verifiedWorktree {
+                for worktreeInfo in verifiedWorktrees {
                     let pruned = isRepoWorktree
                         ? trashVerifiedRegistration(worktreeInfo, snapshot: item.worktreeRegistrationSnapshot)
                         : gitWorktreeService.pruneWorktree(info: worktreeInfo)
@@ -299,6 +310,30 @@ public struct TrashCleaner: Sendable {
             freedBytes: trashedBytes,
             completedAt: Date()
         )
+    }
+
+    private func resolveWorktreeURLs(in taskURL: URL, subpath: String, platform: any PlatformAdapter) -> [URL] {
+        guard subpath == "*" || subpath.hasSuffix("/*") else {
+            return [(subpath == "." || subpath.isEmpty) ? taskURL : taskURL.appendingPathComponent(subpath)]
+        }
+        let baseSubpath = subpath == "*" ? "" : String(subpath.dropLast(2))
+        let baseURL = baseSubpath.isEmpty ? taskURL : taskURL.appendingPathComponent(baseSubpath)
+        var urls: [URL] = []
+        if gitWorktreeService.mayContainGitMetadata(at: baseURL) {
+            urls.append(baseURL)
+        }
+        guard (try? platform.identity(at: baseURL))?.kind == .directory,
+              let children = try? platform.contentsOfDirectory(at: baseURL) else {
+            return urls
+        }
+        for child in children.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            if child.lastPathComponent.hasPrefix(".") { continue }
+            guard (try? platform.identity(at: child))?.kind == .directory else { continue }
+            if gitWorktreeService.mayContainGitMetadata(at: child) {
+                urls.append(child)
+            }
+        }
+        return urls
     }
 
     private func trashVerifiedRegistration(_ info: GitWorktreeInfo, snapshot: FileCleanupSnapshot?) -> Bool {

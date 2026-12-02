@@ -109,15 +109,19 @@ final class RepoWorktreeScannerTests: XCTestCase {
         let workspace = try sandbox.createDirectory(relativeToHome: "workspace")
         let docsCode = try sandbox.createDirectory(relativeToHome: "Documents/code")
         let exactDocs = sandbox.homeURL.appendingPathComponent("Documents", isDirectory: true)
+        let codexDocs = try sandbox.createDirectory(relativeToHome: "Documents/Codex")
         let sshDir = try sandbox.createDirectory(relativeToHome: ".ssh")
+        let awsDir = try sandbox.createDirectory(relativeToHome: ".aws")
         let oneDriveCode = try sandbox.createDirectory(relativeToHome: "OneDrive/code")
         let iCloudDir = try sandbox.createDirectory(relativeToHome: "Library/Mobile Documents/com~apple~CloudDocs/code")
         let regularFile = try sandbox.createFile(relativeToHome: "workspace/notes.txt", byteCount: 16)
         let missingDir = sandbox.homeURL.appendingPathComponent("does-not-exist", isDirectory: true)
 
-        XCTAssertFalse(store.validate(url: URL(fileURLWithPath: "/", isDirectory: true)).isAllowed)
-        XCTAssertFalse(store.validate(url: sandbox.homeURL).isAllowed)
-        XCTAssertFalse(store.validate(url: exactDocs).isAllowed)
+        XCTAssertEqual(store.validate(url: URL(fileURLWithPath: "/", isDirectory: true)).localizedReason?.key, "safety.repoRoot.systemDir")
+        XCTAssertEqual(store.validate(url: sandbox.homeURL).localizedReason?.key, "safety.repoRoot.homeDir")
+        XCTAssertEqual(store.validate(url: exactDocs).localizedReason?.key, "safety.repoRoot.topLevelUserDir")
+        XCTAssertEqual(store.validate(url: codexDocs).localizedReason?.key, "safety.repoRoot.builtInClientDir")
+        XCTAssertEqual(store.validate(url: awsDir).localizedReason?.key, "safety.repoRoot.sensitiveUserDir")
         XCTAssertFalse(store.validate(url: sshDir).isAllowed)
         let oneDriveDecision = store.validate(url: oneDriveCode)
         XCTAssertFalse(oneDriveDecision.isAllowed)
@@ -182,6 +186,56 @@ final class RepoWorktreeScannerTests: XCTestCase {
         let report = fixture.scan(repoRoots: roots)
         let discovered = report.allItems.filter { $0.sourceBadgeKey == "repoWorktree" }
         XCTAssertEqual(Set(discovered.map(\.fileName)), ["feature-docs", "d4-task"])
+    }
+
+    func testWildcardWorktreeSubpathDetectsNestedMulticaWorktreeAndPrunesOnTrash() throws {
+        let fixture = try Fixture()
+        defer { fixture.sandbox.cleanup() }
+
+        // Simulate Multica layout: ~/multica_workspaces/proj-1/task-1/workdir/demo/.git
+        let taskDir = try fixture.sandbox.createDirectory(relativeToHome: "multica_workspaces/proj-1/task-1")
+        try Data("{}".utf8).write(to: taskDir.appendingPathComponent(".gc_meta.json"))
+        let nestedWT = taskDir.appendingPathComponent("workdir/demo", isDirectory: true)
+        try FileManager.default.createDirectory(at: nestedWT.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fixture.git(["worktree", "add", "-b", "multica-nested", PlatformPath.fileSystemPath(for: nestedWT)])
+        // Add an uncommitted file so dirty detection is exercised too
+        try Data("wip".utf8).write(to: nestedWT.appendingPathComponent("dirty.txt"))
+
+        let multicaRule = ScanRule(
+            id: "multica-task-workspaces",
+            displayName: "Multica Workspaces",
+            path: "multica_workspaces",
+            category: .sessions,
+            mode: .taskWorkspaces,
+            recommendation: .reviewSuggested,
+            explanation: "Multica",
+            safetyProfile: .ephemeralWorkspace,
+            workspaceMaxDepth: 2,
+            anyMarkers: [".gc_meta.json"],
+            worktreeSubpath: "workdir/*"
+        )
+        let multica = AIClientProfile(
+            id: "multica", name: "Multica", symbolName: "square.stack.3d.up.fill", accentToken: "multica",
+            description: "Multica", protectedSummary: "Protected", rules: [multicaRule]
+        )
+        let report = ScanEngine(
+            homeDirectory: fixture.sandbox.homeURL,
+            builtInProfiles: [multica],
+            systemTempRoot: nil,
+            platform: fixture.platform
+        ).scan()
+
+        let item = try XCTUnwrap(report.allItems.first { $0.clientID == "multica" })
+        XCTAssertEqual(item.worktreeSubpath, "workdir/demo")
+        XCTAssertEqual(item.projectEvidence, .reported(PlatformPath.normalize(fixture.repo)))
+        XCTAssertEqual(item.safetyNoteMessage?.key, "core.workspace.uncommittedChanges")
+
+        // Trashing the task workspace succeeds and prunes the worktree registration from the main repo
+        let trash = RecordingTrash(root: try fixture.sandbox.createDirectory(relativeToHome: "trash"))
+        let result = TrashCleaner(platform: fixture.platform, performer: trash).trash(items: [item])
+        XCTAssertEqual(result.trashedCount, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: taskDir.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.repo.appendingPathComponent(".git/worktrees/demo").path))
     }
 }
 

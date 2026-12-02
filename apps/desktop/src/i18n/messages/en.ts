@@ -511,6 +511,11 @@ export const en = {
   'safety.worktree.nestedRepository': 'This worktree contains a nested Git repository. Cleanup is blocked to protect its contents.',
   'safety.worktree.activeGitLock': 'An active Git lock was found. Wait for Git to finish and rescan.',
   'safety.repoRoot.cloudSyncProtected': 'Cloud-synced folder is protected and cannot be added: {path}',
+  'safety.repoRoot.homeDir': 'Home directory cannot be added; choose a specific code folder instead',
+  'safety.repoRoot.systemDir': 'System directory cannot be added as a scan folder: {path}',
+  'safety.repoRoot.sensitiveUserDir': 'System or privacy config folder cannot be added: {path}',
+  'safety.repoRoot.topLevelUserDir': 'Cannot scan the entire personal folder ({path}); choose a code subfolder instead',
+  'safety.repoRoot.builtInClientDir': 'Already scanned automatically by built-in client rules: {path}',
 
   // Tauri Host & RPC error messages
   'host.locale.invalid': 'Unsupported locale identifier: {locale}',

@@ -1244,10 +1244,10 @@ public struct ClientPackLoader: Sendable {
         }
     }
 
-    /// Validates `worktreeSubpath`: either `"."` or a clean relative subpath with no leading/trailing `/`,
-    /// no `\`, no control chars, and no empty/`.`/`..` segments.
+    /// Validates `worktreeSubpath`: `"."`, `"*"`, or a clean relative subpath (optionally ending with `"/*"`)
+    /// with no leading/trailing `/`, no `\`, no control chars, and no empty/`.`/`..` segments.
     private static func isSafeWorktreeSubpath(_ subpath: String) -> Bool {
-        if subpath == "." {
+        if subpath == "." || subpath == "*" {
             return true
         }
         guard !subpath.isEmpty, !subpath.hasPrefix("/"), !subpath.hasSuffix("/") else {
@@ -1260,8 +1260,11 @@ public struct ClientPackLoader: Sendable {
         }
         let segments = subpath.split(separator: "/", omittingEmptySubsequences: false)
         guard !segments.isEmpty else { return false }
-        for segment in segments {
+        for (index, segment) in segments.enumerated() {
             if segment.isEmpty || segment == "." || segment == ".." {
+                return false
+            }
+            if segment.contains("*") && !(segment == "*" && index == segments.count - 1) {
                 return false
             }
         }

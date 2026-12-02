@@ -89,7 +89,9 @@ public struct SafetyGuard: Sendable {
     /// 允许具体的工作区文件夹（如 `~/workspace`、`~/Documents/code`）或单个 Git 仓库目录。
     public func validateRepoScanRoot(_ url: URL) -> SafetyDecision {
         let pathCheck = validateBasePath(url, allowHomeSubdirectoryRoots: false)
-        guard pathCheck.isAllowed else { return pathCheck }
+        if !pathCheck.isAllowed {
+            return remapRepoScanRootBlock(pathCheck)
+        }
 
         if let identity = try? platform.identity(at: url), identity.kind.isLinkOrReparsePoint {
             if case .reparsePoint = identity.kind {
@@ -123,6 +125,55 @@ public struct SafetyGuard: Sendable {
         }
 
         return .allowed
+    }
+
+    private func remapRepoScanRootBlock(_ decision: SafetyDecision) -> SafetyDecision {
+        guard let localized = decision.localizedReason else { return decision }
+        let pathParam: String? = {
+            if case let .string(value) = localized.params?["path"] { return value }
+            return nil
+        }()
+        switch localized.key {
+        case "safety.homeDirBlocked":
+            return .blocked(
+                "不能将用户主目录作为扫描目录，请选择具体的代码目录",
+                key: "safety.repoRoot.homeDir"
+            )
+        case "safety.systemRootBlocked", "safety.systemProtectedDir":
+            let path = pathParam ?? ""
+            return .blocked(
+                "系统目录不可作为扫描目录：\(path)",
+                key: "safety.repoRoot.systemDir",
+                params: ["path": .string(path)]
+            )
+        case "safety.sensitiveUserDir":
+            let path = pathParam ?? ""
+            return .blocked(
+                "系统或隐私配置目录不可作为扫描目录：\(path)",
+                key: "safety.repoRoot.sensitiveUserDir",
+                params: ["path": .string(path)]
+            )
+        case "safety.wholeUserRootBlocked":
+            let path = pathParam ?? ""
+            let stripped = path.hasPrefix("~/") ? String(path.dropFirst(2)) : path
+            let isGenericPersonalRoot = Self.uninstallForbiddenUserRoots.contains {
+                $0.caseInsensitiveCompare(stripped) == .orderedSame
+            }
+            if isGenericPersonalRoot {
+                return .blocked(
+                    "请勿直接选择整个个人目录（\(path)），请选择其中的代码子目录",
+                    key: "safety.repoRoot.topLevelUserDir",
+                    params: ["path": .string(path)]
+                )
+            }
+            return .blocked(
+                "该目录已由内置客户端规则自动扫描，无需手动添加：\(path)",
+                key: "safety.repoRoot.builtInClientDir",
+                params: ["path": .string(path)]
+            )
+        default:
+            return decision
+        }
     }
 
     /// 校验单条待展示或待移入废纸篓的目标路径，不遍历目录内容。
@@ -765,7 +816,9 @@ public struct SafetyGuard: Sendable {
         ".dsh",
         ".dsh/sessions",
         ".trae",
+        ".trae/worktrees",
         ".trae-cn",
+        ".trae-cn/worktrees",
         ".qoder",
         ".lingma",
         ".kiro",

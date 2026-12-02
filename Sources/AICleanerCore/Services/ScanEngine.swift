@@ -1050,25 +1050,55 @@ public struct ScanEngine: ScanPerforming, Sendable {
                     }
 
                     var worktreeInfo: GitWorktreeInfo? = nil
+                    var resolvedWorktreeSubpath: String? = nil
                     if let subpath = rule.worktreeSubpath {
-                        let worktreeURL = Self.resolveWorktreeURL(in: taskURL, subpath: subpath)
-                        if let info = gitWorktreeService.inspectWorktree(at: worktreeURL, checkDirtyStatus: true) {
-                            if collectWorkspaceHints { commonGitDirHints.insert(info.commonGitDirURL) }
-                            if info.isLocked {
+                        let targets = resolveWorktreeTargets(in: taskURL, subpath: subpath)
+                        var verifiedTargets: [(relativeSubpath: String, info: GitWorktreeInfo)] = []
+                        var blockedWorktree = false
+                        for target in targets {
+                            if let info = gitWorktreeService.inspectWorktree(at: target.url, checkDirtyStatus: true) {
+                                if collectWorkspaceHints { commonGitDirHints.insert(info.commonGitDirURL) }
+                                if info.isLocked {
+                                    skippedProtectedCount += 1
+                                    CoreLogger.shared.debug(
+                                        "跳过已锁定的 Git worktree",
+                                        metadata: [
+                                            "ruleID": .string(rule.id),
+                                            "path": .string(PlatformPath.normalize(taskURL))
+                                        ]
+                                    )
+                                    blockedWorktree = true
+                                    break
+                                }
+                                verifiedTargets.append((target.relativeSubpath, info))
+                            } else if gitWorktreeService.mayContainGitMetadata(at: target.url) {
                                 skippedProtectedCount += 1
-                                CoreLogger.shared.debug(
-                                    "跳过已锁定的 Git worktree",
-                                    metadata: [
-                                        "ruleID": .string(rule.id),
-                                        "path": .string(PlatformPath.normalize(taskURL))
-                                    ]
-                                )
-                                continue
+                                blockedWorktree = true
+                                break
                             }
-                            worktreeInfo = info
-                        } else if gitWorktreeService.mayContainGitMetadata(at: worktreeURL) {
-                            skippedProtectedCount += 1
-                            continue
+                        }
+                        if blockedWorktree { continue }
+                        if verifiedTargets.count == 1, let only = verifiedTargets.first {
+                            worktreeInfo = only.info
+                            resolvedWorktreeSubpath = only.relativeSubpath
+                        } else if let primary = verifiedTargets.first {
+                            let dirtyValues = verifiedTargets.map(\.info.hasUncommittedChanges)
+                            let unmergedValues = verifiedTargets.map(\.info.hasUnmergedCommits)
+                            let anyDirty: Bool? = dirtyValues.contains(true)
+                                ? true
+                                : (dirtyValues.allSatisfy { $0 == false } ? false : nil)
+                            let anyUnmerged: Bool? = unmergedValues.contains(true)
+                                ? true
+                                : (unmergedValues.allSatisfy { $0 == false } ? false : nil)
+                            worktreeInfo = GitWorktreeInfo(
+                                worktreeURL: primary.info.worktreeURL,
+                                gitDirURL: primary.info.gitDirURL,
+                                commonGitDirURL: primary.info.commonGitDirURL,
+                                isLocked: false,
+                                hasUncommittedChanges: anyDirty,
+                                hasUnmergedCommits: anyUnmerged
+                            )
+                            resolvedWorktreeSubpath = subpath
                         }
                     }
 
@@ -1144,7 +1174,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                             safetyNoteMessage: noteMessage,
                             safetyProfile: rule.safetyProfile,
                             activeLockFileNames: rule.lockFiles,
-                            worktreeSubpath: worktreeInfo != nil ? rule.worktreeSubpath : nil
+                            worktreeSubpath: resolvedWorktreeSubpath
                         )
                     )
                     if !userExclusions.isExcluded(taskURL) {
@@ -1354,6 +1384,35 @@ public struct ScanEngine: ScanPerforming, Sendable {
             }
         }
         return false
+    }
+
+    private func resolveWorktreeTargets(in taskURL: URL, subpath: String) -> [(relativeSubpath: String, url: URL)] {
+        guard subpath == "*" || subpath.hasSuffix("/*") else {
+            return [(subpath, Self.resolveWorktreeURL(in: taskURL, subpath: subpath))]
+        }
+        let baseSubpath = subpath == "*" ? "" : String(subpath.dropLast(2))
+        let baseURL = baseSubpath.isEmpty ? taskURL : taskURL.appendingPathComponent(baseSubpath)
+        var targets: [(relativeSubpath: String, url: URL)] = []
+        if gitWorktreeService.mayContainGitMetadata(at: baseURL) {
+            targets.append((baseSubpath.isEmpty ? "." : baseSubpath, baseURL))
+        }
+        guard (try? platform.identity(at: baseURL))?.kind == .directory,
+              let children = try? platform.contentsOfDirectory(at: baseURL) else {
+            return targets
+        }
+        for child in children.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            let name = child.lastPathComponent
+            if name.hasPrefix(".") { continue }
+            guard let identity = try? platform.identity(at: child),
+                  identity.kind == .directory else {
+                continue
+            }
+            if gitWorktreeService.mayContainGitMetadata(at: child) {
+                let rel = baseSubpath.isEmpty ? name : "\(baseSubpath)/\(name)"
+                targets.append((rel, child))
+            }
+        }
+        return targets
     }
 
     private static func resolveWorktreeURL(in taskURL: URL, subpath: String) -> URL {

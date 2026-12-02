@@ -1,6 +1,7 @@
 import { CoreRpcError } from '../rpc/client';
 import {
   OTHER_AI_TEMP_CLIENT_ID,
+  GENERIC_WORKTREES_CLIENT_ID,
   UNATTRIBUTED_TEMP_CLIENT_ID,
   type CleanableItemDTO,
   type CleanupFailureDTO,
@@ -106,6 +107,7 @@ export function localizeClientName(
   t: Translator<MessageKey>['t'],
   locale?: ResolvedLocale
 ): string {
+  if (clientId === GENERIC_WORKTREES_CLIENT_ID) return t('worktrees.generic');
   if (clientId === OTHER_AI_TEMP_CLIENT_ID) {
     return t('client.otherAiTemp');
   }
@@ -244,6 +246,8 @@ export function localizeItem(
     sourceBadge = t('items.badge.tmpSystem');
   } else if (item.sourceBadgeKey === 'tmpUser') {
     sourceBadge = t('items.badge.tmpUser');
+  } else if (item.sourceBadgeKey === 'externalWorktree') {
+    sourceBadge = t('worktrees.origin.external');
   } else if (isRepoWorktree) {
     sourceBadge = t('items.badge.repoWorktree');
   } else if (item.sourceBadge === '临时文件（/tmp）') {

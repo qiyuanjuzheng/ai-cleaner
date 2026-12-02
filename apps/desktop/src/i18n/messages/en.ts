@@ -656,6 +656,10 @@ export const en = {
   'host.plugins.removeFailed': 'Failed to remove plugin: {detail}',
 
   // Worktrees overview & extra scan folders
+  'worktrees.generic': 'Generic Worktrees',
+  'worktrees.origin.external': 'Outside Repo',
+  'core.workspace.protectedContents': 'This worktree contains protected content and cannot be cleaned.',
+  'core.workspace.externalReadOnly': 'This worktree is outside the main repository and is shown for reference.',
   'worktrees.title': 'Worktrees',
   'worktrees.countBadge': { one: '{count} worktree', other: '{count} worktrees' },
   'worktrees.groupBy.client': 'By Client',

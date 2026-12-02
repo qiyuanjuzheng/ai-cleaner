@@ -118,7 +118,7 @@ export function WorktreesView({
   onStartScan,
   onScanNotFound,
 }: WorktreesViewProps) {
-  const { t, locale, localizeClientName, localizeError } = useI18n();
+  const { t, locale, localizeClientName, localizeError, localizeItem } = useI18n();
   const [items, setItems] = useState<CleanableItemDTO[]>([]);
   const [loading, setLoading] = useState(false);
   const [groupMode, setGroupMode] = useState<WorktreeGroupMode>('client');
@@ -676,10 +676,15 @@ export function WorktreesView({
                             >
                               {row.item.sourceBadgeKey === 'repoWorktree'
                                 ? t('worktrees.origin.inRepo')
-                                : t('worktrees.origin.central')}
+                                : row.item.sourceBadgeKey === 'externalWorktree'
+                                  ? t('worktrees.origin.external')
+                                  : t('worktrees.origin.central')}
                             </span>
 
-                            <span className={`worktrees-status-pill status-${row.status}`}>
+                            <span
+                              className={`worktrees-status-pill status-${row.status}`}
+                              title={row.status === 'protected' ? localizeItem(row.item).safetyNote : undefined}
+                            >
                               {statusLabel(row.status)}
                             </span>
                           </div>
@@ -695,7 +700,8 @@ export function WorktreesView({
                         </div>
 
                         <div className="worktrees-row-right">
-                          <span className="worktrees-row-size mono-num">{formatBytes(row.item.sizeBytes)}</span>
+                          <span className="worktrees-row-size mono-num">{row.item.hardProtectionMessage?.key === 'core.workspace.protectedContents'
+                            ? '—' : formatBytes(row.item.sizeBytes)}</span>
                           <button
                             type="button"
                             className="row-action-btn"

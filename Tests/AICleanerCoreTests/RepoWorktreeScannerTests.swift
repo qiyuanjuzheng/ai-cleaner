@@ -14,7 +14,7 @@ final class RepoWorktreeScannerTests: XCTestCase {
         let locked = try fixture.addWorktree(".claude/worktrees/locked", branch: "locked")
         try fixture.git(["worktree", "lock", locked.path])
         let excluded = try fixture.addWorktree(".claude/worktrees/excluded", branch: "excluded")
-        let credential = try fixture.addWorktree(".claude/worktrees/credential", branch: "credential")
+        let credential = try fixture.addWorktree(".claude/worktrees/with-auth", branch: "with-auth")
         try Data("token".utf8).write(to: credential.appendingPathComponent("auth.json"))
         try fixture.sandbox.createFile(relativeToHome: "repos/demo/.claude/worktrees/orphan/README.md", byteCount: 8)
         #if !os(Windows)
@@ -26,21 +26,46 @@ final class RepoWorktreeScannerTests: XCTestCase {
         let report = fixture.scan(extraRule: ScanRule(
             id: "existing-worktrees", displayName: "Existing worktrees", path: "repos/demo/.claude/worktrees",
             category: .sessions, mode: .taskWorkspaces, recommendation: .reviewSuggested, explanation: "Test worktree",
-            safetyProfile: .ephemeralWorkspace, excludeDirNames: ["task", "locked", "orphan", "credential", "excluded"],
+            safetyProfile: .ephemeralWorkspace, excludeDirNames: ["task", "locked", "orphan", "with-auth", "excluded"],
             anyMarkers: [".git"], worktreeSubpath: "."
         ), excluded: [ExcludedItemRecord(path: excluded.path, displayName: "excluded", clientID: "claude-code",
                                         clientName: "Claude Code", category: .sessions, isDirectory: true)])
-        let discovered = report.allItems.filter { $0.sourceBadgeKey == "repoWorktree" }
+        let discovered = report.allItems.filter { $0.sourceBadgeKey == "repoWorktree" && $0.clientID == "claude-code" }
         XCTAssertEqual(discovered.map(\.fileName), ["task"])
+        let generic = try XCTUnwrap(report.allItems.first { $0.fileName == "manual" })
+        XCTAssertEqual(generic.clientID, "_generic-worktrees")
         let item = try XCTUnwrap(discovered.first)
         XCTAssertEqual(item.clientID, "claude-code")
         XCTAssertEqual(item.recommendation, .reviewSuggested)
         XCTAssertTrue(item.requiresIndividualSelection)
         XCTAssertEqual(item.worktreeSubpath, ".")
-        XCTAssertEqual(ScanItemFilter(search: "Repo Worktree").applying(to: report.allItems).map(\.id), [item.id])
+        XCTAssertEqual(Set(ScanItemFilter(search: "Repo Worktree").applying(to: report.allItems).map(\.id)),
+                       [item.id, generic.id])
         XCTAssertEqual(item.safetyNoteMessage?.key, "core.workspace.repoWorktree")
         XCTAssertEqual(report.allItems.filter { $0.fileName == "already-listed" }.count, 1)
-        XCTAssertGreaterThanOrEqual(report.skippedProtectedCount, 2)
+        XCTAssertGreaterThanOrEqual(report.skippedProtectedCount, 1)
+        XCTAssertEqual(report.allDisplayedItems.first { $0.fileName == "with-auth" }?.hardProtectionMessage?.key,
+                       "core.workspace.protectedContents")
+    }
+
+    func testConfiguredRootFindsGenericAndProtectedRegisteredWorktrees() throws {
+        let fixture = try Fixture()
+        defer { fixture.sandbox.cleanup() }
+        _ = try fixture.addWorktree(".worktrees/local", branch: "generic-local")
+        _ = try fixture.addWorktree("../other/.worktrees/external", branch: "generic-external")
+        _ = try fixture.addWorktree("../other/manual", branch: "manual-external")
+        let protected = try fixture.addWorktree(".claude/worktrees/protected", branch: "has-env")
+        try Data("test".utf8).write(to: protected.appendingPathComponent(".env"))
+        let root = RepoRoot(displayName: "Repos", path: PlatformPath.normalize(fixture.repo.deletingLastPathComponent()))
+        let report = fixture.scan(repoRoots: [root])
+        let items = Dictionary(uniqueKeysWithValues: report.allDisplayedItems.map { ($0.fileName, $0) })
+        XCTAssertEqual(items["local"]?.clientID, "_generic-worktrees")
+        XCTAssertEqual(items["local"]?.isBulkSelectable, false)
+        XCTAssertEqual(items["external"]?.hardProtectionMessage?.key, "core.workspace.externalReadOnly")
+        XCTAssertEqual(items["protected"]?.clientID, "claude-code")
+        XCTAssertEqual(items["protected"]?.hardProtectionMessage?.key, "core.workspace.protectedContents")
+        XCTAssertNil(items["manual"])
+        XCTAssertEqual(report.detectedBuiltInClientsCount, 1)
     }
 
     func testCleanupRechecksProjectProtectionAndOnlyTrashesSelectedRegistration() throws {

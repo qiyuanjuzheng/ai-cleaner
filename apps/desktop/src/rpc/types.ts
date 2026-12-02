@@ -27,7 +27,8 @@ export type ClientKind =
   | 'builtInClient'
   | 'otherAITemp'
   | 'unattributedTemp'
-  | 'customDirectory';
+  | 'customDirectory'
+  | 'genericWorktrees';
 
 export type ScanTargetMode = 'directory' | 'children' | 'projectSessions' | 'recursiveFiles';
 
@@ -586,5 +587,6 @@ export type MenuActionId =
 
 export const PROTOCOL_VERSION = '1.0';
 export const CLIENT_VERSION = '2.0.0';
+export const GENERIC_WORKTREES_CLIENT_ID = '_generic-worktrees';
 export const OTHER_AI_TEMP_CLIENT_ID = 'other-ai-temp';
 export const UNATTRIBUTED_TEMP_CLIENT_ID = 'system-tmp-unattributed';

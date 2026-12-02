@@ -613,6 +613,10 @@ export const zhCN = {
   'host.plugins.removeFailed': '移除插件失败：{detail}',
 
   // Worktrees overview & extra scan folders
+  'worktrees.generic': '通用工作树',
+  'worktrees.origin.external': '仓库外',
+  'core.workspace.protectedContents': '工作树包含受保护的内容，无法清理。',
+  'core.workspace.externalReadOnly': '此工作树位于主仓库之外，仅供查看。',
   'worktrees.title': 'Worktrees',
   'worktrees.countBadge': '{count} 个',
   'worktrees.groupBy.client': '按客户端',

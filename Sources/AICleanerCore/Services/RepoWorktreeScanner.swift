@@ -8,6 +8,10 @@ import Dispatch
 /// Discovers client-owned worktrees from Git registrations in repositories already known to this scan.
 struct RepoWorktreeScanner: Sendable {
     static let badgeKey = "repoWorktree"
+    static let genericProfile = AIClientProfile(
+        id: "_generic-worktrees", name: "通用工作树", symbolName: "folder", accentToken: "custom",
+        description: "", protectedSummary: "", rules: [], kind: .genericWorktrees
+    )
     private static let maxAncestorLevels = 8
     private static let maxConcurrentWorkers = 6
     private static let maxCrawlDepth = 4
@@ -22,6 +26,7 @@ struct RepoWorktreeScanner: Sendable {
         let common: URL
         let checkout: URL
         let profile: AIClientProfile
+        let isInsideRepo: Bool
     }
 
     private enum CandidateOutcome: Sendable {
@@ -54,7 +59,10 @@ struct RepoWorktreeScanner: Sendable {
         let declarations = profiles.flatMap { profile in
             profile.repoWorktreePaths.map { (profile: profile, path: $0) }
         }.sorted { $0.path.count > $1.path.count }
-        guard !declarations.isEmpty, !isCancelled() else { return Result() }
+        guard !isCancelled() else { return Result() }
+        let explicitRoots = repoRoots.map { fileURL(normalize($0.url)) }.filter {
+            safetyGuard.validateRepoScanRoot($0).isAllowed && isPlainDirectory($0)
+        }
 
         var existingPaths = Set<String>()
         var existingDirectories = Set<String>()
@@ -72,7 +80,7 @@ struct RepoWorktreeScanner: Sendable {
         var seen = Set<Data>()
         var candidates: [Candidate] = []
         for common in discoverRepositories(workspaceHints: workspaceHints, commonGitDirHints: commonGitDirHints,
-                                           repoRoots: repoRoots, isCancelled: isCancelled) {
+                                           repoRoots: explicitRoots, isCancelled: isCancelled) {
             if isCancelled() { break }
             let repo = common.deletingLastPathComponent()
             let caseInsensitive = !platform.volumeIsCaseSensitive(at: repo)
@@ -82,23 +90,38 @@ struct RepoWorktreeScanner: Sendable {
             for rawCheckout in git.enumerateRegisteredWorktrees(inCommonGitDir: common, isCancelled: isCancelled) {
                 if isCancelled() { break }
                 let checkout = fileURL(normalize(rawCheckout))
-                // Check lexical containment first. No filesystem probes are needed for registrations outside the repo.
                 let checkoutKey = PlatformPath.comparisonKey(normalize(checkout), caseInsensitive: caseInsensitive)
-                let repoPrefix = (repoKey + "/").utf8
-                guard checkoutKey.utf8.starts(with: repoPrefix) else { continue }
-                let relative = checkoutKey.utf8.dropFirst(repoPrefix.count)
-                guard let declaration = declarations.first(where: {
-                    relative.starts(with: ((caseInsensitive ? $0.path.lowercased() : $0.path) + "/").utf8)
-                }) else { continue }
+                let repoPrefix = repoKey + "/"
+                let isInsideRepo = checkoutKey.hasPrefix(repoPrefix)
+                let relative = isInsideRepo ? checkoutKey.dropFirst(repoPrefix.count) : ""
+                let client = declarations.first { declaration in
+                    let path = caseInsensitive ? declaration.path.lowercased() : declaration.path
+                    return relative.hasPrefix(path + "/")
+                }?.profile
+                let profile: AIClientProfile
+                if let client {
+                    profile = client
+                } else if relative.hasPrefix(".worktrees/") || (!isInsideRepo && explicitRoots.contains { root in
+                    let rootKey = PlatformPath.comparisonKey(normalize(root), caseInsensitive: caseInsensitive)
+                    let prefix = rootKey + "/"
+                    guard (repoKey == rootKey || repoKey.hasPrefix(prefix)), checkoutKey.hasPrefix(prefix) else { return false }
+                    return checkoutKey.dropFirst(prefix.count).split(separator: "/").dropLast().contains(".worktrees")
+                }) {
+                    profile = Self.genericProfile
+                } else {
+                    continue
+                }
                 let identityKey = Data(checkoutKey.utf8)
                 guard !seen.contains(identityKey), !priorPaths.contains(checkoutKey),
-                      !exclusions.isExcluded(checkout), isPlainDirectory(checkout) else { continue }
+                      !exclusions.isExcluded(checkout), isPlainDirectory(checkout),
+                      safetyGuard.validateBuiltInContainer(checkout).isAllowed else { continue }
                 var alreadyCovered = false
                 PlatformPath.forEachAncestor(of: checkoutKey) {
                     if priorDirectories.contains($0) { alreadyCovered = true }
                 }
                 guard !alreadyCovered, seen.insert(identityKey).inserted else { continue }
-                candidates.append(Candidate(repo: repo, common: common, checkout: checkout, profile: declaration.profile))
+                candidates.append(Candidate(repo: repo, common: common, checkout: checkout, profile: profile,
+                                            isInsideRepo: isInsideRepo))
             }
         }
 
@@ -162,28 +185,43 @@ struct RepoWorktreeScanner: Sendable {
               !isCancelled() else {
             return .ignored
         }
-        guard inspection.protectedDescendantReason == nil else {
-            return .skipped(clientID: profile.id)
+        let protection: SafetyDecision?
+        if inspection.protectedDescendantReason != nil {
+            protection = .blocked("工作树包含受保护的内容，无法清理。", key: "core.workspace.protectedContents")
+        } else if !candidate.isInsideRepo {
+            protection = .blocked("此工作树位于主仓库之外，仅供查看。", key: "core.workspace.externalReadOnly")
+        } else {
+            protection = nil
         }
-        guard let snapshot = inspection.cleanupSnapshot,
-              snapshot.modifiedAt != nil,
-              let registrationSnapshot = FileCleanupSnapshot.capture(at: registration.gitDirURL, platform: platform,
-                                                                     isCancelled: isCancelled),
-              let status = git.inspectWorktree(at: checkout, expectedCommonGitDir: common),
-              !status.isLocked, !isCancelled() else {
-            return .ignored
+        let registrationSnapshot: FileCleanupSnapshot?
+        let status: GitWorktreeInfo
+        if protection != nil {
+            registrationSnapshot = nil
+            status = registration
+        } else {
+            guard inspection.cleanupSnapshot?.modifiedAt != nil,
+                  let snapshot = FileCleanupSnapshot.capture(at: registration.gitDirURL, platform: platform,
+                                                              isCancelled: isCancelled),
+                  let checked = git.inspectWorktree(at: checkout, expectedCommonGitDir: common),
+                  !checked.isLocked, !isCancelled() else { return .ignored }
+            registrationSnapshot = snapshot
+            status = checked
         }
         let note = Self.guidance(for: status)
         let name = checkout.lastPathComponent
         let item = CleanableItem(
             clientID: profile.id, clientName: profile.name, ruleID: "\(profile.id)-repo-worktrees",
             displayName: "\(repo.lastPathComponent) / \(name)", fileName: name, url: checkout,
-            category: .sessions, recommendation: .reviewSuggested, safetyNote: note.text,
-            sizeBytes: inspection.sizeBytes, fileCount: inspection.fileCount, modifiedAt: inspection.modifiedAt,
-            isDirectory: true, isCustom: false, requiresIndividualSelection: true,
-            sessionProjectName: repo.lastPathComponent, sourceBadge: "仓库内 Worktree", sourceBadgeKey: Self.badgeKey,
-            projectEvidence: .reported(normalize(repo)), cleanupSnapshot: snapshot,
-            safetyNoteMessage: LocalizedMessage(key: note.key), safetyProfile: .repoWorktree,
+            category: .sessions, recommendation: .reviewSuggested, safetyNote: protection?.blockReason ?? note.text,
+            sizeBytes: inspection.protectedDescendantReason == nil ? inspection.sizeBytes : 0,
+            fileCount: inspection.protectedDescendantReason == nil ? inspection.fileCount : 0, modifiedAt: inspection.modifiedAt,
+            isDirectory: true, isCustom: false, hardProtectionReason: protection?.blockReason, requiresIndividualSelection: true,
+            sessionProjectName: repo.lastPathComponent,
+            sourceBadge: candidate.isInsideRepo ? "仓库内 Worktree" : "仓库外",
+            sourceBadgeKey: candidate.isInsideRepo ? Self.badgeKey : "externalWorktree",
+            projectEvidence: .reported(normalize(repo)), cleanupSnapshot: protection == nil ? inspection.cleanupSnapshot : nil,
+            safetyNoteMessage: protection?.localizedReason ?? LocalizedMessage(key: note.key),
+            hardProtectionMessage: protection?.localizedReason, safetyProfile: .repoWorktree,
             worktreeSubpath: ".", worktreeRegistrationSnapshot: registrationSnapshot
         )
         return .item(clientID: profile.id, item: item)
@@ -192,7 +230,7 @@ struct RepoWorktreeScanner: Sendable {
     private func discoverRepositories(
         workspaceHints: Set<String>,
         commonGitDirHints: Set<URL>,
-        repoRoots: [RepoRoot],
+        repoRoots: [URL],
         isCancelled: () -> Bool
     ) -> [URL] {
         var seen = Set<Data>()
@@ -240,9 +278,8 @@ struct RepoWorktreeScanner: Sendable {
         var visitedDirs = 0
         for root in repoRoots {
             if isCancelled() || visitedDirs >= Self.maxVisitedDirs { break }
-            let rootURL = fileURL(normalize(root.url))
-            guard safetyGuard.validateRepoScanRoot(rootURL).isAllowed,
-                  let rootIdentity = try? platform.identity(at: rootURL),
+            let rootURL = root
+            guard let rootIdentity = try? platform.identity(at: rootURL),
                   rootIdentity.kind == .directory else { continue }
 
             var queue: [(url: URL, depth: Int)] = [(rootURL, 0)]

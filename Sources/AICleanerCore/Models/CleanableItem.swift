@@ -444,7 +444,7 @@ public struct ScanReport: Sendable {
                         skippedProtectedCount: summary.skippedProtectedCount
                     )
                 )
-            case .otherAITemp, .unattributedTemp:
+            case .otherAITemp, .unattributedTemp, .genericWorktrees:
                 if !filteredItems.isEmpty || !filteredProtected.isEmpty {
                     tempGroups.append(
                         ClientScanSummary(
@@ -554,7 +554,7 @@ public struct ScanReport: Sendable {
             switch bucket.profile.kind {
             case .customDirectory:
                 custom.append((bucket.order, summary))
-            case .otherAITemp, .unattributedTemp:
+            case .otherAITemp, .unattributedTemp, .genericWorktrees:
                 if !summary.items.isEmpty || !summary.protectedItems.isEmpty {
                     tempGroups.append(summary)
                 }

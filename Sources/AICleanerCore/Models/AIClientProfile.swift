@@ -95,6 +95,7 @@ public struct AIClientProfile: Identifiable, Codable, Hashable, Sendable {
         case otherAITemp
         case unattributedTemp
         case customDirectory
+        case genericWorktrees
     }
 
     public let id: String

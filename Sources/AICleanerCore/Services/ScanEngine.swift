@@ -258,7 +258,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
         let resultsLock = CoreLock(
             initialState: [ProfileScanOutcome?](repeating: nil, count: builtInProfiles.count)
         )
-        let shouldDiscoverRepoWorktrees = builtInProfiles.contains { !$0.repoWorktreePaths.isEmpty }
+        let shouldDiscoverRepoWorktrees = !builtInProfiles.isEmpty || !repoRoots.isEmpty
 
         // 1. 并发扫描所有内置 AI 客户端（每线程使用独立 FileManager 实例保证线程安全）
         progress?.update(stage: .scanningClients)
@@ -339,7 +339,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
             let result = outcome.summary
             let clientID = result.profile.id
             let extraRepoItems = repoWorktreeResult.itemsByClient[clientID, default: []]
-            let extraItems = (tempScanResult.builtInClientItems[clientID] ?? []) + extraRepoItems
+            let extraItems = (tempScanResult.builtInClientItems[clientID] ?? []) + extraRepoItems.filter(\.isCleanable)
             let skipped = result.skippedProtectedCount + repoWorktreeResult.skippedByClient[clientID, default: 0]
             totalSkippedProtected += skipped
             var mergedItems = result.items
@@ -353,7 +353,8 @@ public struct ScanEngine: ScanPerforming, Sendable {
                                        bytes: addedItems.reduce(0) { $0 + $1.sizeBytes })
             }
             let mergedSummary = ClientScanSummary(profile: result.profile, items: mergedItems,
-                                                  protectedItems: result.protectedItems, skippedProtectedCount: skipped)
+                                                  protectedItems: result.protectedItems + extraRepoItems.filter { !$0.isCleanable },
+                                                   skippedProtectedCount: skipped)
             if !mergedSummary.items.isEmpty || !mergedSummary.protectedItems.isEmpty {
                 detectedBuiltInCount += 1
                 summaries.append(mergedSummary)
@@ -413,6 +414,19 @@ public struct ScanEngine: ScanPerforming, Sendable {
                 insertIfMissing: true
             )
             summaries.append(unattributedTempSummary)
+        }
+
+        let genericProfile = RepoWorktreeScanner.genericProfile
+        let genericItems = repoWorktreeResult.itemsByClient[genericProfile.id, default: []]
+        let genericSkipped = repoWorktreeResult.skippedByClient[genericProfile.id, default: 0]
+        totalSkippedProtected += genericSkipped
+        if !genericItems.isEmpty {
+            let items = genericItems.filter(\.isCleanable)
+            summaries.append(ClientScanSummary(profile: genericProfile, items: items,
+                                               protectedItems: genericItems.filter { !$0.isCleanable },
+                                               skippedProtectedCount: genericSkipped))
+            progress?.addScanStats(fileCount: items.reduce(0) { $0 + $1.fileCount },
+                                   bytes: items.reduce(0) { $0 + $1.sizeBytes })
         }
 
         // 4. 扫描用户自定义目录（即便当前为空也保留分组，便于在侧栏查看或移除）

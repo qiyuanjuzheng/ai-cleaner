@@ -52,6 +52,18 @@
   --p-orb-1: #2de09e;
   --p-orb-2: #18a8ca;
   --p-orb-3: #5c6cf5;
+  /* 官方 Logo 扫描动画调色板（对齐 scripts/generate-icon.swift） */
+  --p-logo-sparkle-1: #ffc247;
+  --p-logo-sparkle-2: #ff7668;
+  --p-logo-handle-1: #58bfff;
+  --p-logo-handle-2: #6b66f8;
+  --p-logo-collar-1: #ffb454;
+  --p-logo-collar-2: #ff6d70;
+  --p-logo-head-1: #3feba9;
+  --p-logo-head-2: #14b9e2;
+  --p-logo-block-violet: #7d74fa;
+  --p-logo-block-coral: #ff8c5a;
+  --p-logo-block-sky: #32b8f8;
   /* 客户端品牌色相，降低明度到在浅色表面上不低于 3:1 */
   --p-accent-claude: #eb601a;
   --p-accent-claudeDesktop: #eb601a;
@@ -240,6 +252,35 @@
   --shadow-pill:
     0 0.5px 1px rgba(15, 23, 42, 0.06),
     0 2px 6px -1px rgba(15, 23, 42, 0.08);
+
+  /* 官方 Logo 3D 探扫动画语义色 */
+  --logo-sparkle-1: color-mix(in srgb, var(--p-logo-sparkle-1) 94%, transparent);
+  --logo-sparkle-2: color-mix(in srgb, var(--p-logo-sparkle-2) 94%, transparent);
+  --logo-handle-1: color-mix(in srgb, var(--p-logo-handle-1) 90%, transparent);
+  --logo-handle-2: color-mix(in srgb, var(--p-logo-handle-2) 90%, transparent);
+  --logo-collar-1: color-mix(in srgb, var(--p-logo-collar-1) 92%, transparent);
+  --logo-collar-2: color-mix(in srgb, var(--p-logo-collar-2) 92%, transparent);
+  --logo-head-1: color-mix(in srgb, var(--p-logo-head-1) 92%, transparent);
+  --logo-head-2: color-mix(in srgb, var(--p-logo-head-2) 92%, transparent);
+  --logo-block-violet: color-mix(in srgb, var(--p-logo-block-violet) 88%, transparent);
+  --logo-block-coral: color-mix(in srgb, var(--p-logo-block-coral) 90%, transparent);
+  --logo-block-sky: color-mix(in srgb, var(--p-logo-block-sky) 88%, transparent);
+  --logo-arc-1: var(--p-brand-1);
+  --logo-arc-2: var(--p-logo-head-2);
+  --logo-arc-3: var(--p-violet-600);
+  --logo-sonar-1: var(--p-brand-1);
+  --logo-sonar-2: var(--p-logo-head-2);
+  --logo-mote-1: var(--p-orb-1);
+  --logo-mote-2: var(--p-sky-400);
+  --logo-mote-3: var(--p-amber-accent);
+  --logo-dial-tick: color-mix(in srgb, var(--p-ink) 16%, transparent);
+  --logo-dial-tick-major: color-mix(in srgb, var(--p-ink) 34%, transparent);
+  --logo-ring-track: color-mix(in srgb, var(--p-ink) 9%, transparent);
+  --logo-ground-shadow: color-mix(in srgb, var(--p-ink) 13%, transparent);
+  --logo-floor-glow-1: color-mix(in srgb, var(--p-brand-1) 24%, transparent);
+  --logo-floor-glow-2: color-mix(in srgb, var(--p-logo-head-2) 10%, transparent);
+  --logo-blend-mode: multiply;
+  --logo-blend-opacity: 1;
 }
 
 /* ---------------------------------------------------------------- 深色极光 */
@@ -282,6 +323,18 @@
   --p-orb-1: #2de09e;
   --p-orb-2: #18a8ca;
   --p-orb-3: #5c6cf5;
+  /* 官方 Logo 扫描动画调色板（对齐 scripts/generate-icon.swift） */
+  --p-logo-sparkle-1: #ffc247;
+  --p-logo-sparkle-2: #ff7668;
+  --p-logo-handle-1: #58bfff;
+  --p-logo-handle-2: #6b66f8;
+  --p-logo-collar-1: #ffb454;
+  --p-logo-collar-2: #ff6d70;
+  --p-logo-head-1: #3feba9;
+  --p-logo-head-2: #14b9e2;
+  --p-logo-block-violet: #7d74fa;
+  --p-logo-block-coral: #ff8c5a;
+  --p-logo-block-sky: #32b8f8;
   /* 客户端品牌色，在深色表面上均不低于 3:1 */
   --p-accent-claude: #f08a57;
   --p-accent-claudeDesktop: #f08a57;
@@ -467,6 +520,35 @@
   --shadow-pill:
     0 1px 2px rgba(0, 0, 0, 0.34),
     0 3px 8px -2px rgba(0, 0, 0, 0.28);
+
+  /* 官方 Logo 3D 探扫动画语义色（深色下采用 normal 混合保持通透明亮） */
+  --logo-sparkle-1: color-mix(in srgb, var(--p-logo-sparkle-1) 94%, transparent);
+  --logo-sparkle-2: color-mix(in srgb, var(--p-logo-sparkle-2) 94%, transparent);
+  --logo-handle-1: color-mix(in srgb, var(--p-logo-handle-1) 92%, transparent);
+  --logo-handle-2: color-mix(in srgb, var(--p-logo-handle-2) 92%, transparent);
+  --logo-collar-1: color-mix(in srgb, var(--p-logo-collar-1) 92%, transparent);
+  --logo-collar-2: color-mix(in srgb, var(--p-logo-collar-2) 92%, transparent);
+  --logo-head-1: color-mix(in srgb, var(--p-logo-head-1) 92%, transparent);
+  --logo-head-2: color-mix(in srgb, var(--p-logo-head-2) 92%, transparent);
+  --logo-block-violet: color-mix(in srgb, var(--p-logo-block-violet) 90%, transparent);
+  --logo-block-coral: color-mix(in srgb, var(--p-logo-block-coral) 90%, transparent);
+  --logo-block-sky: color-mix(in srgb, var(--p-logo-block-sky) 90%, transparent);
+  --logo-arc-1: var(--p-brand-1);
+  --logo-arc-2: var(--p-logo-head-2);
+  --logo-arc-3: var(--p-violet-accent);
+  --logo-sonar-1: var(--p-brand-1);
+  --logo-sonar-2: var(--p-logo-head-2);
+  --logo-mote-1: var(--p-orb-1);
+  --logo-mote-2: var(--p-sky-400);
+  --logo-mote-3: var(--p-amber-accent);
+  --logo-dial-tick: color-mix(in srgb, var(--p-white) 16%, transparent);
+  --logo-dial-tick-major: color-mix(in srgb, var(--p-white) 38%, transparent);
+  --logo-ring-track: color-mix(in srgb, var(--p-white) 10%, transparent);
+  --logo-ground-shadow: color-mix(in srgb, var(--p-abyss) 52%, transparent);
+  --logo-floor-glow-1: color-mix(in srgb, var(--p-brand-1) 24%, transparent);
+  --logo-floor-glow-2: color-mix(in srgb, var(--p-logo-head-2) 10%, transparent);
+  --logo-blend-mode: normal;
+  --logo-blend-opacity: 0.96;
 }
 
 /* ---------------------------------------------------------------- Kiroween（仅深色） */
@@ -503,6 +585,18 @@
   --p-brand-violet-deep: #7a2df5;
   --p-rust-700: #c2410c;
   --p-crimson-600: #c81e45;
+  /* 官方 Logo 扫描动画调色板（对齐 scripts/generate-icon.swift） */
+  --p-logo-sparkle-1: #ffc247;
+  --p-logo-sparkle-2: #ff7668;
+  --p-logo-handle-1: #58bfff;
+  --p-logo-handle-2: #6b66f8;
+  --p-logo-collar-1: #ffb454;
+  --p-logo-collar-2: #ff6d70;
+  --p-logo-head-1: #3feba9;
+  --p-logo-head-2: #14b9e2;
+  --p-logo-block-violet: #7d74fa;
+  --p-logo-block-coral: #ff8c5a;
+  --p-logo-block-sky: #32b8f8;
   /* 客户端品牌色，在 Kiroween 表面上均不低于 3:1 */
   --p-accent-claude: #f08a57;
   --p-accent-claudeDesktop: #f08a57;
@@ -680,4 +774,33 @@
   --shadow-elevated: 0 14px 38px rgba(0, 0, 0, 0.56);
   --shadow-popover: 0 18px 46px rgba(0, 0, 0, 0.6);
   --shadow-pill: 0 1px 3px rgba(0, 0, 0, 0.32);
+
+  /* 官方 Logo 3D 探扫动画语义色（保持三套主题令牌集合完全一致） */
+  --logo-sparkle-1: color-mix(in srgb, var(--p-logo-sparkle-1) 94%, transparent);
+  --logo-sparkle-2: color-mix(in srgb, var(--p-logo-sparkle-2) 94%, transparent);
+  --logo-handle-1: color-mix(in srgb, var(--p-logo-handle-1) 92%, transparent);
+  --logo-handle-2: color-mix(in srgb, var(--p-logo-handle-2) 92%, transparent);
+  --logo-collar-1: color-mix(in srgb, var(--p-logo-collar-1) 92%, transparent);
+  --logo-collar-2: color-mix(in srgb, var(--p-logo-collar-2) 92%, transparent);
+  --logo-head-1: color-mix(in srgb, var(--p-logo-head-1) 92%, transparent);
+  --logo-head-2: color-mix(in srgb, var(--p-logo-head-2) 92%, transparent);
+  --logo-block-violet: color-mix(in srgb, var(--p-logo-block-violet) 90%, transparent);
+  --logo-block-coral: color-mix(in srgb, var(--p-logo-block-coral) 90%, transparent);
+  --logo-block-sky: color-mix(in srgb, var(--p-logo-block-sky) 90%, transparent);
+  --logo-arc-1: var(--p-brand-violet);
+  --logo-arc-2: var(--p-pumpkin);
+  --logo-arc-3: var(--p-ghost-green);
+  --logo-sonar-1: var(--p-ghost-green);
+  --logo-sonar-2: var(--p-amethyst);
+  --logo-mote-1: var(--p-ghost-green);
+  --logo-mote-2: var(--p-moonlit);
+  --logo-mote-3: var(--p-pumpkin);
+  --logo-dial-tick: color-mix(in srgb, var(--p-haze) 18%, transparent);
+  --logo-dial-tick-major: color-mix(in srgb, var(--p-haze) 40%, transparent);
+  --logo-ring-track: color-mix(in srgb, var(--p-haze) 12%, transparent);
+  --logo-ground-shadow: color-mix(in srgb, var(--p-void) 55%, transparent);
+  --logo-floor-glow-1: color-mix(in srgb, var(--p-brand-violet) 26%, transparent);
+  --logo-floor-glow-2: color-mix(in srgb, var(--p-pumpkin) 10%, transparent);
+  --logo-blend-mode: normal;
+  --logo-blend-opacity: 0.96;
 }

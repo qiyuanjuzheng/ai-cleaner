@@ -434,7 +434,8 @@ html[data-window-hidden] *::after {
   .ready-hero-head,
   .ready-orb-stage,
   .ready-client-chip,
-  .ready-footnote {
+  .ready-footnote,
+  .logo-hero-copy-enter {
     animation: motion-fade-in 100ms linear backwards !important;
   }
   .ticker-card {
@@ -493,6 +494,7 @@ html[data-window-hidden] *::after {
   .ready-orb-ring,
   .ready-orb-icon,
   .ready-orb-kbd,
+  .logo-ready-cta-btn,
   .ready-dial-svg,
   .ready-client-chip,
   .ready-client-chip-glow,

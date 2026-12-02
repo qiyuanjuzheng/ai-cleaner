@@ -1,16 +1,17 @@
-import { Check, Sparkles, X } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { AnimationEvent } from 'react';
 import { useI18n } from '../i18n';
 import { formatBytes, stageDisplayName } from '../lib/format';
 import type { ScanProgressNotification, ScanStage } from '../rpc/types';
 import { ClientTicker } from './ClientTicker';
+import { LogoScanBroom } from './LogoScanBroom';
 import { prefersReducedMotion, REDUCED_MOTION_FADE_MS } from '../lib/motion';
 import { PRESENCE_FALLBACK_SLACK_MS } from './Presence';
 import { GhostOrbits } from './decorations/KiroweenScanner';
 import type { ThemeKey } from '../lib/themes';
 
-const STAGES: ScanStage[] = ['scanningClients', 'analyzingCacheFiles', 'tallyingCleanableSpace'];
+export const SCAN_STAGES: ScanStage[] = ['scanningClients', 'analyzingCacheFiles', 'tallyingCleanableSpace'];
 
 /** 扫描完成后扫描器缩放至 0.96 并淡出的时长（需求 9.10），与 motion.css 的 .scanner-exit 一致。 */
 export const SCANNER_EXIT_MS = 200;
@@ -27,7 +28,7 @@ type StageStatus = 'done' | 'active' | 'pending';
  * 由 motion.css 播放 220 ms 的缩放脉冲；背景色由 .stage-capsule 的过渡渐变。
  * 首次挂载不脉冲。
  */
-function StageCapsule({ stage, index, status }: { stage: ScanStage; index: number; status: StageStatus }) {
+export function StageCapsule({ stage, index, status }: { stage: ScanStage; index: number; status: StageStatus }) {
   const { locale } = useI18n();
   const [seenStatus, setSeenStatus] = useState(status);
   const [pulse, setPulse] = useState<'a' | 'b' | undefined>(undefined);
@@ -74,11 +75,11 @@ function StageCapsule({ stage, index, status }: { stage: ScanStage; index: numbe
 }
 
 /** 连接线第 i 段（胶囊 i 与 i+1 之间）：当前阶段之前已走完，当前阶段正在推进。 */
-function linkState(segment: number, currentIndex: number): 'done' | 'active' | 'pending' {
+export function stageLinkState(segment: number, currentIndex: number): 'done' | 'active' | 'pending' {
   return segment < currentIndex ? 'done' : segment === currentIndex ? 'active' : 'pending';
 }
 /** 胶囊之间的进度线：Kiroween 使用紫色主题样式与专属 testid，浅/深色使用品牌渐变进度线。 */
-function StageLink({ state, kiroween }: { state: 'done' | 'active' | 'pending'; kiroween: boolean }) {
+export function StageLink({ state, kiroween }: { state: 'done' | 'active' | 'pending'; kiroween: boolean }) {
   if (kiroween) {
     return (
       <span className="kw-stage-link" aria-hidden="true" data-testid="kw-stage-link" data-state={state}>
@@ -139,7 +140,7 @@ export function OrbitalScannerHero({
 
   const kiroween = themeKey === 'kiroween';
   const currentStage = progress?.stage ?? 'scanningClients';
-  const currentIndex = STAGES.indexOf(currentStage);
+  const currentIndex = SCAN_STAGES.indexOf(currentStage);
   // 只在发现集合变化时才有新数组，进度刷新只改已有卡片的体积文本。
   const revealedClients = (progress?.clients ?? []).filter(
     (c) => c.state === 'measured' && c.cleanableBytes > 0
@@ -152,23 +153,9 @@ export function OrbitalScannerHero({
       onAnimationEnd={handleAnimationEnd}
       data-testid="orbital-scanner-hero"
     >
-      <div className={`orbital-ring-wrap${kiroween ? ' kw-scan-wrap' : ''}`} aria-hidden="true">
+      <div className={`orbital-ring-wrap${kiroween ? ' kw-scan-wrap' : ' logo-scan-wrap'}`} aria-hidden="true">
         {/* Kiroween：Kiro 幽灵居中，外绕渐变扫描弧与 4 只椭圆轨道上的小幽灵（近大远小）。 */}
-        {kiroween ? (
-          <GhostOrbits />
-        ) : (
-          <>
-            <div className="orbital-radar-sweep" />
-            <div className="orbital-ring-outer" />
-            <div className="orbital-ring-inner" />
-            <div className="orbital-core-pulse" />
-          </>
-        )}
-        {!kiroween && (
-          <div className="orbital-core-badge">
-            <Sparkles size={28} />
-          </div>
-        )}
+        {kiroween ? <GhostOrbits /> : <LogoScanBroom scanning size={176} />}
       </div>
 
       <div style={{ textAlign: 'center' }}>
@@ -182,9 +169,9 @@ export function OrbitalScannerHero({
       </div>
 
       <div className="stage-bar" role="status" aria-label={t('hero.scanning.stageAria', { stage: stageDisplayName(currentStage, locale) })}>
-        {STAGES.map((stage, idx) => (
+        {SCAN_STAGES.map((stage, idx) => (
           <Fragment key={stage}>
-            {idx > 0 ? <StageLink state={linkState(idx - 1, currentIndex)} kiroween={kiroween} /> : null}
+            {idx > 0 ? <StageLink state={stageLinkState(idx - 1, currentIndex)} kiroween={kiroween} /> : null}
             <StageCapsule
               stage={stage}
               index={idx}

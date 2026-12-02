@@ -2039,7 +2039,7 @@ button:disabled {
 
 /* 官方 Logo 3D 轻点探扫舞台与「等待扫描 ⇄ 扫描中」统一布局 */
 .logo-hero-stage {
-  gap: 18px;
+  gap: 12px;
   padding: 24px 24px 28px;
 }
 
@@ -2055,10 +2055,11 @@ button:disabled {
 
 .logo-hero-bottom {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   width: 100%;
   max-width: 620px;
   min-height: 156px;
+  margin-top: -18px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2070,7 +2071,7 @@ button:disabled {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
+  gap: 20px;
 }
 
 .logo-hero-copy-enter {
@@ -2095,7 +2096,13 @@ button:disabled {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  gap: 0;
+}
+
+.logo-ready-trigger-wrap .logo-ready-cta-btn {
+  position: relative;
+  z-index: 2;
+  margin-top: -10px;
 }
 
 .logo-hero-stage-anchor {
@@ -3263,7 +3270,7 @@ button:disabled {
   align-items: center;
   gap: 10px;
   padding: 9px 12px;
-  margin-bottom: 6px;
+  margin-bottom: 0;
   border-radius: 12px;
   background: var(--surface-1);
   border: 1px solid var(--border-subtle);

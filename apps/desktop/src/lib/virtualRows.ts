@@ -20,8 +20,8 @@ export type VirtualRowDescriptor =
       itemCount: number;
       totalBytes: number;
       bulkSelectableCount: number;
-      individualOnlyCount: number;
       allBulkSelected: boolean;
+      selectedCount: number;
       isProtected: boolean;
       isCollapsed: boolean;
     }
@@ -64,8 +64,8 @@ export function buildVirtualRows(
         itemCount: group.itemCount,
         totalBytes: group.totalBytes,
         bulkSelectableCount: group.bulkSelectableCount,
-        individualOnlyCount: group.individualOnlyCount,
         allBulkSelected: group.allBulkSelected,
+        selectedCount: group.selectedCount ?? (group.allBulkSelected ? group.bulkSelectableCount : 0),
         isProtected: group.isProtected,
         isCollapsed,
       });
@@ -147,7 +147,8 @@ export function computeNeededPages(
 
   if (maxItem < 0) return [];
 
-  const totalItems = rows.reduce((count, row) => (row.kind === 'item' ? count + 1 : count), 0);
+  // Collapsed groups still occupy their original positions in the paginated response.
+  const totalItems = rows.reduce((count, row) => (row.kind === 'item' ? count : count + row.itemCount), 0);
   const maxPage = Math.max(0, Math.floor((totalItems - 1) / pageSize));
   const firstPage = Math.max(0, Math.floor(minItem / pageSize));
   const lastPage = Math.min(maxPage, Math.floor(maxItem / pageSize) + 1);

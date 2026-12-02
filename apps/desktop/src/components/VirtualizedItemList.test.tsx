@@ -371,7 +371,7 @@ describe('VirtualizedItemList project grouping', () => {
         projectId: 'workspace:/Users/me/work/app',
         name: 'app',
         workspacePath: '/Users/me/work/app',
-        itemCount: 1,
+        itemCount: 2,
         totalBytes: 4096,
         bulkSelectableCount: 1,
         individualOnlyCount: 1,
@@ -394,10 +394,10 @@ describe('VirtualizedItemList project grouping', () => {
     render(
       <VirtualizedItemList
         header={<div />}
-        groups={groupsFor(2)}
+        groups={groupsFor(3)}
         projectGroups={projectGroups}
-        total={2}
-        pageItems={new Map([[0, [makeItem(0), makeItem(1)]]])}
+        total={3}
+        pageItems={new Map([[0, [makeItem(0), makeItem(1), makeItem(2)]]])}
         inFlightPages={new Set()}
         onRequestPage={noop}
         onToggleItem={noop}
@@ -428,7 +428,8 @@ describe('VirtualizedItemList project grouping', () => {
     expect(headers[1]).not.toHaveTextContent('全选本组');
 
     const bulkBtn = screen.getByTestId('project-group-select-all-btn');
-    expect(bulkBtn).toHaveAttribute('title', expect.stringContaining('自动跳过 1 条'));
+    expect(headers[0]).toHaveTextContent('批量跳过 1 项');
+    expect(headers[1]).toHaveTextContent('批量跳过 1 项');
     fireEvent.click(bulkBtn);
     expect(onToggleProjectGroup).toHaveBeenCalledWith('workspace:/Users/me/work/app');
 

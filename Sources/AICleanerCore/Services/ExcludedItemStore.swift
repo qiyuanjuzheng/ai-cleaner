@@ -17,7 +17,7 @@ public struct ExcludedItemMatcher: Sendable, Hashable {
     }
 
     public init(records: [ExcludedItemRecord] = [], caseInsensitive: Bool? = nil) {
-        self.init(paths: records.map(\.normalizedPath), caseInsensitive: caseInsensitive)
+        self.init(paths: records.filter { $0.isProject != true }.map(\.normalizedPath), caseInsensitive: caseInsensitive)
     }
 
     public init(paths: [String], caseInsensitive: Bool? = nil) {
@@ -109,6 +109,11 @@ public struct ExcludedItemMatcher: Sendable, Hashable {
 
 /// 持久化管理用户排除的清理条目清单（存储于独立 JSON 文件，支持平台适配器与测试路径注入）。
 public struct ExcludedItemStore: Sendable {
+    private enum RecordKey: Hashable {
+        case path(String)
+        case project(clientID: String, workspacePath: String)
+    }
+
     public let storageURL: URL
     private let caseInsensitive: Bool
 
@@ -140,10 +145,8 @@ public struct ExcludedItemStore: Sendable {
     @discardableResult
     public func add(_ record: ExcludedItemRecord) throws -> [ExcludedItemRecord] {
         var existing = try loadChecked()
-        let candidateCanonical = canonicalKey(record.normalizedPath)
-        if existing.contains(where: {
-            canonicalKey($0.normalizedPath) == candidateCanonical
-        }) {
+        let candidateKey = key(for: record)
+        if existing.contains(where: { key(for: $0) == candidateKey }) {
             return existing
         }
 
@@ -175,10 +178,10 @@ public struct ExcludedItemStore: Sendable {
     @discardableResult
     public func remove(path: String) throws -> [ExcludedItemRecord] {
         var existing = try loadChecked()
-        let targetCanonical = canonicalKey(path)
+        let targetKey = RecordKey.path(canonicalKey(path))
         let beforeCount = existing.count
         existing.removeAll {
-            canonicalKey($0.normalizedPath) == targetCanonical
+            key(for: $0) == targetKey
         }
         if existing.count != beforeCount {
             try save(existing)
@@ -213,6 +216,13 @@ public struct ExcludedItemStore: Sendable {
         return caseInsensitive ? canonical.lowercased() : canonical
     }
 
+    private func key(for record: ExcludedItemRecord) -> RecordKey {
+        if record.isProject == true {
+            return .project(clientID: record.clientID, workspacePath: record.normalizedPath)
+        }
+        return .path(canonicalKey(record.normalizedPath))
+    }
+
     private func deduplicateAndSort(_ records: [ExcludedItemRecord]) -> [ExcludedItemRecord] {
         let sorted = records.sorted { lhs, rhs in
             if lhs.excludedAt != rhs.excludedAt {
@@ -220,12 +230,11 @@ public struct ExcludedItemStore: Sendable {
             }
             return lhs.normalizedPath < rhs.normalizedPath
         }
-        var seen: Set<String> = []
+        var seen: Set<RecordKey> = []
         var unique: [ExcludedItemRecord] = []
         unique.reserveCapacity(sorted.count)
         for record in sorted {
-            let key = canonicalKey(record.normalizedPath)
-            if seen.insert(key).inserted {
+            if seen.insert(key(for: record)).inserted {
                 unique.append(record)
             }
         }

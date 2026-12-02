@@ -23,6 +23,8 @@ public struct ExcludedItemRecord: Identifiable, Codable, Hashable, Sendable {
     public let excludedAt: Date
     /// 若为项目会话条目，可选保留所属项目名便于辨认
     public let sessionProjectName: String?
+    /// 为 true 时路径是工作区的项目标识，规则仅匹配该客户端的项目会话。
+    public let isProject: Bool?
 
     /// 对应的本地文件 URL
     public var url: URL {
@@ -38,7 +40,8 @@ public struct ExcludedItemRecord: Identifiable, Codable, Hashable, Sendable {
         category: ScanCategory,
         isDirectory: Bool,
         excludedAt: Date = Date(),
-        sessionProjectName: String? = nil
+        sessionProjectName: String? = nil,
+        isProject: Bool? = nil
     ) {
         self.id = id
         self.normalizedPath = ExcludedItemMatcher.normalizePath(path)
@@ -49,6 +52,7 @@ public struct ExcludedItemRecord: Identifiable, Codable, Hashable, Sendable {
         self.isDirectory = isDirectory
         self.excludedAt = excludedAt
         self.sessionProjectName = sessionProjectName
+        self.isProject = isProject
     }
 
     /// 从扫描条目构造排除记录，优先保留会话可读标题与所属分组信息

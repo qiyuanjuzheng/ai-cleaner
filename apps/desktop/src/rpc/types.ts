@@ -211,6 +211,7 @@ export interface ProjectItemGroupDTO {
   bulkSelectableCount: number;
   individualOnlyCount: number;
   allBulkSelected: boolean;
+  selectedCount?: number;
   isProtected: boolean;
 }
 
@@ -387,11 +388,18 @@ export interface ExcludedItemRecordDTO {
   isDirectory: boolean;
   excludedAt: string;
   sessionProjectName?: string;
+  isProject?: boolean;
 }
 
 export interface ExcludedListResponse {
   records: ExcludedItemRecordDTO[];
   statuses: Record<string, boolean>;
+}
+
+export interface ExcludedProjectResponse {
+  record: ExcludedItemRecordDTO;
+  reportRevision: number;
+  selection: SelectionSummaryDTO;
 }
 
 export interface CustomScanDirectoryDTO {

@@ -10,6 +10,7 @@ import {
   FolderOpen,
   Lock,
   MessageSquareText,
+  Minus,
   MoreHorizontal,
   ShieldAlert,
 } from 'lucide-react';
@@ -48,6 +49,7 @@ interface VirtualizedItemListProps {
   onToggleItem: (item: CleanableItemDTO) => void;
   onToggleSection: (recommendation: 'recommended' | 'reviewSuggested') => void;
   onToggleProjectGroup?: (projectId: string) => void;
+  onExcludeProjectGroup?: (projectId: string, name: string) => void;
   onExcludeItem: (item: CleanableItemDTO) => void;
   onRevealItem: (item: CleanableItemDTO) => void;
   onCopyPath: (path: string) => void;
@@ -234,6 +236,7 @@ export function VirtualizedItemList({
   onToggleItem,
   onToggleSection,
   onToggleProjectGroup,
+  onExcludeProjectGroup,
   onExcludeItem,
   onRevealItem,
   onCopyPath,
@@ -569,14 +572,16 @@ export function VirtualizedItemList({
 
           if (desc.kind === 'projectHeader') {
             const canBulk = desc.bulkSelectableCount > 0;
-            const selectTooltip = desc.allBulkSelected
+            const canClear = desc.allBulkSelected || (!canBulk && desc.selectedCount > 0);
+            const allSelected = desc.selectedCount === desc.itemCount;
+            const partiallySelected = desc.selectedCount > 0 && !allSelected;
+            const skippedCount = desc.itemCount - desc.bulkSelectableCount;
+            const selectTooltip = canClear
               ? t('items.project.deselectTooltip', { name: desc.name })
-              : desc.individualOnlyCount > 0
-                ? t('items.project.selectTooltipWithIndividual', {
-                    bulk: desc.bulkSelectableCount,
-                    individual: desc.individualOnlyCount,
-                  })
-                : t('items.project.selectTooltip', { bulk: desc.bulkSelectableCount });
+              : t('items.project.selectTooltip', { bulk: desc.bulkSelectableCount });
+            const collapseLabel = t(
+              desc.isCollapsed ? 'items.project.expand' : 'items.project.collapse', { name: desc.name }
+            );
             const duplicateName = (projectNameCounts.get(desc.name) ?? 0) > 1;
             const abbrWorkspacePath = desc.workspacePath ? abbreviatePath(desc.workspacePath, platform) : null;
 
@@ -605,30 +610,31 @@ export function VirtualizedItemList({
                     <button
                       type="button"
                       className="project-group-collapse-btn"
-                      title={desc.isCollapsed ? `展开「${desc.name}」` : `收起「${desc.name}」`}
-                      aria-label={desc.isCollapsed ? `展开项目 ${desc.name}` : `收起项目 ${desc.name}`}
+                      title={collapseLabel}
+                      aria-label={collapseLabel}
                       aria-expanded={!desc.isCollapsed}
                       onClick={() => toggleProjectCollapse(desc.projectId)}
                       data-testid="project-group-collapse-toggle"
                     >
                       {desc.isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
                     </button>
-                    {canBulk ? (
+                    {!desc.isProtected || canBulk || canClear ? (
                       <button
                         type="button"
-                        className={`check-btn ${desc.allBulkSelected ? 'checked' : ''}`}
+                        className={`check-btn ${desc.selectedCount > 0 ? 'checked' : ''}`}
                         style={{ '--check-color': 'var(--fill-link)' } as React.CSSProperties}
-                        disabled={isBusy}
+                        disabled={isBusy || (!canBulk && !canClear)}
                         title={selectTooltip}
                         aria-label={selectTooltip}
-                        aria-checked={desc.allBulkSelected}
+                        aria-checked={partiallySelected ? 'mixed' : allSelected}
                         role="checkbox"
                         onClick={() => onToggleProjectGroup?.(desc.projectId)}
                         data-testid="project-group-toggle"
                       >
-                        {desc.allBulkSelected && <Check size={12} strokeWidth={3} />}
+                        {allSelected && <Check size={12} strokeWidth={3} />}
+                        {partiallySelected && <Minus size={12} strokeWidth={3} />}
                       </button>
-                    ) : desc.isProtected ? (
+                    ) : (
                       <span
                         className="check-btn locked"
                         title={t('items.project.protectedTooltip')}
@@ -637,7 +643,7 @@ export function VirtualizedItemList({
                       >
                         <Lock size={11} />
                       </span>
-                    ) : null}
+                    )}
                     <Folder
                       size={14}
                       style={{
@@ -670,10 +676,15 @@ export function VirtualizedItemList({
                   </div>
 
                   <div className="project-header-right">
+                    {skippedCount > 0 && (
+                      <span className="project-group-skipped">
+                        {t('items.project.bulkSkipped', { count: skippedCount })}
+                      </span>
+                    )}
                     <span className="mono-num" style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>
                       {formatBytes(desc.totalBytes)}
                     </span>
-                    {canBulk && (
+                    {(canBulk || canClear) && (
                       <button
                         type="button"
                         className="project-group-bulk-btn"
@@ -682,7 +693,18 @@ export function VirtualizedItemList({
                         onClick={() => onToggleProjectGroup?.(desc.projectId)}
                         data-testid="project-group-select-all-btn"
                       >
-                        {desc.allBulkSelected ? t('items.section.deselectGroup') : t('items.section.selectGroup')}
+                        {canClear ? t('items.section.deselectGroup') : t('items.section.selectGroup')}
+                      </button>
+                    )}
+                    {desc.workspacePath && onExcludeProjectGroup && (
+                      <button
+                        type="button"
+                        className="project-group-bulk-btn"
+                        disabled={isBusy}
+                        title={t('items.project.excludeAllTooltip')}
+                        onClick={() => onExcludeProjectGroup(desc.projectId, desc.name)}
+                      >
+                        {t('items.project.excludeAll')}
                       </button>
                     )}
                   </div>
@@ -693,6 +715,7 @@ export function VirtualizedItemList({
 
           const item = lookupItem(desc.globalItemIndex);
           const cornerClasses = `${desc.isFirstInSection ? 'first' : ''} ${desc.isLastInSection ? 'last' : ''}`;
+          const itemRowClass = `item-row-card ${cornerClasses}${desc.projectId ? ' project-child-row' : ''}`;
 
           if (!item) {
             return (
@@ -710,7 +733,7 @@ export function VirtualizedItemList({
                   ...enterStyle,
                 }}
               >
-                <div className={`item-row-card ${cornerClasses}`}>
+                <div className={itemRowClass}>
                   <div style={{ width: 19, height: 19, borderRadius: 6, background: 'var(--surface-muted)' }} />
                   <div className="item-row-main">
                     <div style={{ width: '40%', height: 12, borderRadius: 4, background: 'var(--surface-muted)' }} />
@@ -745,7 +768,7 @@ export function VirtualizedItemList({
               }}
             >
               <div
-                className={`item-row-card ${cornerClasses} ${item.selected ? `is-selected selected-${item.recommendation}` : ''}`}
+                className={`${itemRowClass} ${item.selected ? `is-selected selected-${item.recommendation}` : ''}`}
                 data-testid="scan-item-row"
                 data-item-id={item.id}
                 data-row-index={desc.globalItemIndex}

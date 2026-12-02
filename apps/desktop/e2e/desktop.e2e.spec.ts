@@ -35,6 +35,112 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () => {
+  test('project group reflects actual selection and indents session rows at minimum width', async ({ page }, testInfo) => {
+    const slug = 'project-with-a-long-name-to-check-title-truncation-at-the-minimum-window-width';
+    const groupName = `2026-01-15 · ${slug}`;
+    const manualSlug = 'manual-only-project';
+    const archivedTitle = 'Archived session in the mixed project';
+    const archiveID = randomUUID();
+    const archiveFile = `rollout-2026-01-15T10-00-00-${archiveID}.jsonl`;
+    const bridge = await startE2EBridge({
+      repoRoot,
+      distDir,
+      setupSandbox(home) {
+        const bucket = path.join(home, 'Documents', 'Codex', '2026-01-15');
+        const workspace = path.join(bucket, slug);
+        for (const dir of [workspace, path.join(bucket, manualSlug)]) {
+          fs.mkdirSync(path.join(dir, 'work'), { recursive: true });
+          fs.writeFileSync(path.join(dir, 'work', 'script.js'), 'console.log(1);');
+        }
+        const archive = path.join(home, '.codex', 'archived_sessions');
+        fs.mkdirSync(archive, { recursive: true });
+        fs.writeFileSync(path.join(archive, archiveFile), [
+          { type: 'session_meta', payload: { id: archiveID, cwd: workspace } },
+          { type: 'event_msg', payload: { type: 'user_message', message: archivedTitle } },
+        ].map((record) => JSON.stringify(record)).join('\n') + '\n');
+      },
+    });
+    try {
+      await page.setViewportSize({ width: 1020, height: 660 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(`${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`);
+      await page.getByTestId('start-scan-button').click();
+      await page.getByTestId('nav-client-codex').click();
+      await page.getByTestId('cat-filter-sessions').click();
+      const mixed = page.getByTestId('project-group-header').filter({ hasText: groupName });
+      const archived = page.getByTestId('scan-item-row').and(page.locator(`[data-item-id$="${archiveFile}"]`));
+      const manual = page.getByTestId('scan-item-row').and(page.locator(`[data-item-id$="/${slug}"]`));
+      await expect(archived).toBeVisible();
+      await expect(manual).toHaveCount(1);
+      const select = mixed.getByTestId('project-group-toggle');
+      await select.click();
+      await expect(archived.getByRole('checkbox')).toHaveAttribute('aria-checked', 'true');
+      await waitForEntranceAnimations(page);
+      await page.screenshot({ path: testInfo.outputPath('project-group.png') });
+      await expect.soft(select).toHaveAttribute('aria-checked', 'mixed', { timeout: 1500 });
+      await expect(manual.getByRole('checkbox')).toHaveAttribute('aria-checked', 'false');
+      await expect.soft(mixed).toContainText('批量跳过 1 项', { timeout: 1500 });
+
+      const header = await mixed.boundingBox();
+      const child = await archived.boundingBox();
+      const groupControl = await select.boundingBox();
+      const rowControl = await archived.getByRole('checkbox').boundingBox();
+      expect.soft(child!.x).toBeGreaterThan(header!.x);
+      expect.soft(rowControl!.x).toBeGreaterThan(groupControl!.x);
+      const collapse = mixed.getByTestId('project-group-collapse-toggle');
+      await collapse.click();
+      await expect(archived).toHaveCount(0);
+      await expect(mixed.getByTestId('project-group-collapse-toggle')).toHaveAttribute('aria-expanded', 'false');
+      await collapse.click();
+      await expect(archived.getByRole('checkbox')).toHaveAttribute('aria-checked', 'true');
+
+      const manualGroup = page.getByTestId('project-group-header').filter({ hasText: manualSlug });
+      const manualToggle = manualGroup.getByTestId('project-group-toggle');
+      await expect.soft(manualToggle).toBeDisabled({ timeout: 1500 });
+      await expect.soft(manualToggle).toHaveAttribute('aria-checked', 'false', { timeout: 1500 });
+      await expect.soft(manualGroup).toContainText('批量跳过 1 项', { timeout: 1500 });
+
+      const all = page.getByTestId('project-group-header').filter({ hasText: bridge.fixtureInfo.projectName });
+      await all.getByTestId('project-group-toggle').click();
+      await expect(all.getByTestId('project-group-toggle')).toHaveAttribute('aria-checked', 'true');
+      await all.getByTestId('project-group-toggle').click();
+      await expect(all.getByTestId('project-group-toggle')).toHaveAttribute('aria-checked', 'false');
+
+      await page.getByTestId('items-search-input').fill(archiveFile);
+      await expect(manual).toHaveCount(0);
+      await expect(archived.getByRole('checkbox')).toHaveAttribute('aria-checked', 'true');
+      await mixed.getByRole('button', { name: '排除整个项目会话' }).click({ timeout: 2000 });
+      await expect(page.getByTestId('empty-items-state')).toBeVisible();
+      await expect(page.getByTestId('selection-count')).toBeHidden();
+      await page.getByTestId('nav-excluded').click();
+      await expect(page.getByTestId('excluded-row')).toContainText(groupName);
+      await page.getByTestId('restore-excluded-btn').click();
+      await expect(page.getByTestId('excluded-empty-state')).toBeVisible();
+      await page.getByTestId('nav-client-codex').click();
+      await page.getByTestId('items-search-input').fill('');
+      await page.getByTestId('cat-filter-sessions').click();
+      await expect(mixed).toContainText('2 项');
+      await expect(mixed.getByTestId('project-group-toggle')).toHaveAttribute('aria-checked', 'false');
+      expect(await page.getByTestId('virtual-item-list').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+
+      await page.getByTestId('open-project-sessions-btn').click();
+      await page.getByTestId(`project-row-${bridge.fixtureInfo.projectName}`).click();
+      await page.getByTestId('toggle-project-protection-btn').click();
+      await expect(page.getByTestId('project-protected-banner')).toBeVisible();
+      await page.getByTestId('back-to-cleanup-items-btn').click();
+      await page.getByTestId('cat-filter-sessions').click();
+      const groupLock = all.getByTestId('project-group-locked');
+      const locked = page.getByTestId('scan-item-row').filter({ hasText: bridge.fixtureInfo.longTitle });
+      await expect(groupLock).toBeVisible();
+      await expect(all.getByTestId('project-group-toggle')).toHaveCount(0);
+      await expect(locked.getByTestId('item-locked-badge')).toBeVisible();
+      expect((await locked.boundingBox())!.x).toBeGreaterThan((await all.boundingBox())!.x);
+      expect((await locked.getByTestId('item-locked-badge').boundingBox())!.x).toBeGreaterThan((await groupLock.boundingBox())!.x);
+    } finally {
+      await bridge.close();
+    }
+  });
+
   test('complete lifecycle: scan, filter, full title, exclude/restore, project protection, custom dir, real recycle, history & theme', async ({
     page,
   }) => {

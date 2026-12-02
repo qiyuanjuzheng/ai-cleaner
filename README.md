@@ -259,4 +259,8 @@ ai-cleaner/
 
 ## License
 
-Released under the [MIT License](LICENSE).
+AI Cleaner is dual-licensed under the **[GNU Affero General Public License v3.0 (AGPL-3.0-only)](LICENSE)** and a **[Commercial License](LICENSE-COMMERCIAL.md)**:
+
+- **Open Source (AGPLv3)**: Free for personal, academic, and open-source use under the terms of [LICENSE](LICENSE). Any distributed derivative work or modified network service must release its complete corresponding source code under AGPLv3.
+- **Commercial License**: Required if you want to embed, bundle, modify, white-label, or integrate AI Cleaner into closed-source/proprietary products or commercial services without AGPLv3 copyleft obligations. See [LICENSE-COMMERCIAL.md](LICENSE-COMMERCIAL.md) for details.
+- **Historical Versions**: Releases up to and including `v1.8.0` remain under the MIT License as originally published.

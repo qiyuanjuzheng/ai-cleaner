@@ -10,6 +10,11 @@
   "protectedSummary": "已锁定保护 ~/.openclaw/openclaw.json 配置与 credentials 凭据目录",
   "symbolName": "sparkles",
   "accentToken": "openclaw",
+  "tempSignatures": [
+    {
+      "prefix": "openclaw-"
+    }
+  ],
   "platforms": {
     "macos": {
       "rules": [

@@ -2944,6 +2944,7 @@ export const EN_INSTALL_ENTRY_NAMES: Readonly<Record<string, string>> = {
   "ollama-app": "Ollama",
   "ollama-brew": "Ollama (Homebrew)",
   "ollama-brew-cask": "Ollama (Homebrew Cask)",
+  "ollama-brew-cask-app": "Ollama (Homebrew Cask)",
   "ollama-home": "Ollama Data & Models (~/.ollama)",
   "ollama-http-storage": "HTTP Storage",
   "ollama-prefs": "Preferences (plist)",

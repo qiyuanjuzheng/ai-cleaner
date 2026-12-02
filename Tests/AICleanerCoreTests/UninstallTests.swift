@@ -576,4 +576,33 @@ final class UninstallTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: sandbox.homeURL.appendingPathComponent(".kiro/crew").path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: sandbox.homeURL.appendingPathComponent(".kiro/extensions/keep-me.vsix").path))
     }
+
+    func testKiroUninstallWarnsWhenKiroCrewDataRootExists() throws {
+        try sandbox.createFile(relativeToHome: "SystemApplications/Kiro.app/Contents/MacOS/Kiro", byteCount: 4096)
+        try sandbox.createFile(relativeToHome: ".kiro/extensions/ext.vsix", byteCount: 128)
+        try sandbox.createFile(relativeToHome: ".kiro/crew/config.json", byteCount: 64)
+
+        let planner = try makePlanner()
+        let defaultPlan = try planner.plan(clientID: "kiro", includeUserData: false, includeCredentials: false)
+        XCTAssertFalse(defaultPlan.warningMessages.contains { $0.key == "core.uninstall.warn.overlappingClients" })
+
+        let fullPlan = try planner.plan(clientID: "kiro", includeUserData: true, includeCredentials: true)
+        let overlapWarning = try XCTUnwrap(fullPlan.warningMessages.first { $0.key == "core.uninstall.warn.overlappingClients" })
+        XCTAssertEqual(overlapWarning.params?["clients"], .string("KiroCrew"))
+        XCTAssertTrue(fullPlan.warnings.contains { $0.contains("KiroCrew") })
+    }
+
+    func testClaudeCodeDoesNotMatchClaudeDesktopProcess() throws {
+        try sandbox.createFile(relativeToHome: ".local/bin/claude", byteCount: 1024)
+        let desktopExec = sandbox.homeURL.appendingPathComponent("SystemApplications/Claude.app/Contents/MacOS/Claude").path
+        let cliExec = sandbox.homeURL.appendingPathComponent(".local/bin/claude").path
+
+        let plannerWithDesktopOnly = try makePlanner(running: [desktopExec])
+        let planWithDesktopOnly = try plannerWithDesktopOnly.plan(clientID: "claude-code", includeUserData: false, includeCredentials: false)
+        XCTAssertTrue(planWithDesktopOnly.blockers.isEmpty, "运行中的 Claude.app 不应误报阻塞 Claude Code 卸载")
+
+        let plannerWithCLI = try makePlanner(running: [desktopExec, cliExec])
+        let planWithCLI = try plannerWithCLI.plan(clientID: "claude-code", includeUserData: false, includeCredentials: false)
+        XCTAssertEqual(planWithCLI.blockers, [.running(process: cliExec)])
+    }
 }

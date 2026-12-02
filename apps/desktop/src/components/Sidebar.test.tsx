@@ -89,4 +89,12 @@ describe('Sidebar AI 客户端 empty state (11.11)', () => {
     expect(screen.queryByText(HINT)).not.toBeInTheDocument();
     expect(screen.getByText('扫描中')).toBeInTheDocument();
   });
+
+  it('renders the redesigned app icon in the sidebar header', () => {
+    const { container } = renderSidebar();
+    const img = container.querySelector('.brand-emblem img.brand-emblem-img');
+    expect(img).not.toBeNull();
+    expect(img).toHaveAttribute('src', '/app-icon.png');
+    expect(img).toHaveAttribute('draggable', 'false');
+  });
 });

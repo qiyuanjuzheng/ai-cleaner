@@ -10,6 +10,11 @@
   "protectedSummary": "已锁定保护 ~/.aider/oauth-keys.env 凭据与 ~/.aider.conf.yml 全局配置",
   "symbolName": "terminal",
   "accentToken": "aider",
+  "tempSignatures": [
+    {
+      "prefix": "aider-"
+    }
+  ],
   "platforms": {
     "macos": {
       "rules": [

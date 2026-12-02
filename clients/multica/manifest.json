@@ -179,7 +179,7 @@
             ".task_lock"
           ],
           "worktreeSubpath": "workdir",
-          "explanation": "Multica 为每次代理任务生成的隔离沙箱与 Git worktree，自动跳过运行中任务，移入废纸篓后同步注销 worktree 登记。",
+          "explanation": "Multica 为每次代理任务生成的隔离沙箱与 Git worktree，自动跳过运行中任务，移入回收站后同步注销 worktree 登记。",
           "verification": "source",
           "evidence": "multica-ai/multica daemon execenv ~/multica_workspaces* per-task workdir + .gc_meta.json + .task_lock"
         },
@@ -226,7 +226,7 @@
               "workspace_id"
             ]
           },
-          "explanation": "本地代理执行产生的单次会话目录，历史任务完成后可按需移入废纸篓。",
+          "explanation": "本地代理执行产生的单次会话目录，历史任务完成后可按需移入回收站。",
           "verification": "source",
           "evidence": "multica-ai/multica ~/.multica/pi-sessions"
         },
@@ -326,7 +326,7 @@
             ".task_lock"
           ],
           "worktreeSubpath": "workdir",
-          "explanation": "Multica 为每次代理任务生成的隔离沙箱与 Git worktree，自动跳过运行中任务，移入废纸篓后同步注销 worktree 登记。",
+          "explanation": "Multica 为每次代理任务生成的隔离沙箱与 Git worktree，自动跳过运行中任务，移入回收站后同步注销 worktree 登记。",
           "verification": "source",
           "evidence": "multica-ai/multica daemon execenv ~/multica_workspaces* per-task workdir + .gc_meta.json + .task_lock"
         },
@@ -373,7 +373,7 @@
               "workspace_id"
             ]
           },
-          "explanation": "本地代理执行产生的单次会话目录，历史任务完成后可按需移入废纸篓。",
+          "explanation": "本地代理执行产生的单次会话目录，历史任务完成后可按需移入回收站。",
           "verification": "source",
           "evidence": "multica-ai/multica ~/.multica/pi-sessions"
         },

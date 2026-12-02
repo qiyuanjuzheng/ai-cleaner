@@ -196,7 +196,7 @@
           "category": "temporary",
           "mode": "children",
           "recommendation": "reviewSuggested",
-          "explanation": "Antigravity 浏览器子代理保存的页面录屏与截图帧，确认无需回看后可勾选移入废纸篓。",
+          "explanation": "Antigravity 浏览器子代理保存的页面录屏与截图帧，确认无需回看后可勾选移入回收站。",
           "verification": "docs",
           "evidence": "Antigravity ~/.gemini/antigravity/browser_recordings"
         },
@@ -303,7 +303,7 @@
           "category": "temporary",
           "mode": "children",
           "recommendation": "reviewSuggested",
-          "explanation": "Antigravity 浏览器子代理保存的页面录屏与截图帧，确认无需回看后可勾选移入废纸篓。",
+          "explanation": "Antigravity 浏览器子代理保存的页面录屏与截图帧，确认无需回看后可勾选移入回收站。",
           "verification": "docs",
           "evidence": "Antigravity ~/.gemini/antigravity/browser_recordings"
         },

@@ -76,13 +76,8 @@ public struct TempDirectoryScanner: Sendable {
     /// 未在内置或已安装客户端中单独建组的其他 AI / Agent 运行时临时项兜底特征
     private static let otherAITempFallbackMatchers: [TempSignatureMatcher] = [
         .prefix("magpie-"),
-        .prefix("aider-"),
         .prefix("cline-"),
-        .prefix("roo-code-"),
-        .prefix("openclaw-"),
-        .prefix("continue-dev-"),
-        .prefix("ampcode-"),
-        .prefix("goose-ai-")
+        .prefix("roo-code-")
     ]
 
     /// 从客户端画像列表（含内置客户端与已启用插件）构建按特异性降序排列的 `/tmp` 归属匹配表。

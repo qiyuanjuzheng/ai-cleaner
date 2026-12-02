@@ -60,7 +60,8 @@ public struct UninstallPlanner: Sendable {
             guard let spec = installedSpecs[id] else { return (id, ClientInstallStatus(installed: false, running: false)) }
             let running = RunningProcessMatcher.firstMatch(
                 in: executables, appURLs: spec.appURLs, processNames: spec.processNames,
-                caseInsensitive: platform.pathsAreCaseInsensitive
+                caseInsensitive: platform.pathsAreCaseInsensitive,
+                excludedAppURLs: otherAppURLs(excluding: id)
             ) != nil
             return (id, ClientInstallStatus(installed: true, running: running))
         })
@@ -225,11 +226,16 @@ public struct UninstallPlanner: Sendable {
             return lhs.id < rhs.id
         }
 
-        let runningCheck = RunningCheck(appURLs: spec.appURLs, processNames: spec.processNames)
+        let runningCheck = RunningCheck(
+            appURLs: spec.appURLs,
+            processNames: spec.processNames,
+            excludedAppURLs: otherAppURLs(excluding: clientID)
+        )
         var blockers: [UninstallBlocker] = []
         if let process = RunningProcessMatcher.firstMatch(
             in: processLister.runningExecutables(), appURLs: runningCheck.appURLs,
-            processNames: runningCheck.processNames, caseInsensitive: caseInsensitive
+            processNames: runningCheck.processNames, caseInsensitive: caseInsensitive,
+            excludedAppURLs: runningCheck.excludedAppURLs
         ) {
             blockers.append(.running(process: process))
         }
@@ -257,6 +263,15 @@ public struct UninstallPlanner: Sendable {
             warnings.append("聊天会话与用户数据将被移入废纸篓")
             warningMessages.append(LocalizedMessage(key: "core.uninstall.warn.userDataTrash"))
         }
+        let overlappingClients = overlappingOtherClientNames(for: entries, excluding: clientID, caseInsensitive: caseInsensitive)
+        if !overlappingClients.isEmpty {
+            let joined = overlappingClients.joined(separator: "、")
+            warnings.append("清理范围包含其他客户端的数据目录（\(joined)），继续将一并移除")
+            warningMessages.append(LocalizedMessage(
+                key: "core.uninstall.warn.overlappingClients",
+                params: ["clients": .string(overlappingClients.joined(separator: ", "))]
+            ))
+        }
 
         return UninstallPlan(
             clientID: clientID, clientName: profile.name,
@@ -265,6 +280,38 @@ public struct UninstallPlanner: Sendable {
             warningMessages: warningMessages,
             runningCheck: runningCheck
         )
+    }
+
+    private func otherAppURLs(excluding clientID: String) -> [URL] {
+        specs.values
+            .filter { $0.profileID != clientID }
+            .flatMap(\.appURLs)
+    }
+
+    /// 检查当前卸载计划中待移除的目录是否包含其他客户端已存在的数据目录（例如 ~/.kiro 包含 ~/.kiro/crew）。
+    private func overlappingOtherClientNames(
+        for entries: [UninstallEntry],
+        excluding clientID: String,
+        caseInsensitive: Bool
+    ) -> [String] {
+        let entryPaths = entries.compactMap { entry -> String? in
+            guard let url = entry.url else { return nil }
+            return PlatformPath.normalize(url)
+        }
+        guard !entryPaths.isEmpty else { return [] }
+
+        var affected: Set<String> = []
+        for (otherID, otherSpec) in specs where otherID != clientID {
+            guard let otherProfile = profiles[otherID] else { continue }
+            for otherRoot in otherSpec.dataRoots where exists(otherRoot.url) {
+                let otherPath = PlatformPath.normalize(otherRoot.url)
+                if entryPaths.contains(where: { PlatformPath.isEqualOrDescendant(otherPath, of: $0, caseInsensitive: caseInsensitive) }) {
+                    affected.insert(otherProfile.name)
+                    break
+                }
+            }
+        }
+        return affected.sorted()
     }
 
     /// 受保护项目的统一判定：目标包含或位于受保护项目内一律拒绝；

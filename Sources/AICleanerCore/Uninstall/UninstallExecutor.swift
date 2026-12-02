@@ -49,7 +49,8 @@ public struct UninstallExecutor: Sendable {
         var blockers = plan.blockers
         if let process = RunningProcessMatcher.firstMatch(
             in: processLister.runningExecutables(), appURLs: plan.runningCheck.appURLs,
-            processNames: plan.runningCheck.processNames, caseInsensitive: platform.pathsAreCaseInsensitive
+            processNames: plan.runningCheck.processNames, caseInsensitive: platform.pathsAreCaseInsensitive,
+            excludedAppURLs: plan.runningCheck.excludedAppURLs
         ), !blockers.contains(.running(process: process)) {
             blockers.append(.running(process: process))
         }

@@ -73,6 +73,13 @@
             "manager": "brew",
             "name": "ollama",
             "kind": "cask"
+          },
+          {
+            "id": "ollama-brew-cask-app",
+            "displayName": "Ollama (Homebrew Cask)",
+            "manager": "brew",
+            "name": "ollama-app",
+            "kind": "cask"
           }
         ],
         "residues": [

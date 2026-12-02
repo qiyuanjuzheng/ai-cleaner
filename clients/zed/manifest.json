@@ -43,6 +43,13 @@
           "path": "{home}/.config/zed",
           "explanation": "保存编辑器设置、快捷键与 AI 模型配置，已锁定保护。",
           "protected": true
+        },
+        {
+          "id": "zed-protected-db",
+          "displayName": "Zed 本地数据库",
+          "path": "{appSupport}/Zed/db",
+          "protected": true,
+          "explanation": "Zed 工作区与历史记录 SQLite 数据库，已锁定保护。"
         }
       ],
       "uninstall": {

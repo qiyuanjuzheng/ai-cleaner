@@ -73,7 +73,6 @@
             ],
             "bundleId": "dev.warp.Warp-Stable",
             "processNames": [
-              "stable",
               "Warp"
             ]
           }

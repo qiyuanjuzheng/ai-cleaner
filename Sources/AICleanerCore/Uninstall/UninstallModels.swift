@@ -116,6 +116,13 @@ public struct UninstallPlan: Sendable {
 struct RunningCheck: Sendable {
     let appURLs: [URL]
     let processNames: [String]
+    let excludedAppURLs: [URL]
+
+    init(appURLs: [URL], processNames: [String], excludedAppURLs: [URL] = []) {
+        self.appURLs = appURLs
+        self.processNames = processNames
+        self.excludedAppURLs = excludedAppURLs
+    }
 }
 
 /// 客户端安装状态（`clients.list` 使用；只做廉价的文件系统检查，不启动包管理器）。

@@ -366,6 +366,27 @@ describe('PluginsView', () => {
     fireEvent.click(within(banner).getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(props.onRefreshRegistry).toHaveBeenCalledWith(true));
   });
+
+  it('disables all card mutation buttons across sibling cards while any plugin mutation is busy', () => {
+    renderPluginsView({ busyPluginId: 'acme-ai' });
+
+    // Installed tab: target card AND sibling cards have mutation actions disabled
+    expect(screen.getByTestId('plugin-update-btn-acme-ai')).toBeDisabled();
+    expect(screen.getByTestId('plugin-toggle-acme-ai')).toBeDisabled();
+    expect(screen.getByTestId('plugin-remove-btn-acme-ai')).toBeDisabled();
+    expect(screen.getByTestId('plugin-toggle-tampered-pack')).toBeDisabled();
+    expect(screen.getByTestId('plugin-remove-btn-tampered-pack')).toBeDisabled();
+    expect(screen.getByTestId('plugin-toggle-cursor-extra')).toBeDisabled();
+    expect(screen.getByTestId('plugin-remove-btn-cursor-extra')).toBeDisabled();
+    // Non-mutating details toggle remains enabled
+    expect(screen.getByTestId('plugin-details-btn-tampered-pack')).toBeEnabled();
+
+    // Community Registry tab: all install/update action buttons disabled
+    fireEvent.click(screen.getByTestId('plugins-tab-community'));
+    expect(screen.getByTestId('registry-action-btn-acme-ai')).toBeDisabled();
+    expect(screen.getByTestId('registry-action-btn-nova-code')).toBeDisabled();
+    expect(screen.getByTestId('registry-action-btn-claude-extra')).toBeDisabled();
+  });
 });
 
 describe('isNewerSemVer', () => {

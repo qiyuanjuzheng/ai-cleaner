@@ -311,7 +311,8 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
       setErrorBanner(localizeError(err));
       return;
     }
-    setErrorBanner(err instanceof Error ? localizeError(err) : t('app.operationFailed'));
+    const hasStructuredCode = typeof err === 'object' && err !== null && 'code' in err;
+    setErrorBanner(err instanceof Error || hasStructuredCode ? localizeError(err) : t('app.operationFailed'));
   }, [clearScanResults, localizeError, t]);
 
   const refreshHistory = useCallback(async () => {
@@ -479,12 +480,10 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
       setBusyPluginId(entry.id);
       try {
         if (!isTauriRuntime()) {
-          const hostErr = {
+          throw {
             code: 'plugins.hostUnavailable',
             message: 'Community registry and local import are only available in the desktop app.',
           };
-          handleCoreError(hostErr);
-          throw hostErr;
         }
         await installRegistryPlugin(entry.id);
         if (typeof core.reloadPlugins === 'function') {
@@ -542,12 +541,10 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
       setBusyPluginId(id);
       try {
         if (!isTauriRuntime()) {
-          const hostErr = {
+          throw {
             code: 'plugins.hostUnavailable',
             message: 'Community registry and local import are only available in the desktop app.',
           };
-          handleCoreError(hostErr);
-          throw hostErr;
         }
         await removeInstalledPlugin(id);
         if (typeof core.reloadPlugins === 'function') {

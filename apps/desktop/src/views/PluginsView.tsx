@@ -241,6 +241,8 @@ export function PluginsView({
     }
   };
 
+  const anyMutationBusy = busyPluginId !== null || loadingPlugins;
+
   return (
     <div className="page-scroll plugins-scroll" data-testid="plugins-view">
       <div className="page-scroll-header plugins-header">
@@ -403,7 +405,6 @@ export function PluginsView({
                 );
                 const hasDiagnostics = plugin.status === 'error' || plugin.droppedRules.length > 0;
                 const isExpanded = expandedIds.has(plugin.id);
-                const isBusy = busyPluginId === plugin.id;
 
                 const trustBadgeClass = plugin.tampered
                   ? 'plugin-badge-risk'
@@ -510,7 +511,7 @@ export function PluginsView({
                           <button
                             type="button"
                             className="btn-glow-primary"
-                            disabled={isBusy}
+                            disabled={anyMutationBusy}
                             onClick={() => setPendingInstall({ entry: registryMatch, isUpdate: true })}
                             data-testid={`plugin-update-btn-${plugin.id}`}
                           >
@@ -524,7 +525,7 @@ export function PluginsView({
                           role="switch"
                           aria-checked={plugin.enabled}
                           className={`plugin-switch-btn ${plugin.enabled ? 'is-enabled' : ''}`}
-                          disabled={isBusy || loadingPlugins}
+                          disabled={anyMutationBusy}
                           onClick={() => void handleToggleEnabled(plugin)}
                           data-testid={`plugin-toggle-${plugin.id}`}
                         >
@@ -550,7 +551,7 @@ export function PluginsView({
                         <button
                           type="button"
                           className="btn-subtle-pill plugins-danger-btn"
-                          disabled={isBusy || loadingPlugins}
+                          disabled={anyMutationBusy}
                           onClick={() => setPendingRemove(plugin)}
                           data-testid={`plugin-remove-btn-${plugin.id}`}
                         >
@@ -683,7 +684,6 @@ export function PluginsView({
                       isNewerSemVer(entry.version, installed.version)
                   );
                   const isCompatible = entry.platforms.includes(hostPlatform);
-                  const isBusy = busyPluginId === entry.id;
 
                   return (
                     <article
@@ -746,7 +746,7 @@ export function PluginsView({
                             <button
                               type="button"
                               className="btn-glow-primary"
-                              disabled={isBusy}
+                              disabled={anyMutationBusy}
                               onClick={() => setPendingInstall({ entry, isUpdate: false })}
                               data-testid={`registry-action-btn-${entry.id}`}
                             >
@@ -757,7 +757,7 @@ export function PluginsView({
                             <button
                               type="button"
                               className="btn-glow-primary"
-                              disabled={isBusy}
+                              disabled={anyMutationBusy}
                               onClick={() => setPendingInstall({ entry, isUpdate: true })}
                               data-testid={`registry-action-btn-${entry.id}`}
                             >

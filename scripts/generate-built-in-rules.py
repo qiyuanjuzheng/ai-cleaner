@@ -340,7 +340,15 @@ def build_catalog(packs, templates):
                         raise ValueError(f"{rule_id}: {error}") from error
 
             if compiled_rules:
-                catalogs[platform].append(dict(profile_fields, rules=compiled_rules))
+                profile = dict(profile_fields, rules=compiled_rules)
+                # Manifest validation enforces the path constraints. Preserve the first spelling per platform.
+                repo_worktree_paths = {}
+                for path in manifest.get("repoWorktreePaths", []):
+                    key = path if platform == "linux" else path.lower()
+                    repo_worktree_paths.setdefault(key, path)
+                if repo_worktree_paths:
+                    profile["repoWorktreePaths"] = list(repo_worktree_paths.values())
+                catalogs[platform].append(profile)
 
     return catalogs
 

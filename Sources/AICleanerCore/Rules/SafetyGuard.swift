@@ -196,10 +196,21 @@ public struct SafetyGuard: Sendable {
         at url: URL,
         identity: FileIdentity,
         allowUserOverride: Bool = false,
-        safetyProfile: RuleSafetyProfile = .standard
+        safetyProfile: RuleSafetyProfile = .standard,
+        worktreeRoot: URL? = nil
     ) -> SafetyDecision {
+        if safetyProfile == .repoWorktree, url.lastPathComponent.lowercased() == ".git" {
+            if identity.kind == .regular, let worktreeRoot,
+               PlatformPath.normalize(url.deletingLastPathComponent()) == PlatformPath.normalize(worktreeRoot) {
+                return validateNode(at: url, identity: identity, safetyProfile: safetyProfile)
+            }
+            return .blocked("此工作树包含嵌套的 Git 仓库。为保护仓库内容，已阻止清理。", key: "safety.worktree.nestedRepository")
+        }
         let inspection = validateNode(at: url, identity: identity, safetyProfile: safetyProfile)
         guard inspection.isAllowed else { return inspection }
+        if safetyProfile == .repoWorktree {
+            return validateHardProtection(path: PlatformPath.normalize(url))
+        }
         if allowUserOverride || safetyProfile == .ephemeralWorkspace {
             return validateHardProtection(path: PlatformPath.normalize(url), allowUserOverride: true)
         }
@@ -216,9 +227,9 @@ public struct SafetyGuard: Sendable {
                 return .blocked("Windows 符号链接或重解析点受保护", key: "safety.windows.reparseProtected")
             }
             // Git for Windows 默认对 linked worktree 的 `.git` 指针文件设置 FILE_ATTRIBUTE_HIDDEN（core.hideDotFiles=dotGitOnly）。
-            // 仅在 ephemeralWorkspace 档位下放行常规 `.git` 指针文件，其余隐藏/系统条目及 `.git/` 目录仍一律拦截。
+            // 工作树安全档位仅放行常规 `.git` 指针文件的隐藏属性。
             let isAllowedWindowsWorktreeGitPointer =
-                safetyProfile == .ephemeralWorkspace
+                (safetyProfile == .ephemeralWorkspace || safetyProfile == .repoWorktree)
                 && identity.kind == .regular
                 && PlatformPath.lastPathComponent(PlatformPath.normalize(url)).lowercased() == ".git"
             if identity.isHiddenOrSystem && !isAllowedWindowsWorktreeGitPointer {
@@ -305,7 +316,7 @@ public struct SafetyGuard: Sendable {
 
                 let descendantCheck = validateDescendant(at: childURL, identity: childIdentity,
                                                          allowUserOverride: allowUserOverride,
-                                                         safetyProfile: safetyProfile)
+                                                         safetyProfile: safetyProfile, worktreeRoot: url)
                 if let reason = descendantCheck.blockReason {
                     return .blocked(
                         "目录内包含受保护内容：\(reason)",
@@ -315,6 +326,7 @@ public struct SafetyGuard: Sendable {
                 }
 
                 if childIdentity.kind.isLinkOrReparsePoint {
+                    if safetyProfile == .repoWorktree { continue }
                     let resolved = platform.resolveSymlinks(at: childURL)
                     let resolvedNormalized = PlatformPath.normalize(resolved)
                     let hardLinkCheck = validateHardProtection(
@@ -343,7 +355,8 @@ public struct SafetyGuard: Sendable {
                 }
 
                 if childIdentity.kind == .directory {
-                    if platform.platform == .linux && childIdentity.volumeID != rootIdentity.volumeID {
+                    if (platform.platform == .linux || safetyProfile == .repoWorktree)
+                        && childIdentity.volumeID != rootIdentity.volumeID {
                         return .blocked(
                             "目录内包含其他挂载卷：\(childURL.lastPathComponent)",
                             key: "safety.dirContainsMount",

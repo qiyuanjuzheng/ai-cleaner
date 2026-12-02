@@ -101,7 +101,8 @@ enum BuiltInRuleCatalog {
                 description: profile.description,
                 protectedSummary: profile.protectedSummary,
                 rules: rules,
-                tempSignatures: profile.tempSignatures ?? []
+                tempSignatures: profile.tempSignatures ?? [],
+                repoWorktreePaths: profile.repoWorktreePaths ?? []
             )
         }
     }
@@ -114,6 +115,7 @@ enum BuiltInRuleCatalog {
         let description: String
         let protectedSummary: String
         let tempSignatures: [TempSignatureMatcher]?
+        let repoWorktreePaths: [String]?
         let rules: [Rule]
     }
 

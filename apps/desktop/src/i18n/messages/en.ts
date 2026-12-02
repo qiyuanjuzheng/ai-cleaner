@@ -209,6 +209,7 @@ export const en = {
   'items.row.recentModified': 'Recently Modified',
   'items.badge.tmpSystem': 'Temp (/tmp)',
   'items.badge.tmpUser': 'Temp (System Temp Dir)',
+  'items.badge.repoWorktree': 'Repo Worktree',
 
   // Modals: TrashConfirmation, RiskConfirm, AddCustomDir, FullTitle, Update
   'trashModal.title': 'Move to {trash}',
@@ -397,6 +398,13 @@ export const en = {
   'core.session.stale': 'Inactive for over {days} days. Select to move to Trash if no longer needed.',
   'core.session.orphanArtifact': 'No matching session found (may be deleted or archived) · Local artifacts and draft files from a single conversation.',
   'core.workspace.uncommittedChanges': 'Worktree has uncommitted changes. Select individually once confirmed unnecessary; Git worktree metadata will be pruned after moving to Trash.',
+  'core.workspace.unmergedCommits': 'This worktree contains commits unreachable from any other local branch or local remote-tracking ref. Select this worktree individually only if you no longer need it.',
+  'core.workspace.dirtyAndUnmerged': 'This worktree has uncommitted changes and commits unreachable from any other local branch or local remote-tracking ref. Select this worktree individually only if you no longer need it.',
+  'core.workspace.repoWorktree': 'Select this worktree individually only if you no longer need it. If verification passes, cleanup moves only the selected checkout and its Git worktree registration to Trash.',
+  'core.workspace.repoUncommittedChanges': 'This worktree has uncommitted changes. Select this worktree individually only if you no longer need it. If verification passes, cleanup moves only the selected checkout and its Git worktree registration to Trash.',
+  'core.workspace.repoUnmergedCommits': 'This worktree contains commits unreachable from any other local branch or local remote-tracking ref. Select this worktree individually only if you no longer need it. If verification passes, cleanup moves only the selected checkout and its Git worktree registration to Trash.',
+  'core.workspace.repoDirtyAndUnmerged': 'This worktree has uncommitted changes and commits unreachable from any other local branch or local remote-tracking ref. Select this worktree individually only if you no longer need it. If verification passes, cleanup moves only the selected checkout and its Git worktree registration to Trash.',
+  'core.workspace.repoStatusUnknown': 'Git could not verify the worktree’s changes or commit reachability. Review its contents before selecting this worktree individually. If verification passes, cleanup moves only the selected checkout and its Git worktree registration to Trash.',
   'core.workspace.completedWorktree': 'Completed task sandbox. Moving to Trash will automatically prune its Git worktree registration. Select if no longer needed.',
   'core.workspace.gitWorktree': 'Isolated Git worktree checkout. Select individually after confirming the branch is merged; Git worktree metadata will be pruned after moving to Trash.',
   'core.workspace.completed': 'Completed task sandbox directory. Select to move to Trash if no longer needed.',
@@ -491,6 +499,8 @@ export const en = {
   'safety.genericUserRootUninstallBlocked': 'Cannot remove generic user directory as a whole: {path}',
   'safety.workspace.activeTaskLock': 'Task directory is in use by an active process (lock held). Wait for the task to finish before cleaning.',
   'safety.worktree.locked': 'Git worktree is locked. Unlock it before cleaning.',
+  'safety.worktree.nestedRepository': 'This worktree contains a nested Git repository. Cleanup is blocked to protect its contents.',
+  'safety.worktree.activeGitLock': 'An active Git lock was found. Wait for Git to finish and rescan.',
 
   // Tauri Host & RPC error messages
   'host.locale.invalid': 'Unsupported locale identifier: {locale}',

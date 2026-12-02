@@ -21,6 +21,22 @@
     "symbolName": { "type": "string", "minLength": 1, "maxLength": 64 },
     "accentToken": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$" },
     "accentColor": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+    "repoWorktreePaths": {
+      "type": "array",
+      "description": "Repository-relative containers for registered Git worktrees under a dot-prefixed client namespace. Paths use portable ASCII segments and exclude Git metadata, generic worktree directories, and Windows aliases.",
+      "maxItems": 8,
+      "items": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 120,
+        "pattern": "^\\.[A-Za-z0-9._-]*[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9._-]+)+(?![\\s\\S])",
+        "allOf": [
+          { "not": { "pattern": "\\.(?:/|$)" } },
+          { "not": { "pattern": "(?:^|/)\\.(?:[gG][iI][tT]|(?:[gG][iI][tT]-)?[wW][oO][rR][kK][tT][rR][eE][eE][sS])(?:/|$)" } },
+          { "not": { "pattern": "(?:^|/)(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][0-9]|[lL][pP][tT][0-9])(?:[./]|$)" } }
+        ]
+      }
+    },
     "tempSignatures": {
       "type": "array",
       "maxItems": 32,

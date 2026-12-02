@@ -10,6 +10,7 @@
   "protectedSummary": "已锁定保护 User/settings.json、globalStorage、workspaceStorage、Cookies、Local Storage、extensions 与 ~/.cursor/mcp.json",
   "symbolName": "cursorarrow.rays",
   "accentToken": "cursor",
+  "repoWorktreePaths": [".cursor/worktrees"],
   "tempSignatures": [
     {
       "prefix": "cursor-"

@@ -46,6 +46,7 @@ public struct CleanableItem: Identifiable, Hashable, Sendable {
     public let activeLockFileNames: [String]
     /// 任务目录内关联 Git worktree 的相对子路径（如 `"workdir"` 或 `"."`），移入废纸篓后自动执行 `git worktree prune`
     public let worktreeSubpath: String?
+    let worktreeRegistrationSnapshot: FileCleanupSnapshot?
 
     /// 是否属于常规可清理条目（`notRecommended` 不参与一键全选或批量选择，仅支持用户显式风险确认后手动移入废纸篓）
     public var isCleanable: Bool {
@@ -116,7 +117,8 @@ public struct CleanableItem: Identifiable, Hashable, Sendable {
         hardProtectionMessage: LocalizedMessage? = nil,
         safetyProfile: RuleSafetyProfile = .standard,
         activeLockFileNames: [String] = [],
-        worktreeSubpath: String? = nil
+        worktreeSubpath: String? = nil,
+        worktreeRegistrationSnapshot: FileCleanupSnapshot? = nil
     ) {
         let standardized = url.standardizedFileURL
         self.id = "\(clientID)::\(standardized.path)"
@@ -164,6 +166,7 @@ public struct CleanableItem: Identifiable, Hashable, Sendable {
         self.safetyProfile = safetyProfile
         self.activeLockFileNames = activeLockFileNames
         self.worktreeSubpath = worktreeSubpath
+        self.worktreeRegistrationSnapshot = worktreeRegistrationSnapshot
     }
 
     func applyingProjectProtection() -> Self {
@@ -178,7 +181,8 @@ public struct CleanableItem: Identifiable, Hashable, Sendable {
             sourceBadgeKey: sourceBadgeKey, isRecentlyModified: isRecentlyModified, exactSessionID: exactSessionID,
             projectEvidence: projectEvidence, isSessionArtifact: isSessionArtifact, cleanupSnapshot: cleanupSnapshot,
             displayNameMessage: displayNameMessage, safetyNoteMessage: msg, hardProtectionMessage: msg,
-            safetyProfile: safetyProfile, activeLockFileNames: activeLockFileNames, worktreeSubpath: worktreeSubpath
+            safetyProfile: safetyProfile, activeLockFileNames: activeLockFileNames, worktreeSubpath: worktreeSubpath,
+            worktreeRegistrationSnapshot: worktreeRegistrationSnapshot
         )
     }
 }

@@ -1631,4 +1631,163 @@ final class ClientPackLoaderTests: XCTestCase {
         XCTAssertEqual(badSnap.errorMessage, LocalizedMessage(key: "plugin.error.invalidManifest"))
         XCTAssertNil(result.mergedProfiles.first { $0.id == "bad-temp-sig" })
     }
+
+    func testRejectsUnsafeRepoWorktreePaths() throws {
+        let invalidPaths: [[String]] = [
+            [".worktrees"], ["worktrees"], ["client/worktrees"], ["/client/worktrees"],
+            [".client/worktrees/"], [".client//worktrees"], [".client/../worktrees"],
+            [".client/./worktrees"], [".GIT/worktrees"], [".client/.GiT/worktrees"],
+            [".worktrees/branches"], [".client/.GIT-WORKTREES/branches"],
+            [".client/.worktrees/branches"], [".client/work*trees"], [".client/work?trees"],
+            [".client/[worktrees]"], [".client\\worktrees"], [".client/work trees"],
+            [".client/worktrees\n"], [".client/worktrees\u{0000}"], [".client/worktrees."],
+            [".client./worktrees"], [".client/GIT~1/worktrees"], [".client/COM1.log"],
+            [".client/LPT0"], [".client/NUL"], [".client/worktrees:stream"],
+            [".client/worktrees/" + String(repeating: "x", count: 110)],
+            (1...9).map { ".client/worktrees-\($0)" }
+        ]
+        for (index, paths) in invalidPaths.enumerated() {
+            let id = "invalid-worktrees-\(index)"
+            try installPack(directoryName: id, manifestJSON: repoWorktreeManifest(id: id, paths: paths))
+        }
+        try installPack(
+            directoryName: "null-worktrees",
+            manifestJSON: repoWorktreeManifest(id: "null-worktrees", paths: NSNull())
+        )
+
+        let result = makeLoader().loadAndMerge(
+            builtInProfiles: builtInProfiles(),
+            builtInInstallSpecs: builtInInstallSpecs()
+        )
+
+        XCTAssertEqual(result.snapshots.count, invalidPaths.count + 1)
+        for snapshot in result.snapshots {
+            XCTAssertEqual(snapshot.status, .error, snapshot.id)
+            XCTAssertEqual(snapshot.errorMessage, LocalizedMessage(key: "plugin.error.invalidManifest"), snapshot.id)
+        }
+        XCTAssertFalse(result.mergedProfiles.contains { $0.id.hasPrefix("invalid-worktrees-") || $0.id == "null-worktrees" })
+    }
+
+    func testMergesRepoWorktreePathsWithPlatformPathCasing() throws {
+        try installPack(
+            directoryName: "worktree-client",
+            manifestJSON: repoWorktreeManifest(
+                id: "worktree-client",
+                paths: [".client/worktrees", ".client/worktrees", ".Client/worktrees"]
+            )
+        )
+        try installPack(
+            directoryName: "worktree-extension",
+            manifestJSON: repoWorktreeManifest(
+                id: "worktree-extension",
+                paths: [".client/worktrees", ".client/run/trees", ".client/run/trees"],
+                extensionTarget: "worktree-client"
+            )
+        )
+        try installPack(
+            directoryName: "worktree-extension-next",
+            manifestJSON: repoWorktreeManifest(
+                id: "worktree-extension-next",
+                paths: [".client/run/trees", ".client/nested/worktrees"],
+                extensionTarget: "worktree-client"
+            )
+        )
+        try installPack(
+            directoryName: "legacy-worktree-client",
+            manifestJSON: repoWorktreeManifest(id: "legacy-worktree-client", paths: nil)
+        )
+
+        for caseInsensitive in [false, true] {
+            let casePlatform = SandboxPlatformAdapter(
+                wrapping: platform,
+                pathsAreCaseInsensitive: caseInsensitive
+            )
+            let result = ClientPackLoader(platform: casePlatform, safetyGuard: safetyGuard, store: store)
+                .loadAndMerge(builtInProfiles: [], builtInInstallSpecs: [:])
+
+            XCTAssertEqual(result.snapshots.map(\.status), [.active, .active, .active, .active])
+            let profile = try XCTUnwrap(result.mergedProfiles.first { $0.id == "worktree-client" })
+            XCTAssertEqual(
+                profile.repoWorktreePaths,
+                caseInsensitive
+                    ? [".client/worktrees", ".client/run/trees", ".client/nested/worktrees"]
+                    : [".client/worktrees", ".Client/worktrees", ".client/run/trees", ".client/nested/worktrees"]
+            )
+            let legacy = try XCTUnwrap(result.mergedProfiles.first { $0.id == "legacy-worktree-client" })
+            XCTAssertEqual(legacy.repoWorktreePaths, [])
+        }
+    }
+
+    func testDecodesLegacyProfileWithoutRepoWorktreePaths() throws {
+        let legacy = Data("""
+        {
+          "id": "legacy", "name": "Legacy", "symbolName": "sparkles", "accentToken": "legacy",
+          "description": "Legacy", "protectedSummary": "Protected", "rules": [], "isCustom": false
+        }
+        """.utf8)
+
+        let profile = try JSONDecoder().decode(AIClientProfile.self, from: legacy)
+
+        XCTAssertEqual(profile.repoWorktreePaths, [])
+    }
+
+    func testBuiltInProfilesIncludeDeclaredRepoWorktreePaths() throws {
+        let expected = [
+            "claude-code": ".claude/worktrees", "codex": ".codex/worktrees", "cursor": ".cursor/worktrees",
+            "opencode": ".opencode/worktrees", "qwen-code": ".qwen/worktrees", "windsurf": ".windsurf/worktrees"
+        ]
+        let profiles = builtInProfiles()
+        for (id, path) in expected {
+            let profile = try XCTUnwrap(profiles.first { $0.id == id })
+            XCTAssertEqual(profile.repoWorktreePaths, [path], id)
+        }
+    }
+
+    func testRejectsRuntimeOnlyRepoWorktreeSafetyProfile() throws {
+        try installPack(
+            directoryName: "private-worktree-profile",
+            manifestJSON: repoWorktreeManifest(id: "private-worktree-profile", paths: nil, safetyProfile: "repoWorktree")
+        )
+
+        let result = makeLoader().loadAndMerge(builtInProfiles: [], builtInInstallSpecs: [:])
+
+        let snapshot = try XCTUnwrap(result.snapshots.first)
+        XCTAssertEqual(snapshot.status, .error)
+        XCTAssertEqual(snapshot.errorMessage, LocalizedMessage(key: "plugin.error.invalidManifest"))
+        XCTAssertTrue(result.mergedProfiles.isEmpty)
+    }
+
+    private func repoWorktreeManifest(
+        id: String,
+        paths: Any?,
+        extensionTarget: String? = nil,
+        safetyProfile: String? = nil
+    ) throws -> String {
+        var rule: [String: String] = [
+            "id": "\(id)-cache",
+            "displayName": "Cache",
+            "path": "{home}/.\(id)/cache",
+            "category": "cache",
+            "mode": "directory",
+            "explanation": "cache"
+        ]
+        rule["safetyProfile"] = safetyProfile
+        var manifest: [String: Any] = [
+            "schemaVersion": "1.0",
+            "id": id,
+            "kind": extensionTarget == nil ? "client" : "extension",
+            "version": "1.0.0",
+            "minCoreVersion": "2.0.0",
+            "name": id,
+            "description": "Repo worktree test pack",
+            "platforms": ["macos": ["rules": [rule]], "windows": ["rules": [rule]], "linux": ["rules": [rule]]]
+        ]
+        manifest["repoWorktreePaths"] = paths
+        if let extensionTarget {
+            manifest["extendsClientId"] = extensionTarget
+        } else {
+            manifest["protectedSummary"] = "Protected"
+        }
+        return String(decoding: try JSONSerialization.data(withJSONObject: manifest), as: UTF8.self)
+    }
 }

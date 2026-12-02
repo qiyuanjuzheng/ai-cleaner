@@ -10,6 +10,7 @@
   "protectedSummary": "已锁定保护 ~/.claude.json、settings.json、CLAUDE.md、各项目 memory/、sessions-index.json、skills、plugins、hooks 与 history.jsonl",
   "symbolName": "terminal",
   "accentToken": "claude",
+  "repoWorktreePaths": [".claude/worktrees"],
   "tempSignatures": [
     {
       "prefix": "claude-"

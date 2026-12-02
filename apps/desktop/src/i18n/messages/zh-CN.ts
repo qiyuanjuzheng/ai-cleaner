@@ -181,6 +181,7 @@ export const zhCN = {
   'items.row.recentModified': '近期修改',
   'items.badge.tmpSystem': '临时文件（/tmp）',
   'items.badge.tmpUser': '临时文件（系统临时目录）',
+  'items.badge.repoWorktree': '仓库内 Worktree',
 
   // Modals: TrashConfirmation, RiskConfirm, AddCustomDir, FullTitle, Update
   'trashModal.title': '确认移入{trash}',
@@ -357,6 +358,13 @@ export const zhCN = {
   'core.session.stale': '超过 {days} 天未活跃的历史会话，确认无需保留后可勾选清理。',
   'core.session.orphanArtifact': '未找到关联会话（可能已删除或归档）· 单次对话产生的本地产物与草稿目录。',
   'core.workspace.uncommittedChanges': '工作树包含未提交改动，请确认无需保留后再逐条勾选；移入废纸篓后将自动注销 Git worktree 登记。',
+  'core.workspace.unmergedCommits': '当前工作树包含无法从任何其他本地分支或本地远程跟踪引用到达的提交。请确认无需保留后再逐条勾选。',
+  'core.workspace.dirtyAndUnmerged': '当前工作树包含未提交改动，也包含无法从任何其他本地分支或本地远程跟踪引用到达的提交。请确认无需保留后再逐条勾选。',
+  'core.workspace.repoWorktree': '请确认无需保留后再逐条勾选。通过复核后，仅将选中的工作目录及其 Git worktree 登记移入废纸篓。',
+  'core.workspace.repoUncommittedChanges': '当前工作树包含未提交改动。请确认无需保留后再逐条勾选。通过复核后，仅将选中的工作目录及其 Git worktree 登记移入废纸篓。',
+  'core.workspace.repoUnmergedCommits': '当前工作树包含无法从任何其他本地分支或本地远程跟踪引用到达的提交。请确认无需保留后再逐条勾选。通过复核后，仅将选中的工作目录及其 Git worktree 登记移入废纸篓。',
+  'core.workspace.repoDirtyAndUnmerged': '当前工作树包含未提交改动，也包含无法从任何其他本地分支或本地远程跟踪引用到达的提交。请确认无需保留后再逐条勾选。通过复核后，仅将选中的工作目录及其 Git worktree 登记移入废纸篓。',
+  'core.workspace.repoStatusUnknown': '无法通过 Git 核实工作树的改动或提交可达性。请检查工作树内容，再逐条勾选。通过复核后，仅将选中的工作目录及其 Git worktree 登记移入废纸篓。',
   'core.workspace.completedWorktree': '已完成的历史任务沙箱，移入废纸篓后将自动清理对应的 Git worktree 登记，确认无需保留后可勾选清理。',
   'core.workspace.gitWorktree': '隔离 Git worktree 工作目录，移入废纸篓后将自动注销主仓库 worktree 登记，请确认分支已合并后再逐条勾选。',
   'core.workspace.completed': '已完成的历史任务沙箱目录，确认无需保留后可勾选移入废纸篓。',
@@ -451,6 +459,8 @@ export const zhCN = {
   'safety.genericUserRootUninstallBlocked': '不能整体移除通用目录：{path}',
   'safety.workspace.activeTaskLock': '任务目录正在被进程使用（检测到活跃锁文件），请等待任务结束后再清理',
   'safety.worktree.locked': 'Git worktree 已被锁定，请先解除锁定后再清理',
+  'safety.worktree.nestedRepository': '此工作树包含嵌套的 Git 仓库。为保护仓库内容，已阻止清理。',
+  'safety.worktree.activeGitLock': '检测到活跃的 Git 锁。请等待 Git 操作结束后重新扫描。',
 
   // Tauri Host & RPC error messages
   'host.locale.invalid': '不支持的语言标识：{locale}',

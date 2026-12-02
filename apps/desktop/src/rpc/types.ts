@@ -184,7 +184,7 @@ export interface CleanableItemDTO {
   bulkSelectable: boolean;
   selected: boolean;
   sourceBadge?: string;
-  sourceBadgeKey?: 'tmpSystem' | 'tmpUser' | string;
+  sourceBadgeKey?: 'tmpSystem' | 'tmpUser' | 'repoWorktree' | string;
   isRecentlyModified: boolean;
   isSessionArtifact: boolean;
   isDirectory: boolean;

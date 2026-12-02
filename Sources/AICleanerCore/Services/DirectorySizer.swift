@@ -92,7 +92,7 @@ public struct DirectorySizer: Sendable {
                     try platform.contentsOfDirectory(at: currentDir)
                 }
             } catch {
-                if safetyGuard != nil && platform.platform != .macos {
+                if safetyGuard != nil && (platform.platform != .macos || safetyProfile == .repoWorktree) {
                     protectedReason = "无法检查目录：\(currentDir.lastPathComponent)"
                 }
                 continue
@@ -103,7 +103,7 @@ public struct DirectorySizer: Sendable {
                     break
                 }
                 guard let identity = try? platform.identity(at: childURL) else {
-                    if safetyGuard != nil && platform.platform != .macos {
+                    if safetyGuard != nil && (platform.platform != .macos || safetyProfile == .repoWorktree) {
                         protectedReason = "无法检查目录内的条目：\(childURL.lastPathComponent)"
                         break
                     }
@@ -114,14 +114,16 @@ public struct DirectorySizer: Sendable {
                 let childIsDir = identity.kind == .directory
 
                 if let safetyGuard {
-                    if platform.platform == .linux && childIsDir && identity.volumeID != rootIdentity.volumeID {
+                    if (platform.platform == .linux || safetyProfile == .repoWorktree)
+                        && childIsDir && identity.volumeID != rootIdentity.volumeID {
                         protectedReason = "目录内包含其他挂载卷：\(childURL.lastPathComponent)"
                         break
                     }
                     let decision = safetyGuard.validateDescendant(
                         at: childURL,
                         identity: identity,
-                        safetyProfile: safetyProfile
+                        safetyProfile: safetyProfile,
+                        worktreeRoot: url
                     )
                     if let reason = decision.blockReason {
                         protectedReason = "\(childURL.lastPathComponent)：\(reason)"

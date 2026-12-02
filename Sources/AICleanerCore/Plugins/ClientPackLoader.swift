@@ -119,8 +119,9 @@ public struct ClientPackLoader: Sendable {
             case let .success(ruleOutcome):
                 let validRules = ruleOutcome.validRules
                 let droppedRules = ruleOutcome.droppedRules
+                let repoWorktreePaths = additionalRepoWorktreePaths(manifest.repoWorktreePaths, existing: [])
 
-                if !validRules.isEmpty {
+                if !validRules.isEmpty || !repoWorktreePaths.isEmpty {
                     let profile = AIClientProfile(
                         id: manifest.id,
                         name: manifest.name,
@@ -132,7 +133,8 @@ public struct ClientPackLoader: Sendable {
                         tempSignatures: manifest.tempSignatures ?? [],
                         isCustom: false,
                         customDirectoryID: nil,
-                        kind: .builtInClient
+                        kind: .builtInClient,
+                        repoWorktreePaths: repoWorktreePaths
                     )
                     profileIndexByID[manifest.id] = mergedProfiles.count
                     mergedProfiles.append(profile)
@@ -225,7 +227,11 @@ public struct ClientPackLoader: Sendable {
                 let extraSignatures = (manifest.tempSignatures ?? []).filter {
                     !targetProfile.tempSignatures.contains($0)
                 }
-                if !appendedRules.isEmpty || !extraSignatures.isEmpty {
+                let extraRepoWorktreePaths = additionalRepoWorktreePaths(
+                    manifest.repoWorktreePaths,
+                    existing: targetProfile.repoWorktreePaths
+                )
+                if !appendedRules.isEmpty || !extraSignatures.isEmpty || !extraRepoWorktreePaths.isEmpty {
                     mergedProfiles[targetIndex] = AIClientProfile(
                         id: targetProfile.id,
                         name: targetProfile.name,
@@ -237,7 +243,8 @@ public struct ClientPackLoader: Sendable {
                         tempSignatures: targetProfile.tempSignatures + extraSignatures,
                         isCustom: targetProfile.isCustom,
                         customDirectoryID: targetProfile.customDirectoryID,
-                        kind: targetProfile.kind
+                        kind: targetProfile.kind,
+                        repoWorktreePaths: targetProfile.repoWorktreePaths + extraRepoWorktreePaths
                     )
                 }
 
@@ -529,6 +536,16 @@ public struct ClientPackLoader: Sendable {
             }
         }
 
+        if manifest.repoWorktreePaths.count > 8 || !manifest.repoWorktreePaths.allSatisfy(Self.isValidRepoWorktreePath) {
+            return .finalized(
+                makeErrorSnapshot(
+                    from: parsed,
+                    reason: "插件 repoWorktreePaths 配置无效",
+                    message: LocalizedMessage(key: "plugin.error.invalidManifest")
+                )
+            )
+        }
+
         let validPlatformKeys: Set<String> = ["macos", "windows", "linux"]
         if manifest.platforms.isEmpty || !Set(manifest.platforms.keys).isSubset(of: validPlatformKeys) {
             return .finalized(
@@ -733,6 +750,14 @@ public struct ClientPackLoader: Sendable {
             }
 
             let safetyProfile = rawRule.safetyProfile ?? .standard
+            guard safetyProfile == .standard || safetyProfile == .ephemeralWorkspace else {
+                return .failure(
+                    RuleCompileError(
+                        reason: "规则「\(rawRule.id)」的 safetyProfile 配置无效",
+                        message: LocalizedMessage(key: "plugin.error.invalidManifest")
+                    )
+                )
+            }
             let anyMarkers = rawRule.anyMarkers ?? []
             if mode == .taskWorkspaces {
                 if anyMarkers.isEmpty {
@@ -1160,6 +1185,41 @@ public struct ClientPackLoader: Sendable {
         return true
     }
 
+    private func additionalRepoWorktreePaths(_ paths: [String], existing: [String]) -> [String] {
+        func key(_ path: String) -> String {
+            platform.pathsAreCaseInsensitive ? path.lowercased() : path
+        }
+        var seen = Set(existing.map(key))
+        return paths.filter { seen.insert(key($0)).inserted }
+    }
+
+    /// Mirrors the portable path constraints in client-pack-v1.schema.json.
+    private static func isValidRepoWorktreePath(_ path: String) -> Bool {
+        func isASCIIAlphanumeric(_ byte: UInt8) -> Bool {
+            (0x30...0x39).contains(byte) || (0x41...0x5A).contains(byte) || (0x61...0x7A).contains(byte)
+        }
+        guard (3...120).contains(path.utf8.count) else { return false }
+        let segments = path.split(separator: "/", omittingEmptySubsequences: false)
+        guard segments.count >= 2, let first = segments.first, first.hasPrefix("."),
+              first.utf8.dropFirst().contains(where: isASCIIAlphanumeric) else { return false }
+
+        let reservedSegments: Set<String> = [".git", ".worktrees", ".git-worktrees"]
+        let reservedDevices: Set<Substring> = ["con", "prn", "aux", "nul"]
+        for segment in segments {
+            guard !segment.isEmpty, !segment.hasSuffix("."),
+                  segment.utf8.allSatisfy({ isASCIIAlphanumeric($0) || $0 == 0x2E || $0 == 0x2D || $0 == 0x5F }) else {
+                return false
+            }
+            let lowercased = segment.lowercased()
+            guard !reservedSegments.contains(lowercased) else { return false }
+            let stem = lowercased.prefix { $0 != "." }
+            let numberedDevice = stem.count == 4 && stem.last?.isNumber == true
+                && (stem.hasPrefix("com") || stem.hasPrefix("lpt"))
+            guard !reservedDevices.contains(stem), !numberedDevice else { return false }
+        }
+        return true
+    }
+
     private static func isValidTempSignature(_ signature: TempSignatureMatcher) -> Bool {
         func isValidPart(_ value: String, minLength: Int, maxLength: Int) -> Bool {
             guard value.count >= minLength, value.count <= maxLength, value != ".", value != ".." else {
@@ -1323,7 +1383,35 @@ public struct ClientPackLoader: Sendable {
         let symbolName: String?
         let accentColor: String?
         let tempSignatures: [TempSignatureMatcher]?
+        let repoWorktreePaths: [String]
         let platforms: [String: RawPlatformEntry]
+
+        private enum CodingKeys: String, CodingKey {
+            case schemaVersion, id, kind, extendsClientId, version, minCoreVersion, name, author, homepage
+            case description, protectedSummary, symbolName, accentColor, tempSignatures, repoWorktreePaths, platforms
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            schemaVersion = try container.decode(String.self, forKey: .schemaVersion)
+            id = try container.decode(String.self, forKey: .id)
+            kind = try container.decode(PluginKind.self, forKey: .kind)
+            extendsClientId = try container.decodeIfPresent(String.self, forKey: .extendsClientId)
+            version = try container.decode(String.self, forKey: .version)
+            minCoreVersion = try container.decode(String.self, forKey: .minCoreVersion)
+            name = try container.decode(String.self, forKey: .name)
+            author = try container.decodeIfPresent(String.self, forKey: .author)
+            homepage = try container.decodeIfPresent(String.self, forKey: .homepage)
+            description = try container.decode(String.self, forKey: .description)
+            protectedSummary = try container.decodeIfPresent(String.self, forKey: .protectedSummary)
+            symbolName = try container.decodeIfPresent(String.self, forKey: .symbolName)
+            accentColor = try container.decodeIfPresent(String.self, forKey: .accentColor)
+            tempSignatures = try container.decodeIfPresent([TempSignatureMatcher].self, forKey: .tempSignatures)
+            repoWorktreePaths = container.contains(.repoWorktreePaths)
+                ? try container.decode([String].self, forKey: .repoWorktreePaths)
+                : []
+            platforms = try container.decode([String: RawPlatformEntry].self, forKey: .platforms)
+        }
     }
 
     private struct RawPlatformEntry: Decodable {

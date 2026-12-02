@@ -54,22 +54,23 @@ public struct FileCleanupSnapshot: Hashable, Sendable {
 
     public static func capture(
         at rawURL: URL,
-        platform: any PlatformAdapter
+        platform: any PlatformAdapter,
+        isCancelled: () -> Bool = { Task.isCancelled }
     ) -> Self? {
         let url = SafetyGuard.normalizeTempPath(rawURL, platform: platform).standardizedFileURL
-        guard let root = Entry(at: url, platform: platform) else { return nil }
+        guard !isCancelled(), let root = Entry(at: url, platform: platform) else { return nil }
         var latest: FileTimestamp? = root.isRegularFile ? root.modified : nil
         var descendants: [String: Entry] = [:]
 
         if root.isDirectory {
             var stack: [URL] = [url]
             while let currentDir = stack.popLast() {
-                guard !Task.isCancelled,
+                guard !isCancelled(),
                       let children = try? platform.contentsOfDirectory(at: currentDir) else {
                     return nil
                 }
                 for child in children {
-                    guard !Task.isCancelled,
+                    guard !isCancelled(),
                           let entry = Entry(at: child, platform: platform) else {
                         return nil
                     }

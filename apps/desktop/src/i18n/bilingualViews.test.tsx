@@ -86,6 +86,33 @@ function makeTempStructuredItem(): CleanableItemDTO {
   };
 }
 
+function makeRepoWorktreeItem(
+  name: string,
+  safetyKey: 'core.workspace.unmergedCommits' | 'core.workspace.dirtyAndUnmerged',
+  sourceBadgeKey?: 'repoWorktree',
+): CleanableItemDTO {
+  return {
+    ...makeBuiltInCacheItem(),
+    id: `item-worktree-${name}`,
+    clientId: 'claude-code',
+    clientName: 'Claude Code',
+    ruleId: 'claude-code-repo-worktrees',
+    displayName: `sample-repo / ${name}`,
+    preferredTitle: `sample-repo / ${name}`,
+    fileName: name,
+    path: `/Users/demo/sample-repo/.claude/worktrees/${name}`,
+    sizeBytes: 2048,
+    category: 'sessions',
+    recommendation: 'reviewSuggested',
+    safetyNote: '工作树包含需要检查的本地提交。',
+    safetyNoteMessage: { key: safetyKey },
+    sourceBadge: '仓库内 Worktree',
+    sourceBadgeKey,
+    requiresIndividualSelection: true,
+    bulkSelectable: false,
+  };
+}
+
 function makeClientSummary(): ClientSummaryDTO {
   return {
     id: 'cursor',
@@ -105,7 +132,7 @@ function makeClientSummary(): ClientSummaryDTO {
   };
 }
 
-function makeReportSummary(): ReportSummaryDTO {
+function makeReportSummary(overrides: Partial<ReportSummaryDTO> = {}): ReportSummaryDTO {
   return {
     scannedAt: '2026-11-30T08:00:02Z',
     totalBuiltInProfilesCount: 40,
@@ -120,15 +147,32 @@ function makeReportSummary(): ReportSummaryDTO {
     totalRecommendedCount: 1,
     totalReviewSuggestedCount: 1,
     totalProtectedItemCount: 0,
+    ...overrides,
   };
 }
 
 describe('English views and modals', () => {
-  it('renders core views and modals in English with zero residual CJK characters', async () => {
+  it('renders core views and modals in English with zero residual CJK characters', async ({ onTestFinished }) => {
+    // Give the real virtual list a measurable viewport in jsdom.
+    const viewportHeight = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(function (this: Element) {
+      return this.classList.contains('virtual-list-viewport') ? 500 : 0;
+    });
+    onTestFinished(() => { viewportHeight.mockRestore(); });
+
     const item = makeBuiltInCacheItem();
     const tempItem = makeTempStructuredItem();
+    const unmergedWorktree = makeRepoWorktreeItem(
+      'unmerged', 'core.workspace.unmergedCommits', 'repoWorktree',
+    );
+    const dirtyWorktree = makeRepoWorktreeItem('dirty-unmerged', 'core.workspace.dirtyAndUnmerged');
     const client = makeClientSummary();
-    const summary = makeReportSummary();
+    const summary = makeReportSummary({
+      totalSizeBytes: 15_008_192,
+      reviewSuggestedSizeBytes: 8192,
+      totalDiskFootprintBytes: 15_008_192,
+      totalItemCount: 4,
+      totalReviewSuggestedCount: 3,
+    });
 
     const uninstallPreview: UninstallPreviewResponse = {
       confirmationToken: 'tok-1',
@@ -207,8 +251,8 @@ describe('English views and modals', () => {
             scopeStats={{
               recommendedBytes: 15_000_000,
               recommendedCount: 1,
-              reviewBytes: 4096,
-              reviewCount: 1,
+              reviewBytes: 8192,
+              reviewCount: 3,
               protectedBytes: 0,
               protectedCount: 0,
             }}
@@ -229,13 +273,13 @@ describe('English views and modals', () => {
               },
               {
                 recommendation: 'reviewSuggested',
-                itemCount: 1,
-                totalBytes: 4096,
+                itemCount: 3,
+                totalBytes: 8192,
                 allBulkSelected: false,
               },
             ]}
-            total={2}
-            pageItems={new Map([[0, [item, tempItem]]])}
+            total={4}
+            pageItems={new Map([[0, [item, tempItem, unmergedWorktree, dirtyWorktree]]])}
             inFlightPages={new Set()}
             platform="macos"
             effectiveTheme="light"
@@ -419,8 +463,15 @@ describe('English views and modals', () => {
     expect(screen.getAllByText('Excluded').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Move to Trash').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Other AI Tool Temp Files').length).toBeGreaterThan(0);
-    expect(screen.getByText(/Modified recently \(within 24h\)/i)).toBeInTheDocument();
+    expect(screen.getByTitle(/Modified recently \(within 24h\)/i)).toBeInTheDocument();
     expect(screen.getByText('Cursor App Data')).toBeInTheDocument();
+    expect(screen.getAllByText('Repo Worktree')).toHaveLength(2);
+    expect(screen.getByTitle(
+      /contains commits unreachable from any other local branch or local remote-tracking ref/i,
+    )).toBeInTheDocument();
+    expect(screen.getByTitle(
+      /has uncommitted changes and commits unreachable from any other local branch or local remote-tracking ref/i,
+    )).toBeInTheDocument();
 
     // Zero leftover CJK characters anywhere in the English DOM
     const visibleText = container.textContent ?? '';
@@ -773,6 +824,12 @@ describe('Live language switching in App', () => {
         (f) => Array.isArray(f.matchingCategories) && f.matchingCategories.includes('cache')
       );
       expect(hasHint).toBe(true);
+    });
+
+    // The sidecar recognizes the localized source badge as an item search term.
+    fireEvent.change(searchInput, { target: { value: 'Repo Worktree' } });
+    await waitFor(() => {
+      expect(itemsQueryFilters).toContainEqual(expect.objectContaining({ search: 'Repo Worktree' }));
     });
 
     // Switch back to zh-CN without rescanning

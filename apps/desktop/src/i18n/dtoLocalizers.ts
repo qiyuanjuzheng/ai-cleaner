@@ -156,6 +156,7 @@ export function localizeItem(
 ): LocalizedItemFields {
   const { locale, t, resolveLocalizedMessage } = translator;
   const clientName = localizeClientName(item.clientId, item.clientName, t, locale);
+  const isRepoWorktree = item.sourceBadgeKey === 'repoWorktree' || item.sourceBadge === '仓库内 Worktree';
 
   if (locale === 'zh-CN') {
     const pluginRuleCopy = !hasOwn(EN_RULE_COPY, item.ruleId)
@@ -188,7 +189,7 @@ export function localizeItem(
       preferredTitle,
       safetyNote,
       hardProtectionReason: item.hardProtectionReason,
-      sourceBadge: item.sourceBadge,
+      sourceBadge: isRepoWorktree ? t('items.badge.repoWorktree') : item.sourceBadge,
       clientName,
     };
   }
@@ -243,6 +244,8 @@ export function localizeItem(
     sourceBadge = t('items.badge.tmpSystem');
   } else if (item.sourceBadgeKey === 'tmpUser') {
     sourceBadge = t('items.badge.tmpUser');
+  } else if (isRepoWorktree) {
+    sourceBadge = t('items.badge.repoWorktree');
   } else if (item.sourceBadge === '临时文件（/tmp）') {
     sourceBadge = t('items.badge.tmpSystem');
   } else if (item.sourceBadge === '临时文件（系统临时目录）') {

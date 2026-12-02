@@ -116,7 +116,8 @@ public struct ScanItemFilter: Sendable {
             item.preferredDisplayTitle, item.sessionTitle, item.sessionProjectName, item.displayName,
             item.fileName, item.url.path, item.clientName, item.category.displayName,
             item.recommendation.displayName, item.safetyNote, item.sourceBadge,
-            item.isRecentlyModified ? "近期修改" : nil
+            item.isRecentlyModified ? "近期修改" : nil,
+            item.sourceBadgeKey == RepoWorktreeScanner.badgeKey ? "repo worktree" : nil
         ]
         return fields.compactMap { $0 }.joined(separator: "\u{1F}").lowercased()
     }

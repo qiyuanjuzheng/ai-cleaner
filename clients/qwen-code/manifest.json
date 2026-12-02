@@ -10,6 +10,7 @@
   "protectedSummary": "已锁定保护 ~/.qwen/settings.json 与 oauth_creds.json 登录凭据",
   "symbolName": "terminal",
   "accentToken": "qwenCode",
+  "repoWorktreePaths": [".qwen/worktrees"],
   "platforms": {
     "macos": {
       "rules": [

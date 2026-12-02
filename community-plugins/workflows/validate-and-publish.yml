@@ -6,7 +6,7 @@
 #   - `plugins/<plugin-id>/manifest.json` (plus optional `logo*.png` and `i18n/{en,zh-CN}.json`)
 #   - `scripts/validate-client-pack.py` (synced from `qiyuanjuzheng/ai-cleaner`)
 #   - `protocol/{rules-v1,install-rules-v1,client-pack-v1,registry-v1}.schema.json`
-#   - `rules/{macos,windows,linux}.json` (built-in catalog for ID collision & template checks)
+#   - `clients/{_order,_templates}.json` (built-in catalog for ID collision & template checks)
 
 name: Validate and publish community plugin registry
 
@@ -16,7 +16,7 @@ on:
     paths:
       - 'plugins/**'
       - 'protocol/**'
-      - 'rules/**'
+      - 'clients/**'
       - 'scripts/validate-client-pack.py'
       - '.github/workflows/validate-and-publish.yml'
   push:
@@ -24,7 +24,7 @@ on:
     paths:
       - 'plugins/**'
       - 'protocol/**'
-      - 'rules/**'
+      - 'clients/**'
       - 'scripts/validate-client-pack.py'
       - '.github/workflows/validate-and-publish.yml'
   workflow_dispatch:

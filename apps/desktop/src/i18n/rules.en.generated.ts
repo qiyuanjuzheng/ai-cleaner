@@ -163,10 +163,6 @@ export const EN_PROFILE_COPY: Readonly<Record<string, LocalizedProfileCopy>> = {
     "description": "Chat sessions, one-off task workspaces, trace logs, and caches for Tencent WorkBuddy / CodeBuddy",
     "protectedSummary": "Protected: binaries runtime, plugins, skills, security credentials, and workbuddy.db"
   },
-  "workdaddy": {
-    "description": "Runtime logs, updater packages, and state caches for the WorkDaddy desktop assistant",
-    "protectedSummary": "Protected: accounts credentials, credit-usage.db, and automations.json"
-  },
   "yuanbao": {
     "description": "Caches and runtime logs for the Tencent Yuanbao desktop client",
     "protectedSummary": "Protected: Cookies, Local Storage, Session Storage, and account configuration"
@@ -2546,34 +2542,6 @@ export const EN_RULE_COPY: Readonly<Record<string, LocalizedRuleCopy>> = {
     "displayName": "Session Rollback Snapshots (workspace/sessions)",
     "explanation": "File backups created when sessions modify files. Safe to select once recovery is no longer needed."
   },
-  "workdaddy-daemon-log": {
-    "displayName": "Daemon Log (daemon.log)",
-    "explanation": "WorkDaddy background daemon runtime log. Recommended to clean regularly."
-  },
-  "workdaddy-discovery-cache": {
-    "displayName": "Automation Discovery Cache",
-    "explanation": "Rebuildable cached index files. Recommended to clean."
-  },
-  "workdaddy-launcher-log": {
-    "displayName": "Launcher Log (launcher.log)",
-    "explanation": "Launcher diagnostic log. Recommended to clean."
-  },
-  "workdaddy-protected-accounts": {
-    "displayName": "Accounts & Credentials (accounts)",
-    "explanation": "Signed-in accounts and authorization data. Locked and protected."
-  },
-  "workdaddy-protected-automations": {
-    "displayName": "Automation Config (automations.json)",
-    "explanation": "User-configured automation tasks. Locked and protected."
-  },
-  "workdaddy-protected-db": {
-    "displayName": "Usage Database (credit-usage.db)",
-    "explanation": "Local usage tracking database. Not recommended to clean."
-  },
-  "workdaddy-update": {
-    "displayName": "Auto-Update Cache (update)",
-    "explanation": "Update check and temporary installer cache. Recommended to clean."
-  },
   "yuanbao-app-logs": {
     "displayName": "Application Runtime Logs",
     "explanation": "Date-archived client runtime logs. Cleaning them does not affect user data."
@@ -2957,7 +2925,6 @@ export const EN_INSTALL_ENTRY_NAMES: Readonly<Record<string, string>> = {
   "lnx-windsurf-config": "Windsurf App Data",
   "lnx-workbuddy-ai-home": "WorkBuddy AI Data (~/.workbuddy-ai)",
   "lnx-workbuddy-home": "WorkBuddy Data (~/.workbuddy)",
-  "lnx-workdaddy-config": "WorkDaddy Config Data",
   "lnx-zcode-home": "ZCode Data (~/.zcode)",
   "lnx-zed-config": "Zed Config (~/.config/zed)",
   "lnx-zed-data": "Zed Local Data",
@@ -3120,8 +3087,6 @@ export const EN_INSTALL_ENTRY_NAMES: Readonly<Record<string, string>> = {
   "win-workbuddy-app": "WorkBuddy",
   "win-workbuddy-appdata": "WorkBuddy App Data",
   "win-workbuddy-home": "WorkBuddy Data (.workbuddy)",
-  "win-workdaddy-app": "WorkDaddy",
-  "win-workdaddy-appdata": "WorkDaddy App Data",
   "win-yuanbao-app": "Yuanbao",
   "win-yuanbao-appdata": "Yuanbao App Data",
   "win-zcode-app": "ZCode",
@@ -3140,8 +3105,6 @@ export const EN_INSTALL_ENTRY_NAMES: Readonly<Record<string, string>> = {
   "workbuddy-app": "WorkBuddy",
   "workbuddy-app-support": "WorkBuddy App Data",
   "workbuddy-home": "WorkBuddy Data (~/.workbuddy)",
-  "workdaddy-app": "WorkDaddy",
-  "workdaddy-app-support": "WorkDaddy App Data",
   "yuanbao-app": "Yuanbao",
   "yuanbao-app-support": "Yuanbao App Data",
   "yuanbao-http-storage": "HTTP Storage",

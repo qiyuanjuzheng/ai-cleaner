@@ -63,7 +63,6 @@
   --p-accent-chatgpt: #1b9d73;
   --p-accent-workbuddy: #178bff;
   --p-accent-doubao: #5284ff;
-  --p-accent-workdaddy: #9075fa;
   --p-accent-deepseek: #5786fa;
   --p-accent-trae: #1b9d7a;
   --p-accent-qoder: #e26506;
@@ -154,7 +153,6 @@
   --client-accent-chatgpt: var(--p-accent-chatgpt);
   --client-accent-workbuddy: var(--p-accent-workbuddy);
   --client-accent-doubao: var(--p-accent-doubao);
-  --client-accent-workdaddy: var(--p-accent-workdaddy);
   --client-accent-deepseek: var(--p-accent-deepseek);
   --client-accent-trae: var(--p-accent-trae);
   --client-accent-qoder: var(--p-accent-qoder);
@@ -300,7 +298,6 @@
   --p-accent-chatgpt: #24d199;
   --p-accent-workbuddy: #3d9eff;
   --p-accent-doubao: #618fff;
-  --p-accent-workdaddy: #947afa;
   --p-accent-deepseek: #5c8afa;
   --p-accent-trae: #24d1a3;
   --p-accent-qoder: #fa8f3d;
@@ -391,7 +388,6 @@
   --client-accent-chatgpt: var(--p-accent-chatgpt);
   --client-accent-workbuddy: var(--p-accent-workbuddy);
   --client-accent-doubao: var(--p-accent-doubao);
-  --client-accent-workdaddy: var(--p-accent-workdaddy);
   --client-accent-deepseek: var(--p-accent-deepseek);
   --client-accent-trae: var(--p-accent-trae);
   --client-accent-qoder: var(--p-accent-qoder);
@@ -525,7 +521,6 @@
   --p-accent-chatgpt: #24d199;
   --p-accent-workbuddy: #3d9eff;
   --p-accent-doubao: #618fff;
-  --p-accent-workdaddy: #947afa;
   --p-accent-deepseek: #5c8afa;
   --p-accent-trae: #24d1a3;
   --p-accent-qoder: #fa8f3d;
@@ -616,7 +611,6 @@
   --client-accent-chatgpt: var(--p-accent-chatgpt);
   --client-accent-workbuddy: var(--p-accent-workbuddy);
   --client-accent-doubao: var(--p-accent-doubao);
-  --client-accent-workdaddy: var(--p-accent-workdaddy);
   --client-accent-deepseek: var(--p-accent-deepseek);
   --client-accent-trae: var(--p-accent-trae);
   --client-accent-qoder: var(--p-accent-qoder);

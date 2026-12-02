@@ -4,7 +4,7 @@ Guidance for AI coding agents working in the **AI Cleaner** repository.
 
 ## 1. Project Overview
 
-**AI Cleaner** is a cross-platform desktop application (macOS, Windows, Linux) for scanning, safely cleaning, and uninstalling **42 built-in AI clients** (sessions, caches, logs, temporary files, and custom directories), accompanied by a static marketing website in `site/`.
+**AI Cleaner** is a cross-platform desktop application (macOS, Windows, Linux) for scanning, safely cleaning, and uninstalling **41 built-in AI clients** (plus declarative community client packs), accompanied by a static marketing website in `site/`.
 
 ### Architecture (3-Layer Desktop Stack)
 

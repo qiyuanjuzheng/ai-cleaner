@@ -1091,6 +1091,24 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
     [core, handleCoreError, localizeItem, refreshExcluded, refreshReportSnapshot, scanId, showToast, t]
   );
 
+  const handleExcludeProjectGroup = useCallback(
+    async (projectId: string, name: string) => {
+      if (!scanId || sidebarSelection.kind !== 'client') return;
+      try {
+        const res = await core.addExcludedProject(scanId, sidebarSelection.clientId, projectId);
+        if (scanIdRef.current === scanId) {
+          setReportRevision(res.reportRevision);
+          setSelectionSummary(res.selection);
+        }
+        await Promise.all([refreshReportSnapshot(scanId), refreshExcluded()]);
+        showToast(t('app.excludedToast', { name }));
+      } catch (err) {
+        handleCoreError(err);
+      }
+    },
+    [core, handleCoreError, refreshExcluded, refreshReportSnapshot, scanId, showToast, sidebarSelection, t]
+  );
+
   const handleRestoreExcluded = useCallback(
     async (id: string) => {
       try {
@@ -1119,6 +1137,8 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
       handleCoreError(err);
     }
   }, [core, handleCoreError, refreshExcluded, refreshReportSnapshot, scanId]);
+
+  const validateCustomDir = useCallback((path: string) => core.validateCustomDir(path), [core]);
 
   const handleAddCustomDir = useCallback(
     async (params: { path: string; displayName?: string; category: ScanCategory; mode: ScanTargetMode }) => {
@@ -1546,6 +1566,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
             onToggleItem={(item) => void handleToggleItem(item)}
             onToggleSection={(rec) => void handleApplySelectionOp('toggleSection', rec)}
             onToggleProjectGroup={(projectId) => void handleToggleProjectGroup(projectId)}
+            onExcludeProjectGroup={sidebarSelection.kind === 'client' ? handleExcludeProjectGroup : undefined}
             onExcludeItem={(item) => void handleExcludeItem(item)}
             onRevealItem={handleRevealItem}
             onCopyPath={handleCopyText}
@@ -1700,7 +1721,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
           platform={platform}
           onClose={() => setShowingAddCustom(false)}
           onPickDirectory={() => core.transport.pickDirectory(t('app.pickDirTitle'))}
-          onValidate={(path) => core.validateCustomDir(path)}
+          onValidate={validateCustomDir}
           onSubmit={handleAddCustomDir}
         />
       </Presence>

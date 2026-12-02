@@ -84,6 +84,13 @@ describe('virtualRows for 5,000+ items', () => {
     expect(rows[1]).toMatchObject({ kind: 'projectHeader', projectId: 'unidentified', isCollapsed: false });
     // globalItemIndex 延续了 alpha 隐藏掉的 2 条，所以 unidentified 的条目仍从 2 开始。
     expect(rows[2]).toMatchObject({ kind: 'item', globalItemIndex: 2, projectId: 'unidentified' });
+
+    // Collapsing a large project must still fetch the actual page of the following project's item.
+    const largeCollapsed = buildVirtualRows(largeGroups, [
+      { ...projectGroups[0], itemCount: 2 * ITEMS_PAGE_SIZE },
+      projectGroups[1],
+    ], collapsed);
+    expect(computeNeededPages(largeCollapsed, 0, 2, new Set(), new Set())).toEqual([2]);
   });
 
   it('computes visible and prefetch pages without duplicating loaded or in-flight pages', () => {

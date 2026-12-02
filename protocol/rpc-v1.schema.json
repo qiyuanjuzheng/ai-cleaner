@@ -23,7 +23,7 @@
         "selection.apply", "selection.confirmRisk", "trash.preview", "trash.execute",
         "uninstall.preview", "uninstall.execute",
         "history.list", "history.delete", "history.clear", "excluded.list", "excluded.add",
-        "excluded.restore", "excluded.restoreAll", "customDirs.list", "customDirs.validate",
+        "excluded.addProject", "excluded.restore", "excluded.restoreAll", "customDirs.list", "customDirs.validate",
         "customDirs.add", "customDirs.remove", "repoRoots.list", "repoRoots.validate",
         "repoRoots.add", "repoRoots.remove", "projects.list", "projects.sessions",
         "projects.setProtection", "disk.capacity", "settings.get", "settings.set",
@@ -60,6 +60,13 @@
           "then": {
             "required": ["params"],
             "properties": { "params": { "$ref": "#/$defs/selectionParams" } }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "excluded.addProject" } } },
+          "then": {
+            "required": ["params"],
+            "properties": { "params": { "$ref": "#/$defs/excludeProjectParams" } }
           }
         },
         {
@@ -251,6 +258,16 @@
         "offset": { "anyOf": [{ "$ref": "#/$defs/count" }, { "type": "null" }] },
         "limit": { "type": ["integer", "null"], "minimum": 1, "maximum": 200 }
       }
+    },
+    "excludeProjectParams": {
+      "type": "object",
+      "required": ["scanId", "clientId", "projectId"],
+      "properties": {
+        "scanId": { "type": "string", "minLength": 1 },
+        "clientId": { "type": "string", "minLength": 1 },
+        "projectId": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
     },
     "selectionParams": {
       "type": "object",

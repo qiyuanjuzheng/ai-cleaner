@@ -442,7 +442,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
             totalBuiltInProfilesCount: builtInProfiles.count,
             detectedBuiltInClientsCount: detectedBuiltInCount,
             skippedProtectedCount: totalSkippedProtected
-        ).filtering(excluding: excludedMatcher)
+        ).filtering(excludedItems: excludedItems, platform: platform)
         if !isCancelled() {
             progress?.flush()
         }

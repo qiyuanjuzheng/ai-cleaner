@@ -1132,36 +1132,76 @@ button:disabled {
   min-width: 0;
 }
 
+/* 项目组头：加深底色 + 圆角，与子项卡片（36px 缩进）拉开层级（AICL-48）。 */
+.section-header-row.project-header-row {
+  padding: 0 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface-muted) 55%, transparent);
+}
+
 .project-header-right {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-shrink: 0;
 }
 
-.project-group-bulk-btn {
-  border: 1px solid var(--border-rim);
-  background: var(--surface-subtle);
-  color: var(--text-secondary);
+/* 跳过提示是状态徽标而非操作：弱化底色、无描边，悬停给出原因说明（AICL-48）。 */
+.project-group-skipped {
+  padding: 2px 8px;
   border-radius: 999px;
-  padding: 2px 9px;
+  background: var(--surface-muted);
+  color: var(--text-tertiary);
   font-size: 11px;
   font-weight: 500;
-  line-height: 16px;
   white-space: nowrap;
+  cursor: help;
+}
+
+.item-row-card.project-child-row {
+  margin-inline-start: 36px;
+}
+
+.project-group-exclude-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--text-tertiary);
+  flex-shrink: 0;
   cursor: pointer;
   transition: background-color var(--dur-hover) var(--ease-standard), color var(--dur-hover) var(--ease-standard);
 }
 
-.project-group-bulk-btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--fill-link) 14%, transparent);
-  border-color: color-mix(in srgb, var(--fill-link) 36%, transparent);
-  color: var(--text-link);
+.project-group-exclude-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fill-risk) 14%, transparent);
+  color: var(--text-risk);
 }
 
-.project-group-bulk-btn:disabled {
+.project-group-exclude-btn:disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+/* 固定列位：不可整组排除（如项目视图或无工作区路径）时占住同一宽度，体积列才能在各组头严格成列。 */
+.project-group-action-slot {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+/* 体积是组头唯一的信息列：固定宽度、右对齐，不随左侧操作数量漂移（AICL-48）。 */
+.project-header-size {
+  min-width: 64px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
 }
 
 .item-row-card {

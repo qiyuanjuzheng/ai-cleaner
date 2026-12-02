@@ -364,14 +364,14 @@ describe('row actions (11.9, 11.10)', () => {
 });
 
 describe('VirtualizedItemList project grouping', () => {
-  it('renders project headers with select-all toggle, hides bulk controls on protected projects, and disambiguates duplicate names', () => {
+  it('renders project headers with group-select checkbox, locks protected projects, and disambiguates duplicate names', () => {
     const onToggleProjectGroup = vi.fn();
     const projectGroups: ProjectItemGroupDTO[] = [
       {
         projectId: 'workspace:/Users/me/work/app',
         name: 'app',
         workspacePath: '/Users/me/work/app',
-        itemCount: 1,
+        itemCount: 2,
         totalBytes: 4096,
         bulkSelectableCount: 1,
         individualOnlyCount: 1,
@@ -394,10 +394,10 @@ describe('VirtualizedItemList project grouping', () => {
     render(
       <VirtualizedItemList
         header={<div />}
-        groups={groupsFor(2)}
+        groups={groupsFor(3)}
         projectGroups={projectGroups}
-        total={2}
-        pageItems={new Map([[0, [makeItem(0), makeItem(1)]]])}
+        total={3}
+        pageItems={new Map([[0, [makeItem(0), makeItem(1), makeItem(2)]]])}
         inFlightPages={new Set()}
         onRequestPage={noop}
         onToggleItem={noop}
@@ -422,19 +422,89 @@ describe('VirtualizedItemList project grouping', () => {
     expect(headers).toHaveLength(2);
     expect(headers[0]).toHaveTextContent('app');
     expect(headers[0]).toHaveTextContent('~/work/app');
-    expect(headers[0]).toHaveTextContent('全选本组');
     expect(headers[1]).toHaveTextContent('~/personal/app');
     expect(headers[1]).toHaveTextContent('已保护');
-    expect(headers[1]).not.toHaveTextContent('全选本组');
 
-    const bulkBtn = screen.getByTestId('project-group-select-all-btn');
-    expect(bulkBtn).toHaveAttribute('title', expect.stringContaining('自动跳过 1 条'));
-    fireEvent.click(bulkBtn);
+    // 复选框承担组全选职责（AICL-48 移除「全选本组」按钮）：可批量组可用，受保护组显示锁定徽标
+    const toggles = screen.getAllByTestId('project-group-toggle');
+    expect(toggles).toHaveLength(1);
+    expect(toggles[0]).toBeEnabled();
+    expect(screen.getByTestId('project-group-locked')).toBeInTheDocument();
+    expect(screen.queryByTestId('project-group-select-all-btn')).toBeNull();
+
+    // 跳过提示是状态徽标（非按钮），两组各有 1 项不可批量勾选
+    expect(headers[0]).toHaveTextContent('批量跳过 1 项');
+    expect(headers[1]).toHaveTextContent('批量跳过 1 项');
+    for (const header of headers) {
+      // 体积列固定为右侧最后一列，不随左侧元素漂移
+      expect(header.querySelector('.project-header-right')?.lastElementChild).toHaveClass('project-header-size');
+    }
+
+    fireEvent.click(toggles[0]);
     expect(onToggleProjectGroup).toHaveBeenCalledWith('workspace:/Users/me/work/app');
 
     // listSignatureOf ignores allBulkSelected changes
     const toggled = [{ ...projectGroups[0], allBulkSelected: true }, projectGroups[1]];
     expect(listSignatureOf('k', 2, groupsFor(2), toggled)).toBe(listSignatureOf('k', 2, groupsFor(2), projectGroups));
+  });
+
+  it('keeps a compact exclude action in a fixed slot so the size column stays aligned (AICL-48)', () => {
+    const onExcludeProjectGroup = vi.fn();
+    const projectGroups: ProjectItemGroupDTO[] = [
+      {
+        projectId: 'workspace:/Users/me/work/app',
+        name: 'app',
+        workspacePath: '/Users/me/work/app',
+        itemCount: 1,
+        totalBytes: 2048,
+        bulkSelectableCount: 1,
+        individualOnlyCount: 0,
+        allBulkSelected: false,
+        isProtected: false,
+      },
+    ];
+    const element = (withExclude: boolean) => (
+      <VirtualizedItemList
+        header={<div />}
+        groups={groupsFor(1)}
+        projectGroups={projectGroups}
+        total={1}
+        pageItems={new Map([[0, [makeItem(0)]]])}
+        inFlightPages={new Set()}
+        onRequestPage={noop}
+        onToggleItem={noop}
+        onToggleSection={noop}
+        onToggleProjectGroup={noop}
+        onExcludeProjectGroup={withExclude ? onExcludeProjectGroup : undefined}
+        onExcludeItem={noop}
+        onRevealItem={noop}
+        onCopyPath={noop}
+        onInspectFullTitle={noop}
+        isBusy={false}
+        platform="macos"
+        hasActiveFilters={false}
+        excludedCount={0}
+        onResetFilters={noop}
+        onRescan={noop}
+        onOpenExcluded={noop}
+        viewportKey="sessions-project"
+      />
+    );
+
+    const { rerender } = render(element(true));
+    const header = screen.getByTestId('project-group-header');
+    const excludeBtn = screen.getByTestId('project-group-exclude-btn');
+    expect(excludeBtn).toHaveAttribute('aria-label', '排除整个项目会话');
+    expect(header.querySelector('.project-header-right')?.lastElementChild).toHaveClass('project-header-size');
+    fireEvent.click(excludeBtn);
+    expect(onExcludeProjectGroup).toHaveBeenCalledWith('workspace:/Users/me/work/app', 'app');
+
+    // 项目视图（无 onExcludeProjectGroup）下操作位由等宽占位补齐，体积列仍成列
+    rerender(element(false));
+    expect(screen.queryByTestId('project-group-exclude-btn')).toBeNull();
+    expect(screen.getByTestId('project-group-header').querySelector('.project-header-right')?.lastElementChild).toHaveClass(
+      'project-header-size',
+    );
   });
 
   it('collapses and re-expands a project group on toggle click, hiding/restoring its item rows', () => {
@@ -490,8 +560,8 @@ describe('VirtualizedItemList project grouping', () => {
     expect(header).toHaveAttribute('data-collapsed', 'true');
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryAllByTestId('scan-item-row')).toHaveLength(0);
-    // 全选本组等批量入口仍可见，折叠不影响批量选择
-    expect(screen.getByTestId('project-group-select-all-btn')).toBeInTheDocument();
+    // 复选框等批量入口仍可见，折叠不影响批量选择
+    expect(screen.getByTestId('project-group-toggle')).toBeInTheDocument();
 
     fireEvent.click(toggle);
     expect(header).toHaveAttribute('data-collapsed', 'false');

@@ -27,6 +27,7 @@ const ALLOWED_METHODS = new Set([
   'history.clear',
   'excluded.list',
   'excluded.add',
+  'excluded.addProject',
   'excluded.restore',
   'excluded.restoreAll',
   'customDirs.list',

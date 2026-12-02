@@ -8,6 +8,7 @@ import type {
   DiskCapacityDTO,
   ExcludedItemRecordDTO,
   ExcludedListResponse,
+  ExcludedProjectResponse,
   FilterDTO,
   HandshakeResult,
   ItemGroupBy,
@@ -472,6 +473,10 @@ export class CoreClient {
 
   addExcluded(scanId: string, itemId: string): Promise<{ record: ExcludedItemRecordDTO; reportRevision: number }> {
     return this.requestForScan('excluded.add', { scanId, itemId });
+  }
+
+  addExcludedProject(scanId: string, clientId: string, projectId: string): Promise<ExcludedProjectResponse> {
+    return this.requestForScan('excluded.addProject', { scanId, clientId, projectId });
   }
 
   restoreExcluded(id: string): Promise<Record<string, never>> {

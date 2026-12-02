@@ -92,6 +92,7 @@ interface ItemListViewProps {
   onToggleItem: (item: CleanableItemDTO) => void;
   onToggleSection: (recommendation: 'recommended' | 'reviewSuggested') => void;
   onToggleProjectGroup: (projectId: string) => void;
+  onExcludeProjectGroup?: (projectId: string, name: string) => void;
   onExcludeItem: (item: CleanableItemDTO) => void;
   onRevealItem: (item: CleanableItemDTO) => void;
   onCopyPath: (path: string) => void;
@@ -142,6 +143,7 @@ export function ItemListView({
   onToggleItem,
   onToggleSection,
   onToggleProjectGroup,
+  onExcludeProjectGroup,
   onExcludeItem,
   onRevealItem,
   onCopyPath,
@@ -652,6 +654,7 @@ export function ItemListView({
         onToggleItem={onToggleItem}
         onToggleSection={onToggleSection}
         onToggleProjectGroup={onToggleProjectGroup}
+        onExcludeProjectGroup={onExcludeProjectGroup}
         onExcludeItem={onExcludeItem}
         onRevealItem={onRevealItem}
         onCopyPath={onCopyPath}

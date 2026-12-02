@@ -19,12 +19,12 @@ actor SidecarServer {
         let searchIndex: [String: String]
         let snapshots: [String: FileCleanupSnapshot]
         let protectedPaths: Set<String>
+        let excludedItems: [ExcludedItemRecord]
 
         init(id: String, report: ScanReport, snapshots: [String: FileCleanupSnapshot],
              protectedPaths: Set<String>, excludedItems: [ExcludedItemRecord], platform: any PlatformAdapter) {
             let catalog = ProjectSessionCatalog(items: report.projectItems)
-            let matcher = ExcludedItemMatcher(records: excludedItems, caseInsensitive: platform.pathsAreCaseInsensitive)
-            let displayReport = report.filtering(excluding: matcher)
+            let displayReport = report.filtering(excludedItems: excludedItems, catalog: catalog, platform: platform)
                 .applyingProjectProtection(catalog.protection(for: protectedPaths, platform: platform))
             let itemsByID = Dictionary(displayReport.allDisplayedItems.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             self.id = id
@@ -35,6 +35,7 @@ actor SidecarServer {
             self.searchIndex = itemsByID.mapValues(ScanItemFilter.searchableText)
             self.snapshots = snapshots
             self.protectedPaths = protectedPaths
+            self.excludedItems = excludedItems
         }
     }
 
@@ -309,6 +310,7 @@ actor SidecarServer {
             return .object([:])
         case "excluded.list": return try listExclusions()
         case "excluded.add": return try excludeItem(params, scan: requiredSession(params))
+        case "excluded.addProject": return try excludeProject(params, scan: requiredSession(params))
         case "excluded.restore":
             let id = try requiredUUID("id", in: params)
             return try restoreExclusions(id: id)
@@ -478,7 +480,8 @@ actor SidecarServer {
         let id = UUID().uuidString
         let customDirectories = try withStorage { try directories.loadChecked() }
         let configuredRepoRoots = try withStorage { try repoRoots.loadChecked() }
-        let excludedItems = try withStorage { try exclusions.loadChecked() }
+        // Apply project rules in Session so their rows and snapshots can be restored without rescanning.
+        let excludedItems = try withStorage { try exclusions.loadChecked() }.filter { $0.isProject != true }
         let scanner = self.scanner
         let platform = self.platform
         let progress = AsyncStream<ScanProgressEvent>.makeStream(bufferingPolicy: .bufferingNewest(1))
@@ -685,6 +688,7 @@ actor SidecarServer {
                 "bulkSelectableCount": .count(section.bulkSelectableCount),
                 "individualOnlyCount": .count(section.individualOnlyCount),
                 "allBulkSelected": .bool(isAllBulkSelected),
+                "selectedCount": .count(section.items.count { selectedIDs.contains($0.id) }),
                 "isProtected": .bool(isProtected),
             ]
             if let path { fields["workspacePath"] = .string(path) }
@@ -748,8 +752,9 @@ actor SidecarServer {
             let targetProjectID = try requiredString("projectId", in: params)
             let groupItems = scope.filtered.filter { projectID(scan.catalog.projectID(for: $0)) == targetProjectID }
             let bulkIDs = groupItems.filter(\.isBulkSelectable).map(\.id)
-            let isAllBulkSelected = !bulkIDs.isEmpty && bulkIDs.allSatisfy(next.contains)
-            let deselect = op == "deselectProjectGroup" || (op == "toggleProjectGroup" && isAllBulkSelected)
+            let hasSelection = groupItems.contains { next.contains($0.id) }
+            let deselect = op == "deselectProjectGroup"
+                || (op == "toggleProjectGroup" && hasSelection && bulkIDs.allSatisfy(next.contains))
             next = deselect
                 ? ScanItemSelection.deselecting(groupItems, from: next)
                 : ScanItemSelection.selecting(groupItems, from: next)
@@ -794,8 +799,13 @@ actor SidecarServer {
         if !preview.summary.riskItems.isEmpty && !acknowledged { throw RPCError.riskConfirmation }
         let protectedPaths = try withStorage { try projectProtection.load() }
         let excludedItems = try withStorage { try exclusions.loadChecked() }
-        let matcher = ExcludedItemMatcher(records: excludedItems, caseInsensitive: platform.pathsAreCaseInsensitive)
-        if protectedPaths != scan.protectedPaths || preview.summary.items.contains(where: { matcher.isExcluded($0.url) }) {
+        var containsExcludedItem = false
+        if excludedItems != scan.excludedItems {
+            let current = scan.rawReport.filtering(excludedItems: excludedItems, catalog: scan.catalog, platform: platform)
+            let availableIDs = Set(current.allDisplayedItems.map(\.id))
+            containsExcludedItem = preview.summary.items.contains { !availableIDs.contains($0.id) }
+        }
+        if protectedPaths != scan.protectedPaths || containsExcludedItem {
             refreshSession(scan, report: scan.rawReport, protectedPaths: protectedPaths, excludedItems: excludedItems)
             throw RPCError.invalidConfirmation
         }
@@ -883,7 +893,7 @@ actor SidecarServer {
     private func listExclusions() throws -> RPCValue {
         let records = try withStorage { try exclusions.loadChecked() }
         let statuses = Dictionary(records.map { record in
-            (record.id.uuidString, RPCValue.bool((try? platform.identity(at: record.url)) != nil))
+            (record.id.uuidString, RPCValue.bool(record.isProject == true || (try? platform.identity(at: record.url)) != nil))
         }, uniquingKeysWith: { first, _ in first })
         return try .object(["records": .model(records), "statuses": .object(statuses)])
     }
@@ -897,11 +907,30 @@ actor SidecarServer {
         let canonical = ExcludedItemMatcher.canonicalMatchPath(record.normalizedPath)
         let key = PlatformPath.comparisonKey(canonical, caseInsensitive: platform.pathsAreCaseInsensitive)
         let saved = records.first { candidate in
-            PlatformPath.comparisonKey(ExcludedItemMatcher.canonicalMatchPath(candidate.normalizedPath),
-                                       caseInsensitive: platform.pathsAreCaseInsensitive) == key
+            guard candidate.isProject != true else { return false }
+            let candidatePath = ExcludedItemMatcher.canonicalMatchPath(candidate.normalizedPath)
+            return PlatformPath.comparisonKey(candidatePath, caseInsensitive: platform.pathsAreCaseInsensitive) == key
         } ?? record
         refreshSession(scan, report: scan.rawReport, protectedPaths: protectedPaths, excludedItems: records)
         return try .object(["record": .model(saved), "reportRevision": .count(reportRevision)])
+    }
+
+    private func excludeProject(_ params: [String: RPCValue], scan: Session) throws -> RPCValue {
+        let project = try requiredProject(requiredString("projectId", in: params), scan: scan)
+        let clientID = try requiredString("clientId", in: params)
+        guard let path = project.id.workspacePath,
+              let representative = project.sessions.first(where: { $0.clientID == clientID }) else {
+            throw RPCError.invalidParams
+        }
+        let protectedPaths = try withStorage { try projectProtection.load() }
+        let record = ExcludedItemRecord(
+            path: path, displayName: project.id.name, clientID: clientID, clientName: representative.clientName,
+            category: .sessions, isDirectory: true, isProject: true
+        )
+        let records = try withStorage { try exclusions.add(record) }
+        let saved = records.first { $0.isProject == true && $0.clientID == clientID && $0.normalizedPath == path } ?? record
+        let next = refreshSession(scan, report: scan.rawReport, protectedPaths: protectedPaths, excludedItems: records)
+        return try .object(["record": .model(saved), "reportRevision": .count(reportRevision), "selection": selectionResult(next)])
     }
 
     private func restoreExclusions(id: UUID?) throws -> RPCValue {
@@ -971,8 +1000,9 @@ actor SidecarServer {
         return .object(["isProtected": .bool(enabled)])
     }
 
+    @discardableResult
     private func refreshSession(_ scan: Session, report: ScanReport, protectedPaths: Set<String>,
-                                excludedItems: [ExcludedItemRecord]) {
+                                excludedItems: [ExcludedItemRecord]) -> Session {
         let next = Session(id: scan.id, report: report, snapshots: scan.snapshots, protectedPaths: protectedPaths,
                            excludedItems: excludedItems, platform: platform)
         session = next
@@ -983,6 +1013,7 @@ actor SidecarServer {
             guard let item = next.itemsByID[id] else { return false }
             return item.hardProtectionReason == nil
         })
+        return next
     }
 
     private func validateDirectory(_ params: [String: RPCValue]) throws -> RPCValue {

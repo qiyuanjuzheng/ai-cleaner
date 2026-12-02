@@ -244,7 +244,7 @@ export function ExcludedItemsView({
                           color: catColor,
                         }}
                       >
-                        {categoryDisplayName(rec.category, locale)}
+                        {rec.isProject ? t('excluded.projectBadge') : categoryDisplayName(rec.category, locale)}
                       </span>
                       <span className="badge-pill" style={{ background: 'var(--surface-muted)', color: 'var(--text-secondary)' }}>
                         {clientLabel}
@@ -276,14 +276,16 @@ export function ExcludedItemsView({
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    className="row-action-btn"
-                    title={revealActionTitle(platform, locale)}
-                    onClick={() => onReveal(rec)}
-                  >
-                    <FolderOpen size={14} />
-                  </button>
+                  {!rec.isProject && (
+                    <button
+                      type="button"
+                      className="row-action-btn"
+                      title={revealActionTitle(platform, locale)}
+                      onClick={() => onReveal(rec)}
+                    >
+                      <FolderOpen size={14} />
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="row-action-btn"

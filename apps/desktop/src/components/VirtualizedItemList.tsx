@@ -675,38 +675,33 @@ export function VirtualizedItemList({
                     </span>
                   </div>
 
+                  {/* 信息与操作分离（AICL-48）：跳过是状态徽标、排除是紧凑图标操作，
+                      体积固定为最后一列并右对齐；不可整组排除时用等宽占位，保证体积列成列。 */}
                   <div className="project-header-right">
                     {skippedCount > 0 && (
-                      <span className="project-group-skipped">
+                      <span
+                        className="project-group-skipped"
+                        title={t('items.project.bulkSkippedHint', { count: skippedCount })}
+                      >
                         {t('items.project.bulkSkipped', { count: skippedCount })}
                       </span>
                     )}
-                    <span className="mono-num" style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>
-                      {formatBytes(desc.totalBytes)}
-                    </span>
-                    {(canBulk || canClear) && (
+                    {desc.workspacePath && onExcludeProjectGroup ? (
                       <button
                         type="button"
-                        className="project-group-bulk-btn"
-                        disabled={isBusy}
-                        title={selectTooltip}
-                        onClick={() => onToggleProjectGroup?.(desc.projectId)}
-                        data-testid="project-group-select-all-btn"
-                      >
-                        {canClear ? t('items.section.deselectGroup') : t('items.section.selectGroup')}
-                      </button>
-                    )}
-                    {desc.workspacePath && onExcludeProjectGroup && (
-                      <button
-                        type="button"
-                        className="project-group-bulk-btn"
+                        className="project-group-exclude-btn"
                         disabled={isBusy}
                         title={t('items.project.excludeAllTooltip')}
+                        aria-label={t('items.project.excludeAll')}
                         onClick={() => onExcludeProjectGroup(desc.projectId, desc.name)}
+                        data-testid="project-group-exclude-btn"
                       >
-                        {t('items.project.excludeAll')}
+                        <EyeOff size={13} />
                       </button>
+                    ) : (
+                      <span className="project-group-action-slot" aria-hidden="true" />
                     )}
+                    <span className="project-header-size mono-num">{formatBytes(desc.totalBytes)}</span>
                   </div>
                 </div>
               </div>

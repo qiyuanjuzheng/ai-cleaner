@@ -327,7 +327,7 @@
       scanBtn.classList.add("is-spinning");
       badgeEl.textContent = "SCANNING";
       badgeEl.classList.add("is-scanning");
-      labelEl.textContent = "只读扫描 42 款规则…";
+      labelEl.textContent = "只读扫描 41 款内置规则…";
       subEl.textContent = "校验路径与活跃进程锁";
       trashBtn.disabled = true;
 
@@ -465,13 +465,12 @@
   }
 
   /* ========================================================================
-     6. 42 AI Clients Interactive Matrix (Exact Match with README.md)
+     6. 41 Built-in AI Clients Interactive Matrix (Exact Match with README.md)
      ======================================================================== */
   const CLIENTS = [
-    // 国内客户端 (12 款)
+    // 国内客户端 (11 款)
     { id: "workbuddy", name: "WorkBuddy", alias: "腾讯 WorkBuddy CodeBuddy", type: "桌面 Agent", region: "cn", mac: "full", win: "full", linux: "scan" },
     { id: "doubao", name: "豆包 / 豆包工作伙伴", alias: "Doubao DoubaoWork", type: "桌面 Agent", region: "cn", mac: "full", win: "full", linux: "none" },
-    { id: "workdaddy", name: "WorkDaddy", alias: "WorkDaddy", type: "桌面 Agent", region: "cn", mac: "full", win: "full", linux: "scan", monogram: "WD" },
     { id: "deepseek", name: "DeepSeek Harness", alias: "深度求索 DeepSeek", type: "桌面 / CLI", region: "cn", mac: "full", win: "full", linux: "scan" },
     { id: "trae", name: "Trae / Trae CN", alias: "字节 Trae", type: "AI IDE", region: "cn", mac: "full", win: "full", linux: "none" },
     { id: "qoder", name: "Qoder", alias: "阿里 Qoder", type: "AI IDE", region: "cn", mac: "full", win: "full", linux: "none" },

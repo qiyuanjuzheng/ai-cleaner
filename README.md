@@ -2,7 +2,7 @@
 
 # AI Cleaner
 
-The Tauri desktop edition of AI Cleaner targets macOS, Windows, and Linux, and can scan session, cache, log, and temporary files for 42 AI clients.
+The Tauri desktop edition of AI Cleaner targets macOS, Windows, and Linux, and can scan session, cache, log, and temporary files for 41 built-in AI clients (plus community plugins).
 
 ## Download & Install
 
@@ -69,17 +69,16 @@ The Tauri build offers "Check for Updates" in the toolbar. macOS, Windows, and L
 
 ## Supported Clients
 
-Currently **42** built-in AI clients (macOS 42 / Windows 41 / Linux 35).
+Currently **41** built-in AI clients (macOS 41 / Windows 40 / Linux 34), plus official community plugins (including WorkDaddy, Cline, Roo Code, and more via `qiyuanjuzheng/ai-cleaner-plugins`).
 
 > Note: **Supported (uninstall included)** means both space scan/cleanup and app/CLI uninstall are supported; **Supported (scan only)** means IDE plugins, Windows/Linux system-level packages, or pure data-directory forms, which only offer scan/cleanup and data clearing; **—** means no official client exists for that platform yet, or rules haven't been added yet. Windows uninstall only handles user-level install directories such as `%LOCALAPPDATA%\Programs`; Linux uninstall only handles user-level AppImage / `~/.local` and user-level package-manager installs.
 
-### China-Market Clients (12)
+### China-Market Clients (11)
 
 | Client | Type | macOS | Windows | Linux |
 | --- | --- | :---: | :---: | :---: |
 | WorkBuddy (Tencent WorkBuddy / CodeBuddy) | Desktop Agent | Supported (uninstall included) | Supported (uninstall included) | Supported (scan only) |
 | Doubao Work Companion / Doubao (DoubaoWork) | Desktop Agent | Supported (uninstall included) | Supported (uninstall included) | — |
-| WorkDaddy | Desktop Agent | Supported (uninstall included) | Supported (uninstall included) | Supported (scan only) |
 | DeepSeek Harness | Desktop / CLI | Supported (uninstall included) | Supported (uninstall included) | Supported (scan only) |
 | Trae / Trae CN | AI IDE | Supported (uninstall included) | Supported (uninstall included) | — |
 | Qoder | AI IDE | Supported (uninstall included) | Supported (uninstall included) | — |
@@ -127,7 +126,7 @@ Currently **42** built-in AI clients (macOS 42 / Windows 41 / Linux 35).
 
 ## Client Plugins (Authoring & Extensions)
 
-In addition to the 42 built-in clients, AI Cleaner supports declarative JSON **Client Pack v1** plugins to add standalone clients (`kind: "client"`) or append scan rules and `/tmp` attribution signatures to existing clients (`kind: "extension"`) without waiting for an app release:
+In addition to the 41 built-in clients, AI Cleaner supports declarative JSON **Client Pack v1** plugins to add standalone clients (`kind: "client"`) or append scan rules and `/tmp` attribution signatures to existing clients (`kind: "extension"`) without waiting for an app release:
 
 - **In-app management**: Open **Client Plugins** in the sidebar to browse/install from the community registry or import a local plugin directory / `manifest.json`, toggle packs on/off, and inspect rule diagnostics.
 - **Safety boundaries**: Packs contain no executable code and remain bounded by `SafetyGuard` and Trash-only invariants; locally imported (`localUnverified`) packs automatically disable uninstall rules, while official registry packs are SHA-256 verified on install and tamper-checked on every load.
@@ -247,7 +246,7 @@ ai-cleaner/
 │   ├── src/                     # React + TypeScript desktop UI
 │   ├── src-tauri/               # Rust host and in-app updates
 │   └── e2e/                     # End-to-end tests for the desktop app with the real sidecar
-├── clients/                      # 42 built-in Client Pack manifests & i18n
+├── clients/                      # 41 built-in Client Pack manifests & i18n
 ├── community-plugins/            # Plugin authoring guide, examples, and registry CI template
 ├── protocol/                     # Client Pack, rules, JSON-RPC schemas, and test fixtures
 ├── scripts/                      # Build, packaging, and release scripts

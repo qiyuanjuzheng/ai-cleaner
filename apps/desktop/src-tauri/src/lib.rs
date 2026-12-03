@@ -133,6 +133,21 @@ fn set_window_scheme<R: tauri::Runtime>(
     Ok(())
 }
 
+fn uses_native_app_menu(platform: &str) -> bool {
+    platform != "windows"
+}
+
+fn normalize_window_configs_for_platform(
+    windows: &mut [tauri::utils::config::WindowConfig],
+    is_macos: bool,
+) {
+    if !is_macos {
+        for window in windows {
+            window.transparent = false;
+        }
+    }
+}
+
 /// Rebuilds the native OS application menu immediately to match the active frontend locale.
 #[tauri::command]
 fn set_app_locale<R: tauri::Runtime>(
@@ -146,6 +161,9 @@ fn set_app_locale<R: tauri::Runtime>(
             detail,
         )
     })?;
+    if !uses_native_app_menu(host_platform_name()) {
+        return Ok(());
+    }
     let app_menu = menu::build_app_menu(&app, parsed).map_err(|e| {
         HostError::with_params(
             "host.locale.menuRebuildFailed",
@@ -176,9 +194,14 @@ pub fn run() {
 /// Add distribution-specific behavior through builder plugins. The host owns setup and IPC handlers.
 pub fn run_with_extensions(
     builder: tauri::Builder<tauri::Wry>,
-    context: tauri::Context<tauri::Wry>,
+    mut context: tauri::Context<tauri::Wry>,
     extension_methods: &'static [&'static str],
 ) {
+    normalize_window_configs_for_platform(
+        &mut context.config_mut().app.windows,
+        cfg!(target_os = "macos"),
+    );
+
     let sidecar = Arc::new(SidecarManager::new(None).with_extension_methods(extension_methods));
     let sidecar_for_exit = Arc::clone(&sidecar);
 
@@ -203,11 +226,13 @@ pub fn run_with_extensions(
                 let _ = handle.emit("core://notification", payload);
             }));
 
-            let app_menu = menu::build_app_menu(app.handle(), AppLocale::from_system_env())?;
-            app.set_menu(app_menu)?;
-            app.on_menu_event(|app_handle, event| {
-                menu::handle_menu_event(app_handle, event.id().as_ref());
-            });
+            if uses_native_app_menu(host_platform_name()) {
+                let app_menu = menu::build_app_menu(app.handle(), AppLocale::from_system_env())?;
+                app.set_menu(app_menu)?;
+                app.on_menu_event(|app_handle, event| {
+                    menu::handle_menu_event(app_handle, event.id().as_ref());
+                });
+            }
 
             #[cfg(target_os = "macos")]
             if let Some(window) = app.get_webview_window("main") {
@@ -252,7 +277,9 @@ pub fn run_with_extensions(
 
 #[cfg(test)]
 mod window_scheme_tests {
-    use super::{parse_window_scheme, HostError};
+    use super::{
+        normalize_window_configs_for_platform, parse_window_scheme, uses_native_app_menu, HostError,
+    };
     use serde_json::json;
 
     #[test]
@@ -262,6 +289,26 @@ mod window_scheme_tests {
         for bad in ["", "Dark", "system", "auto"] {
             assert!(parse_window_scheme(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn omits_native_app_menu_on_windows_only() {
+        assert!(!uses_native_app_menu("windows"));
+        assert!(uses_native_app_menu("macos"));
+        assert!(uses_native_app_menu("linux"));
+    }
+
+    #[test]
+    fn keeps_transparent_window_only_on_macos() {
+        let mut config: tauri::Config =
+            serde_json::from_str(include_str!("../tauri.conf.json")).expect("valid tauri.conf.json");
+        assert!(config.app.windows.iter().all(|w| w.transparent));
+
+        normalize_window_configs_for_platform(&mut config.app.windows, true);
+        assert!(config.app.windows.iter().all(|w| w.transparent));
+
+        normalize_window_configs_for_platform(&mut config.app.windows, false);
+        assert!(config.app.windows.iter().all(|w| !w.transparent));
     }
 
     #[test]

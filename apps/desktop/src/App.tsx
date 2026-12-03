@@ -987,6 +987,9 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
       await core.cancelScan(activeScanId);
     } catch (err) {
       if (err instanceof CoreRpcError && err.errorName === 'SCAN_NOT_FOUND') {
+        setIsScanning(false);
+        setActiveScanId(null);
+        setScanProgress(null);
         return;
       }
       handleCoreError(err);

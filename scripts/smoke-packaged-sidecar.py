@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check JSON-RPC startup using only the runtime shipped with an installer."""
+"""Check JSON-RPC startup and full scan lifecycle using only the runtime shipped with an installer."""
 
 import argparse
 import json
@@ -7,6 +7,23 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import threading
+
+
+def _send(proc: subprocess.Popen[str], request_id: int, method: str, params: dict) -> None:
+    assert proc.stdin is not None
+    proc.stdin.write(json.dumps({"jsonrpc": "2.0", "id": request_id, "method": method, "params": params}) + "\n")
+    proc.stdin.flush()
+
+
+def _read_message(proc: subprocess.Popen[str]) -> dict:
+    assert proc.stdout is not None
+    line = proc.stdout.readline()
+    if not line:
+        stderr = proc.stderr.read() if proc.stderr else ""
+        code = proc.poll()
+        raise SystemExit(f"Sidecar exited prematurely (code={code}): {stderr}")
+    return json.loads(line)
 
 
 def main() -> None:
@@ -14,36 +31,79 @@ def main() -> None:
     parser.add_argument("sidecar", type=Path)
     args = parser.parse_args()
     sidecar = args.sidecar.resolve(strict=True)
-    methods = [("core.handshake", {"protocolVersion": "1.0"}), ("core.ping", {}), ("core.shutdown", {})]
-    requests = "".join(
-        json.dumps({"jsonrpc": "2.0", "id": index, "method": method, "params": params}) + "\n"
-        for index, (method, params) in enumerate(methods, 1)
-    )
     env = os.environ.copy()
     for key in ("LD_LIBRARY_PATH", "LD_PRELOAD", "DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES"):
         env.pop(key, None)
     if os.name == "nt":
-        # The runner has Swift on PATH. An installed application must find its own DLLs.
+        # The runner has Swift on PATH. An installed application must find its own Swift + MSVC CRT DLLs.
         env["PATH"] = str(Path(os.environ["SystemRoot"]) / "System32")
+        sidecar_dir = sidecar.parent
+        for required in ("msvcp140.dll", "vcruntime140.dll"):
+            if not any(p.name.lower() == required for p in sidecar_dir.iterdir() if p.is_file()):
+                raise SystemExit(f"Expected app-local {required} next to {sidecar}")
 
     with tempfile.TemporaryDirectory(prefix="aicleaner-package-") as sandbox:
         env["AI_CLEANER_HOME"] = sandbox
         env.pop("AI_CLEANER_SYSTEM_TMP", None)
-        result = subprocess.run(
-            [str(sidecar)], input=requests, capture_output=True, encoding="utf-8",
-            cwd=sandbox, timeout=30, env=env,
+        proc = subprocess.Popen(
+            [str(sidecar)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            cwd=sandbox,
+            env=env,
         )
-    if result.returncode:
-        raise SystemExit(f"{sidecar} exited with {result.returncode}: {result.stderr}")
-    replies = [json.loads(line) for line in result.stdout.splitlines()]
-    if len(replies) != len(methods) or any(
-        reply.get("id") != index or "result" not in reply
-        for index, reply in enumerate(replies, 1)
-    ):
-        raise SystemExit(f"Unexpected JSON-RPC replies from {sidecar}: {replies}")
-    if replies[0]["result"].get("protocolVersion") != "1.0":
-        raise SystemExit(f"Protocol mismatch from {sidecar}: {replies[0]}")
-    print(f"{sidecar}: handshake, ping and shutdown passed")
+        watchdog = threading.Timer(30.0, proc.kill)
+        watchdog.daemon = True
+        watchdog.start()
+        try:
+            _send(proc, 1, "core.handshake", {"protocolVersion": "1.0"})
+            hello = _read_message(proc)
+            if hello.get("id") != 1 or hello.get("result", {}).get("protocolVersion") != "1.0":
+                raise SystemExit(f"Protocol mismatch from {sidecar}: {hello}")
+
+            _send(proc, 2, "core.ping", {})
+            ping = _read_message(proc)
+            if ping.get("id") != 2 or "result" not in ping:
+                raise SystemExit(f"Unexpected ping reply from {sidecar}: {ping}")
+
+            _send(proc, 3, "scan.start", {})
+            scan_id: str | None = None
+            completed: dict | None = None
+            while completed is None:
+                msg = _read_message(proc)
+                if msg.get("id") == 3:
+                    scan_id = msg.get("result", {}).get("scanId")
+                    if not scan_id:
+                        raise SystemExit(f"Unexpected scan.start reply from {sidecar}: {msg}")
+                elif msg.get("method") == "scan.completed":
+                    completed = msg.get("params", {})
+
+            if completed.get("scanId") != scan_id or completed.get("status") != "completed":
+                raise SystemExit(f"Unexpected scan.completed notification from {sidecar}: {completed}")
+
+            _send(proc, 4, "core.shutdown", {})
+            while True:
+                msg = _read_message(proc)
+                if msg.get("id") == 4:
+                    if "result" not in msg:
+                        raise SystemExit(f"Unexpected shutdown reply from {sidecar}: {msg}")
+                    break
+
+            proc.wait(timeout=15)
+        except Exception:
+            proc.kill()
+            proc.wait(timeout=5)
+            raise
+        finally:
+            watchdog.cancel()
+
+    if proc.returncode:
+        stderr = proc.stderr.read() if proc.stderr else ""
+        raise SystemExit(f"{sidecar} exited with {proc.returncode}: {stderr}")
+    print(f"{sidecar}: handshake, ping, scan and shutdown passed")
 
 
 if __name__ == "__main__":

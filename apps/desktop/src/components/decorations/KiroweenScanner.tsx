@@ -81,44 +81,51 @@ export function GhostOrbits() {
       <div className="kw-scan-track" />
       <div className="kw-scan-arc" data-testid="kw-scan-arc" />
       <KiroGhost size="small" />
-      {ORBIT_GHOSTS.map((g, index) => (
-        <div
-          key={index}
-          className="kw-orbit"
-          data-testid="kw-orbit-ghost"
-          data-orbit-kind={g.kind}
-          style={
-            {
-              '--kw-rx': `${g.rx}px`,
-              '--kw-ry': `${g.ry}px`,
-              '--kw-dur': `${g.duration}s`,
-              '--kw-phase': g.phase,
-              '--kw-tilt': `${g.tilt}deg`,
-              '--kw-size': `${g.size}px`,
-              '--kw-dir': g.reverse ? 'alternate-reverse' : 'alternate',
-              '--kw-face-dir': g.reverse ? 'reverse' : 'normal',
-              '--kw-flap-dur': `${g.flap}s`,
-            } as CSSProperties
-          }
-        >
-          <div className="kw-orbit-x">
-            <div className="kw-orbit-y">
-              <div className="kw-orbit-face">
-                {g.kind === 'bat' ? (
-                  <FlappingBatSvg className="kw-orbit-bat" />
-                ) : (
-                  <svg className="kw-orbit-ghost" viewBox={KIRO_MARK_VIEWBOX_ATTR} focusable="false">
-                    <path d={KIRO_MARK_BODY_PATH} />
-                    {KIRO_MARK_EYES.map((d) => (
-                      <path key={d} d={d} className="kw-orbit-eye" />
-                    ))}
-                  </svg>
-                )}
+      {ORBIT_GHOSTS.map((g, index) => {
+        const angle = g.phase * Math.PI * 2;
+        const staticX = Math.round(Math.cos(angle) * g.rx);
+        const staticY = Math.round(Math.sin(angle) * g.ry);
+        return (
+          <div
+            key={index}
+            className="kw-orbit"
+            data-testid="kw-orbit-ghost"
+            data-orbit-kind={g.kind}
+            style={
+              {
+                '--kw-rx': `${g.rx}px`,
+                '--kw-ry': `${g.ry}px`,
+                '--kw-static-x': `${staticX}px`,
+                '--kw-static-y': `${staticY}px`,
+                '--kw-dur': `${g.duration}s`,
+                '--kw-phase': g.phase,
+                '--kw-tilt': `${g.tilt}deg`,
+                '--kw-size': `${g.size}px`,
+                '--kw-dir': g.reverse ? 'alternate-reverse' : 'alternate',
+                '--kw-face-dir': g.reverse ? 'reverse' : 'normal',
+                '--kw-flap-dur': `${g.flap}s`,
+              } as CSSProperties
+            }
+          >
+            <div className="kw-orbit-x">
+              <div className="kw-orbit-y">
+                <div className="kw-orbit-face">
+                  {g.kind === 'bat' ? (
+                    <FlappingBatSvg className="kw-orbit-bat" />
+                  ) : (
+                    <svg className="kw-orbit-ghost" viewBox={KIRO_MARK_VIEWBOX_ATTR} focusable="false">
+                      <path d={KIRO_MARK_BODY_PATH} />
+                      {KIRO_MARK_EYES.map((d) => (
+                        <path key={d} d={d} className="kw-orbit-eye" />
+                      ))}
+                    </svg>
+                  )}
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </>
   );
 }

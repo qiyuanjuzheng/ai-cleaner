@@ -90,6 +90,7 @@ pub struct SidecarManager {
     next_id: AtomicU64,
     notification_sink: Arc<Mutex<Option<NotificationSink>>>,
     last_handshake_params: Arc<Mutex<Option<Value>>>,
+    active_scan_id: Arc<Mutex<Option<String>>>,
 }
 
 impl SidecarManager {
@@ -103,6 +104,7 @@ impl SidecarManager {
             next_id: AtomicU64::new(1),
             notification_sink: Arc::new(Mutex::new(None)),
             last_handshake_params: Arc::new(Mutex::new(None)),
+            active_scan_id: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -259,6 +261,7 @@ impl SidecarManager {
         let pending_ref = Arc::clone(&self.pending);
         let process_ref = Arc::clone(&self.process);
         let sink_ref = Arc::clone(&self.notification_sink);
+        let active_scan_ref = Arc::clone(&self.active_scan_id);
 
         std::thread::Builder::new()
             .name("aicleaner-sidecar-stdout".into())
@@ -290,10 +293,30 @@ impl SidecarManager {
                                 let _ = tx.send(Err(parsed));
                             } else {
                                 let result = msg.get("result").cloned().unwrap_or(Value::Null);
+                                if let Some(scan_id) = result.get("scanId").and_then(Value::as_str) {
+                                    if let Ok(mut active) = active_scan_ref.lock() {
+                                        *active = Some(scan_id.to_string());
+                                    }
+                                }
                                 let _ = tx.send(Ok(result));
                             }
                         }
-                    } else if msg.get("method").and_then(Value::as_str).is_some() {
+                    } else if let Some(method) = msg.get("method").and_then(Value::as_str) {
+                        if method == "scan.progress" {
+                            if let Some(scan_id) = msg
+                                .get("params")
+                                .and_then(|p| p.get("scanId"))
+                                .and_then(Value::as_str)
+                            {
+                                if let Ok(mut active) = active_scan_ref.lock() {
+                                    *active = Some(scan_id.to_string());
+                                }
+                            }
+                        } else if method == "scan.completed" {
+                            if let Ok(mut active) = active_scan_ref.lock() {
+                                *active = None;
+                            }
+                        }
                         if let Ok(guard) = sink_ref.lock() {
                             if let Some(ref sink) = *guard {
                                 sink(msg);
@@ -302,7 +325,11 @@ impl SidecarManager {
                     }
                 }
 
-                // Sidecar stdout closed: fail all in-flight callers cleanly.
+                // Sidecar stdout closed: clear process handle, fail in-flight callers, and
+                // synthesize a failed scan.completed event if a scan was active.
+                if let Ok(mut guard) = process_ref.lock() {
+                    *guard = None;
+                }
                 if let Ok(mut map) = pending_ref.lock() {
                     for (_, tx) in map.drain() {
                         let _ = tx.send(Err(RpcErrorPayload {
@@ -315,8 +342,31 @@ impl SidecarManager {
                         }));
                     }
                 }
-                if let Ok(mut guard) = process_ref.lock() {
-                    *guard = None;
+                let orphaned_scan = active_scan_ref.lock().ok().and_then(|mut active| active.take());
+                if let Some(scan_id) = orphaned_scan {
+                    let failure = json!({
+                        "jsonrpc": "2.0",
+                        "method": "scan.completed",
+                        "params": {
+                            "scanId": scan_id,
+                            "status": "failed",
+                            "reportRevision": 0,
+                            "summary": null,
+                            "error": {
+                                "code": -32093,
+                                "message": "核心服务进程已退出，请重试或重新扫描。",
+                                "data": {
+                                    "name": "SIDECAR_EXITED",
+                                    "localizedMessage": { "key": "host.sidecar.exited" }
+                                }
+                            }
+                        }
+                    });
+                    if let Ok(guard) = sink_ref.lock() {
+                        if let Some(ref sink) = *guard {
+                            sink(failure);
+                        }
+                    }
                 }
             })
             .map_err(|err| RpcErrorPayload {
@@ -457,6 +507,9 @@ impl SidecarManager {
     }
 
     pub fn shutdown_blocking(&self) {
+        if let Ok(mut active) = self.active_scan_id.lock() {
+            *active = None;
+        }
         let mut guard = match self.process.lock() {
             Ok(g) => g,
             Err(_) => return,
@@ -653,6 +706,74 @@ mod tests {
         assert!(validate_existing_path_from_core(resolved["path"].as_str().unwrap()).is_ok());
 
         manager.shutdown_blocking();
+        let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn emits_failed_scan_completed_when_sidecar_exits_mid_scan() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp_dir = std::env::temp_dir().join(format!(
+            "aicl-rust-sidecar-crash-test-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&temp_dir).unwrap();
+        let script = temp_dir.join("crash-sidecar.sh");
+        std::fs::write(
+            &script,
+            r#"#!/bin/sh
+read line1
+echo '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"1.0","coreVersion":"1.0","platform":"macos","capabilities":["scan"]}}'
+read line2
+echo '{"jsonrpc":"2.0","id":2,"result":{"scanId":"scan-crash-1"}}'
+echo '{"jsonrpc":"2.0","method":"scan.progress","params":{"scanId":"scan-crash-1","stage":"analyzingCacheFiles","scannedFileCount":0,"cleanableBytes":0,"clients":[]}}'
+exit 139
+"#,
+        )
+        .unwrap();
+        let mut perms = std::fs::metadata(&script).unwrap().permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&script, perms).unwrap();
+
+        let manager = SidecarManager::new(Some(script));
+        let notifications = Arc::new(Mutex::new(Vec::<Value>::new()));
+        let notifications_copy = Arc::clone(&notifications);
+        manager.set_notification_sink(Arc::new(move |msg| {
+            notifications_copy.lock().unwrap().push(msg);
+        }));
+
+        let _ = manager
+            .request("core.handshake", json!({ "protocolVersion": "1.0" }))
+            .await
+            .expect("handshake succeeds");
+        let started = manager
+            .request("scan.start", json!({}))
+            .await
+            .expect("scan.start succeeds");
+        assert_eq!(started["scanId"], "scan-crash-1");
+
+        let mut failed_event: Option<Value> = None;
+        for _ in 0..60 {
+            if let Some(found) = notifications.lock().unwrap().iter().find(|n| {
+                n["method"] == "scan.completed" && n["params"]["scanId"] == "scan-crash-1"
+            }) {
+                failed_event = Some(found.clone());
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        let event = failed_event.expect("expected synthetic failed scan.completed");
+        assert_eq!(event["params"]["status"], "failed");
+        assert_eq!(event["params"]["error"]["data"]["name"], "SIDECAR_EXITED");
+        assert_eq!(
+            event["params"]["error"]["data"]["localizedMessage"]["key"],
+            "host.sidecar.exited"
+        );
+
         let _ = std::fs::remove_dir_all(&temp_dir);
     }
 }

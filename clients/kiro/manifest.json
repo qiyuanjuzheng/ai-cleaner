@@ -15,6 +15,14 @@
       "prefix": "kiro-"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": ".kiro"},
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/Kiro"},
+    {"kind": "platformClientRoot", "path": "Kiro", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientSubtree", "path": "Kiro/User", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "Kiro", "root": "xdgConfig", "platform": "linux"},
+    {"kind": "platformClientSubtree", "path": "Kiro/User", "root": "xdgConfig", "platform": "linux"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

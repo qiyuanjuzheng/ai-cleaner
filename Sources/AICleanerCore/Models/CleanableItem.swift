@@ -49,6 +49,7 @@ public struct CleanableItem: Identifiable, Hashable, Sendable {
     /// 活跃会话守卫判定的原因列表（非空表示该目录被守卫判定为活跃会话而默认保护；`nil` 表示守卫未介入）
     public let sessionActivityGuardReasons: [SessionActivityReason]?
     let worktreeRegistrationSnapshot: FileCleanupSnapshot?
+    let tempLockPolicy: TempLockPolicy?
 
     /// 是否属于常规可清理条目（`notRecommended` 不参与一键全选或批量选择，仅支持用户显式风险确认后手动移入废纸篓）
     public var isCleanable: Bool {
@@ -126,7 +127,8 @@ public struct CleanableItem: Identifiable, Hashable, Sendable {
         activeLockFileNames: [String] = [],
         worktreeSubpath: String? = nil,
         sessionActivityGuardReasons: [SessionActivityReason]? = nil,
-        worktreeRegistrationSnapshot: FileCleanupSnapshot? = nil
+        worktreeRegistrationSnapshot: FileCleanupSnapshot? = nil,
+        tempLockPolicy: TempLockPolicy? = nil
     ) {
         let standardized = url.standardizedFileURL
         self.id = "\(clientID)::\(standardized.path)"
@@ -176,6 +178,7 @@ public struct CleanableItem: Identifiable, Hashable, Sendable {
         self.worktreeSubpath = worktreeSubpath
         self.sessionActivityGuardReasons = sessionActivityGuardReasons
         self.worktreeRegistrationSnapshot = worktreeRegistrationSnapshot
+        self.tempLockPolicy = tempLockPolicy
     }
 
     func applyingProjectProtection() -> Self {
@@ -192,7 +195,7 @@ public struct CleanableItem: Identifiable, Hashable, Sendable {
             displayNameMessage: displayNameMessage, safetyNoteMessage: msg, hardProtectionMessage: msg,
             safetyProfile: safetyProfile, activeLockFileNames: activeLockFileNames, worktreeSubpath: worktreeSubpath,
             sessionActivityGuardReasons: sessionActivityGuardReasons,
-            worktreeRegistrationSnapshot: worktreeRegistrationSnapshot
+            worktreeRegistrationSnapshot: worktreeRegistrationSnapshot, tempLockPolicy: tempLockPolicy
         )
     }
 }

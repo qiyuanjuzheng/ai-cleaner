@@ -15,6 +15,10 @@
       "prefix": "stepfun-"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/stepfun-desktop"},
+    {"kind": "platformClientRoot", "path": "stepfun-desktop", "root": "appData", "platform": "windows"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

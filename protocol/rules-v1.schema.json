@@ -155,10 +155,35 @@
             "titleKeys": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/text" } }
           }
         },
+        "sessionMetadata": { "$ref": "#/$defs/sessionMetadata" },
         "promptExtraction": { "$ref": "#/$defs/promptExtraction" },
         "verification": { "$ref": "#/$defs/verification" },
         "evidence": { "$ref": "#/$defs/text" }
       }
+    },
+    "sessionMetadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "artifact": { "enum": ["imageCache", "fileSnapshot", "debugLog", "temporaryDirectory", "runtime"] },
+        "directory": { "enum": ["workspace", "nestedTranscripts"] },
+        "indexedFile": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["suffix", "unnamedLabel"],
+          "properties": {
+            "suffix": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^\\.[A-Za-z0-9._-]*[A-Za-z0-9][A-Za-z0-9._-]*(?![\\s\\S])" },
+            "unnamedLabel": { "type": "string", "minLength": 1, "maxLength": 64 }
+          }
+        },
+        "directoryAdapter": { "$ref": "#/$defs/embeddedSessionAdapter" },
+        "artifactAdapter": { "$ref": "#/$defs/embeddedSessionAdapter" }
+      }
+    },
+    "embeddedSessionAdapter": {
+      "description": "Built-in packs only. Names an adapter compiled from the owning client's source.",
+      "type": "string",
+      "pattern": "^[a-z][A-Za-z0-9]{1,63}(?![\\s\\S])"
     },
     "promptExtraction": {
       "type": "object",

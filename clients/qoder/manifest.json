@@ -15,6 +15,12 @@
       "prefix": "qoder-"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": ".qoder"},
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/Qoder"},
+    {"kind": "platformClientRoot", "path": "Qoder", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientSubtree", "path": "Qoder/User", "root": "appData", "platform": "windows"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

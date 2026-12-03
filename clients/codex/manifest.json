@@ -37,6 +37,20 @@
       "prefix": "com.openai.sky.cuaservice-"
     }
   ],
+  "projectSpaceHints": [{"type": "dateBucket", "component": "Codex"}],
+  "clientDataProtection": [
+    {"kind": "databaseName", "path": "thread_history_1.sqlite"},
+    {"kind": "databaseName", "path": "memories_1.sqlite"},
+    {"kind": "homeCleanupRoot", "path": ".codex"},
+    {"kind": "homeCleanupRoot", "path": ".codex/sessions"},
+    {"kind": "homeCleanupRoot", "path": ".codex/archived_sessions"},
+    {"kind": "homeCleanupRoot", "path": ".codex/multica-sessions"},
+    {"kind": "homeCleanupRoot", "path": ".codex/worktrees"},
+    {"kind": "homeCleanupRoot", "path": "Documents/Codex"},
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/Codex"},
+    {"kind": "platformClientRoot", "path": "Codex", "root": "appData", "platform": "windows"}
+  ],
+  "sessionIndexAdapter": "loadCodexIndex",
   "platforms": {
     "macos": {
       "rules": [
@@ -63,6 +77,7 @@
         },
         {
           "id": "codex-multica-sessions",
+          "sessionMetadata": {"directoryAdapter": "readCodexMulticaSessionDirectory"},
           "displayName": "工作区代理会话",
           "path": "{home}/.codex/multica-sessions",
           "category": "sessions",
@@ -80,6 +95,7 @@
         },
         {
           "id": "codex-cli-hidden-tmp",
+          "sessionMetadata": {"artifact": "runtime"},
           "displayName": "Codex 隐藏临时目录 (.tmp)",
           "path": "{home}/.codex/.tmp",
           "category": "temporary",
@@ -96,6 +112,7 @@
         },
         {
           "id": "codex-cli-log",
+          "sessionMetadata": {"artifact": "runtime"},
           "displayName": "Codex 运行日志",
           "path": "{home}/.codex/log",
           "category": "logs",
@@ -112,6 +129,7 @@
         },
         {
           "id": "codex-generated-images",
+          "sessionMetadata": {"artifact": "imageCache"},
           "displayName": "一次性生成图片产物",
           "path": "{home}/.codex/generated_images",
           "category": "temporary",
@@ -310,6 +328,7 @@
         },
         {
           "id": "codex-multica-sessions",
+          "sessionMetadata": {"directoryAdapter": "readCodexMulticaSessionDirectory"},
           "displayName": "工作区代理会话",
           "path": "{home}/.codex/multica-sessions",
           "category": "sessions",
@@ -331,6 +350,7 @@
         },
         {
           "id": "codex-cli-hidden-tmp",
+          "sessionMetadata": {"artifact": "runtime"},
           "displayName": "Codex 隐藏临时目录 (.tmp)",
           "path": "{home}/.codex/.tmp",
           "category": "temporary",
@@ -351,6 +371,7 @@
         },
         {
           "id": "codex-cli-log",
+          "sessionMetadata": {"artifact": "runtime"},
           "displayName": "Codex 运行日志",
           "path": "{home}/.codex/log",
           "category": "logs",
@@ -371,6 +392,7 @@
         },
         {
           "id": "codex-generated-images",
+          "sessionMetadata": {"artifact": "imageCache"},
           "displayName": "一次性生成图片产物",
           "path": "{home}/.codex/generated_images",
           "category": "temporary",
@@ -499,6 +521,7 @@
         },
         {
           "id": "codex-multica-sessions",
+          "sessionMetadata": {"directoryAdapter": "readCodexMulticaSessionDirectory"},
           "displayName": "工作区代理会话",
           "path": "{home}/.codex/multica-sessions",
           "category": "sessions",
@@ -520,6 +543,7 @@
         },
         {
           "id": "codex-cli-hidden-tmp",
+          "sessionMetadata": {"artifact": "runtime"},
           "displayName": "Codex 隐藏临时目录 (.tmp)",
           "path": "{home}/.codex/.tmp",
           "category": "temporary",
@@ -540,6 +564,7 @@
         },
         {
           "id": "codex-cli-log",
+          "sessionMetadata": {"artifact": "runtime"},
           "displayName": "Codex 运行日志",
           "path": "{home}/.codex/log",
           "category": "logs",
@@ -560,6 +585,7 @@
         },
         {
           "id": "codex-generated-images",
+          "sessionMetadata": {"artifact": "imageCache"},
           "displayName": "一次性生成图片产物",
           "path": "{home}/.codex/generated_images",
           "category": "temporary",

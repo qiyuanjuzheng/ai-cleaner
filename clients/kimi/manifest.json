@@ -18,6 +18,10 @@
       "prefix": "com.moonshot.kimi"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/Kimi"},
+    {"kind": "platformClientRoot", "path": "Kimi", "root": "appData", "platform": "windows"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

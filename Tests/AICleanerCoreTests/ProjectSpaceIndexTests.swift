@@ -243,20 +243,56 @@ final class ProjectSpaceIndexTests: XCTestCase {
         XCTAssertEqual(codexSummary.spaceKind, .ephemeral)
     }
 
+    func testSharedBareRepositoryGroupsOtherClientSessionsWithTaskSandboxes() throws {
+        let fixture = try Fixture()
+        defer { fixture.sandbox.cleanup() }
+
+        let project = "multica_workspaces_demo/tools-0123456789"
+        let bare = "multica_workspaces_demo/.repos/tools.git"
+        let registration = "\(bare)/worktrees/checkout"
+        let checkoutPath = "\(project)/task-with-git/workdir"
+        try fixture.makeGitDirectory(bare, worktree: nil)
+        let checkout = try fixture.directory(checkoutPath)
+        try fixture.write("gitdir: \(PlatformPath.normalize(fixture.url(registration)))\n", "\(checkoutPath)/.git")
+        try fixture.write("../..\n", "\(registration)/commondir")
+        try fixture.write("\(PlatformPath.normalize(checkout))/.git\n", "\(registration)/gitdir")
+        let nonGit = try fixture.directory("\(project)/task-without-git")
+        let session = fixture.item("sessions/one.jsonl", client: "codex", workspace: checkout)
+        let duplicate = fixture.item(checkoutPath, client: "multica", workspace: checkout, isDirectory: true, isArtifact: true)
+        let worktree = fixture.item(checkoutPath, client: "_generic-worktrees", workspace: checkout, isDirectory: true, worktreeSubpath: ".")
+        let task = fixture.item("\(project)/task-without-git", client: "multica", workspace: nonGit, isDirectory: true, isArtifact: true)
+        let entries = [session, duplicate, worktree, task]
+        let index = fixture.index(entries)
+        guard case .git(let common)? = index.project(forItemID: session.id) else {
+            return XCTFail("Expected the validated shared Git repository")
+        }
+        XCTAssertTrue(common.hasSuffix("/" + bare))
+        for item in entries {
+            XCTAssertEqual(index.project(forItemID: item.id), .git(common))
+        }
+        let summary = try XCTUnwrap(index.summaries(items: entries, platform: fixture.platform).first)
+        XCTAssertEqual(summary.name, "tools")
+        XCTAssertEqual(summary.spaceKind, .ephemeral)
+        XCTAssertEqual(summary.worktreeCount, 1)
+        XCTAssertEqual(summary.itemCount, 3)
+    }
+
     func testWindowsAndLinuxPathsNormalizeConsolidateAndClassifyCleanly() throws {
         XCTAssertEqual(ProjectSpaceID.git("C:/Users/demo/repo/.git").displayPath, "C:/Users/demo/repo")
         XCTAssertEqual(ProjectSpaceID.git("/home/demo/repo/.git").displayPath, "/home/demo/repo")
 
+        let hint = try XCTUnwrap(
+            BuiltInRuleCatalog.projectSpaceHints(for: .windows).first { $0.type == .workspaceContainer }
+        )
         let winMultica = try XCTUnwrap(
-            RepoWorktreeScanner.multicaProjectContainer(
-                for: #"C:\Users\demo\multica_workspaces_win\ai-cleaner-e6d4d93c2628\aicl-47"#
-            )
+            hint.workspaceContainer(for: PlatformPath.normalize(
+                #"C:\Users\demo\multica_workspaces_win\ai-cleaner-e6d4d93c2628\aicl-47"#
+            ))
         )
-        XCTAssertEqual(winMultica.containerPath, "C:/Users/demo/multica_workspaces_win/ai-cleaner-e6d4d93c2628")
-        XCTAssertEqual(winMultica.displayName, "ai-cleaner")
-        XCTAssertTrue(
-            RepoWorktreeScanner.isMulticaBareRepoPath(#"C:\Users\demo\multica_workspaces\.repos\id\repo.git"#)
-        )
+        XCTAssertEqual(winMultica.path, "C:/Users/demo/multica_workspaces_win/ai-cleaner-e6d4d93c2628")
+        XCTAssertEqual(winMultica.name, "ai-cleaner")
+        XCTAssertTrue(hint.matchesBareRepository(#"C:\Users\demo\multica_workspaces\.repos\id\repo.git"#))
+        XCTAssertFalse(hint.matchesBareRepository(#"C:\Users\demo\.repos\multica_workspaces\id\repo.git"#))
 
         let fixture = try Fixture()
         defer { fixture.sandbox.cleanup() }

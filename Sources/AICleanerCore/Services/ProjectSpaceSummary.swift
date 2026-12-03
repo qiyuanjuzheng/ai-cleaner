@@ -69,6 +69,7 @@ extension ProjectSpaceIndex {
             grouped[project, default: []].append(item)
         }
 
+        let hints = BuiltInRuleCatalog.projectSpaceHints(for: (platform ?? HostPlatformAdapter.shared).platform)
         let results: [ProjectSpaceSummary] = grouped.map { project, projectItems in
             let identifiedBytes = Self.deduplicatedBytes(in: projectItems, platform: platform)
             let recommendedCandidates = projectItems.filter {
@@ -97,7 +98,11 @@ extension ProjectSpaceIndex {
             let meta = metadataByProject[project]
             let displayPath = meta?.displayPath ?? project.displayPath
             let name = meta?.name ?? project.displayName
-            let spaceKind = Self.classifySpaceKind(project: project, displayPath: displayPath)
+            let spaceKind = Self.classifySpaceKind(
+                project: project, displayPath: displayPath,
+                isEphemeral: meta?.isEphemeral ?? false,
+                hints: hints
+            )
             return ProjectSpaceSummary(
                 id: project,
                 name: name,
@@ -224,31 +229,25 @@ extension ProjectSpaceIndex {
         return PlatformPath.comparisonKey(normalized, caseInsensitive: caseInsensitive)
     }
 
-    private static func classifySpaceKind(project: ProjectSpaceID, displayPath: String?) -> ProjectSpaceKind {
+    private static func classifySpaceKind(
+        project: ProjectSpaceID, displayPath: String?, isEphemeral: Bool, hints: [ProjectSpaceHint]
+    ) -> ProjectSpaceKind {
         switch project {
         case .unidentified:
             return .unidentified
         case .git(let commonGitDir):
-            if RepoWorktreeScanner.isMulticaBareRepoPath(commonGitDir) {
-                return .ephemeral
-            }
-            return .gitRepo
+            return isEphemeral || hints.contains { $0.matchesBareRepository(commonGitDir) } ? .ephemeral : .gitRepo
         case .workspace(let path):
-            if isEphemeralWorkspacePath(displayPath ?? path) {
-                return .ephemeral
-            }
-            return .workspace
+            let location = displayPath ?? path
+            return isEphemeral || isSystemTempPath(location) || hints.contains { $0.matchesWorkspace(location) }
+                ? .ephemeral : .workspace
         }
     }
 
-    private static func isEphemeralWorkspacePath(_ rawPath: String) -> Bool {
+    private static func isSystemTempPath(_ rawPath: String) -> Bool {
         let lower = PlatformPath.normalize(rawPath).lowercased()
         if lower.hasPrefix("/tmp/") || lower.hasPrefix("/private/tmp/")
             || lower.hasPrefix("/var/tmp/") || lower.hasPrefix("/var/folders/") {
-            return true
-        }
-        let segments = lower.split(separator: "/")
-        if segments.contains(where: { $0.hasPrefix("multica_workspaces") }) {
             return true
         }
         // Windows 常见系统/用户临时目录（C:/Users/<user>/AppData/Local/Temp、C:/Windows/Temp）
@@ -256,19 +255,6 @@ extension ProjectSpaceIndex {
             || lower.contains("/windows/temp/") || lower.hasSuffix("/windows/temp") {
             return true
         }
-        // Codex 等客户端按日期自动生成的临时对话目录（macOS/Windows/Linux 通用，如 Documents/Codex/2026-07-15/<slug>）
-        for idx in 0..<segments.count {
-            if segments[idx] == "codex", idx + 1 < segments.count, isDateBucketSegment(segments[idx + 1]) {
-                return true
-            }
-        }
         return false
-    }
-
-    private static func isDateBucketSegment(_ segment: Substring) -> Bool {
-        let chars = Array(segment)
-        guard chars.count == 10, chars[4] == "-", chars[7] == "-" else { return false }
-        let digitIndices = [0, 1, 2, 3, 5, 6, 8, 9]
-        return digitIndices.allSatisfy { chars[$0].isNumber }
     }
 }

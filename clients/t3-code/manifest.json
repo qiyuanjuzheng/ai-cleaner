@@ -18,6 +18,15 @@
       "prefix": "t3-code"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": ".t3"},
+    {"kind": "homeCleanupRoot", "path": ".t3/worktrees"},
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/t3code-v2"},
+    {"kind": "platformClientRoot", "path": "t3code-v2", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "T3 Code (Beta)", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "t3code-v2", "root": "xdgConfig", "platform": "linux"},
+    {"kind": "platformClientRoot", "path": "T3 Code (Beta)", "root": "xdgConfig", "platform": "linux"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

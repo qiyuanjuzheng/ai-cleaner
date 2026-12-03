@@ -18,11 +18,16 @@
       "prefix": "github-copilot-"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": ".copilot"},
+    {"kind": "homeCleanupRoot", "path": ".copilot/session-state"}
+  ],
   "platforms": {
     "macos": {
       "rules": [
         {
           "id": "copilot-session-state",
+          "sessionMetadata": {"directoryAdapter": "readCopilotSessionDirectory"},
           "displayName": "Copilot 会话状态",
           "path": "{home}/.copilot/session-state",
           "category": "sessions",
@@ -96,6 +101,7 @@
       "rules": [
         {
           "id": "copilot-session-state",
+          "sessionMetadata": {"directoryAdapter": "readCopilotSessionDirectory"},
           "displayName": "Copilot 会话状态",
           "path": "{home}/.copilot/session-state",
           "category": "sessions",
@@ -154,6 +160,7 @@
       "rules": [
         {
           "id": "copilot-session-state",
+          "sessionMetadata": {"directoryAdapter": "readCopilotSessionDirectory"},
           "displayName": "Copilot 会话状态",
           "path": "{home}/.copilot/session-state",
           "category": "sessions",

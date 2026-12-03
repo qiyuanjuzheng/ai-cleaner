@@ -10,6 +10,12 @@
   "protectedSummary": "已锁定保护 settings.toml 配置、自定义主题与系统钥匙串凭据",
   "symbolName": "rectangle.and.text.magnifyingglass",
   "accentToken": "warp",
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": ".warp"},
+    {"kind": "homeCleanupRoot", "path": ".warp-preview"},
+    {"kind": "platformClientRoot", "path": "warp", "root": "localAppData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "warp-terminal", "root": "xdgConfig", "platform": "linux"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

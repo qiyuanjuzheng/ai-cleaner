@@ -134,7 +134,9 @@ public struct ClientPackLoader: Sendable {
                         isCustom: false,
                         customDirectoryID: nil,
                         kind: .builtInClient,
-                        repoWorktreePaths: repoWorktreePaths
+                        repoWorktreePaths: repoWorktreePaths,
+                        projectSpaceHints: manifest.projectSpaceHints,
+                        tempLockMarkers: manifest.tempLockMarkers
                     )
                     profileIndexByID[manifest.id] = mergedProfiles.count
                     mergedProfiles.append(profile)
@@ -244,7 +246,10 @@ public struct ClientPackLoader: Sendable {
                         isCustom: targetProfile.isCustom,
                         customDirectoryID: targetProfile.customDirectoryID,
                         kind: targetProfile.kind,
-                        repoWorktreePaths: targetProfile.repoWorktreePaths + extraRepoWorktreePaths
+                        repoWorktreePaths: targetProfile.repoWorktreePaths + extraRepoWorktreePaths,
+                        projectSpaceHints: targetProfile.projectSpaceHints,
+                        tempLockMarkers: targetProfile.tempLockMarkers,
+                        sessionIndexAdapter: targetProfile.sessionIndexAdapter
                     )
                 }
 
@@ -541,6 +546,53 @@ public struct ClientPackLoader: Sendable {
                 makeErrorSnapshot(
                     from: parsed,
                     reason: "插件 repoWorktreePaths 配置无效",
+                    message: LocalizedMessage(key: "plugin.error.invalidManifest")
+                )
+            )
+        }
+
+        if manifest.projectSpaceHints.count > 8
+            || !manifest.projectSpaceHints.allSatisfy(\.isValid)
+            || (manifest.kind == .extension && manifest.hasProjectSpaceHints) {
+            return .finalized(
+                makeErrorSnapshot(
+                    from: parsed,
+                    reason: "插件 projectSpaceHints 配置无效",
+                    message: LocalizedMessage(key: "plugin.error.invalidManifest")
+                )
+            )
+        }
+
+        if manifest.tempLockMarkers.count > 16
+            || !manifest.tempLockMarkers.allSatisfy(ClientPackField.isPortableComponent)
+            || (manifest.kind == .extension && manifest.hasTempLockMarkers)
+            || manifest.hasSharedTempLockMarkers {
+            return .finalized(
+                makeErrorSnapshot(
+                    from: parsed,
+                    reason: "插件临时锁标记配置无效",
+                    message: LocalizedMessage(key: "plugin.error.invalidManifest")
+                )
+            )
+        }
+
+        if manifest.hasSessionIndexAdapter || manifest.hasEncodedProjectNameMarkers || manifest.platforms.values.contains(where: { entry in
+            entry.rules.contains { rule in
+                if case .direct(let direct) = rule { return direct.sessionMetadata?.isValidForClientPack == false }
+                return false
+            }
+        }) {
+            return .finalized(makeErrorSnapshot(
+                from: parsed, reason: "插件会话元数据配置无效",
+                message: LocalizedMessage(key: "plugin.error.invalidManifest")
+            ))
+        }
+
+        if manifest.hasClientDataProtection {
+            return .finalized(
+                makeErrorSnapshot(
+                    from: parsed,
+                    reason: "插件不能声明内置客户端数据保护",
                     message: LocalizedMessage(key: "plugin.error.invalidManifest")
                 )
             )
@@ -845,6 +897,7 @@ public struct ClientPackLoader: Sendable {
                     lockFiles: lockFiles,
                     worktreeSubpath: rawRule.worktreeSubpath,
                     promptExtraction: rawRule.promptExtraction,
+                    sessionMetadata: rawRule.sessionMetadata,
                     includeInUninstall: includeInUninstall
                 )
 
@@ -1387,11 +1440,20 @@ public struct ClientPackLoader: Sendable {
         let accentColor: String?
         let tempSignatures: [TempSignatureMatcher]?
         let repoWorktreePaths: [String]
+        let projectSpaceHints: [ProjectSpaceHint]
+        let hasProjectSpaceHints: Bool
+        let tempLockMarkers: [String]
+        let hasTempLockMarkers: Bool
+        let hasSharedTempLockMarkers: Bool
+        let hasClientDataProtection: Bool
+        let hasSessionIndexAdapter: Bool
+        let hasEncodedProjectNameMarkers: Bool
         let platforms: [String: RawPlatformEntry]
 
         private enum CodingKeys: String, CodingKey {
             case schemaVersion, id, kind, extendsClientId, version, minCoreVersion, name, author, homepage
-            case description, protectedSummary, symbolName, accentColor, tempSignatures, repoWorktreePaths, platforms
+            case tempLockMarkers, sharedTempLockMarkers, clientDataProtection, sessionIndexAdapter, encodedProjectNameMarkers
+            case description, protectedSummary, symbolName, accentColor, tempSignatures, repoWorktreePaths, projectSpaceHints, platforms
         }
 
         init(from decoder: Decoder) throws {
@@ -1413,6 +1475,16 @@ public struct ClientPackLoader: Sendable {
             repoWorktreePaths = container.contains(.repoWorktreePaths)
                 ? try container.decode([String].self, forKey: .repoWorktreePaths)
                 : []
+            hasProjectSpaceHints = container.contains(.projectSpaceHints)
+            projectSpaceHints = hasProjectSpaceHints
+                ? try container.decode([ProjectSpaceHint].self, forKey: .projectSpaceHints)
+                : []
+            hasTempLockMarkers = container.contains(.tempLockMarkers)
+            tempLockMarkers = hasTempLockMarkers ? try container.decode([String].self, forKey: .tempLockMarkers) : []
+            hasSharedTempLockMarkers = container.contains(.sharedTempLockMarkers)
+            hasClientDataProtection = container.contains(.clientDataProtection)
+            hasSessionIndexAdapter = container.contains(.sessionIndexAdapter)
+            hasEncodedProjectNameMarkers = container.contains(.encodedProjectNameMarkers)
             platforms = try container.decode([String: RawPlatformEntry].self, forKey: .platforms)
         }
     }
@@ -1427,11 +1499,24 @@ public struct ClientPackLoader: Sendable {
         case direct(RawDirectRule)
 
         private enum PeekKeys: String, CodingKey {
-            case use
+            case use, sessionMetadata, workspaceCompletion
         }
 
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: PeekKeys.self)
+            if container.contains(.workspaceCompletion) {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .workspaceCompletion, in: container,
+                    debugDescription: "Task workspace completion markers require a built-in client"
+                )
+            }
+            if container.contains(.sessionMetadata),
+               try container.contains(.use) || container.decodeNil(forKey: .sessionMetadata) {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .sessionMetadata, in: container,
+                    debugDescription: "Session metadata must be an object on a direct rule"
+                )
+            }
             if container.contains(.use) {
                 self = .template(try RawTemplateUse(from: decoder))
             } else {
@@ -1516,6 +1601,7 @@ public struct ClientPackLoader: Sendable {
         let lockFiles: [String]?
         let worktreeSubpath: String?
         let promptExtraction: PromptExtractionRule?
+        let sessionMetadata: SessionMetadataRule?
 
         static func electron(
             id: String,
@@ -1543,7 +1629,8 @@ public struct ClientPackLoader: Sendable {
                 anyMarkers: nil,
                 lockFiles: nil,
                 worktreeSubpath: nil,
-                promptExtraction: nil
+                promptExtraction: nil,
+                sessionMetadata: nil
             )
         }
     }

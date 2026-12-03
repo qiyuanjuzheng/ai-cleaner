@@ -22,6 +22,11 @@
       "prefix": "pi-coding-agent-"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": ".pi"},
+    {"kind": "homeCleanupRoot", "path": ".pi/agent"},
+    {"kind": "homeCleanupRoot", "path": ".pi/agent/sessions"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

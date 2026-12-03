@@ -1757,6 +1757,115 @@ final class ClientPackLoaderTests: XCTestCase {
         XCTAssertTrue(result.mergedProfiles.isEmpty)
     }
 
+    func testProjectSpaceHintsGroupAndClassifyOnlyTheDeclaringClient() throws {
+        let hints: [[String: Any]] = [
+            ["type": "workspaceContainer", "component": "sample_tasks", "containerDepth": 2, "stripTrailingHexHash": true],
+            ["type": "dateBucket", "component": "SampleDates"]
+        ]
+        let manifest = try repoWorktreeManifest(id: "sample-client", paths: nil)
+        var raw = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(manifest.utf8)) as? [String: Any])
+        raw["projectSpaceHints"] = hints
+        raw["tempLockMarkers"] = [".engine-owned"]
+        try installPack(directoryName: "sample-client", manifestJSON: String(
+            decoding: try JSONSerialization.data(withJSONObject: raw), as: UTF8.self
+        ))
+        let result = makeLoader().loadAndMerge(builtInProfiles: [], builtInInstallSpecs: [:])
+        XCTAssertEqual(result.snapshots.map(\.status), [.active])
+        XCTAssertEqual(result.mergedProfiles.first?.tempLockMarkers, [".engine-owned"])
+
+        func item(_ name: String, workspace: String, client: String) throws -> CleanableItem {
+            let directory = try sandbox.createDirectory(relativeToHome: workspace)
+            return CleanableItem(
+                clientID: client, clientName: client, ruleID: "sessions", displayName: name,
+                fileName: name, url: sandbox.homeURL.appendingPathComponent(name), category: .sessions,
+                recommendation: .recommended, safetyNote: "", sizeBytes: 1, fileCount: 1,
+                modifiedAt: .distantPast, isDirectory: false, isCustom: false,
+                projectEvidence: .reported(PlatformPath.normalize(directory))
+            )
+        }
+        let first = try item("1.jsonl", workspace: "sample_tasks-dev/owner/tools-0123456789/task-1", client: "sample-client")
+        let second = try item("2.jsonl", workspace: "sample_tasks-dev/owner/tools-0123456789/task-2", client: "sample-client")
+        let other = try item("3.jsonl", workspace: "sample_tasks-dev/owner/tools-0123456789/task-3", client: "other-client")
+        let dated = try item("4.jsonl", workspace: "SampleDates/2026-07-15/chat", client: "sample-client")
+        let items = [first, second, other, dated]
+        let scanner = RepoWorktreeScanner(
+            homeDirectory: sandbox.homeURL, safetyGuard: safetyGuard,
+            sizer: DirectorySizer(platform: platform),
+            git: GitWorktreeService(platform: platform)
+        )
+        let index = scanner.projectSpaceIndex(items: items, profiles: result.mergedProfiles)
+        let project = try XCTUnwrap(index.project(forItemID: first.id))
+        XCTAssertEqual(index.project(forItemID: second.id), project)
+        XCTAssertNotEqual(index.project(forItemID: other.id), project)
+        let summaries = Dictionary(uniqueKeysWithValues: index.summaries(items: items, platform: platform).map { ($0.id, $0) })
+        XCTAssertEqual(summaries[project]?.name, "tools")
+        XCTAssertEqual(summaries[project]?.spaceKind, .ephemeral)
+        let datedProject = try XCTUnwrap(index.project(forItemID: dated.id))
+        XCTAssertEqual(summaries[datedProject]?.spaceKind, .ephemeral)
+        XCTAssertEqual(index.metadata(for: datedProject)?.isEphemeral, true)
+    }
+
+    func testClientPackDeclaresExactArtifactAssociation() throws {
+        let id = "sample-artifacts"
+        let sessionID = "F201B813-B407-4F35-A3C6-3CBE7393B032"
+        let manifest = """
+        {
+          "schemaVersion": "1.0", "id": "\(id)", "kind": "client", "version": "1.0.0",
+          "minCoreVersion": "2.0.0", "name": "Sample", "description": "Fixture", "protectedSummary": "Protected",
+          "platforms": {"\(platform.platform.rawValue)": {"rules": [
+            {"id": "samples", "displayName": "Sessions", "path": "{home}/sample/sessions",
+             "mode": "children", "category": "sessions", "explanation": "Sessions"},
+            {"id": "artifacts", "displayName": "Snapshots", "path": "{home}/sample/snapshots",
+             "mode": "children", "category": "temporary", "explanation": "Snapshot",
+             "sessionMetadata": {"artifact": "fileSnapshot"}}
+          ]}}
+        }
+        """
+        try installPack(directoryName: id, manifestJSON: manifest)
+        let profiles = makeLoader().loadAndMerge(builtInProfiles: [], builtInInstallSpecs: [:]).mergedProfiles
+        let sessions = try sandbox.createDirectory(relativeToHome: "sample/sessions")
+        let snapshot = try sandbox.createDirectory(relativeToHome: "sample/snapshots/\(sessionID)")
+        try Data("saved".utf8).write(to: snapshot.appendingPathComponent("copy.txt"))
+        let workspace = try sandbox.createDirectory(relativeToHome: "sample/project")
+        let transcript = """
+        {"type":"session_meta","payload":{"id":"\(sessionID)","cwd":"\(PlatformPath.normalize(workspace))"}}
+        {"type":"event_msg","payload":{"type":"user_message","message":"Example prompt"}}
+        """
+        try Data(transcript.utf8).write(to: sessions.appendingPathComponent("\(sessionID).jsonl"))
+
+        let report = ScanEngine(
+            homeDirectory: sandbox.homeURL, builtInProfiles: profiles, systemTempRoot: nil, platform: platform
+        ).scan()
+        let artifact = try XCTUnwrap(report.allDisplayedItems.first { $0.ruleID == "artifacts" })
+        XCTAssertTrue(artifact.isSessionArtifact)
+        XCTAssertEqual(artifact.exactSessionID, sessionID.lowercased())
+        XCTAssertTrue(artifact.displayName.contains("Example prompt"))
+        XCTAssertEqual(artifact.projectEvidence, .reported(PlatformPath.normalize(workspace)))
+    }
+
+    func testRejectsExternalDeclarationsThatCanAffectOtherClientsOrRunAdapters() throws {
+        let manifestFields: [[String: Any]] = [
+            ["clientDataProtection": []],
+            ["sharedTempLockMarkers": [".active"]],
+            ["sessionIndexAdapter": "loadCodexIndex"],
+            ["encodedProjectNameMarkers": ["sample"]],
+            ["projectSpaceHints": [["type": "workspaceContainer", "component": "../outside"]]],
+            ["tempLockMarkers": ["../outside"]]
+        ]
+        for (offset, fields) in manifestFields.enumerated() {
+            let id = "reserved-\(offset)"
+            let manifest = try repoWorktreeManifest(id: id, paths: nil)
+            var raw = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(manifest.utf8)) as? [String: Any])
+            raw.merge(fields) { _, new in new }
+            try installPack(directoryName: id, manifestJSON: String(
+                decoding: try JSONSerialization.data(withJSONObject: raw), as: UTF8.self
+            ))
+        }
+        let result = makeLoader().loadAndMerge(builtInProfiles: [], builtInInstallSpecs: [:])
+        XCTAssertEqual(result.snapshots.map(\.status), Array(repeating: .error, count: manifestFields.count))
+        XCTAssertTrue(result.mergedProfiles.isEmpty)
+    }
+
     private func repoWorktreeManifest(
         id: String,
         paths: Any?,

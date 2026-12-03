@@ -11,6 +11,10 @@
   "symbolName": "terminal",
   "accentToken": "qwenCode",
   "repoWorktreePaths": [".qwen/worktrees"],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": ".qwen"},
+    {"kind": "homeCleanupRoot", "path": ".qwen/projects"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

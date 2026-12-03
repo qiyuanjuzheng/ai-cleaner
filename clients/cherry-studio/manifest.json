@@ -18,6 +18,13 @@
       "prefix": "cherrystudio-"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": ".cherrystudio"},
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/CherryStudio"},
+    {"kind": "platformClientRoot", "path": "CherryStudio", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": ".var/app/com.cherry_ai.CherryStudio/config/CherryStudio", "platform": "linux"},
+    {"kind": "platformClientRoot", "path": "CherryStudio", "root": "xdgConfig", "platform": "linux"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

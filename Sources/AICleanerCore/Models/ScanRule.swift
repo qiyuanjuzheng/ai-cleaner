@@ -109,6 +109,7 @@ public struct ScanRule: Identifiable, Codable, Hashable, Sendable {
     public let workspaceCompletion: WorkspaceCompletionRule?
     /// 可选声明式会话提示词/工具结果标题抽取规则
     public let promptExtraction: PromptExtractionRule?
+    public let sessionMetadata: SessionMetadataRule?
     /// 是否允许由 `UninstallPlanner` 纳入卸载清理候选项（扩展插件追加的扫描规则为 `false`，避免扩展插件影响卸载范围）
     public let includeInUninstall: Bool
 
@@ -131,6 +132,7 @@ public struct ScanRule: Identifiable, Codable, Hashable, Sendable {
         worktreeSubpath: String? = nil,
         workspaceCompletion: WorkspaceCompletionRule? = nil,
         promptExtraction: PromptExtractionRule? = nil,
+        sessionMetadata: SessionMetadataRule? = nil,
         includeInUninstall: Bool = true
     ) {
         self.id = id
@@ -162,6 +164,7 @@ public struct ScanRule: Identifiable, Codable, Hashable, Sendable {
         self.worktreeSubpath = worktreeSubpath
         self.workspaceCompletion = workspaceCompletion
         self.promptExtraction = promptExtraction
+        self.sessionMetadata = sessionMetadata
         self.includeInUninstall = includeInUninstall
     }
 
@@ -184,6 +187,7 @@ public struct ScanRule: Identifiable, Codable, Hashable, Sendable {
         case worktreeSubpath
         case workspaceCompletion
         case promptExtraction
+        case sessionMetadata
         case includeInUninstall
     }
 
@@ -206,6 +210,7 @@ public struct ScanRule: Identifiable, Codable, Hashable, Sendable {
         self.lockFiles = try container.decodeIfPresent([String].self, forKey: .lockFiles) ?? []
         self.worktreeSubpath = try container.decodeIfPresent(String.self, forKey: .worktreeSubpath)
         self.workspaceCompletion = try container.decodeIfPresent(WorkspaceCompletionRule.self, forKey: .workspaceCompletion)
+        self.sessionMetadata = try container.decodeIfPresent(SessionMetadataRule.self, forKey: .sessionMetadata)
         self.promptExtraction = try container.decodeIfPresent(PromptExtractionRule.self, forKey: .promptExtraction)
         self.includeInUninstall = try container.decodeIfPresent(Bool.self, forKey: .includeInUninstall) ?? true
     }

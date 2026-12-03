@@ -15,6 +15,14 @@
       "prefix": "anythingllm-"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/anythingllm-desktop"},
+    {"kind": "homeProtectedSubtree", "path": "library/application support/anythingllm-desktop/storage"},
+    {"kind": "platformClientRoot", "path": "anythingllm-desktop", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientSubtree", "path": "anythingllm-desktop/storage", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "anythingllm-desktop", "root": "xdgConfig", "platform": "linux"},
+    {"kind": "platformClientSubtree", "path": "anythingllm-desktop/storage", "root": "xdgConfig", "platform": "linux"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

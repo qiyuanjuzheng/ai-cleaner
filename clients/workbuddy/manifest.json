@@ -18,6 +18,29 @@
       "prefix": "codebuddy-"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "databaseName", "path": "workbuddy.db"},
+    {"kind": "databaseName", "path": "credit-usage.db"},
+    {"kind": "homeCleanupRoot", "path": ".workbuddy"},
+    {"kind": "homeCleanupRoot", "path": ".workbuddy/projects"},
+    {"kind": "homeCleanupRoot", "path": ".workbuddy/workspace"},
+    {"kind": "homeCleanupRoot", "path": ".workbuddy/workspace/sessions"},
+    {"kind": "homeCleanupRoot", "path": ".workbuddy-ai"},
+    {"kind": "homeCleanupRoot", "path": ".workbuddy-ai/projects"},
+    {"kind": "homeCleanupRoot", "path": "WorkBuddy"},
+    {"kind": "homeCleanupRoot", "path": ".codebuddy"},
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/WorkBuddy"},
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/WorkDaddy"},
+    {"kind": "homeProtectedSubtree", "path": ".workbuddy/security"},
+    {"kind": "homeProtectedSubtree", "path": "library/application support/workdaddy/accounts"},
+    {"kind": "platformClientRoot", "path": "WorkBuddy", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "WorkDaddy", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientSubtree", "path": "WorkDaddy/accounts", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "WorkBuddy", "root": "xdgConfig", "platform": "linux"},
+    {"kind": "platformClientRoot", "path": "WorkDaddy", "root": "xdgConfig", "platform": "linux"},
+    {"kind": "platformClientSubtree", "path": "WorkDaddy/accounts", "root": "xdgConfig", "platform": "linux"}
+  ],
+  "sessionIndexAdapter": "loadWorkBuddyIndex",
   "platforms": {
     "macos": {
       "rules": [
@@ -47,6 +70,7 @@
         },
         {
           "id": "workbuddy-workspace-sessions",
+          "sessionMetadata": {"artifact": "fileSnapshot"},
           "displayName": "会话文件回滚快照 (workspace/sessions)",
           "path": "{home}/.workbuddy/workspace/sessions",
           "category": "temporary",
@@ -283,6 +307,7 @@
         },
         {
           "id": "workbuddy-workspace-sessions",
+          "sessionMetadata": {"artifact": "fileSnapshot"},
           "displayName": "会话文件回滚快照 (workspace/sessions)",
           "path": "{home}/.workbuddy/workspace/sessions",
           "category": "temporary",
@@ -549,6 +574,7 @@
         },
         {
           "id": "workbuddy-workspace-sessions",
+          "sessionMetadata": {"artifact": "fileSnapshot"},
           "displayName": "会话文件回滚快照 (workspace/sessions)",
           "path": "{home}/.workbuddy/workspace/sessions",
           "category": "temporary",

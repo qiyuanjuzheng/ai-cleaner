@@ -467,7 +467,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                 safetyGuard: safetyGuard,
                 sizer: sizer,
                 git: gitWorktreeService
-            ).projectSpaceIndex(items: rawItems, repoRoots: repoRoots, isCancelled: isCancelled)
+            ).projectSpaceIndex(items: rawItems, repoRoots: repoRoots, profiles: profiles, isCancelled: isCancelled)
         } else {
             projectSpaceIndex = .empty
         }
@@ -513,7 +513,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
         var sessionIndex = profile.isCustom || isCancelled()
             ? ClientSessionIndex()
             : sessionReader.loadClientSessionIndex(
-                clientID: profile.id,
+                adapter: profile.sessionIndexAdapter,
                 homeDirectory: homeDirectory,
                 safetyGuard: safetyGuard,
                 fileManager: fileManager
@@ -526,7 +526,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
             if isCancelled() { break }
             // Keep project ownership available even when a session is hidden by an exclusion.
             let isProjectRule = !profile.isCustom && (rule.category == .sessions
-                || SessionMetadataReader.exclusiveArtifactRuleIDs.contains(rule.id))
+                || rule.sessionMetadata?.associatesExactArtifacts == true)
             let excludedMatcher = isProjectRule ? ExcludedItemMatcher() : userExclusions
             let resolvedTargetURLs = rule.resolveURLs(homeDirectory: homeDirectory, platform: platform)
             for targetURL in resolvedTargetURLs {
@@ -768,8 +768,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         metadata = sessionReader.flatSessionMetadata(
                             itemURL: childURL,
                             isDirectory: inspection.isDirectory,
-                            clientID: profile.id,
-                            ruleID: rule.id,
+                            sessionMetadata: rule.sessionMetadata,
                             sessionIndex: sessionIndex,
                             promptExtraction: rule.promptExtraction,
                             fileManager: fileManager
@@ -779,7 +778,6 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         let display = sessionReader.sessionArtifactMetadata(
                             itemURL: childURL,
                             isDirectory: inspection.isDirectory,
-                            clientID: profile.id,
                             rule: rule,
                             fileCount: inspection.fileCount,
                             sessionIndex: sessionIndex,
@@ -1024,8 +1022,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                     let metadata = sessionReader.flatSessionMetadata(
                         itemURL: fileURL,
                         isDirectory: false,
-                        clientID: profile.id,
-                        ruleID: rule.id,
+                        sessionMetadata: rule.sessionMetadata,
                         sessionIndex: sessionIndex,
                         promptExtraction: rule.promptExtraction,
                         fileManager: fileManager

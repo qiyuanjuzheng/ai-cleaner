@@ -16,6 +16,16 @@
       "prefix": "claude-"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "configName", "path": "claude.md"},
+    {"kind": "configName", "path": ".claude.json"},
+    {"kind": "configName", "path": ".claude.json.backup"},
+    {"kind": "configName", "path": "sessions-index.json"},
+    {"kind": "homeCleanupRoot", "path": ".claude"},
+    {"kind": "homeCleanupRoot", "path": ".claude/projects"},
+    {"kind": "homeCleanupRoot", "path": ".claude/sessions"}
+  ],
+  "sessionIndexAdapter": "loadClaudeCodeIndex",
   "platforms": {
     "macos": {
       "rules": [
@@ -46,6 +56,7 @@
         },
         {
           "id": "claude-code-debug",
+          "sessionMetadata": {"artifact": "debugLog"},
           "displayName": "调试日志",
           "path": "{home}/.claude/debug",
           "category": "logs",
@@ -94,6 +105,7 @@
         },
         {
           "id": "claude-code-file-history",
+          "sessionMetadata": {"artifact": "fileSnapshot"},
           "displayName": "会话文件撤销快照 (file-history)",
           "path": "{home}/.claude/file-history",
           "category": "temporary",
@@ -216,6 +228,7 @@
         },
         {
           "id": "claude-code-debug",
+          "sessionMetadata": {"artifact": "debugLog"},
           "displayName": "调试日志",
           "path": "{home}/.claude/debug",
           "category": "logs",
@@ -276,6 +289,7 @@
         },
         {
           "id": "claude-code-file-history",
+          "sessionMetadata": {"artifact": "fileSnapshot"},
           "displayName": "会话文件撤销快照 (file-history)",
           "path": "{home}/.claude/file-history",
           "category": "temporary",
@@ -379,6 +393,7 @@
         },
         {
           "id": "claude-code-debug",
+          "sessionMetadata": {"artifact": "debugLog"},
           "displayName": "调试日志",
           "path": "{home}/.claude/debug",
           "category": "logs",
@@ -439,6 +454,7 @@
         },
         {
           "id": "claude-code-file-history",
+          "sessionMetadata": {"artifact": "fileSnapshot"},
           "displayName": "会话文件撤销快照 (file-history)",
           "path": "{home}/.claude/file-history",
           "category": "temporary",

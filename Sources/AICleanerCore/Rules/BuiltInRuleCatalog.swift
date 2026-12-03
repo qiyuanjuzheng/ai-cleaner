@@ -26,6 +26,34 @@ enum BuiltInRuleCatalog {
         }
     }
 
+    private static let capabilitiesByPlatform = Dictionary(uniqueKeysWithValues: [Platform.macos, .windows, .linux].map { platform in
+        let entries: [ProfileCapabilities]
+        do {
+            entries = try JSONDecoder().decode([ProfileCapabilities].self, from: Data(platform.payload.utf8))
+        } catch {
+            preconditionFailure("Invalid embedded client capabilities: \(error)")
+        }
+        return (platform, entries)
+    })
+
+    static func projectSpaceHints(for kind: PlatformKind) -> [ProjectSpaceHint] {
+        capabilitiesByPlatform[Platform(kind), default: []].flatMap { $0.projectSpaceHints ?? [] }
+    }
+
+    static func encodedProjectNameMarkers(for kind: PlatformKind) -> [[String]] {
+        capabilitiesByPlatform[Platform(kind), default: []].compactMap(\.encodedProjectNameMarkers)
+    }
+
+    static func sharedTempLockMarkers(for kind: PlatformKind) -> [String] {
+        capabilitiesByPlatform[Platform(kind), default: []].flatMap { $0.sharedTempLockMarkers ?? [] }.map { $0.lowercased() }
+    }
+
+    private struct ProfileCapabilities: Decodable {
+        let sharedTempLockMarkers: [String]?
+        let encodedProjectNameMarkers: [String]?
+        let projectSpaceHints: [ProjectSpaceHint]?
+    }
+
     /// The caller supplies the platform's path mapping. macOS uses home-relative paths
     /// so scan engines with an injected home directory resolve against that directory.
     static func load(
@@ -56,7 +84,8 @@ enum BuiltInRuleCatalog {
                         lockFiles: rule.lockFiles ?? [],
                         worktreeSubpath: rule.worktreeSubpath,
                         workspaceCompletion: rule.workspaceCompletion,
-                        promptExtraction: rule.promptExtraction
+                        promptExtraction: rule.promptExtraction,
+                        sessionMetadata: rule.sessionMetadata
                     )
                     let resolvedURL = candidate.resolveURL(homeDirectory: safetyGuard.homeDirectory)
                     if candidate.recommendation != .notRecommended,
@@ -91,7 +120,8 @@ enum BuiltInRuleCatalog {
                     lockFiles: rule.lockFiles ?? [],
                     worktreeSubpath: rule.worktreeSubpath,
                     workspaceCompletion: rule.workspaceCompletion,
-                    promptExtraction: rule.promptExtraction
+                    promptExtraction: rule.promptExtraction,
+                    sessionMetadata: rule.sessionMetadata
                 )
             }
             guard !rules.isEmpty else { return nil }
@@ -104,7 +134,10 @@ enum BuiltInRuleCatalog {
                 protectedSummary: profile.protectedSummary,
                 rules: rules,
                 tempSignatures: profile.tempSignatures ?? [],
-                repoWorktreePaths: profile.repoWorktreePaths ?? []
+                repoWorktreePaths: profile.repoWorktreePaths ?? [],
+                projectSpaceHints: profile.projectSpaceHints ?? [],
+                tempLockMarkers: profile.tempLockMarkers ?? [],
+                sessionIndexAdapter: profile.sessionIndexAdapter
             )
         }
     }
@@ -118,6 +151,9 @@ enum BuiltInRuleCatalog {
         let protectedSummary: String
         let tempSignatures: [TempSignatureMatcher]?
         let repoWorktreePaths: [String]?
+        let tempLockMarkers: [String]?
+        let sessionIndexAdapter: String?
+        let projectSpaceHints: [ProjectSpaceHint]?
         let rules: [Rule]
     }
 
@@ -141,5 +177,6 @@ enum BuiltInRuleCatalog {
         let worktreeSubpath: String?
         let workspaceCompletion: WorkspaceCompletionRule?
         let promptExtraction: PromptExtractionRule?
+        let sessionMetadata: SessionMetadataRule?
     }
 }

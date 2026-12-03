@@ -10,6 +10,13 @@
   "protectedSummary": "已锁定保护 ~/.kiro/crew/config.json、workspace/memory、knowledge.db、memory_stores 与 members",
   "symbolName": "person.3.fill",
   "accentToken": "kiro",
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": ".kiro/crew"},
+    {"kind": "homeCleanupRoot", "path": ".kiro/crew/sessions"},
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/KiroCrew"},
+    {"kind": "platformClientRoot", "path": "KiroCrew", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "KiroCrew", "root": "xdgConfig", "platform": "linux"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

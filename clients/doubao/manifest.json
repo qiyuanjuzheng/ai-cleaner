@@ -18,6 +18,16 @@
       "prefix": "doubaowork-"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": "Doubao"},
+    {"kind": "homeCleanupRoot", "path": "DoubaoWork"},
+    {"kind": "homeCleanupRoot", "path": ".doubao"},
+    {"kind": "homeCleanupRoot", "path": ".doubao/lark-chats"},
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/Doubao"},
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/jianyin_agent"},
+    {"kind": "platformClientRoot", "path": "Doubao", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "jianyin_agent", "root": "appData", "platform": "windows"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

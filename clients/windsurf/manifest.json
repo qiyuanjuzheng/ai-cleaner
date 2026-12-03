@@ -19,11 +19,25 @@
       "prefix": "codeium-"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": ".codeium"},
+    {"kind": "homeCleanupRoot", "path": ".codeium/windsurf"},
+    {"kind": "homeCleanupRoot", "path": ".codeium/windsurf/cascade"},
+    {"kind": "homeCleanupRoot", "path": ".windsurf"},
+    {"kind": "homeCleanupRoot", "path": ".windsurf/worktrees"},
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/Windsurf"},
+    {"kind": "homeProtectedSubtree", "path": ".codeium/database"},
+    {"kind": "platformClientRoot", "path": "Windsurf", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientSubtree", "path": "Windsurf/User", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "Windsurf", "root": "xdgConfig", "platform": "linux"},
+    {"kind": "platformClientSubtree", "path": "Windsurf/User", "root": "xdgConfig", "platform": "linux"}
+  ],
   "platforms": {
     "macos": {
       "rules": [
         {
           "id": "windsurf-cascade-sessions",
+          "sessionMetadata": {"indexedFile": {"suffix": ".pb", "unnamedLabel": "Cascade 会话"}},
           "displayName": "Cascade 聊天会话",
           "path": "{home}/.codeium/windsurf/cascade",
           "category": "sessions",
@@ -157,6 +171,7 @@
       "rules": [
         {
           "id": "windsurf-cascade-sessions",
+          "sessionMetadata": {"indexedFile": {"suffix": ".pb", "unnamedLabel": "Cascade 会话"}},
           "displayName": "Cascade 聊天会话",
           "path": "{home}/.codeium/windsurf/cascade",
           "category": "sessions",
@@ -260,6 +275,7 @@
       "rules": [
         {
           "id": "windsurf-cascade-sessions",
+          "sessionMetadata": {"indexedFile": {"suffix": ".pb", "unnamedLabel": "Cascade 会话"}},
           "displayName": "Cascade 聊天会话",
           "path": "{home}/.codeium/windsurf/cascade",
           "category": "sessions",

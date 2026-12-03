@@ -58,11 +58,17 @@ public struct ProjectSpaceMetadata: Sendable, Equatable {
     public let displayPath: String?
     public let name: String
     public let checkoutPaths: [String]
+    let isEphemeral: Bool
 
     public init(displayPath: String?, name: String? = nil, checkoutPaths: [String]) {
+        self.init(displayPath: displayPath, name: name, checkoutPaths: checkoutPaths, isEphemeral: false)
+    }
+
+    init(displayPath: String?, name: String? = nil, checkoutPaths: [String], isEphemeral: Bool) {
         self.displayPath = displayPath
         self.name = name ?? (displayPath.map { SessionProjectID.workspace($0).name } ?? "未识别项目")
         self.checkoutPaths = checkoutPaths
+        self.isEphemeral = isEphemeral
     }
 }
 
@@ -169,6 +175,7 @@ extension RepoWorktreeScanner {
     func projectSpaceIndex(
         items: [CleanableItem],
         repoRoots: [RepoRoot] = [],
+        profiles: [AIClientProfile] = [],
         isCancelled: () -> Bool = { false }
     ) -> ProjectSpaceIndex {
         struct SessionKey: Hashable {
@@ -220,15 +227,33 @@ extension RepoWorktreeScanner {
         var preferredDisplayPathByProject: [ProjectSpaceID: String] = [:]
         var preferredDisplayNameByProject: [ProjectSpaceID: String] = [:]
 
+        struct ScopedHint: Hashable {
+            let hint: ProjectSpaceHint
+            let clientID: String?
+        }
+
+        struct ContainerKey: Hashable {
+            let comparablePath: String
+            let source: ScopedHint
+        }
+
         struct PendingItem {
             let item: CleanableItem
             let resolved: (id: ProjectSpaceID, rootPath: String?, isMainRepo: Bool)
-            let multicaContainer: (containerPath: String, displayName: String)?
+            let container: (key: ContainerKey, path: String, name: String)?
+            let localHints: [ScopedHint]
         }
 
+        let trustedHints = BuiltInRuleCatalog.projectSpaceHints(for: platform.platform)
+        let globalHints = trustedHints.map { ScopedHint(hint: $0, clientID: nil) }
+        let localHintsByClient = Dictionary(uniqueKeysWithValues: profiles.map { profile in
+            let hints = profile.projectSpaceHints.filter { !trustedHints.contains($0) }
+            return (profile.id, hints.map { ScopedHint(hint: $0, clientID: profile.id) })
+        })
         var pendingItems: [PendingItem] = []
         pendingItems.reserveCapacity(items.count)
-        var multicaGitProjectByContainer: [String: ProjectSpaceID] = [:]
+        var gitProjectByContainer: [ContainerKey: ProjectSpaceID] = [:]
+        var ephemeralProjects: Set<ProjectSpaceID> = []
 
         for item in items {
             if isCancelled() { break }
@@ -254,20 +279,35 @@ extension RepoWorktreeScanner {
             }
 
             let resolved = resolve(path)
-            let container = Self.multicaProjectContainer(for: path)
-                ?? Self.multicaProjectContainer(for: normalize(item.url))
+            let localHints = localHintsByClient[item.clientID] ?? []
+            let normalizedPath = PlatformPath.normalize(path)
+            let itemPath = normalize(item.url)
+
+            func locateContainer(in candidate: String) -> (key: ContainerKey, path: String, name: String)? {
+                for source in globalHints + localHints {
+                    if let match = source.hint.workspaceContainer(for: candidate) {
+                        let key = ContainerKey(
+                            comparablePath: PlatformPath.comparisonKey(
+                                match.path, caseInsensitive: platform.pathsAreCaseInsensitive
+                            ),
+                            source: source
+                        )
+                        return (key, match.path, match.name)
+                    }
+                }
+                return nil
+            }
+
+            let container = locateContainer(in: normalizedPath) ?? locateContainer(in: itemPath)
             if let container,
                case .git(let commonGitDir) = resolved.id,
-               Self.isMulticaBareRepoPath(commonGitDir) {
-                let containerKey = PlatformPath.comparisonKey(
-                    container.containerPath,
-                    caseInsensitive: platform.pathsAreCaseInsensitive
-                )
-                multicaGitProjectByContainer[containerKey] = resolved.id
-                preferredDisplayPathByProject[resolved.id] = container.containerPath
-                preferredDisplayNameByProject[resolved.id] = container.displayName
+               container.key.source.hint.matchesBareRepository(commonGitDir) {
+                gitProjectByContainer[container.key] = resolved.id
+                preferredDisplayPathByProject[resolved.id] = container.path
+                preferredDisplayNameByProject[resolved.id] = container.name
+                ephemeralProjects.insert(resolved.id)
             }
-            pendingItems.append(PendingItem(item: item, resolved: resolved, multicaContainer: container))
+            pendingItems.append(PendingItem(item: item, resolved: resolved, container: container, localHints: localHints))
         }
 
         for entry in pendingItems {
@@ -276,23 +316,23 @@ extension RepoWorktreeScanner {
             var rootPath = entry.resolved.rootPath
             let isMainRepo = entry.resolved.isMainRepo
 
-            if let container = entry.multicaContainer,
+            if let container = entry.container,
                case .workspace = projectID {
-                let containerKey = PlatformPath.comparisonKey(
-                    container.containerPath,
-                    caseInsensitive: platform.pathsAreCaseInsensitive
-                )
-                if let gitProject = multicaGitProjectByContainer[containerKey] {
+                if let gitProject = gitProjectByContainer[container.key] {
                     projectID = gitProject
-                    rootPath = rootPath ?? container.containerPath
+                    rootPath = rootPath ?? container.path
                 } else {
-                    projectID = .workspace(container.containerPath)
-                    rootPath = container.containerPath
-                    preferredDisplayPathByProject[projectID] = container.containerPath
-                    preferredDisplayNameByProject[projectID] = container.displayName
+                    projectID = .workspace(container.path)
+                    rootPath = container.path
+                    preferredDisplayPathByProject[projectID] = container.path
+                    preferredDisplayNameByProject[projectID] = container.name
                 }
             }
 
+            if case .workspace(let path) = projectID,
+               entry.localHints.contains(where: { $0.hint.matchesWorkspace(path) }) {
+                ephemeralProjects.insert(projectID)
+            }
             projectByItemID[item.id] = projectID
             if projectID != .unidentified {
                 urlsByProject[projectID, default: []].append(item.url)
@@ -302,8 +342,8 @@ extension RepoWorktreeScanner {
                         preferredDisplayPathByProject[projectID] = root
                     }
                 }
-                if let container = entry.multicaContainer {
-                    checkoutPathsByProject[projectID, default: []].insert(container.containerPath)
+                if let container = entry.container {
+                    checkoutPathsByProject[projectID, default: []].insert(container.path)
                 }
             }
         }
@@ -329,7 +369,8 @@ extension RepoWorktreeScanner {
             metadataByProject[project] = ProjectSpaceMetadata(
                 displayPath: displayPath,
                 name: preferredDisplayNameByProject[project],
-                checkoutPaths: sortedPaths
+                checkoutPaths: sortedPaths,
+                isEphemeral: ephemeralProjects.contains(project)
             )
         }
         if projectByItemID.values.contains(.unidentified) {
@@ -398,39 +439,5 @@ extension RepoWorktreeScanner {
             current = parent
         }
         return (.workspace(normalizedRaw), normalizedRaw, false)
-    }
-
-    /// 识别 Multica 任务沙箱所属的项目容器目录（`<root>/multica_workspaces*/<project-slug>/<task>`），
-    /// 把同项目下的非 Git 任务目录收敛为一个项目空间，避免每个任务各自拆分成独立项目。
-    static func multicaProjectContainer(for rawPath: String) -> (containerPath: String, displayName: String)? {
-        let normalized = PlatformPath.normalize(rawPath)
-        let isAbsoluteUnix = normalized.hasPrefix("/")
-        let segments = normalized.split(separator: "/").map(String.init)
-        guard let rootIdx = segments.firstIndex(where: { $0.lowercased().hasPrefix("multica_workspaces") }),
-              segments.count >= rootIdx + 2 else {
-            return nil
-        }
-        let slug = segments[rootIdx + 1]
-        guard !slug.isEmpty, !slug.hasPrefix(".") else { return nil }
-        let prefixSegments = segments[0...(rootIdx + 1)]
-        let containerPath = (isAbsoluteUnix ? "/" : "") + prefixSegments.joined(separator: "/")
-        return (containerPath, stripTrailingHexHash(from: slug))
-    }
-
-    static func isMulticaBareRepoPath(_ path: String) -> Bool {
-        let lower = PlatformPath.normalize(path).lowercased()
-        return lower.contains("/multica_workspaces") && lower.contains("/.repos/")
-    }
-
-    private static func stripTrailingHexHash(from slug: String) -> String {
-        guard let dashIdx = slug.lastIndex(of: "-") else { return slug }
-        let suffix = slug[slug.index(after: dashIdx)...]
-        let prefix = slug[..<dashIdx]
-        guard !prefix.isEmpty,
-              (8...16).contains(suffix.count),
-              suffix.allSatisfy({ ($0 >= "0" && $0 <= "9") || ($0 >= "a" && $0 <= "f") || ($0 >= "A" && $0 <= "F") }) else {
-            return slug
-        }
-        return String(prefix)
     }
 }

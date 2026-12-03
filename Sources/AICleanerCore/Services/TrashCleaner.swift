@@ -204,7 +204,8 @@ public struct TrashCleaner: Sendable {
                 URL(fileURLWithPath: PlatformPath.fileSystemPath(for: url)),
                 fileManager: fileManager,
                 allowUserOverride: isOverride,
-                safetyProfile: item.safetyProfile
+                safetyProfile: item.safetyProfile,
+                tempLockPolicy: item.tempLockPolicy
             )
             if let reason = safetyDecision.blockReason {
                 skippedProtected.append(CleanupFailure(item: item, reason: reason, reasonMessage: safetyDecision.localizedReason))

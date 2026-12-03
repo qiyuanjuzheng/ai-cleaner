@@ -18,6 +18,20 @@
       "prefix": "jan.ai.app"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/Jan"},
+    {"kind": "platformClientRoot", "path": "Jan", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "Jan/data", "root": "appData", "platform": "windows"},
+    {"kind": "platformContainerRoot", "path": "Jan/data/threads", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": ".var/app/ai.jan.Jan/config/Jan", "platform": "linux"},
+    {"kind": "platformClientRoot", "path": ".var/app/ai.jan.Jan/data/Jan", "platform": "linux"},
+    {"kind": "platformClientRoot", "path": ".var/app/ai.jan.Jan/data/Jan/data", "platform": "linux"},
+    {"kind": "platformContainerRoot", "path": ".var/app/ai.jan.Jan/data/Jan/data/threads", "platform": "linux"},
+    {"kind": "platformClientRoot", "path": "Jan", "root": "xdgConfig", "platform": "linux"},
+    {"kind": "platformClientRoot", "path": "Jan", "root": "xdgData", "platform": "linux"},
+    {"kind": "platformClientRoot", "path": "Jan/data", "root": "xdgData", "platform": "linux"},
+    {"kind": "platformContainerRoot", "path": "Jan/data/threads", "root": "xdgData", "platform": "linux"}
+  ],
   "platforms": {
     "macos": {
       "rules": [
@@ -31,6 +45,7 @@
         },
         {
           "id": "jan-data-threads",
+          "sessionMetadata": {"directoryAdapter": "readJanThreadDirectory"},
           "displayName": "Jan 对话线程记录",
           "path": "{appSupport}/Jan/data/threads",
           "category": "sessions",
@@ -39,6 +54,7 @@
         },
         {
           "id": "jan-threads",
+          "sessionMetadata": {"directoryAdapter": "readJanThreadDirectory"},
           "displayName": "Jan 聊天会话线程 (threads)",
           "path": "{home}/jan/threads",
           "category": "sessions",
@@ -135,6 +151,7 @@
         },
         {
           "id": "jan-data-threads",
+          "sessionMetadata": {"directoryAdapter": "readJanThreadDirectory"},
           "displayName": "Jan 对话线程记录",
           "path": "{appData}/Jan/data/threads",
           "category": "sessions",
@@ -145,6 +162,7 @@
         },
         {
           "id": "jan-threads",
+          "sessionMetadata": {"directoryAdapter": "readJanThreadDirectory"},
           "displayName": "Jan 聊天会话线程 (threads)",
           "path": "{home}/jan/threads",
           "category": "sessions",
@@ -231,6 +249,7 @@
         },
         {
           "id": "jan-data-threads",
+          "sessionMetadata": {"directoryAdapter": "readJanThreadDirectory"},
           "displayName": "Jan 对话线程记录",
           "path": "{xdgData}/Jan/data/threads",
           "category": "sessions",
@@ -251,6 +270,7 @@
         },
         {
           "id": "jan-flatpak-threads",
+          "sessionMetadata": {"directoryAdapter": "readJanThreadDirectory"},
           "displayName": "Jan Flatpak 对话线程",
           "path": "{home}/.var/app/ai.jan.Jan/data/Jan/data/threads",
           "category": "sessions",
@@ -261,6 +281,7 @@
         },
         {
           "id": "jan-threads",
+          "sessionMetadata": {"directoryAdapter": "readJanThreadDirectory"},
           "displayName": "Jan 聊天会话线程 (threads)",
           "path": "{home}/jan/threads",
           "category": "sessions",

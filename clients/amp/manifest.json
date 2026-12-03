@@ -15,6 +15,12 @@
       "prefix": "ampcode-"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": ".config/amp"},
+    {"kind": "homeCleanupRoot", "path": ".local/share/amp"},
+    {"kind": "platformClientRoot", "path": "amp", "root": "xdgConfig", "platform": "linux"},
+    {"kind": "platformClientRoot", "path": "amp", "root": "xdgData", "platform": "linux"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

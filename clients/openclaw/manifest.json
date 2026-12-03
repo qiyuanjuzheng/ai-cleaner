@@ -15,6 +15,10 @@
       "prefix": "openclaw-"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": ".openclaw"},
+    {"kind": "homeCleanupRoot", "path": ".openclaw/sessions"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

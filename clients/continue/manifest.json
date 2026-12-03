@@ -15,6 +15,10 @@
       "prefix": "continue-dev-"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": ".continue"},
+    {"kind": "homeCleanupRoot", "path": ".continue/sessions"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

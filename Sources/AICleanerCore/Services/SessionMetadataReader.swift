@@ -200,15 +200,15 @@ struct SessionItemMetadata {
 /// - 覆盖 JSONL（含 `.jsonl.zst` / `.jsonl.zstd` Zstandard 压缩归档）、JSON、YAML 以及严格只读不可变 SQLite 元数据索引；
 /// - 每次扫描为客户端构建统一会话索引，使压缩会话归档、对话图片缓存、文件回滚快照、调试日志与子代理目录都能反查所属会话标题与项目名。
 public struct SessionMetadataReader: Sendable {
-    private static let headChunkBytes = 65_536
+    static let headChunkBytes = 65_536
     private static let maxHeadBytes = 262_144
     private static let maxTailBytes = 65_536
     private static let maxCompressedReadBytes = 524_288
     private static let maxDecompressedBytes = 524_288
-    private static let maxSmallJSONBytes = 131_072
+    static let maxSmallJSONBytes = 131_072
     private static let maxLinesToScan = 80
     private static let maxSnippetCharacters = 42
-    private static let maxSanitizedTitleCharacters = 120
+    static let maxSanitizedTitleCharacters = 120
 
     private static let imageExtensions: Set<String> = [
         "png", "jpg", "jpeg", "webp", "gif", "heic", "heif", "bmp", "tiff", "svg"
@@ -225,28 +225,15 @@ public struct SessionMetadataReader: Sendable {
     /// 每次客户端扫描开始前加载一次只读元数据索引（JSONL / JSON / 只读不可变 SQLite），
     /// 绝不写入或锁写任何数据库，所有异常均静默降级。
     func loadClientSessionIndex(
-        clientID: String,
+        adapter: String?,
         homeDirectory: URL,
         safetyGuard: SafetyGuard,
         fileManager: FileManager
     ) -> ClientSessionIndex {
         var index = ClientSessionIndex()
 
-        switch clientID {
-        case "codex":
-            loadCodexIndex(into: &index, homeDirectory: homeDirectory, safetyGuard: safetyGuard, fileManager: fileManager)
-        case "claude-code":
-            loadClaudeCodeIndex(into: &index, homeDirectory: homeDirectory, safetyGuard: safetyGuard, fileManager: fileManager)
-        case "workbuddy":
-            loadWorkBuddyIndex(into: &index, homeDirectory: homeDirectory, fileManager: fileManager)
-        case "gemini-antigravity":
-            loadAntigravityIndex(into: &index, homeDirectory: homeDirectory)
-        case "opencode":
-            loadOpenCodeIndex(into: &index, homeDirectory: homeDirectory)
-        case "zcode":
-            loadZCodeIndex(into: &index, homeDirectory: homeDirectory)
-        default:
-            break
+        if let adapter, let loadIndex = BuiltInSessionAdapters.indexes[adapter] {
+            loadIndex(self, &index, homeDirectory, safetyGuard, fileManager)
         }
 
         return index
@@ -372,7 +359,7 @@ public struct SessionMetadataReader: Sendable {
         rolloutSessionMetadata(fileURL: fileURL, sessionIndex: ClientSessionIndex()).displayName
     }
 
-    private func rolloutSessionMetadata(
+    func rolloutSessionMetadata(
         fileURL: URL,
         sessionIndex: ClientSessionIndex,
         promptExtraction: PromptExtractionRule? = nil
@@ -436,8 +423,7 @@ public struct SessionMetadataReader: Sendable {
     func flatSessionMetadata(
         itemURL: URL,
         isDirectory: Bool,
-        clientID: String = "",
-        ruleID: String = "",
+        sessionMetadata: SessionMetadataRule? = nil,
         sessionIndex: ClientSessionIndex = ClientSessionIndex(),
         promptExtraction: PromptExtractionRule? = nil,
         fileManager: FileManager = .default
@@ -503,9 +489,10 @@ public struct SessionMetadataReader: Sendable {
                                    reportedID: preview.sessionID, workspacePath: preview.workspacePath, index: sessionIndex)
         }
 
-        // 4. Windsurf Cascade 二进制会话（.pb）：避免仅显示裸 UUID
-        if !isDirectory && clientID == "windsurf" && lowerName.hasSuffix(".pb") {
-            let stem = itemURL.deletingPathExtension().lastPathComponent
+        // Named binary sessions may have an index record even when the binary itself is opaque.
+        if !isDirectory, let indexedFile = sessionMetadata?.indexedFile,
+           lowerName.hasSuffix(indexedFile.suffix.lowercased()) {
+            let stem = String(name.dropLast(indexedFile.suffix.count))
             if let sessionID = Self.extractSessionIdentifier(from: stem, isDirectory: false),
                let indexed = sessionIndex.lookup(sessionID: sessionID),
                let title = indexed.bestTitle {
@@ -519,7 +506,7 @@ public struct SessionMetadataReader: Sendable {
             }
             if UUID(uuidString: stem) != nil {
                 let shortID = Self.extractShortIdentifier(from: stem)
-                return SessionItemMetadata(displayName: "Cascade 会话 (\(shortID))")
+                return SessionItemMetadata(displayName: "\(indexedFile.unnamedLabel) (\(shortID))")
             }
         }
 
@@ -534,8 +521,7 @@ public struct SessionMetadataReader: Sendable {
         if isDirectory {
             if let dirMeta = resolveDirectorySessionMetadata(
                 dirURL: itemURL,
-                clientID: clientID,
-                ruleID: ruleID,
+                metadataRule: sessionMetadata,
                 sessionIndex: sessionIndex,
                 fileManager: fileManager
             ) {
@@ -548,16 +534,12 @@ public struct SessionMetadataReader: Sendable {
 
     // MARK: - Session-Associated Non-Session Artifacts (.temporary / .logs)
 
-    static let exclusiveArtifactRuleIDs: Set<String> = [
-        "codex-generated-images", "workbuddy-workspace-sessions", "claude-code-file-history", "claude-code-debug"
-    ]
-
     func exactArtifactOwnership(
         for metadata: SessionItemMetadata, at url: URL, isDirectory: Bool,
         rule: ScanRule, index: ClientSessionIndex
     ) -> SessionItemMetadata {
-        guard Self.exclusiveArtifactRuleIDs.contains(rule.id) else { return metadata }
-        if rule.id == "claude-code-debug" {
+        guard rule.sessionMetadata?.associatesExactArtifacts == true else { return metadata }
+        if rule.sessionMetadata?.artifact == .debugLog {
             guard !isDirectory, url.pathExtension.lowercased() == "txt" else { return metadata }
         } else if !isDirectory {
             return metadata
@@ -572,7 +554,6 @@ public struct SessionMetadataReader: Sendable {
     func sessionArtifactMetadata(
         itemURL: URL,
         isDirectory: Bool,
-        clientID: String,
         rule: ScanRule,
         fileCount: Int,
         sessionIndex: ClientSessionIndex,
@@ -582,8 +563,8 @@ public struct SessionMetadataReader: Sendable {
         let candidateID = Self.extractSessionIdentifier(from: name, isDirectory: isDirectory)
         let isUUIDLike = Self.isUUIDNamedEntry(name, isDirectory: isDirectory)
 
-        switch rule.id {
-        case "codex-generated-images":
+        switch rule.sessionMetadata?.artifact {
+        case .imageCache:
             return buildLinkedArtifactMetadata(
                 itemURL: itemURL,
                 isDirectory: isDirectory,
@@ -595,7 +576,7 @@ public struct SessionMetadataReader: Sendable {
                 sessionIndex: sessionIndex
             )
 
-        case "workbuddy-workspace-sessions", "claude-code-file-history":
+        case .fileSnapshot:
             let countText = fileCount > 0 ? "\(fileCount) 个文件" : nil
             return buildLinkedArtifactMetadata(
                 itemURL: itemURL,
@@ -608,7 +589,7 @@ public struct SessionMetadataReader: Sendable {
                 sessionIndex: sessionIndex
             )
 
-        case "claude-code-debug":
+        case .debugLog:
             return buildLinkedArtifactMetadata(
                 itemURL: itemURL,
                 isDirectory: isDirectory,
@@ -620,11 +601,12 @@ public struct SessionMetadataReader: Sendable {
                 sessionIndex: sessionIndex
             )
 
-        case "gemini-cli-tmp":
-            if isDirectory {
-                if let geminiMeta = readGeminiTmpMetadata(in: itemURL, sessionIndex: sessionIndex, ruleExplanation: rule.explanation, fileManager: fileManager) {
-                    return geminiMeta
-                }
+        case .temporaryDirectory:
+            if isDirectory,
+               let adapter = rule.sessionMetadata?.artifactAdapter,
+               let read = BuiltInSessionAdapters.artifacts[adapter],
+               let metadata = read(self, itemURL, sessionIndex, rule.explanation, fileManager) {
+                return metadata
             }
             if isUUIDLike {
                 return buildLinkedArtifactMetadata(
@@ -640,7 +622,7 @@ public struct SessionMetadataReader: Sendable {
             }
             return SessionItemMetadata(displayName: name)
 
-        case "opencode-logs", "codex-cli-log", "codex-cli-hidden-tmp":
+        case .runtime:
             // 仅当文件名/目录名确实命中某个已知会话 ID 时才改写展示名，常规日志文件保持原名
             if let candidateID, let record = sessionIndex.lookup(sessionID: candidateID), let title = record.bestTitle {
                 let label = rule.category == .logs ? "运行日志" : "临时产物"
@@ -1189,127 +1171,14 @@ public struct SessionMetadataReader: Sendable {
         }
     }
 
-    // MARK: - Client-Specific Index Loaders
-
-    private func loadCodexIndex(
-        into index: inout ClientSessionIndex,
-        homeDirectory: URL,
-        safetyGuard: SafetyGuard,
-        fileManager: FileManager
-    ) {
-        // 1. 优先读取 `.codex/session_index.jsonl`（用户重命名/保存的 thread_name 拥有最高优先级）
-        let indexURL = homeDirectory.appendingPathComponent(".codex/session_index.jsonl")
-        if safetyGuard.validateBuiltInContainer(indexURL).isAllowed {
-            let titles = readCodexTitles(from: indexURL)
-            for (uuid, title) in titles {
-                index.register(
-                    sessionID: uuid.uuidString,
-                    record: SessionRecord(title: title),
-                    preferExisting: false
-                )
-            }
-        }
-
-        // 2. 严格只读回退读取 `.codex/state_*.sqlite`（优先最新版本号，仅作未命中 session_index 时的补充）
-        let codexRoot = homeDirectory.appendingPathComponent(".codex")
-        if let stateDB = Self.findLatestCodexStateDB(in: codexRoot, platform: platform, fileManager: fileManager) {
-            ReadOnlySQLiteReader.withReadOnlyDatabase(at: stateDB, platform: platform) { db in
-                var rows = ReadOnlySQLiteReader.queryStringRows(
-                    db: db,
-                    sql: "SELECT id, SUBSTR(title, 1, 512), cwd, SUBSTR(source, 1, 512), SUBSTR(first_user_message, 1, 256) FROM threads LIMIT \(ReadOnlySQLiteReader.defaultRowLimit)",
-                    columnCount: 5
-                )
-                if rows.isEmpty {
-                    // 兼容旧版 Codex state_*.sqlite（不含 source / first_user_message 列）
-                    rows = ReadOnlySQLiteReader.queryStringRows(
-                        db: db,
-                        sql: "SELECT id, SUBSTR(title, 1, 512), cwd, NULL, NULL FROM threads LIMIT \(ReadOnlySQLiteReader.defaultRowLimit)",
-                        columnCount: 5
-                    )
-                }
-
-                var subagentLinks: [(childID: String, parentID: String, cwd: String?)] = []
-                for row in rows {
-                    guard let id = Self.nonBlank(row[0]) else { continue }
-                    let cleanedTitle = row[1].flatMap { Self.sanitizeDatabaseTitle($0) }
-                    let cwd = Self.nonBlank(row[2])
-                    let firstPrompt = row[4].flatMap { Self.sanitizePromptSnippet($0) }
-                    let projectName = cwd.flatMap { Self.projectName(fromPath: $0) }
-                    let record = SessionRecord(
-                        title: cleanedTitle,
-                        projectName: projectName,
-                        promptSnippet: firstPrompt,
-                        workspacePath: cwd
-                    )
-                    // preferExisting = true，确保绝不覆盖 session_index.jsonl 中的标题
-                    index.register(sessionID: id, record: record, preferExisting: true)
-                    if let cwd {
-                        let mergedRecord = index.lookup(sessionID: id) ?? record
-                        index.register(workspacePath: cwd, record: mergedRecord, preferExisting: true)
-                    }
-
-                    if let sourceRaw = Self.nonBlank(row[3]),
-                       let parentID = Self.extractParentThreadID(fromSourceJSON: sourceRaw) {
-                        subagentLinks.append((childID: id, parentID: parentID, cwd: cwd))
-                    }
-                }
-
-                // 为子代理会话回溯父会话标题（最多追溯 4 层防环），避免子代理会话与生成的图片缓存缺少可读标题
-                let parentMap = Dictionary(
-                    subagentLinks.map { ($0.childID.lowercased(), $0.parentID.lowercased()) },
-                    uniquingKeysWith: { first, _ in first }
-                )
-                for link in subagentLinks {
-                    if index.lookup(sessionID: link.childID)?.title != nil {
-                        continue
-                    }
-                    var cursor = link.parentID.lowercased()
-                    var visited: Set<String> = [link.childID.lowercased()]
-                    var resolvedParent: SessionRecord?
-                    for _ in 0..<4 {
-                        if visited.contains(cursor) { break }
-                        visited.insert(cursor)
-                        if let parentRecord = index.lookup(sessionID: cursor), parentRecord.bestTitle != nil {
-                            resolvedParent = parentRecord
-                            break
-                        }
-                        if let nextParent = parentMap[cursor] {
-                            cursor = nextParent
-                        } else {
-                            break
-                        }
-                    }
-                    if let resolvedParent, let parentTitle = resolvedParent.bestTitle {
-                        let projectName = link.cwd.flatMap { Self.projectName(fromPath: $0) } ?? resolvedParent.projectName
-                        let record = SessionRecord(
-                            title: Self.formatSubagentTitle(parentTitle),
-                            projectName: projectName,
-                            workspacePath: link.cwd ?? resolvedParent.workspacePath
-                        )
-                        index.register(sessionID: link.childID, record: record, isExactID: false)
-                    }
-                }
-            }
-        }
-    }
-
-    private static func formatSubagentTitle(_ parentTitle: String) -> String {
+    static func formatSubagentTitle(_ parentTitle: String) -> String {
         if parentTitle.hasSuffix("（子代理）") {
             return parentTitle
         }
         return "\(parentTitle)（子代理）"
     }
 
-    private static func extractParentThreadID(fromSourceJSON raw: String) -> String? {
-        guard raw.contains("parent_thread_id"),
-              let data = raw.data(using: .utf8),
-              let json = parseJSON(data) else {
-            return nil
-        }
-        return extractParentThreadID(fromSourceObject: json)
-    }
-
-    private static func extractParentThreadID(fromSourceObject object: Any?) -> String? {
+    static func extractParentThreadID(fromSourceObject object: Any?) -> String? {
         guard let dict = object as? [String: Any] else { return nil }
         if let direct = nonBlank(dict["parent_thread_id"]) {
             return direct
@@ -1326,239 +1195,11 @@ public struct SessionMetadataReader: Sendable {
         return nil
     }
 
-    private func loadClaudeCodeIndex(
-        into index: inout ClientSessionIndex,
-        homeDirectory: URL,
-        safetyGuard: SafetyGuard,
-        fileManager: FileManager
-    ) {
-        let projectsRoot = homeDirectory.appendingPathComponent(".claude/projects")
-        guard safetyGuard.validateBuiltInContainer(projectsRoot).isAllowed,
-              let projectDirs = Self.listDirectoryEntries(at: projectsRoot, skipHidden: false, platform: platform, fileManager: fileManager) else {
-            return
-        }
-
-        for dir in projectDirs {
-            if Task.isCancelled { break }
-            guard Self.isDirectoryNonSymlink(dir, platform: platform) else { continue }
-            let idxFile = dir.appendingPathComponent("sessions-index.json")
-            guard let data = Self.readBoundedRegularFile(idxFile, maxBytes: 1_048_576, platform: platform),
-                  let root = Self.parseJSON(data),
-                  let entries = root["entries"] as? [[String: Any]] else {
-                continue
-            }
-            let fallbackProject = (root["originalPath"] as? String).flatMap { Self.projectName(fromPath: $0) }
-                ?? Self.decodeEncodedProjectName(dir.lastPathComponent)
-
-            for entry in entries {
-                guard let sessionID = Self.nonBlank(entry["sessionId"]) else { continue }
-                let summary = Self.nonBlank(entry["summary"])
-                let firstPrompt = (entry["firstPrompt"] as? String).flatMap { Self.sanitizePromptSnippet($0) }
-                let projectPath = Self.nonBlank(entry["projectPath"]) ?? Self.nonBlank(root["originalPath"])
-                let projectName = projectPath.flatMap { Self.projectName(fromPath: $0) } ?? fallbackProject
-                let record = SessionRecord(
-                    title: nil,
-                    projectName: projectName,
-                    promptSnippet: firstPrompt,
-                    summary: summary,
-                    workspacePath: projectPath
-                )
-                index.register(sessionID: sessionID, workspacePath: projectPath, record: record, preferExisting: true)
-            }
-        }
-    }
-
-    private func loadWorkBuddyIndex(
-        into index: inout ClientSessionIndex,
-        homeDirectory: URL,
-        fileManager: FileManager
-    ) {
-        let candidates = [
-            homeDirectory.appendingPathComponent(".workbuddy/workbuddy.db"),
-            homeDirectory.appendingPathComponent(".workbuddy-ai/workbuddy.db")
-        ]
-        for dbURL in candidates where fileManager.fileExists(atPath: PlatformPath.fileSystemPath(for: dbURL)) {
-            ReadOnlySQLiteReader.withReadOnlyDatabase(at: dbURL, platform: platform) { db in
-                let rows = ReadOnlySQLiteReader.queryStringRows(
-                    db: db,
-                    sql: "SELECT id, cwd, SUBSTR(title, 1, 256), SUBSTR(custom_title, 1, 256) FROM sessions ORDER BY updated_at DESC LIMIT \(ReadOnlySQLiteReader.defaultRowLimit)",
-                    columnCount: 4
-                )
-                for row in rows {
-                    guard let id = Self.nonBlank(row[0]) else { continue }
-                    let cwd = Self.nonBlank(row[1])
-                    let customTitle = row[3].flatMap { Self.sanitizeDatabaseTitle($0) }
-                    let title = customTitle ?? row[2].flatMap { Self.sanitizeDatabaseTitle($0) }
-                    let projectName = cwd.flatMap { Self.projectName(fromPath: $0) }
-                    let record = SessionRecord(
-                        title: title,
-                        projectName: projectName,
-                        workspacePath: cwd
-                    )
-                    index.register(
-                        sessionID: id,
-                        workspacePath: cwd,
-                        record: record,
-                        preferExisting: true
-                    )
-                }
-            }
-        }
-    }
-
-    private func loadAntigravityIndex(
-        into index: inout ClientSessionIndex,
-        homeDirectory: URL
-    ) {
-        let dbPaths = [
-            homeDirectory.appendingPathComponent(".gemini/antigravity/conversation_summaries.db"),
-            homeDirectory.appendingPathComponent(".gemini/antigravity-cli/conversation_summaries.db")
-        ]
-        for dbURL in dbPaths {
-            ReadOnlySQLiteReader.withReadOnlyDatabase(at: dbURL, platform: platform) { db in
-                let summaryRows = ReadOnlySQLiteReader.queryStringRows(
-                    db: db,
-                    sql: "SELECT conversation_id, SUBSTR(title, 1, 256), SUBSTR(preview, 1, 256), SUBSTR(workspace_uris, 1, 1024), project_id FROM conversation_summaries LIMIT \(ReadOnlySQLiteReader.defaultRowLimit)",
-                    columnCount: 5
-                )
-                for row in summaryRows {
-                    guard let convID = Self.nonBlank(row[0]) else { continue }
-                    let title = row[1].flatMap { Self.sanitizeDatabaseTitle($0) }
-                    let preview = row[2].flatMap { Self.sanitizeDatabaseTitle($0) }
-                    let workspaceInfo = Self.parseWorkspaceURIs(row[3])
-                    let projectName = workspaceInfo.projectName ?? Self.nonBlank(row[4]).flatMap { Self.readableProjectToken($0) }
-                    let record = SessionRecord(
-                        title: title,
-                        projectName: projectName,
-                        promptSnippet: preview,
-                        workspacePath: workspaceInfo.path
-                    )
-                    index.register(sessionID: convID, record: record, projectConflict: workspaceInfo.conflict)
-                }
-
-                // FTS 表作为标题/工作区/首条提问补充（尤其适用于 antigravity-cli）
-                let ftsRows = ReadOnlySQLiteReader.queryStringRows(
-                    db: db,
-                    sql: "SELECT conversation_id, SUBSTR(title, 1, 256), SUBSTR(workspace, 1, 256), SUBSTR(project, 1, 256), SUBSTR(user_body, 1, 256) FROM conversations_fts LIMIT \(ReadOnlySQLiteReader.defaultRowLimit)",
-                    columnCount: 5
-                )
-                for row in ftsRows {
-                    guard let convID = Self.nonBlank(row[0]) else { continue }
-                    let title = row[1].flatMap { Self.sanitizeDatabaseTitle($0) }
-                    let project = Self.nonBlank(row[3]).flatMap { Self.projectName(fromPath: $0) }
-                        ?? Self.nonBlank(row[2]).flatMap { Self.projectName(fromPath: $0) }
-                    let userSnippet = row[4].flatMap { Self.sanitizePromptSnippet($0) }
-                    let record = SessionRecord(
-                        title: title,
-                        projectName: project,
-                        promptSnippet: userSnippet
-                    )
-                    index.register(sessionID: convID, record: record, preferExisting: true)
-                }
-            }
-        }
-    }
-
-    private func loadOpenCodeIndex(
-        into index: inout ClientSessionIndex,
-        homeDirectory: URL
-    ) {
-        let dbURL = homeDirectory.appendingPathComponent(".local/share/opencode/opencode.db")
-        ReadOnlySQLiteReader.withReadOnlyDatabase(at: dbURL, platform: platform) { db in
-            var rows = ReadOnlySQLiteReader.queryStringRows(
-                db: db,
-                sql: "SELECT id, SUBSTR(title, 1, 256), directory, path, slug FROM session_v2 LIMIT \(ReadOnlySQLiteReader.defaultRowLimit)",
-                columnCount: 5
-            )
-            if rows.isEmpty {
-                // 兼容旧版 OpenCode `session` 表结构
-                rows = ReadOnlySQLiteReader.queryStringRows(
-                    db: db,
-                    sql: "SELECT id, SUBSTR(title, 1, 256), directory, NULL, NULL FROM session LIMIT \(ReadOnlySQLiteReader.defaultRowLimit)",
-                    columnCount: 5
-                )
-            }
-            for row in rows {
-                guard let id = Self.nonBlank(row[0]) else { continue }
-                let title = row[1].flatMap { Self.sanitizeDatabaseTitle($0) }
-                let dirPath = Self.nonBlank(row[2]) ?? Self.nonBlank(row[3])
-                let projectName = dirPath.flatMap { Self.projectName(fromPath: $0) }
-                let record = SessionRecord(
-                    title: title,
-                    projectName: projectName,
-                    workspacePath: Self.nonBlank(row[2])
-                )
-                index.register(sessionID: id, workspacePath: dirPath, record: record, preferExisting: true)
-                if let slug = Self.nonBlank(row[4]) {
-                    index.register(sessionID: slug, record: record, isExactID: false)
-                }
-            }
-        }
-    }
-
-    private func loadZCodeIndex(
-        into index: inout ClientSessionIndex,
-        homeDirectory: URL
-    ) {
-        let dbURL = homeDirectory.appendingPathComponent(".zcode/v2/tasks-index.sqlite")
-        ReadOnlySQLiteReader.withReadOnlyDatabase(at: dbURL, platform: platform) { db in
-            let taskRows = ReadOnlySQLiteReader.queryStringRows(
-                db: db,
-                sql: "SELECT task_id, SUBSTR(title, 1, 256), SUBSTR(cli_title, 1, 256), workspace_key, workspace_path, root_path FROM tasks ORDER BY updated_at DESC LIMIT \(ReadOnlySQLiteReader.defaultRowLimit)",
-                columnCount: 6
-            )
-            for row in taskRows {
-                let taskID = Self.nonBlank(row[0])
-                let title = row[1].flatMap { Self.sanitizeDatabaseTitle($0) }
-                    ?? row[2].flatMap { Self.sanitizeDatabaseTitle($0) }
-                let workspaceKey = Self.nonBlank(row[3])
-                let workspacePath = Self.nonBlank(row[4])
-                let rootPath = Self.nonBlank(row[5])
-                let projectName = (rootPath ?? workspacePath).flatMap { Self.projectName(fromPath: $0) }
-                let record = SessionRecord(
-                    title: title,
-                    projectName: projectName,
-                    workspacePath: rootPath ?? workspacePath
-                )
-                if let taskID {
-                    index.register(sessionID: taskID, record: record, preferExisting: true)
-                    if let uuid = Self.extractEmbeddedUUID(from: taskID) {
-                        if ClientSessionIndex.exactKey(taskID) != uuid {
-                            index.register(sessionID: uuid, record: record, isExactID: false)
-                        }
-                    }
-                }
-                if let workspaceKey {
-                    index.register(sessionID: workspaceKey, record: record, isExactID: false)
-                }
-                if let workspacePath {
-                    index.register(workspacePath: workspacePath, record: record, preferExisting: true)
-                }
-            }
-
-            let projectRows = ReadOnlySQLiteReader.queryStringRows(
-                db: db,
-                sql: "SELECT project_id, SUBSTR(name, 1, 256) FROM projects LIMIT 5000",
-                columnCount: 2
-            )
-            for row in projectRows {
-                guard let projID = Self.nonBlank(row[0]),
-                      let projName = row[1].flatMap({ Self.sanitizeDatabaseTitle($0) }) else { continue }
-                index.register(
-                    sessionID: projID,
-                    record: SessionRecord(projectName: projName),
-                    preferExisting: true
-                )
-            }
-        }
-    }
-
     // MARK: - Directory-Shaped Session Resolvers
 
     private func resolveDirectorySessionMetadata(
         dirURL: URL,
-        clientID: String,
-        ruleID: String,
+        metadataRule: SessionMetadataRule?,
         sessionIndex: ClientSessionIndex,
         fileManager: FileManager
     ) -> SessionItemMetadata? {
@@ -1567,24 +1208,15 @@ public struct SessionMetadataReader: Sendable {
 
         let namedID = Self.exactSessionIdentifier(from: name, isDirectory: true)
         let direct: SessionItemMetadata?
-        switch (clientID, ruleID) {
-        case ("copilot", _):
-            direct = readCopilotSessionDirectory(dirURL, fileManager: fileManager)
-        case ("jan", _):
-            direct = readJanThreadDirectory(dirURL, fileManager: fileManager)
-        case ("opencode", _):
-            direct = readOpenCodeSessionDirectory(dirURL, sessionIndex: sessionIndex, fileManager: fileManager)
-        case ("claude-desktop", _):
-            direct = readClaudeDesktopSessionDirectory(dirURL, fileManager: fileManager)
-        case ("cursor", "cursor-chats"):
-            direct = readCursorChatDirectory(dirURL, fileManager: fileManager)
-        case ("codex", "codex-multica-sessions"):
-            direct = readCodexMulticaSessionDirectory(dirURL, sessionIndex: sessionIndex, fileManager: fileManager)
-        default:
+        if let adapter = metadataRule?.directoryAdapter, let read = BuiltInSessionAdapters.directories[adapter] {
+            direct = read(self, dirURL, sessionIndex, fileManager)
+        } else if metadataRule?.directory == .nestedTranscripts {
+            direct = readNestedTranscriptDirectory(dirURL, fileManager: fileManager)
+        } else {
             direct = nil
         }
         if let candidateID, let indexed = sessionIndex.lookup(sessionID: candidateID) {
-            let label = clientID == "gemini-antigravity" ? "会话工作区" : "会话目录"
+            let label = metadataRule?.directory == .workspace ? "会话工作区" : "会话目录"
             let description = indexed.bestTitle ?? "\(label) (\(Self.extractShortIdentifier(from: candidateID)))"
             return SessionItemMetadata(
                 displayName: [indexed.projectName, description].compactMap { $0 }.joined(separator: " · "),
@@ -1614,7 +1246,7 @@ public struct SessionMetadataReader: Sendable {
             )
         }
 
-        if clientID == "gemini-antigravity", Self.isUUIDNamedEntry(name, isDirectory: true) {
+        if metadataRule?.directory == .workspace, Self.isUUIDNamedEntry(name, isDirectory: true) {
             return SessionItemMetadata(
                 displayName: "会话工作区 (\(Self.extractShortIdentifier(from: name)))",
                 safetyNoteOverride: "未找到关联会话（可能已删除或归档）· 单次对话产生的本地产物与草稿目录。",
@@ -1628,127 +1260,7 @@ public struct SessionMetadataReader: Sendable {
         return nil
     }
 
-    private func readCopilotSessionDirectory(_ dirURL: URL, fileManager: FileManager) -> SessionItemMetadata? {
-        var title: String?
-        var projectName: String?
-        var workspacePath: String?
-
-        // 1. workspace.yaml（包含 summary: / cwd:）
-        let yamlURL = dirURL.appendingPathComponent("workspace.yaml")
-        if let data = Self.readBoundedRegularFile(yamlURL, maxBytes: 16_384) {
-            let text = String(decoding: data, as: UTF8.self)
-            for rawLine in text.split(whereSeparator: \.isNewline) {
-                let line = String(rawLine).trimmedHorizontalWhitespace()
-                if title == nil, line.hasPrefix("summary:") {
-                    title = Self.cleanYAMLValue(String(line.dropFirst("summary:".count)))
-                } else if projectName == nil, line.hasPrefix("cwd:") {
-                    if let cwd = Self.cleanYAMLValue(String(line.dropFirst("cwd:".count))) {
-                        workspacePath = cwd
-                        projectName = Self.projectName(fromPath: cwd)
-                    }
-                }
-            }
-        }
-
-        // 2. events.jsonl 回退
-        let eventsURL = dirURL.appendingPathComponent("events.jsonl")
-        var snippet: String?
-        if (title == nil || projectName == nil), fileManager.fileExists(atPath: PlatformPath.fileSystemPath(for: eventsURL)) {
-            let preview = readJSONLPreview(from: eventsURL)
-            title = title ?? preview.title
-            snippet = preview.summary ?? preview.promptSnippet
-            projectName = projectName ?? preview.projectName
-            workspacePath = workspacePath ?? preview.workspacePath
-        }
-
-        let best = title ?? snippet
-        guard best != nil || projectName != nil else { return nil }
-        let displayName = [projectName, best ?? "Copilot 会话 (\(Self.extractShortIdentifier(from: dirURL.lastPathComponent)))"]
-            .compactMap { $0 }
-            .joined(separator: " · ")
-        let record = SessionRecord(title: title, projectName: projectName, promptSnippet: snippet, workspacePath: workspacePath)
-        return SessionItemMetadata(
-            displayName: displayName,
-            title: title,
-            projectName: projectName,
-            resolvedRecord: record,
-            resolvedSessionID: nil
-        )
-    }
-
-    private func readJanThreadDirectory(_ dirURL: URL, fileManager: FileManager) -> SessionItemMetadata? {
-        let threadJSON = dirURL.appendingPathComponent("thread.json")
-        var title: String?
-        if let data = Self.readBoundedRegularFile(threadJSON, maxBytes: Self.maxSmallJSONBytes),
-           let json = Self.parseJSON(data) {
-            title = Self.nonBlank(json["title"])
-                ?? ((json["metadata"] as? [String: Any]).flatMap { Self.nonBlank($0["title"]) })
-        }
-
-        var snippet: String?
-        let messagesJSONL = dirURL.appendingPathComponent("messages.jsonl")
-        if title == nil, fileManager.fileExists(atPath: PlatformPath.fileSystemPath(for: messagesJSONL)) {
-            let preview = readJSONLPreview(from: messagesJSONL)
-            title = preview.title
-            snippet = preview.summary ?? preview.promptSnippet
-        }
-
-        guard let best = title ?? snippet else { return nil }
-        let record = SessionRecord(title: title, promptSnippet: snippet)
-        return SessionItemMetadata(
-            displayName: best,
-            title: title,
-            resolvedRecord: record,
-            resolvedSessionID: dirURL.lastPathComponent
-        )
-    }
-
-    private func readOpenCodeSessionDirectory(
-        _ dirURL: URL,
-        sessionIndex: ClientSessionIndex,
-        fileManager: FileManager
-    ) -> SessionItemMetadata? {
-        guard let children = Self.listDirectoryEntries(at: dirURL, skipHidden: true, platform: platform, fileManager: fileManager) else {
-            return nil
-        }
-
-        let jsonFiles = children.filter { $0.pathExtension.lowercased() == "json" }
-        guard !jsonFiles.isEmpty else { return nil }
-
-        if jsonFiles.count == 1, let file = jsonFiles.first {
-            let preview = readJSONSessionMetadata(from: file)
-            let indexed = preview.sessionID.flatMap { sessionIndex.lookup(sessionID: $0) }
-            let title = preview.title ?? indexed?.bestTitle
-            let projectName = preview.projectName ?? indexed?.projectName
-            guard title != nil || projectName != nil || preview.sessionID != nil else { return nil }
-            let displayName = [projectName, title].compactMap { $0 }.joined(separator: " · ")
-            return SessionItemMetadata(
-                displayName: displayName.isEmpty ? dirURL.lastPathComponent : displayName,
-                title: title, projectName: projectName,
-                resolvedRecord: SessionRecord(title: title, projectName: projectName, workspacePath: preview.workspacePath),
-                resolvedSessionID: preview.sessionID
-            )
-        }
-
-        var latestTitle: String?
-        var projectName: String?
-        for file in jsonFiles.prefix(8) {
-            let preview = readJSONSessionMetadata(from: file)
-            if projectName == nil { projectName = preview.projectName }
-            if latestTitle == nil {
-                latestTitle = preview.title
-                    ?? preview.sessionID.flatMap { sessionIndex.lookup(sessionID: $0)?.bestTitle }
-            }
-            if projectName != nil && latestTitle != nil { break }
-        }
-
-        guard projectName != nil || latestTitle != nil else { return nil }
-        let summaryPart = latestTitle.map { "\($0) 等 \(jsonFiles.count) 条会话" } ?? "\(jsonFiles.count) 条会话"
-        let displayName = [projectName, summaryPart].compactMap { $0 }.joined(separator: " · ")
-        return SessionItemMetadata(displayName: displayName, title: latestTitle, projectName: projectName)
-    }
-
-    private func readClaudeDesktopSessionDirectory(_ dirURL: URL, fileManager: FileManager) -> SessionItemMetadata? {
+    private func readNestedTranscriptDirectory(_ dirURL: URL, fileManager: FileManager) -> SessionItemMetadata? {
         let candidates = Self.findBoundedMetadataFiles(
             in: dirURL,
             maxDepth: 3,
@@ -1778,129 +1290,7 @@ public struct SessionMetadataReader: Sendable {
         return nil
     }
 
-    private func readCursorChatDirectory(_ dirURL: URL, fileManager: FileManager) -> SessionItemMetadata? {
-        // Cursor CLI 会话目录中可能包含 store.db（meta 表 key='0' 为十六进制编码 JSON）
-        let storeDBs = Self.findBoundedMetadataFiles(
-            in: dirURL,
-            maxDepth: 2,
-            maxFiles: 4,
-            extensions: ["db"],
-            fileManager: fileManager
-        ).filter { $0.lastPathComponent == "store.db" }
-
-        for dbURL in storeDBs {
-            if let record = ReadOnlySQLiteReader.withReadOnlyDatabase(at: dbURL, platform: platform, { db -> SessionRecord? in
-                let rows = ReadOnlySQLiteReader.queryStringRows(
-                    db: db,
-                    sql: "SELECT value FROM meta WHERE key = '0' LIMIT 1",
-                    columnCount: 1,
-                    rowLimit: 1
-                )
-                guard let raw = rows.first?.first ?? nil else { return nil }
-                let jsonData = Self.decodeHexData(raw) ?? Data(raw.utf8)
-                guard let json = Self.parseJSON(jsonData) else { return nil }
-                let name = (json["name"] as? String).flatMap { Self.sanitizeDatabaseTitle($0) }
-                let cwd = Self.nonBlank(json["cwd"]) ?? Self.nonBlank(json["workspace"])
-                let project = cwd.flatMap { Self.projectName(fromPath: $0) }
-                guard name != nil || project != nil else { return nil }
-                return SessionRecord(title: name, projectName: project, workspacePath: cwd)
-            }) ?? nil {
-                let title = record.bestTitle
-                return SessionItemMetadata(
-                    displayName: [record.projectName, title ?? dirURL.lastPathComponent].compactMap { $0 }.joined(separator: " · "),
-                    title: title,
-                    projectName: record.projectName,
-                    resolvedRecord: record
-                )
-            }
-        }
-        return nil
-    }
-
-    private func readCodexMulticaSessionDirectory(
-        _ dirURL: URL,
-        sessionIndex: ClientSessionIndex,
-        fileManager: FileManager
-    ) -> SessionItemMetadata? {
-        let rollouts = Self.findBoundedMetadataFiles(
-            in: dirURL,
-            maxDepth: 5,
-            maxFiles: 8,
-            extensions: ["jsonl", "zst"],
-            fileManager: fileManager
-        ).filter { $0.lastPathComponent.hasPrefix("rollout-") }
-
-        guard !rollouts.isEmpty else { return nil }
-        var projectName: String?
-        var latestTitle: String?
-        var latestSnippet: String?
-
-        for file in rollouts {
-            let meta = rolloutSessionMetadata(fileURL: file, sessionIndex: sessionIndex)
-            if projectName == nil { projectName = meta.projectName }
-            if latestTitle == nil { latestTitle = meta.title }
-            if latestSnippet == nil {
-                latestSnippet = meta.resolvedRecord?.bestTitle
-            }
-            if projectName != nil && (latestTitle != nil || latestSnippet != nil) {
-                break
-            }
-        }
-
-        let lead = latestTitle ?? latestSnippet
-        guard projectName != nil || lead != nil else { return nil }
-        let suffix = rollouts.count > 1 ? " 等 \(rollouts.count)+ 条代理会话" : ""
-        let label = lead.map { "\($0)\(suffix)" } ?? "工作区代理会话"
-        let displayName = [projectName, label].compactMap { $0 }.joined(separator: " · ")
-        return SessionItemMetadata(displayName: displayName, title: latestTitle, projectName: projectName)
-    }
-
-    private func readGeminiTmpMetadata(
-        in dirURL: URL,
-        sessionIndex: ClientSessionIndex,
-        ruleExplanation: String,
-        fileManager: FileManager
-    ) -> SessionItemMetadata? {
-        var projectName: String?
-        let projectRootFile = dirURL.appendingPathComponent(".project_root")
-        if let data = Self.readBoundedRegularFile(projectRootFile, maxBytes: 4096),
-           let rootPath = Self.nonBlank(String(decoding: data, as: UTF8.self)) {
-            projectName = Self.projectName(fromPath: rootPath)
-        }
-
-        let chatsDir = dirURL.appendingPathComponent("chats")
-        var sessionTitle: String?
-        var sessionSnippet: String?
-        if let chatFiles = Self.listDirectoryEntries(at: chatsDir, skipHidden: true, platform: platform, fileManager: fileManager) {
-            for file in chatFiles.filter({ $0.pathExtension.lowercased() == "json" }).prefix(4) {
-                let preview = readJSONSessionMetadata(from: file)
-                sessionTitle = sessionTitle ?? preview.title
-                sessionSnippet = sessionSnippet ?? preview.promptSnippet ?? preview.summary
-                if projectName == nil { projectName = preview.projectName }
-                if sessionTitle != nil || sessionSnippet != nil { break }
-            }
-        }
-
-        if let best = sessionTitle ?? sessionSnippet {
-            return SessionItemMetadata(
-                displayName: "临时会话 · \([projectName, best].compactMap { $0 }.joined(separator: " · "))",
-                title: best,
-                projectName: projectName,
-                safetyNoteOverride: ruleExplanation
-            )
-        }
-        if let projectName {
-            return SessionItemMetadata(
-                displayName: "临时会话 · \(projectName)",
-                title: nil,
-                projectName: projectName,
-                safetyNoteOverride: ruleExplanation
-            )
-        }
-        return nil
-    }
-
-    private func readJSONSessionMetadata(from url: URL) -> SessionPreview {
+    func readJSONSessionMetadata(from url: URL) -> SessionPreview {
         guard let data = Self.readBoundedRegularFile(url, maxBytes: Self.maxSmallJSONBytes),
               let json = Self.parseJSON(data) else {
             return SessionPreview()
@@ -1946,42 +1336,9 @@ public struct SessionMetadataReader: Sendable {
         )
     }
 
-    // MARK: - Codex Index Reader
-
-    func readCodexTitles(from url: URL) -> [UUID: String] {
-        guard let handle = Self.openRegularFile(url, platform: platform) else { return [:] }
-        defer { handle.close() }
-
-        var titles: [UUID: String] = [:]
-        var pendingLine = Data()
-        func consumeLine() {
-            guard pendingLine.count <= Self.headChunkBytes, !pendingLine.isEmpty,
-                  let entry = Self.parseJSON(pendingLine),
-                  let id = (entry["id"] as? String).flatMap(UUID.init(uuidString:)),
-                  let name = entry["thread_name"] as? String else { return }
-            titles[id] = Self.nonBlank(name)
-        }
-
-        // 索引为追加写入格式。按行读完整索引即可匹配较早的归档，同一 ID 以最后一条为准。
-        while !Task.isCancelled,
-              let chunk = handle.read(upToCount: Self.headChunkBytes), !chunk.isEmpty {
-            for (index, part) in chunk.split(separator: 0x0A, omittingEmptySubsequences: false).enumerated() {
-                if index > 0 {
-                    consumeLine()
-                    pendingLine.removeAll(keepingCapacity: true)
-                }
-                if pendingLine.count <= Self.headChunkBytes {
-                    pendingLine.append(contentsOf: part)
-                }
-            }
-        }
-        consumeLine()
-        return titles
-    }
-
     // MARK: - Helpers
 
-    private static func listDirectoryEntries(
+    static func listDirectoryEntries(
         at dir: URL,
         skipHidden: Bool,
         platform: (any PlatformAdapter)?,
@@ -1992,44 +1349,12 @@ public struct SessionMetadataReader: Sendable {
         return entries.filter { !$0.lastPathComponent.hasPrefix(".") }
     }
 
-    private static func isRegularNonSymlink(_ url: URL, platform: (any PlatformAdapter)?) -> Bool {
+    static func isRegularNonSymlink(_ url: URL, platform: (any PlatformAdapter)?) -> Bool {
         (try? (platform ?? HostPlatformAdapter.shared).identity(at: url))?.kind == .regular
     }
 
-    private static func isDirectoryNonSymlink(_ url: URL, platform: (any PlatformAdapter)?) -> Bool {
+    static func isDirectoryNonSymlink(_ url: URL, platform: (any PlatformAdapter)?) -> Bool {
         (try? (platform ?? HostPlatformAdapter.shared).identity(at: url))?.kind == .directory
-    }
-
-    private static func findLatestCodexStateDB(
-        in codexRoot: URL,
-        platform: (any PlatformAdapter)? = nil,
-        fileManager: FileManager
-    ) -> URL? {
-        guard let entries = listDirectoryEntries(at: codexRoot, skipHidden: true, platform: platform, fileManager: fileManager) else {
-            return nil
-        }
-
-        var bestURL: URL?
-        var bestVersion = -1
-        for url in entries {
-            let name = url.lastPathComponent
-            guard name.hasPrefix("state"), name.hasSuffix(".sqlite") else { continue }
-            guard isRegularNonSymlink(url, platform: platform) else { continue }
-            let stem = String(name.dropLast(".sqlite".count))
-            let version: Int
-            if stem == "state" {
-                version = 0
-            } else if stem.hasPrefix("state_"), let v = Int(stem.dropFirst("state_".count)) {
-                version = v
-            } else {
-                continue
-            }
-            if version > bestVersion {
-                bestVersion = version
-                bestURL = url
-            }
-        }
-        return bestURL
     }
 
     private static func findEmbeddedSessionFile(
@@ -2052,7 +1377,7 @@ public struct SessionMetadataReader: Sendable {
         return nil
     }
 
-    private static func findBoundedMetadataFiles(
+    static func findBoundedMetadataFiles(
         in rootURL: URL,
         maxDepth: Int,
         maxFiles: Int,
@@ -2173,7 +1498,7 @@ public struct SessionMetadataReader: Sendable {
         return PlatformPath.deletingPathExtension(name)
     }
 
-    private static func extractEmbeddedUUID(from text: String) -> String? {
+    static func extractEmbeddedUUID(from text: String) -> String? {
         // 匹配 8-4-4-4-12 标准 UUID
         guard text.count >= 36 else { return nil }
         let chars = Array(text)
@@ -2194,11 +1519,11 @@ public struct SessionMetadataReader: Sendable {
         return nil
     }
 
-    private static func openRegularFile(_ url: URL, platform: (any PlatformAdapter)? = nil) -> (any ReadOnlyFileReader)? {
+    static func openRegularFile(_ url: URL, platform: (any PlatformAdapter)? = nil) -> (any ReadOnlyFileReader)? {
         (platform ?? HostPlatformAdapter.shared).openReadOnlyRegularFile(at: url)
     }
 
-    private static func readBoundedRegularFile(
+    static func readBoundedRegularFile(
         _ url: URL,
         maxBytes: Int,
         platform: (any PlatformAdapter)? = nil
@@ -2209,47 +1534,21 @@ public struct SessionMetadataReader: Sendable {
         return data
     }
 
-    private static func parseJSON(_ data: Data) -> [String: Any]? {
+    static func parseJSON(_ data: Data) -> [String: Any]? {
         CoreJSONValue.decodeObject(from: data)
     }
 
-    private static func nonBlank(_ value: Any?) -> String? {
+    static func nonBlank(_ value: Any?) -> String? {
         guard let text = (value as? String)?.trimmedWhitespaceAndNewlines(),
               !text.isEmpty else { return nil }
         return text
     }
 
-    private static func cleanYAMLValue(_ raw: String) -> String? {
-        var value = raw.trimmedWhitespaceAndNewlines()
-        if (value.hasPrefix("\"") && value.hasSuffix("\"")) || (value.hasPrefix("'") && value.hasSuffix("'")) {
-            if value.count >= 2 {
-                value = String(value.dropFirst().dropLast())
-            }
-        }
-        value = value.trimmedWhitespaceAndNewlines()
-        return value.isEmpty ? nil : value
-    }
-
-    private static func decodeHexData(_ hex: String) -> Data? {
-        let trimmed = hex.trimmedWhitespaceAndNewlines()
-        guard trimmed.count >= 2, trimmed.count.isMultiple(of: 2) else { return nil }
-        var bytes: [UInt8] = []
-        bytes.reserveCapacity(trimmed.count / 2)
-        var idx = trimmed.startIndex
-        while idx < trimmed.endIndex {
-            let next = trimmed.index(idx, offsetBy: 2)
-            guard let byte = UInt8(trimmed[idx..<next], radix: 16) else { return nil }
-            bytes.append(byte)
-            idx = next
-        }
-        return Data(bytes)
-    }
-
-    private static func declaredWorkspacePath(_ json: [String: Any]?) -> String? {
+    static func declaredWorkspacePath(_ json: [String: Any]?) -> String? {
         nonBlank(json?["workspaceRoot"]) ?? nonBlank(json?["projectPath"]) ?? nonBlank(json?["cwd"])
     }
 
-    private static func extractCWD(from json: [String: Any]) -> String? {
+    static func extractCWD(from json: [String: Any]) -> String? {
         let data = json["data"] as? [String: Any]
         return declaredWorkspacePath(json)
             ?? declaredWorkspacePath(json["payload"] as? [String: Any])
@@ -2257,7 +1556,7 @@ public struct SessionMetadataReader: Sendable {
             ?? declaredWorkspacePath(data?["context"] as? [String: Any])
     }
 
-    private static func projectName(fromPath path: String) -> String? {
+    static func projectName(fromPath path: String) -> String? {
         let trimmed = path.trimmedWhitespaceAndNewlines()
         guard !trimmed.isEmpty else { return nil }
         let normalized = PlatformPath.normalize(trimmed)
@@ -2291,7 +1590,7 @@ public struct SessionMetadataReader: Sendable {
         return last
     }
 
-    private static func readableProjectToken(_ raw: String) -> String? {
+    static func readableProjectToken(_ raw: String) -> String? {
         let trimmed = raw.trimmedWhitespaceAndNewlines()
         guard !trimmed.isEmpty, UUID(uuidString: trimmed) == nil else { return nil }
         if trimmed.contains("/") || trimmed.contains("\\") {
@@ -2300,7 +1599,7 @@ public struct SessionMetadataReader: Sendable {
         return trimmed
     }
 
-    private static func parseWorkspaceURIs(_ raw: String?) -> (projectName: String?, path: String?, conflict: Bool) {
+    static func parseWorkspaceURIs(_ raw: String?) -> (projectName: String?, path: String?, conflict: Bool) {
         guard let raw = nonBlank(raw) else { return (nil, nil, false) }
         var uriStrings: [String] = []
         if raw.hasPrefix("["),
@@ -2355,11 +1654,18 @@ public struct SessionMetadataReader: Sendable {
             tail.removeFirst()
         }
 
-        // 针对 Multica 自动创建的 worktree/workdir 名称做友好提炼，突出项目与任务短号
-        if let multicaIdx = tail.firstIndex(of: "multica"), multicaIdx + 1 < tail.count {
-            let afterMultica = Array(tail.dropFirst(multicaIdx + 1))
-            if let aiIdx = afterMultica.firstIndex(of: "ai"), aiIdx + 1 < afterMultica.count {
-                tail = Array(afterMultica.dropFirst(aiIdx + 1))
+        for markers in BuiltInRuleCatalog.encodedProjectNameMarkers(for: HostPlatformAdapter.shared.platform) {
+            var remaining = tail[...]
+            for marker in markers {
+                guard let match = remaining.firstIndex(of: marker) else {
+                    remaining = []
+                    break
+                }
+                remaining = remaining.suffix(from: remaining.index(after: match))
+            }
+            if !remaining.isEmpty {
+                tail = Array(remaining)
+                break
             }
         }
 
@@ -2370,7 +1676,7 @@ public struct SessionMetadataReader: Sendable {
         return String(joined.prefix(32)) + "…"
     }
 
-    private static func extractShortIdentifier(from stem: String) -> String {
+    static func extractShortIdentifier(from stem: String) -> String {
         if stem.count <= 8 {
             return stem
         }
@@ -2550,7 +1856,7 @@ public struct SessionMetadataReader: Sendable {
         "<!-- BEGIN "
     ]
 
-    private static func sanitizePromptSnippet(
+    static func sanitizePromptSnippet(
         _ raw: String,
         promptExtraction: PromptExtractionRule? = nil
     ) -> String? {
@@ -2678,12 +1984,12 @@ public struct SessionMetadataReader: Sendable {
         return nil
     }
 
-    private static func sanitizeDatabaseTitle(_ raw: String) -> String? {
+    static func sanitizeDatabaseTitle(_ raw: String) -> String? {
         collapseAndTruncateText(raw, maxCharacters: maxSanitizedTitleCharacters)
     }
 
     /// O(maxCharacters) 单遍空白折叠与截断：跳过系统模板块，避免对数十 KB 提示词运行正则替换
-    private static func collapseAndTruncateText(_ raw: String, maxCharacters: Int) -> String? {
+    static func collapseAndTruncateText(_ raw: String, maxCharacters: Int) -> String? {
         let trimmedStart = raw.drop(while: \.isWhitespace)
         guard !trimmedStart.isEmpty else { return nil }
 

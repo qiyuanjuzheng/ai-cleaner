@@ -10,6 +10,12 @@
   "protectedSummary": "已锁定保护 Local Storage、IndexedDB 登录态与本地数据库",
   "symbolName": "bubble.left.and.bubble.right.fill",
   "accentToken": "lobehub",
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/LobeHub"},
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/lobehub-storage"},
+    {"kind": "platformClientRoot", "path": "LobeHub", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "LobeHub", "root": "xdgConfig", "platform": "linux"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

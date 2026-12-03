@@ -16,6 +16,11 @@
       "prefix": "claude-"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": ".claude"},
+    {"kind": "homeCleanupRoot", "path": ".claude/projects"},
+    {"kind": "homeCleanupRoot", "path": ".claude/sessions"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

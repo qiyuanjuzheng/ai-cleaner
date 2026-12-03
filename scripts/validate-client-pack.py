@@ -322,8 +322,9 @@ def validate_pack(
             f"{pack_dir.name}: manifest.json schema error at {path_str}: {exc.message}"
         ) from exc
 
-    if "sharedTempLockMarkers" in manifest:
-        raise ValueError(f"{pack_dir.name}: sharedTempLockMarkers requires a built-in client")
+    for field in ("sharedTempLockMarkers", "clientDataProtection"):
+        if field in manifest:
+            raise ValueError(f"{pack_dir.name}: {field} requires a built-in client")
 
     plugin_id = manifest["id"]
     if pack_dir.name != plugin_id:

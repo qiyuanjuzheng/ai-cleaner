@@ -42,6 +42,12 @@
       "maxItems": 32,
       "items": { "$ref": "#/$defs/tempSignature" }
     },
+    "clientDataProtection": {
+      "description": "Built-in packs only. Loaded independently of client activation.",
+      "type": "array",
+      "maxItems": 64,
+      "items": { "$ref": "#/$defs/clientDataProtection" }
+    },
     "tempLockMarkers": { "$ref": "#/$defs/tempLockMarkers" },
     "sharedTempLockMarkers": {
       "description": "Built-in packs only. Presence protects even when directory ownership is uncertain.",
@@ -75,7 +81,8 @@
         "not": { "anyOf": [
           { "required": ["projectSpaceHints"] },
           { "required": ["tempLockMarkers"] },
-          { "required": ["sharedTempLockMarkers"] }
+          { "required": ["sharedTempLockMarkers"] },
+          { "required": ["clientDataProtection"] }
         ] },
         "properties": {
           "platforms": {
@@ -90,6 +97,34 @@
     }
   ],
   "$defs": {
+    "clientDataProtection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "path"],
+      "properties": {
+        "kind": { "enum": ["homeCleanupRoot", "homeProtectedSubtree", "platformClientRoot", "platformContainerRoot", "platformClientSubtree"] },
+        "path": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200,
+          "pattern": "^(?!.*(?:^|/)\\.{1,2}(?:/|$))[A-Za-z0-9 ._@()-]+(?:/[A-Za-z0-9 ._@()-]+)*(?![\\s\\S])"
+        },
+        "platform": { "enum": ["windows", "linux"] },
+        "root": { "enum": ["appData", "localAppData", "xdgConfig", "xdgData"] }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "enum": ["homeCleanupRoot", "homeProtectedSubtree"] } } },
+          "then": { "not": { "anyOf": [{ "required": ["platform"] }, { "required": ["root"] }] } },
+          "else": { "required": ["platform"] }
+        },
+        {
+          "if": { "properties": { "platform": { "const": "windows" } }, "required": ["platform"] },
+          "then": { "properties": { "root": { "enum": ["appData", "localAppData"] } } },
+          "else": { "properties": { "root": { "enum": ["xdgConfig", "xdgData"] } } }
+        }
+      ]
+    },
     "tempLockMarkers": {
       "type": "array",
       "maxItems": 16,

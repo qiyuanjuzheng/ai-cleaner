@@ -10,6 +10,14 @@
   "protectedSummary": "已锁定保护已下载的 GGUF 模型目录与用户配置文件",
   "symbolName": "cpu",
   "accentToken": "gpt4all",
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": ".config/gpt4all.io"},
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/nomic.ai/GPT4All"},
+    {"kind": "platformClientRoot", "path": "nomic.ai", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "nomic.ai/GPT4All", "root": "localAppData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "nomic.ai", "root": "xdgConfig", "platform": "linux"},
+    {"kind": "platformClientRoot", "path": "nomic.ai/GPT4All", "root": "xdgData", "platform": "linux"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

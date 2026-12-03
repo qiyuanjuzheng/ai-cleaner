@@ -15,6 +15,16 @@
       "prefix": "deepseek-"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": ".dsh"},
+    {"kind": "homeCleanupRoot", "path": ".dsh/sessions"},
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/@deepseek-ai"},
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/@deepseek-ai/dsh-desktop"},
+    {"kind": "platformClientRoot", "path": "@deepseek-ai", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "@deepseek-ai/dsh-desktop", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "@deepseek-ai", "root": "xdgConfig", "platform": "linux"},
+    {"kind": "platformClientRoot", "path": "@deepseek-ai/dsh-desktop", "root": "xdgConfig", "platform": "linux"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

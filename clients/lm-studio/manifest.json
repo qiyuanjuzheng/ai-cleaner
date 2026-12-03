@@ -18,6 +18,12 @@
       "prefix": "lmstudio-"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": ".lmstudio"},
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/LM Studio"},
+    {"kind": "platformClientRoot", "path": "LM Studio", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "LM Studio", "root": "xdgConfig", "platform": "linux"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

@@ -18,6 +18,20 @@
       "prefix": "chatglm-"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": ".zcode"},
+    {"kind": "homeCleanupRoot", "path": ".zcode/projects"},
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/ZCode"},
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/chatglm"},
+    {"kind": "homeProtectedSubtree", "path": "library/application support/ai.z.zcode"},
+    {"kind": "platformClientRoot", "path": "ZCode", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "ZCode/session", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "chatglm", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientSubtree", "path": "ai.z.zcode", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "ZCode", "root": "xdgConfig", "platform": "linux"},
+    {"kind": "platformClientRoot", "path": "ZCode/session", "root": "xdgConfig", "platform": "linux"},
+    {"kind": "platformClientSubtree", "path": "ai.z.zcode", "root": "xdgConfig", "platform": "linux"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

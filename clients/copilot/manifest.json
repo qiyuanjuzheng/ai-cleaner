@@ -18,6 +18,10 @@
       "prefix": "github-copilot-"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": ".copilot"},
+    {"kind": "homeCleanupRoot", "path": ".copilot/session-state"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

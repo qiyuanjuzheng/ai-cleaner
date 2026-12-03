@@ -18,6 +18,10 @@
       "prefix": "com.openai.chat"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/com.openai.chat"},
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/OpenAI"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

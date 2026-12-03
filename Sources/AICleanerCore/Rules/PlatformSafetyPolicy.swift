@@ -67,44 +67,42 @@ struct PlatformSafetyPolicy: Sendable {
             sensitive.append(home.appendingPathComponent("AppData/LocalLow/Microsoft", isDirectory: true))
             if let roaming = platform.resolve(.appData) {
                 exact.append(roaming)
-                clientRoots += directories(Self.windowsRoamingClientRoots, under: roaming)
-                containerRoots += directories(Self.windowsRoamingContainerRoots, under: roaming)
                 sensitive += directories(Self.windowsAppDataSubtrees, under: roaming)
-                clientSubtrees += directories(Self.windowsRoamingSensitiveSubtrees, under: roaming)
             }
             if let local = platform.resolve(.localAppData) {
                 exact.append(local)
                 exact.append(local.appendingPathComponent("Programs", isDirectory: true))
-                clientRoots += directories(Self.windowsLocalClientRoots, under: local)
-                containerRoots += directories(Self.windowsLocalContainerRoots, under: local)
                 sensitive += directories(Self.windowsAppDataSubtrees, under: local)
-                clientSubtrees += directories(Self.windowsLocalSensitiveSubtrees, under: local)
             }
         case .linux:
             sensitive = directories(Self.linuxHomeSubtrees, under: home)
             sensitive += environmentURLs(["GNUPGHOME"])
             sensitive.append(platform.userDataDirectory())
             clientRoots += directories(Self.linuxHomeExactRoots, under: home)
-            containerRoots += directories(Self.linuxHomeContainerRoots, under: home)
             if let config = platform.resolve(.xdgConfig) {
                 exact.append(config)
-                clientRoots += directories(Self.linuxConfigClientRoots, under: config)
-                containerRoots += directories(Self.linuxConfigContainerRoots, under: config)
                 sensitive += directories(Self.linuxBrowserProfiles + Self.linuxConfigSystemSubtrees, under: config)
-                clientSubtrees += directories(Self.linuxConfigClientSubtrees, under: config)
             }
             if let data = platform.resolve(.xdgData) {
                 exact.append(data)
-                clientRoots += directories(Self.linuxDataClientRoots, under: data)
-                containerRoots += directories(Self.linuxDataContainerRoots, under: data)
                 sensitive += directories(Self.linuxDataSystemSubtrees, under: data)
-                clientSubtrees += directories(Self.linuxDataClientSubtrees, under: data)
             }
             if let cache = platform.resolve(.xdgCache) {
                 exact.append(cache)
             }
-            clientSubtrees += directories(Self.linuxFlatpakSensitiveSubtrees, under: home)
         }
+        for protection in BuiltInDataProtection.declarations where protection.platform == kind.rawValue {
+            let base = protection.root.map { platform.resolve($0) } ?? home
+            guard let base else { continue }
+            let url = base.appendingPathComponent(protection.path, isDirectory: true)
+            switch protection.kind {
+            case .platformClientRoot: clientRoots.append(url)
+            case .platformContainerRoot: containerRoots.append(url)
+            case .platformClientSubtree: clientSubtrees.append(url)
+            case .homeCleanupRoot, .homeProtectedSubtree: break
+            }
+        }
+
         self.kind = kind
         self.homes = Set(keys(home))
         self.protectedSubtrees = Array(Set(sensitive.flatMap(keys)))
@@ -269,85 +267,27 @@ struct PlatformSafetyPolicy: Sendable {
         "Chromium", "Mozilla", "BraveSoftware", "Opera Software", "Vivaldi", "Yandex", "Tor Browser",
         "Arc", "zen", "1Password", "KeePass", "KeePassXC"
     ]
-    private static let windowsRoamingClientRoots = [
-        "Claude", "Cursor", "Codex", "Windsurf", "WorkBuddy", "WorkDaddy", "Doubao", "jianyin_agent",
-        "@deepseek-ai", "@deepseek-ai/dsh-desktop", "Trae", "Trae CN", "Qoder", "Kiro", "KiroCrew",
-        "ZCode", "ZCode/session", "chatglm", "Antigravity", "Multica", "CherryStudio",
-        "anythingllm-desktop", "LM Studio", "stepfun-desktop", "t3code-v2", "T3 Code (Beta)",
-        "Kimi", "Tencent Yuanbao", "xyz.chatboxapp.app", "xyz.chatboxapp.ce", "Jan", "Jan/data", "Zed",
-        "Goose", "Block/goose", "MstyStudio", "LobeHub", "nomic.ai"
-    ]
-    private static let windowsRoamingContainerRoots = [
-        "Claude/local-agent-mode-sessions",
-        "Claude/claude-code-sessions",
-        "Jan/data/threads"
-    ]
-    private static let windowsRoamingSensitiveSubtrees = [
-        "WorkDaddy/accounts", "ai.z.zcode", "anythingllm-desktop/storage", "Zed",
-        "Cursor/User", "Windsurf/User", "Trae/User", "Trae CN/User", "Qoder/User", "Kiro/User"
-    ]
-    private static let windowsLocalClientRoots = [
-        "Zed", "AnthropicClaude", "warp", "nomic.ai/GPT4All"
-    ]
-    private static let windowsLocalContainerRoots = [
-        "Ollama"
-    ]
-    private static let windowsLocalSensitiveSubtrees = [
-        "Zed/db"
-    ]
 
     private static let linuxHomeSubtrees = [
         ".mozilla", ".pki", ".password-store", ".cert", ".local/state/keyrings"
     ]
-    private static let linuxHomeExactRoots = [
-        ".local", ".var", ".var/app", "snap",
-        ".var/app/com.cherry_ai.CherryStudio/config/CherryStudio",
-        ".var/app/ai.jan.Jan/config/Jan",
-        ".var/app/ai.jan.Jan/data/Jan",
-        ".var/app/ai.jan.Jan/data/Jan/data",
-        ".var/app/dev.zed.Zed/data/zed"
-    ]
-    private static let linuxHomeContainerRoots = [
-        ".var/app/ai.jan.Jan/data/Jan/data/threads"
+    private static let linuxHomeExactRoots: [String] = [
+        ".local",
+        ".var",
+        ".var/app",
+        "snap"
     ]
     private static let linuxBrowserProfiles = [
         "chromium", "google-chrome", "google-chrome-beta", "google-chrome-unstable",
         "microsoft-edge", "microsoft-edge-beta", "BraveSoftware", "mozilla", "firefox",
         "vivaldi", "opera", "opera-beta", "torbrowser", "yandex-browser", "zen", "keepassxc", "1Password"
     ]
-    private static let linuxConfigClientRoots = [
-        "Claude", "Cursor", "Windsurf", "WorkBuddy", "WorkDaddy", "@deepseek-ai", "@deepseek-ai/dsh-desktop",
-        "Kiro", "KiroCrew", "ZCode", "ZCode/session", "Antigravity", "Multica", "CherryStudio", "anythingllm-desktop",
-        "LM Studio", "t3code-v2", "T3 Code (Beta)", "xyz.chatboxapp.app", "xyz.chatboxapp.ce", "Jan",
-        "Goose", "goose", "warp-terminal", "MstyStudio", "nomic.ai", "LobeHub", "amp"
-    ]
-    private static let linuxConfigContainerRoots = [
-        "Claude/local-agent-mode-sessions",
-        "Claude/claude-code-sessions"
-    ]
     private static let linuxConfigSystemSubtrees = [
         "keyring", "keyrings", "GnuPG", "systemd", "autostart", "dconf", "pulse", "pipewire"
-    ]
-    private static let linuxConfigClientSubtrees = [
-        "WorkDaddy/accounts", "ai.z.zcode", "anythingllm-desktop/storage", "zed",
-        "Cursor/User", "Windsurf/User", "Kiro/User"
-    ]
-    private static let linuxDataClientRoots = [
-        "Jan", "Jan/data", "opencode", "zed", "goose", "nomic.ai/GPT4All", "amp"
-    ]
-    private static let linuxDataContainerRoots = [
-        "opencode/storage", "opencode/storage/session", "opencode/worktree", "Jan/data/threads"
     ]
     private static let linuxDataSystemSubtrees = [
         "keyrings", "Trash", "kwalletd", "gnome-keyring", "flatpak", "applications",
         "gnupg", "systemd", "gvfs-metadata"
-    ]
-    private static let linuxDataClientSubtrees = [
-        "zed/db"
-    ]
-    private static let linuxFlatpakSensitiveSubtrees = [
-        ".var/app/dev.zed.Zed/config/zed",
-        ".var/app/dev.zed.Zed/data/zed/db"
     ]
     private static let flatpakProtectedApps: Set<String> = [
         "org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition", "org.chromium.Chromium", "com.google.Chrome",

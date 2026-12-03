@@ -15,6 +15,16 @@
       "prefix": "goose-ai-"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": ".config/goose"},
+    {"kind": "homeCleanupRoot", "path": ".local/share/goose"},
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/Goose"},
+    {"kind": "platformClientRoot", "path": "Goose", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "Block/goose", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "Goose", "root": "xdgConfig", "platform": "linux"},
+    {"kind": "platformClientRoot", "path": "goose", "root": "xdgConfig", "platform": "linux"},
+    {"kind": "platformClientRoot", "path": "goose", "root": "xdgData", "platform": "linux"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

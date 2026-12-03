@@ -15,6 +15,9 @@
       "prefix": "aider-"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": ".aider"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

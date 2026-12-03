@@ -575,6 +575,16 @@ public struct ClientPackLoader: Sendable {
             )
         }
 
+        if manifest.hasClientDataProtection {
+            return .finalized(
+                makeErrorSnapshot(
+                    from: parsed,
+                    reason: "插件不能声明内置客户端数据保护",
+                    message: LocalizedMessage(key: "plugin.error.invalidManifest")
+                )
+            )
+        }
+
         let validPlatformKeys: Set<String> = ["macos", "windows", "linux"]
         if manifest.platforms.isEmpty || !Set(manifest.platforms.keys).isSubset(of: validPlatformKeys) {
             return .finalized(
@@ -1421,11 +1431,12 @@ public struct ClientPackLoader: Sendable {
         let tempLockMarkers: [String]
         let hasTempLockMarkers: Bool
         let hasSharedTempLockMarkers: Bool
+        let hasClientDataProtection: Bool
         let platforms: [String: RawPlatformEntry]
 
         private enum CodingKeys: String, CodingKey {
             case schemaVersion, id, kind, extendsClientId, version, minCoreVersion, name, author, homepage
-            case tempLockMarkers, sharedTempLockMarkers
+            case tempLockMarkers, sharedTempLockMarkers, clientDataProtection
             case description, protectedSummary, symbolName, accentColor, tempSignatures, repoWorktreePaths, projectSpaceHints, platforms
         }
 
@@ -1455,6 +1466,7 @@ public struct ClientPackLoader: Sendable {
             hasTempLockMarkers = container.contains(.tempLockMarkers)
             tempLockMarkers = hasTempLockMarkers ? try container.decode([String].self, forKey: .tempLockMarkers) : []
             hasSharedTempLockMarkers = container.contains(.sharedTempLockMarkers)
+            hasClientDataProtection = container.contains(.clientDataProtection)
             platforms = try container.decode([String: RawPlatformEntry].self, forKey: .platforms)
         }
     }

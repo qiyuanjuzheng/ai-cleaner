@@ -18,6 +18,13 @@
       "prefix": "xyz.chatboxapp.app"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/xyz.chatboxapp.app"},
+    {"kind": "platformClientRoot", "path": "xyz.chatboxapp.app", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "xyz.chatboxapp.ce", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "xyz.chatboxapp.app", "root": "xdgConfig", "platform": "linux"},
+    {"kind": "platformClientRoot", "path": "xyz.chatboxapp.ce", "root": "xdgConfig", "platform": "linux"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

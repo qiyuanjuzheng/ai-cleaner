@@ -19,6 +19,17 @@
       "prefix": "com.todesktop.230313mzl4w4u92"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": ".cursor"},
+    {"kind": "homeCleanupRoot", "path": ".cursor/chats"},
+    {"kind": "homeCleanupRoot", "path": ".cursor/projects"},
+    {"kind": "homeCleanupRoot", "path": ".cursor/worktrees"},
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/Cursor"},
+    {"kind": "platformClientRoot", "path": "Cursor", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientSubtree", "path": "Cursor/User", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "Cursor", "root": "xdgConfig", "platform": "linux"},
+    {"kind": "platformClientSubtree", "path": "Cursor/User", "root": "xdgConfig", "platform": "linux"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

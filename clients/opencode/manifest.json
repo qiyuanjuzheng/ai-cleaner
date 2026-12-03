@@ -19,6 +19,17 @@
       "prefix": "opencode-"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": ".opencode"},
+    {"kind": "homeCleanupRoot", "path": ".local/share/opencode"},
+    {"kind": "homeCleanupRoot", "path": ".local/share/opencode/storage"},
+    {"kind": "homeCleanupRoot", "path": ".local/share/opencode/storage/session"},
+    {"kind": "homeCleanupRoot", "path": ".local/share/opencode/worktree"},
+    {"kind": "platformClientRoot", "path": "opencode", "root": "xdgData", "platform": "linux"},
+    {"kind": "platformContainerRoot", "path": "opencode/storage", "root": "xdgData", "platform": "linux"},
+    {"kind": "platformContainerRoot", "path": "opencode/storage/session", "root": "xdgData", "platform": "linux"},
+    {"kind": "platformContainerRoot", "path": "opencode/worktree", "root": "xdgData", "platform": "linux"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

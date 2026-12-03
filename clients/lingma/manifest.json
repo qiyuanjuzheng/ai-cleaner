@@ -15,6 +15,9 @@
       "prefix": "lingma-"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": ".lingma"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

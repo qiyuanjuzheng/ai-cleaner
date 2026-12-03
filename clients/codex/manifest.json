@@ -38,6 +38,16 @@
     }
   ],
   "projectSpaceHints": [{"type": "dateBucket", "component": "Codex"}],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": ".codex"},
+    {"kind": "homeCleanupRoot", "path": ".codex/sessions"},
+    {"kind": "homeCleanupRoot", "path": ".codex/archived_sessions"},
+    {"kind": "homeCleanupRoot", "path": ".codex/multica-sessions"},
+    {"kind": "homeCleanupRoot", "path": ".codex/worktrees"},
+    {"kind": "homeCleanupRoot", "path": "Documents/Codex"},
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/Codex"},
+    {"kind": "platformClientRoot", "path": "Codex", "root": "appData", "platform": "windows"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

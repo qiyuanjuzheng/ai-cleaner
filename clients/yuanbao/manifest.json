@@ -18,6 +18,10 @@
       "prefix": "com.tencent.yuanbao"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/Tencent Yuanbao"},
+    {"kind": "platformClientRoot", "path": "Tencent Yuanbao", "root": "appData", "platform": "windows"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

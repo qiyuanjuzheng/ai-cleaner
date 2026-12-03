@@ -18,6 +18,18 @@
       "prefix": "com.anthropic.claudefordesktop"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/Claude"},
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/Claude/local-agent-mode-sessions"},
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/Claude/claude-code-sessions"},
+    {"kind": "platformClientRoot", "path": "Claude", "root": "appData", "platform": "windows"},
+    {"kind": "platformContainerRoot", "path": "Claude/local-agent-mode-sessions", "root": "appData", "platform": "windows"},
+    {"kind": "platformContainerRoot", "path": "Claude/claude-code-sessions", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "AnthropicClaude", "root": "localAppData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "Claude", "root": "xdgConfig", "platform": "linux"},
+    {"kind": "platformContainerRoot", "path": "Claude/local-agent-mode-sessions", "root": "xdgConfig", "platform": "linux"},
+    {"kind": "platformContainerRoot", "path": "Claude/claude-code-sessions", "root": "xdgConfig", "platform": "linux"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

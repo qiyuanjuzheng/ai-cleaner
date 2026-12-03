@@ -20,6 +20,14 @@
   ],
   "sharedTempLockMarkers": [".task_lock"],
   "projectSpaceHints": [{"type": "workspaceContainer", "component": "multica_workspaces", "bareRepositoryComponent": ".repos", "stripTrailingHexHash": true}],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": ".multica"},
+    {"kind": "homeCleanupRoot", "path": ".multica/pi-sessions"},
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/Multica"},
+    {"kind": "homeProtectedSubtree", "path": ".multica/profiles"},
+    {"kind": "platformClientRoot", "path": "Multica", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "Multica", "root": "xdgConfig", "platform": "linux"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

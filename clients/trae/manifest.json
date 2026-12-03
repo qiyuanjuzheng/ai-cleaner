@@ -15,6 +15,18 @@
       "prefix": "trae-"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": ".trae"},
+    {"kind": "homeCleanupRoot", "path": ".trae/worktrees"},
+    {"kind": "homeCleanupRoot", "path": ".trae-cn"},
+    {"kind": "homeCleanupRoot", "path": ".trae-cn/worktrees"},
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/Trae"},
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/Trae CN"},
+    {"kind": "platformClientRoot", "path": "Trae", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "Trae CN", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientSubtree", "path": "Trae/User", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientSubtree", "path": "Trae CN/User", "root": "appData", "platform": "windows"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

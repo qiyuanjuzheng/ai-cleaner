@@ -18,6 +18,20 @@
       "prefix": "jan.ai.app"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/Jan"},
+    {"kind": "platformClientRoot", "path": "Jan", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "Jan/data", "root": "appData", "platform": "windows"},
+    {"kind": "platformContainerRoot", "path": "Jan/data/threads", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": ".var/app/ai.jan.Jan/config/Jan", "platform": "linux"},
+    {"kind": "platformClientRoot", "path": ".var/app/ai.jan.Jan/data/Jan", "platform": "linux"},
+    {"kind": "platformClientRoot", "path": ".var/app/ai.jan.Jan/data/Jan/data", "platform": "linux"},
+    {"kind": "platformContainerRoot", "path": ".var/app/ai.jan.Jan/data/Jan/data/threads", "platform": "linux"},
+    {"kind": "platformClientRoot", "path": "Jan", "root": "xdgConfig", "platform": "linux"},
+    {"kind": "platformClientRoot", "path": "Jan", "root": "xdgData", "platform": "linux"},
+    {"kind": "platformClientRoot", "path": "Jan/data", "root": "xdgData", "platform": "linux"},
+    {"kind": "platformContainerRoot", "path": "Jan/data/threads", "root": "xdgData", "platform": "linux"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

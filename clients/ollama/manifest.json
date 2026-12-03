@@ -18,6 +18,10 @@
       "prefix": "ollama-"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": ".ollama"},
+    {"kind": "platformContainerRoot", "path": "Ollama", "root": "localAppData", "platform": "windows"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

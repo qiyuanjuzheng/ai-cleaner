@@ -24,6 +24,16 @@
       "prefix": "gemini-cli-"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": ".gemini"},
+    {"kind": "homeCleanupRoot", "path": ".gemini/antigravity"},
+    {"kind": "homeCleanupRoot", "path": ".gemini/antigravity-cli"},
+    {"kind": "homeCleanupRoot", "path": ".gemini/antigravity/brain"},
+    {"kind": "homeCleanupRoot", "path": ".gemini/antigravity-cli/brain"},
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/Antigravity"},
+    {"kind": "platformClientRoot", "path": "Antigravity", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "Antigravity", "root": "xdgConfig", "platform": "linux"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

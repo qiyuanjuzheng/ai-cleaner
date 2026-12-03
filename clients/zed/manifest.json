@@ -18,6 +18,18 @@
       "prefix": "dev.zed.zed"
     }
   ],
+  "clientDataProtection": [
+    {"kind": "platformClientRoot", "path": "Zed", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientSubtree", "path": "Zed", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "Zed", "root": "localAppData", "platform": "windows"},
+    {"kind": "platformClientSubtree", "path": "Zed/db", "root": "localAppData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": ".var/app/dev.zed.Zed/data/zed", "platform": "linux"},
+    {"kind": "platformClientSubtree", "path": "zed", "root": "xdgConfig", "platform": "linux"},
+    {"kind": "platformClientRoot", "path": "zed", "root": "xdgData", "platform": "linux"},
+    {"kind": "platformClientSubtree", "path": "zed/db", "root": "xdgData", "platform": "linux"},
+    {"kind": "platformClientSubtree", "path": ".var/app/dev.zed.Zed/config/zed", "platform": "linux"},
+    {"kind": "platformClientSubtree", "path": ".var/app/dev.zed.Zed/data/zed/db", "platform": "linux"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

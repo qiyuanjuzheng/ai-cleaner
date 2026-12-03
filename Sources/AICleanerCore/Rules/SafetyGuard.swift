@@ -45,6 +45,8 @@ public struct SafetyGuard: Sendable {
     private let platformPolicy: PlatformSafetyPolicy
     private let homePathVariants: Set<String>
     private let lowerHomePathVariants: Set<String>
+    private let clientHomeRoots: [String]
+    private let clientHomeSubtrees: [String]
     private let cachesPathPrefixes: [String]
     private let lowerCachesPathPrefixes: [String]
 
@@ -53,6 +55,9 @@ public struct SafetyGuard: Sendable {
         let resolvedInput = (homeDirectory ?? platform.homeDirectory).standardizedFileURL
         self.homeDirectory = resolvedInput
         self.platformPolicy = PlatformSafetyPolicy(platform: platform, home: resolvedInput)
+
+        self.clientHomeRoots = Self.blockedExactUserRoots + BuiltInDataProtection.paths(kind: .homeCleanupRoot)
+        self.clientHomeSubtrees = BuiltInDataProtection.paths(kind: .homeProtectedSubtree)
 
         let rawHome = PlatformPath.normalize(resolvedInput)
         let resolvedHome = PlatformPath.normalize(platform.resolveSymlinks(at: resolvedInput))
@@ -517,7 +522,7 @@ public struct SafetyGuard: Sendable {
             if let component = components.first(where: { Self.hardProtectedStorageNames.contains(String($0)) }) {
                 return .blocked("已锁定登录态或客户端数据：\(component)", key: "safety.lockedLoginOrData", params: ["name": .string(String(component))])
             }
-            if let subtree = Self.hardProtectedUserSubtrees.first(where: { subtree in
+            if let subtree = clientHomeSubtrees.first(where: { subtree in
                 lowerHomePathVariants.contains { home in
                     let root = "\(home)/\(subtree)"
                     return lowerPath == root || lowerPath.hasPrefix(root + "/")
@@ -645,7 +650,7 @@ public struct SafetyGuard: Sendable {
                 }
 
                 if !allowHomeSubdirectoryRoots {
-                    for relativeRoot in Self.blockedExactUserRoots {
+                    for relativeRoot in clientHomeRoots {
                         let rel = caseInsensitive ? relativeRoot.lowercased() : relativeRoot
                         let full = "\(home)/\(rel)"
                         if comparablePath == full {
@@ -817,123 +822,7 @@ public struct SafetyGuard: Sendable {
         ".config",
         ".local",
         ".local/share",
-        ".cache",
-        ".claude",
-        ".claude/projects",
-        ".claude/sessions",
-        ".codex",
-        ".codex/sessions",
-        ".codex/archived_sessions",
-        ".codex/multica-sessions",
-        ".codex/worktrees",
-        "Documents/Codex",
-        ".cursor",
-        ".cursor/chats",
-        ".cursor/projects",
-        ".cursor/worktrees",
-        ".codeium",
-        ".codeium/windsurf",
-        ".codeium/windsurf/cascade",
-        ".windsurf",
-        ".windsurf/worktrees",
-        ".opencode",
-        ".local/share/opencode",
-        ".local/share/opencode/storage",
-        ".local/share/opencode/storage/session",
-        ".local/share/opencode/worktree",
-        ".pi",
-        ".pi/agent",
-        ".pi/agent/sessions",
-        ".gemini",
-        ".gemini/antigravity",
-        ".gemini/antigravity-cli",
-        ".gemini/antigravity/brain",
-        ".gemini/antigravity-cli/brain",
-        ".workbuddy",
-        ".workbuddy/projects",
-        ".workbuddy/workspace",
-        ".workbuddy/workspace/sessions",
-        ".workbuddy-ai",
-        ".workbuddy-ai/projects",
-        "WorkBuddy",
-        ".codebuddy",
-        "Doubao",
-        "DoubaoWork",
-        ".doubao",
-        ".doubao/lark-chats",
-        ".dsh",
-        ".dsh/sessions",
-        ".trae",
-        ".trae/worktrees",
-        ".trae-cn",
-        ".trae-cn/worktrees",
-        ".qoder",
-        ".lingma",
-        ".kiro",
-        ".kiro/crew",
-        ".kiro/crew/sessions",
-        ".zcode",
-        ".zcode/projects",
-        ".copilot",
-        ".copilot/session-state",
-        ".cherrystudio",
-        ".ollama",
-        ".lmstudio",
-        ".t3",
-        ".t3/worktrees",
-        ".multica",
-        ".multica/pi-sessions",
-        ".qwen",
-        ".qwen/projects",
-        ".openclaw",
-        ".openclaw/sessions",
-        ".aider",
-        ".warp",
-        ".warp-preview",
-        ".continue",
-        ".continue/sessions",
-        ".config/goose",
-        ".local/share/goose",
-        ".config/amp",
-        ".local/share/amp",
-        ".config/gpt4all.io",
-        "Library/Application Support/Claude",
-        "Library/Application Support/Claude/local-agent-mode-sessions",
-        "Library/Application Support/Claude/claude-code-sessions",
-        "Library/Application Support/Cursor",
-        "Library/Application Support/Codex",
-        "Library/Application Support/Windsurf",
-        "Library/Application Support/com.openai.chat",
-        "Library/Application Support/OpenAI",
-        "Library/Application Support/WorkBuddy",
-        "Library/Application Support/WorkDaddy",
-        "Library/Application Support/Doubao",
-        "Library/Application Support/jianyin_agent",
-        "Library/Application Support/@deepseek-ai",
-        "Library/Application Support/@deepseek-ai/dsh-desktop",
-        "Library/Application Support/Trae",
-        "Library/Application Support/Trae CN",
-        "Library/Application Support/Qoder",
-        "Library/Application Support/Kiro",
-        "Library/Application Support/KiroCrew",
-        "Library/Application Support/ZCode",
-        "Library/Application Support/chatglm",
-        "Library/Application Support/Antigravity",
-        "Library/Application Support/Multica",
-        "Library/Application Support/CherryStudio",
-        "Library/Application Support/anythingllm-desktop",
-        "Library/Application Support/LM Studio",
-        "Library/Application Support/stepfun-desktop",
-        "Library/Application Support/t3code-v2",
-        "Library/Application Support/Kimi",
-        "Library/Application Support/Tencent Yuanbao",
-        "Library/Application Support/xyz.chatboxapp.app",
-        "Library/Application Support/Jan",
-        "Library/Application Support/Goose",
-        "Library/Application Support/MstyStudio",
-        "Library/Application Support/LobeHub",
-        "Library/Application Support/lobehub-storage",
-        "Library/Application Support/nomic.ai/GPT4All"
+        ".cache"
     ]
 
     private static let systemProtectedStorageNames: Set<String> = [
@@ -945,14 +834,6 @@ public struct SafetyGuard: Sendable {
         "workspacestorage", "httpstorages", "cookies"
     ]
 
-    private static let hardProtectedUserSubtrees: [String] = [
-        ".codeium/database",
-        ".workbuddy/security",
-        ".multica/profiles",
-        "library/application support/workdaddy/accounts",
-        "library/application support/ai.z.zcode",
-        "library/application support/anythingllm-desktop/storage"
-    ]
 
     /// 用户知识库、配置与扩展数据目录名（在 ~/Library/Caches/ 系统缓存目录之外严格受保护，
     /// 避免误伤用户配置与项目记忆，同时允许清理 ~/Library/Caches 下 Sparkle 等自动更新器遗留的临时安装包缓存）

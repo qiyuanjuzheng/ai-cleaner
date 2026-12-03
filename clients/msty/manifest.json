@@ -10,6 +10,11 @@
   "protectedSummary": "已锁定保护本地模型权重（models/models-mlx）、Gifnoc.nosj 配置与本地对话数据库",
   "symbolName": "cube.fill",
   "accentToken": "msty",
+  "clientDataProtection": [
+    {"kind": "homeCleanupRoot", "path": "Library/Application Support/MstyStudio"},
+    {"kind": "platformClientRoot", "path": "MstyStudio", "root": "appData", "platform": "windows"},
+    {"kind": "platformClientRoot", "path": "MstyStudio", "root": "xdgConfig", "platform": "linux"}
+  ],
   "platforms": {
     "macos": {
       "rules": [

@@ -515,8 +515,9 @@ describe('PluginsView', () => {
     const { props } = renderPluginsView({ builtInClients: makeBuiltInClients() });
 
     fireEvent.click(screen.getByTestId('plugins-tab-builtin'));
-    expect(screen.getByTestId('plugins-builtin-summary')).toHaveTextContent('2');
-    expect(screen.getByTestId('plugins-builtin-summary')).toHaveTextContent('1');
+    expect(screen.getByTestId('plugins-tab-builtin')).not.toHaveTextContent('2');
+    expect(screen.getByTestId('plugins-builtin-summary')).toHaveTextContent('已停用 1 款内置客户端');
+    expect(screen.getByTestId('plugins-builtin-summary')).not.toHaveTextContent('2');
     expect(screen.getByTestId('builtin-card-codex')).toBeInTheDocument();
     expect(screen.getByTestId('builtin-card-cursor')).toBeInTheDocument();
     expect(screen.getByTestId('builtin-status-codex')).toHaveTextContent('已启用');

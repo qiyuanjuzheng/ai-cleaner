@@ -489,6 +489,263 @@ function createMockTransport(options?: MockTransportOptions) {
 }
 
 describe('App integration with CoreClient', () => {
+  it('opens Worktree scan folders from Project Space before the first scan', async () => {
+    const { transport } = createMockTransport();
+    render(<App client={new CoreClient(transport)} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: '项目空间' }));
+    expect(screen.getByTestId('detail-view')).toHaveAttribute('data-view', 'projectSpace');
+    fireEvent.click(screen.getByRole('button', { name: '全部 Worktree' }));
+    fireEvent.click(screen.getByTestId('worktrees-scan-folders-btn'));
+    expect(screen.getByTestId('worktrees-scan-folders-popover')).toBeVisible();
+  });
+
+  it('syncs Worktree selection between Project Space and All Worktrees and updates selection on protection toggle', async () => {
+    const wtItem: CleanableItemDTO = {
+      id: 'cursor::/Users/test/.cursor/worktrees/task-wt',
+      clientId: 'cursor',
+      clientName: 'Cursor',
+      ruleId: 'cursor-worktrees',
+      displayName: 'ai-cleaner / task-wt',
+      preferredTitle: 'ai-cleaner / task-wt',
+      fileName: 'task-wt',
+      path: '/Users/test/.cursor/worktrees/task-wt',
+      category: 'sessions',
+      recommendation: 'reviewSuggested',
+      safetyNote: '干净的工作树',
+      requiresIndividualSelection: true,
+      bulkSelectable: false,
+      selected: false,
+      isRecentlyModified: false,
+      isSessionArtifact: false,
+      isWorktree: true,
+      projectSpaceKind: 'worktree',
+      isDirectory: true,
+      isCustom: false,
+      sizeBytes: 10_000,
+      fileCount: 5,
+      modifiedAt: '2026-12-01T10:00:00Z',
+    };
+    const codexSession: CleanableItemDTO = {
+      id: 'codex::/Users/test/.codex/sessions/s1.jsonl',
+      clientId: 'codex',
+      clientName: 'Codex',
+      ruleId: 'codex-sessions',
+      displayName: 'Fix project view',
+      preferredTitle: 'Fix project view',
+      fileName: 's1.jsonl',
+      path: '/Users/test/.codex/sessions/s1.jsonl',
+      category: 'sessions',
+      recommendation: 'recommended',
+      safetyNote: '会话记录',
+      requiresIndividualSelection: false,
+      bulkSelectable: true,
+      selected: false,
+      isRecentlyModified: false,
+      isSessionArtifact: false,
+      projectSpaceKind: 'session',
+      isDirectory: false,
+      isCustom: false,
+      sizeBytes: 2_000,
+      fileCount: 1,
+      modifiedAt: '2026-12-02T10:00:00Z',
+    };
+
+    let selected = new Set<string>();
+    let projectProtected = false;
+    let rev = 1;
+    let selRev = 1;
+    let notify: ((n: CoreNotification) => void) | null = null;
+    const projectId = 'git:/Users/test/code/ai-cleaner/.git';
+
+    const currentItems = () =>
+      [codexSession, wtItem].map((item) => ({
+        ...item,
+        selected: selected.has(item.id),
+        hardProtectionReason: projectProtected ? '所属项目已受保护' : undefined,
+      }));
+
+    const selSummary = () => {
+      const chosen = currentItems().filter((i) => i.selected && !i.hardProtectionReason);
+      return {
+        selectionRevision: selRev,
+        selectedCount: chosen.length,
+        selectedBytes: chosen.reduce((s, i) => s + i.sizeBytes, 0),
+        hasNotRecommended: false,
+      };
+    };
+
+    const transport: CoreTransport = {
+      request: vi.fn(async (method: string, params: Record<string, unknown> = {}) => {
+        if (method === 'core.handshake') {
+          return { protocolVersion: '1.0', coreVersion: '2.0', platform: 'macos', capabilities: [] };
+        }
+        if (method === 'settings.get') return { appearanceMode: 'system', themeId: 'default', seasonalPromptYear: null };
+        if (method === 'disk.capacity') return { available: false };
+        if (method === 'history.list') return { records: [] };
+        if (method === 'excluded.list') return { records: [], statuses: {} };
+        if (method === 'customDirs.list') return { directories: [], statuses: {} };
+        if (method === 'repoRoots.list') return { roots: [], statuses: {} };
+        if (method === 'plugins.list') return { plugins: [] };
+        if (method === 'scan.start') {
+          setTimeout(() => {
+            notify?.({
+              jsonrpc: '2.0',
+              method: 'scan.completed',
+              params: {
+                scanId: 'scan-ps',
+                status: 'completed',
+                reportRevision: rev,
+                summary: {
+                  scannedAt: '2026-12-03T10:00:00Z',
+                  totalBuiltInProfilesCount: 41,
+                  detectedBuiltInClientsCount: 2,
+                  skippedProtectedCount: 0,
+                  totalSizeBytes: 12_000,
+                  recommendedSizeBytes: 2_000,
+                  reviewSuggestedSizeBytes: 10_000,
+                  protectedSizeBytes: 0,
+                  totalDiskFootprintBytes: 12_000,
+                  totalItemCount: 2,
+                  totalRecommendedCount: 1,
+                  totalReviewSuggestedCount: 1,
+                  totalProtectedItemCount: 0,
+                  worktreeCount: 1,
+                  worktreeSizeBytes: 10_000,
+                },
+              },
+            });
+          }, 0);
+          return { scanId: 'scan-ps' };
+        }
+        if (method === 'report.summary') {
+          return {
+            scannedAt: '2026-12-03T10:00:00Z',
+            totalBuiltInProfilesCount: 41,
+            detectedBuiltInClientsCount: 2,
+            skippedProtectedCount: 0,
+            totalSizeBytes: 12_000,
+            recommendedSizeBytes: 2_000,
+            reviewSuggestedSizeBytes: 10_000,
+            protectedSizeBytes: 0,
+            totalDiskFootprintBytes: 12_000,
+            totalItemCount: 2,
+            totalRecommendedCount: 1,
+            totalReviewSuggestedCount: 1,
+            totalProtectedItemCount: 0,
+            worktreeCount: 1,
+            worktreeSizeBytes: 10_000,
+          };
+        }
+        if (method === 'clients.list') return { clients: [] };
+        if (method === 'projectSpace.list') {
+          return {
+            projects: [
+              {
+                projectId,
+                name: 'ai-cleaner',
+                workspacePath: '/Users/test/code/ai-cleaner',
+                identifiedBytes: 12_000,
+                recommendedBytes: projectProtected ? 0 : 2_000,
+                protection: projectProtected ? 'full' : 'partial',
+                isProjectProtected: projectProtected,
+              },
+            ],
+          };
+        }
+        if (method === 'projectSpace.setProtection') {
+          projectProtected = Boolean(params.enabled);
+          rev += 1;
+          if (projectProtected) {
+            selected = new Set();
+            selRev += 1;
+          }
+          return { reportRevision: rev, selection: selSummary() };
+        }
+        if (method === 'items.query') {
+          const scope = params.scope as { kind?: string } | undefined;
+          const list = scope?.kind === 'worktrees'
+            ? currentItems().filter((i) => i.isWorktree)
+            : currentItems();
+          return { reportRevision: rev, total: list.length, groups: [], items: list };
+        }
+        if (method === 'selection.apply') {
+          const ids = (params.itemIds as string[]) ?? [];
+          for (const id of ids) {
+            if (selected.has(id)) selected.delete(id);
+            else selected.add(id);
+          }
+          selRev += 1;
+          return selSummary();
+        }
+        if (method === 'trash.preview') {
+          const chosen = currentItems().filter((i) => i.selected);
+          return {
+            confirmationToken: 'tok-ps',
+            totalBytes: chosen.reduce((s, i) => s + i.sizeBytes, 0),
+            hasNotRecommended: false,
+            items: chosen,
+          };
+        }
+        return {};
+      }) as CoreTransport['request'],
+      onNotification: (cb) => { notify = cb; return () => { notify = null; }; },
+      onMenuAction: () => () => {},
+      revealScanItem: vi.fn(async () => {}),
+      revealExcludedItem: vi.fn(async () => {}),
+      pickDirectory: vi.fn(async () => null),
+      getHostPlatform: vi.fn(async () => 'macos' as const),
+      setWindowScheme: vi.fn(async () => {}),
+    };
+
+    render(<App client={new CoreClient(transport)} />);
+
+    // Open Project Space and run scan -> switches to Space Overview scanning view
+    fireEvent.click(await screen.findByTestId('nav-project-space'));
+    fireEvent.click(await screen.findByTestId('project-space-start-scan-btn'));
+    await waitFor(() => expect(screen.getByTestId('nav-all-clients')).toHaveClass('selected'));
+
+    // Return to Project Space to verify project row with partial badge and toggle expand/collapse
+    fireEvent.click(screen.getByTestId('nav-project-space'));
+    const projectRow = await screen.findByTestId(`project-space-row-${projectId}`);
+    expect(screen.getByTestId('project-space-partial-badge')).toBeVisible();
+    expect(screen.queryByTestId('project-space-detail')).not.toBeInTheDocument();
+
+    // Expand and collapse, then expand again to inspect items
+    fireEvent.click(projectRow);
+    const wtRow = await screen.findByTestId(`project-space-item-${wtItem.id}`);
+    fireEvent.click(projectRow);
+    expect(screen.queryByTestId('project-space-detail')).not.toBeInTheDocument();
+    fireEvent.click(projectRow);
+    const expandedWtRow = await screen.findByTestId(`project-space-item-${wtItem.id}`);
+    const wtCheckbox = expandedWtRow.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    expect(wtRow).toBeTruthy();
+    expect(wtCheckbox.checked).toBe(false);
+
+    // Check Worktree in Project Space detail -> switch to All Worktrees -> same item stays checked
+    fireEvent.click(wtCheckbox);
+    await waitFor(() => expect(screen.getByTestId('selection-count')).toHaveTextContent('1'));
+
+    fireEvent.click(screen.getByTestId('project-space-all-worktrees-btn'));
+    await screen.findByTestId('worktrees-view');
+    await waitFor(() => {
+      expect(screen.getByTestId(`worktree-check-${wtItem.id}`)).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    // Open Trash preview -> Worktree listed exactly once
+    fireEvent.click(screen.getByTestId('open-trash-confirm-btn'));
+    const modal = await screen.findByTestId('trash-confirm-modal');
+    expect(modal).toHaveTextContent('ai-cleaner / task-wt');
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+
+    // Return to Project Space -> expand project -> enable project protection -> clears selection dock
+    fireEvent.click(screen.getByTestId('worktrees-back-to-project-space-btn'));
+    fireEvent.click(await screen.findByTestId(`project-space-row-${projectId}`));
+    fireEvent.click(await screen.findByTestId('project-space-toggle-protection-btn'));
+    await waitFor(() => expect(screen.getByTestId('project-space-full-badge')).toBeVisible());
+    await waitFor(() => expect(screen.queryByTestId('selection-dock')).not.toBeInTheDocument());
+  });
+
   it('mounts extension actions and pages and returns to the overview when scanning', async () => {
     const { transport, triggerMenu } = createMockTransport();
     const client = new CoreClient(transport);

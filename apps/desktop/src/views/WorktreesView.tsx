@@ -1,6 +1,7 @@
 import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual';
 import {
   AlertTriangle,
+  ArrowLeft,
   Check,
   Folder,
   FolderOpen,
@@ -61,6 +62,12 @@ export function classifyWorktreeStatus(item: CleanableItemDTO): WorktreeStatusKi
   }
 }
 
+export interface WorktreesCache {
+  scanKey: string;
+  selectionRevision: number;
+  items: CleanableItemDTO[];
+}
+
 interface WorktreesViewProps {
   visible: boolean;
   core: CoreClient;
@@ -71,6 +78,7 @@ interface WorktreesViewProps {
   isCleaning: boolean;
   platform: PlatformKind;
   effectiveTheme: 'light' | 'dark';
+  cacheRef?: { current: WorktreesCache | null };
   repoRoots: RepoRootDTO[];
   repoRootStatuses: Record<string, boolean>;
   onAddRepoRoot: (path: string) => Promise<void>;
@@ -79,6 +87,7 @@ interface WorktreesViewProps {
   onToggleItem: (item: CleanableItemDTO) => void;
   onRevealItem: (item: CleanableItemDTO) => void;
   onStartScan: () => void;
+  onBackToProjectSpace?: () => void;
   onScanNotFound: (error: ScanNotFoundError) => void;
 }
 
@@ -108,6 +117,7 @@ export function WorktreesView({
   isCleaning,
   platform,
   effectiveTheme,
+  cacheRef,
   repoRoots,
   repoRootStatuses,
   onAddRepoRoot,
@@ -116,11 +126,18 @@ export function WorktreesView({
   onToggleItem,
   onRevealItem,
   onStartScan,
+  onBackToProjectSpace,
   onScanNotFound,
 }: WorktreesViewProps) {
   const { t, locale, localizeClientName, localizeError, localizeItem } = useI18n();
-  const [items, setItems] = useState<CleanableItemDTO[]>([]);
-  const [loading, setLoading] = useState(false);
+  const currentScanKey = scanId ? `${scanId}:${reportRevision}` : null;
+  const cachedForCurrentScan =
+    currentScanKey && cacheRef?.current?.scanKey === currentScanKey ? cacheRef.current : null;
+
+  const [items, setItems] = useState<CleanableItemDTO[]>(() => cachedForCurrentScan?.items ?? []);
+  const [loading, setLoading] = useState(
+    () => Boolean(visible && currentScanKey && !cachedForCurrentScan)
+  );
   const [groupMode, setGroupMode] = useState<WorktreeGroupMode>('client');
   const [statusFilter, setStatusFilter] = useState<WorktreeStatusFilter>('all');
   const [clientFilter, setClientFilter] = useState<string | null>(null);
@@ -132,12 +149,25 @@ export function WorktreesView({
   const listScrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!visible || !scanId) {
-      if (!scanId) setItems([]);
+    if (!visible || !scanId || !currentScanKey) {
+      if (!scanId) {
+        setItems([]);
+        setLoading(false);
+      }
+      return;
+    }
+    if (
+      cacheRef?.current?.scanKey === currentScanKey &&
+      cacheRef.current.selectionRevision === selectionRevision
+    ) {
+      setItems(cacheRef.current.items);
+      setLoading(false);
       return;
     }
     let cancelled = false;
-    setLoading(true);
+    if (cacheRef?.current?.scanKey !== currentScanKey) {
+      setLoading(true);
+    }
     void (async () => {
       try {
         const collected: CleanableItemDTO[] = [];
@@ -157,6 +187,13 @@ export function WorktreesView({
           if (res.items.length < pageSize || offset >= res.total) break;
         }
         if (!cancelled) {
+          if (cacheRef) {
+            cacheRef.current = {
+              scanKey: currentScanKey,
+              selectionRevision,
+              items: collected,
+            };
+          }
           setItems(collected);
         }
       } catch (err) {
@@ -170,7 +207,7 @@ export function WorktreesView({
     return () => {
       cancelled = true;
     };
-  }, [core, onScanNotFound, reportRevision, scanId, selectionRevision, visible]);
+  }, [cacheRef, core, currentScanKey, onScanNotFound, scanId, selectionRevision, visible]);
 
   useEffect(() => {
     if (!foldersOpen) return;
@@ -366,9 +403,20 @@ export function WorktreesView({
         </div>
 
         <div className="worktrees-header-actions" ref={popoverAnchorRef}>
+          {onBackToProjectSpace && (
+            <button
+              type="button"
+              className="toolbar-btn"
+              onClick={onBackToProjectSpace}
+              data-testid="worktrees-back-to-project-space-btn"
+            >
+              <ArrowLeft size={14} />
+              <span>{t('worktrees.backToProjectSpace')}</span>
+            </button>
+          )}
           <button
             type="button"
-            className={`pill-btn worktrees-folders-btn ${foldersOpen ? 'active' : ''}`}
+            className={`toolbar-btn worktrees-folders-btn ${foldersOpen ? 'active' : ''}`}
             onClick={() => {
               setFolderError(null);
               setFoldersOpen((open) => !open);
@@ -389,7 +437,7 @@ export function WorktreesView({
                 <span className="worktrees-popover-title">{t('worktrees.scanFolders.title')}</span>
                 <button
                   type="button"
-                  className="pill-btn primary worktrees-popover-add"
+                  className="toolbar-btn worktrees-popover-add"
                   onClick={() => void handleAddFolderClick()}
                   disabled={folderBusy || isScanning || isCleaning}
                   data-testid="worktrees-add-folder-btn"
@@ -542,7 +590,7 @@ export function WorktreesView({
           <div className="worktrees-empty-card" data-testid="worktrees-empty-prescan">
             <GitBranch size={28} style={{ color: 'var(--cat-sessions)' }} />
             <div className="worktrees-empty-title">{t('worktrees.empty.preScan')}</div>
-            <button type="button" className="pill-btn primary" onClick={onStartScan}>
+            <button type="button" className="btn-glow-primary" onClick={onStartScan}>
               <Sparkles size={14} />
               <span>{t('worktrees.action.startScan')}</span>
             </button>
@@ -558,7 +606,7 @@ export function WorktreesView({
             <div className="worktrees-empty-title">{t('worktrees.empty.noneFound')}</div>
             <button
               type="button"
-              className="pill-btn"
+              className="toolbar-btn"
               onClick={() => setFoldersOpen(true)}
               data-testid="worktrees-empty-add-folder"
             >
@@ -573,7 +621,7 @@ export function WorktreesView({
             {hasActiveFilters && (
               <button
                 type="button"
-                className="pill-btn"
+                className="toolbar-btn"
                 onClick={() => {
                   setClientFilter(null);
                   setStatusFilter('all');

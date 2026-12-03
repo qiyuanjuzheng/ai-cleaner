@@ -64,8 +64,39 @@ final class RepoWorktreeScannerTests: XCTestCase {
         XCTAssertEqual(items["external"]?.hardProtectionMessage?.key, "core.workspace.externalReadOnly")
         XCTAssertEqual(items["protected"]?.clientID, "claude-code")
         XCTAssertEqual(items["protected"]?.hardProtectionMessage?.key, "core.workspace.protectedContents")
-        XCTAssertNil(items["manual"])
+        XCTAssertGreaterThan(items["protected"]?.sizeBytes ?? 0, 0)
+        XCTAssertEqual(items["manual"]?.clientID, "_generic-worktrees")
+        XCTAssertEqual(items["manual"]?.hardProtectionMessage?.key, "core.workspace.externalReadOnly")
+        XCTAssertGreaterThan(items["manual"]?.sizeBytes ?? 0, 0)
         XCTAssertEqual(report.detectedBuiltInClientsCount, 1)
+    }
+
+    func testAllowsRebuildableDependencyCheckoutsGitWhileBlockingRealNestedReposWithRealSize() throws {
+        let fixture = try Fixture()
+        defer { fixture.sandbox.cleanup() }
+        let swiftWorktree = try fixture.addWorktree(".worktrees/swift-feature", branch: "swift-feature")
+        let depGit = swiftWorktree.appendingPathComponent(".build/checkouts/swift-log/.git", isDirectory: true)
+        try FileManager.default.createDirectory(at: depGit, withIntermediateDirectories: true)
+        try Data("ref: refs/heads/main\n".utf8).write(to: depGit.appendingPathComponent("HEAD"))
+        try Data(repeating: 0x61, count: 4096).write(to: swiftWorktree.appendingPathComponent("payload.bin"))
+
+        let nestedWorktree = try fixture.addWorktree(".worktrees/with-nested-repo", branch: "nested-repo")
+        let nestedGit = nestedWorktree.appendingPathComponent("subrepo/.git", isDirectory: true)
+        try FileManager.default.createDirectory(at: nestedGit, withIntermediateDirectories: true)
+        try Data("ref: refs/heads/main\n".utf8).write(to: nestedGit.appendingPathComponent("HEAD"))
+        try Data(repeating: 0x62, count: 2048).write(to: nestedWorktree.appendingPathComponent("payload.bin"))
+
+        let root = RepoRoot(displayName: "Repos", path: PlatformPath.normalize(fixture.repo.deletingLastPathComponent()))
+        let report = fixture.scan(repoRoots: [root])
+        let items = Dictionary(uniqueKeysWithValues: report.allDisplayedItems.map { ($0.fileName, $0) })
+
+        let cleanableSwift = try XCTUnwrap(items["swift-feature"])
+        XCTAssertNil(cleanableSwift.hardProtectionReason)
+        XCTAssertGreaterThanOrEqual(cleanableSwift.sizeBytes, 4096)
+
+        let blockedNested = try XCTUnwrap(items["with-nested-repo"])
+        XCTAssertEqual(blockedNested.hardProtectionMessage?.key, "core.workspace.protectedContents")
+        XCTAssertGreaterThanOrEqual(blockedNested.sizeBytes, 2048)
     }
 
     func testCleanupRechecksProjectProtectionAndOnlyTrashesSelectedRegistration() throws {

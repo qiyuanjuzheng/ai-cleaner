@@ -446,16 +446,29 @@ public struct ScanEngine: ScanPerforming, Sendable {
             summaries.append(result.summary)
         }
 
-        // 5. 汇总各客户端条目、过滤排除项并生成最终报告
+        // 5. 汇总各客户端条目、构建项目空间归属索引、过滤排除项并生成最终报告
         if !isCancelled() {
             progress?.update(stage: .tallyingCleanableSpace)
+        }
+        let projectSpaceIndex: ProjectSpaceIndex
+        if !isCancelled() {
+            let rawItems = summaries.flatMap(\.allDisplayedItems)
+            projectSpaceIndex = RepoWorktreeScanner(
+                homeDirectory: homeDirectory,
+                safetyGuard: safetyGuard,
+                sizer: sizer,
+                git: gitWorktreeService
+            ).projectSpaceIndex(items: rawItems, repoRoots: repoRoots, isCancelled: isCancelled)
+        } else {
+            projectSpaceIndex = .empty
         }
         let report = ScanReport(
             scannedAt: referenceNow,
             clientSummaries: summaries,
             totalBuiltInProfilesCount: builtInProfiles.count,
             detectedBuiltInClientsCount: detectedBuiltInCount,
-            skippedProtectedCount: totalSkippedProtected
+            skippedProtectedCount: totalSkippedProtected,
+            projectSpaceIndex: projectSpaceIndex
         ).filtering(excludedItems: excludedItems, platform: platform)
         if !isCancelled() {
             progress?.flush()

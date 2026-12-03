@@ -233,9 +233,11 @@ export function BottomActionBar({
                 }`,
               }}
             />
-            <span className="mono-num" style={{ fontWeight: 600 }}>
+            <span className="mono-num selection-dock-count" style={{ fontWeight: 600 }}>
               {t('bottomBar.selectedPrefix')}{' '}
-              <CountUp value={shownSelection.selectedCount} format={formatCount} data-testid="selection-count" />{' '}
+              <span className="selection-dock-count-num">
+                <CountUp value={shownSelection.selectedCount} format={formatCount} data-testid="selection-count" />
+              </span>{' '}
               {t('bottomBar.selectedUnit', { count: shownSelection.selectedCount })}
             </span>
 
@@ -254,7 +256,7 @@ export function BottomActionBar({
             <span style={{ color: 'var(--text-tertiary)' }}>·</span>
 
             <span
-              className="mono-num"
+              className="mono-num selection-dock-bytes"
               style={{
                 fontWeight: 700,
                 color: shownSelection.hasNotRecommended

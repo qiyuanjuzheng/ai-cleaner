@@ -210,14 +210,38 @@ public struct ProjectSessionCatalog: Sendable {
         projectIDsByItemID[item.id] ?? .unidentified
     }
 
-    public func protection(for projects: Set<String>, platform: (any PlatformAdapter)? = nil) -> ProjectLocationMatcher {
-        ProjectLocationMatcher(
-            urls: projects.flatMap { ownedLocations[$0] ?? [] },
+    public func protection(
+        for projects: Set<String>,
+        projectSpaceIndex: ProjectSpaceIndex = .empty,
+        protectedProjectSpaces: [String: Set<String>] = [:],
+        platform: (any PlatformAdapter)? = nil
+    ) -> ProjectLocationMatcher {
+        var urls = projects.flatMap { ownedLocations[$0] ?? [] }
+        var protectedWorkspaceStrings = projects
+        var protectedItemIDs: Set<String> = []
+
+        for (wireID, storedCheckouts) in protectedProjectSpaces {
+            protectedWorkspaceStrings.formUnion(storedCheckouts)
+            if let project = projectSpaceIndex.project(forWireValue: wireID), project != .unidentified {
+                protectedItemIDs.formUnion(projectSpaceIndex.itemIDs(for: project))
+                urls.append(contentsOf: projectSpaceIndex.itemURLs(for: project))
+                if let meta = projectSpaceIndex.metadata(for: project) {
+                    protectedWorkspaceStrings.formUnion(meta.checkoutPaths)
+                    if let displayPath = meta.displayPath {
+                        protectedWorkspaceStrings.insert(displayPath)
+                    }
+                }
+            }
+        }
+
+        return ProjectLocationMatcher(
+            urls: urls,
             platform: platform,
-            protectedWorkspaces: projects.compactMap { path in
+            protectedWorkspaces: protectedWorkspaceStrings.compactMap { path in
                 guard PlatformPath.isAbsolute(path), !path.contains("\0") else { return nil }
                 return URL(fileURLWithPath: path, isDirectory: true)
-            }
+            },
+            protectedItemIDs: protectedItemIDs
         )
     }
 
@@ -231,8 +255,14 @@ public struct ProjectLocationMatcher: Sendable {
     private let ancestors: Set<String>
     private let caseInsensitive: Bool
     private let protectedWorkspacePaths: Set<String>
+    private let protectedItemIDs: Set<String>
 
-    init(urls: [URL], platform: (any PlatformAdapter)? = nil, protectedWorkspaces: [URL] = []) {
+    init(
+        urls: [URL],
+        platform: (any PlatformAdapter)? = nil,
+        protectedWorkspaces: [URL] = [],
+        protectedItemIDs: Set<String> = []
+    ) {
         let caseInsensitive = platform?.pathsAreCaseInsensitive ?? Self.defaultCaseInsensitive
         self.caseInsensitive = caseInsensitive
         var paths: Set<String> = []
@@ -247,9 +277,11 @@ public struct ProjectLocationMatcher: Sendable {
         self.protectedWorkspacePaths = Set(protectedWorkspaces.flatMap {
             Self.pathVariants($0, platform: platform, caseInsensitive: caseInsensitive)
         })
+        self.protectedItemIDs = protectedItemIDs
     }
 
     public func blocks(_ item: CleanableItem, platform: (any PlatformAdapter)? = nil) -> Bool {
+        if protectedItemIDs.contains(item.id) { return true }
         if item.safetyProfile == .repoWorktree, !protectedWorkspacePaths.isEmpty,
            let path = item.projectEvidence?.path {
             // The repo may have been protected through a different spelling or before its sessions were deleted.

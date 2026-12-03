@@ -7,7 +7,11 @@ import Foundation
 
 /// Wire names belong to the RPC v1 contract. Persisted model keys stay unchanged.
 enum RPCWire {
-    static func item(_ item: CleanableItem, selected: Set<String>) -> RPCValue {
+    static func item(
+        _ item: CleanableItem,
+        selected: Set<String>,
+        projectSpaceKind: ProjectSpaceItemKind? = nil
+    ) -> RPCValue {
         var fields: [String: RPCValue] = [
             "id": .string(item.id), "clientId": .string(item.clientID), "clientName": .string(item.clientName),
             "ruleId": .string(item.ruleID), "displayName": .string(item.displayName),
@@ -22,6 +26,7 @@ enum RPCWire {
             "sizeBytes": .integer(item.sizeBytes), "fileCount": .count(item.fileCount),
             "modifiedAt": timestamp(item.modifiedAt)
         ]
+        if let projectSpaceKind { fields["projectSpaceKind"] = .string(projectSpaceKind.rawValue) }
         if let title = item.sessionTitle { fields["sessionTitle"] = .string(title) }
         if let project = item.sessionProjectName { fields["sessionProjectName"] = .string(project) }
         if let reason = item.hardProtectionReason { fields["hardProtectionReason"] = .string(reason) }
@@ -50,9 +55,11 @@ enum RPCWire {
         }
     }
 
-    static func summary(_ report: ScanReport) -> RPCValue {
+    static func summary(_ report: ScanReport, platform: any PlatformAdapter) -> RPCValue {
         let worktrees = report.allDisplayedItems.filter { $0.worktreeSubpath != nil }
         let worktreeSizeBytes = worktrees.reduce(Int64(0)) { $0 + $1.sizeBytes }
+        let projectSpaces = report.projectSpaceIndex.summaries(items: report.allDisplayedItems, platform: platform)
+        let projectSpaceSizeBytes = projectSpaces.reduce(Int64(0)) { $0 + $1.identifiedBytes }
         return .object([
             "scannedAt": timestamp(report.scannedAt),
             "totalBuiltInProfilesCount": .count(report.totalBuiltInProfilesCount),
@@ -68,7 +75,9 @@ enum RPCWire {
             "totalReviewSuggestedCount": .count(report.totalReviewSuggestedCount),
             "totalProtectedItemCount": .count(report.totalProtectedItemCount),
             "worktreeCount": .count(worktrees.count),
-            "worktreeSizeBytes": .integer(worktreeSizeBytes)
+            "worktreeSizeBytes": .integer(worktreeSizeBytes),
+            "projectSpaceCount": .count(projectSpaces.count),
+            "projectSpaceSizeBytes": .integer(projectSpaceSizeBytes)
         ])
     }
 

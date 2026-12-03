@@ -63,7 +63,7 @@ public struct UninstallExecutor: Sendable {
         var protectionUnreadable = false
         if let projectProtection {
             do {
-                protectedPaths = try projectProtection.load().map(PlatformPath.normalize)
+                protectedPaths = try projectProtection.loadUninstallProtectedPaths().map(PlatformPath.normalize)
             } catch {
                 protectionUnreadable = true
             }

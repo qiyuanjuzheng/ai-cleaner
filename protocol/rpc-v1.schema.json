@@ -26,7 +26,7 @@
         "excluded.addProject", "excluded.restore", "excluded.restoreAll", "customDirs.list", "customDirs.validate",
         "customDirs.add", "customDirs.remove", "repoRoots.list", "repoRoots.validate",
         "repoRoots.add", "repoRoots.remove", "projects.list", "projects.sessions",
-        "projects.setProtection", "disk.capacity", "settings.get", "settings.set",
+        "projects.setProtection", "projectSpace.list", "projectSpace.setProtection", "disk.capacity", "settings.get", "settings.set",
         "plugins.list", "plugins.setEnabled", "plugins.reload"
       ]
     },
@@ -95,6 +95,20 @@
           "then": {
             "required": ["params"],
             "properties": { "params": { "$ref": "#/$defs/settingsSetParams" } }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "projectSpace.list" } } },
+          "then": {
+            "required": ["params"],
+            "properties": { "params": { "$ref": "#/$defs/projectSpaceListParams" } }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "projectSpace.setProtection" } } },
+          "then": {
+            "required": ["params"],
+            "properties": { "params": { "$ref": "#/$defs/projectSpaceProtectionParams" } }
           }
         },
         {
@@ -224,12 +238,13 @@
       "type": "object",
       "required": ["kind"],
       "properties": {
-        "kind": { "enum": ["all", "client", "clientProjects", "worktrees"] },
+        "kind": { "enum": ["all", "client", "clientProjects", "worktrees", "projectSpace"] },
         "clientId": { "type": "string", "minLength": 1 }, "projectId": { "type": "string", "minLength": 1 }
       },
       "allOf": [
         { "if": { "properties": { "kind": { "const": "client" } } }, "then": { "required": ["clientId"] } },
-        { "if": { "properties": { "kind": { "const": "clientProjects" } } }, "then": { "required": ["clientId", "projectId"] } }
+        { "if": { "properties": { "kind": { "const": "clientProjects" } } }, "then": { "required": ["clientId", "projectId"] } },
+        { "if": { "properties": { "kind": { "const": "projectSpace" } } }, "then": { "required": ["projectId"], "not": { "required": ["clientId"] } } }
       ]
     },
     "filter": {
@@ -259,6 +274,22 @@
         "limit": { "type": ["integer", "null"], "minimum": 1, "maximum": 200 }
       }
     },
+    "projectSpaceListParams": {
+      "type": "object",
+      "required": ["scanId"],
+      "properties": { "scanId": { "type": "string", "minLength": 1 } },
+      "additionalProperties": false
+    },
+    "projectSpaceProtectionParams": {
+      "type": "object",
+      "required": ["scanId", "projectId", "enabled"],
+      "properties": {
+        "scanId": { "type": "string", "minLength": 1 },
+        "projectId": { "type": "string", "minLength": 1 },
+        "enabled": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
     "excludeProjectParams": {
       "type": "object",
       "required": ["scanId", "clientId", "projectId"],
@@ -283,6 +314,10 @@
       },
       "allOf": [
         { "if": { "properties": { "op": { "const": "toggle" } } }, "then": { "required": ["itemIds"] } },
+        {
+          "if": { "required": ["scope"], "properties": { "scope": { "type": "object", "required": ["kind"], "properties": { "kind": { "const": "projectSpace" } } } } },
+          "then": { "properties": { "op": { "const": "toggle" }, "itemIds": { "type": "array", "minItems": 1, "maxItems": 1 } } }
+        },
         { "if": { "properties": { "op": { "enum": ["selectSection", "deselectSection", "toggleSection"] } } }, "then": { "required": ["recommendation"] } },
         { "if": { "properties": { "op": { "enum": ["selectProjectGroup", "deselectProjectGroup", "toggleProjectGroup"] } } }, "then": { "required": ["projectId"] } }
       ]

@@ -244,6 +244,30 @@ final class UninstallTests: XCTestCase {
         XCTAssertFalse(plan.skipped.isEmpty)
     }
 
+    func testProjectSpaceProtectionWithoutScanSkipsUserDataAndFailsClosedWhenCorrupt() throws {
+        try installCursor()
+        let store = ProjectProtectionStore(platform: platform)
+        let repoPath = PlatformPath.normalize(sandbox.homeURL.appendingPathComponent("code/app"))
+        try store.saveProjectSpaces(["git:\(repoPath)/.git": [repoPath]])
+
+        let planner = UninstallPlanner(
+            platform: platform,
+            runner: PackageManagerRunner(platform: platform, launcher: FakeProcessLauncher(), searchDirectories: []),
+            processLister: FakeProcessLister(),
+            projectProtection: store
+        )
+        let plan = try planner.plan(clientID: "cursor", includeUserData: true, includeCredentials: true)
+        XCTAssertTrue(plan.entries.contains { $0.tier == .app })
+        XCTAssertFalse(plan.entries.contains { $0.tier == .userData || $0.tier == .credentials })
+        XCTAssertFalse(plan.skipped.isEmpty)
+
+        // Corrupt project-spaces file -> planner blocks with .protectionUnreadable and executor refuses
+        try Data("{\"git:broken\":[]}".utf8).write(to: store.projectSpacesURL)
+        let corruptPlan = try planner.plan(clientID: "cursor", includeUserData: false, includeCredentials: false)
+        XCTAssertEqual(corruptPlan.blockers, [.protectionUnreadable])
+        XCTAssertFalse(corruptPlan.isExecutable)
+    }
+
     func testUnknownClientThrows() throws {
         XCTAssertThrowsError(try makePlanner().plan(clientID: "nope", includeUserData: false, includeCredentials: false))
     }

@@ -21,7 +21,7 @@ interface ScanReadyHeroProps {
   effectiveTheme?: 'light' | 'dark';
 }
 
-/** 首页展示的代表性 AI 客户端官方图标（总数 41 款，其余以 +31 收纳）。 */
+/** 首页展示的代表性 AI 客户端官方图标，其余以“更多”收纳。 */
 export const SHOWCASE_CLIENTS: ReadonlyArray<{ id: string; name: string }> = [
   { id: 'cursor', name: 'Cursor' },
   { id: 'claude-desktop', name: 'Claude' },
@@ -35,9 +35,7 @@ export const SHOWCASE_CLIENTS: ReadonlyArray<{ id: string; name: string }> = [
   { id: 'kimi', name: 'Kimi' },
 ];
 
-export const EXTRA_CLIENT_COUNT = 41 - SHOWCASE_CLIENTS.length;
-
-/** 首页底部 41 款 AI 客户端图标坞与核心亮点脚注（供 ScanReadyHero 与 LogoScanHero 共享）。 */
+/** 首页底部 AI 客户端图标坞与核心亮点脚注（供 ScanReadyHero 与 LogoScanHero 共享）。 */
 export function ReadyClientEcosystem({
   platform,
   resolvedScheme,
@@ -78,9 +76,9 @@ export function ReadyClientEcosystem({
         <div
           className="ready-client-chip is-more"
           style={{ '--chip-order': (centerIdx + 1).toFixed(1) } as CSSProperties}
-          aria-label={t('hero.ready.moreClientsAria', { count: EXTRA_CLIENT_COUNT })}
+          aria-label={t('hero.ready.moreClientsAria')}
         >
-          <span className="ready-client-more-num mono-num">+{EXTRA_CLIENT_COUNT}</span>
+          <span className="ready-client-more-num">{t('hero.ready.moreClientsBadge')}</span>
           <span className="ready-client-tooltip" aria-hidden="true">
             {t('hero.ready.moreClientsTooltip')}
           </span>

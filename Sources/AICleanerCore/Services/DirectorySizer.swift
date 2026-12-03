@@ -51,6 +51,7 @@ public struct DirectorySizer: Sendable {
         fileManager: FileManager = .default,
         descendantValidator: ((URL, FileIdentity) -> String?)? = nil,
         captureSnapshot: Bool = false,
+        continueSizingWhenProtected: Bool = false,
         isCancelled: @Sendable () -> Bool = { Task.isCancelled }
     ) -> PathInspectionResult? {
         if isCancelled() {
@@ -90,7 +91,7 @@ public struct DirectorySizer: Sendable {
         var protectedReason: String?
 
         var dirStack: [(url: URL, prefix: String)] = [(url, "")]
-        while let current = dirStack.popLast(), protectedReason == nil {
+        while let current = dirStack.popLast(), (continueSizingWhenProtected || protectedReason == nil) {
             if isCancelled() {
                 snapshotBuilder?.invalidate()
                 break
@@ -104,7 +105,9 @@ public struct DirectorySizer: Sendable {
             } catch {
                 snapshotBuilder?.invalidate()
                 if safetyGuard != nil && (platform.platform != .macos || safetyProfile == .repoWorktree) {
-                    protectedReason = "无法检查目录：\(currentDir.lastPathComponent)"
+                    if protectedReason == nil {
+                        protectedReason = "无法检查目录：\(currentDir.lastPathComponent)"
+                    }
                 }
                 continue
             }
@@ -117,8 +120,10 @@ public struct DirectorySizer: Sendable {
                 guard let identity = try? platform.identity(at: childURL) else {
                     snapshotBuilder?.invalidate()
                     if safetyGuard != nil && (platform.platform != .macos || safetyProfile == .repoWorktree) {
-                        protectedReason = "无法检查目录内的条目：\(childURL.lastPathComponent)"
-                        break
+                        if protectedReason == nil {
+                            protectedReason = "无法检查目录内的条目：\(childURL.lastPathComponent)"
+                        }
+                        if !continueSizingWhenProtected { break }
                     }
                     continue
                 }
@@ -129,8 +134,12 @@ public struct DirectorySizer: Sendable {
                 if let safetyGuard {
                     if (platform.platform == .linux || safetyProfile == .repoWorktree)
                         && childIsDir && identity.volumeID != rootIdentity.volumeID {
-                        protectedReason = "目录内包含其他挂载卷：\(childURL.lastPathComponent)"
-                        break
+                        snapshotBuilder?.invalidate()
+                        if protectedReason == nil {
+                            protectedReason = "目录内包含其他挂载卷：\(childURL.lastPathComponent)"
+                        }
+                        if !continueSizingWhenProtected { break }
+                        continue
                     }
                     let decision = safetyGuard.validateDescendant(
                         at: childURL,
@@ -139,14 +148,20 @@ public struct DirectorySizer: Sendable {
                         worktreeRoot: url
                     )
                     if let reason = decision.blockReason {
-                        protectedReason = "\(childURL.lastPathComponent)：\(reason)"
-                        break
+                        snapshotBuilder?.invalidate()
+                        if protectedReason == nil {
+                            protectedReason = "\(childURL.lastPathComponent)：\(reason)"
+                        }
+                        if !continueSizingWhenProtected { break }
                     }
                 }
 
                 if let descendantValidator, let reason = descendantValidator(childURL, identity) {
-                    protectedReason = reason
-                    break
+                    snapshotBuilder?.invalidate()
+                    if protectedReason == nil {
+                        protectedReason = reason
+                    }
+                    if !continueSizingWhenProtected { break }
                 }
 
                 let relativePath: String

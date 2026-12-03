@@ -320,8 +320,9 @@ def build_catalog(packs, templates):
         if manifest.get("tempSignatures"):
             profile_fields["tempSignatures"] = manifest["tempSignatures"]
 
-        if manifest.get("projectSpaceHints"):
-            profile_fields["projectSpaceHints"] = manifest["projectSpaceHints"]
+        for field in ("projectSpaceHints", "tempLockMarkers", "sharedTempLockMarkers"):
+            if manifest.get(field):
+                profile_fields[field] = manifest[field]
 
         for platform in ROOTS:
             plat_entry = manifest["platforms"].get(platform)

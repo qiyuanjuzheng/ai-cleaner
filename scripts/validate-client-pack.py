@@ -322,6 +322,9 @@ def validate_pack(
             f"{pack_dir.name}: manifest.json schema error at {path_str}: {exc.message}"
         ) from exc
 
+    if "sharedTempLockMarkers" in manifest:
+        raise ValueError(f"{pack_dir.name}: sharedTempLockMarkers requires a built-in client")
+
     plugin_id = manifest["id"]
     if pack_dir.name != plugin_id:
         raise ValueError(
@@ -429,7 +432,10 @@ def build_registry(
     seen_ids: set[str] = set()
     for pack in sorted(packs, key=lambda p: p["manifest"]["id"]):
         manifest = pack["manifest"]
-        plugin_id = manifest["id"]
+        if "sharedTempLockMarkers" in manifest:
+        raise ValueError(f"{pack_dir.name}: sharedTempLockMarkers requires a built-in client")
+
+    plugin_id = manifest["id"]
         if plugin_id in seen_ids:
             raise ValueError(f"duplicate plugin id {plugin_id!r} in registry")
         seen_ids.add(plugin_id)

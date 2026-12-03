@@ -268,6 +268,37 @@ final class TempDirectoryScannerTests: XCTestCase {
         XCTAssertFalse(guardInstance.validateTarget(URL(fileURLWithPath: "/private/tmp")).isAllowed)
     }
 
+    func testDeclaredTempMarkerIsScopedAndRecheckedBeforeTrash() throws {
+        let profile = AIClientProfile(
+            id: "sample-temp", name: "Sample", symbolName: "folder", accentToken: "custom",
+            description: "", protectedSummary: "", rules: [],
+            tempSignatures: [.prefix("sample-temp-")], tempLockMarkers: [".running"]
+        )
+        let locked = try createDirectoryWithFile(
+            in: privateTmpDir, dirName: "sample-temp-locked", fileName: ".running", bytes: 8, modifiedAt: oldDate
+        )
+        let unrelated = try createDirectoryWithFile(
+            in: privateTmpDir, dirName: "other-directory", fileName: ".running", bytes: 8, modifiedAt: oldDate
+        )
+        let later = try createDirectoryWithFile(
+            in: privateTmpDir, dirName: "sample-temp-later", fileName: "cache.bin", bytes: 8, modifiedAt: oldDate
+        )
+        let safetyGuard = SafetyGuard(homeDirectory: sandbox.homeURL)
+        let scanner = TempDirectoryScanner(safetyGuard: safetyGuard, useDefaultActiveTempPath: false)
+        let report = scanner.scan(
+            systemTempRoot: privateTmpDir, userTempRoot: nil, builtInProfiles: [profile], referenceNow: fixedNow
+        )
+        let items = report.builtInClientItems[profile.id] ?? []
+        XCTAssertFalse(items.contains { $0.fileName == locked.lastPathComponent })
+        XCTAssertTrue(report.unattributedTempSummary?.items.contains { $0.fileName == unrelated.lastPathComponent } == true)
+        let item = try XCTUnwrap(items.first { $0.fileName == later.lastPathComponent })
+        _ = try createFile(in: later, name: ".running", bytes: 8, modifiedAt: oldDate)
+        let trash = try TempMockTrashPerformer(trashDir: sandbox.rootURL.appendingPathComponent("trash"))
+        let result = TrashCleaner(safetyGuard: safetyGuard, performer: trash).trash(items: [item])
+        XCTAssertEqual(result.skippedProtectedItems.count, 1)
+        XCTAssertTrue(trash.trashedURLs.isEmpty)
+    }
+
     func testActiveProcessLockAndTMPDIRProtectionSkipsInUseDirectories() throws {
         // 1. 与当前 TMPDIR 匹配的目录（即使传的是 /tmp 符号链接形式，也应与 /private/tmp 匹配跳过）
         let activeTmpDir = try createDirectoryWithFile(

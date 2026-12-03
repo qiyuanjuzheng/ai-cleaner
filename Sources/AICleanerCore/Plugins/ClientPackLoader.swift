@@ -135,7 +135,8 @@ public struct ClientPackLoader: Sendable {
                         customDirectoryID: nil,
                         kind: .builtInClient,
                         repoWorktreePaths: repoWorktreePaths,
-                        projectSpaceHints: manifest.projectSpaceHints
+                        projectSpaceHints: manifest.projectSpaceHints,
+                        tempLockMarkers: manifest.tempLockMarkers
                     )
                     profileIndexByID[manifest.id] = mergedProfiles.count
                     mergedProfiles.append(profile)
@@ -246,7 +247,8 @@ public struct ClientPackLoader: Sendable {
                         customDirectoryID: targetProfile.customDirectoryID,
                         kind: targetProfile.kind,
                         repoWorktreePaths: targetProfile.repoWorktreePaths + extraRepoWorktreePaths,
-                        projectSpaceHints: targetProfile.projectSpaceHints
+                        projectSpaceHints: targetProfile.projectSpaceHints,
+                        tempLockMarkers: targetProfile.tempLockMarkers
                     )
                 }
 
@@ -555,6 +557,19 @@ public struct ClientPackLoader: Sendable {
                 makeErrorSnapshot(
                     from: parsed,
                     reason: "插件 projectSpaceHints 配置无效",
+                    message: LocalizedMessage(key: "plugin.error.invalidManifest")
+                )
+            )
+        }
+
+        if manifest.tempLockMarkers.count > 16
+            || !manifest.tempLockMarkers.allSatisfy(TempLockPolicy.isValidMarker)
+            || (manifest.kind == .extension && manifest.hasTempLockMarkers)
+            || manifest.hasSharedTempLockMarkers {
+            return .finalized(
+                makeErrorSnapshot(
+                    from: parsed,
+                    reason: "插件临时锁标记配置无效",
                     message: LocalizedMessage(key: "plugin.error.invalidManifest")
                 )
             )
@@ -1403,10 +1418,14 @@ public struct ClientPackLoader: Sendable {
         let repoWorktreePaths: [String]
         let projectSpaceHints: [ProjectSpaceHint]
         let hasProjectSpaceHints: Bool
+        let tempLockMarkers: [String]
+        let hasTempLockMarkers: Bool
+        let hasSharedTempLockMarkers: Bool
         let platforms: [String: RawPlatformEntry]
 
         private enum CodingKeys: String, CodingKey {
             case schemaVersion, id, kind, extendsClientId, version, minCoreVersion, name, author, homepage
+            case tempLockMarkers, sharedTempLockMarkers
             case description, protectedSummary, symbolName, accentColor, tempSignatures, repoWorktreePaths, projectSpaceHints, platforms
         }
 
@@ -1433,6 +1452,9 @@ public struct ClientPackLoader: Sendable {
             projectSpaceHints = hasProjectSpaceHints
                 ? try container.decode([ProjectSpaceHint].self, forKey: .projectSpaceHints)
                 : []
+            hasTempLockMarkers = container.contains(.tempLockMarkers)
+            tempLockMarkers = hasTempLockMarkers ? try container.decode([String].self, forKey: .tempLockMarkers) : []
+            hasSharedTempLockMarkers = container.contains(.sharedTempLockMarkers)
             platforms = try container.decode([String: RawPlatformEntry].self, forKey: .platforms)
         }
     }

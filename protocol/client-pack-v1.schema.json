@@ -42,6 +42,11 @@
       "maxItems": 32,
       "items": { "$ref": "#/$defs/tempSignature" }
     },
+    "tempLockMarkers": { "$ref": "#/$defs/tempLockMarkers" },
+    "sharedTempLockMarkers": {
+      "description": "Built-in packs only. Presence protects even when directory ownership is uncertain.",
+      "$ref": "#/$defs/tempLockMarkers"
+    },
     "projectSpaceHints": {
       "type": "array",
       "maxItems": 8,
@@ -67,7 +72,11 @@
       "if": { "properties": { "kind": { "const": "extension" } }, "required": ["kind"] },
       "then": {
         "required": ["extendsClientId"],
-        "not": { "required": ["projectSpaceHints"] },
+        "not": { "anyOf": [
+          { "required": ["projectSpaceHints"] },
+          { "required": ["tempLockMarkers"] },
+          { "required": ["sharedTempLockMarkers"] }
+        ] },
         "properties": {
           "platforms": {
             "properties": {
@@ -81,6 +90,11 @@
     }
   ],
   "$defs": {
+    "tempLockMarkers": {
+      "type": "array",
+      "maxItems": 16,
+      "items": { "$ref": "#/$defs/projectSpaceComponent" }
+    },
     "projectSpaceHint": {
       "type": "object",
       "additionalProperties": false,

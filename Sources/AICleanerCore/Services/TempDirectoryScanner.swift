@@ -29,7 +29,7 @@ public struct TempDirectoryScanResult: Sendable {
 
 /// 分层系统临时目录扫描器（方案 B）：
 /// 1. 仅扫描当前用户拥有的普通文件与目录，严格跳过其他用户、root、Socket、FIFO、设备节点与符号链接；
-/// 2. 跳过当前应用自身、当前运行环境 `TMPDIR` 以及包含 `.task_lock` 或活跃锁文件的目录；
+/// 2. 跳过当前应用自身、当前运行环境 `TMPDIR` 以及包含占用标记或活跃锁文件的目录；
 /// 3. 第一层按高置信度 AI 命名特征精准归属，并按 24 小时冷却期区分「建议清理」与「按需清理（仅手选）」；
 /// 4. 第二层仅扫描 `/private/tmp` 顶层未归属非空条目，全部强制归为「按需清理（仅手选）」。
 public struct TempDirectoryScanner: Sendable {
@@ -137,25 +137,6 @@ public struct TempDirectoryScanner: Sendable {
         return nil
     }
 
-    private static let alwaysActiveLockFileNames: Set<String> = [
-        ".task_lock",
-        "singletonlock",
-        "singletonsocket"
-    ]
-
-    private static let lockExactFileNames: Set<String> = [
-        "lock",
-        ".lock",
-        "lockfile",
-        ".lockfile"
-    ]
-
-    private static let lockFileSuffixes: [String] = [
-        ".lock",
-        ".lck",
-        ".pid"
-    ]
-
     private static let ignoredSystemTempPrefixes: [String] = [
         "com.apple.launchd.",
         "powerlog"
@@ -219,6 +200,12 @@ public struct TempDirectoryScanner: Sendable {
 
         let profileByID = Dictionary(uniqueKeysWithValues: builtInProfiles.map { ($0.id, $0) })
         let compiledSignatures = Self.compileSignatures(from: builtInProfiles)
+        let defaultLockPolicy = TempLockPolicy(platform: platform.platform, cooldownHours: cooldownHours)
+        let clientLockPolicies = profileByID.compactMapValues { profile in
+            profile.tempLockMarkers.isEmpty ? nil : TempLockPolicy(
+                platform: platform.platform, cooldownHours: cooldownHours, clientMarkers: profile.tempLockMarkers
+            )
+        }
         let cooldownCutoff = referenceNow.addingTimeInterval(-Double(cooldownHours) * 3600.0)
         let activeTempCanonicalPath = canonicalOptionalDirectoryPath(activeTempDirectoryPath, fileManager: fileManager)
         let selfProtectedPaths = currentProcessProtectedPaths()
@@ -273,8 +260,10 @@ public struct TempDirectoryScanner: Sendable {
                     continue
                 }
 
+                let lockPolicy = clientLockPolicies[matchedClientID] ?? defaultLockPolicy
                 guard let inspection = inspectEligibleTopLevelEntry(
                     entryURL,
+                    lockPolicy: lockPolicy,
                     cooldownCutoff: cooldownCutoff,
                     activeTempCanonicalPath: activeTempCanonicalPath,
                     selfProtectedPaths: selfProtectedPaths,
@@ -334,7 +323,8 @@ public struct TempDirectoryScanner: Sendable {
                     sourceBadgeKey: sourceBadgeKey,
                     isRecentlyModified: isRecentlyModified,
                     cleanupSnapshot: inspection.cleanupSnapshot,
-                    safetyNoteMessage: safetyNoteMessage
+                    safetyNoteMessage: safetyNoteMessage,
+                    tempLockPolicy: lockPolicy
                 )
 
                 if targetProfile.id == Self.otherAITempClientID {
@@ -378,6 +368,7 @@ public struct TempDirectoryScanner: Sendable {
 
                 guard let inspection = inspectEligibleTopLevelEntry(
                     entryURL,
+                    lockPolicy: defaultLockPolicy,
                     cooldownCutoff: cooldownCutoff,
                     activeTempCanonicalPath: activeTempCanonicalPath,
                     selfProtectedPaths: selfProtectedPaths,
@@ -432,7 +423,8 @@ public struct TempDirectoryScanner: Sendable {
                         sourceBadgeKey: "tmpSystem",
                         isRecentlyModified: isRecentlyModified,
                         cleanupSnapshot: inspection.cleanupSnapshot,
-                        safetyNoteMessage: safetyNoteMessage
+                        safetyNoteMessage: safetyNoteMessage,
+                        tempLockPolicy: defaultLockPolicy
                     )
                 )
             }
@@ -460,6 +452,7 @@ public struct TempDirectoryScanner: Sendable {
 
     private func inspectEligibleTopLevelEntry(
         _ entryURL: URL,
+        lockPolicy: TempLockPolicy,
         cooldownCutoff: Date,
         activeTempCanonicalPath: String?,
         selfProtectedPaths: [String],
@@ -519,13 +512,7 @@ public struct TempDirectoryScanner: Sendable {
         }
 
         // 3. 顶层锁文件或近期锁目录直接跳过
-        if isActiveLockEntry(
-            url: entryURL,
-            lowerName: lowerName,
-            isDirectory: identity.kind == .directory,
-            modifiedAt: identity.modifiedAt,
-            cooldownCutoff: cooldownCutoff
-        ) {
+        if lockPolicy.isActive(at: entryURL, identity: identity, cutoff: cooldownCutoff, platform: platform) {
             skippedProtectedCount += 1
             return nil
         }
@@ -552,14 +539,7 @@ public struct TempDirectoryScanner: Sendable {
                         return "\(childURL.lastPathComponent)：符号链接或重解析点指向受保护路径"
                     }
                 }
-                let childIsDir = childIdentity.kind == .directory
-                if isActiveLockEntry(
-                    url: childURL,
-                    lowerName: childName,
-                    isDirectory: childIsDir,
-                    modifiedAt: childIdentity.modifiedAt,
-                    cooldownCutoff: cooldownCutoff
-                ) {
+                if lockPolicy.isActive(at: childURL, identity: childIdentity, cutoff: cooldownCutoff, platform: platform) {
                     return "\(childURL.lastPathComponent)：包含活跃锁文件"
                 }
                 return nil
@@ -628,32 +608,6 @@ public struct TempDirectoryScanner: Sendable {
             }
         }
         return false
-    }
-
-    private func isActiveLockEntry(
-        url: URL,
-        lowerName: String,
-        isDirectory: Bool,
-        modifiedAt: Date,
-        cooldownCutoff: Date
-    ) -> Bool {
-        if Self.alwaysActiveLockFileNames.contains(lowerName) {
-            return true
-        }
-        let isLockLike = Self.lockExactFileNames.contains(lowerName)
-            || lowerName.hasPrefix(".lock")
-            || Self.lockFileSuffixes.contains(where: { lowerName.hasSuffix($0) })
-        guard isLockLike else { return false }
-
-        // 近期修改的锁文件或锁目录视为活跃锁
-        if modifiedAt > cooldownCutoff {
-            return true
-        }
-
-        guard !isDirectory else { return false }
-
-        // 即使 mtime 较旧，若当前仍持有 OS 级文件锁（POSIX fcntl/flock 或 Windows 共享锁），仍视为活跃锁
-        return platform.hasActiveFileLock(at: url)
     }
 
     private static func defaultItemSort(_ lhs: CleanableItem, _ rhs: CleanableItem) -> Bool {

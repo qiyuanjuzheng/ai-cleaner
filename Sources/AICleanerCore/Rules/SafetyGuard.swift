@@ -381,14 +381,27 @@ public struct SafetyGuard: Sendable {
         fileManager: FileManager = .default,
         allowUserOverride: Bool = false,
         safetyProfile: RuleSafetyProfile = .standard,
-        isCancelled: @Sendable () -> Bool = { false }
+        isCancelled: @Sendable () -> Bool = { false },
+        tempLockPolicy: TempLockPolicy? = nil
     ) -> SafetyDecision {
         if isCancelled() { return .allowed }
         let baseDecision = validateTarget(url, allowUserOverride: allowUserOverride, safetyProfile: safetyProfile)
         guard baseDecision.isAllowed else { return baseDecision }
 
-        guard let rootIdentity = try? platform.identity(at: url),
-              rootIdentity.kind == .directory else {
+        guard let rootIdentity = try? platform.identity(at: url) else { return .allowed }
+
+        let lockCutoff = tempLockPolicy.map { Date().addingTimeInterval(-Double($0.cooldownHours) * 3600) }
+        func isActiveTempLock(_ candidate: URL, identity: FileIdentity) -> Bool {
+            guard let tempLockPolicy, let lockCutoff else { return false }
+            return tempLockPolicy.isActive(at: candidate, identity: identity, cutoff: lockCutoff, platform: platform)
+        }
+        let activeLock = SafetyDecision.blocked(
+            "临时条目正在被进程使用（检测到活跃锁文件），请等待任务结束后再清理",
+            key: "safety.workspace.activeTaskLock"
+        )
+        if isActiveTempLock(url, identity: rootIdentity) { return activeLock }
+
+        guard rootIdentity.kind == .directory else {
             return .allowed
         }
 
@@ -408,6 +421,8 @@ public struct SafetyGuard: Sendable {
                         params: ["name": .string(childURL.lastPathComponent)]
                     )
                 }
+
+                if isActiveTempLock(childURL, identity: childIdentity) { return activeLock }
 
                 let descendantCheck = validateDescendant(at: childURL, identity: childIdentity,
                                                          allowUserOverride: allowUserOverride,

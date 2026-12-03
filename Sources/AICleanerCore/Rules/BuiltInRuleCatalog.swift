@@ -26,21 +26,26 @@ enum BuiltInRuleCatalog {
         }
     }
 
-    private static let hintsByPlatform = Dictionary(uniqueKeysWithValues: [Platform.macos, .windows, .linux].map { platform in
-        let entries: [ProjectSpaceEntry]
+    private static let capabilitiesByPlatform = Dictionary(uniqueKeysWithValues: [Platform.macos, .windows, .linux].map { platform in
+        let entries: [ProfileCapabilities]
         do {
-            entries = try JSONDecoder().decode([ProjectSpaceEntry].self, from: Data(platform.payload.utf8))
+            entries = try JSONDecoder().decode([ProfileCapabilities].self, from: Data(platform.payload.utf8))
         } catch {
             preconditionFailure("Invalid embedded project space configuration: \(error)")
         }
-        return (platform, entries.flatMap { $0.projectSpaceHints ?? [] })
+        return (platform, entries)
     })
 
     static func projectSpaceHints(for kind: PlatformKind) -> [ProjectSpaceHint] {
-        hintsByPlatform[Platform(kind)] ?? []
+        capabilitiesByPlatform[Platform(kind), default: []].flatMap { $0.projectSpaceHints ?? [] }
     }
 
-    private struct ProjectSpaceEntry: Decodable {
+    static func sharedTempLockMarkers(for kind: PlatformKind) -> [String] {
+        capabilitiesByPlatform[Platform(kind), default: []].flatMap { $0.sharedTempLockMarkers ?? [] }.map { $0.lowercased() }
+    }
+
+    private struct ProfileCapabilities: Decodable {
+        let sharedTempLockMarkers: [String]?
         let projectSpaceHints: [ProjectSpaceHint]?
     }
 
@@ -121,7 +126,8 @@ enum BuiltInRuleCatalog {
                 rules: rules,
                 tempSignatures: profile.tempSignatures ?? [],
                 repoWorktreePaths: profile.repoWorktreePaths ?? [],
-                projectSpaceHints: profile.projectSpaceHints ?? []
+                projectSpaceHints: profile.projectSpaceHints ?? [],
+                tempLockMarkers: profile.tempLockMarkers ?? []
             )
         }
     }
@@ -135,6 +141,7 @@ enum BuiltInRuleCatalog {
         let protectedSummary: String
         let tempSignatures: [TempSignatureMatcher]?
         let repoWorktreePaths: [String]?
+        let tempLockMarkers: [String]?
         let projectSpaceHints: [ProjectSpaceHint]?
         let rules: [Rule]
     }

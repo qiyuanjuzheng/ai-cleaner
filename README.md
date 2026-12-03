@@ -350,6 +350,10 @@ Enable **Settings → Actions → General → Workflow permissions → `Allow Gi
 
 Run `npm run tauri -- signer generate --write-keys /secure-dir/ai-cleaner-updater.key` in `apps/desktop`. Store the private key in Actions Secret `TAURI_SIGNING_PRIVATE_KEY`, its password in `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, and the `.pub` contents in repository variable `TAURI_UPDATER_PUBLIC_KEY`. Official builds embed the public key and verify updates against `releases/latest/download/latest.json`.
 
+### macOS Signing & Notarization
+
+Optional for tagged releases. Configure the Actions Secrets `APPLE_CERTIFICATE` (base64 of a **Developer ID Application** certificate `.p12`) and `APPLE_CERTIFICATE_PASSWORD`, optionally the repository variable `APPLE_SIGNING_IDENTITY` (e.g. `Developer ID Application: Your Name (TEAMID)`), and notarization credentials — either `APPLE_ID` + `APPLE_PASSWORD` (an app-specific password) + `APPLE_TEAM_ID`, or `APPLE_API_KEY` + `APPLE_API_ISSUER`. Tagged builds then Developer ID sign and notarize the app and DMG (the bundled sidecar is signed along with them) and CI verifies the stapled ticket; without these credentials builds stay ad-hoc signed. Release notes switch automatically based on whether `APPLE_CERTIFICATE` is configured.
+
 </details>
 
 ### Website

@@ -35,10 +35,24 @@ else
   : "${TAURI_SIGNING_PRIVATE_KEY:?需要 Tauri 更新签名私钥}"
 fi
 
-# Ad-hoc signing applies to release and local builds. Clear inherited notarization credentials.
-unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD
-unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH
-export APPLE_SIGNING_IDENTITY="-"
+# With APPLE_CERTIFICATE/APPLE_CERTIFICATE_PASSWORD the Tauri bundler Developer ID signs and
+# notarizes the app and DMG (sidecar included); --ad-hoc or missing credentials keep the
+# ad-hoc rehearsal build. --local always stays ad-hoc.
+FORCE_AD_HOC=false
+[[ ${3:-} == --ad-hoc || "$LOCAL" == true ]] && FORCE_AD_HOC=true
+if [[ "$FORCE_AD_HOC" == false && -n "${APPLE_CERTIFICATE:-}" && -n "${APPLE_CERTIFICATE_PASSWORD:-}" ]]; then
+  [[ -z "${APPLE_SIGNING_IDENTITY:-}" ]] && export APPLE_SIGNING_IDENTITY="Developer ID Application"
+  if [[ -z "${APPLE_PASSWORD:-}" && -z "${APPLE_API_KEY:-}" && -z "${APPLE_API_KEY_PATH:-}" ]]; then
+    echo "警告: 已配置签名证书但缺少公证凭据（APPLE_ID/APPLE_PASSWORD 或 APPLE_API_KEY），产物将只签名不公证。" >&2
+  fi
+else
+  if [[ "$FORCE_AD_HOC" == false ]]; then
+    echo "警告: 未配置 APPLE_CERTIFICATE/APPLE_CERTIFICATE_PASSWORD，macOS 产物使用 ad-hoc 签名。" >&2
+  fi
+  unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD
+  unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH
+  export APPLE_SIGNING_IDENTITY="-"
+fi
 
 if [[ -e "$DESTINATION" ]]; then
   echo "错误: 产物目录已存在: $DESTINATION" >&2
@@ -94,6 +108,13 @@ test "$(plist_value LSMinimumSystemVersion)" = "14.0"
 lipo "$APP/Contents/MacOS/$(plist_value CFBundleExecutable)" -verify_arch arm64 x86_64
 lipo "$APP/Contents/MacOS/aicleaner-core" -verify_arch arm64 x86_64
 codesign --verify --deep --strict "$APP"
+if [[ -n "${APPLE_CERTIFICATE:-}" ]]; then
+  codesign -dv "$APP" 2>&1 | grep -q "Authority=Developer ID Application" || {
+    echo "错误: 应用未使用 Developer ID 证书签名" >&2
+    exit 1
+  }
+  xcrun stapler validate "$APP"
+fi
 
 DMG="AI-Cleaner-${TAG}-macOS.dmg"
 ZIP="AI-Cleaner-${TAG}-macOS.zip"

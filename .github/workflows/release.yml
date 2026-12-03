@@ -102,6 +102,9 @@ jobs:
           TAURI_UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
           # Keep release notes accurate when a retry checks out the previous v1.0.1 helper.
           TAURI_PLATFORM_SIGNING: 'false'
+          # Describe the actual macOS signature in the notes: Developer ID when Apple
+          # credentials are configured, ad-hoc otherwise (tauri-packaging decides the same way).
+          MACOS_SIGNING: ${{ secrets.APPLE_CERTIFICATE != '' && 'developer-id' || 'adhoc' }}
         run: |
           assets=dist/release
           mkdir -p "$assets"

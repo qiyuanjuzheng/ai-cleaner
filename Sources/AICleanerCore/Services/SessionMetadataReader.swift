@@ -2727,18 +2727,12 @@ public struct SessionMetadataReader: Sendable {
 
     // MARK: - Task Workspaces & Worktrees
 
-    struct TaskWorkspaceGCMeta {
-        let title: String?
-        let kind: String?
-        let isLocalDirectory: Bool
-    }
-
     /// 为隔离任务沙箱（如 Multica `task-*` / `aicl-*`）或 linked Git worktree 提炼友好的工作区名、Issue/任务标题与受保护项目证据。
     func taskWorkspaceMetadata(
         itemURL: URL,
         parentFolderName: String?,
         worktreeInfo: GitWorktreeInfo?,
-        hasGCCompletedMarker: Bool,
+        completedTaskTitle: String?,
         sessionIndex: ClientSessionIndex = ClientSessionIndex()
     ) -> SessionItemMetadata {
         let folderName = itemURL.lastPathComponent
@@ -2758,11 +2752,6 @@ public struct SessionMetadataReader: Sendable {
             projectName = cleanedParent
         }
 
-        // 读取可选 `.gc_meta.json` 提取元数据（严格只读、限制字节数）
-        let gcMeta = hasGCCompletedMarker
-            ? readTaskWorkspaceGCMeta(at: itemURL.appendingPathComponent(".gc_meta.json"))
-            : nil
-
         // 反查同一工作目录（严格按完整路径匹配，避免所有 `workdir` / `new-chat` 串名）已解析出的会话标题
         let lookupURL = worktreeInfo?.worktreeURL ?? itemURL
         let exactKey = PlatformPath.normalize(lookupURL).lowercased()
@@ -2770,7 +2759,7 @@ public struct SessionMetadataReader: Sendable {
         let indexedSessionTitle = (sessionIndex.byWorkspacePath[exactKey]
             ?? sessionIndex.byWorkspacePath[standardizedKey])?.bestTitle
 
-        let resolvedSummary = gcMeta?.title ?? indexedSessionTitle
+        let resolvedSummary = completedTaskTitle ?? indexedSessionTitle
 
         let baseLabel: String
         if let projectName {
@@ -2833,28 +2822,20 @@ public struct SessionMetadataReader: Sendable {
         )
     }
 
-    private func readTaskWorkspaceGCMeta(at url: URL) -> TaskWorkspaceGCMeta? {
+    func taskWorkspaceCompletionTitle(at url: URL, titleKeys: [String]) -> String? {
         let adapter = platform ?? HostPlatformAdapter.shared
-        guard let reader = adapter.openReadOnlyRegularFile(at: url) else { return nil }
+        guard !titleKeys.isEmpty, let reader = adapter.openReadOnlyRegularFile(at: url) else { return nil }
         defer { reader.close() }
         guard let data = reader.read(upToCount: 16_384), !data.isEmpty,
               let json = Self.parseJSON(data) else {
             return nil
         }
-        let identifierKeys = ["issue_identifier", "issueIdentifier", "task_identifier", "title", "task_title"]
-        var foundTitle: String? = nil
-        for key in identifierKeys {
-            if let value = json[key] as? String {
-                let cleaned = value.trimmedWhitespaceAndNewlines()
-                if !cleaned.isEmpty {
-                    foundTitle = Self.collapseAndTruncateText(cleaned, maxCharacters: Self.maxSanitizedTitleCharacters)
-                    break
-                }
+        for key in titleKeys {
+            if let value = Self.nonBlank(json[key]) {
+                return Self.collapseAndTruncateText(value, maxCharacters: Self.maxSanitizedTitleCharacters)
             }
         }
-        let kind = Self.nonBlank(json["kind"])
-        let isLocal = (json["local_directory"] as? Bool) ?? false
-        return TaskWorkspaceGCMeta(title: foundTitle, kind: kind, isLocalDirectory: isLocal)
+        return nil
     }
 
     /// 识别形如 `2f46` / `dwl` 这类由 Codex/Cursor 自动生成的短哈希容器名。

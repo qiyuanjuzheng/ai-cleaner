@@ -28,8 +28,15 @@ let targets: [Target] = [
         name: "AICleanerCore",
         dependencies: ["CPlatformSupport", "CSQLite", .product(name: "Logging", package: "swift-log")]
     ),
+    .target(
+        name: "AICleanerMulticaClient",
+        dependencies: ["AICleanerCore"],
+        path: "clients/multica",
+        exclude: ["manifest.json", "i18n"]
+    ),
     .testTarget(name: "AICleanerCoreTests", dependencies: ["AICleanerCore", "CPlatformSupport", "CSQLite"]),
-    .target(name: "AICleanerSidecarKit", dependencies: ["AICleanerCore", "CPlatformSupport"],
+    .testTarget(name: "AICleanerMulticaClientTests", dependencies: ["AICleanerMulticaClient", "AICleanerCore"]),
+    .target(name: "AICleanerSidecarKit", dependencies: ["AICleanerCore", "AICleanerMulticaClient", "CPlatformSupport"],
             path: "Sources/AICleanerSidecar", exclude: ["CLI"]),
     .executableTarget(name: "AICleanerSidecarCLI", dependencies: ["AICleanerSidecarKit"],
                       path: "Sources/AICleanerSidecar/CLI"),

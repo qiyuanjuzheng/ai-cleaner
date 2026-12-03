@@ -59,6 +59,8 @@ public struct CleanupHistoryRecord: Identifiable, Codable, Hashable, Sendable {
     public let categoryBreakdown: [CategoryCleanupDelta]
     public let sampleItemNames: [String]
     public let kind: CleanupOperationKind?
+    /// 活跃会话守卫的生效情况（本次保护了多少目录、是否含用户显式覆盖）；旧记录缺省为 `nil`
+    public let sessionGuard: SessionGuardSummary?
 
     public init(
         id: UUID = UUID(),
@@ -68,7 +70,8 @@ public struct CleanupHistoryRecord: Identifiable, Codable, Hashable, Sendable {
         clientBreakdown: [ClientCleanupDelta] = [],
         categoryBreakdown: [CategoryCleanupDelta] = [],
         sampleItemNames: [String] = [],
-        kind: CleanupOperationKind? = nil
+        kind: CleanupOperationKind? = nil,
+        sessionGuard: SessionGuardSummary? = nil
     ) {
         self.id = id
         self.timestamp = timestamp
@@ -78,6 +81,7 @@ public struct CleanupHistoryRecord: Identifiable, Codable, Hashable, Sendable {
         self.categoryBreakdown = categoryBreakdown
         self.sampleItemNames = sampleItemNames
         self.kind = kind
+        self.sessionGuard = sessionGuard
     }
 
     /// 从单次 `CleanupResult` 构造可持久化记录；若本次未成功移入任何条目则返回 `nil`
@@ -131,7 +135,8 @@ public struct CleanupHistoryRecord: Identifiable, Codable, Hashable, Sendable {
             clientBreakdown: clientBreakdown,
             categoryBreakdown: categoryBreakdown,
             sampleItemNames: Array(topItemNames),
-            kind: kind
+            kind: kind,
+            sessionGuard: result.sessionGuard.isEmpty ? nil : result.sessionGuard
         )
     }
 }

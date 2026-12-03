@@ -603,6 +603,36 @@ export function CleanupHistoryView({
                             .map((c) => localizeClientName(c.clientID, c.clientName, t))
                             .join(' · ') || rec.sampleItemNames.join(locale === 'zh-CN' ? '、' : ', ')}
                         </div>
+                        {rec.sessionGuard &&
+                          (rec.sessionGuard.guardedActiveSessionCount > 0 ||
+                            rec.sessionGuard.overriddenActiveSessionCount > 0 ||
+                            rec.sessionGuard.runningLockBlockedCount > 0) && (
+                          <div
+                            style={{
+                              fontSize: 11,
+                              color: 'var(--text-tertiary)',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                              marginTop: 2,
+                            }}
+                            data-testid="history-session-guard-line"
+                          >
+                            {[
+                              rec.sessionGuard.guardedActiveSessionCount > 0
+                                ? t('history.sessionGuard.guarded', { count: rec.sessionGuard.guardedActiveSessionCount })
+                                : null,
+                              rec.sessionGuard.overriddenActiveSessionCount > 0
+                                ? t('history.sessionGuard.overridden', { count: rec.sessionGuard.overriddenActiveSessionCount })
+                                : null,
+                              rec.sessionGuard.runningLockBlockedCount > 0
+                                ? t('history.sessionGuard.runningLocks', { count: rec.sessionGuard.runningLockBlockedCount })
+                                : null,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </div>
+                        )}
                       </div>
 
                       <button

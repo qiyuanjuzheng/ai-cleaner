@@ -223,6 +223,28 @@ public struct FileCleanupSnapshot: Hashable, Sendable {
         changeReasonDetail(at: url, platform: platform)?.reason
     }
 
+    /// 仅复核条目根身份（卷 ID 与文件 ID 不变）：
+    /// 供用户显式风险确认覆盖的活跃会话条目使用——活跃会话目录在扫描后内容持续变化属预期，
+    /// 不应因内容变化阻断用户显式覆盖的清理；但根身份变化说明路径上已是另一个目录，仍须拦截。
+    func rootIdentityChangeReason(
+        at url: URL,
+        platform: any PlatformAdapter
+    ) -> (reason: String, localized: LocalizedMessage)? {
+        guard let current = Self.capture(at: url, platform: platform) else {
+            return (
+                "无法重新验证条目的文件身份或修改时间，请重新扫描",
+                LocalizedMessage(key: "core.cleanup.snapshotReverifyFailed")
+            )
+        }
+        if current.root.identity != root.identity {
+            return (
+                "条目已被替换，请重新扫描",
+                LocalizedMessage(key: "core.cleanup.itemReplaced")
+            )
+        }
+        return nil
+    }
+
     func changeReasonDetail(at url: URL, platform: any PlatformAdapter) -> (reason: String, localized: LocalizedMessage)? {
         guard let current = Self.capture(at: url, platform: platform) else {
             return (

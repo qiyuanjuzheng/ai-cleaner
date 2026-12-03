@@ -97,6 +97,8 @@ public struct ScanRule: Identifiable, Codable, Hashable, Sendable {
     public let worktreeSubpath: String?
     /// 可选声明式会话提示词/工具结果标题抽取规则
     public let promptExtraction: PromptExtractionRule?
+    public let sessionMetadata: SessionMetadataRule?
+    public let taskWorkspaceCompletion: TaskWorkspaceCompletionRule?
     /// 是否允许由 `UninstallPlanner` 纳入卸载清理候选项（扩展插件追加的扫描规则为 `false`，避免扩展插件影响卸载范围）
     public let includeInUninstall: Bool
 
@@ -118,6 +120,8 @@ public struct ScanRule: Identifiable, Codable, Hashable, Sendable {
         lockFiles: [String] = [],
         worktreeSubpath: String? = nil,
         promptExtraction: PromptExtractionRule? = nil,
+        sessionMetadata: SessionMetadataRule? = nil,
+        taskWorkspaceCompletion: TaskWorkspaceCompletionRule? = nil,
         includeInUninstall: Bool = true
     ) {
         self.id = id
@@ -148,6 +152,8 @@ public struct ScanRule: Identifiable, Codable, Hashable, Sendable {
         self.lockFiles = lockFiles
         self.worktreeSubpath = worktreeSubpath
         self.promptExtraction = promptExtraction
+        self.sessionMetadata = sessionMetadata
+        self.taskWorkspaceCompletion = taskWorkspaceCompletion
         self.includeInUninstall = includeInUninstall
     }
 
@@ -169,6 +175,8 @@ public struct ScanRule: Identifiable, Codable, Hashable, Sendable {
         case lockFiles
         case worktreeSubpath
         case promptExtraction
+        case sessionMetadata
+        case taskWorkspaceCompletion
         case includeInUninstall
     }
 
@@ -190,6 +198,8 @@ public struct ScanRule: Identifiable, Codable, Hashable, Sendable {
         self.anyMarkers = try container.decodeIfPresent([String].self, forKey: .anyMarkers) ?? []
         self.lockFiles = try container.decodeIfPresent([String].self, forKey: .lockFiles) ?? []
         self.worktreeSubpath = try container.decodeIfPresent(String.self, forKey: .worktreeSubpath)
+        self.taskWorkspaceCompletion = try container.decodeIfPresent(TaskWorkspaceCompletionRule.self, forKey: .taskWorkspaceCompletion)
+        self.sessionMetadata = try container.decodeIfPresent(SessionMetadataRule.self, forKey: .sessionMetadata)
         self.promptExtraction = try container.decodeIfPresent(PromptExtractionRule.self, forKey: .promptExtraction)
         self.includeInUninstall = try container.decodeIfPresent(Bool.self, forKey: .includeInUninstall) ?? true
     }

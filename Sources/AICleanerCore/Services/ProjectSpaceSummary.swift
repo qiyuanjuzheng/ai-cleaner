@@ -69,6 +69,7 @@ extension ProjectSpaceIndex {
             grouped[project, default: []].append(item)
         }
 
+        let hints = BuiltInRuleCatalog.projectSpaceHints(for: (platform ?? HostPlatformAdapter.shared).platform)
         let results: [ProjectSpaceSummary] = grouped.map { project, projectItems in
             let identifiedBytes = Self.deduplicatedBytes(in: projectItems, platform: platform)
             let recommendedCandidates = projectItems.filter {
@@ -100,7 +101,7 @@ extension ProjectSpaceIndex {
             let spaceKind = Self.classifySpaceKind(
                 project: project, displayPath: displayPath,
                 isEphemeral: meta?.isEphemeral ?? false,
-                hints: BuiltInRuleCatalog.projectSpaceHints(for: (platform ?? HostPlatformAdapter.shared).platform)
+                hints: hints
             )
             return ProjectSpaceSummary(
                 id: project,

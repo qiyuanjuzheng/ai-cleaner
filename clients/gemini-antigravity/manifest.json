@@ -34,11 +34,13 @@
     {"kind": "platformClientRoot", "path": "Antigravity", "root": "appData", "platform": "windows"},
     {"kind": "platformClientRoot", "path": "Antigravity", "root": "xdgConfig", "platform": "linux"}
   ],
+  "sessionIndexAdapter": "loadAntigravityIndex",
   "platforms": {
     "macos": {
       "rules": [
         {
           "id": "gemini-antigravity-brain",
+          "sessionMetadata": {"directory": "workspace"},
           "displayName": "Antigravity 会话工作区",
           "path": "{home}/.gemini/antigravity/brain",
           "category": "sessions",
@@ -47,6 +49,7 @@
         },
         {
           "id": "gemini-antigravity-cli-brain",
+          "sessionMetadata": {"directory": "workspace"},
           "displayName": "Antigravity CLI 会话工作区",
           "path": "{home}/.gemini/antigravity-cli/brain",
           "category": "sessions",
@@ -72,6 +75,7 @@
         },
         {
           "id": "gemini-cli-tmp",
+          "sessionMetadata": {"artifact": "temporaryDirectory", "artifactAdapter": "readGeminiTmpMetadata"},
           "displayName": "Gemini CLI 临时会话目录",
           "path": "{home}/.gemini/tmp",
           "category": "temporary",
@@ -171,6 +175,7 @@
       "rules": [
         {
           "id": "gemini-antigravity-brain",
+          "sessionMetadata": {"directory": "workspace"},
           "displayName": "Antigravity 会话工作区",
           "path": "{home}/.gemini/antigravity/brain",
           "category": "sessions",
@@ -181,6 +186,7 @@
         },
         {
           "id": "gemini-antigravity-cli-brain",
+          "sessionMetadata": {"directory": "workspace"},
           "displayName": "Antigravity CLI 会话工作区",
           "path": "{home}/.gemini/antigravity-cli/brain",
           "category": "sessions",
@@ -212,6 +218,7 @@
         },
         {
           "id": "gemini-cli-tmp",
+          "sessionMetadata": {"artifact": "temporaryDirectory", "artifactAdapter": "readGeminiTmpMetadata"},
           "displayName": "Gemini CLI 临时会话目录",
           "path": "{home}/.gemini/tmp",
           "category": "temporary",
@@ -278,6 +285,7 @@
       "rules": [
         {
           "id": "gemini-antigravity-brain",
+          "sessionMetadata": {"directory": "workspace"},
           "displayName": "Antigravity 会话工作区",
           "path": "{home}/.gemini/antigravity/brain",
           "category": "sessions",
@@ -288,6 +296,7 @@
         },
         {
           "id": "gemini-antigravity-cli-brain",
+          "sessionMetadata": {"directory": "workspace"},
           "displayName": "Antigravity CLI 会话工作区",
           "path": "{home}/.gemini/antigravity-cli/brain",
           "category": "sessions",
@@ -319,6 +328,7 @@
         },
         {
           "id": "gemini-cli-tmp",
+          "sessionMetadata": {"artifact": "temporaryDirectory", "artifactAdapter": "readGeminiTmpMetadata"},
           "displayName": "Gemini CLI 临时会话目录",
           "path": "{home}/.gemini/tmp",
           "category": "temporary",

@@ -31,7 +31,7 @@ enum BuiltInRuleCatalog {
         do {
             entries = try JSONDecoder().decode([ProfileCapabilities].self, from: Data(platform.payload.utf8))
         } catch {
-            preconditionFailure("Invalid embedded project space configuration: \(error)")
+            preconditionFailure("Invalid embedded client capabilities: \(error)")
         }
         return (platform, entries)
     })
@@ -40,12 +40,17 @@ enum BuiltInRuleCatalog {
         capabilitiesByPlatform[Platform(kind), default: []].flatMap { $0.projectSpaceHints ?? [] }
     }
 
+    static func encodedProjectNameMarkers(for kind: PlatformKind) -> [[String]] {
+        capabilitiesByPlatform[Platform(kind), default: []].compactMap(\.encodedProjectNameMarkers)
+    }
+
     static func sharedTempLockMarkers(for kind: PlatformKind) -> [String] {
         capabilitiesByPlatform[Platform(kind), default: []].flatMap { $0.sharedTempLockMarkers ?? [] }.map { $0.lowercased() }
     }
 
     private struct ProfileCapabilities: Decodable {
         let sharedTempLockMarkers: [String]?
+        let encodedProjectNameMarkers: [String]?
         let projectSpaceHints: [ProjectSpaceHint]?
     }
 
@@ -78,7 +83,9 @@ enum BuiltInRuleCatalog {
                         anyMarkers: rule.anyMarkers ?? [],
                         lockFiles: rule.lockFiles ?? [],
                         worktreeSubpath: rule.worktreeSubpath,
-                        promptExtraction: rule.promptExtraction
+                        promptExtraction: rule.promptExtraction,
+                        sessionMetadata: rule.sessionMetadata,
+                        taskWorkspaceCompletion: rule.taskWorkspaceCompletion
                     )
                     let resolvedURL = candidate.resolveURL(homeDirectory: safetyGuard.homeDirectory)
                     if candidate.recommendation != .notRecommended,
@@ -112,7 +119,9 @@ enum BuiltInRuleCatalog {
                     anyMarkers: rule.anyMarkers ?? [],
                     lockFiles: rule.lockFiles ?? [],
                     worktreeSubpath: rule.worktreeSubpath,
-                    promptExtraction: rule.promptExtraction
+                    promptExtraction: rule.promptExtraction,
+                    sessionMetadata: rule.sessionMetadata,
+                    taskWorkspaceCompletion: rule.taskWorkspaceCompletion
                 )
             }
             guard !rules.isEmpty else { return nil }
@@ -127,7 +136,8 @@ enum BuiltInRuleCatalog {
                 tempSignatures: profile.tempSignatures ?? [],
                 repoWorktreePaths: profile.repoWorktreePaths ?? [],
                 projectSpaceHints: profile.projectSpaceHints ?? [],
-                tempLockMarkers: profile.tempLockMarkers ?? []
+                tempLockMarkers: profile.tempLockMarkers ?? [],
+                sessionIndexAdapter: profile.sessionIndexAdapter
             )
         }
     }
@@ -142,6 +152,7 @@ enum BuiltInRuleCatalog {
         let tempSignatures: [TempSignatureMatcher]?
         let repoWorktreePaths: [String]?
         let tempLockMarkers: [String]?
+        let sessionIndexAdapter: String?
         let projectSpaceHints: [ProjectSpaceHint]?
         let rules: [Rule]
     }
@@ -165,5 +176,7 @@ enum BuiltInRuleCatalog {
         let lockFiles: [String]?
         let worktreeSubpath: String?
         let promptExtraction: PromptExtractionRule?
+        let sessionMetadata: SessionMetadataRule?
+        let taskWorkspaceCompletion: TaskWorkspaceCompletionRule?
     }
 }

@@ -92,7 +92,12 @@ struct PlatformSafetyPolicy: Sendable {
             }
         }
         for protection in BuiltInDataProtection.declarations where protection.platform == kind.rawValue {
-            let base = protection.root.map { platform.resolve($0) } ?? home
+            let base: URL?
+            if let root = protection.root {
+                base = platform.resolve(root)
+            } else {
+                base = home
+            }
             guard let base else { continue }
             let url = base.appendingPathComponent(protection.path, isDirectory: true)
             switch protection.kind {

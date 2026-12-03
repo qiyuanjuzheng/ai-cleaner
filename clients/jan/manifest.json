@@ -45,6 +45,7 @@
         },
         {
           "id": "jan-data-threads",
+          "sessionMetadata": {"directoryAdapter": "readJanThreadDirectory"},
           "displayName": "Jan 对话线程记录",
           "path": "{appSupport}/Jan/data/threads",
           "category": "sessions",
@@ -53,6 +54,7 @@
         },
         {
           "id": "jan-threads",
+          "sessionMetadata": {"directoryAdapter": "readJanThreadDirectory"},
           "displayName": "Jan 聊天会话线程 (threads)",
           "path": "{home}/jan/threads",
           "category": "sessions",
@@ -149,6 +151,7 @@
         },
         {
           "id": "jan-data-threads",
+          "sessionMetadata": {"directoryAdapter": "readJanThreadDirectory"},
           "displayName": "Jan 对话线程记录",
           "path": "{appData}/Jan/data/threads",
           "category": "sessions",
@@ -159,6 +162,7 @@
         },
         {
           "id": "jan-threads",
+          "sessionMetadata": {"directoryAdapter": "readJanThreadDirectory"},
           "displayName": "Jan 聊天会话线程 (threads)",
           "path": "{home}/jan/threads",
           "category": "sessions",
@@ -245,6 +249,7 @@
         },
         {
           "id": "jan-data-threads",
+          "sessionMetadata": {"directoryAdapter": "readJanThreadDirectory"},
           "displayName": "Jan 对话线程记录",
           "path": "{xdgData}/Jan/data/threads",
           "category": "sessions",
@@ -265,6 +270,7 @@
         },
         {
           "id": "jan-flatpak-threads",
+          "sessionMetadata": {"directoryAdapter": "readJanThreadDirectory"},
           "displayName": "Jan Flatpak 对话线程",
           "path": "{home}/.var/app/ai.jan.Jan/data/Jan/data/threads",
           "category": "sessions",
@@ -275,6 +281,7 @@
         },
         {
           "id": "jan-threads",
+          "sessionMetadata": {"directoryAdapter": "readJanThreadDirectory"},
           "displayName": "Jan 聊天会话线程 (threads)",
           "path": "{home}/jan/threads",
           "category": "sessions",

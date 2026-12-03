@@ -114,6 +114,7 @@ public struct AIClientProfile: Identifiable, Codable, Hashable, Sendable {
     public let repoWorktreePaths: [String]
     public let projectSpaceHints: [ProjectSpaceHint]
     public let tempLockMarkers: [String]
+    let sessionIndexAdapter: String?
 
     public init(
         id: String,
@@ -129,7 +130,8 @@ public struct AIClientProfile: Identifiable, Codable, Hashable, Sendable {
         kind: ProfileKind? = nil,
         repoWorktreePaths: [String] = [],
         projectSpaceHints: [ProjectSpaceHint] = [],
-        tempLockMarkers: [String] = []
+        tempLockMarkers: [String] = [],
+        sessionIndexAdapter: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -145,11 +147,12 @@ public struct AIClientProfile: Identifiable, Codable, Hashable, Sendable {
         self.repoWorktreePaths = repoWorktreePaths
         self.projectSpaceHints = projectSpaceHints
         self.tempLockMarkers = tempLockMarkers
+        self.sessionIndexAdapter = sessionIndexAdapter
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, symbolName, accentToken, description, protectedSummary, rules, tempSignatures, isCustom, customDirectoryID, kind
-        case repoWorktreePaths, projectSpaceHints, tempLockMarkers
+        case repoWorktreePaths, projectSpaceHints, tempLockMarkers, sessionIndexAdapter
     }
 
     public init(from decoder: Decoder) throws {
@@ -167,6 +170,7 @@ public struct AIClientProfile: Identifiable, Codable, Hashable, Sendable {
         self.customDirectoryID = try container.decodeIfPresent(UUID.self, forKey: .customDirectoryID)
         self.kind = try container.decodeIfPresent(ProfileKind.self, forKey: .kind)
             ?? (isCustom ? .customDirectory : .builtInClient)
+        self.sessionIndexAdapter = try container.decodeIfPresent(String.self, forKey: .sessionIndexAdapter)
         self.tempLockMarkers = try container.decodeIfPresent([String].self, forKey: .tempLockMarkers) ?? []
         self.projectSpaceHints = try container.decodeIfPresent([ProjectSpaceHint].self, forKey: .projectSpaceHints) ?? []
         self.repoWorktreePaths = try container.decodeIfPresent([String].self, forKey: .repoWorktreePaths) ?? []

@@ -14,31 +14,40 @@ public struct ProjectSpaceHint: Codable, Hashable, Sendable {
     let type: Kind
     let component: String
     let bareRepositoryComponent: String?
+    let containerDepth: Int?
     let stripTrailingHexHash: Bool?
 
-    var isValid: Bool {
-        Self.isPortableComponent(component)
-            && (bareRepositoryComponent.map(Self.isPortableComponent) ?? true)
-            && (type == .workspaceContainer || (bareRepositoryComponent == nil && stripTrailingHexHash == nil))
+    private enum CodingKeys: String, CodingKey, CaseIterable {
+        case type, component, bareRepositoryComponent, containerDepth, stripTrailingHexHash
     }
 
-    private static func isPortableComponent(_ name: String) -> Bool {
-        (2...64).contains(name.utf8.count)
-            && name.utf8.allSatisfy { byte in
-                (48...57).contains(byte) || (65...90).contains(byte) || (97...122).contains(byte)
-                    || byte == 46 || byte == 45 || byte == 95
-            }
-            && name.utf8.contains { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) }
+    public init(from decoder: Decoder) throws {
+        try ClientPackField.validate(CodingKeys.self, in: decoder)
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        type = try fields.decode(Kind.self, forKey: .type)
+        component = try fields.decode(String.self, forKey: .component)
+        bareRepositoryComponent = try fields.decodeIfPresent(String.self, forKey: .bareRepositoryComponent)
+        containerDepth = try fields.decodeIfPresent(Int.self, forKey: .containerDepth)
+        stripTrailingHexHash = try fields.decodeIfPresent(Bool.self, forKey: .stripTrailingHexHash)
+    }
+
+    var isValid: Bool {
+        ClientPackField.isPortableComponent(component)
+            && (bareRepositoryComponent.map(ClientPackField.isPortableComponent) ?? true)
+            && (1...4).contains(containerDepth ?? 1)
+            && (type == .workspaceContainer || (bareRepositoryComponent == nil && containerDepth == nil && stripTrailingHexHash == nil))
     }
 
     func workspaceContainer(for normalizedPath: String) -> (path: String, name: String)? {
         guard type == .workspaceContainer, PlatformPath.isAbsolute(normalizedPath) else { return nil }
         let segments = normalizedPath.split(separator: "/")
         let prefix = component.lowercased()
-        guard let root = segments.firstIndex(where: { $0.lowercased().hasPrefix(prefix) }),
-              root + 1 < segments.count else { return nil }
-        let slug = segments[root + 1]
-        guard !slug.hasPrefix(".") else { return nil }
+        let depth = containerDepth ?? 1
+        guard (1...4).contains(depth),
+              let root = segments.firstIndex(where: { $0.lowercased().hasPrefix(prefix) }),
+              root + depth < segments.count,
+              segments[(root + 1)...(root + depth)].allSatisfy({ !$0.hasPrefix(".") }) else { return nil }
+        let slug = segments[root + depth]
         let container = normalizedPath[..<slug.endIndex]
         var name = slug
         if stripTrailingHexHash == true, let dash = slug.lastIndex(of: "-"), dash != slug.startIndex {

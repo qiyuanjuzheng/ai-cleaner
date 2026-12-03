@@ -20,12 +20,6 @@ public struct TempLockPolicy: Hashable, Sendable {
             .union(clientMarkers.map { $0.lowercased() })
     }
 
-    static func isValidMarker(_ marker: String) -> Bool {
-        (2...64).contains(marker.utf8.count)
-            && marker.utf8.allSatisfy { "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ._-".utf8.contains($0) }
-            && marker.utf8.contains { "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".utf8.contains($0) }
-    }
-
     func isActive(at url: URL, identity: FileIdentity, cutoff: Date, platform: any PlatformAdapter) -> Bool {
         let name = url.lastPathComponent.lowercased()
         if presenceMarkers.contains(name) { return true }

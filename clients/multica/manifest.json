@@ -18,8 +18,9 @@
       "prefix": "multica-"
     }
   ],
+  "encodedProjectNameMarkers": ["multica", "ai"],
   "sharedTempLockMarkers": [".task_lock"],
-  "projectSpaceHints": [{"type": "workspaceContainer", "component": "multica_workspaces", "bareRepositoryComponent": ".repos", "stripTrailingHexHash": true}],
+  "projectSpaceHints": [{"type": "workspaceContainer", "component": "multica_workspaces", "containerDepth": 1, "bareRepositoryComponent": ".repos", "stripTrailingHexHash": true}],
   "clientDataProtection": [
     {"kind": "homeCleanupRoot", "path": ".multica"},
     {"kind": "homeCleanupRoot", "path": ".multica/pi-sessions"},
@@ -33,6 +34,10 @@
       "rules": [
         {
           "id": "multica-task-workspaces",
+          "taskWorkspaceCompletion": {
+            "marker": ".gc_meta.json",
+            "titleKeys": ["issue_identifier", "issueIdentifier", "task_identifier", "title", "task_title"]
+          },
           "displayName": "任务沙箱工作区 (multica_workspaces)",
           "path": "{home}/multica_workspaces*",
           "category": "sessions",
@@ -168,6 +173,10 @@
       "rules": [
         {
           "id": "multica-task-workspaces",
+          "taskWorkspaceCompletion": {
+            "marker": ".gc_meta.json",
+            "titleKeys": ["issue_identifier", "issueIdentifier", "task_identifier", "title", "task_title"]
+          },
           "displayName": "任务沙箱工作区 (multica_workspaces)",
           "path": "{home}/multica_workspaces*",
           "category": "sessions",
@@ -315,6 +324,10 @@
       "rules": [
         {
           "id": "multica-task-workspaces",
+          "taskWorkspaceCompletion": {
+            "marker": ".gc_meta.json",
+            "titleKeys": ["issue_identifier", "issueIdentifier", "task_identifier", "title", "task_title"]
+          },
           "displayName": "任务沙箱工作区 (multica_workspaces)",
           "path": "{home}/multica_workspaces*",
           "category": "sessions",

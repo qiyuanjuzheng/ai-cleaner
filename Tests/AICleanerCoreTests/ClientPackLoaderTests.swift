@@ -1759,7 +1759,7 @@ final class ClientPackLoaderTests: XCTestCase {
 
     func testProjectSpaceHintsGroupAndClassifyOnlyTheDeclaringClient() throws {
         let hints: [[String: Any]] = [
-            ["type": "workspaceContainer", "component": "sample_tasks", "stripTrailingHexHash": true],
+            ["type": "workspaceContainer", "component": "sample_tasks", "containerDepth": 2, "stripTrailingHexHash": true],
             ["type": "dateBucket", "component": "SampleDates"]
         ]
         let manifest = try repoWorktreeManifest(id: "sample-client", paths: nil)
@@ -1781,9 +1781,9 @@ final class ClientPackLoaderTests: XCTestCase {
                 projectEvidence: .reported(PlatformPath.normalize(directory))
             )
         }
-        let first = try item("1.jsonl", workspace: "sample_tasks-dev/tools-0123456789/task-1", client: "sample-client")
-        let second = try item("2.jsonl", workspace: "sample_tasks-dev/tools-0123456789/task-2", client: "sample-client")
-        let other = try item("3.jsonl", workspace: "sample_tasks-dev/tools-0123456789/task-3", client: "other-client")
+        let first = try item("1.jsonl", workspace: "sample_tasks-dev/owner/tools-0123456789/task-1", client: "sample-client")
+        let second = try item("2.jsonl", workspace: "sample_tasks-dev/owner/tools-0123456789/task-2", client: "sample-client")
+        let other = try item("3.jsonl", workspace: "sample_tasks-dev/owner/tools-0123456789/task-3", client: "other-client")
         let dated = try item("4.jsonl", workspace: "SampleDates/2026-07-15/chat", client: "sample-client")
         let items = [first, second, other, dated]
         let scanner = RepoWorktreeScanner(
@@ -1800,6 +1800,44 @@ final class ClientPackLoaderTests: XCTestCase {
         XCTAssertEqual(summaries[project]?.spaceKind, .ephemeral)
         let datedProject = try XCTUnwrap(index.project(forItemID: dated.id))
         XCTAssertEqual(summaries[datedProject]?.spaceKind, .ephemeral)
+    }
+
+    func testClientPackDeclaresExactArtifactAssociation() throws {
+        let id = "sample-artifacts"
+        let sessionID = "F201B813-B407-4F35-A3C6-3CBE7393B032"
+        let manifest = """
+        {
+          "schemaVersion": "1.0", "id": "\(id)", "kind": "client", "version": "1.0.0",
+          "minCoreVersion": "2.0.0", "name": "Sample", "description": "Fixture", "protectedSummary": "Protected",
+          "platforms": {"\(platform.platform.rawValue)": {"rules": [
+            {"id": "samples", "displayName": "Sessions", "path": "{home}/sample/sessions",
+             "mode": "children", "category": "sessions", "explanation": "Sessions"},
+            {"id": "artifacts", "displayName": "Snapshots", "path": "{home}/sample/snapshots",
+             "mode": "children", "category": "temporary", "explanation": "Snapshot",
+             "sessionMetadata": {"artifact": "fileSnapshot"}}
+          ]}}
+        }
+        """
+        try installPack(directoryName: id, manifestJSON: manifest)
+        let profiles = makeLoader().loadAndMerge(builtInProfiles: [], builtInInstallSpecs: [:]).mergedProfiles
+        let sessions = try sandbox.createDirectory(relativeToHome: "sample/sessions")
+        let snapshot = try sandbox.createDirectory(relativeToHome: "sample/snapshots/\(sessionID)")
+        try Data("saved".utf8).write(to: snapshot.appendingPathComponent("copy.txt"))
+        let workspace = try sandbox.createDirectory(relativeToHome: "sample/project")
+        let transcript = """
+        {"type":"session_meta","payload":{"id":"\(sessionID)","cwd":"\(PlatformPath.normalize(workspace))"}}
+        {"type":"event_msg","payload":{"type":"user_message","message":"Example prompt"}}
+        """
+        try Data(transcript.utf8).write(to: sessions.appendingPathComponent("\(sessionID).jsonl"))
+
+        let report = ScanEngine(
+            homeDirectory: sandbox.homeURL, builtInProfiles: profiles, systemTempRoot: nil, platform: platform
+        ).scan()
+        let artifact = try XCTUnwrap(report.allDisplayedItems.first { $0.ruleID == "artifacts" })
+        XCTAssertTrue(artifact.isSessionArtifact)
+        XCTAssertEqual(artifact.exactSessionID, sessionID.lowercased())
+        XCTAssertTrue(artifact.displayName.contains("Example prompt"))
+        XCTAssertEqual(artifact.projectEvidence, .reported(PlatformPath.normalize(workspace)))
     }
 
     private func repoWorktreeManifest(

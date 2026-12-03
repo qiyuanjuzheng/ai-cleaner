@@ -38,6 +38,7 @@
     {"kind": "platformClientRoot", "path": "WorkDaddy", "root": "xdgConfig", "platform": "linux"},
     {"kind": "platformClientSubtree", "path": "WorkDaddy/accounts", "root": "xdgConfig", "platform": "linux"}
   ],
+  "sessionIndexAdapter": "loadWorkBuddyIndex",
   "platforms": {
     "macos": {
       "rules": [
@@ -67,6 +68,7 @@
         },
         {
           "id": "workbuddy-workspace-sessions",
+          "sessionMetadata": {"artifact": "fileSnapshot"},
           "displayName": "会话文件回滚快照 (workspace/sessions)",
           "path": "{home}/.workbuddy/workspace/sessions",
           "category": "temporary",
@@ -303,6 +305,7 @@
         },
         {
           "id": "workbuddy-workspace-sessions",
+          "sessionMetadata": {"artifact": "fileSnapshot"},
           "displayName": "会话文件回滚快照 (workspace/sessions)",
           "path": "{home}/.workbuddy/workspace/sessions",
           "category": "temporary",
@@ -569,6 +572,7 @@
         },
         {
           "id": "workbuddy-workspace-sessions",
+          "sessionMetadata": {"artifact": "fileSnapshot"},
           "displayName": "会话文件回滚快照 (workspace/sessions)",
           "path": "{home}/.workbuddy/workspace/sessions",
           "category": "temporary",

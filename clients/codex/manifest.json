@@ -48,6 +48,7 @@
     {"kind": "homeCleanupRoot", "path": "Library/Application Support/Codex"},
     {"kind": "platformClientRoot", "path": "Codex", "root": "appData", "platform": "windows"}
   ],
+  "sessionIndexAdapter": "loadCodexIndex",
   "platforms": {
     "macos": {
       "rules": [
@@ -74,6 +75,7 @@
         },
         {
           "id": "codex-multica-sessions",
+          "sessionMetadata": {"directoryAdapter": "readCodexMulticaSessionDirectory"},
           "displayName": "工作区代理会话",
           "path": "{home}/.codex/multica-sessions",
           "category": "sessions",
@@ -91,6 +93,7 @@
         },
         {
           "id": "codex-cli-hidden-tmp",
+          "sessionMetadata": {"artifact": "runtime"},
           "displayName": "Codex 隐藏临时目录 (.tmp)",
           "path": "{home}/.codex/.tmp",
           "category": "temporary",
@@ -107,6 +110,7 @@
         },
         {
           "id": "codex-cli-log",
+          "sessionMetadata": {"artifact": "runtime"},
           "displayName": "Codex 运行日志",
           "path": "{home}/.codex/log",
           "category": "logs",
@@ -123,6 +127,7 @@
         },
         {
           "id": "codex-generated-images",
+          "sessionMetadata": {"artifact": "imageCache"},
           "displayName": "一次性生成图片产物",
           "path": "{home}/.codex/generated_images",
           "category": "temporary",
@@ -321,6 +326,7 @@
         },
         {
           "id": "codex-multica-sessions",
+          "sessionMetadata": {"directoryAdapter": "readCodexMulticaSessionDirectory"},
           "displayName": "工作区代理会话",
           "path": "{home}/.codex/multica-sessions",
           "category": "sessions",
@@ -342,6 +348,7 @@
         },
         {
           "id": "codex-cli-hidden-tmp",
+          "sessionMetadata": {"artifact": "runtime"},
           "displayName": "Codex 隐藏临时目录 (.tmp)",
           "path": "{home}/.codex/.tmp",
           "category": "temporary",
@@ -362,6 +369,7 @@
         },
         {
           "id": "codex-cli-log",
+          "sessionMetadata": {"artifact": "runtime"},
           "displayName": "Codex 运行日志",
           "path": "{home}/.codex/log",
           "category": "logs",
@@ -382,6 +390,7 @@
         },
         {
           "id": "codex-generated-images",
+          "sessionMetadata": {"artifact": "imageCache"},
           "displayName": "一次性生成图片产物",
           "path": "{home}/.codex/generated_images",
           "category": "temporary",
@@ -510,6 +519,7 @@
         },
         {
           "id": "codex-multica-sessions",
+          "sessionMetadata": {"directoryAdapter": "readCodexMulticaSessionDirectory"},
           "displayName": "工作区代理会话",
           "path": "{home}/.codex/multica-sessions",
           "category": "sessions",
@@ -531,6 +541,7 @@
         },
         {
           "id": "codex-cli-hidden-tmp",
+          "sessionMetadata": {"artifact": "runtime"},
           "displayName": "Codex 隐藏临时目录 (.tmp)",
           "path": "{home}/.codex/.tmp",
           "category": "temporary",
@@ -551,6 +562,7 @@
         },
         {
           "id": "codex-cli-log",
+          "sessionMetadata": {"artifact": "runtime"},
           "displayName": "Codex 运行日志",
           "path": "{home}/.codex/log",
           "category": "logs",
@@ -571,6 +583,7 @@
         },
         {
           "id": "codex-generated-images",
+          "sessionMetadata": {"artifact": "imageCache"},
           "displayName": "一次性生成图片产物",
           "path": "{home}/.codex/generated_images",
           "category": "temporary",

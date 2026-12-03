@@ -30,11 +30,13 @@
     {"kind": "platformContainerRoot", "path": "opencode/storage/session", "root": "xdgData", "platform": "linux"},
     {"kind": "platformContainerRoot", "path": "opencode/worktree", "root": "xdgData", "platform": "linux"}
   ],
+  "sessionIndexAdapter": "loadOpenCodeIndex",
   "platforms": {
     "macos": {
       "rules": [
         {
           "id": "opencode-file-sessions",
+          "sessionMetadata": {"directoryAdapter": "readOpenCodeSessionDirectory"},
           "displayName": "文件型聊天会话",
           "path": "{home}/.local/share/opencode/storage/session",
           "category": "sessions",
@@ -58,6 +60,7 @@
         },
         {
           "id": "opencode-logs",
+          "sessionMetadata": {"artifact": "runtime"},
           "displayName": "OpenCode 运行日志",
           "path": "{home}/.local/share/opencode/log",
           "category": "logs",
@@ -167,6 +170,7 @@
       "rules": [
         {
           "id": "opencode-file-sessions",
+          "sessionMetadata": {"directoryAdapter": "readOpenCodeSessionDirectory"},
           "displayName": "文件型聊天会话",
           "path": "{home}/.local/share/opencode/storage/session",
           "category": "sessions",
@@ -194,6 +198,7 @@
         },
         {
           "id": "opencode-logs",
+          "sessionMetadata": {"artifact": "runtime"},
           "displayName": "OpenCode 运行日志",
           "path": "{home}/.local/share/opencode/log",
           "category": "logs",
@@ -288,6 +293,7 @@
       "rules": [
         {
           "id": "opencode-file-sessions",
+          "sessionMetadata": {"directoryAdapter": "readOpenCodeSessionDirectory"},
           "displayName": "文件型聊天会话",
           "path": "{xdgData}/opencode/storage/session",
           "category": "sessions",
@@ -315,6 +321,7 @@
         },
         {
           "id": "opencode-logs",
+          "sessionMetadata": {"artifact": "runtime"},
           "displayName": "OpenCode 运行日志",
           "path": "{xdgData}/opencode/log",
           "category": "logs",

@@ -35,6 +35,7 @@
       "rules": [
         {
           "id": "claude-desktop-local-agent-sessions",
+          "sessionMetadata": {"directory": "nestedTranscripts"},
           "displayName": "本地 Agent 会话",
           "path": "{appSupport}/Claude/local-agent-mode-sessions",
           "category": "sessions",
@@ -43,6 +44,7 @@
         },
         {
           "id": "claude-desktop-code-sessions",
+          "sessionMetadata": {"directory": "nestedTranscripts"},
           "displayName": "桌面端 Code 会话",
           "path": "{appSupport}/Claude/claude-code-sessions",
           "category": "sessions",
@@ -139,6 +141,7 @@
       "rules": [
         {
           "id": "claude-desktop-local-agent-sessions",
+          "sessionMetadata": {"directory": "nestedTranscripts"},
           "displayName": "本地 Agent 会话",
           "path": "{appData}/Claude/local-agent-mode-sessions",
           "category": "sessions",
@@ -149,6 +152,7 @@
         },
         {
           "id": "claude-desktop-code-sessions",
+          "sessionMetadata": {"directory": "nestedTranscripts"},
           "displayName": "桌面端 Code 会话",
           "path": "{appData}/Claude/claude-code-sessions",
           "category": "sessions",
@@ -209,6 +213,7 @@
       "rules": [
         {
           "id": "claude-desktop-local-agent-sessions",
+          "sessionMetadata": {"directory": "nestedTranscripts"},
           "displayName": "本地 Agent 会话",
           "path": "{xdgConfig}/Claude/local-agent-mode-sessions",
           "category": "sessions",
@@ -219,6 +224,7 @@
         },
         {
           "id": "claude-desktop-code-sessions",
+          "sessionMetadata": {"directory": "nestedTranscripts"},
           "displayName": "桌面端 Code 会话",
           "path": "{xdgConfig}/Claude/claude-code-sessions",
           "category": "sessions",

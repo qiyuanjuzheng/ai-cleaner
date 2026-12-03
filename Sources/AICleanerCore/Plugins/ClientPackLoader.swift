@@ -248,7 +248,8 @@ public struct ClientPackLoader: Sendable {
                         kind: targetProfile.kind,
                         repoWorktreePaths: targetProfile.repoWorktreePaths + extraRepoWorktreePaths,
                         projectSpaceHints: targetProfile.projectSpaceHints,
-                        tempLockMarkers: targetProfile.tempLockMarkers
+                        tempLockMarkers: targetProfile.tempLockMarkers,
+                        sessionIndexAdapter: targetProfile.sessionIndexAdapter
                     )
                 }
 
@@ -563,7 +564,7 @@ public struct ClientPackLoader: Sendable {
         }
 
         if manifest.tempLockMarkers.count > 16
-            || !manifest.tempLockMarkers.allSatisfy(TempLockPolicy.isValidMarker)
+            || !manifest.tempLockMarkers.allSatisfy(ClientPackField.isPortableComponent)
             || (manifest.kind == .extension && manifest.hasTempLockMarkers)
             || manifest.hasSharedTempLockMarkers {
             return .finalized(
@@ -573,6 +574,18 @@ public struct ClientPackLoader: Sendable {
                     message: LocalizedMessage(key: "plugin.error.invalidManifest")
                 )
             )
+        }
+
+        if manifest.hasSessionIndexAdapter || manifest.hasEncodedProjectNameMarkers || manifest.platforms.values.contains(where: { entry in
+            entry.rules.contains { rule in
+                if case .direct(let direct) = rule { return direct.sessionMetadata?.isValidForClientPack == false }
+                return false
+            }
+        }) {
+            return .finalized(makeErrorSnapshot(
+                from: parsed, reason: "插件会话元数据配置无效",
+                message: LocalizedMessage(key: "plugin.error.invalidManifest")
+            ))
         }
 
         if manifest.hasClientDataProtection {
@@ -884,6 +897,7 @@ public struct ClientPackLoader: Sendable {
                     lockFiles: lockFiles,
                     worktreeSubpath: rawRule.worktreeSubpath,
                     promptExtraction: rawRule.promptExtraction,
+                    sessionMetadata: rawRule.sessionMetadata,
                     includeInUninstall: includeInUninstall
                 )
 
@@ -1432,11 +1446,13 @@ public struct ClientPackLoader: Sendable {
         let hasTempLockMarkers: Bool
         let hasSharedTempLockMarkers: Bool
         let hasClientDataProtection: Bool
+        let hasSessionIndexAdapter: Bool
+        let hasEncodedProjectNameMarkers: Bool
         let platforms: [String: RawPlatformEntry]
 
         private enum CodingKeys: String, CodingKey {
             case schemaVersion, id, kind, extendsClientId, version, minCoreVersion, name, author, homepage
-            case tempLockMarkers, sharedTempLockMarkers, clientDataProtection
+            case tempLockMarkers, sharedTempLockMarkers, clientDataProtection, sessionIndexAdapter, encodedProjectNameMarkers
             case description, protectedSummary, symbolName, accentColor, tempSignatures, repoWorktreePaths, projectSpaceHints, platforms
         }
 
@@ -1467,6 +1483,8 @@ public struct ClientPackLoader: Sendable {
             tempLockMarkers = hasTempLockMarkers ? try container.decode([String].self, forKey: .tempLockMarkers) : []
             hasSharedTempLockMarkers = container.contains(.sharedTempLockMarkers)
             hasClientDataProtection = container.contains(.clientDataProtection)
+            hasSessionIndexAdapter = container.contains(.sessionIndexAdapter)
+            hasEncodedProjectNameMarkers = container.contains(.encodedProjectNameMarkers)
             platforms = try container.decode([String: RawPlatformEntry].self, forKey: .platforms)
         }
     }
@@ -1481,11 +1499,24 @@ public struct ClientPackLoader: Sendable {
         case direct(RawDirectRule)
 
         private enum PeekKeys: String, CodingKey {
-            case use
+            case use, sessionMetadata, taskWorkspaceCompletion
         }
 
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: PeekKeys.self)
+            if container.contains(.taskWorkspaceCompletion) {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .taskWorkspaceCompletion, in: container,
+                    debugDescription: "Task workspace completion markers require a built-in client"
+                )
+            }
+            if container.contains(.sessionMetadata),
+               try container.contains(.use) || container.decodeNil(forKey: .sessionMetadata) {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .sessionMetadata, in: container,
+                    debugDescription: "Session metadata must be an object on a direct rule"
+                )
+            }
             if container.contains(.use) {
                 self = .template(try RawTemplateUse(from: decoder))
             } else {
@@ -1570,6 +1601,7 @@ public struct ClientPackLoader: Sendable {
         let lockFiles: [String]?
         let worktreeSubpath: String?
         let promptExtraction: PromptExtractionRule?
+        let sessionMetadata: SessionMetadataRule?
 
         static func electron(
             id: String,
@@ -1597,7 +1629,8 @@ public struct ClientPackLoader: Sendable {
                 anyMarkers: nil,
                 lockFiles: nil,
                 worktreeSubpath: nil,
-                promptExtraction: nil
+                promptExtraction: nil,
+                sessionMetadata: nil
             )
         }
     }

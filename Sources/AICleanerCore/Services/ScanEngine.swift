@@ -504,7 +504,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
         var sessionIndex = profile.isCustom || isCancelled()
             ? ClientSessionIndex()
             : sessionReader.loadClientSessionIndex(
-                clientID: profile.id,
+                adapter: profile.sessionIndexAdapter,
                 homeDirectory: homeDirectory,
                 safetyGuard: safetyGuard,
                 fileManager: fileManager
@@ -517,7 +517,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
             if isCancelled() { break }
             // Keep project ownership available even when a session is hidden by an exclusion.
             let isProjectRule = !profile.isCustom && (rule.category == .sessions
-                || SessionMetadataReader.exclusiveArtifactRuleIDs.contains(rule.id))
+                || rule.sessionMetadata?.associatesExactArtifacts == true)
             let excludedMatcher = isProjectRule ? ExcludedItemMatcher() : userExclusions
             let resolvedTargetURLs = rule.resolveURLs(homeDirectory: homeDirectory, platform: platform)
             for targetURL in resolvedTargetURLs {
@@ -759,8 +759,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         metadata = sessionReader.flatSessionMetadata(
                             itemURL: childURL,
                             isDirectory: inspection.isDirectory,
-                            clientID: profile.id,
-                            ruleID: rule.id,
+                            sessionMetadata: rule.sessionMetadata,
                             sessionIndex: sessionIndex,
                             promptExtraction: rule.promptExtraction,
                             fileManager: fileManager
@@ -770,7 +769,6 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         let display = sessionReader.sessionArtifactMetadata(
                             itemURL: childURL,
                             isDirectory: inspection.isDirectory,
-                            clientID: profile.id,
                             rule: rule,
                             fileCount: inspection.fileCount,
                             sessionIndex: sessionIndex,
@@ -989,8 +987,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                     let metadata = sessionReader.flatSessionMetadata(
                         itemURL: fileURL,
                         isDirectory: false,
-                        clientID: profile.id,
-                        ruleID: rule.id,
+                        sessionMetadata: rule.sessionMetadata,
                         sessionIndex: sessionIndex,
                         promptExtraction: rule.promptExtraction,
                         fileManager: fileManager
@@ -1161,20 +1158,25 @@ public struct ScanEngine: ScanPerforming, Sendable {
                     let canonicalPath = taskURL.standardizedFileURL.path
                     guard seenCleanablePaths.insert(canonicalPath).inserted else { continue }
 
-                    let hasGCCompletedMarker = (try? platform.identity(at: taskURL.appendingPathComponent(".gc_meta.json"))) != nil
+                    let completionURL = rule.taskWorkspaceCompletion.map {
+                        taskURL.appendingPathComponent($0.marker)
+                    }.flatMap { candidate in
+                        (try? platform.identity(at: candidate)) != nil ? candidate : nil
+                    }
                     let snapshot = inspection.cleanupSnapshot
                     let metadata = sessionReader.taskWorkspaceMetadata(
                         itemURL: taskURL,
                         parentFolderName: candidate.parentFolderName,
                         worktreeInfo: worktreeInfo,
-                        hasGCCompletedMarker: hasGCCompletedMarker,
+                        completionURL: completionURL,
+                        completionTitleKeys: rule.taskWorkspaceCompletion?.titleKeys ?? [],
                         sessionIndex: sessionIndex
                     )
 
                     let (note, noteMessage, requiresIndividual) = Self.resolveTaskWorkspaceGuidance(
                         rule: rule,
                         worktreeInfo: worktreeInfo,
-                        hasGCCompletedMarker: hasGCCompletedMarker
+                        hasCompletionMarker: completionURL != nil
                     )
 
                     discoveredItems.append(
@@ -1452,7 +1454,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
     private static func resolveTaskWorkspaceGuidance(
         rule: ScanRule,
         worktreeInfo: GitWorktreeInfo?,
-        hasGCCompletedMarker: Bool
+        hasCompletionMarker: Bool
     ) -> (String, LocalizedMessage?, Bool) {
         if worktreeInfo?.hasUnmergedCommits == true {
             if worktreeInfo?.hasUncommittedChanges == true {
@@ -1475,7 +1477,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                 true
             )
         }
-        if worktreeInfo?.hasUncommittedChanges == false && worktreeInfo?.hasUnmergedCommits == false && hasGCCompletedMarker {
+        if worktreeInfo?.hasUncommittedChanges == false && worktreeInfo?.hasUnmergedCommits == false && hasCompletionMarker {
             return (
                 "已完成的历史任务沙箱，移入废纸篓后将自动清理对应的 Git worktree 登记，确认无需保留后可勾选清理。",
                 LocalizedMessage(key: "core.workspace.completedWorktree"),
@@ -1489,7 +1491,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                 true
             )
         }
-        if hasGCCompletedMarker {
+        if hasCompletionMarker {
             return (
                 "已完成的历史任务沙箱目录，确认无需保留后可勾选移入废纸篓。",
                 LocalizedMessage(key: "core.workspace.completed"),

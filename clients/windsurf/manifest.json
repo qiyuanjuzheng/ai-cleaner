@@ -37,6 +37,7 @@
       "rules": [
         {
           "id": "windsurf-cascade-sessions",
+          "sessionMetadata": {"indexedFile": {"suffix": ".pb", "unnamedLabel": "Cascade 会话"}},
           "displayName": "Cascade 聊天会话",
           "path": "{home}/.codeium/windsurf/cascade",
           "category": "sessions",
@@ -170,6 +171,7 @@
       "rules": [
         {
           "id": "windsurf-cascade-sessions",
+          "sessionMetadata": {"indexedFile": {"suffix": ".pb", "unnamedLabel": "Cascade 会话"}},
           "displayName": "Cascade 聊天会话",
           "path": "{home}/.codeium/windsurf/cascade",
           "category": "sessions",
@@ -273,6 +275,7 @@
       "rules": [
         {
           "id": "windsurf-cascade-sessions",
+          "sessionMetadata": {"indexedFile": {"suffix": ".pb", "unnamedLabel": "Cascade 会话"}},
           "displayName": "Cascade 聊天会话",
           "path": "{home}/.codeium/windsurf/cascade",
           "category": "sessions",

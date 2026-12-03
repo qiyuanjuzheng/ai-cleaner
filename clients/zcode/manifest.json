@@ -32,6 +32,7 @@
     {"kind": "platformClientRoot", "path": "ZCode/session", "root": "xdgConfig", "platform": "linux"},
     {"kind": "platformClientSubtree", "path": "ai.z.zcode", "root": "xdgConfig", "platform": "linux"}
   ],
+  "sessionIndexAdapter": "loadZCodeIndex",
   "platforms": {
     "macos": {
       "rules": [

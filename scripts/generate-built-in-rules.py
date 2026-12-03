@@ -188,9 +188,14 @@ def compile_rule(rule, platform):
         raise ValueError("protected data must use the notRecommended recommendation")
     mode = compiled.get("mode")
     safety_profile = compiled.get("safetyProfile", "standard")
-    if completion := compiled.get("taskWorkspaceCompletion"):
-        if mode != "taskWorkspaces" or completion["marker"] not in compiled.get("anyMarkers", []):
-            raise ValueError("taskWorkspaceCompletion requires taskWorkspaces mode and a declared marker")
+    completion = compiled.get("workspaceCompletion")
+    if completion:
+        marker = completion["markerFile"]
+        if mode != "taskWorkspaces" or marker not in compiled.get("anyMarkers", []):
+            raise ValueError("workspaceCompletion must use a declared taskWorkspaces marker")
+        if "/" in marker or "*" in marker:
+            raise ValueError("workspaceCompletion marker must be a single filename")
+        split_path("{home}/" + marker, platform)
     if mode == "taskWorkspaces":
         if not compiled.get("anyMarkers"):
             raise ValueError("taskWorkspaces mode requires non-empty anyMarkers")

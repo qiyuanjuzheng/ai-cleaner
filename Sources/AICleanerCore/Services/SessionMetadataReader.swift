@@ -2038,8 +2038,7 @@ public struct SessionMetadataReader: Sendable {
         itemURL: URL,
         parentFolderName: String?,
         worktreeInfo: GitWorktreeInfo?,
-        completionURL: URL?,
-        completionTitleKeys: [String],
+        completedTaskTitle: String?,
         sessionIndex: ClientSessionIndex = ClientSessionIndex()
     ) -> SessionItemMetadata {
         let folderName = itemURL.lastPathComponent
@@ -2059,8 +2058,6 @@ public struct SessionMetadataReader: Sendable {
             projectName = cleanedParent
         }
 
-        let completedTitle = completionURL.flatMap { readTaskWorkspaceTitle(at: $0, keys: completionTitleKeys) }
-
         // 反查同一工作目录（严格按完整路径匹配，避免所有 `workdir` / `new-chat` 串名）已解析出的会话标题
         let lookupURL = worktreeInfo?.worktreeURL ?? itemURL
         let exactKey = PlatformPath.normalize(lookupURL).lowercased()
@@ -2068,7 +2065,7 @@ public struct SessionMetadataReader: Sendable {
         let indexedSessionTitle = (sessionIndex.byWorkspacePath[exactKey]
             ?? sessionIndex.byWorkspacePath[standardizedKey])?.bestTitle
 
-        let resolvedSummary = completedTitle ?? indexedSessionTitle
+        let resolvedSummary = completedTaskTitle ?? indexedSessionTitle
 
         let baseLabel: String
         if let projectName {
@@ -2131,14 +2128,17 @@ public struct SessionMetadataReader: Sendable {
         )
     }
 
-    private func readTaskWorkspaceTitle(at url: URL, keys: [String]) -> String? {
+    func taskWorkspaceCompletionTitle(at url: URL, titleKeys: [String]) -> String? {
         let adapter = platform ?? HostPlatformAdapter.shared
-        guard !keys.isEmpty, let reader = adapter.openReadOnlyRegularFile(at: url) else { return nil }
+        guard !titleKeys.isEmpty, let reader = adapter.openReadOnlyRegularFile(at: url) else { return nil }
         defer { reader.close() }
-        guard let data = reader.read(upToCount: 16_384), let json = Self.parseJSON(data) else { return nil }
-        for key in keys {
-            if let title = Self.nonBlank(json[key]) {
-                return Self.collapseAndTruncateText(title, maxCharacters: Self.maxSanitizedTitleCharacters)
+        guard let data = reader.read(upToCount: 16_384), !data.isEmpty,
+              let json = Self.parseJSON(data) else {
+            return nil
+        }
+        for key in titleKeys {
+            if let value = Self.nonBlank(json[key]) {
+                return Self.collapseAndTruncateText(value, maxCharacters: Self.maxSanitizedTitleCharacters)
             }
         }
         return nil

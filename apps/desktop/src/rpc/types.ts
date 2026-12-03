@@ -168,6 +168,22 @@ export interface ClientSummaryDTO {
   install?: ClientInstallStatusDTO;
 }
 
+/** 活跃会话守卫单条判定原因（跨语言稳定 key + 结构化本地化文案）。 */
+export interface SessionGuardReasonDTO {
+  key: string;
+  detail?: string;
+  message?: LocalizedMessageDTO;
+}
+
+/** 单次清理中活跃会话守卫的生效情况（旧版边车缺省）。 */
+export interface SessionGuardSummaryDTO {
+  guardedActiveSessionCount: number;
+  overriddenActiveSessionCount: number;
+  runningLockBlockedCount: number;
+  guardedActiveSessionNames: string[];
+  overriddenActiveSessionNames: string[];
+}
+
 export type ProjectSpaceItemKind = 'session' | 'taskWorkspace' | 'worktree';
 
 export type ProjectSpaceKind = 'gitRepo' | 'workspace' | 'ephemeral' | 'unidentified';
@@ -208,6 +224,9 @@ export interface CleanableItemDTO {
   preferredTitleMessage?: LocalizedMessageDTO;
   safetyNoteMessage?: LocalizedMessageDTO;
   hardProtectionMessage?: LocalizedMessageDTO;
+  /** 守卫判定的活跃会话目录：默认排除出清理项并置灰，仅在显式风险确认后纳入。 */
+  isGuardedActiveSession?: boolean;
+  sessionGuardReasons?: SessionGuardReasonDTO[];
   requiresIndividualSelection: boolean;
   bulkSelectable: boolean;
   selected: boolean;
@@ -285,6 +304,8 @@ export interface CleanupResultDTO {
   trashedCount: number;
   freedBytes: number;
   completedAt: string;
+  /** 活跃会话守卫生效情况（未拦截任何目录时缺省）。 */
+  sessionGuard?: SessionGuardSummaryDTO;
 }
 
 export interface ClientCleanupDeltaDTO {
@@ -311,6 +332,8 @@ export interface CleanupHistoryRecordDTO {
   categoryBreakdown: CategoryCleanupDeltaDTO[];
   sampleItemNames: string[];
   kind?: CleanupOperationKind;
+  /** 活跃会话守卫生效情况（旧记录或未拦截任何目录时缺省）。 */
+  sessionGuard?: SessionGuardSummaryDTO | null;
 }
 
 export type UninstallTier = 'app' | 'residual' | 'userData' | 'credentials';

@@ -34,10 +34,6 @@
       "rules": [
         {
           "id": "multica-task-workspaces",
-          "taskWorkspaceCompletion": {
-            "marker": ".gc_meta.json",
-            "titleKeys": ["issue_identifier", "issueIdentifier", "task_identifier", "title", "task_title"]
-          },
           "displayName": "任务沙箱工作区 (multica_workspaces)",
           "path": "{home}/multica_workspaces*",
           "category": "sessions",
@@ -52,6 +48,7 @@
           ],
           "anyMarkers": [
             ".gc_meta.json",
+            ".managed_env.json",
             ".multica_sidecar_manifest.json",
             ".task_owner"
           ],
@@ -59,6 +56,10 @@
             ".task_lock"
           ],
           "worktreeSubpath": "workdir/*",
+          "workspaceCompletion": {
+            "markerFile": ".gc_meta.json",
+            "titleKeys": ["issue_identifier", "issueIdentifier", "task_identifier", "title", "task_title"]
+          },
           "explanation": "Multica 为每次代理任务生成的隔离沙箱与 Git worktree，自动跳过运行中任务，移入废纸篓后同步注销 worktree 登记。"
         },
         {
@@ -173,10 +174,6 @@
       "rules": [
         {
           "id": "multica-task-workspaces",
-          "taskWorkspaceCompletion": {
-            "marker": ".gc_meta.json",
-            "titleKeys": ["issue_identifier", "issueIdentifier", "task_identifier", "title", "task_title"]
-          },
           "displayName": "任务沙箱工作区 (multica_workspaces)",
           "path": "{home}/multica_workspaces*",
           "category": "sessions",
@@ -191,6 +188,7 @@
           ],
           "anyMarkers": [
             ".gc_meta.json",
+            ".managed_env.json",
             ".multica_sidecar_manifest.json",
             ".task_owner"
           ],
@@ -198,6 +196,10 @@
             ".task_lock"
           ],
           "worktreeSubpath": "workdir/*",
+          "workspaceCompletion": {
+            "markerFile": ".gc_meta.json",
+            "titleKeys": ["issue_identifier", "issueIdentifier", "task_identifier", "title", "task_title"]
+          },
           "explanation": "Multica 为每次代理任务生成的隔离沙箱与 Git worktree，自动跳过运行中任务，移入回收站后同步注销 worktree 登记。",
           "verification": "source",
           "evidence": "multica-ai/multica daemon execenv ~/multica_workspaces* per-task workdir + .gc_meta.json + .task_lock"
@@ -324,10 +326,6 @@
       "rules": [
         {
           "id": "multica-task-workspaces",
-          "taskWorkspaceCompletion": {
-            "marker": ".gc_meta.json",
-            "titleKeys": ["issue_identifier", "issueIdentifier", "task_identifier", "title", "task_title"]
-          },
           "displayName": "任务沙箱工作区 (multica_workspaces)",
           "path": "{home}/multica_workspaces*",
           "category": "sessions",
@@ -342,6 +340,7 @@
           ],
           "anyMarkers": [
             ".gc_meta.json",
+            ".managed_env.json",
             ".multica_sidecar_manifest.json",
             ".task_owner"
           ],
@@ -349,6 +348,10 @@
             ".task_lock"
           ],
           "worktreeSubpath": "workdir/*",
+          "workspaceCompletion": {
+            "markerFile": ".gc_meta.json",
+            "titleKeys": ["issue_identifier", "issueIdentifier", "task_identifier", "title", "task_title"]
+          },
           "explanation": "Multica 为每次代理任务生成的隔离沙箱与 Git worktree，自动跳过运行中任务，移入回收站后同步注销 worktree 登记。",
           "verification": "source",
           "evidence": "multica-ai/multica daemon execenv ~/multica_workspaces* per-task workdir + .gc_meta.json + .task_lock"

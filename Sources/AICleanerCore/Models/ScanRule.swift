@@ -65,6 +65,17 @@ public struct PromptExtractionRule: Codable, Hashable, Sendable {
     }
 }
 
+/// 内置任务工作区的完成标记及可选 JSON 标题字段，字段按优先级排列。
+public struct WorkspaceCompletionRule: Codable, Hashable, Sendable {
+    public let markerFile: String
+    public let titleKeys: [String]
+
+    public init(markerFile: String, titleKeys: [String]) {
+        self.markerFile = markerFile
+        self.titleKeys = titleKeys
+    }
+}
+
 /// 单条可扫描目录规则
 public struct ScanRule: Identifiable, Codable, Hashable, Sendable {
     public let id: String
@@ -95,10 +106,10 @@ public struct ScanRule: Identifiable, Codable, Hashable, Sendable {
     public let lockFiles: [String]
     /// 任务目录内关联 Git worktree 的相对子路径（如 `"workdir"` 或 `"."`）
     public let worktreeSubpath: String?
+    public let workspaceCompletion: WorkspaceCompletionRule?
     /// 可选声明式会话提示词/工具结果标题抽取规则
     public let promptExtraction: PromptExtractionRule?
     public let sessionMetadata: SessionMetadataRule?
-    public let taskWorkspaceCompletion: TaskWorkspaceCompletionRule?
     /// 是否允许由 `UninstallPlanner` 纳入卸载清理候选项（扩展插件追加的扫描规则为 `false`，避免扩展插件影响卸载范围）
     public let includeInUninstall: Bool
 
@@ -119,9 +130,9 @@ public struct ScanRule: Identifiable, Codable, Hashable, Sendable {
         anyMarkers: [String] = [],
         lockFiles: [String] = [],
         worktreeSubpath: String? = nil,
+        workspaceCompletion: WorkspaceCompletionRule? = nil,
         promptExtraction: PromptExtractionRule? = nil,
         sessionMetadata: SessionMetadataRule? = nil,
-        taskWorkspaceCompletion: TaskWorkspaceCompletionRule? = nil,
         includeInUninstall: Bool = true
     ) {
         self.id = id
@@ -151,9 +162,9 @@ public struct ScanRule: Identifiable, Codable, Hashable, Sendable {
         self.anyMarkers = anyMarkers
         self.lockFiles = lockFiles
         self.worktreeSubpath = worktreeSubpath
+        self.workspaceCompletion = workspaceCompletion
         self.promptExtraction = promptExtraction
         self.sessionMetadata = sessionMetadata
-        self.taskWorkspaceCompletion = taskWorkspaceCompletion
         self.includeInUninstall = includeInUninstall
     }
 
@@ -174,9 +185,9 @@ public struct ScanRule: Identifiable, Codable, Hashable, Sendable {
         case anyMarkers
         case lockFiles
         case worktreeSubpath
+        case workspaceCompletion
         case promptExtraction
         case sessionMetadata
-        case taskWorkspaceCompletion
         case includeInUninstall
     }
 
@@ -198,7 +209,7 @@ public struct ScanRule: Identifiable, Codable, Hashable, Sendable {
         self.anyMarkers = try container.decodeIfPresent([String].self, forKey: .anyMarkers) ?? []
         self.lockFiles = try container.decodeIfPresent([String].self, forKey: .lockFiles) ?? []
         self.worktreeSubpath = try container.decodeIfPresent(String.self, forKey: .worktreeSubpath)
-        self.taskWorkspaceCompletion = try container.decodeIfPresent(TaskWorkspaceCompletionRule.self, forKey: .taskWorkspaceCompletion)
+        self.workspaceCompletion = try container.decodeIfPresent(WorkspaceCompletionRule.self, forKey: .workspaceCompletion)
         self.sessionMetadata = try container.decodeIfPresent(SessionMetadataRule.self, forKey: .sessionMetadata)
         self.promptExtraction = try container.decodeIfPresent(PromptExtractionRule.self, forKey: .promptExtraction)
         self.includeInUninstall = try container.decodeIfPresent(Bool.self, forKey: .includeInUninstall) ?? true

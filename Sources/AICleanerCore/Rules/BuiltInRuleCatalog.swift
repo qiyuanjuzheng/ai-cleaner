@@ -83,9 +83,9 @@ enum BuiltInRuleCatalog {
                         anyMarkers: rule.anyMarkers ?? [],
                         lockFiles: rule.lockFiles ?? [],
                         worktreeSubpath: rule.worktreeSubpath,
+                        workspaceCompletion: rule.workspaceCompletion,
                         promptExtraction: rule.promptExtraction,
-                        sessionMetadata: rule.sessionMetadata,
-                        taskWorkspaceCompletion: rule.taskWorkspaceCompletion
+                        sessionMetadata: rule.sessionMetadata
                     )
                     let resolvedURL = candidate.resolveURL(homeDirectory: safetyGuard.homeDirectory)
                     if candidate.recommendation != .notRecommended,
@@ -119,9 +119,9 @@ enum BuiltInRuleCatalog {
                     anyMarkers: rule.anyMarkers ?? [],
                     lockFiles: rule.lockFiles ?? [],
                     worktreeSubpath: rule.worktreeSubpath,
+                    workspaceCompletion: rule.workspaceCompletion,
                     promptExtraction: rule.promptExtraction,
-                    sessionMetadata: rule.sessionMetadata,
-                    taskWorkspaceCompletion: rule.taskWorkspaceCompletion
+                    sessionMetadata: rule.sessionMetadata
                 )
             }
             guard !rules.isEmpty else { return nil }
@@ -175,8 +175,8 @@ enum BuiltInRuleCatalog {
         let anyMarkers: [String]?
         let lockFiles: [String]?
         let worktreeSubpath: String?
+        let workspaceCompletion: WorkspaceCompletionRule?
         let promptExtraction: PromptExtractionRule?
         let sessionMetadata: SessionMetadataRule?
-        let taskWorkspaceCompletion: TaskWorkspaceCompletionRule?
     }
 }

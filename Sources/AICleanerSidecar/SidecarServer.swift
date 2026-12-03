@@ -1,4 +1,5 @@
 import AICleanerCore
+import AICleanerMulticaClient
 import Dispatch
 #if canImport(FoundationEssentials)
 import FoundationEssentials
@@ -171,6 +172,7 @@ actor SidecarServer {
             homeDirectory: platform.homeDirectory,
             builtInProfiles: activeScanProfiles,
             safetyGuard: safetyGuard,
+            sessionActivityGuards: Self.builtInSessionActivityGuards(platform: platform),
             platform: platform
         )
         let resolvedUninstallPlanner = uninstallPlanner ?? UninstallPlanner(
@@ -423,6 +425,10 @@ actor SidecarServer {
         ])
     }
 
+    private static func builtInSessionActivityGuards(platform: any PlatformAdapter) -> [String: any SessionActivityGuard] {
+        [MulticaSessionActivityGuard.clientID: MulticaSessionActivityGuard(platform: platform)]
+    }
+
     private func reloadPluginCatalog() {
         let safetyGuard = scanner.safetyGuard
         let disabledBuiltInIDs = Set((try? settings.load().disabledBuiltInClientIds) ?? [])
@@ -446,6 +452,7 @@ actor SidecarServer {
                 homeDirectory: platform.homeDirectory,
                 builtInProfiles: activeScanProfiles,
                 safetyGuard: safetyGuard,
+                sessionActivityGuards: Self.builtInSessionActivityGuards(platform: platform),
                 platform: platform
             )
         }

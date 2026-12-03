@@ -341,8 +341,8 @@ def validate_pack(
         seen_rule_ids: set[str] = set()
         for raw_rule in entry["rules"]:
             for rule in expand_rule(raw_rule, templates):
-                if "taskWorkspaceCompletion" in rule:
-                    raise ValueError(f"{pack_dir.name}: taskWorkspaceCompletion requires a built-in client")
+                if "workspaceCompletion" in rule:
+                    raise ValueError(f"{pack_dir.name}: workspaceCompletion requires a built-in client")
                 metadata = rule.get("sessionMetadata", {})
                 if "directoryAdapter" in metadata or "artifactAdapter" in metadata:
                     raise ValueError(f"{pack_dir.name}: private session adapters require a built-in client")

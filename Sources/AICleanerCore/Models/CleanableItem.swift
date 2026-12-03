@@ -46,12 +46,19 @@ public struct CleanableItem: Identifiable, Hashable, Sendable {
     public let activeLockFileNames: [String]
     /// 任务目录内关联 Git worktree 的相对子路径（如 `"workdir"` 或 `"."`），移入废纸篓后自动执行 `git worktree prune`
     public let worktreeSubpath: String?
+    /// 活跃会话守卫判定的原因列表（非空表示该目录被守卫判定为活跃会话而默认保护；`nil` 表示守卫未介入）
+    public let sessionActivityGuardReasons: [SessionActivityReason]?
     let worktreeRegistrationSnapshot: FileCleanupSnapshot?
     let tempLockPolicy: TempLockPolicy?
 
     /// 是否属于常规可清理条目（`notRecommended` 不参与一键全选或批量选择，仅支持用户显式风险确认后手动移入废纸篓）
     public var isCleanable: Bool {
         recommendation.isCleanable
+    }
+
+    /// 是否为被活跃会话守卫判定保护的条目（默认拦截，用户显式确认后可纳入清理）
+    public var isGuardedActiveSession: Bool {
+        !(sessionActivityGuardReasons ?? []).isEmpty
     }
 
     public var isBulkSelectable: Bool {
@@ -119,6 +126,7 @@ public struct CleanableItem: Identifiable, Hashable, Sendable {
         safetyProfile: RuleSafetyProfile = .standard,
         activeLockFileNames: [String] = [],
         worktreeSubpath: String? = nil,
+        sessionActivityGuardReasons: [SessionActivityReason]? = nil,
         worktreeRegistrationSnapshot: FileCleanupSnapshot? = nil,
         tempLockPolicy: TempLockPolicy? = nil
     ) {
@@ -168,6 +176,7 @@ public struct CleanableItem: Identifiable, Hashable, Sendable {
         self.safetyProfile = safetyProfile
         self.activeLockFileNames = activeLockFileNames
         self.worktreeSubpath = worktreeSubpath
+        self.sessionActivityGuardReasons = sessionActivityGuardReasons
         self.worktreeRegistrationSnapshot = worktreeRegistrationSnapshot
         self.tempLockPolicy = tempLockPolicy
     }
@@ -185,6 +194,7 @@ public struct CleanableItem: Identifiable, Hashable, Sendable {
             projectEvidence: projectEvidence, isSessionArtifact: isSessionArtifact, cleanupSnapshot: cleanupSnapshot,
             displayNameMessage: displayNameMessage, safetyNoteMessage: msg, hardProtectionMessage: msg,
             safetyProfile: safetyProfile, activeLockFileNames: activeLockFileNames, worktreeSubpath: worktreeSubpath,
+            sessionActivityGuardReasons: sessionActivityGuardReasons,
             worktreeRegistrationSnapshot: worktreeRegistrationSnapshot, tempLockPolicy: tempLockPolicy
         )
     }

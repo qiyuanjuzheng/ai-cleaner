@@ -1499,14 +1499,14 @@ public struct ClientPackLoader: Sendable {
         case direct(RawDirectRule)
 
         private enum PeekKeys: String, CodingKey {
-            case use, sessionMetadata, taskWorkspaceCompletion
+            case use, sessionMetadata, workspaceCompletion
         }
 
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: PeekKeys.self)
-            if container.contains(.taskWorkspaceCompletion) {
+            if container.contains(.workspaceCompletion) {
                 throw DecodingError.dataCorruptedError(
-                    forKey: .taskWorkspaceCompletion, in: container,
+                    forKey: .workspaceCompletion, in: container,
                     debugDescription: "Task workspace completion markers require a built-in client"
                 )
             }

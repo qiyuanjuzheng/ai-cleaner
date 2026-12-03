@@ -309,7 +309,13 @@ public struct SafetyGuard: Sendable {
         let inspection = validateNode(at: url, identity: identity, safetyProfile: safetyProfile)
         guard inspection.isAllowed else { return inspection }
         if safetyProfile == .repoWorktree {
-            return validateHardProtection(path: PlatformPath.normalize(url))
+            let inBuildArtifact = worktreeRoot.map {
+                isInsideRebuildableBuildArtifact(url, relativeTo: $0)
+            } ?? false
+            return validateHardProtection(
+                path: PlatformPath.normalize(url),
+                allowUserOverride: inBuildArtifact
+            )
         }
         if allowUserOverride || safetyProfile == .ephemeralWorkspace {
             return validateHardProtection(path: PlatformPath.normalize(url), allowUserOverride: true)
@@ -552,9 +558,8 @@ public struct SafetyGuard: Sendable {
         return .allowed
     }
 
-    /// 识别位于常见可重建构建/依赖缓存目录内的 `.git`（例如 SwiftPM `.build/checkouts/<pkg>/.git`、
-    /// `node_modules/.../.git`、`target/.../.git`），避免把构建产物中的依赖检出误判为用户嵌套仓库或子模块。
-    private func isInsideRebuildableDependencyCache(_ url: URL, relativeTo root: URL) -> Bool {
+    /// 返回 `url` 父目录相对于 `root` 的小写路径段；若不在 `root` 之内则返回空数组。
+    private func relativeParentSegments(of url: URL, relativeTo root: URL) -> [String] {
         let caseInsensitive = platform.pathsAreCaseInsensitive
         let normalizedRoot = PlatformPath.comparisonKey(PlatformPath.normalize(root), caseInsensitive: caseInsensitive)
         let normalizedParent = PlatformPath.comparisonKey(
@@ -562,22 +567,51 @@ public struct SafetyGuard: Sendable {
             caseInsensitive: caseInsensitive
         )
         let prefix = normalizedRoot.hasSuffix("/") ? normalizedRoot : normalizedRoot + "/"
-        guard normalizedParent.hasPrefix(prefix) else { return false }
+        guard normalizedParent.hasPrefix(prefix) else { return [] }
         let relative = normalizedParent.dropFirst(prefix.count)
-        let segments = relative.split(separator: "/").map { $0.lowercased() }
+        return relative.split(separator: "/").map { $0.lowercased() }
+    }
+
+    /// 识别位于常见可重建依赖缓存目录内的 `.git`（例如 SwiftPM `.build/checkouts/<pkg>/.git`、
+    /// `node_modules/.../.git`、`target/.../.git`），避免把构建产物中的依赖检出误判为用户嵌套仓库或子模块。
+    private func isInsideRebuildableDependencyCache(_ url: URL, relativeTo root: URL) -> Bool {
+        let segments = relativeParentSegments(of: url, relativeTo: root)
         guard !segments.isEmpty else { return false }
-        if segments.count >= 2, segments[0] == ".build",
-           segments[1] == "checkouts" || segments[1] == "repositories" {
-            return true
+        for index in segments.indices {
+            let segment = segments[index]
+            if Self.rebuildableDependencyCacheAncestors.contains(segment) {
+                return true
+            }
+            if segment == ".build", index + 1 < segments.count,
+               segments[index + 1] == "checkouts" || segments[index + 1] == "repositories" {
+                return true
+            }
+            if segment == ".yarn", index + 1 < segments.count,
+               segments[index + 1] == "cache" || segments[index + 1] == "unplugged" {
+                return true
+            }
+            if segment == "target", index + 1 < segments.count {
+                return true
+            }
         }
-        let cacheAncestors: Set<String> = [
-            "node_modules", ".pnpm", "pods", "deriveddata", ".venv", "venv", ".tox"
-        ]
-        if segments.contains(where: { cacheAncestors.contains($0) }) {
-            return true
-        }
-        if segments.count >= 2, segments[0] == "target" {
-            return true
+        return false
+    }
+
+    /// 识别位于可重建构建产物或第三方依赖目录内的后代条目（如 `.build/`、`node_modules/`、`target/`、`dist/` 等）。
+    /// 在 `.repoWorktree` 档位下，这些目录内的编译索引、依赖源码与打包产物不参与凭据关键词/客户端存储名等启发式拦截，
+    /// 但仍保持系统凭据目录（`.ssh`/`.gnupg`/`keychains`）、`.sock`、特殊系统节点、跨挂载卷与平台硬护栏检查。
+    private func isInsideRebuildableBuildArtifact(_ url: URL, relativeTo root: URL) -> Bool {
+        let segments = relativeParentSegments(of: url, relativeTo: root)
+        guard !segments.isEmpty else { return false }
+        for index in segments.indices {
+            let segment = segments[index]
+            if Self.rebuildableBuildArtifactAncestors.contains(segment) || segment.hasPrefix("cmake-build-") {
+                return true
+            }
+            if segment == ".yarn", index + 1 < segments.count,
+               segments[index + 1] == "cache" || segments[index + 1] == "unplugged" {
+                return true
+            }
         }
         return false
     }
@@ -938,6 +972,24 @@ public struct SafetyGuard: Sendable {
 
     private static let credentialExtensions: Set<String> = [
         "keychain", "keychain-db", "pem", "p12", "pfx", "key", "jks", "keystore", "kdbx"
+    ]
+
+    /// 常见可重建第三方依赖缓存目录（其内部的 `.git` 不视为用户嵌套仓库）。
+    private static let rebuildableDependencyCacheAncestors: Set<String> = [
+        "node_modules", ".pnpm", ".pnpm-store", "pods", "carthage", "bower_components",
+        "deriveddata", ".venv", "venv", ".tox", ".nox"
+    ]
+
+    /// 常见可重建构建产物、编译索引与依赖目录（`.repoWorktree` 下不对其内部文件应用凭据关键词/客户端存储名启发式拦截）。
+    private static let rebuildableBuildArtifactAncestors: Set<String> = [
+        ".build", ".swiftpm", "deriveddata", "pods", "carthage",
+        "node_modules", ".pnpm", ".pnpm-store", "bower_components", "vendor",
+        "target", ".gradle", ".mvn",
+        "dist", "build", "out",
+        ".next", ".nuxt", ".svelte-kit", ".astro", ".output", ".turbo", ".vite",
+        ".parcel-cache", ".angular", ".cache", ".webpack", ".rollup.cache",
+        "coverage", ".nyc_output", "playwright-report", "test-results",
+        ".venv", "venv", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".tox", ".nox", ".eggs"
     ]
 }
 

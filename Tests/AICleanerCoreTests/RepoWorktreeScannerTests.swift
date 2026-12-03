@@ -99,6 +99,61 @@ final class RepoWorktreeScannerTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(blockedNested.sizeBytes, 2048)
     }
 
+    func testIgnoresBuildAndDependencyArtifactHeuristicsWhileKeepingSystemAndSourceProtection() throws {
+        let fixture = try Fixture()
+        defer { fixture.sandbox.cleanup() }
+
+        let buildWorktree = try fixture.addWorktree(".worktrees/with-build-artifacts", branch: "build-artifacts")
+        let allowedArtifactFiles = [
+            ".build/arm64-apple-macosx/debug/index/store/v5/records/AM/KeychainCore.h-1RKKQWJBJXMAM",
+            ".build/checkouts/Sparkle/Tests/Resources/test-pubkey.pem",
+            "apps/desktop/node_modules/jsdom/lib/jsdom/living/webstorage/index.js",
+            "apps/desktop/node_modules/caniuse-lite/data/features/passwordrules.js",
+            "apps/desktop/src-tauri/target/debug/deps/liboauth2.rlib",
+            "apps/desktop/src-tauri/target/debug/build/dep/.git/HEAD",
+            "apps/desktop/dist/credential-helper.js"
+        ]
+        for relative in allowedArtifactFiles {
+            let fileURL = buildWorktree.appendingPathComponent(relative)
+            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("artifact".utf8).write(to: fileURL)
+        }
+
+        let sshInBuildWorktree = try fixture.addWorktree(".worktrees/with-ssh-in-build", branch: "ssh-in-build")
+        let sshFile = sshInBuildWorktree.appendingPathComponent(".build/.ssh/id_rsa")
+        try FileManager.default.createDirectory(at: sshFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("key".utf8).write(to: sshFile)
+
+        let sockInDepsWorktree = try fixture.addWorktree(".worktrees/with-sock-in-deps", branch: "sock-in-deps")
+        let sockFile = sockInDepsWorktree.appendingPathComponent("node_modules/agent.sock")
+        try FileManager.default.createDirectory(at: sockFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("sock".utf8).write(to: sockFile)
+
+        let sourceSecretWorktree = try fixture.addWorktree(".worktrees/with-source-env", branch: "source-env")
+        let sourceEnv = sourceSecretWorktree.appendingPathComponent("apps/desktop/.env")
+        try FileManager.default.createDirectory(at: sourceEnv.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("TOKEN=1".utf8).write(to: sourceEnv)
+
+        let root = RepoRoot(displayName: "Repos", path: PlatformPath.normalize(fixture.repo.deletingLastPathComponent()))
+        let report = fixture.scan(repoRoots: [root])
+        let items = Dictionary(uniqueKeysWithValues: report.allDisplayedItems.map { ($0.fileName, $0) })
+
+        let cleanableBuild = try XCTUnwrap(items["with-build-artifacts"])
+        XCTAssertNil(cleanableBuild.hardProtectionReason)
+        XCTAssertTrue(cleanableBuild.isCleanable)
+
+        XCTAssertEqual(items["with-ssh-in-build"]?.hardProtectionMessage?.key, "core.workspace.protectedContents")
+        XCTAssertEqual(items["with-sock-in-deps"]?.hardProtectionMessage?.key, "core.workspace.protectedContents")
+        XCTAssertEqual(items["with-source-env"]?.hardProtectionMessage?.key, "core.workspace.protectedContents")
+
+        // Verify trash-time recursive validation agrees with scan-time inspection.
+        let trash = RecordingTrash(root: try fixture.sandbox.createDirectory(relativeToHome: "trash"))
+        let result = TrashCleaner(platform: fixture.platform, performer: trash).trash(items: [cleanableBuild])
+        XCTAssertEqual(result.trashedCount, 1)
+        XCTAssertTrue(result.failedItems.isEmpty)
+        XCTAssertTrue(result.skippedProtectedItems.isEmpty)
+    }
+
     func testCleanupRechecksProjectProtectionAndOnlyTrashesSelectedRegistration() throws {
         let fixture = try Fixture()
         defer { fixture.sandbox.cleanup() }

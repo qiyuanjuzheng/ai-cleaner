@@ -1,5 +1,19 @@
 ## [Unreleased]
 
+## [v2.2.0] - 2026-12-03
+
+### 新增
+
+- Feat/in repo ai worktree cleanup (#99)
+
+### 修复
+
+- **desktop**：整理会话分组头部操作区与体积列布局 (AICL-48) (#97)
+
+### 优化与变更
+
+- stabilize Windows worktree checks (#100)
+
 ## [v2.1.1] - 2026-12-02
 
 ### 修复

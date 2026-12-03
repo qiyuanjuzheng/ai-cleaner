@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { buildVirtualRows, computeNeededPages, ITEMS_PAGE_SIZE } from './virtualRows';
-import type { ItemGroupDTO, ProjectItemGroupDTO } from '../rpc/types';
+import {
+  applyItemToggle,
+  areItemGroupsEqual,
+  areProjectGroupsEqual,
+  buildVirtualRows,
+  computeNeededPages,
+  ITEMS_PAGE_SIZE,
+  type ItemPage,
+} from './virtualRows';
+import type { CleanableItemDTO, ItemGroupDTO, ProjectItemGroupDTO } from '../rpc/types';
 
 describe('virtualRows for 5,000+ items', () => {
   const largeGroups: ItemGroupDTO[] = [
@@ -90,23 +98,90 @@ describe('virtualRows for 5,000+ items', () => {
       { ...projectGroups[0], itemCount: 2 * ITEMS_PAGE_SIZE },
       projectGroups[1],
     ], collapsed);
-    expect(computeNeededPages(largeCollapsed, 0, 2, new Set(), new Set())).toEqual([2]);
+    expect(computeNeededPages(largeCollapsed, 0, 2, 401)).toEqual([2]);
+
+    const collapsedBetweenVisibleItems = buildVirtualRows(largeGroups, [
+      { ...projectGroups[0], projectId: 'workspace:/Users/test/before', itemCount: 1 },
+      { ...projectGroups[0], itemCount: 4000 },
+      projectGroups[1],
+    ], collapsed);
+    expect(computeNeededPages(collapsedBetweenVisibleItems, 0, 4, 4002)).toEqual([0, 20]);
   });
 
-  it('computes visible and prefetch pages without duplicating loaded or in-flight pages', () => {
+  it('prioritizes visible pages over overscan and prefetch pages', () => {
     const rows = buildVirtualRows(largeGroups);
-    const loaded = new Set<number>([0]);
-    const inFlight = new Set<number>([1]);
 
-    // Visible around global index 0..30 => pages 0 and 1 already handled
-    expect(computeNeededPages(rows, 0, 30, loaded, inFlight, ITEMS_PAGE_SIZE)).toEqual([]);
+    // The viewport starts on page 1, with some buffered rows from page 0.
+    expect(computeNeededPages(rows, 194, 220, 5500, 201)).toEqual([1, 0, 2]);
+    expect(computeNeededPages(rows, 2501, 2530, 5500)).toEqual([12, 13]);
+    expect(computeNeededPages(rows, rows.length - 20, rows.length - 1, 5500)).toEqual([27]);
+  });
+});
 
-    // Scrolled to middle around item ~2500 (page 12, prefetch page 13)
-    const middleNeeded = computeNeededPages(rows, 2_501, 2_530, loaded, inFlight, ITEMS_PAGE_SIZE);
-    expect(middleNeeded).toEqual([12, 13]);
+describe('applyItemToggle and group structural equality', () => {
+  const itemA = { id: 'a', selected: false } as CleanableItemDTO;
+  const itemB = { id: 'b', selected: false } as CleanableItemDTO;
+  const itemC = { id: 'c', selected: true } as CleanableItemDTO;
 
-    // Near end of list (item 5499 => page 27, no page 28)
-    const endNeeded = computeNeededPages(rows, rows.length - 20, rows.length - 1, loaded, inFlight, ITEMS_PAGE_SIZE);
-    expect(endNeeded).toEqual([27]);
+  it('patches only the toggled item across consecutive revisions while preserving sibling references', () => {
+    const page1Items = [itemC];
+    const initial: ReadonlyMap<number, ItemPage> = new Map([
+      [0, { items: [itemA, itemB], selectionRevision: 0 }],
+      [1, { items: page1Items, selectionRevision: 0 }],
+    ]);
+
+    const rev1 = applyItemToggle(initial, 'a', 0, 1);
+    expect(rev1.get(0)?.selectionRevision).toBe(1);
+    expect(rev1.get(0)?.items[0].selected).toBe(true);
+    expect(rev1.get(0)?.items[1]).toBe(itemB);
+    expect(rev1.get(1)?.items).toBe(page1Items);
+    expect(rev1.get(1)?.selectionRevision).toBe(1);
+
+    // Rapid second toggle on the same item flips true -> false based on current state
+    const rev2 = applyItemToggle(rev1, 'a', 1, 2);
+    expect(rev2.get(0)?.items[0].selected).toBe(false);
+    expect(rev2.get(0)?.items[1]).toBe(itemB);
+
+    // Risk confirmation sets explicit selected = true
+    const rev3 = applyItemToggle(rev2, 'b', 2, 3, true);
+    expect(rev3.get(0)?.items[1].selected).toBe(true);
+
+    // Mismatched revision returns the exact original map reference
+    expect(applyItemToggle(rev3, 'a', 1, 2)).toBe(rev3);
+  });
+
+  it('compares item and project group summaries structurally', () => {
+    const g1: ItemGroupDTO[] = [
+      { recommendation: 'recommended', itemCount: 58, totalBytes: 1000, allBulkSelected: false },
+    ];
+    const g2: ItemGroupDTO[] = [
+      { recommendation: 'recommended', itemCount: 58, totalBytes: 1000, allBulkSelected: false },
+    ];
+    const g3: ItemGroupDTO[] = [
+      { recommendation: 'recommended', itemCount: 58, totalBytes: 1000, allBulkSelected: true },
+    ];
+    expect(areItemGroupsEqual(g1, g2)).toBe(true);
+    expect(areItemGroupsEqual(g1, g3)).toBe(false);
+
+    const p1: ProjectItemGroupDTO[] = [
+      {
+        projectId: 'p',
+        name: 'proj',
+        workspacePath: '/proj',
+        itemCount: 3,
+        totalBytes: 300,
+        bulkSelectableCount: 3,
+        individualOnlyCount: 0,
+        allBulkSelected: false,
+        selectedCount: 1,
+        isProtected: false,
+      },
+    ];
+    const p2 = [{ ...p1[0] }];
+    const p3 = [{ ...p1[0], selectedCount: 2 }];
+    expect(areProjectGroupsEqual(p1, p2)).toBe(true);
+    expect(areProjectGroupsEqual(p1, p3)).toBe(false);
+    expect(areProjectGroupsEqual(undefined, undefined)).toBe(true);
+    expect(areProjectGroupsEqual(p1, undefined)).toBe(false);
   });
 });

@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## [v2.3.1] - 2026-12-03
+
+### 修复
+
+- AICL-54 修复更新弹窗日志截断和滚动 (#111)
+- **core**：ignore build and dependency artifact heuristics in repo worktrees (#112)
+- AICL-53 将通用引擎中的客户端特判迁移到 Client Pack (#109)
+
 ## [v2.3.0] - 2026-12-03
 
 ### 新增

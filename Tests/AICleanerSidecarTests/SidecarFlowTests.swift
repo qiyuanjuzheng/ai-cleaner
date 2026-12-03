@@ -1,7 +1,7 @@
 @testable import AICleanerCore
 import Foundation
 import XCTest
-@testable import AICleanerSidecar
+@testable import AICleanerSidecarKit
 
 final class SidecarFlowTests: XCTestCase {
     func testScansSelectsPreviewsAndMovesAnIsolatedFileToTrash() async throws {
@@ -45,6 +45,27 @@ final class SidecarFlowTests: XCTestCase {
         let history = try await client.call("history.list")
         XCTAssertEqual(history["records"]?.array?.first?["freedBytes"], .integer(7))
         try await client.expectError(-32006, from: "trash.execute", params)
+    }
+
+    func testDispatchesOnlyExplicitProMethodsAfterHandshake() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let commercial = TestClient(platform: fixture.platform, extensionMethods: [
+            "pro.vault.echo": { params, _ in params["text"] ?? .null },
+            "core.ping": { _, _ in .string("override") },
+            "fs.remove": { _, _ in .string("unrelated") },
+        ])
+        try await commercial.expectError(-32000, from: "pro.vault.echo")
+        try await commercial.handshake()
+        let echoed = try await commercial.call("pro.vault.echo", ["text": .string("hello")])
+        XCTAssertEqual(echoed, .string("hello"))
+        let ping = try await commercial.call("core.ping")
+        XCTAssertEqual(ping, .object([:]))
+        try await commercial.expectError(-32601, from: "fs.remove")
+        try await commercial.expectError(-32601, from: "pro.vault.other")
+
+        try await fixture.client.handshake()
+        try await fixture.client.expectError(-32601, from: "pro.vault.echo")
     }
 
     func testInvalidatesPreviewOnSelectionChangeAndRejectsChangedFile() async throws {
@@ -1310,9 +1331,11 @@ private final class TestClient {
     private var nextID: Int64 = 0
 
     init(platform: any PlatformAdapter, scanner: (any ScanPerforming)? = nil,
+         extensionMethods: [String: SidecarExtensionHandler] = [:],
          legacyAppearance: @escaping @Sendable () -> AppearanceMode? = { nil }) {
         let messages = self.messages
-        server = SidecarServer(platform: platform, scanner: scanner, legacyAppearance: legacyAppearance) { message in
+        server = SidecarServer(platform: platform, scanner: scanner, legacyAppearance: legacyAppearance,
+                               extensionMethods: extensionMethods) { message in
             messages.withLock { $0.append(message) }
         }
     }

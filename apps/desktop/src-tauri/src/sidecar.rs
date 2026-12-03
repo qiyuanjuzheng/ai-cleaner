@@ -82,6 +82,7 @@ struct RunningSidecar {
 }
 
 pub struct SidecarManager {
+    extension_methods: &'static [&'static str],
     binary_override: Option<PathBuf>,
     env_overrides: Vec<(String, String)>,
     process: Arc<Mutex<Option<RunningSidecar>>>,
@@ -94,6 +95,7 @@ pub struct SidecarManager {
 impl SidecarManager {
     pub fn new(binary_override: Option<PathBuf>) -> Self {
         Self {
+            extension_methods: &[],
             binary_override,
             env_overrides: Vec::new(),
             process: Arc::new(Mutex::new(None)),
@@ -102,6 +104,20 @@ impl SidecarManager {
             notification_sink: Arc::new(Mutex::new(None)),
             last_handshake_params: Arc::new(Mutex::new(None)),
         }
+    }
+
+    /// Adds individual method names from the distribution's build configuration.
+    pub fn with_extension_methods(mut self, methods: &'static [&'static str]) -> Self {
+        self.extension_methods = methods;
+        self
+    }
+
+    fn allows_method(&self, method: &str) -> bool {
+        is_allowed_method(method)
+            || (method.starts_with("pro.")
+                && method.len() > 4
+                && !method.contains('*')
+                && self.extension_methods.contains(&method))
     }
 
     #[cfg(test)]
@@ -320,7 +336,7 @@ impl SidecarManager {
     }
 
     pub async fn request(&self, method: &str, params: Value) -> Result<Value, RpcErrorPayload> {
-        if !is_allowed_method(method) {
+        if !self.allows_method(method) {
             return Err(RpcErrorPayload {
                 code: -32601,
                 message: format!("Method not allowed by host whitelist: {method}"),
@@ -513,6 +529,20 @@ mod tests {
         assert!(!is_allowed_method("fs.remove"));
         assert!(!is_allowed_method("shell.exec"));
         assert!(!is_allowed_method("core.unknown"));
+    }
+
+    #[tokio::test]
+    async fn extensions_require_exact_pro_method_names() {
+        let manager = SidecarManager::new(None)
+            .with_extension_methods(&["pro.vault.echo", "fs.remove"]);
+        assert!(manager.allows_method("core.ping"));
+        assert!(manager.allows_method("pro.vault.echo"));
+        assert!(!manager.allows_method("pro.vault.other"));
+        for method in ["fs.remove", "pro.vault.*", "pro.vault.other"] {
+            let error = manager.request(method, json!({})).await.unwrap_err();
+            assert_eq!(error.code, -32601);
+        }
+        assert!(!SidecarManager::new(None).allows_method("pro.vault.echo"));
     }
 
     #[tokio::test]

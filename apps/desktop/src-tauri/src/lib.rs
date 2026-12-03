@@ -2,6 +2,7 @@ pub mod menu;
 pub mod plugins;
 pub mod reveal;
 pub mod sidecar;
+#[cfg(feature = "updater")]
 mod updater;
 
 use std::sync::Arc;
@@ -168,20 +169,34 @@ fn host_platform() -> &'static str {
 }
 
 pub fn run() {
-    let sidecar = Arc::new(SidecarManager::new(None));
+    run_with_extensions(tauri::Builder::default(), tauri::generate_context!(), &[]);
+}
+
+/// Boots the shared host with a distribution's Tauri context and exact `pro.*` RPC names.
+/// Add distribution-specific behavior through builder plugins. The host owns setup and IPC handlers.
+pub fn run_with_extensions(
+    builder: tauri::Builder<tauri::Wry>,
+    context: tauri::Context<tauri::Wry>,
+    extension_methods: &'static [&'static str],
+) {
+    let sidecar = Arc::new(SidecarManager::new(None).with_extension_methods(extension_methods));
     let sidecar_for_exit = Arc::clone(&sidecar);
 
-    let context = tauri::generate_context!();
-    let mut builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
-    if updater::is_plugin_configured(context.config()) {
-        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
-    }
+    let builder = builder.plugin(tauri_plugin_dialog::init());
+    #[cfg(feature = "updater")]
+    let builder = {
+        let builder = builder.manage(updater::PendingUpdate::default());
+        if updater::is_plugin_configured(context.config()) {
+            builder.plugin(tauri_plugin_updater::Builder::new().build())
+        } else {
+            builder
+        }
+    };
 
     let app = builder
         .manage(HostState {
             sidecar: Arc::clone(&sidecar),
         })
-        .manage(updater::PendingUpdate::default())
         .setup(move |app| {
             let handle = app.handle().clone();
             sidecar.set_notification_sink(Arc::new(move |payload| {
@@ -214,8 +229,11 @@ pub fn run() {
             host_platform,
             set_window_scheme,
             set_app_locale,
+            #[cfg(feature = "updater")]
             updater::check_for_updates,
+            #[cfg(feature = "updater")]
             updater::install_update,
+            #[cfg(feature = "updater")]
             updater::open_releases_page,
             plugins::plugins_fetch_registry,
             plugins::plugins_install_from_registry,

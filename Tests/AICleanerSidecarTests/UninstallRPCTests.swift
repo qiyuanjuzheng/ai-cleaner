@@ -1,5 +1,5 @@
 import AICleanerCore
-@testable import AICleanerSidecar
+@testable import AICleanerSidecarKit
 import Foundation
 import XCTest
 

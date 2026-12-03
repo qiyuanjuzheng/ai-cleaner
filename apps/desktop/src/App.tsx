@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { AlertTriangle, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { AppExtensions, AppSelection } from './appExtensions';
 import { AddCustomDirectoryModal } from './components/AddCustomDirectoryModal';
 import { AuroraBackdrop } from './components/AuroraBackdrop';
 import { BottomActionBar } from './components/BottomActionBar';
@@ -75,7 +76,6 @@ import type {
   ScanTargetMode,
   ScopeDTO,
   SelectionSummaryDTO,
-  SidebarSelection,
   TrashPreviewResponse,
 } from './rpc/types';
 import { CleanupHistoryView } from './views/CleanupHistoryView';
@@ -84,6 +84,8 @@ import { ItemListView } from './views/ItemListView';
 import { PluginsView } from './views/PluginsView';
 import { ProjectSessionsView } from './views/ProjectSessionsView';
 import { WorktreesView } from './views/WorktreesView';
+
+const OVERVIEW_SELECTION = { kind: 'allClients' } as const;
 
 const EMPTY_SELECTION: SelectionSummaryDTO = {
   selectionRevision: 0,
@@ -97,6 +99,7 @@ export const AUTO_UPDATE_CHECK_DELAY_MS = 4000;
 
 interface AppProps {
   client?: CoreClient;
+  extensions?: AppExtensions;
   /**
    * `main.tsx` 中 `bootTheme` 的结果：首帧的平台与外观以它为准。`initialState` 与 `lateSettings`
    * 交给 ThemeProvider，首次渲染不会覆盖已应用的主题。
@@ -119,7 +122,7 @@ function rectCenter(rect: DOMRect): { x: number; y: number } {
   return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
 }
 
-export function App({ client, boot }: AppProps) {
+export function App({ client, boot, extensions }: AppProps) {
   const core = useMemo(() => client ?? new CoreClient(), [client]);
 
   // ThemeProvider 只在挂载时读取这两项。
@@ -167,7 +170,7 @@ export function App({ client, boot }: AppProps) {
         lateSettings={bootSettings.lateSettings}
         seasonalPromptYear={bootSettings.seasonalPromptYear}
       >
-        <AppContent core={core} initialPlatform={boot?.platform ?? null} />
+        <AppContent core={core} initialPlatform={boot?.platform ?? null} extensions={extensions} />
       </ThemeProvider>
     </LocaleProvider>
   );
@@ -176,9 +179,10 @@ export function App({ client, boot }: AppProps) {
 interface AppContentProps {
   core: CoreClient;
   initialPlatform: PlatformKind | null;
+  extensions?: AppExtensions;
 }
 
-function AppContent({ core, initialPlatform }: AppContentProps) {
+function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   const { locale, t, localizeItem, localizeError } = useI18n();
   const theme = useThemeController();
   // 窗口隐藏时在根元素设置 data-window-hidden，暂停循环与装饰动画（需求 6.14、9.16）。
@@ -189,7 +193,16 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
 
   const [platform, setPlatform] = useState<PlatformKind>(() => initialPlatform ?? 'macos');
 
-  const [sidebarSelection, setSidebarSelection] = useState<SidebarSelection>({ kind: 'allClients' });
+  const [selection, setSidebarSelection] = useState<AppSelection>(OVERVIEW_SELECTION);
+  const extensionPage = selection.kind === 'extension'
+    ? extensions?.pages?.find((page) => page.id === selection.pageId)
+    : undefined;
+  const sidebarSelection: AppSelection = selection.kind === 'extension' && !extensionPage
+    ? OVERVIEW_SELECTION
+    : selection;
+  const ExtensionPage = extensionPage?.Component;
+  const ExtensionToolbarAction = extensions?.ToolbarAction;
+  const updatesEnabled = extensions?.updatesEnabled ?? true;
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [isUpdating, setIsUpdating] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateAvailableResult | null>(null);
@@ -828,7 +841,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
   // Actions
   const handleCheckUpdates = useCallback(
     async ({ silent = false }: { silent?: boolean } = {}) => {
-      if (isScanning || isCleaning || isUpdating || isInstallingUpdate) return;
+      if (!updatesEnabled || isScanning || isCleaning || isUpdating || isInstallingUpdate) return;
       setErrorBanner(null);
       setIsUpdating(true);
       try {
@@ -854,20 +867,20 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
         setIsUpdating(false);
       }
     },
-    [isCleaning, isInstallingUpdate, isScanning, isUpdating, localizeError, showToast, t]
+    [isCleaning, isInstallingUpdate, isScanning, isUpdating, localizeError, showToast, t, updatesEnabled]
   );
 
   // 启动后静默检查一次更新：有新版本才弹窗，其余结果（含失败）不打扰用户。
   const autoUpdateCheckFiredRef = useRef(false);
   useEffect(() => {
-    if (autoUpdateCheckFiredRef.current) return;
+    if (!updatesEnabled || autoUpdateCheckFiredRef.current) return;
     const timer = setTimeout(() => {
       if (autoUpdateCheckFiredRef.current) return;
       autoUpdateCheckFiredRef.current = true;
       void handleCheckUpdates({ silent: true });
     }, AUTO_UPDATE_CHECK_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [handleCheckUpdates]);
+  }, [handleCheckUpdates, updatesEnabled]);
 
   const handleInstallUpdate = useCallback(async () => {
     if (!updateInfo || isInstallingUpdate) return;
@@ -904,9 +917,10 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
     if (
       sidebarSelection.kind === 'history' ||
       sidebarSelection.kind === 'excluded' ||
-      sidebarSelection.kind === 'plugins'
+      sidebarSelection.kind === 'plugins' ||
+      sidebarSelection.kind === 'extension'
     ) {
-      setSidebarSelection({ kind: 'allClients' });
+      setSidebarSelection(OVERVIEW_SELECTION);
     }
     try {
       const res = await core.startScan();
@@ -1428,7 +1442,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
 
   // 侧边栏视图标识（需求 9.4）：只随侧边栏选择变化，不随筛选/排序变化，
   // 详情视图容器以它为 key 重新挂载以播放进入动画。
-  const viewKey = `${sidebarSelection.kind}:${'clientId' in sidebarSelection ? sidebarSelection.clientId : ''}`;
+  const viewKey = `${sidebarSelection.kind}:${extensionPage?.id ?? ('clientId' in sidebarSelection ? sidebarSelection.clientId : '')}`;
 
   const viewportKey = `${sidebarSelection.kind}-${'clientId' in sidebarSelection ? sidebarSelection.clientId : ''}-${filter.category ?? ''}-${filter.recommendation ?? ''}-${filter.age ?? ''}-${filter.search ?? ''}-${sortOrder}-${activeGroupBy}`;
 
@@ -1437,6 +1451,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
     <div className="app-shell">
       {ThemeDecoration ? <ThemeDecoration key={theme.resolved.key} /> : null}
       <Sidebar
+        extensionPages={extensions?.pages}
         selection={sidebarSelection}
         onSelect={(next) => {
           setSidebarSelection(next);
@@ -1479,6 +1494,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
             isCleaning={isCleaning}
             isUpdating={isUpdating}
             platform={platform}
+            extensionAction={ExtensionToolbarAction && <ExtensionToolbarAction core={core} platform={platform} />}
           />
 
           {errorBanner && (
@@ -1518,9 +1534,10 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
           )}
 
           <div key={viewKey} className="detail-view motion-view-enter" data-view={sidebarSelection.kind} data-testid="detail-view">
+          {ExtensionPage && <ExtensionPage core={core} platform={platform} />}
           <ItemListView
             visible={isListPage}
-            selection={sidebarSelection}
+            selection={sidebarSelection.kind === 'extension' ? OVERVIEW_SELECTION : sidebarSelection}
             reportSummary={reportSummary}
             activeClient={activeClient}
             scopeStats={scopeStats}
@@ -1767,7 +1784,7 @@ function AppContent({ core, initialPlatform }: AppContentProps) {
         )}
       </Presence>
 
-      <Presence present={updateInfo !== null}>
+      <Presence present={updatesEnabled && updateInfo !== null}>
         {updateInfo && (
           <UpdateModal
             info={updateInfo}

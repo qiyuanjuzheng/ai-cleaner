@@ -73,9 +73,13 @@ private struct SandboxOverridePlatformAdapter: PlatformAdapter {
     }
 }
 
-@main
-struct SidecarMain {
-    static func main() async {
+/// Build-time handlers receive the JSON-RPC parameters object and active platform.
+/// Validate each method's fields and keep handlers short so the request loop stays responsive.
+public typealias SidecarExtensionHandler = @Sendable ([String: RPCValue], any PlatformAdapter) throws -> RPCValue
+
+public enum SidecarRuntime {
+    /// Runs the standard sidecar with optional, explicitly registered `pro.*` methods.
+    public static func run(extensionMethods: [String: SidecarExtensionHandler] = [:]) async {
         let env = ProcessInfo.processInfo.environment
         let platform: any PlatformAdapter
         if let rawHome = env["AI_CLEANER_HOME"]?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -99,7 +103,7 @@ struct SidecarMain {
             try? FileHandle.standardError.write(contentsOf: Data(message.utf8))
             exit(1)
         }
-        let server = SidecarServer(platform: platform) { message in
+        let server = SidecarServer(platform: platform, extensionMethods: extensionMethods) { message in
             guard var data = try? JSONEncoder().encode(message) else { return }
             data.append(0x0a)
             try? FileHandle.standardOutput.write(contentsOf: data)

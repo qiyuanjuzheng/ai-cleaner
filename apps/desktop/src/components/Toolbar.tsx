@@ -1,5 +1,6 @@
 import { ChevronDown, Contrast, Ghost, Globe, Loader2, Moon, RefreshCw, Sun } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { localeMetaFor, useI18n } from '../i18n';
 import { formatShortcut } from '../lib/shortcuts';
@@ -28,6 +29,7 @@ interface ToolbarProps {
   isCleaning: boolean;
   isUpdating: boolean;
   platform: PlatformKind;
+  extensionAction?: ReactNode;
 }
 
 export function Toolbar({
@@ -41,6 +43,7 @@ export function Toolbar({
   isCleaning,
   isUpdating,
   platform,
+  extensionAction,
 }: ToolbarProps) {
   const { preference, locale, systemLocale, setLanguage, t } = useI18n();
   const AppearanceIcon = THEME_CHOICE_ICONS[themeChoice];
@@ -182,6 +185,7 @@ export function Toolbar({
           {isScanning ? <Loader2 size={14} className="spin-icon" /> : <RefreshCw size={14} />}
         </button>
       )}
+      {extensionAction}
     </header>
   );
 }

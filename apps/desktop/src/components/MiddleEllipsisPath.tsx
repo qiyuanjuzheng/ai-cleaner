@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { memo, useLayoutEffect, useRef, useState } from 'react';
 import { canvasMeasurer, sharedPathEllipsisCache } from '../lib/pathEllipsis';
 import type { MeasureText } from '../lib/pathEllipsis';
 
@@ -61,7 +61,13 @@ interface MiddleEllipsisPathProps {
  * 测量的是外层容器宽度而非路径文本本身，避免“文本变短 → 宽度变小 → 再次变短”的反馈循环。
  * 没有布局能力的环境（宽度为 0、无 canvas）直接显示完整路径，交给 CSS 截断。
  */
-export function MiddleEllipsisPath({ path, fullPath, suffix, className, title }: MiddleEllipsisPathProps) {
+export const MiddleEllipsisPath = memo(function MiddleEllipsisPath({
+  path,
+  fullPath,
+  suffix,
+  className,
+  title,
+}: MiddleEllipsisPathProps) {
   const containerRef = useRef<HTMLSpanElement | null>(null);
   const pathRef = useRef<HTMLSpanElement | null>(null);
   const suffixRef = useRef<HTMLSpanElement | null>(null);
@@ -116,4 +122,4 @@ export function MiddleEllipsisPath({ path, fullPath, suffix, className, title }:
       </span>
     </span>
   );
-}
+});

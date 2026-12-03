@@ -8,7 +8,7 @@ import {
   ROW_ENTER_STAGGER_MS,
   VirtualizedItemList,
 } from './VirtualizedItemList';
-import { ITEMS_PAGE_SIZE } from '../lib/virtualRows';
+import { ITEMS_PAGE_SIZE, type ItemPage } from '../lib/virtualRows';
 import type { CleanableItemDTO, ItemGroupDTO, ProjectItemGroupDTO } from '../rpc/types';
 
 // jsdom 不做布局：给列表视口一个 620 px 的高度，其余元素为 0。
@@ -51,12 +51,12 @@ function makeItem(index: number): CleanableItemDTO {
   } as unknown as CleanableItemDTO;
 }
 
-function pagesFor(count: number): Map<number, CleanableItemDTO[]> {
-  const pages = new Map<number, CleanableItemDTO[]>();
+function pagesFor(count: number): Map<number, ItemPage> {
+  const pages = new Map<number, ItemPage>();
   for (let i = 0; i < count; i += 1) {
     const page = Math.floor(i / ITEMS_PAGE_SIZE);
-    if (!pages.has(page)) pages.set(page, []);
-    pages.get(page)!.push(makeItem(i));
+    if (!pages.has(page)) pages.set(page, { items: [], selectionRevision: 0 });
+    pages.get(page)!.items.push(makeItem(i));
   }
   return pages;
 }
@@ -68,14 +68,14 @@ function groupsFor(count: number, allBulkSelected = false): ItemGroupDTO[] {
 const noop = () => {};
 
 /** 从 count 个条目中移除 removed 指定的原始序号，模拟排除/清理后的分页数据。 */
-function pagesWithout(count: number, removed: number[]): Map<number, CleanableItemDTO[]> {
-  const pages = new Map<number, CleanableItemDTO[]>();
+function pagesWithout(count: number, removed: number[]): Map<number, ItemPage> {
+  const pages = new Map<number, ItemPage>();
   let position = 0;
   for (let i = 0; i < count; i += 1) {
     if (removed.includes(i)) continue;
     const page = Math.floor(position / ITEMS_PAGE_SIZE);
-    if (!pages.has(page)) pages.set(page, []);
-    pages.get(page)!.push(makeItem(i));
+    if (!pages.has(page)) pages.set(page, { items: [], selectionRevision: 0 });
+    pages.get(page)!.items.push(makeItem(i));
     position += 1;
   }
   return pages;
@@ -93,7 +93,7 @@ function renderList(props: {
       groups={groupsFor(p.count - (p.removed?.length ?? 0), p.allBulkSelected)}
       total={p.count - (p.removed?.length ?? 0)}
       pageItems={p.removed ? pagesWithout(p.count, p.removed) : pagesFor(p.count)}
-      inFlightPages={new Set()}
+      selectionRevision={0}
       onRequestPage={noop}
       onToggleItem={noop}
       onToggleSection={noop}
@@ -295,8 +295,8 @@ describe('row actions (11.9, 11.10)', () => {
         header={<div />}
         groups={groupsFor(1)}
         total={1}
-        pageItems={new Map([[0, [{ ...makeItem(0), selected: true }]]])}
-        inFlightPages={new Set()}
+        pageItems={new Map([[0, { items: [{ ...makeItem(0), selected: true }], selectionRevision: 0 }]])}
+        selectionRevision={0}
         onRequestPage={noop}
         onToggleItem={noop}
         onToggleSection={noop}
@@ -326,8 +326,8 @@ describe('row actions (11.9, 11.10)', () => {
         header={<div />}
         groups={groupsFor(2)}
         total={2}
-        pageItems={new Map([[0, [shortItem, longItem]]])}
-        inFlightPages={new Set()}
+        pageItems={new Map([[0, { items: [shortItem, longItem], selectionRevision: 0 }]])}
+        selectionRevision={0}
         onRequestPage={noop}
         onToggleItem={noop}
         onToggleSection={noop}
@@ -397,8 +397,8 @@ describe('VirtualizedItemList project grouping', () => {
         groups={groupsFor(3)}
         projectGroups={projectGroups}
         total={3}
-        pageItems={new Map([[0, [makeItem(0), makeItem(1), makeItem(2)]]])}
-        inFlightPages={new Set()}
+        pageItems={new Map([[0, { items: [makeItem(0), makeItem(1), makeItem(2)], selectionRevision: 0 }]])}
+        selectionRevision={0}
         onRequestPage={noop}
         onToggleItem={noop}
         onToggleSection={noop}
@@ -469,8 +469,8 @@ describe('VirtualizedItemList project grouping', () => {
         groups={groupsFor(1)}
         projectGroups={projectGroups}
         total={1}
-        pageItems={new Map([[0, [makeItem(0)]]])}
-        inFlightPages={new Set()}
+        pageItems={new Map([[0, { items: [makeItem(0)], selectionRevision: 0 }]])}
+        selectionRevision={0}
         onRequestPage={noop}
         onToggleItem={noop}
         onToggleSection={noop}
@@ -528,8 +528,8 @@ describe('VirtualizedItemList project grouping', () => {
         groups={groupsFor(2)}
         projectGroups={projectGroups}
         total={2}
-        pageItems={new Map([[0, [makeItem(0), makeItem(1)]]])}
-        inFlightPages={new Set()}
+        pageItems={new Map([[0, { items: [makeItem(0), makeItem(1)], selectionRevision: 0 }]])}
+        selectionRevision={0}
         onRequestPage={noop}
         onToggleItem={noop}
         onToggleSection={noop}

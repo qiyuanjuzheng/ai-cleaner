@@ -194,8 +194,7 @@ html[data-window-hidden] *::after {
 /*
  * 列表行进入（需求 9.7、9.13）：VirtualizedItemList 在 listEpoch 变化瞬间，
  * 给视口内已渲染的前 8 行的定位容器 .virtual-row 写 data-enter="a|b"，
- * 并以 --row-enter-delay 按 18 ms 错开。动画作用在其子元素上，
- * 因为 .virtual-row 自身用 transform 定位。滚动挂载的行没有 data-enter。
+ * 并以 --row-enter-delay 按 18 ms 错开。动画作用在子元素上，滚动挂载的行没有 data-enter。
  * 两个同构 keyframes 交替使用，连续 epoch 命中同一行时也会重新播放。
  * fill-mode 用 backwards：延迟期间保持起始帧，结束后不保留 transform。
  */

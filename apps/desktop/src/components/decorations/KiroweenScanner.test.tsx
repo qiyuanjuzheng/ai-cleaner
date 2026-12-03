@@ -68,6 +68,12 @@ describe('OrbitalScannerHero in Kiroween (需求 6.6、6.10)', () => {
     expect(new Set(ORBIT_GHOSTS.map((g) => g.phase)).size).toBe(ORBIT_GHOSTS.length);
     expect(orbits.map((o) => o.style.getPropertyValue('--kw-dur'))).toEqual(ORBIT_GHOSTS.map((g) => `${g.duration}s`));
     expect(orbits.map((o) => o.style.getPropertyValue('--kw-rx'))).toEqual(ORBIT_GHOSTS.map((g) => `${g.rx}px`));
+    const staticXs = orbits.map((o) => Number.parseInt(o.style.getPropertyValue('--kw-static-x'), 10));
+    const staticYs = orbits.map((o) => Number.parseInt(o.style.getPropertyValue('--kw-static-y'), 10));
+    expect(staticXs.some((x) => x < 0)).toBe(true);
+    expect(staticXs.some((x) => x > 0)).toBe(true);
+    expect(staticYs.some((y) => y < 0)).toBe(true);
+    expect(staticYs.some((y) => y > 0)).toBe(true);
   });
   it('draws the decorative parts aria-hidden', () => {
     const { container } = renderScanner();

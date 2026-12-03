@@ -314,10 +314,47 @@ def pe_imports(path: Path) -> list[str]:
     return names
 
 
-def windows_runtime_closure(binary: Path) -> dict:
-    """Walk PE imports and keep the DLLs that ship with the Swift runtime (not system DLLs)."""
-    search = [Path(p) for p in os.environ.get("PATH", "").split(os.pathsep) if p]
+MSVC_CRT_PREFIXES = ("msvcp140", "vcruntime140", "concrt140")
+
+
+def _msvc_crt_search_dirs() -> list[Path]:
+    """Locate official Visual Studio VC++ 14.x CRT redistributable dirs, newest first."""
+    candidates: list[Path] = []
+    redist_env = os.environ.get("VCToolsRedistDir")
+    if redist_env:
+        base = Path(redist_env)
+        for sub in ("x64/Microsoft.VC143.CRT", "x64/Microsoft.VC142.CRT", "x64/Microsoft.VC141.CRT"):
+            d = base / sub
+            if d.is_dir():
+                candidates.append(d)
+
+    for root_var in ("ProgramFiles", "ProgramFiles(x86)"):
+        root = os.environ.get(root_var)
+        if not root:
+            continue
+        vs_root = Path(root) / "Microsoft Visual Studio"
+        if not vs_root.is_dir():
+            continue
+        for crt_dir in sorted(vs_root.glob("*/*/VC/Redist/MSVC/*/x64/Microsoft.VC14*.CRT"), reverse=True):
+            if crt_dir.is_dir():
+                candidates.append(crt_dir)
+
+    seen: set[Path] = set()
+    ordered: list[Path] = []
+    for d in candidates:
+        resolved = d.resolve()
+        if resolved not in seen:
+            seen.add(resolved)
+            ordered.append(d)
+    return ordered
+
+
+def windows_runtime_closure(binary: Path, include_msvc_crt: bool = False) -> dict:
+    """Walk PE imports and keep Swift runtime DLLs (plus app-local MSVC CRT DLLs when requested)."""
+    path_dirs = [Path(p) for p in os.environ.get("PATH", "").split(os.pathsep) if p]
     system_root = Path(os.environ.get("SystemRoot", r"C:\Windows")).resolve()
+    msvc_dirs = _msvc_crt_search_dirs() if include_msvc_crt else []
+    system32 = system_root / "System32"
     seen: dict[str, Path] = {}
     queue = [binary]
     while queue:
@@ -330,13 +367,21 @@ def windows_runtime_closure(binary: Path) -> dict:
             key = dll.lower()
             if key in seen or key.startswith(("api-ms-", "ext-ms-")):
                 continue
-            hit = next((d / dll for d in search if (d / dll).is_file()), None)
+            is_msvc_crt = include_msvc_crt and key.startswith(MSVC_CRT_PREFIXES)
+            if is_msvc_crt:
+                hit = next(
+                    (d / dll for d in [*msvc_dirs, *path_dirs, system32] if (d / dll).is_file()),
+                    None,
+                )
+            else:
+                hit = next((d / dll for d in path_dirs if (d / dll).is_file()), None)
             if hit is None:
                 continue
-            # Keep only what ships with the Swift toolchain / runtime installer; system and
-            # VC++ redistributable DLLs are outside the Swift runtime closure.
-            if hit.resolve().is_relative_to(system_root) or "swift" not in str(hit).lower():
-                continue
+            if not is_msvc_crt:
+                # Keep only what ships with the Swift toolchain / runtime installer; system DLLs
+                # remain outside the Swift runtime closure.
+                if hit.resolve().is_relative_to(system_root) or "swift" not in str(hit).lower():
+                    continue
             seen[key] = hit
             queue.append(hit)
     files = {k: v.stat().st_size for k, v in sorted(seen.items())}

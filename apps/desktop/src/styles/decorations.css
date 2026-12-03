@@ -577,13 +577,14 @@
   transform: rotate(var(--kw-tilt, 0deg));
 }
 .kw-orbit-x {
-  /* 动画被停用（Reduced_Motion）时静止在轨道右端。 */
-  transform: translateX(var(--kw-rx));
+  /* 动画被停用（Reduced_Motion）时分散停在各自轨道的相位落点，避免全部挤在右侧。 */
+  transform: translateX(var(--kw-static-x, var(--kw-rx)));
   will-change: transform;
   animation: kw-orbit-x calc(var(--kw-dur) / 2) cubic-bezier(0.37, 0, 0.63, 1) infinite var(--kw-dir, alternate);
   animation-delay: calc(var(--kw-dur) * var(--kw-phase) * -1);
 }
 .kw-orbit-y {
+  transform: translateY(var(--kw-static-y, 0px));
   opacity: 0.8;
   will-change: transform, opacity;
   animation: kw-orbit-y calc(var(--kw-dur) / 2) cubic-bezier(0.37, 0, 0.63, 1) infinite alternate;

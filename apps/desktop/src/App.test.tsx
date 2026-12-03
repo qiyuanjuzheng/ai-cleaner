@@ -1437,4 +1437,27 @@ describe('App plugin HostError localization', () => {
     expect(banner).toHaveTextContent('插件市场与本地导入仅在桌面客户端环境中可用。');
     expect(banner).not.toHaveTextContent('操作失败，请稍后重试。');
   });
+
+  it('exits scanning state cleanly when scan.cancel returns SCAN_NOT_FOUND', async () => {
+    const { transport } = createMockTransport({ scanCompleteDelayMs: 60_000 });
+    const baseRequest = transport.request.bind(transport);
+    transport.request = (async (method, params) => {
+      if (method === 'scan.cancel') {
+        throw new CoreRpcError({
+          code: -32002,
+          message: 'Scan not found',
+          data: { name: 'SCAN_NOT_FOUND' },
+        });
+      }
+      return baseRequest(method, params);
+    }) as typeof transport.request;
+
+    render(<App client={new CoreClient(transport)} />);
+    fireEvent.click(await screen.findByTestId('start-scan-button'));
+    const cancelBtn = await screen.findByTestId('cancel-scan-button');
+    fireEvent.click(cancelBtn);
+
+    await waitFor(() => expect(screen.getByTestId('start-scan-button')).toBeInTheDocument());
+    expect(screen.queryByTestId('error-banner')).not.toBeInTheDocument();
+  });
 });

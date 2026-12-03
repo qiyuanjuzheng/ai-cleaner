@@ -11,6 +11,20 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const desktopRoot = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(desktopRoot, '../..');
 const distDir = path.join(desktopRoot, 'dist');
+
+/**
+ * Build the Project Space row test id the same way the Swift side does
+ * (`ProjectSpaceIndex` → `PlatformPath.normalize` → `git:<path>`): Windows
+ * drive letters are upper-cased and separators become `/`, POSIX paths are
+ * kept as-is. Node's `path.join` yields `C:\...` on Windows, which never
+ * matches the rendered `projectId`.
+ */
+function projectSpaceRepoTestId(repoPath: string): string {
+  const normalized = process.platform === 'win32'
+    ? repoPath.replace(/\\/g, '/').replace(/^[a-z]:/, (d) => d.toUpperCase())
+    : repoPath;
+  return `project-space-row-git:${normalized}/.git`;
+}
 /**
  * The Kiroween seasonal invitation (Oct 25 – Dec 15) opens on fresh settings and would
  * block clicks. Whenever it shows up, dismiss it so the flow under test keeps going.
@@ -908,8 +922,8 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await expect(page.getByTestId('project-space-view')).toBeVisible();
 
       // Main repo and independent clone appear as two distinct rows
-      const mainRow = page.getByTestId(`project-space-row-git:${mainRepoPath}/.git`);
-      const cloneRow = page.getByTestId(`project-space-row-git:${cloneRepoPath}/.git`);
+      const mainRow = page.getByTestId(projectSpaceRepoTestId(mainRepoPath));
+      const cloneRow = page.getByTestId(projectSpaceRepoTestId(cloneRepoPath));
       await expect(mainRow).toBeVisible();
       await expect(cloneRow).toBeVisible();
       await expect(mainRow.getByTestId('project-space-partial-badge')).toBeVisible();

@@ -37,6 +37,7 @@
           ],
           "anyMarkers": [
             ".gc_meta.json",
+            ".managed_env.json",
             ".multica_sidecar_manifest.json",
             ".task_owner"
           ],
@@ -172,6 +173,7 @@
           ],
           "anyMarkers": [
             ".gc_meta.json",
+            ".managed_env.json",
             ".multica_sidecar_manifest.json",
             ".task_owner"
           ],
@@ -319,6 +321,7 @@
           ],
           "anyMarkers": [
             ".gc_meta.json",
+            ".managed_env.json",
             ".multica_sidecar_manifest.json",
             ".task_owner"
           ],

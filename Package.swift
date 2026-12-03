@@ -3,6 +3,7 @@ import PackageDescription
 
 let products: [Product] = [
     .library(name: "AICleanerCore", targets: ["AICleanerCore"]),
+    .library(name: "AICleanerClientModules", targets: ["AICleanerClientModules"]),
     .library(name: "CSQLite", targets: ["CSQLite"]),
     .library(name: "AICleanerSidecarKit", targets: ["AICleanerSidecarKit"]),
     .executable(name: "aicleaner-core", targets: ["AICleanerSidecarCLI"])
@@ -28,8 +29,15 @@ let targets: [Target] = [
         name: "AICleanerCore",
         dependencies: ["CPlatformSupport", "CSQLite", .product(name: "Logging", package: "swift-log")]
     ),
+    // 内置 client 模块（专属层）：实现核心 `SessionActivityGuard` 契约并携带各 client 专属判定细节，
+    // 与核心通用代码物理分层，核心不依赖本 target。
+    .target(
+        name: "AICleanerClientModules",
+        dependencies: ["AICleanerCore"]
+    ),
     .testTarget(name: "AICleanerCoreTests", dependencies: ["AICleanerCore", "CPlatformSupport", "CSQLite"]),
-    .target(name: "AICleanerSidecarKit", dependencies: ["AICleanerCore", "CPlatformSupport"],
+    .testTarget(name: "AICleanerClientModulesTests", dependencies: ["AICleanerClientModules", "AICleanerCore"]),
+    .target(name: "AICleanerSidecarKit", dependencies: ["AICleanerCore", "AICleanerClientModules", "CPlatformSupport"],
             path: "Sources/AICleanerSidecar", exclude: ["CLI"]),
     .executableTarget(name: "AICleanerSidecarCLI", dependencies: ["AICleanerSidecarKit"],
                       path: "Sources/AICleanerSidecar/CLI"),

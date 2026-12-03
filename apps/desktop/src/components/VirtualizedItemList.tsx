@@ -941,6 +941,19 @@ const ScanItemRow = memo(function ScanItemRow({
               {t('items.row.lockedBadge')}
             </span>
           )}
+
+          {item.isGuardedActiveSession && (
+            <span
+              className="badge-pill"
+              title={safetyText}
+              style={{
+                background: 'color-mix(in srgb, var(--fill-review) 16%, transparent)',
+                color: 'var(--text-review)',
+              }}
+            >
+              {t('items.row.guardedActiveBadge')}
+            </span>
+          )}
         </div>
 
         <div className="item-row-detail">

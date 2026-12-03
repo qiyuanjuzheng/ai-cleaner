@@ -31,6 +31,15 @@ enum RPCWire {
         if let msg = item.preferredTitleMessage { fields["preferredTitleMessage"] = localizedMessage(msg) }
         if let msg = item.safetyNoteMessage { fields["safetyNoteMessage"] = localizedMessage(msg) }
         if let msg = item.hardProtectionMessage { fields["hardProtectionMessage"] = localizedMessage(msg) }
+        if item.isGuardedActiveSession {
+            fields["isGuardedActiveSession"] = .bool(true)
+            fields["sessionGuardReasons"] = .array((item.sessionActivityGuardReasons ?? []).map { reason in
+                var reasonFields: [String: RPCValue] = ["key": .string(reason.key)]
+                if let detail = reason.detail { reasonFields["detail"] = .string(detail) }
+                if let msg = reason.message { reasonFields["message"] = localizedMessage(msg) }
+                return .object(reasonFields)
+            })
+        }
         return .object(fields)
     }
 
@@ -115,7 +124,7 @@ enum RPCWire {
     }
 
     static func cleanup(_ result: CleanupResult) -> RPCValue {
-        .object([
+        var fields: [String: RPCValue] = [
             "trashedItems": .array(result.trashedItems.map { record in
                 .object([
                     "item": item(record.item, selected: []),
@@ -127,6 +136,18 @@ enum RPCWire {
             "failedItems": .array(result.failedItems.map(failure)),
             "trashedCount": .count(result.trashedCount), "freedBytes": .integer(result.freedBytes),
             "completedAt": timestamp(result.completedAt)
+        ]
+        if !result.sessionGuard.isEmpty { fields["sessionGuard"] = sessionGuard(result.sessionGuard) }
+        return .object(fields)
+    }
+
+    static func sessionGuard(_ summary: SessionGuardSummary) -> RPCValue {
+        .object([
+            "guardedActiveSessionCount": .count(summary.guardedActiveSessionCount),
+            "overriddenActiveSessionCount": .count(summary.overriddenActiveSessionCount),
+            "runningLockBlockedCount": .count(summary.runningLockBlockedCount),
+            "guardedActiveSessionNames": .array(summary.guardedActiveSessionNames.map { .string($0) }),
+            "overriddenActiveSessionNames": .array(summary.overriddenActiveSessionNames.map { .string($0) })
         ])
     }
 

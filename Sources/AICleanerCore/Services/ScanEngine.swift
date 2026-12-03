@@ -117,6 +117,11 @@ public struct ScanEngine: ScanPerforming, Sendable {
     public let activeTempDirectoryPath: String?
     /// 可选固定参考时间（便于单元测试确定性验证冷却期与旧会话阈值）
     public let fixedNow: Date?
+    /// 活跃会话守卫注册表（client ID → 归属 client 模块实现的守卫）：
+    /// 扫描引擎在把任何 client 会话目录纳入可清理清单前，先向归属模块查询是否活跃会话；
+    /// 判定为活跃的目录默认排除出清理项并置灰展示，仅在用户显式风险确认后纳入清理。
+    /// 核心引擎不持有任何 client 专属判定细节，具体实现由组合根注入。
+    public let sessionActivityGuards: [String: any SessionActivityGuard]
     private let ownerResolver: (@Sendable (URL) -> Principal?)?
 
     /// 可注入平台及扫描根目录，便于在隔离目录中测试。
@@ -135,6 +140,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
         activeTempDirectoryPath: String? = nil,
         now: Date? = nil,
         ownerUIDResolver: (@Sendable (URL) -> UInt32?)? = nil,
+        sessionActivityGuards: [String: any SessionActivityGuard] = [:],
         platform: any PlatformAdapter = HostPlatformAdapter.shared
     ) {
         let base = safetyGuard?.platform ?? platform
@@ -155,6 +161,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
         self.currentPrincipal = currentUID.map(Principal.uid) ?? base.currentPrincipal
         self.activeTempDirectoryPath = activeTempDirectoryPath
         self.fixedNow = now
+        self.sessionActivityGuards = sessionActivityGuards
         if let ownerUIDResolver {
             self.ownerResolver = { url in ownerUIDResolver(url).map(Principal.uid) }
         } else {
@@ -172,6 +179,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
         gitWorktreeService: GitWorktreeService? = nil,
         staleSessionDays: Int = 14,
         tempCooldownHours: Int = 24,
+        sessionActivityGuards: [String: any SessionActivityGuard] = [:],
         platform: any PlatformAdapter = HostPlatformAdapter.shared
     ) {
         let base = safetyGuard?.platform ?? platform
@@ -191,6 +199,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
             systemTempRoot: roots?.shared,
             userTempRoot: roots?.user,
             activeTempDirectoryPath: base.environmentVariable("TMPDIR"),
+            sessionActivityGuards: sessionActivityGuards,
             platform: base
         )
     }
@@ -770,6 +779,32 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         metadata = SessionItemMetadata(displayName: childURL.lastPathComponent)
                     }
 
+                    // 活跃会话守卫：会话目录纳入可清理清单前，先向归属的 client 模块查询是否活跃会话；
+                    // 判定为活跃的目录默认排除出清理项，置灰归入受保护展示，仅在用户显式风险确认后纳入清理。
+                    if rule.category == .sessions, !profile.isCustom,
+                       let activityGuard = sessionActivityGuards[profile.id] {
+                        let verdict = activityGuard.evaluateActivity(
+                            of: childURL,
+                            modifiedAt: inspection.modifiedAt,
+                            referenceNow: referenceNow
+                        )
+                        if verdict.isActive {
+                            let canonicalChildPath = childURL.standardizedFileURL.path
+                            guard seenProtectedPaths.insert(canonicalChildPath).inserted else { continue }
+                            protectedItems.append(Self.makeGuardedActiveSessionItem(
+                                profile: profile,
+                                rule: rule,
+                                taskURL: childURL,
+                                metadata: metadata,
+                                inspection: inspection,
+                                worktreeInfo: nil,
+                                resolvedWorktreeSubpath: nil,
+                                verdict: verdict
+                            ))
+                            continue
+                        }
+                    }
+
                     let (recommendation, note, requiresIndividualSelection, noteMessage) = resolveRecommendation(
                         rule: rule,
                         url: childURL,
@@ -1146,8 +1181,6 @@ public struct ScanEngine: ScanPerforming, Sendable {
                     }
 
                     let canonicalPath = taskURL.standardizedFileURL.path
-                    guard seenCleanablePaths.insert(canonicalPath).inserted else { continue }
-
                     let hasGCCompletedMarker = (try? platform.identity(at: taskURL.appendingPathComponent(".gc_meta.json"))) != nil
                     let snapshot = inspection.cleanupSnapshot
                     let metadata = sessionReader.taskWorkspaceMetadata(
@@ -1157,6 +1190,32 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         hasGCCompletedMarker: hasGCCompletedMarker,
                         sessionIndex: sessionIndex
                     )
+
+                    // 活跃会话守卫：把任务目录纳入可清理清单前，先向归属的 client 模块查询是否活跃会话；
+                    // 判定为活跃的目录默认排除出清理项，置灰归入受保护展示，仅在用户显式风险确认后纳入清理。
+                    if let activityGuard = sessionActivityGuards[profile.id] {
+                        let verdict = activityGuard.evaluateActivity(
+                            of: taskURL,
+                            modifiedAt: inspection.modifiedAt,
+                            referenceNow: referenceNow
+                        )
+                        if verdict.isActive {
+                            guard seenProtectedPaths.insert(canonicalPath).inserted else { continue }
+                            protectedItems.append(Self.makeGuardedActiveSessionItem(
+                                profile: profile,
+                                rule: rule,
+                                taskURL: taskURL,
+                                metadata: metadata,
+                                inspection: inspection,
+                                worktreeInfo: worktreeInfo,
+                                resolvedWorktreeSubpath: resolvedWorktreeSubpath,
+                                verdict: verdict
+                            ))
+                            continue
+                        }
+                    }
+
+                    guard seenCleanablePaths.insert(canonicalPath).inserted else { continue }
 
                     let (note, noteMessage, requiresIndividual) = Self.resolveTaskWorkspaceGuidance(
                         rule: rule,
@@ -1301,6 +1360,53 @@ public struct ScanEngine: ScanPerforming, Sendable {
     }
 
     // MARK: - Task Workspace Helpers
+
+    /// 构造被活跃会话守卫判定保护的条目：
+    /// - 归入 protectedData 展示（置灰、不参与默认勾选与一键全选）；
+    /// - 不设硬保护原因，保留「我了解风险，仍要清理」的用户显式覆盖入口；
+    /// - 安全说明说明守卫已默认拦截，并列出守卫判定原因供界面本地化展示。
+    private static func makeGuardedActiveSessionItem(
+        profile: AIClientProfile,
+        rule: ScanRule,
+        taskURL: URL,
+        metadata: SessionItemMetadata,
+        inspection: PathInspectionResult,
+        worktreeInfo: GitWorktreeInfo?,
+        resolvedWorktreeSubpath: String?,
+        verdict: SessionActivityVerdict
+    ) -> CleanableItem {
+        let note = "活跃会话守卫：该目录被归属的 AI 客户端模块判定为进行中的会话目录，已默认排除出清理项；确认会话已结束后，可经双重风险确认显式纳入本次清理。"
+        let noteMessage = LocalizedMessage(key: "core.sessionGuard.protectedItemNote")
+        return CleanableItem(
+            clientID: profile.id,
+            clientName: profile.name,
+            ruleID: rule.id,
+            displayName: metadata.displayName,
+            fileName: taskURL.lastPathComponent,
+            url: taskURL,
+            category: .protectedData,
+            recommendation: .notRecommended,
+            safetyNote: note,
+            sizeBytes: inspection.sizeBytes,
+            fileCount: inspection.fileCount,
+            modifiedAt: inspection.modifiedAt,
+            isDirectory: inspection.isDirectory,
+            isCustom: profile.isCustom,
+            hardProtectionReason: nil,
+            requiresIndividualSelection: true,
+            sessionTitle: metadata.title,
+            sessionProjectName: metadata.projectName,
+            exactSessionID: metadata.exactSessionID,
+            projectEvidence: metadata.projectEvidence,
+            isSessionArtifact: metadata.isSessionArtifact,
+            cleanupSnapshot: inspection.cleanupSnapshot,
+            safetyNoteMessage: noteMessage,
+            safetyProfile: rule.safetyProfile,
+            activeLockFileNames: rule.lockFiles,
+            worktreeSubpath: resolvedWorktreeSubpath,
+            sessionActivityGuardReasons: verdict.reasons
+        )
+    }
 
     private struct TaskWorkspaceCandidate {
         let url: URL

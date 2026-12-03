@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+### 新增
+
+- **core**：活跃会话守卫契约（SessionActivityGuard）——扫描期归属 client 判定活跃会话目录（受管标记 + 24h 活跃窗口 + 归属登记表），默认排除出清理清单并置灰，保留「我了解风险，仍要清理」显式覆盖；进程锁在清理前复核拦截并计入统计 (AICL-52)
+- **clients**：Multica client 内置活跃判定模块（AICleanerClientModules target）——`.task_lock`/`.managed_env.json` 标记 + `~/.multica_workspaces*/.task_roots` 任务登记表；核心默认探测实现（MarkerRecencyActivityDetector）供其他内置 client 直接复用
+- **desktop**：守卫条目徽标与清理记录守卫统计（保护 N 个 / 含用户显式覆盖 N 个 / 进程锁拦截 N 个）
+
 ## [v2.2.0] - 2026-12-03
 
 ### 新增

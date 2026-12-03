@@ -74,6 +74,10 @@ public struct TrashCleaner: Sendable {
         var skippedProtected: [CleanupFailure] = []
         var failed: [CleanupFailure] = []
         var trashedBytes: Int64 = 0
+        // 活跃会话守卫生效统计（写入清理记录，便于复盘：本次保护了多少目录、是否含用户显式覆盖）
+        var guardedActiveSessionNames: [String] = []
+        var overriddenActiveSessionNames: [String] = []
+        var runningLockBlockedCount = 0
 
         let catalog = projectCatalog ?? ProjectSessionCatalog(items: items)
         var checkedProjectPaths: Set<String> = []
@@ -104,10 +108,19 @@ public struct TrashCleaner: Sendable {
                 continue
             }
             guard item.isCleanable || isOverride else {
+                if item.isGuardedActiveSession {
+                    guardedActiveSessionNames.append(item.preferredDisplayTitle)
+                }
                 skippedProtected.append(CleanupFailure(
                     item: item,
-                    reason: "该条目已标记为「不建议清理」，未确认风险覆盖前不可移入废纸篓",
-                    reasonMessage: LocalizedMessage(key: "core.cleanup.notRecommendedBlocked")
+                    reason: item.isGuardedActiveSession
+                        ? "活跃会话守卫已默认拦截该目录，未确认风险覆盖前不可移入废纸篓"
+                        : "该条目已标记为「不建议清理」，未确认风险覆盖前不可移入废纸篓",
+                    reasonMessage: LocalizedMessage(
+                        key: item.isGuardedActiveSession
+                            ? "safety.sessionGuard.guardedBlocked"
+                            : "core.cleanup.notRecommendedBlocked"
+                    )
                 ))
                 continue
             }
@@ -136,6 +149,7 @@ public struct TrashCleaner: Sendable {
                 guard (try? platform.identity(at: lockURL))?.kind == .regular else { return false }
                 return platform.hasActiveFileLock(at: lockURL)
             }) {
+                runningLockBlockedCount += 1
                 skippedProtected.append(CleanupFailure(
                     item: item,
                     reason: "任务目录正在被进程使用（检测到活跃锁文件），请等待任务结束后再清理",
@@ -233,7 +247,14 @@ public struct TrashCleaner: Sendable {
                     ))
                     continue
                 }
-                if let detail = snapshot.changeReasonDetail(at: url, platform: platform) {
+                // 用户显式风险确认覆盖的活跃会话目录：扫描后内容持续变化属预期，
+                // 放行内容变化，仅复核根身份（防止路径上已被替换成另一个目录）。
+                if isOverride && item.isGuardedActiveSession {
+                    if let detail = snapshot.rootIdentityChangeReason(at: url, platform: platform) {
+                        failed.append(CleanupFailure(item: item, reason: detail.reason, reasonMessage: detail.localized))
+                        continue
+                    }
+                } else if let detail = snapshot.changeReasonDetail(at: url, platform: platform) {
                     failed.append(CleanupFailure(item: item, reason: detail.reason, reasonMessage: detail.localized))
                     continue
                 }
@@ -283,6 +304,10 @@ public struct TrashCleaner: Sendable {
                 let record = TrashedItemRecord(item: item, resultingTrashURL: resultingURL, trashedBytes: liveSize)
                 trashed.append(record)
                 trashedBytes += record.trashedBytes
+                // 用户显式风险确认覆盖的活跃会话目录：在清理记录中标注「含用户显式覆盖」
+                if isOverride && item.isGuardedActiveSession {
+                    overriddenActiveSessionNames.append(item.preferredDisplayTitle)
+                }
             } catch let trashError as TrashError {
                 failed.append(
                     CleanupFailure(
@@ -308,7 +333,14 @@ public struct TrashCleaner: Sendable {
             skippedProtectedItems: skippedProtected,
             failedItems: failed,
             freedBytes: trashedBytes,
-            completedAt: Date()
+            completedAt: Date(),
+            sessionGuard: SessionGuardSummary(
+                guardedActiveSessionCount: guardedActiveSessionNames.count,
+                overriddenActiveSessionCount: overriddenActiveSessionNames.count,
+                runningLockBlockedCount: runningLockBlockedCount,
+                guardedActiveSessionNames: guardedActiveSessionNames,
+                overriddenActiveSessionNames: overriddenActiveSessionNames
+            )
         )
     }
 

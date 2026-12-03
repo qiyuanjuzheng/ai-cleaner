@@ -39,6 +39,8 @@ public struct CleanupResult: Sendable {
     public let failedItems: [CleanupFailure]
     public let freedBytes: Int64
     public let completedAt: Date
+    /// 活跃会话守卫的生效情况（本次保护了多少目录、是否含用户显式覆盖），供清理记录复盘
+    public let sessionGuard: SessionGuardSummary
 
     public var trashedCount: Int { trashedItems.count }
     public var hasFailures: Bool { !failedItems.isEmpty || !skippedProtectedItems.isEmpty }
@@ -48,12 +50,14 @@ public struct CleanupResult: Sendable {
         skippedProtectedItems: [CleanupFailure],
         failedItems: [CleanupFailure],
         freedBytes: Int64,
-        completedAt: Date = Date()
+        completedAt: Date = Date(),
+        sessionGuard: SessionGuardSummary = .none
     ) {
         self.trashedItems = trashedItems
         self.skippedProtectedItems = skippedProtectedItems
         self.failedItems = failedItems
         self.freedBytes = freedBytes
         self.completedAt = completedAt
+        self.sessionGuard = sessionGuard
     }
 }

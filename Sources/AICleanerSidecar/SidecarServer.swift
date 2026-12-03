@@ -1,3 +1,4 @@
+import AICleanerClientModules
 import AICleanerCore
 import Dispatch
 #if canImport(FoundationEssentials)
@@ -157,6 +158,7 @@ actor SidecarServer {
             homeDirectory: platform.homeDirectory,
             builtInProfiles: activeScanProfiles,
             safetyGuard: safetyGuard,
+            sessionActivityGuards: BuiltInClientSessionGuards.defaultGuards(platform: platform),
             platform: platform
         )
         let resolvedUninstallPlanner = uninstallPlanner ?? UninstallPlanner(
@@ -430,6 +432,7 @@ actor SidecarServer {
                 homeDirectory: platform.homeDirectory,
                 builtInProfiles: activeScanProfiles,
                 safetyGuard: safetyGuard,
+                sessionActivityGuards: BuiltInClientSessionGuards.defaultGuards(platform: platform),
                 platform: platform
             )
         }

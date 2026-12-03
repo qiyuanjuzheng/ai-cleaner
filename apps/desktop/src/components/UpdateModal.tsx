@@ -90,8 +90,12 @@ export function UpdateModal({
       data-state={dataState}
       onAnimationEnd={onAnimationEnd}
     >
-      <div className="modal-panel motion-modal-panel" onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 13 }}>
+      <div
+        className="modal-panel motion-modal-panel"
+        onClick={(e) => e.stopPropagation()}
+        style={{ overflow: 'hidden' }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 13, flexShrink: 0 }}>
           <div
             style={{
               width: 42,
@@ -121,7 +125,9 @@ export function UpdateModal({
 
         <div
           style={{
+            minHeight: 0,
             overflowY: 'auto',
+            overscrollBehaviorY: 'contain',
             display: 'flex',
             flexDirection: 'column',
             gap: 10,
@@ -167,12 +173,12 @@ export function UpdateModal({
         </div>
 
         {info.manualDownload && (
-          <div style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-tertiary)', flexShrink: 0 }}>
             {t('updateModal.manualHint')}
           </div>
         )}
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, flexShrink: 0 }}>
           <button
             type="button"
             className="btn-subtle-pill"

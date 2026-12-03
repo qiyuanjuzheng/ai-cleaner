@@ -101,7 +101,7 @@ Sources/
   AICleanerCore/                  # 共享业务逻辑和 PlatformAdapter
   CPlatformSupport/               # 平台系统调用
   CSQLite/                        # sqlite amalgamation（C target）
-  AICleanerSidecar/               # executable product: aicleaner-core
+  AICleanerSidecar/               # AICleanerSidecarKit 与 aicleaner-core CLI 入口
 Tests/
   AICleanerCoreTests/  AICleanerSidecarTests/
 protocol/
@@ -124,6 +124,14 @@ TS 类型由 `protocol/rpc-v1.schema.json` 生成；Swift 端用 `protocol/fixtu
 | aicleaner-core | 协议编解码、会话状态（扫描结果、勾选集）、并发与取消、空闲退出 | 绕过 Core 直接操作文件 |
 | Rust 宿主 | 启动 / 重启 sidecar、方法白名单转发、单实例、原生菜单 / 快捷键、更新、"在 Finder / 资源管理器中显示" | 接受前端传入的任意路径去执行文件操作 |
 | 前端 | 渲染、交互、日期 / 数字本地化格式、清理记录图表的日 / 周汇总 | 实现或放宽任何安全规则；自行判断条目能否勾选或清理 |
+
+### 4.3 分发版扩展点
+
+- Swift 分发版可依赖 `AICleanerSidecarKit`，通过 `SidecarRuntime.run(extensionMethods:)` 注册自己的处理函数。方法名须在 `pro.` 命名空间逐一声明，处理函数须按分发版的请求 schema 校验字段。涉及清理的功能须使用现有 Core 安全检查和回收站流程。
+- Rust 分发版可通过 `run_with_extensions` 传入自己的 Tauri 配置、插件及精确的方法白名单。新增接口时，在分发版同步维护 schema、Swift 路由、Rust 白名单和前端类型。社区版使用空白名单扩展，公共 JSON-RPC 版本仍为 `1.0`。
+- React 分发版通过 `mountApp` 传入 `AppExtensions`，可注册带本地化标签的侧栏页面和顶部工具栏操作。由渠道负责更新的构建同时关闭 Cargo 默认 `updater` feature 和前端 `updatesEnabled` 设置。
+- Sidecar 默认使用现有应用数据目录及 `core.lock`。需要让社区版和商业版同时运行时，分发版还须给两者配置独立的数据目录。
+- Swift 包导出内置 `CSQLite`，启用 FTS5 并保留禁用 SQLite 扩展加载的编译选项。三端 `Core tests` 工作流运行同一项内存数据库测试，验证中文正文可以通过 FTS5 三元分词器命中。
 
 ## 5. PlatformAdapter 协议
 

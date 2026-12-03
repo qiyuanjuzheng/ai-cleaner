@@ -10,6 +10,8 @@ actor SidecarServer {
     static let protocolVersion = "1.0"
     static let idleTimeout = Duration.seconds(600)
 
+    private let extensionMethods: [String: SidecarExtensionHandler]
+
     private struct Session {
         let id: String
         let rawReport: ScanReport
@@ -126,7 +128,9 @@ actor SidecarServer {
     init(platform: any PlatformAdapter = HostPlatformAdapter.shared, scanner: (any ScanPerforming)? = nil,
          uninstallPlanner: UninstallPlanner? = nil, uninstallExecutor: UninstallExecutor? = nil,
          legacyAppearance: @escaping @Sendable () -> AppearanceMode? = SettingsStore.installedAppearance,
+         extensionMethods: [String: SidecarExtensionHandler] = [:],
          emit: @escaping @Sendable (RPCValue) -> Void) {
+        self.extensionMethods = extensionMethods
         let usingDefaultScanner = scanner == nil
         let usingDefaultUninstallPlanner = uninstallPlanner == nil
         let projectProtection = ProjectProtectionStore(platform: platform)
@@ -353,7 +357,10 @@ actor SidecarServer {
             let capacity = StartupDiskCapacityReader(platform: platform).read()
             return .object(["total": capacity.map { .integer($0.totalBytes) } ?? .null,
                             "available": capacity.map { .integer($0.availableBytes) } ?? .null])
-        default: throw RPCError.methodNotFound
+        default:
+            guard method.hasPrefix("pro."), method.count > 4, !method.contains("*"),
+                  let handler = extensionMethods[method] else { throw RPCError.methodNotFound }
+            return try handler(params, platform)
         }
     }
 

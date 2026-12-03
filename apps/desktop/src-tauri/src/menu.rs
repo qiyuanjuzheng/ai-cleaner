@@ -1,5 +1,7 @@
 use serde_json::json;
-use tauri::menu::{Menu, MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
+#[cfg(feature = "updater")]
+use tauri::menu::MenuItemBuilder;
+use tauri::menu::{Menu, MenuBuilder, PredefinedMenuItem, SubmenuBuilder};
 use tauri::{AppHandle, Emitter, Runtime};
 
 pub const MENU_EVENT: &str = "menu://action";
@@ -71,6 +73,7 @@ pub fn menu_labels(locale: AppLocale) -> MenuLabels {
 
 pub fn build_app_menu<R: Runtime>(app: &AppHandle<R>, locale: AppLocale) -> tauri::Result<Menu<R>> {
     let labels = menu_labels(locale);
+    #[cfg(feature = "updater")]
     let check_updates =
         MenuItemBuilder::with_id(CHECK_FOR_UPDATES_MENU_ID, labels.check_updates).build(app)?;
 
@@ -95,9 +98,11 @@ pub fn build_app_menu<R: Runtime>(app: &AppHandle<R>, locale: AppLocale) -> taur
 
     #[cfg(target_os = "macos")]
     {
-        let app_menu = SubmenuBuilder::new(app, "AI Cleaner")
-            .item(&PredefinedMenuItem::about(app, Some(labels.about), None)?)
-            .item(&check_updates)
+        let about = PredefinedMenuItem::about(app, Some(labels.about), None)?;
+        let app_menu = SubmenuBuilder::new(app, "AI Cleaner").item(&about);
+        #[cfg(feature = "updater")]
+        let app_menu = app_menu.item(&check_updates);
+        let app_menu = app_menu
             .separator()
             .item(&PredefinedMenuItem::services(app, None)?)
             .separator()
@@ -112,7 +117,7 @@ pub fn build_app_menu<R: Runtime>(app: &AppHandle<R>, locale: AppLocale) -> taur
 
     builder = builder.item(&edit_menu).item(&window_menu);
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(all(not(target_os = "macos"), feature = "updater"))]
     {
         let help_menu = SubmenuBuilder::new(app, labels.help)
             .item(&check_updates)

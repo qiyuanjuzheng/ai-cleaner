@@ -1,5 +1,6 @@
 import { EyeOff, FolderPlus, GitBranch, Puzzle, Shield, Sparkles, TrendingUp, X } from 'lucide-react';
 import type { CSSProperties } from 'react';
+import type { AppExtensionPage, AppSelection } from '../appExtensions';
 import { useI18n } from '../i18n';
 import { extractCustomDirectoryId, formatBytes } from '../lib/format';
 import {
@@ -15,14 +16,14 @@ import type {
   DiskCapacityDTO,
   PlatformKind,
   ReportSummaryDTO,
-  SidebarSelection,
 } from '../rpc/types';
 import { ClientLogo } from './ClientLogo';
 import { DiskUsageFooter } from './DiskUsageFooter';
 
 interface SidebarProps {
-  selection: SidebarSelection;
-  onSelect: (selection: SidebarSelection) => void;
+  selection: AppSelection;
+  onSelect: (selection: AppSelection) => void;
+  extensionPages?: readonly AppExtensionPage[];
   isScanning: boolean;
   reportSummary: ReportSummaryDTO | null;
   clients: ClientSummaryDTO[];
@@ -42,6 +43,7 @@ interface SidebarProps {
 export function Sidebar({
   selection,
   onSelect,
+  extensionPages,
   isScanning,
   reportSummary,
   clients,
@@ -57,7 +59,7 @@ export function Sidebar({
   platform,
   effectiveTheme,
 }: SidebarProps) {
-  const { t, localizeClientName } = useI18n();
+  const { locale, t, localizeClientName } = useI18n();
   const builtInClients = clients.filter((c) => c.kind === 'builtInClient');
   const tempClients = clients.filter((c) => c.kind === 'otherAITemp' || c.kind === 'unattributedTemp');
   const customClients = clients.filter((c) => c.kind === 'customDirectory');
@@ -180,6 +182,22 @@ export function Sidebar({
             <span className="sidebar-tile-meta mono-num">{pluginCount}</span>
           ) : null}
         </button>
+
+        {extensionPages?.map((page) => {
+          const active = selection.kind === 'extension' && selection.pageId === page.id;
+          return (
+            <button
+              key={page.id}
+              type="button"
+              className={`sidebar-tile ${active ? 'selected' : ''}`}
+              style={{ '--tile-tint': 'var(--chart-3)' } as CSSProperties}
+              aria-current={active ? 'page' : undefined}
+              onClick={() => onSelect({ kind: 'extension', pageId: page.id })}
+            >
+              <span className="sidebar-tile-title">{page.label(locale)}</span>
+            </button>
+          );
+        })}
 
         <div className="sidebar-section-header">
           <span>{t('sidebar.section.clients')}</span>

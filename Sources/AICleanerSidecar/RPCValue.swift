@@ -6,7 +6,7 @@ import Foundation
 #endif
 
 /// JSON-RPC values preserve integral numbers and request IDs without a Double round trip.
-enum RPCValue: Codable, Equatable, Sendable {
+public enum RPCValue: Codable, Equatable, Sendable {
     case null
     case bool(Bool)
     case integer(Int64)
@@ -15,7 +15,7 @@ enum RPCValue: Codable, Equatable, Sendable {
     case array([RPCValue])
     case object([String: RPCValue])
 
-    init(from decoder: Decoder) throws {
+    public init(from decoder: Decoder) throws {
         let value = try decoder.singleValueContainer()
         if value.decodeNil() { self = .null }
         else if let bool = try? value.decode(Bool.self) { self = .bool(bool) }
@@ -26,7 +26,7 @@ enum RPCValue: Codable, Equatable, Sendable {
         else { self = .object(try value.decode([String: Self].self)) }
     }
 
-    func encode(to encoder: Encoder) throws {
+    public func encode(to encoder: Encoder) throws {
         var output = encoder.singleValueContainer()
         switch self {
         case .null: try output.encodeNil()
@@ -39,32 +39,32 @@ enum RPCValue: Codable, Equatable, Sendable {
         }
     }
 
-    var object: [String: Self]? {
+    public var object: [String: Self]? {
         if case .object(let value) = self { return value }
         return nil
     }
 
-    var array: [Self]? {
+    public var array: [Self]? {
         if case .array(let value) = self { return value }
         return nil
     }
 
-    var string: String? {
+    public var string: String? {
         if case .string(let value) = self { return value }
         return nil
     }
 
-    var bool: Bool? {
+    public var bool: Bool? {
         if case .bool(let value) = self { return value }
         return nil
     }
 
-    var int: Int? {
+    public var int: Int? {
         if case .integer(let value) = self { return Int(exactly: value) }
         return nil
     }
 
-    subscript(key: String) -> Self? { object?[key] }
+    public subscript(key: String) -> Self? { object?[key] }
 
     var isRequestID: Bool {
         switch self {
@@ -75,21 +75,21 @@ enum RPCValue: Codable, Equatable, Sendable {
 
     static func count(_ value: Int) -> Self { .integer(Int64(value)) }
 
-    static func model<T: Encodable>(_ value: T) throws -> Self {
+    public static func model<T: Encodable>(_ value: T) throws -> Self {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         return try JSONDecoder().decode(Self.self, from: encoder.encode(value))
     }
 }
 
-struct RPCError: Error, Sendable {
+public struct RPCError: Error, Sendable {
     let code: Int64
     let message: String
     let name: String?
     let reason: String?
     let localizedMessage: LocalizedMessage?
 
-    init(_ code: Int64, _ message: String, name: String? = nil, reason: String? = nil, localizedMessage: LocalizedMessage? = nil) {
+    public init(_ code: Int64, _ message: String, name: String? = nil, reason: String? = nil, localizedMessage: LocalizedMessage? = nil) {
         self.code = code
         self.message = message
         self.name = name
@@ -109,7 +109,7 @@ struct RPCError: Error, Sendable {
     }
 
     static let invalidRequest = Self(-32600, "Invalid Request")
-    static let invalidParams = Self(-32602, "Invalid params")
+    public static let invalidParams = Self(-32602, "Invalid params")
     static let methodNotFound = Self(-32601, "Method not found")
     static let versionMismatch = Self(-32000, "Protocol version mismatch", name: "PROTOCOL_VERSION_MISMATCH")
     static let scanInProgress = Self(-32001, "Scan already running", name: "SCAN_IN_PROGRESS")

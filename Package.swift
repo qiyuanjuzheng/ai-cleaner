@@ -3,7 +3,9 @@ import PackageDescription
 
 let products: [Product] = [
     .library(name: "AICleanerCore", targets: ["AICleanerCore"]),
-    .executable(name: "aicleaner-core", targets: ["AICleanerSidecar"])
+    .library(name: "CSQLite", targets: ["CSQLite"]),
+    .library(name: "AICleanerSidecarKit", targets: ["AICleanerSidecarKit"]),
+    .executable(name: "aicleaner-core", targets: ["AICleanerSidecarCLI"])
 ]
 let dependencies: [Package.Dependency] = [
     .package(url: "https://github.com/apple/swift-log.git", exact: "1.6.4")
@@ -18,14 +20,20 @@ let targets: [Target] = [
             .linkedLibrary("uuid", .when(platforms: [.windows]))
         ]
     ),
-    .target(name: "CSQLite", cSettings: [.define("SQLITE_OMIT_LOAD_EXTENSION")]),
+    .target(name: "CSQLite", cSettings: [
+        .define("SQLITE_OMIT_LOAD_EXTENSION"),
+        .define("SQLITE_ENABLE_FTS5")
+    ]),
     .target(
         name: "AICleanerCore",
         dependencies: ["CPlatformSupport", "CSQLite", .product(name: "Logging", package: "swift-log")]
     ),
     .testTarget(name: "AICleanerCoreTests", dependencies: ["AICleanerCore", "CPlatformSupport", "CSQLite"]),
-    .executableTarget(name: "AICleanerSidecar", dependencies: ["AICleanerCore", "CPlatformSupport"]),
-    .testTarget(name: "AICleanerSidecarTests", dependencies: ["AICleanerSidecar", "AICleanerCore"])
+    .target(name: "AICleanerSidecarKit", dependencies: ["AICleanerCore", "CPlatformSupport"],
+            path: "Sources/AICleanerSidecar", exclude: ["CLI"]),
+    .executableTarget(name: "AICleanerSidecarCLI", dependencies: ["AICleanerSidecarKit"],
+                      path: "Sources/AICleanerSidecar/CLI"),
+    .testTarget(name: "AICleanerSidecarTests", dependencies: ["AICleanerSidecarKit", "AICleanerCore"])
 ]
 
 let package = Package(

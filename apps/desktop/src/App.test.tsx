@@ -489,6 +489,28 @@ function createMockTransport(options?: MockTransportOptions) {
 }
 
 describe('App integration with CoreClient', () => {
+  it('mounts extension actions and pages and returns to the overview when scanning', async () => {
+    const { transport, triggerMenu } = createMockTransport();
+    const client = new CoreClient(transport);
+    const Vault = () => <h1>Session Vault</h1>;
+    const extensions = {
+      pages: [{ id: 'vault', label: () => 'Vault', Component: Vault }],
+      ToolbarAction: () => <button type="button">Open archive</button>,
+    };
+    const { rerender } = render(<App client={client} />);
+    await waitFor(() => expect(screen.getByTestId('disk-usage-footer')).toHaveTextContent('500 GB'));
+    expect(screen.queryByRole('button', { name: 'Vault' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open archive' })).not.toBeInTheDocument();
+    rerender(<App client={client} extensions={extensions} />);
+    expect(screen.getByRole('button', { name: 'Open archive' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Vault' }));
+    expect(screen.getByRole('heading', { name: 'Session Vault' })).toBeVisible();
+    await act(async () => triggerMenu('scan.start'));
+    expect(screen.getByTestId('detail-view')).toHaveAttribute('data-view', 'allClients');
+    expect(screen.queryByRole('heading', { name: 'Session Vault' })).not.toBeInTheDocument();
+    await screen.findByTestId('item-list-view');
+  });
+
   it('shows reinstall banner when handshake returns PROTOCOL_VERSION_MISMATCH (-32000)', async () => {
     const { transport } = createMockTransport({ failHandshake: true });
     render(<App client={new CoreClient(transport)} />);
@@ -1241,6 +1263,22 @@ describe('更新提醒：列出当前版本与最新版本的差异', () => {
       const modal = screen.getByTestId('update-modal');
       expect(within(modal).getByTestId('update-version-line')).toHaveTextContent('1.6.0');
       expect(within(modal).getByText('启动时自动检查更新。')).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('skips scheduled and menu update checks when a distribution disables updates', async () => {
+    const { transport, triggerMenu } = createMockTransport();
+    vi.useFakeTimers();
+    try {
+      render(<App client={new CoreClient(transport)} extensions={{ updatesEnabled: false }} />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(AUTO_UPDATE_CHECK_DELAY_MS);
+        triggerMenu('app.checkForUpdates');
+      });
+      expect(tauriInvoke).not.toHaveBeenCalledWith('check_for_updates');
+      expect(screen.queryByTestId('update-modal')).not.toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }

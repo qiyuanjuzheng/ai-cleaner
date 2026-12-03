@@ -46,6 +46,7 @@ def manifest(with_csqlite: bool, with_probes: bool) -> str:
             cSettings: [
                 .define("SQLITE_THREADSAFE", to: "1"),
                 .define("SQLITE_OMIT_LOAD_EXTENSION"),
+                .define("SQLITE_ENABLE_FTS5"),
                 .define("SQLITE_DQS", to: "0"),
             ]
         ),

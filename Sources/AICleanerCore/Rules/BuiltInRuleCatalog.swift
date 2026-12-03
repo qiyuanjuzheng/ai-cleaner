@@ -26,6 +26,24 @@ enum BuiltInRuleCatalog {
         }
     }
 
+    private static let hintsByPlatform = Dictionary(uniqueKeysWithValues: [Platform.macos, .windows, .linux].map { platform in
+        let entries: [ProjectSpaceEntry]
+        do {
+            entries = try JSONDecoder().decode([ProjectSpaceEntry].self, from: Data(platform.payload.utf8))
+        } catch {
+            preconditionFailure("Invalid embedded project space configuration: \(error)")
+        }
+        return (platform, entries.flatMap { $0.projectSpaceHints ?? [] })
+    })
+
+    static func projectSpaceHints(for kind: PlatformKind) -> [ProjectSpaceHint] {
+        hintsByPlatform[Platform(kind)] ?? []
+    }
+
+    private struct ProjectSpaceEntry: Decodable {
+        let projectSpaceHints: [ProjectSpaceHint]?
+    }
+
     /// The caller supplies the platform's path mapping. macOS uses home-relative paths
     /// so scan engines with an injected home directory resolve against that directory.
     static func load(
@@ -102,7 +120,8 @@ enum BuiltInRuleCatalog {
                 protectedSummary: profile.protectedSummary,
                 rules: rules,
                 tempSignatures: profile.tempSignatures ?? [],
-                repoWorktreePaths: profile.repoWorktreePaths ?? []
+                repoWorktreePaths: profile.repoWorktreePaths ?? [],
+                projectSpaceHints: profile.projectSpaceHints ?? []
             )
         }
     }
@@ -116,6 +135,7 @@ enum BuiltInRuleCatalog {
         let protectedSummary: String
         let tempSignatures: [TempSignatureMatcher]?
         let repoWorktreePaths: [String]?
+        let projectSpaceHints: [ProjectSpaceHint]?
         let rules: [Rule]
     }
 

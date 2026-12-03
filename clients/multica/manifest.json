@@ -18,6 +18,7 @@
       "prefix": "multica-"
     }
   ],
+  "projectSpaceHints": [{"type": "workspaceContainer", "component": "multica_workspaces", "bareRepositoryComponent": ".repos", "stripTrailingHexHash": true}],
   "platforms": {
     "macos": {
       "rules": [

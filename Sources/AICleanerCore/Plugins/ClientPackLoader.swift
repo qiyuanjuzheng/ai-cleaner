@@ -134,7 +134,8 @@ public struct ClientPackLoader: Sendable {
                         isCustom: false,
                         customDirectoryID: nil,
                         kind: .builtInClient,
-                        repoWorktreePaths: repoWorktreePaths
+                        repoWorktreePaths: repoWorktreePaths,
+                        projectSpaceHints: manifest.projectSpaceHints
                     )
                     profileIndexByID[manifest.id] = mergedProfiles.count
                     mergedProfiles.append(profile)
@@ -244,7 +245,8 @@ public struct ClientPackLoader: Sendable {
                         isCustom: targetProfile.isCustom,
                         customDirectoryID: targetProfile.customDirectoryID,
                         kind: targetProfile.kind,
-                        repoWorktreePaths: targetProfile.repoWorktreePaths + extraRepoWorktreePaths
+                        repoWorktreePaths: targetProfile.repoWorktreePaths + extraRepoWorktreePaths,
+                        projectSpaceHints: targetProfile.projectSpaceHints
                     )
                 }
 
@@ -541,6 +543,18 @@ public struct ClientPackLoader: Sendable {
                 makeErrorSnapshot(
                     from: parsed,
                     reason: "插件 repoWorktreePaths 配置无效",
+                    message: LocalizedMessage(key: "plugin.error.invalidManifest")
+                )
+            )
+        }
+
+        if manifest.projectSpaceHints.count > 8
+            || !manifest.projectSpaceHints.allSatisfy(\.isValid)
+            || (manifest.kind == .extension && manifest.hasProjectSpaceHints) {
+            return .finalized(
+                makeErrorSnapshot(
+                    from: parsed,
+                    reason: "插件 projectSpaceHints 配置无效",
                     message: LocalizedMessage(key: "plugin.error.invalidManifest")
                 )
             )
@@ -1387,11 +1401,13 @@ public struct ClientPackLoader: Sendable {
         let accentColor: String?
         let tempSignatures: [TempSignatureMatcher]?
         let repoWorktreePaths: [String]
+        let projectSpaceHints: [ProjectSpaceHint]
+        let hasProjectSpaceHints: Bool
         let platforms: [String: RawPlatformEntry]
 
         private enum CodingKeys: String, CodingKey {
             case schemaVersion, id, kind, extendsClientId, version, minCoreVersion, name, author, homepage
-            case description, protectedSummary, symbolName, accentColor, tempSignatures, repoWorktreePaths, platforms
+            case description, protectedSummary, symbolName, accentColor, tempSignatures, repoWorktreePaths, projectSpaceHints, platforms
         }
 
         init(from decoder: Decoder) throws {
@@ -1412,6 +1428,10 @@ public struct ClientPackLoader: Sendable {
             tempSignatures = try container.decodeIfPresent([TempSignatureMatcher].self, forKey: .tempSignatures)
             repoWorktreePaths = container.contains(.repoWorktreePaths)
                 ? try container.decode([String].self, forKey: .repoWorktreePaths)
+                : []
+            hasProjectSpaceHints = container.contains(.projectSpaceHints)
+            projectSpaceHints = hasProjectSpaceHints
+                ? try container.decode([ProjectSpaceHint].self, forKey: .projectSpaceHints)
                 : []
             platforms = try container.decode([String: RawPlatformEntry].self, forKey: .platforms)
         }

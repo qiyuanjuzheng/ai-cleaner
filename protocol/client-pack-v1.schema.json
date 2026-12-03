@@ -42,6 +42,11 @@
       "maxItems": 32,
       "items": { "$ref": "#/$defs/tempSignature" }
     },
+    "projectSpaceHints": {
+      "type": "array",
+      "maxItems": 8,
+      "items": { "$ref": "#/$defs/projectSpaceHint" }
+    },
     "platforms": {
       "type": "object",
       "minProperties": 1,
@@ -62,6 +67,7 @@
       "if": { "properties": { "kind": { "const": "extension" } }, "required": ["kind"] },
       "then": {
         "required": ["extendsClientId"],
+        "not": { "required": ["projectSpaceHints"] },
         "properties": {
           "platforms": {
             "properties": {
@@ -75,6 +81,25 @@
     }
   ],
   "$defs": {
+    "projectSpaceHint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "component"],
+      "properties": {
+        "type": { "enum": ["workspaceContainer", "dateBucket"] },
+        "component": { "$ref": "#/$defs/projectSpaceComponent" },
+        "bareRepositoryComponent": { "$ref": "#/$defs/projectSpaceComponent" },
+        "stripTrailingHexHash": { "type": "boolean" }
+      },
+      "if": { "properties": { "type": { "const": "dateBucket" } } },
+      "then": { "not": { "anyOf": [{ "required": ["bareRepositoryComponent"] }, { "required": ["stripTrailingHexHash"] }] } }
+    },
+    "projectSpaceComponent": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9._-]*[A-Za-z0-9][A-Za-z0-9._-]*(?![\\s\\S])"
+    },
     "tempSignature": {
       "type": "object",
       "additionalProperties": false,

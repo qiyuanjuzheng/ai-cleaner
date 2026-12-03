@@ -458,7 +458,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                 safetyGuard: safetyGuard,
                 sizer: sizer,
                 git: gitWorktreeService
-            ).projectSpaceIndex(items: rawItems, repoRoots: repoRoots, isCancelled: isCancelled)
+            ).projectSpaceIndex(items: rawItems, repoRoots: repoRoots, profiles: profiles, isCancelled: isCancelled)
         } else {
             projectSpaceIndex = .empty
         }

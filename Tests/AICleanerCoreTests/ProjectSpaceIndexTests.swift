@@ -247,16 +247,18 @@ final class ProjectSpaceIndexTests: XCTestCase {
         XCTAssertEqual(ProjectSpaceID.git("C:/Users/demo/repo/.git").displayPath, "C:/Users/demo/repo")
         XCTAssertEqual(ProjectSpaceID.git("/home/demo/repo/.git").displayPath, "/home/demo/repo")
 
+        let hint = try XCTUnwrap(
+            BuiltInRuleCatalog.projectSpaceHints(for: .windows).first { $0.type == .workspaceContainer }
+        )
         let winMultica = try XCTUnwrap(
-            RepoWorktreeScanner.multicaProjectContainer(
-                for: #"C:\Users\demo\multica_workspaces_win\ai-cleaner-e6d4d93c2628\aicl-47"#
-            )
+            hint.workspaceContainer(for: PlatformPath.normalize(
+                #"C:\Users\demo\multica_workspaces_win\ai-cleaner-e6d4d93c2628\aicl-47"#
+            ))
         )
-        XCTAssertEqual(winMultica.containerPath, "C:/Users/demo/multica_workspaces_win/ai-cleaner-e6d4d93c2628")
-        XCTAssertEqual(winMultica.displayName, "ai-cleaner")
-        XCTAssertTrue(
-            RepoWorktreeScanner.isMulticaBareRepoPath(#"C:\Users\demo\multica_workspaces\.repos\id\repo.git"#)
-        )
+        XCTAssertEqual(winMultica.path, "C:/Users/demo/multica_workspaces_win/ai-cleaner-e6d4d93c2628")
+        XCTAssertEqual(winMultica.name, "ai-cleaner")
+        XCTAssertTrue(hint.matchesBareRepository(#"C:\Users\demo\multica_workspaces\.repos\id\repo.git"#))
+        XCTAssertFalse(hint.matchesBareRepository(#"C:\Users\demo\.repos\multica_workspaces\id\repo.git"#))
 
         let fixture = try Fixture()
         defer { fixture.sandbox.cleanup() }

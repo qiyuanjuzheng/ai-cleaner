@@ -37,6 +37,7 @@
       "prefix": "com.openai.sky.cuaservice-"
     }
   ],
+  "projectSpaceHints": [{"type": "dateBucket", "component": "Codex"}],
   "platforms": {
     "macos": {
       "rules": [

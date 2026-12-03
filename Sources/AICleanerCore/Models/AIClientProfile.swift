@@ -112,6 +112,7 @@ public struct AIClientProfile: Identifiable, Codable, Hashable, Sendable {
     public let kind: ProfileKind
     /// Repository-relative containers for this client's registered Git worktrees.
     public let repoWorktreePaths: [String]
+    public let projectSpaceHints: [ProjectSpaceHint]
 
     public init(
         id: String,
@@ -125,7 +126,8 @@ public struct AIClientProfile: Identifiable, Codable, Hashable, Sendable {
         isCustom: Bool = false,
         customDirectoryID: UUID? = nil,
         kind: ProfileKind? = nil,
-        repoWorktreePaths: [String] = []
+        repoWorktreePaths: [String] = [],
+        projectSpaceHints: [ProjectSpaceHint] = []
     ) {
         self.id = id
         self.name = name
@@ -139,11 +141,12 @@ public struct AIClientProfile: Identifiable, Codable, Hashable, Sendable {
         self.customDirectoryID = customDirectoryID
         self.kind = kind ?? (isCustom ? .customDirectory : .builtInClient)
         self.repoWorktreePaths = repoWorktreePaths
+        self.projectSpaceHints = projectSpaceHints
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, symbolName, accentToken, description, protectedSummary, rules, tempSignatures, isCustom, customDirectoryID, kind
-        case repoWorktreePaths
+        case repoWorktreePaths, projectSpaceHints
     }
 
     public init(from decoder: Decoder) throws {
@@ -161,6 +164,7 @@ public struct AIClientProfile: Identifiable, Codable, Hashable, Sendable {
         self.customDirectoryID = try container.decodeIfPresent(UUID.self, forKey: .customDirectoryID)
         self.kind = try container.decodeIfPresent(ProfileKind.self, forKey: .kind)
             ?? (isCustom ? .customDirectory : .builtInClient)
+        self.projectSpaceHints = try container.decodeIfPresent([ProjectSpaceHint].self, forKey: .projectSpaceHints) ?? []
         self.repoWorktreePaths = try container.decodeIfPresent([String].self, forKey: .repoWorktreePaths) ?? []
     }
 }

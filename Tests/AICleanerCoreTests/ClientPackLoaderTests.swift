@@ -1757,6 +1757,51 @@ final class ClientPackLoaderTests: XCTestCase {
         XCTAssertTrue(result.mergedProfiles.isEmpty)
     }
 
+    func testProjectSpaceHintsGroupAndClassifyOnlyTheDeclaringClient() throws {
+        let hints: [[String: Any]] = [
+            ["type": "workspaceContainer", "component": "sample_tasks", "stripTrailingHexHash": true],
+            ["type": "dateBucket", "component": "SampleDates"]
+        ]
+        let manifest = try repoWorktreeManifest(id: "sample-client", paths: nil)
+        var raw = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(manifest.utf8)) as? [String: Any])
+        raw["projectSpaceHints"] = hints
+        try installPack(directoryName: "sample-client", manifestJSON: String(
+            decoding: try JSONSerialization.data(withJSONObject: raw), as: UTF8.self
+        ))
+        let result = makeLoader().loadAndMerge(builtInProfiles: [], builtInInstallSpecs: [:])
+        XCTAssertEqual(result.snapshots.map(\.status), [.active])
+
+        func item(_ name: String, workspace: String, client: String) throws -> CleanableItem {
+            let directory = try sandbox.createDirectory(relativeToHome: workspace)
+            return CleanableItem(
+                clientID: client, clientName: client, ruleID: "sessions", displayName: name,
+                fileName: name, url: sandbox.homeURL.appendingPathComponent(name), category: .sessions,
+                recommendation: .recommended, safetyNote: "", sizeBytes: 1, fileCount: 1,
+                modifiedAt: .distantPast, isDirectory: false, isCustom: false,
+                projectEvidence: .reported(PlatformPath.normalize(directory))
+            )
+        }
+        let first = try item("1.jsonl", workspace: "sample_tasks-dev/tools-0123456789/task-1", client: "sample-client")
+        let second = try item("2.jsonl", workspace: "sample_tasks-dev/tools-0123456789/task-2", client: "sample-client")
+        let other = try item("3.jsonl", workspace: "sample_tasks-dev/tools-0123456789/task-3", client: "other-client")
+        let dated = try item("4.jsonl", workspace: "SampleDates/2026-07-15/chat", client: "sample-client")
+        let items = [first, second, other, dated]
+        let scanner = RepoWorktreeScanner(
+            homeDirectory: sandbox.homeURL, safetyGuard: safetyGuard,
+            sizer: DirectorySizer(platform: platform),
+            git: GitWorktreeService(platform: platform)
+        )
+        let index = scanner.projectSpaceIndex(items: items, profiles: result.mergedProfiles)
+        let project = try XCTUnwrap(index.project(forItemID: first.id))
+        XCTAssertEqual(index.project(forItemID: second.id), project)
+        XCTAssertNotEqual(index.project(forItemID: other.id), project)
+        let summaries = Dictionary(uniqueKeysWithValues: index.summaries(items: items, platform: platform).map { ($0.id, $0) })
+        XCTAssertEqual(summaries[project]?.name, "tools")
+        XCTAssertEqual(summaries[project]?.spaceKind, .ephemeral)
+        let datedProject = try XCTUnwrap(index.project(forItemID: dated.id))
+        XCTAssertEqual(summaries[datedProject]?.spaceKind, .ephemeral)
+    }
+
     private func repoWorktreeManifest(
         id: String,
         paths: Any?,

@@ -10,8 +10,6 @@ use crate::HostError;
 pub const RELEASES_URL: &str = "https://github.com/qiyuanjuzheng/ai-cleaner/releases/latest";
 const API_RELEASES_URL: &str = "https://api.github.com/repos/qiyuanjuzheng/ai-cleaner/releases";
 const MAX_CHANGELOG_ENTRIES: usize = 10;
-/// 单个版本的弹窗条目上限；超出截断，避免弹窗过长。
-const MAX_CHANGELOG_LINES: usize = 12;
 /// 发布脚本约定的「用户关心的变化」段落标题。
 const CHANGELOG_SECTION_HEADING: &str = "版本变化";
 
@@ -310,16 +308,15 @@ fn strip_v(version: &str) -> &str {
 /// 其后是与上一版本的 commit 对比、下载指引、签名与 SHA-256 校验说明——这些面向
 /// GitHub 发布页，应用内更新用不上。优先只取该段；没有该段（手写说明或更新源
 /// notes）时用全文兜底。剥离 markdown 格式与噪音行，输出每行一条的纯文本：
-/// `# ` 开头为分组标题、`• ` 开头为条目，其余为普通说明；行数超过上限时截断。
+/// `# ` 开头为分组标题、`• ` 开头为条目，其余为普通说明。
 fn extract_user_changelog(body: &str) -> String {
     let content =
         section_under_heading(body, CHANGELOG_SECTION_HEADING).unwrap_or_else(|| body.to_string());
-    let mut lines: Vec<String> = content.lines().filter_map(clean_changelog_line).collect();
-    if lines.len() > MAX_CHANGELOG_LINES {
-        lines.truncate(MAX_CHANGELOG_LINES);
-        lines.push("…".to_string());
-    }
-    lines.join("\n")
+    content
+        .lines()
+        .filter_map(clean_changelog_line)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// 取 `## <heading>` 段落内容（到下一个同级 `## ` 标题为止）；找不到或为空返回 `None`。
@@ -600,12 +597,15 @@ mod tests {
     }
 
     #[test]
-    fn truncates_long_changelog_with_ellipsis() {
-        let body: String = (0..20).map(|i| format!("- 变更 {i}\n")).collect();
+    fn keeps_the_last_item_in_a_long_version_changes_section() {
+        let items: String = (1..=20).map(|i| format!("- 变更 {i}\n")).collect();
+        let body = format!(
+            "## 版本变化\n\n### 优化与变更\n\n{items}\n## 下载与安装\n\n- 安装指引\n"
+        );
         let cleaned = extract_user_changelog(&body);
         let lines: Vec<&str> = cleaned.lines().collect();
-        assert_eq!(lines.len(), MAX_CHANGELOG_LINES + 1);
-        assert_eq!(lines.last(), Some(&"…"));
+        assert_eq!(lines.last(), Some(&"• 变更 20"));
+        assert_eq!(lines.len(), 21);
     }
 
     use serde_json::{json, Value};

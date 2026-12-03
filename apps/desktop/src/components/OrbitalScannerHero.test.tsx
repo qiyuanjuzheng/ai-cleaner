@@ -110,7 +110,7 @@ describe('ItemListView scan completion (需求 9.10)', () => {
       groups: [],
       total: 0,
       pageItems: new Map(),
-      inFlightPages: new Set(),
+      selectionRevision: 0,
       platform: 'macos',
       effectiveTheme: 'light',
       viewportKey: 'k',

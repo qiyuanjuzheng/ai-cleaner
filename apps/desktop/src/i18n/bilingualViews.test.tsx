@@ -281,8 +281,8 @@ describe('English views and modals', () => {
               },
             ]}
             total={4}
-            pageItems={new Map([[0, [item, tempItem, unmergedWorktree, dirtyWorktree]]])}
-            inFlightPages={new Set()}
+            pageItems={new Map([[0, { items: [item, tempItem, unmergedWorktree, dirtyWorktree], selectionRevision: 0 }]])}
+            selectionRevision={0}
             platform="macos"
             effectiveTheme="light"
             viewportKey="all"

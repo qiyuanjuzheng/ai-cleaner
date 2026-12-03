@@ -1,4 +1,4 @@
-import { useVirtualizer } from '@tanstack/react-virtual';
+import { useVirtualizer, type VirtualItem } from '@tanstack/react-virtual';
 import {
   Check,
   ChevronDown,
@@ -14,7 +14,7 @@ import {
   MoreHorizontal,
   ShieldAlert,
 } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { MiddleEllipsisPath } from './MiddleEllipsisPath';
 import { Presence, useRetainedValue } from './Presence';
@@ -29,7 +29,7 @@ import {
 } from '../lib/format';
 import { motionDuration } from '../lib/motion';
 import { CATEGORY_COLORS, RECOMMENDATION_FILL, RECOMMENDATION_TEXT } from '../lib/theme';
-import { buildVirtualRows, computeNeededPages, ITEMS_PAGE_SIZE } from '../lib/virtualRows';
+import { buildVirtualRows, computeNeededPages, ITEMS_PAGE_SIZE, type ItemPage } from '../lib/virtualRows';
 import type {
   CleanableItemDTO,
   CleanupRecommendation,
@@ -43,9 +43,9 @@ interface VirtualizedItemListProps {
   groups: ItemGroupDTO[];
   projectGroups?: ProjectItemGroupDTO[];
   total: number;
-  pageItems: Map<number, CleanableItemDTO[]>;
-  inFlightPages: ReadonlySet<number>;
-  onRequestPage: (pageIndex: number) => void;
+  pageItems: ReadonlyMap<number, ItemPage>;
+  selectionRevision: number;
+  onRequestPage: (pageIndex: number, hasCurrentItems: boolean) => void;
   onToggleItem: (item: CleanableItemDTO) => void;
   onToggleSection: (recommendation: 'recommended' | 'reviewSuggested') => void;
   onToggleProjectGroup?: (projectId: string) => void;
@@ -142,7 +142,7 @@ interface ExitSnapshot {
 
 /**
  * 克隆 content 中位于 visibleKeys 内、且已加载真实条目（非骨架）的行容器。
- * 克隆保留 .virtual-row 的 transform 定位，去掉测试标识、进入标记与可交互性。
+ * 克隆保留 .virtual-row 的位置，去掉测试标识、进入标记与可交互性。
  */
 export function snapshotExitRows(
   content: Element | null | undefined,
@@ -231,7 +231,7 @@ export function VirtualizedItemList({
   projectGroups,
   total,
   pageItems,
-  inFlightPages,
+  selectionRevision,
   onRequestPage,
   onToggleItem,
   onToggleSection,
@@ -295,14 +295,24 @@ export function VirtualizedItemList({
     return counts;
   }, [projectGroups]);
 
+  // The layout keys only change when the ordered groups or their collapse state changes.
+  // Keep the virtualizer's measurement cache when a refresh only updates selection counts.
+  const listSignature = useMemo(
+    () => listSignatureOf(viewportKey, total, groups, projectGroups),
+    [viewportKey, total, groups, projectGroups],
+  );
+  const rowKeys = useMemo(() => rows.map((row) => row.key), [listSignature, collapsedProjectIds]);
+  const getItemKey = useCallback((index: number) => rowKeys[index], [rowKeys]);
   const virtualizer = useVirtualizer({
     count: rows.length,
+    getItemKey,
     getScrollElement: () => scrollRef.current,
     estimateSize: (index) =>
       rows[index]?.kind === 'sectionHeader' || rows[index]?.kind === 'projectHeader' ? 40 : 62,
     scrollMargin: headerHeight,
     scrollPaddingStart: headerHeight,
-    overscan: 6,
+    // Keep a buffer ahead of fast wheel and trackpad scrolls.
+    overscan: 12,
   });
 
   // Scroll back to top when viewport scope/filter changes.
@@ -315,30 +325,32 @@ export function VirtualizedItemList({
 
   // listEpoch（需求 9.7）：可见集合因筛选、搜索、排除或清理而变化时递增，滚动不递增。
   // 签名只取视图范围/筛选键与各分组的数量和大小，勾选状态变化不会改变它。
-  const listSignature = listSignatureOf(viewportKey, total, groups, projectGroups);
   const [epochState, setEpochState] = useState({ signature: listSignature, epoch: 0 });
   if (epochState.signature !== listSignature) {
     setEpochState({ signature: listSignature, epoch: epochState.epoch + 1 });
   }
   const listEpoch = epochState.epoch;
 
-  // 退出覆盖层（需求 9.8）：分页数据或可见集合变化时，在渲染阶段（DOM 仍是上一次提交）
-  // 克隆上次提交时视口内的真实条目行。App 在排除/清理后会先清空分页（显示骨架）再拉取，
-  // 所以只有 DOM 中有真实条目时才替换快照，骨架阶段保留之前的快照。滚动不触发克隆。
-  const lastVisibleRef = useRef<{ viewportKey: string; keys: Map<string, number> }>({
-    viewportKey,
-    keys: new Map(),
-  });
+  // 排除或清理会清空旧页，再用新结果替换。保留旧视口的行供退出动画使用。
+  const lastLayout = useRef<{ viewportKey: string; rows: typeof rows; measurements: VirtualItem[] } | null>(null);
   const exitSnapshotRef = useRef<ExitSnapshot | null>(null);
-  const snapshotSourceRef = useRef({ pageItems, signature: listSignature });
-  if (snapshotSourceRef.current.pageItems !== pageItems || snapshotSourceRef.current.signature !== listSignature) {
-    snapshotSourceRef.current = { pageItems, signature: listSignature };
-    const content = scrollRef.current?.querySelector(':scope > .virtual-list-content');
-    if (content?.querySelector('[data-testid="scan-item-row"]')) {
-      exitSnapshotRef.current = {
-        viewportKey: lastVisibleRef.current.viewportKey,
-        rows: snapshotExitRows(content, lastVisibleRef.current.keys),
-      };
+  const hasPages = pageItems.size > 0;
+  const snapshotSourceRef = useRef({ hasPages, signature: listSignature });
+  const previousSnapshotSource = snapshotSourceRef.current;
+  if (previousSnapshotSource.hasPages !== hasPages || previousSnapshotSource.signature !== listSignature) {
+    snapshotSourceRef.current = { hasPages, signature: listSignature };
+    const previousLayout = lastLayout.current;
+    const element = scrollRef.current;
+    const content = element?.querySelector(':scope > .virtual-list-content');
+    if (previousLayout?.viewportKey === viewportKey && element && content?.querySelector('[data-testid="scan-item-row"]')) {
+      const visibleKeys = captureVisibleRowKeys(
+        previousLayout.rows,
+        previousLayout.measurements,
+        element.scrollTop,
+        element.clientHeight,
+        ROW_EXIT_MAX,
+      );
+      exitSnapshotRef.current = { viewportKey, rows: snapshotExitRows(content, visibleKeys) };
     }
   }
 
@@ -383,28 +395,15 @@ export function VirtualizedItemList({
     }
     const presentIds = new Set<string>();
     for (const page of pageItems.values()) {
-      for (const item of page) presentIds.add(item.id);
+      for (const item of page.items) presentIds.add(item.id);
     }
     mountExitOverlays(content, snapshot.rows, presentIds, motionDuration('exit') + 50);
     // 只在 epoch 变化时比对；rows、pageItems 在同一次渲染中已更新。
   }, [listEpoch]);
 
-  // 仅在列表数据/视图变化时同步视口快照，滚动帧不做无谓布局读取。
   useLayoutEffect(() => {
-    const element = scrollRef.current;
-    lastVisibleRef.current = {
-      viewportKey,
-      keys: element
-        ? captureVisibleRowKeys(
-            rows,
-            virtualizer.measurementsCache,
-            element.scrollTop,
-            element.clientHeight,
-            ROW_EXIT_MAX,
-          )
-        : new Map(),
-    };
-  }, [viewportKey, rows, listEpoch, pageItems]);
+    lastLayout.current = { viewportKey, rows, measurements: virtualizer.measurementsCache };
+  }, [viewportKey, rows, headerHeight, virtualizer]);
 
   const rowEnterProps = (key: string): { 'data-enter'?: string; enterStyle?: CSSProperties } => {
     const position = rowEnter?.order.get(key);
@@ -418,17 +417,19 @@ export function VirtualizedItemList({
 
   const virtualItems = virtualizer.getVirtualItems();
 
-  // Trigger lazy 200-item page loads for visible range + lookahead
+  const firstRendered = virtualItems[0]?.index ?? 0;
+  const lastRendered = virtualItems.at(-1)?.index ?? Math.min(rows.length - 1, 30);
+  const contentOffset = (virtualizer.scrollOffset ?? 0) + headerHeight;
+  const firstVisible = virtualizer.getVirtualItemForOffset(contentOffset)?.index ?? firstRendered;
+
   useEffect(() => {
     if (rows.length === 0) return;
-    const loadedPages = new Set(pageItems.keys());
-    const startIdx = virtualItems.length > 0 ? virtualItems[0].index : 0;
-    const endIdx = virtualItems.length > 0 ? virtualItems[virtualItems.length - 1].index : Math.min(rows.length - 1, 30);
-    const needed = computeNeededPages(rows, startIdx, endIdx, loadedPages, inFlightPages, ITEMS_PAGE_SIZE);
-    for (const page of needed) {
-      onRequestPage(page);
+    const pages = computeNeededPages(rows, firstRendered, lastRendered, total, Math.min(firstVisible, lastRendered));
+    // A viewport containing only collapsed headers still needs fresh group selection counts.
+    for (const page of pages.length > 0 ? pages : [0]) {
+      onRequestPage(page, pageItems.get(page)?.selectionRevision === selectionRevision);
     }
-  }, [rows, virtualItems, pageItems, inFlightPages, onRequestPage]);
+  }, [rows, firstRendered, lastRendered, firstVisible, total, onRequestPage, pageItems, selectionRevision]);
 
   // Close context menu on outside click / Escape
   useEffect(() => {
@@ -448,8 +449,16 @@ export function VirtualizedItemList({
   const lookupItem = (globalIndex: number): CleanableItemDTO | undefined => {
     const page = Math.floor(globalIndex / ITEMS_PAGE_SIZE);
     const offsetInPage = globalIndex % ITEMS_PAGE_SIZE;
-    return pageItems.get(page)?.[offsetInPage];
+    return pageItems.get(page)?.items[offsetInPage];
   };
+
+  const openContextMenu = useCallback((item: CleanableItemDTO, x: number, y: number) => {
+    const menuWidth = 220;
+    const menuHeight = 200;
+    const safeX = Math.min(x, Math.max(12, window.innerWidth - menuWidth - 12));
+    const safeY = Math.min(y, Math.max(12, window.innerHeight - menuHeight - 12));
+    setContextMenu({ item, x: safeX, y: safeY });
+  }, []);
 
   const stickyHeader = <div ref={headerRef} className="page-scroll-header">{header}</div>;
   if (total === 0 || rows.length === 0) {
@@ -490,13 +499,6 @@ export function VirtualizedItemList({
     );
   }
 
-  const openContextMenu = (item: CleanableItemDTO, x: number, y: number) => {
-    const menuWidth = 220;
-    const menuHeight = 200;
-    const safeX = Math.min(x, Math.max(12, window.innerWidth - menuWidth - 12));
-    const safeY = Math.min(y, Math.max(12, window.innerHeight - menuHeight - 12));
-    setContextMenu({ item, x: safeX, y: safeY });
-  };
 
   return (
     <div
@@ -510,7 +512,7 @@ export function VirtualizedItemList({
         {virtualItems.map((vRow) => {
           const desc = rows[vRow.index];
           if (!desc) return null;
-          const rowPosition = `translateY(${vRow.start - headerHeight}px)`;
+          const rowTop = vRow.start - headerHeight;
           const { 'data-enter': enterAttr, enterStyle } = rowEnterProps(desc.key);
 
           if (desc.kind === 'sectionHeader') {
@@ -525,14 +527,7 @@ export function VirtualizedItemList({
                 className="virtual-row"
                 data-row-key={desc.key}
                 data-enter={enterAttr}
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  width: '100%',
-                  transform: rowPosition,
-                  ...enterStyle,
-                }}
+                style={{ top: rowTop, ...enterStyle }}
               >
                 <div className="section-header-row" data-testid={`section-header-${rec}`}>
                   <div className="section-header-left">
@@ -591,14 +586,7 @@ export function VirtualizedItemList({
                 className="virtual-row"
                 data-row-key={desc.key}
                 data-enter={enterAttr}
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  width: '100%',
-                  transform: rowPosition,
-                  ...enterStyle,
-                }}
+                style={{ top: rowTop, ...enterStyle }}
               >
                 <div
                   className="section-header-row project-header-row"
@@ -708,25 +696,19 @@ export function VirtualizedItemList({
             );
           }
 
-          const item = lookupItem(desc.globalItemIndex);
+          const page = pageItems.get(Math.floor(desc.globalItemIndex / ITEMS_PAGE_SIZE));
+          const item = page?.items[desc.globalItemIndex % ITEMS_PAGE_SIZE];
           const cornerClasses = `${desc.isFirstInSection ? 'first' : ''} ${desc.isLastInSection ? 'last' : ''}`;
           const itemRowClass = `item-row-card ${cornerClasses}${desc.projectId ? ' project-child-row' : ''}`;
 
-          if (!item) {
+          if (!page || !item) {
             return (
               <div
                 key={desc.key}
                 className="virtual-row"
                 data-row-key={desc.key}
                 data-enter={enterAttr}
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  width: '100%',
-                  transform: rowPosition,
-                  ...enterStyle,
-                }}
+                style={{ top: rowTop, ...enterStyle }}
               >
                 <div className={itemRowClass}>
                   <div style={{ width: 19, height: 19, borderRadius: 6, background: 'var(--surface-muted)' }} />
@@ -739,201 +721,27 @@ export function VirtualizedItemList({
             );
           }
 
-          const localized = localizeItem(item, translator);
-          const isLocked = Boolean(localized.hardProtectionReason);
-          const recColor = RECOMMENDATION_FILL[item.recommendation];
-          const catColor = CATEGORY_COLORS[item.category];
-          const abbrPath = abbreviatePath(item.path, platform);
-          const safetyText = localized.hardProtectionReason || localized.safetyNote;
-          const hasLongOrSessionTitle = isLongOrSessionTitle(item, localized.preferredTitle);
-
           return (
             <div
               key={desc.key}
               className="virtual-row"
               data-row-key={desc.key}
               data-enter={enterAttr}
-              style={{
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                width: '100%',
-                transform: rowPosition,
-                ...enterStyle,
-              }}
+              style={{ top: rowTop, ...enterStyle }}
             >
-              <div
-                className={`${itemRowClass} ${item.selected ? `is-selected selected-${item.recommendation}` : ''}`}
-                data-testid="scan-item-row"
-                data-item-id={item.id}
-                data-row-index={desc.globalItemIndex}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  openContextMenu(item, e.clientX, e.clientY);
-                }}
-              >
-                {isLocked ? (
-                  <span
-                    className="check-btn locked"
-                    title={localized.hardProtectionReason}
-                    aria-label={t('items.row.lockedAria')}
-                    data-testid="item-locked-badge"
-                  >
-                    <Lock size={11} />
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    className={`check-btn ${item.selected ? 'checked' : ''}`}
-                    style={{ '--check-color': recColor } as React.CSSProperties}
-                    disabled={isBusy}
-                    aria-label={
-                      item.selected
-                        ? t('items.row.deselectItemAria', { title: localized.preferredTitle })
-                        : t('items.row.selectItemAria', { title: localized.preferredTitle })
-                    }
-                    aria-checked={item.selected}
-                    role="checkbox"
-                    onClick={() => onToggleItem(item)}
-                    data-testid="item-checkbox"
-                  >
-                    {item.selected && <Check size={12} strokeWidth={3} />}
-                  </button>
-                )}
-
-                <span style={{ color: 'var(--text-tertiary)', display: 'inline-flex', flexShrink: 0 }}>
-                  {item.isDirectory ? <Folder size={15} /> : <FileText size={15} />}
-                </span>
-
-                <div className="item-row-main">
-                  <div className="item-row-top">
-                    <span className="item-row-title" title={localized.preferredTitle}>
-                      {localized.preferredTitle}
-                    </span>
-
-                    <span
-                      className="badge-pill"
-                      style={{
-                        background: `color-mix(in srgb, ${catColor} 14%, transparent)`,
-                        color: catColor,
-                      }}
-                    >
-                      {categoryDisplayName(item.category, locale)}
-                    </span>
-
-                    {item.sessionProjectName && (!desc.projectId || desc.projectId === 'unidentified') && (
-                      <span
-                        className="badge-pill badge-shrink"
-                        style={{ background: 'var(--surface-muted)', color: 'var(--text-secondary)' }}
-                      >
-                        {item.sessionProjectName}
-                      </span>
-                    )}
-
-                    {localized.sourceBadge && (
-                      <span
-                        className="badge-pill badge-shrink"
-                        style={{ background: 'var(--surface-muted)', color: 'var(--text-secondary)' }}
-                      >
-                        {localized.sourceBadge}
-                      </span>
-                    )}
-
-                    {item.isRecentlyModified && (
-                      <span
-                        className="badge-pill"
-                        style={{
-                          background: 'color-mix(in srgb, var(--fill-review) 16%, transparent)',
-                          color: 'var(--text-review)',
-                        }}
-                      >
-                        {t('items.row.recentActive')}
-                      </span>
-                    )}
-
-                    {isLocked && (
-                      <span
-                        className="badge-pill"
-                        style={{
-                          background: 'color-mix(in srgb, var(--fill-risk) 16%, transparent)',
-                          color: 'var(--text-risk)',
-                        }}
-                      >
-                        {t('items.row.lockedBadge')}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="item-row-detail">
-                    <MiddleEllipsisPath
-                      path={abbrPath}
-                      fullPath={item.path}
-                      suffix={safetyText}
-                      title={t('items.row.pathTooltip', { note: safetyText, path: item.path })}
-                    />
-                  </div>
-                </div>
-
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    flexShrink: 0,
-                  }}
-                >
-                  {/* 行内操作（需求 11.9、11.10）：仅以 opacity 隐藏，按钮始终在 DOM 与 Tab 顺序中。 */}
-                  <div className="row-actions" data-testid="item-row-actions">
-                  {hasLongOrSessionTitle && (
-                    <button
-                      type="button"
-                      className="row-action-btn"
-                      title={t('items.row.viewFullTitleDetail')}
-                      aria-label={t('items.row.viewFullTitleAria')}
-                      onClick={() => onInspectFullTitle(item)}
-                      data-testid="item-full-title-btn"
-                    >
-                      <MessageSquareText size={14} />
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    className="row-action-btn"
-                    title={`${revealActionTitle(platform, locale)}${locale === 'zh-CN' ? '：' : ': '}${abbrPath}`}
-                    aria-label={revealActionTitle(platform, locale)}
-                    onClick={() => onRevealItem(item)}
-                    data-testid="item-reveal-btn"
-                  >
-                    <FolderOpen size={14} />
-                  </button>
-
-                  <button
-                    type="button"
-                    className="row-action-btn"
-                    title={t('items.row.moreActions')}
-                    aria-label={t('items.row.moreActions')}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      openContextMenu(item, rect.left - 180, rect.bottom + 4);
-                    }}
-                    data-testid="item-more-btn"
-                  >
-                    <MoreHorizontal size={14} />
-                  </button>
-                  </div>
-
-                  <div style={{ textAlign: 'right', minWidth: 74, marginLeft: 4 }}>
-                    <div className="mono-num" style={{ fontWeight: 700, fontSize: 12.5 }}>
-                      {formatBytes(item.sizeBytes)}
-                    </div>
-                    <div className="mono-num" style={{ fontSize: 10.5, color: 'var(--text-tertiary)' }}>
-                      {formatShortDateTime(item.modifiedAt, locale)}
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <ScanItemRow
+                item={item}
+                itemRowClass={itemRowClass}
+                rowIndex={desc.globalItemIndex}
+                projectId={desc.projectId}
+                platform={platform}
+                isBusy={isBusy}
+                selectionPending={page.selectionRevision !== selectionRevision}
+                onToggleItem={onToggleItem}
+                onInspectFullTitle={onInspectFullTitle}
+                onRevealItem={onRevealItem}
+                openContextMenu={openContextMenu}
+              />
             </div>
           );
         })}
@@ -992,3 +800,218 @@ export function VirtualizedItemList({
     </div>
   );
 }
+
+interface ScanItemRowProps {
+  item: CleanableItemDTO;
+  itemRowClass: string;
+  rowIndex: number;
+  projectId?: string;
+  platform: PlatformKind;
+  isBusy: boolean;
+  selectionPending: boolean;
+  onToggleItem: VirtualizedItemListProps['onToggleItem'];
+  onInspectFullTitle: VirtualizedItemListProps['onInspectFullTitle'];
+  onRevealItem: VirtualizedItemListProps['onRevealItem'];
+  openContextMenu: (item: CleanableItemDTO, x: number, y: number) => void;
+}
+
+const ScanItemRow = memo(function ScanItemRow({
+  item,
+  itemRowClass,
+  rowIndex,
+  projectId,
+  platform,
+  isBusy,
+  selectionPending,
+  onToggleItem,
+  onInspectFullTitle,
+  onRevealItem,
+  openContextMenu,
+}: ScanItemRowProps) {
+  const { t, locale, translator } = useI18n();
+  const localized = localizeItem(item, translator);
+  const isLocked = Boolean(localized.hardProtectionReason);
+  const recColor = RECOMMENDATION_FILL[item.recommendation];
+  const catColor = CATEGORY_COLORS[item.category];
+  const abbrPath = abbreviatePath(item.path, platform);
+  const safetyText = localized.hardProtectionReason || localized.safetyNote;
+  const hasLongOrSessionTitle = isLongOrSessionTitle(item, localized.preferredTitle);
+
+  return (
+    <div
+      className={`${itemRowClass} ${item.selected ? `is-selected selected-${item.recommendation}` : ''}`}
+      data-testid="scan-item-row"
+      data-item-id={item.id}
+      data-row-index={rowIndex}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        openContextMenu(item, e.clientX, e.clientY);
+      }}
+    >
+      {isLocked ? (
+        <span
+          className="check-btn locked"
+          title={localized.hardProtectionReason}
+          aria-label={t('items.row.lockedAria')}
+          data-testid="item-locked-badge"
+        >
+          <Lock size={11} />
+        </span>
+      ) : (
+        <button
+          type="button"
+          className={`check-btn ${item.selected ? 'checked' : ''}`}
+          style={{ '--check-color': recColor } as React.CSSProperties}
+          aria-disabled={selectionPending || undefined}
+          disabled={isBusy}
+          aria-label={
+            item.selected
+              ? t('items.row.deselectItemAria', { title: localized.preferredTitle })
+              : t('items.row.selectItemAria', { title: localized.preferredTitle })
+          }
+          aria-checked={item.selected}
+          role="checkbox"
+          onClick={() => {
+            if (!selectionPending) onToggleItem(item);
+          }}
+          data-testid="item-checkbox"
+        >
+          {item.selected && <Check size={12} strokeWidth={3} />}
+        </button>
+      )}
+
+      <span style={{ color: 'var(--text-tertiary)', display: 'inline-flex', flexShrink: 0 }}>
+        {item.isDirectory ? <Folder size={15} /> : <FileText size={15} />}
+      </span>
+
+      <div className="item-row-main">
+        <div className="item-row-top">
+          <span className="item-row-title" title={localized.preferredTitle}>
+            {localized.preferredTitle}
+          </span>
+
+          <span
+            className="badge-pill"
+            style={{
+              background: `color-mix(in srgb, ${catColor} 14%, transparent)`,
+              color: catColor,
+            }}
+          >
+            {categoryDisplayName(item.category, locale)}
+          </span>
+
+          {item.sessionProjectName && (!projectId || projectId === 'unidentified') && (
+            <span
+              className="badge-pill badge-shrink"
+              style={{ background: 'var(--surface-muted)', color: 'var(--text-secondary)' }}
+            >
+              {item.sessionProjectName}
+            </span>
+          )}
+
+          {localized.sourceBadge && (
+            <span
+              className="badge-pill badge-shrink"
+              style={{ background: 'var(--surface-muted)', color: 'var(--text-secondary)' }}
+            >
+              {localized.sourceBadge}
+            </span>
+          )}
+
+          {item.isRecentlyModified && (
+            <span
+              className="badge-pill"
+              style={{
+                background: 'color-mix(in srgb, var(--fill-review) 16%, transparent)',
+                color: 'var(--text-review)',
+              }}
+            >
+              {t('items.row.recentActive')}
+            </span>
+          )}
+
+          {isLocked && (
+            <span
+              className="badge-pill"
+              style={{
+                background: 'color-mix(in srgb, var(--fill-risk) 16%, transparent)',
+                color: 'var(--text-risk)',
+              }}
+            >
+              {t('items.row.lockedBadge')}
+            </span>
+          )}
+        </div>
+
+        <div className="item-row-detail">
+          <MiddleEllipsisPath
+            path={abbrPath}
+            fullPath={item.path}
+            suffix={safetyText}
+            title={t('items.row.pathTooltip', { note: safetyText, path: item.path })}
+          />
+        </div>
+      </div>
+
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 4,
+          flexShrink: 0,
+        }}
+      >
+        {/* 行内操作（需求 11.9、11.10）：仅以 opacity 隐藏，按钮始终在 DOM 与 Tab 顺序中。 */}
+        <div className="row-actions" data-testid="item-row-actions">
+        {hasLongOrSessionTitle && (
+          <button
+            type="button"
+            className="row-action-btn"
+            title={t('items.row.viewFullTitleDetail')}
+            aria-label={t('items.row.viewFullTitleAria')}
+            onClick={() => onInspectFullTitle(item)}
+            data-testid="item-full-title-btn"
+          >
+            <MessageSquareText size={14} />
+          </button>
+        )}
+
+        <button
+          type="button"
+          className="row-action-btn"
+          title={`${revealActionTitle(platform, locale)}${locale === 'zh-CN' ? '：' : ': '}${abbrPath}`}
+          aria-label={revealActionTitle(platform, locale)}
+          onClick={() => onRevealItem(item)}
+          data-testid="item-reveal-btn"
+        >
+          <FolderOpen size={14} />
+        </button>
+
+        <button
+          type="button"
+          className="row-action-btn"
+          title={t('items.row.moreActions')}
+          aria-label={t('items.row.moreActions')}
+          onClick={(e) => {
+            e.stopPropagation();
+            const rect = e.currentTarget.getBoundingClientRect();
+            openContextMenu(item, rect.left - 180, rect.bottom + 4);
+          }}
+          data-testid="item-more-btn"
+        >
+          <MoreHorizontal size={14} />
+        </button>
+        </div>
+
+        <div style={{ textAlign: 'right', minWidth: 74, marginLeft: 4 }}>
+          <div className="mono-num" style={{ fontWeight: 700, fontSize: 12.5 }}>
+            {formatBytes(item.sizeBytes)}
+          </div>
+          <div className="mono-num" style={{ fontSize: 10.5, color: 'var(--text-tertiary)' }}>
+            {formatShortDateTime(item.modifiedAt, locale)}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+});

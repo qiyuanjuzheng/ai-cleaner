@@ -375,6 +375,83 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
     }
   });
 
+  test('keeps deep scan rows visible while refreshing selection', async ({ page }) => {
+    const bridge = await startE2EBridge({ repoRoot, distDir, stressFileCount: 2200 });
+    let releaseRefresh!: () => void;
+    let releasePrefetch!: () => void;
+    const refreshGate = new Promise<void>((resolve) => { releaseRefresh = resolve; });
+    const prefetchGate = new Promise<void>((resolve) => { releasePrefetch = resolve; });
+    let refreshPending = false;
+    let failVisibleRefreshOnce = true;
+    const refreshedQueries: Array<{ offset: number; limit: number }> = [];
+    try {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(`${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`);
+      await page.getByTestId('start-scan-button').click();
+      const viewport = page.getByTestId('virtual-item-list');
+      await expect(page.getByTestId('section-header-recommended')).toContainText('2202 项');
+      await viewport.evaluate((el) => { el.scrollTop = 62 * 1050; });
+      const row = page.getByTestId('scan-item-row').and(page.locator('[data-row-index="1054"]'));
+      const checkbox = row.getByTestId('item-checkbox');
+      await expect(checkbox).toBeInViewport();
+
+      await page.route(`${bridge.baseUrl}/rpc`, async (route) => {
+        const { method, params } = route.request().postDataJSON();
+        if (refreshPending && method === 'items.query') {
+          refreshedQueries.push({ offset: params.offset, limit: params.limit });
+          if (params.offset === 1000) {
+            await refreshGate;
+            if (failVisibleRefreshOnce) {
+              failVisibleRefreshOnce = false;
+              await route.abort();
+              return;
+            }
+          } else {
+            await prefetchGate;
+          }
+        }
+        await route.continue();
+      });
+      refreshPending = true;
+      await checkbox.click();
+      await expect.poll(() => refreshedQueries.some((q) => q.offset === 1000)).toBe(true);
+      expect(await checkbox.count()).toBe(1);
+      expect(refreshedQueries[0]).toEqual({ offset: 1000, limit: 1 });
+      // The sidecar acknowledged the toggle, while group summary queries are still blocked.
+      const adjacent = page.locator('[data-row-index="1055"]').getByTestId('item-checkbox');
+      const third = page.locator('[data-row-index="1056"]').getByTestId('item-checkbox');
+      await expect(adjacent).toBeEnabled({ timeout: 2000 });
+      await expect(checkbox).toHaveAttribute('aria-checked', 'true', { timeout: 2000 });
+
+      // A consecutive click on an adjacent row updates immediately without marking sibling rows pending
+      // or refetching a 200-item page.
+      await adjacent.click();
+      await expect(adjacent).toHaveAttribute('aria-checked', 'true', { timeout: 2000 });
+      await expect(third).toBeEnabled({ timeout: 2000 });
+      expect(refreshedQueries.every((q) => q.limit === 1)).toBe(true);
+
+      releaseRefresh();
+      await expect.poll(() => refreshedQueries.filter((q) => q.offset === 1000).length, { timeout: 3000 }).toBeGreaterThanOrEqual(2);
+      await expect(checkbox).toHaveAttribute('aria-checked', 'true');
+      await expect(adjacent).toHaveAttribute('aria-checked', 'true');
+      await expect(checkbox).toBeInViewport();
+      await expect(page.getByTestId('error-banner')).toHaveCount(0, { timeout: 1000 });
+      refreshPending = false;
+      releasePrefetch();
+
+      await page.getByTestId('items-search-input').fill('bulk-02199.log');
+      const results = page.getByTestId('scan-item-row');
+      await expect(results).toHaveCount(1);
+      await expect(results).toContainText('bulk-02199.log');
+      await expect(results).toBeInViewport();
+    } finally {
+      releaseRefresh();
+      releasePrefetch();
+      await page.unrouteAll({ behavior: 'wait' });
+      await bridge.close();
+    }
+  });
+
   test('virtual scrolling stays smooth with 5,200+ real scanned items', async ({ page }) => {
     test.setTimeout(90_000);
     const bridge = await startE2EBridge({ repoRoot, distDir, stressFileCount: 5200 });

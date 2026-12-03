@@ -25,6 +25,14 @@ export function mountApp(extensions?: AppExtensions): void {
   // 同一个 CoreClient 交给 App：握手只发生一次，App 复用其结果（含失败横幅路径）。
   const core = new CoreClient();
 
+  // 生产环境下屏蔽 WebView2/WKWebView 自带的系统右键菜单（里面的“重新加载”等项与应用功能无关）。
+  // 开发模式保留，便于用右键“检查元素”调试。
+  if (!import.meta.env.DEV) {
+    window.addEventListener('contextmenu', (event) => {
+      event.preventDefault();
+    });
+  }
+
   installCircleTransition();
   installKiroweenTransitions();
 

@@ -19,6 +19,7 @@ import {
 } from '../lib/format';
 import { RECOMMENDATION_FILL, RECOMMENDATION_TEXT } from '../lib/theme';
 import type { ThemeKey } from '../lib/themes';
+import type { ItemPage } from '../lib/virtualRows';
 import type {
   CleanableItemDTO,
   CleanupRecommendation,
@@ -68,8 +69,8 @@ interface ItemListViewProps {
   groups: ItemGroupDTO[];
   projectGroups?: ProjectItemGroupDTO[];
   total: number;
-  pageItems: Map<number, CleanableItemDTO[]>;
-  inFlightPages: ReadonlySet<number>;
+  pageItems: ReadonlyMap<number, ItemPage>;
+  selectionRevision: number;
   platform: PlatformKind;
   effectiveTheme: 'light' | 'dark';
   /** 当前 data-theme-key，用于扫描光球与扫描器的 Kiroween 变体（需求 6.9、6.10）。 */
@@ -88,7 +89,7 @@ interface ItemListViewProps {
   onChangeSortOrder: (sort: ItemSortOrder) => void;
   onChangeGroupsSessionsByProject: (grouped: boolean) => void;
   onResetFilters: () => void;
-  onRequestPage: (pageIndex: number) => void;
+  onRequestPage: (pageIndex: number, hasCurrentItems: boolean) => void;
   onToggleItem: (item: CleanableItemDTO) => void;
   onToggleSection: (recommendation: 'recommended' | 'reviewSuggested') => void;
   onToggleProjectGroup: (projectId: string) => void;
@@ -121,7 +122,7 @@ export function ItemListView({
   projectGroups,
   total,
   pageItems,
-  inFlightPages,
+  selectionRevision,
   platform,
   effectiveTheme,
   themeKey,
@@ -648,7 +649,7 @@ export function ItemListView({
         projectGroups={projectGroups}
         total={total}
         pageItems={pageItems}
-        inFlightPages={inFlightPages}
+        selectionRevision={selectionRevision}
         onRequestPage={onRequestPage}
         onToggleItem={onToggleItem}
         onToggleSection={onToggleSection}

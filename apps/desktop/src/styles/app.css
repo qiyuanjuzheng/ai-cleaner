@@ -1077,6 +1077,12 @@ button:disabled {
   margin: 0 20px calc(var(--dock-height, 0px) + 28px);
 }
 
+/* The rows keep their layout positions while scrolling, without a transform per row. */
+.virtual-row {
+  position: absolute;
+  inset-inline: 0;
+}
+
 .section-header-row {
   display: flex;
   align-items: center;

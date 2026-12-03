@@ -144,13 +144,25 @@ final class RepoWorktreeScannerTests: XCTestCase {
 
         XCTAssertEqual(store.validate(url: URL(fileURLWithPath: "/", isDirectory: true)).localizedReason?.key, "safety.repoRoot.systemDir")
         XCTAssertEqual(store.validate(url: sandbox.homeURL).localizedReason?.key, "safety.repoRoot.homeDir")
+        #if os(Windows)
+        XCTAssertEqual(store.validate(url: exactDocs).localizedReason?.key, "safety.platform.systemOrSyncProtected")
+        XCTAssertEqual(store.validate(url: codexDocs).localizedReason?.key, "safety.platform.systemOrSyncProtected")
+        XCTAssertEqual(store.validate(url: docsCode).localizedReason?.key, "safety.platform.systemOrSyncProtected")
+        let additionalRoot = try sandbox.createDirectory(relativeToHome: "code")
+        #else
         XCTAssertEqual(store.validate(url: exactDocs).localizedReason?.key, "safety.repoRoot.topLevelUserDir")
         XCTAssertEqual(store.validate(url: codexDocs).localizedReason?.key, "safety.repoRoot.builtInClientDir")
+        let additionalRoot = docsCode
+        #endif
         XCTAssertEqual(store.validate(url: awsDir).localizedReason?.key, "safety.repoRoot.sensitiveUserDir")
         XCTAssertFalse(store.validate(url: sshDir).isAllowed)
         let oneDriveDecision = store.validate(url: oneDriveCode)
         XCTAssertFalse(oneDriveDecision.isAllowed)
+        #if os(Windows)
+        XCTAssertEqual(oneDriveDecision.localizedReason?.key, "safety.windows.oneDrive")
+        #else
         XCTAssertEqual(oneDriveDecision.localizedReason?.key, "safety.repoRoot.cloudSyncProtected")
+        #endif
         XCTAssertFalse(store.validate(url: iCloudDir).isAllowed)
         XCTAssertFalse(store.validate(url: regularFile).isAllowed)
         XCTAssertFalse(store.validate(url: missingDir).isAllowed)
@@ -160,12 +172,12 @@ final class RepoWorktreeScannerTests: XCTestCase {
         #endif
 
         XCTAssertTrue(store.validate(url: workspace).isAllowed)
-        XCTAssertTrue(store.validate(url: docsCode).isAllowed)
+        XCTAssertTrue(store.validate(url: additionalRoot).isAllowed)
 
         let addedWorkspace = try store.add(url: workspace)
-        let addedDocsCode = try store.add(url: docsCode, displayName: "Docs Code")
+        let addedCode = try store.add(url: additionalRoot, displayName: "Code")
         XCTAssertEqual(addedWorkspace.displayName, "workspace")
-        XCTAssertEqual(addedDocsCode.displayName, "Docs Code")
+        XCTAssertEqual(addedCode.displayName, "Code")
         XCTAssertEqual(try store.loadChecked().count, 2)
 
         // Duplicate canonical path is rejected
@@ -179,15 +191,15 @@ final class RepoWorktreeScannerTests: XCTestCase {
         }
 
         let remaining = try store.remove(id: addedWorkspace.id)
-        XCTAssertEqual(remaining.map(\.id), [addedDocsCode.id])
-        XCTAssertEqual(try store.loadChecked().map(\.id), [addedDocsCode.id])
+        XCTAssertEqual(remaining.map(\.id), [addedCode.id])
+        XCTAssertEqual(try store.loadChecked().map(\.id), [addedCode.id])
     }
 
-    func testRepoRootsDiscoverWorktreesWithoutSessionsIncludingDocumentsSubtreeAndRespectsDepthAndPruning() throws {
+    func testRepoRootsRespectDocumentsPolicyDepthAndPruningWithoutSessions() throws {
         let fixture = try Fixture()
         defer { fixture.sandbox.cleanup() }
 
-        // 1. Repo inside ~/Documents/code (normally blocked by auto-boundary, allowed when explicitly configured as repoRoot)
+        // 1. A configured Documents subtree is allowed on macOS and Linux, and protected on Windows.
         let docsCodeRoot = try fixture.sandbox.createDirectory(relativeToHome: "Documents/code")
         let docsRepo = try fixture.initExtraRepo(relativeToHome: "Documents/code/app-one")
         _ = try fixture.addWorktree(in: docsRepo, ".claude/worktrees/feature-docs", branch: "feat-docs")
@@ -210,7 +222,11 @@ final class RepoWorktreeScannerTests: XCTestCase {
         ]
         let report = fixture.scan(repoRoots: roots)
         let discovered = report.allItems.filter { $0.sourceBadgeKey == "repoWorktree" }
+        #if os(Windows)
+        XCTAssertEqual(Set(discovered.map(\.fileName)), ["d4-task"])
+        #else
         XCTAssertEqual(Set(discovered.map(\.fileName)), ["feature-docs", "d4-task"])
+        #endif
     }
 
     func testWildcardWorktreeSubpathDetectsNestedMulticaWorktreeAndPrunesOnTrash() throws {

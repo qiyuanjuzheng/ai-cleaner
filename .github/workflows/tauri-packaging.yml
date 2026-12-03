@@ -63,11 +63,24 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.tag != '' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.tag != '' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+          APPLE_CERTIFICATE: ${{ inputs.tag != '' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ inputs.tag != '' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ inputs.tag != '' && vars.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_ID: ${{ inputs.tag != '' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ inputs.tag != '' && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ inputs.tag != '' && secrets.APPLE_TEAM_ID || '' }}
+          APPLE_API_KEY: ${{ inputs.tag != '' && secrets.APPLE_API_KEY || '' }}
+          APPLE_API_ISSUER: ${{ inputs.tag != '' && secrets.APPLE_API_ISSUER || '' }}
         run: |
           if [[ -n "$RELEASE_TAG" ]]; then
             tag="$RELEASE_TAG"
-            # The helper at the existing v1.0.1 tag needs the explicit flag on a retry.
-            ./scripts/build-tauri-macos-assets.sh --tag "$tag" --ad-hoc
+            if [[ -n "$APPLE_CERTIFICATE" ]]; then
+              # Developer ID credentials present: the helper signs and notarizes automatically.
+              ./scripts/build-tauri-macos-assets.sh --tag "$tag"
+            else
+              # The helper at the existing v1.0.1 tag needs the explicit flag on a retry.
+              ./scripts/build-tauri-macos-assets.sh --tag "$tag" --ad-hoc
+            fi
             packages="dist/tauri-release/$tag"
           else
             tag="v$(node -p 'require("./apps/desktop/src-tauri/tauri.conf.json").version')"
@@ -80,6 +93,10 @@ jobs:
           test -s "$packages/AI-Cleaner-$tag-macOS.app.tar.gz.sig"
           tar -xzf "$packages/AI-Cleaner-$tag-macOS.app.tar.gz" -C "$update_dir"
           codesign --verify --deep --strict "$update_dir/AI Cleaner.app"
+          if [[ -n "$APPLE_CERTIFICATE" ]]; then
+            codesign -dv "$update_dir/AI Cleaner.app" 2>&1 | grep -q 'Authority=Developer ID Application'
+            xcrun stapler validate "$update_dir/AI Cleaner.app"
+          fi
           python3 scripts/smoke-packaged-sidecar.py "$update_dir/AI Cleaner.app/Contents/MacOS/aicleaner-core"
           hdiutil attach -readonly -nobrowse -mountpoint "$mount_dir" "$packages/AI-Cleaner-$tag-macOS.dmg"
           trap 'hdiutil detach "$mount_dir"' EXIT

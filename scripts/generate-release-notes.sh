@@ -118,6 +118,11 @@ if [[ -n "$PREVIOUS_TAG" ]]; then
 fi
 
 DOWNLOAD_URL="${REPO_URL}/releases/download/${TAG}"
+if [[ "${MACOS_SIGNING:-adhoc}" == "developer-id" ]]; then
+  SIGNING_NOTE="macOS 安装包已使用 Developer ID 证书签名并通过 Apple 公证，可直接打开安装。Windows 安装包未使用 Authenticode，可能显示未知发布者提示，启用 Smart App Control 的设备可能拦截。应用内更新仍额外验证 Tauri 更新签名。"
+else
+  SIGNING_NOTE="macOS 安装包使用 ad-hoc 签名。首次打开时，可能需要在「系统设置 → 隐私与安全性」选择「仍要打开」。Windows 安装包未使用 Authenticode，可能显示未知发布者提示，启用 Smart App Control 的设备可能拦截。应用内更新仍验证 Tauri 更新签名。"
+fi
 cat <<EOF
 
 ## 下载与安装
@@ -126,7 +131,7 @@ cat <<EOF
 - **Windows x64**：从附件下载 NSIS 安装程序（\`.exe\`）或 MSI 安装包（\`.msi\`）。
 - **Linux x64**：按发行版选择 \`.deb\`、\`.rpm\` 或 \`.AppImage\`。
 
-macOS 安装包使用 ad-hoc 签名。首次打开时，可能需要在「系统设置 → 隐私与安全性」选择「仍要打开」。Windows 安装包未使用 Authenticode，可能显示未知发布者提示，启用 Smart App Control 的设备可能拦截。应用内更新仍验证 Tauri 更新签名。
+${SIGNING_NOTE}
 
 ### SHA-256 校验
 

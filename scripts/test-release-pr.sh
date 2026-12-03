@@ -340,6 +340,12 @@ assert_contains "$NOTES_V030" "ad-hoc" "release notes must describe the macOS si
 assert_contains "$NOTES_V030" "Authenticode" "release notes must describe Windows signing status"
 assert_contains "$NOTES_V030" "Tauri 更新签名" "release notes must explain update verification"
 
+MACOS_SIGNED_NOTES="$(MACOS_SIGNING=developer-id "${WORK_REPO}/scripts/generate-release-notes.sh" --tauri v0.3.0)"
+assert_contains "$MACOS_SIGNED_NOTES" "Developer ID" "release notes must describe Developer ID signing when configured"
+assert_contains "$MACOS_SIGNED_NOTES" "公证" "release notes must describe notarization when configured"
+assert_not_contains "$MACOS_SIGNED_NOTES" "ad-hoc" "developer-id notes must not claim ad-hoc signing"
+assert_contains "$MACOS_SIGNED_NOTES" "Authenticode" "developer-id notes must still describe Windows signing status"
+
 echo "==> [5/6] 验证新一轮周期（Major 破坏性变更 -> v1.0.0）、Squash 合并与 GitHub API 识别及防误触发"
 git -C "$WORK_REPO" push --quiet origin --delete release-pr/main
 printf 'struct V1Rule {}\n' > "${WORK_REPO}/Sources/V1Rule.swift"

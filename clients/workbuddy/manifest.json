@@ -19,6 +19,8 @@
     }
   ],
   "clientDataProtection": [
+    {"kind": "databaseName", "path": "workbuddy.db"},
+    {"kind": "databaseName", "path": "credit-usage.db"},
     {"kind": "homeCleanupRoot", "path": ".workbuddy"},
     {"kind": "homeCleanupRoot", "path": ".workbuddy/projects"},
     {"kind": "homeCleanupRoot", "path": ".workbuddy/workspace"},

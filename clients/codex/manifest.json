@@ -39,6 +39,8 @@
   ],
   "projectSpaceHints": [{"type": "dateBucket", "component": "Codex"}],
   "clientDataProtection": [
+    {"kind": "databaseName", "path": "thread_history_1.sqlite"},
+    {"kind": "databaseName", "path": "memories_1.sqlite"},
     {"kind": "homeCleanupRoot", "path": ".codex"},
     {"kind": "homeCleanupRoot", "path": ".codex/sessions"},
     {"kind": "homeCleanupRoot", "path": ".codex/archived_sessions"},

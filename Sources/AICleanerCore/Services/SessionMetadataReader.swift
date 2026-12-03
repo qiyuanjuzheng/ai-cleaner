@@ -492,7 +492,7 @@ public struct SessionMetadataReader: Sendable {
         // Named binary sessions may have an index record even when the binary itself is opaque.
         if !isDirectory, let indexedFile = sessionMetadata?.indexedFile,
            lowerName.hasSuffix(indexedFile.suffix.lowercased()) {
-            let stem = itemURL.deletingPathExtension().lastPathComponent
+            let stem = String(name.dropLast(indexedFile.suffix.count))
             if let sessionID = Self.extractSessionIdentifier(from: stem, isDirectory: false),
                let indexed = sessionIndex.lookup(sessionID: sessionID),
                let title = indexed.bestTitle {

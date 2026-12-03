@@ -17,6 +17,10 @@
     }
   ],
   "clientDataProtection": [
+    {"kind": "configName", "path": "claude.md"},
+    {"kind": "configName", "path": ".claude.json"},
+    {"kind": "configName", "path": ".claude.json.backup"},
+    {"kind": "configName", "path": "sessions-index.json"},
     {"kind": "homeCleanupRoot", "path": ".claude"},
     {"kind": "homeCleanupRoot", "path": ".claude/projects"},
     {"kind": "homeCleanupRoot", "path": ".claude/sessions"}

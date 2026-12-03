@@ -16,6 +16,7 @@
     }
   ],
   "clientDataProtection": [
+    {"kind": "configName", "path": "lingma_mcp.json"},
     {"kind": "homeCleanupRoot", "path": ".lingma"}
   ],
   "platforms": {

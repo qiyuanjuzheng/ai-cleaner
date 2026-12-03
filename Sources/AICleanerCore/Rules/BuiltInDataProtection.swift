@@ -12,6 +12,8 @@ struct BuiltInDataProtection: Decodable, Sendable {
         case platformClientRoot
         case platformContainerRoot
         case platformClientSubtree
+        case configName
+        case databaseName
     }
 
     let kind: Kind

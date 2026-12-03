@@ -25,6 +25,7 @@
     }
   ],
   "clientDataProtection": [
+    {"kind": "databaseName", "path": "conversation_summaries.db"},
     {"kind": "homeCleanupRoot", "path": ".gemini"},
     {"kind": "homeCleanupRoot", "path": ".gemini/antigravity"},
     {"kind": "homeCleanupRoot", "path": ".gemini/antigravity-cli"},

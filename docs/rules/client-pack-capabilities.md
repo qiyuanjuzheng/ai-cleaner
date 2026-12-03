@@ -12,7 +12,7 @@ Client Pack v1 通过 `clients/<id>/manifest.json` 声明内置配置。第三�
 | `sessionIndexAdapter`、规则内的 `directoryAdapter` 和 `artifactAdapter` | 仅内置。缺省时使用共有读取流程。 | 构建时从所属客户端的 `SessionMetadataAdapter.swift` 编译，通过只读索引、目录预览和产物预览接口接入。运行时安装包和社区校验均拒绝这些入口。 |
 | `workspaceCompletion` | 仅内置 `taskWorkspaces`。缺省时沿用未确认完成的工作区提示和选择限制。 | 必须引用 `anyMarkers` 中的精确名称。按 `titleKeys` 的顺序匹配 JSON 属性，最多读取 16 KiB。Git 状态和清理复核继续独立执行。 |
 | `sharedTempLockMarkers`、`encodedProjectNameMarkers` | 仅内置。缺省为空。 | 前者沿用临时锁名称校验，覆盖目录归属不确定及共享运行时的条目。后者最多 8 个有序名称段，用于提炼已有编码路径的显示名。 |
-| `clientDataProtection` | 仅内置。缺省为空。与扫描画像、启用状态和插件目录独立加载。 | `homeCleanupRoot` 保护主目录下的精确根，`homeProtectedSubtree` 保护主目录下的子树。平台根按 Windows AppData / LocalAppData 和 Linux XDG 实际位置解析，沿用客户端根、会话容器及可显式覆盖子树原有规则。每个清单最多 64 项，路径只能为安全的相对路径。 |
+| `clientDataProtection` | 仅内置。缺省为空。与扫描画像、启用状态和插件目录独立加载。 | `homeCleanupRoot` 保护主目录下的精确根，`homeProtectedSubtree` 保护主目录下的子树。平台根按 Windows AppData / LocalAppData 和 Linux XDG 实际位置解析，沿用客户端根、会话容器及可显式覆盖子树原有规则。每个清单最多 64 项。`configName` 和 `databaseName` 沿用原有全局精确文件名保护，主库同时覆盖 `-wal`、`-shm` 和 `-journal`；其余条目使用安全的相对路径。 |
 
 扩展包可以追加自己的扫描规则和允许的会话声明。扩展规则不进入卸载计划。社区包的裸仓和临时目录线索只能处理扫描规则已获准访问的路径，不能扩大文件系统访问范围；卸载仍依赖规则白名单和原有信任分级。
 

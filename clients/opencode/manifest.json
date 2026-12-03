@@ -20,6 +20,7 @@
     }
   ],
   "clientDataProtection": [
+    {"kind": "databaseName", "path": "opencode.db"},
     {"kind": "homeCleanupRoot", "path": ".opencode"},
     {"kind": "homeCleanupRoot", "path": ".local/share/opencode"},
     {"kind": "homeCleanupRoot", "path": ".local/share/opencode/storage"},

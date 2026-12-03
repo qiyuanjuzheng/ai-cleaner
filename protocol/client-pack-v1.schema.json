@@ -112,7 +112,7 @@
       "additionalProperties": false,
       "required": ["kind", "path"],
       "properties": {
-        "kind": { "enum": ["homeCleanupRoot", "homeProtectedSubtree", "platformClientRoot", "platformContainerRoot", "platformClientSubtree"] },
+        "kind": { "enum": ["homeCleanupRoot", "homeProtectedSubtree", "platformClientRoot", "platformContainerRoot", "platformClientSubtree", "configName", "databaseName"] },
         "path": {
           "type": "string",
           "minLength": 2,
@@ -124,7 +124,11 @@
       },
       "allOf": [
         {
-          "if": { "properties": { "kind": { "enum": ["homeCleanupRoot", "homeProtectedSubtree"] } } },
+          "if": { "properties": { "kind": { "enum": ["configName", "databaseName"] } } },
+          "then": { "properties": { "path": { "$ref": "#/$defs/projectSpaceComponent" } } }
+        },
+        {
+          "if": { "properties": { "kind": { "enum": ["homeCleanupRoot", "homeProtectedSubtree", "configName", "databaseName"] } } },
           "then": { "not": { "anyOf": [{ "required": ["platform"] }, { "required": ["root"] }] } },
           "else": { "required": ["platform"] }
         },

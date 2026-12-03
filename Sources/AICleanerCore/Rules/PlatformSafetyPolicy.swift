@@ -104,7 +104,7 @@ struct PlatformSafetyPolicy: Sendable {
             case .platformClientRoot: clientRoots.append(url)
             case .platformContainerRoot: containerRoots.append(url)
             case .platformClientSubtree: clientSubtrees.append(url)
-            case .homeCleanupRoot, .homeProtectedSubtree: break
+            case .homeCleanupRoot, .homeProtectedSubtree, .configName, .databaseName: break
             }
         }
 

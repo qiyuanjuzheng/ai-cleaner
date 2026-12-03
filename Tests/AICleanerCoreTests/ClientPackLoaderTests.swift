@@ -1765,11 +1765,13 @@ final class ClientPackLoaderTests: XCTestCase {
         let manifest = try repoWorktreeManifest(id: "sample-client", paths: nil)
         var raw = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(manifest.utf8)) as? [String: Any])
         raw["projectSpaceHints"] = hints
+        raw["tempLockMarkers"] = [".engine-owned"]
         try installPack(directoryName: "sample-client", manifestJSON: String(
             decoding: try JSONSerialization.data(withJSONObject: raw), as: UTF8.self
         ))
         let result = makeLoader().loadAndMerge(builtInProfiles: [], builtInInstallSpecs: [:])
         XCTAssertEqual(result.snapshots.map(\.status), [.active])
+        XCTAssertEqual(result.mergedProfiles.first?.tempLockMarkers, [".engine-owned"])
 
         func item(_ name: String, workspace: String, client: String) throws -> CleanableItem {
             let directory = try sandbox.createDirectory(relativeToHome: workspace)
@@ -1800,6 +1802,7 @@ final class ClientPackLoaderTests: XCTestCase {
         XCTAssertEqual(summaries[project]?.spaceKind, .ephemeral)
         let datedProject = try XCTUnwrap(index.project(forItemID: dated.id))
         XCTAssertEqual(summaries[datedProject]?.spaceKind, .ephemeral)
+        XCTAssertEqual(index.metadata(for: datedProject)?.isEphemeral, true)
     }
 
     func testClientPackDeclaresExactArtifactAssociation() throws {
@@ -1838,6 +1841,29 @@ final class ClientPackLoaderTests: XCTestCase {
         XCTAssertEqual(artifact.exactSessionID, sessionID.lowercased())
         XCTAssertTrue(artifact.displayName.contains("Example prompt"))
         XCTAssertEqual(artifact.projectEvidence, .reported(PlatformPath.normalize(workspace)))
+    }
+
+    func testRejectsExternalDeclarationsThatCanAffectOtherClientsOrRunAdapters() throws {
+        let manifestFields: [[String: Any]] = [
+            ["clientDataProtection": []],
+            ["sharedTempLockMarkers": [".active"]],
+            ["sessionIndexAdapter": "loadCodexIndex"],
+            ["encodedProjectNameMarkers": ["sample"]],
+            ["projectSpaceHints": [["type": "workspaceContainer", "component": "../outside"]]],
+            ["tempLockMarkers": ["../outside"]]
+        ]
+        for (offset, fields) in manifestFields.enumerated() {
+            let id = "reserved-\(offset)"
+            let manifest = try repoWorktreeManifest(id: id, paths: nil)
+            var raw = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(manifest.utf8)) as? [String: Any])
+            raw.merge(fields) { _, new in new }
+            try installPack(directoryName: id, manifestJSON: String(
+                decoding: try JSONSerialization.data(withJSONObject: raw), as: UTF8.self
+            ))
+        }
+        let result = makeLoader().loadAndMerge(builtInProfiles: [], builtInInstallSpecs: [:])
+        XCTAssertEqual(result.snapshots.map(\.status), Array(repeating: .error, count: manifestFields.count))
+        XCTAssertTrue(result.mergedProfiles.isEmpty)
     }
 
     private func repoWorktreeManifest(

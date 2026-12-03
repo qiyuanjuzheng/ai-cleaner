@@ -57,7 +57,7 @@ public struct SafetyGuard: Sendable {
         self.platformPolicy = PlatformSafetyPolicy(platform: platform, home: resolvedInput)
 
         self.clientHomeRoots = Self.blockedExactUserRoots + BuiltInDataProtection.paths(kind: .homeCleanupRoot)
-        self.clientHomeSubtrees = BuiltInDataProtection.paths(kind: .homeProtectedSubtree)
+        self.clientHomeSubtrees = BuiltInDataProtection.paths(kind: .homeProtectedSubtree).map { $0.lowercased() }
 
         let rawHome = PlatformPath.normalize(resolvedInput)
         let resolvedHome = PlatformPath.normalize(platform.resolveSymlinks(at: resolvedInput))
@@ -358,7 +358,7 @@ public struct SafetyGuard: Sendable {
                 return .blocked("受保护的应用状态/用户数据目录：\(fileName)", key: "safety.protectedUserDataDir", params: ["name": .string(fileName)])
             }
         } else {
-            if Self.protectedFileNames.contains(lowerName) {
+            if Self.protectedFileNames.contains(lowerName) || Self.protectedClientConfigNames.contains(lowerName) {
                 return .blocked("受保护的核心配置文件：\(fileName)", key: "safety.protectedConfigFile", params: ["name": .string(fileName)])
             }
 
@@ -530,7 +530,7 @@ public struct SafetyGuard: Sendable {
             }) {
                 return .blocked("已锁定凭据或客户端存储：~/\(subtree)", key: "safety.lockedCredOrStorage", params: ["path": .string("~/\(subtree)")])
             }
-            if Self.mainDatabaseNames.contains(baseName) {
+            if Self.mainDatabaseNames.contains(baseName) || Self.protectedClientDatabaseNames.contains(baseName) {
                 return .blocked("已锁定客户端主数据库及附属文件：\(fileName)", key: "safety.lockedMainDatabase", params: ["name": .string(fileName)])
             }
             if Self.credentialFileNames.contains(baseName)
@@ -897,19 +897,13 @@ public struct SafetyGuard: Sendable {
         "config.yml",
         "models.json",
         "models-store.json",
-        "claude_desktop_config.json",
         "mcp.json",
         "mcp-config.json",
-        "lingma_mcp.json",
         "argv.json",
         "keybindings.json",
-        "claude.md",
         "agents.md",
         "memory.md",
-        ".claude.json",
-        ".claude.json.backup",
         "history.jsonl",
-        "sessions-index.json",
         "installation_id"
     ]
 
@@ -934,9 +928,10 @@ public struct SafetyGuard: Sendable {
     ]
 
     private static let mainDatabaseNames: Set<String> = [
-        "opencode.db", "thread_history_1.sqlite", "memories_1.sqlite", "workbuddy.db",
-        "credit-usage.db", "conversation_summaries.db", "state.vscdb", "state.vscdb.backup"
+        "state.vscdb", "state.vscdb.backup"
     ]
+    private static let protectedClientConfigNames = Set(BuiltInDataProtection.paths(kind: .configName).map { $0.lowercased() })
+    private static let protectedClientDatabaseNames = Set(BuiltInDataProtection.paths(kind: .databaseName).map { $0.lowercased() })
 
     private static let databaseSidecarSuffixes = ["-wal", "-shm", "-journal"]
     private static let protectedDatabaseExtensions: Set<String> = ["sqlite", "sqlite3", "vscdb", "db", "realm"]

@@ -19,6 +19,7 @@
     }
   ],
   "clientDataProtection": [
+    {"kind": "configName", "path": "claude_desktop_config.json"},
     {"kind": "homeCleanupRoot", "path": "Library/Application Support/Claude"},
     {"kind": "homeCleanupRoot", "path": "Library/Application Support/Claude/local-agent-mode-sessions"},
     {"kind": "homeCleanupRoot", "path": "Library/Application Support/Claude/claude-code-sessions"},

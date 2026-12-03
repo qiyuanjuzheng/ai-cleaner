@@ -249,6 +249,9 @@ final class TaskWorkspaceScanAndTrashTests: XCTestCase {
         var env: [String: String] = [
             "LC_ALL": "C",
             "GIT_TERMINAL_PROMPT": "0",
+            // Match the scanner's isolated Git configuration when creating fixtures.
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": PlatformPath.fileSystemPath(for: sandbox.homeURL.appendingPathComponent("gitconfig")),
             "GIT_AUTHOR_NAME": "Test",
             "GIT_AUTHOR_EMAIL": "test@example.com",
             "GIT_COMMITTER_NAME": "Test",

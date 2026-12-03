@@ -263,7 +263,6 @@ export function ItemListView({
       : t('items.clientSubtitle', { count: totalCleanableCount })
     : t('items.overviewSubtitle', {
         detected: reportSummary.detectedBuiltInClientsCount,
-        total: reportSummary.totalBuiltInProfilesCount,
         count: reportSummary.totalItemCount,
       });
 

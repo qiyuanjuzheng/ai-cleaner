@@ -64,6 +64,7 @@ public struct TrashCleaner: Sendable {
         items: [CleanableItem],
         allowNotRecommendedOverride: Bool = false,
         projectCatalog: ProjectSessionCatalog? = nil,
+        projectSpaceIndex: ProjectSpaceIndex = .empty,
         projectProtectionStore: ProjectProtectionStore? = nil,
         verifyProjectSelection: Bool = false,
         scannedSnapshots: [String: FileCleanupSnapshot]? = nil
@@ -81,7 +82,13 @@ public struct TrashCleaner: Sendable {
 
         let catalog = projectCatalog ?? ProjectSessionCatalog(items: items)
         var checkedProjectPaths: Set<String> = []
-        var projectProtection = catalog.protection(for: checkedProjectPaths, platform: platform)
+        var checkedProjectSpaces: [String: Set<String>] = [:]
+        var projectProtection = catalog.protection(
+            for: checkedProjectPaths,
+            projectSpaceIndex: projectSpaceIndex,
+            protectedProjectSpaces: checkedProjectSpaces,
+            platform: platform
+        )
         let sorted = items.sorted {
             PlatformPath.normalize(SafetyGuard.normalizeTempPath($0.url, platform: platform)).count
                 < PlatformPath.normalize(SafetyGuard.normalizeTempPath($1.url, platform: platform)).count
@@ -206,9 +213,16 @@ public struct TrashCleaner: Sendable {
 
             do {
                 let currentProjectPaths = try projectProtectionStore?.load() ?? []
-                if currentProjectPaths != checkedProjectPaths {
-                    projectProtection = catalog.protection(for: currentProjectPaths, platform: platform)
+                let currentProjectSpaces = try projectProtectionStore?.loadProjectSpaces() ?? [:]
+                if currentProjectPaths != checkedProjectPaths || currentProjectSpaces != checkedProjectSpaces {
+                    projectProtection = catalog.protection(
+                        for: currentProjectPaths,
+                        projectSpaceIndex: projectSpaceIndex,
+                        protectedProjectSpaces: currentProjectSpaces,
+                        platform: platform
+                    )
                     checkedProjectPaths = currentProjectPaths
+                    checkedProjectSpaces = currentProjectSpaces
                 }
             } catch {
                 failed.append(CleanupFailure(

@@ -6,6 +6,7 @@ import XCTest
 /// 覆盖验收标准的扫描分层（活跃目录默认保护、历史目录可清理）、
 /// 默认拦截、用户显式覆盖、清理记录守卫统计与插件「不建议清理」软建议语义。
 final class SessionActivityGuardTests: XCTestCase {
+    private let completionMarker = ".completed.json"
     private var sandbox: TestSandbox!
 
     override func setUpWithError() throws {
@@ -32,7 +33,7 @@ final class SessionActivityGuardTests: XCTestCase {
         try Data().write(to: taskURL.appendingPathComponent(marker))
         try Data(repeating: 0x41, count: 128).write(to: taskURL.appendingPathComponent("payload.bin"))
         if completedMarker {
-            try "{}".write(to: taskURL.appendingPathComponent(".gc_meta.json"), atomically: true, encoding: .utf8)
+            try "{}".write(to: taskURL.appendingPathComponent(completionMarker), atomically: true, encoding: .utf8)
         }
         if let modifiedAt {
             let fileManager = FileManager.default
@@ -75,8 +76,9 @@ final class SessionActivityGuardTests: XCTestCase {
                     safetyProfile: .ephemeralWorkspace,
                     workspaceMaxDepth: 2,
                     excludeDirNames: [".task_roots"],
-                    anyMarkers: [".task_lock"],
-                    lockFiles: [".task_lock"]
+                    anyMarkers: [".task_lock", completionMarker],
+                    lockFiles: [".task_lock"],
+                    workspaceCompletion: WorkspaceCompletionRule(markerFile: completionMarker, titleKeys: [])
                 )
             ]
         )

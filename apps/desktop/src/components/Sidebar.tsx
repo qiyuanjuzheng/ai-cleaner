@@ -1,4 +1,4 @@
-import { EyeOff, FolderPlus, GitBranch, Puzzle, Shield, Sparkles, TrendingUp, X } from 'lucide-react';
+import { EyeOff, FolderGit2, FolderPlus, Puzzle, Shield, Sparkles, TrendingUp, X } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import type { AppExtensionPage, AppSelection } from '../appExtensions';
 import { useI18n } from '../i18n';
@@ -115,17 +115,36 @@ export function Sidebar({
 
         <button
           type="button"
-          className={`sidebar-tile ${selection.kind === 'worktrees' ? 'selected' : ''}`}
+          className={`sidebar-tile ${selection.kind === 'projectSpace' || selection.kind === 'worktrees' ? 'selected' : ''}`}
           style={{ '--tile-tint': 'var(--cat-sessions)' } as CSSProperties}
-          onClick={() => onSelect({ kind: 'worktrees' })}
-          data-testid="nav-worktrees"
+          onClick={() => onSelect({ kind: 'projectSpace' })}
+          data-testid="nav-project-space"
+          title={
+            reportSummary && (reportSummary.projectSpaceCount ?? 0) > 0
+              ? `${t('projectSpace.countBadge', { count: reportSummary.projectSpaceCount ?? 0 })} · ${formatBytes(reportSummary.projectSpaceSizeBytes ?? 0)}`
+              : undefined
+          }
         >
-          <GitBranch size={16} style={{ color: 'var(--cat-sessions)', flexShrink: 0 }} />
-          <span className="sidebar-tile-title">{t('sidebar.nav.worktrees')}</span>
-          {reportSummary && (reportSummary.worktreeCount ?? 0) > 0 ? (
-            <span className="sidebar-tile-meta mono-num">
-              {formatBytes(reportSummary.worktreeSizeBytes ?? 0)}
+          <FolderGit2 size={16} style={{ color: 'var(--cat-sessions)', flexShrink: 0 }} />
+          <span className="sidebar-tile-title">{t('sidebar.nav.projectSpace')}</span>
+          {reportSummary && (reportSummary.projectSpaceSizeBytes ?? 0) > 0 ? (
+            <span className="sidebar-tile-meta mono-num" data-testid="nav-project-space-meta">
+              {formatBytes(reportSummary.projectSpaceSizeBytes ?? 0)}
             </span>
+          ) : null}
+        </button>
+
+        <button
+          type="button"
+          className={`sidebar-tile ${selection.kind === 'plugins' ? 'selected' : ''}`}
+          style={{ '--tile-tint': 'var(--chart-3)' } as CSSProperties}
+          onClick={() => onSelect({ kind: 'plugins' })}
+          data-testid="nav-plugins"
+        >
+          <Puzzle size={16} style={{ color: 'var(--chart-3)', flexShrink: 0 }} />
+          <span className="sidebar-tile-title">{t('nav.plugins')}</span>
+          {pluginCount > 0 ? (
+            <span className="sidebar-tile-meta mono-num">{pluginCount}</span>
           ) : null}
         </button>
 
@@ -167,20 +186,6 @@ export function Sidebar({
           >
             {excludedCount > 0 ? t('sidebar.nav.excludedCount', { count: excludedCount }) : '0'}
           </span>
-        </button>
-
-        <button
-          type="button"
-          className={`sidebar-tile ${selection.kind === 'plugins' ? 'selected' : ''}`}
-          style={{ '--tile-tint': 'var(--chart-3)' } as CSSProperties}
-          onClick={() => onSelect({ kind: 'plugins' })}
-          data-testid="nav-plugins"
-        >
-          <Puzzle size={16} style={{ color: 'var(--chart-3)', flexShrink: 0 }} />
-          <span className="sidebar-tile-title">{t('nav.plugins')}</span>
-          {pluginCount > 0 ? (
-            <span className="sidebar-tile-meta mono-num">{pluginCount}</span>
-          ) : null}
         </button>
 
         {extensionPages?.map((page) => {

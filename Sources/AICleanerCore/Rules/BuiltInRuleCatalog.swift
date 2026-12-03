@@ -55,6 +55,7 @@ enum BuiltInRuleCatalog {
                         anyMarkers: rule.anyMarkers ?? [],
                         lockFiles: rule.lockFiles ?? [],
                         worktreeSubpath: rule.worktreeSubpath,
+                        workspaceCompletion: rule.workspaceCompletion,
                         promptExtraction: rule.promptExtraction
                     )
                     let resolvedURL = candidate.resolveURL(homeDirectory: safetyGuard.homeDirectory)
@@ -89,6 +90,7 @@ enum BuiltInRuleCatalog {
                     anyMarkers: rule.anyMarkers ?? [],
                     lockFiles: rule.lockFiles ?? [],
                     worktreeSubpath: rule.worktreeSubpath,
+                    workspaceCompletion: rule.workspaceCompletion,
                     promptExtraction: rule.promptExtraction
                 )
             }
@@ -137,6 +139,7 @@ enum BuiltInRuleCatalog {
         let anyMarkers: [String]?
         let lockFiles: [String]?
         let worktreeSubpath: String?
+        let workspaceCompletion: WorkspaceCompletionRule?
         let promptExtraction: PromptExtractionRule?
     }
 }

@@ -5,7 +5,7 @@ import Foundation
 #endif
 import AICleanerCore
 
-/// Multica 内置 client 模块的活跃会话判定（client 专属层，实现核心 `SessionActivityGuard` 契约）：
+/// Multica 客户端的活跃会话判定，实现 `SessionActivityGuard`。
 ///
 /// 携带 Multica 专属判定细节，核心通用代码不含以下任何知识：
 /// 1. **标记文件（身份）**：目录含 `.task_lock` 或 `.managed_env.json` → 视为受保护的会话目录；
@@ -18,6 +18,8 @@ import AICleanerCore
 /// 判定为活跃的目录默认排除出清理项并置灰展示；用户显式风险确认后仍可纳入清理，
 /// 本模块只有判定权，没有对用户最终决定权的否决权。
 public struct MulticaSessionActivityGuard: SessionActivityGuard {
+    public static let clientID = "multica"
+
     /// 判定「受保护会话目录」身份的标记文件名（Multica 任务沙箱的专属标志）
     public let managedMarkerNames: Set<String>
     /// 活跃窗口小时数（默认 24，可配置）
@@ -170,19 +172,5 @@ public struct MulticaSessionActivityGuard: SessionActivityGuard {
     private static func normalizedPath(_ url: URL, caseInsensitive: Bool) -> String {
         let normalized = PlatformPath.normalize(url.standardizedFileURL)
         return caseInsensitive ? normalized.lowercased() : normalized
-    }
-}
-
-/// 内置 client 模块的活跃会话守卫注册表（组合根装配用）：
-/// 每个 client ID 只映射到归属 client 模块提供的守卫实现；核心通用层不感知任何 client 专属判定。
-public enum BuiltInClientSessionGuards {
-    /// 当前内置 client 模块提供的全部活跃会话守卫
-    public static func defaultGuards(
-        platform: any PlatformAdapter,
-        homeDirectory: URL? = nil
-    ) -> [String: any SessionActivityGuard] {
-        [
-            "multica": MulticaSessionActivityGuard(platform: platform, homeDirectory: homeDirectory)
-        ]
     }
 }

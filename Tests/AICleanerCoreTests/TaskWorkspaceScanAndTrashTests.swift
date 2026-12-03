@@ -402,7 +402,8 @@ final class TaskWorkspaceScanAndTrashTests: XCTestCase {
                     excludeDirNames: [".repos", ".skill-cache", ".task_roots"],
                     anyMarkers: [".gc_meta.json", ".multica_sidecar_manifest.json", ".task_owner"],
                     lockFiles: [".task_lock"],
-                    worktreeSubpath: "workdir"
+                    worktreeSubpath: "workdir",
+                    workspaceCompletion: WorkspaceCompletionRule(markerFile: ".gc_meta.json", titleKeys: [])
                 ),
                 ScanRule(
                     id: "multica-skill-cache",
@@ -686,7 +687,11 @@ final class TaskWorkspaceScanAndTrashTests: XCTestCase {
                     excludeDirNames: [".repos", ".skill-cache", ".task_roots"],
                     anyMarkers: [".gc_meta.json"],
                     lockFiles: [".task_lock"],
-                    worktreeSubpath: "workdir"
+                    worktreeSubpath: "workdir",
+                    workspaceCompletion: WorkspaceCompletionRule(
+                        markerFile: ".gc_meta.json",
+                        titleKeys: ["issue_identifier", "issueIdentifier", "task_identifier", "title", "task_title"]
+                    )
                 ),
                 ScanRule(
                     id: "multica-pi-sessions",

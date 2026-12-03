@@ -27,6 +27,7 @@ import { ExcludedItemsView } from '../views/ExcludedItemsView';
 import { ItemListView } from '../views/ItemListView';
 import { PluginsView } from '../views/PluginsView';
 import { ProjectSessionsView } from '../views/ProjectSessionsView';
+import { ProjectSpaceView } from '../views/ProjectSpaceView';
 import { WorktreesView } from '../views/WorktreesView';
 import { LocaleProvider } from './localeController';
 
@@ -379,6 +380,71 @@ describe('English views and modals', () => {
             onRevealItem={vi.fn()}
             onScanNotFound={vi.fn()}
             onStartScan={vi.fn()}
+          />
+
+          <ProjectSpaceView
+            visible
+            core={
+              new CoreClient({
+                request: vi.fn(async (method: string) => {
+                  if (method === 'projectSpace.list') {
+                    return {
+                      projects: [
+                        {
+                          projectId: 'git:/Users/demo/sample-repo/.git',
+                          name: 'sample-repo',
+                          workspacePath: '/Users/demo/sample-repo',
+                          identifiedBytes: 15_002_048,
+                          recommendedBytes: 15_000_000,
+                          protection: 'partial',
+                          isProjectProtected: false,
+                        },
+                        {
+                          projectId: 'unidentified',
+                          name: '未识别项目',
+                          identifiedBytes: 4096,
+                          recommendedBytes: 0,
+                          protection: 'none',
+                          isProjectProtected: false,
+                        },
+                      ],
+                    };
+                  }
+                  if (method === 'items.query') {
+                    return {
+                      reportRevision: 1,
+                      total: 2,
+                      groups: [],
+                      items: [
+                        { ...item, projectSpaceKind: 'session' },
+                        { ...unmergedWorktree, isWorktree: true, projectSpaceKind: 'worktree' },
+                      ],
+                    };
+                  }
+                  return {};
+                }) as CoreTransport['request'],
+                onNotification: () => () => {},
+                onMenuAction: () => () => {},
+                revealScanItem: vi.fn(async () => {}),
+                revealExcludedItem: vi.fn(async () => {}),
+                pickDirectory: vi.fn(async () => null),
+                getHostPlatform: vi.fn(async () => 'macos' as const),
+                setWindowScheme: vi.fn(async () => {}),
+              })
+            }
+            scanId="scan-en"
+            reportRevision={1}
+            selectionRevision={1}
+            isScanning={false}
+            isCleaning={false}
+            platform="macos"
+            onOpenAllWorktrees={vi.fn()}
+            onStartScan={vi.fn()}
+            onToggleItem={vi.fn().mockResolvedValue(undefined)}
+            onToggleProtection={vi.fn().mockResolvedValue(undefined)}
+            onInspectFullTitle={vi.fn()}
+            onRevealItem={vi.fn()}
+            onScanNotFound={vi.fn()}
           />
 
           <TrashConfirmationModal

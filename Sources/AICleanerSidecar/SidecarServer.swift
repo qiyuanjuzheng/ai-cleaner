@@ -1,5 +1,5 @@
-import AICleanerClientModules
 import AICleanerCore
+import AICleanerMulticaClient
 import Dispatch
 #if canImport(FoundationEssentials)
 import FoundationEssentials
@@ -17,27 +17,39 @@ actor SidecarServer {
         let id: String
         let rawReport: ScanReport
         let catalog: ProjectSessionCatalog
+        let legacyProtection: ProjectLocationMatcher
         let report: ScanReport
         let itemsByID: [String: CleanableItem]
         let searchIndex: [String: String]
         let snapshots: [String: FileCleanupSnapshot]
         let protectedPaths: Set<String>
+        let protectedProjectSpaces: [String: Set<String>]
         let excludedItems: [ExcludedItemRecord]
 
         init(id: String, report: ScanReport, snapshots: [String: FileCleanupSnapshot],
-             protectedPaths: Set<String>, excludedItems: [ExcludedItemRecord], platform: any PlatformAdapter) {
+             protectedPaths: Set<String>, protectedProjectSpaces: [String: Set<String>],
+             excludedItems: [ExcludedItemRecord], platform: any PlatformAdapter) {
             let catalog = ProjectSessionCatalog(items: report.projectItems)
+            let legacyProtection = catalog.protection(for: protectedPaths, platform: platform)
+            let unionProtection = catalog.protection(
+                for: protectedPaths,
+                projectSpaceIndex: report.projectSpaceIndex,
+                protectedProjectSpaces: protectedProjectSpaces,
+                platform: platform
+            )
             let displayReport = report.filtering(excludedItems: excludedItems, catalog: catalog, platform: platform)
-                .applyingProjectProtection(catalog.protection(for: protectedPaths, platform: platform))
+                .applyingProjectProtection(unionProtection)
             let itemsByID = Dictionary(displayReport.allDisplayedItems.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             self.id = id
             self.rawReport = report
             self.catalog = catalog
+            self.legacyProtection = legacyProtection
             self.report = displayReport
             self.itemsByID = itemsByID
             self.searchIndex = itemsByID.mapValues(ScanItemFilter.searchableText)
             self.snapshots = snapshots
             self.protectedPaths = protectedPaths
+            self.protectedProjectSpaces = protectedProjectSpaces
             self.excludedItems = excludedItems
         }
     }
@@ -51,6 +63,7 @@ actor SidecarServer {
         let all: [CleanableItem]
         let filtered: [CleanableItem]
         let isProjectScope: Bool
+        let isProjectSpaceScope: Bool
     }
 
     private struct QueryCacheKey: Equatable {
@@ -68,6 +81,7 @@ actor SidecarServer {
         let key: QueryCacheKey
         let total: Int
         let isProjectScope: Bool
+        let isProjectSpaceScope: Bool
         let buckets: ScanItemBuckets
         let projectBuckets: ScanItemProjectBuckets?
         let orderedItems: [CleanableItem]
@@ -158,7 +172,7 @@ actor SidecarServer {
             homeDirectory: platform.homeDirectory,
             builtInProfiles: activeScanProfiles,
             safetyGuard: safetyGuard,
-            sessionActivityGuards: BuiltInClientSessionGuards.defaultGuards(platform: platform),
+            sessionActivityGuards: Self.builtInSessionActivityGuards(platform: platform),
             platform: platform
         )
         let resolvedUninstallPlanner = uninstallPlanner ?? UninstallPlanner(
@@ -276,7 +290,7 @@ actor SidecarServer {
             activeScanCancelFlag?.withLock { $0 = true }
             scanTask?.cancel()
             return .object([:])
-        case "report.summary": return RPCWire.summary(try requiredSession(params).report)
+        case "report.summary": return RPCWire.summary(try requiredSession(params).report, platform: platform)
         case "clients.list":
             let scan = try requiredSession(params)
             let statuses = uninstallPlanner.installStatuses()
@@ -328,6 +342,8 @@ actor SidecarServer {
             let scope = ProjectScope(project: project, clientID: try optionalString("clientId", in: params))
             return try queryItems(params, scan: scan, project: scope)
         case "projects.setProtection": return try setProjectProtection(params)
+        case "projectSpace.list": return try listProjectSpaces(params)
+        case "projectSpace.setProtection": return try setProjectSpaceProtection(params)
         case "settings.get": return try .model(withStorage { try settings.load() })
         case "settings.set": return try setSettings(params)
         case "plugins.list":
@@ -409,6 +425,10 @@ actor SidecarServer {
         ])
     }
 
+    private static func builtInSessionActivityGuards(platform: any PlatformAdapter) -> [String: any SessionActivityGuard] {
+        [MulticaSessionActivityGuard.clientID: MulticaSessionActivityGuard(platform: platform)]
+    }
+
     private func reloadPluginCatalog() {
         let safetyGuard = scanner.safetyGuard
         let disabledBuiltInIDs = Set((try? settings.load().disabledBuiltInClientIds) ?? [])
@@ -432,7 +452,7 @@ actor SidecarServer {
                 homeDirectory: platform.homeDirectory,
                 builtInProfiles: activeScanProfiles,
                 safetyGuard: safetyGuard,
-                sessionActivityGuards: BuiltInClientSessionGuards.defaultGuards(platform: platform),
+                sessionActivityGuards: Self.builtInSessionActivityGuards(platform: platform),
                 platform: platform
             )
         }
@@ -564,14 +584,15 @@ actor SidecarServer {
         if !wasCancelled {
             do {
                 let paths = try projectProtection.load()
+                let projectSpaces = try projectProtection.loadProjectSpaces()
                 let excludedItems = try exclusions.loadChecked()
                 let next = Session(id: id, report: report, snapshots: snapshots, protectedPaths: paths,
-                                   excludedItems: excludedItems, platform: platform)
+                                   protectedProjectSpaces: projectSpaces, excludedItems: excludedItems, platform: platform)
                 session = next
                 cachedQuery = nil
                 reportRevision += 1
                 params["status"] = .string("completed")
-                params["summary"] = RPCWire.summary(next.report)
+                params["summary"] = RPCWire.summary(next.report, platform: platform)
             } catch {
                 params["status"] = .string("failed")
                 params["error"] = RPCError.storage(error).value
@@ -591,6 +612,7 @@ actor SidecarServer {
     private func scopedItems(_ params: [String: RPCValue], scan: Session, project: ProjectScope? = nil) throws -> ScopedItems {
         let all: [CleanableItem]
         var projectScope = project
+        var isProjectSpaceScope = false
         if let project {
             all = projectSessions(project, scan: scan)
         } else if let value = params["scope"], value != .null {
@@ -608,6 +630,14 @@ actor SidecarServer {
                 let scope = ProjectScope(project: try requiredProject(id, scan: scan), clientID: clientID)
                 projectScope = scope
                 all = projectSessions(scope, scan: scan)
+            case "projectSpace":
+                guard scope["clientId"] == nil else { throw RPCError.invalidParams }
+                let id = try requiredString("projectId", in: scope)
+                guard let spaceID = scan.report.projectSpaceIndex.project(forWireValue: id) else {
+                    throw RPCError.invalidParams
+                }
+                isProjectSpaceScope = true
+                all = scan.report.projectSpaceIndex.items(for: spaceID, in: scan.report.allDisplayedItems, platform: platform)
             default: throw RPCError.invalidParams
             }
         } else {
@@ -636,7 +666,12 @@ actor SidecarServer {
             if isProjectScope { return item.cleanupSnapshot?.modifiedAt }
             return item.isCleanable ? item.modifiedAt : nil
         }, searchIndex: { scan.searchIndex[$0] })
-        return ScopedItems(all: all, filtered: filtered, isProjectScope: isProjectScope)
+        return ScopedItems(
+            all: all,
+            filtered: filtered,
+            isProjectScope: isProjectScope,
+            isProjectSpaceScope: isProjectSpaceScope
+        )
     }
 
     private func queryItems(_ params: [String: RPCValue], scan: Session, project: ProjectScope? = nil) throws -> RPCValue {
@@ -662,14 +697,19 @@ actor SidecarServer {
             resolved = cachedQuery
         } else {
             let scoped = try scopedItems(params, scan: scan, project: project)
-            let items = sort.sorting(scoped.filtered)
+            let items = scoped.isProjectSpaceScope ? scoped.filtered : sort.sorting(scoped.filtered)
             let buckets = ScanItemBuckets(items: items)
-            let projectBuckets = groupBy == .project ? ScanItemProjectBuckets(items: items, catalog: scan.catalog) : nil
-            let orderedItems = projectBuckets?.sections.flatMap(\.items) ?? buckets.sections.flatMap(\.items)
+            let projectBuckets = (!scoped.isProjectSpaceScope && groupBy == .project)
+                ? ScanItemProjectBuckets(items: items, catalog: scan.catalog)
+                : nil
+            let orderedItems = scoped.isProjectSpaceScope
+                ? items
+                : (projectBuckets?.sections.flatMap(\.items) ?? buckets.sections.flatMap(\.items))
             resolved = CachedQuery(
                 key: cacheKey,
                 total: items.count,
                 isProjectScope: scoped.isProjectScope,
+                isProjectSpaceScope: scoped.isProjectSpaceScope,
                 buckets: buckets,
                 projectBuckets: projectBuckets,
                 orderedItems: orderedItems
@@ -706,7 +746,8 @@ actor SidecarServer {
         }
         let page = resolved.orderedItems.dropFirst(min(offset, resolved.orderedItems.count)).prefix(limit)
         let rows = Array(page.map { item in
-            let row = RPCWire.item(item, selected: selectedIDs)
+            let kind = resolved.isProjectSpaceScope ? scan.report.projectSpaceIndex.kind(forItemID: item.id) : nil
+            let row = RPCWire.item(item, selected: selectedIDs, projectSpaceKind: kind)
             guard resolved.isProjectScope, var fields = row.object else { return row }
             let artifacts = scan.catalog.artifacts(for: item).compactMap { scan.itemsByID[$0.id] }
             fields["artifacts"] = .array(artifacts.map { RPCWire.item($0, selected: selectedIDs) })
@@ -729,6 +770,11 @@ actor SidecarServer {
             return selectionResult(scan)
         }
         let scope = try scopedItems(params, scan: scan)
+        if scope.isProjectSpaceScope {
+            guard op == "toggle" else { throw RPCError.invalidParams }
+            let ids = try requiredIDs("itemIds", in: params)
+            guard ids.count == 1 else { throw RPCError.invalidParams }
+        }
         var next = selectedIDs
         switch op {
         case "toggle":
@@ -808,6 +854,7 @@ actor SidecarServer {
         let acknowledged = try optionalBool("acknowledgedNotRecommendedRisk", in: params) ?? false
         if !preview.summary.riskItems.isEmpty && !acknowledged { throw RPCError.riskConfirmation }
         let protectedPaths = try withStorage { try projectProtection.load() }
+        let protectedProjectSpaces = try withStorage { try projectProtection.loadProjectSpaces() }
         let excludedItems = try withStorage { try exclusions.loadChecked() }
         var containsExcludedItem = false
         if excludedItems != scan.excludedItems {
@@ -815,18 +862,21 @@ actor SidecarServer {
             let availableIDs = Set(current.allDisplayedItems.map(\.id))
             containsExcludedItem = preview.summary.items.contains { !availableIDs.contains($0.id) }
         }
-        if protectedPaths != scan.protectedPaths || containsExcludedItem {
-            refreshSession(scan, report: scan.rawReport, protectedPaths: protectedPaths, excludedItems: excludedItems)
+        if protectedPaths != scan.protectedPaths || protectedProjectSpaces != scan.protectedProjectSpaces || containsExcludedItem {
+            refreshSession(scan, report: scan.rawReport, protectedPaths: protectedPaths,
+                           protectedProjectSpaces: protectedProjectSpaces, excludedItems: excludedItems)
             throw RPCError.invalidConfirmation
         }
 
         self.preview = nil
         let result = cleaner.trash(items: preview.summary.items, allowNotRecommendedOverride: acknowledged,
-                                   projectCatalog: scan.catalog, projectProtectionStore: projectProtection,
+                                   projectCatalog: scan.catalog, projectSpaceIndex: scan.rawReport.projectSpaceIndex,
+                                   projectProtectionStore: projectProtection,
                                    verifyProjectSelection: true, scannedSnapshots: scan.snapshots)
         if !result.trashedItems.isEmpty {
             let report = scan.rawReport.removing(trashedRecords: result.trashedItems)
-            refreshSession(scan, report: report, protectedPaths: protectedPaths, excludedItems: excludedItems)
+            refreshSession(scan, report: report, protectedPaths: protectedPaths,
+                           protectedProjectSpaces: protectedProjectSpaces, excludedItems: excludedItems)
         }
         var reply: [String: RPCValue] = ["result": RPCWire.cleanup(result), "reportRevision": .count(reportRevision)]
         do {
@@ -881,9 +931,11 @@ actor SidecarServer {
         let cleanupResult = result.asCleanupResult()
         if let scan = session, !cleanupResult.trashedItems.isEmpty {
             let protectedPaths = (try? withStorage { try projectProtection.load() }) ?? scan.protectedPaths
+            let protectedProjectSpaces = (try? withStorage { try projectProtection.loadProjectSpaces() }) ?? scan.protectedProjectSpaces
             let excludedItems = (try? withStorage { try exclusions.loadChecked() }) ?? []
             let report = scan.rawReport.removing(trashedRecords: cleanupResult.trashedItems)
-            refreshSession(scan, report: report, protectedPaths: protectedPaths, excludedItems: excludedItems)
+            refreshSession(scan, report: report, protectedPaths: protectedPaths,
+                           protectedProjectSpaces: protectedProjectSpaces, excludedItems: excludedItems)
         }
         var reply: [String: RPCValue] = [
             "result": RPCWire.uninstallResult(result),
@@ -912,6 +964,7 @@ actor SidecarServer {
         let id = try requiredString("itemId", in: params)
         let item = try requiredItem(id, in: scan)
         let protectedPaths = try withStorage { try projectProtection.load() }
+        let protectedProjectSpaces = try withStorage { try projectProtection.loadProjectSpaces() }
         let record = ExcludedItemRecord.from(item: item)
         let records = try withStorage { try exclusions.add(record) }
         let canonical = ExcludedItemMatcher.canonicalMatchPath(record.normalizedPath)
@@ -921,7 +974,8 @@ actor SidecarServer {
             let candidatePath = ExcludedItemMatcher.canonicalMatchPath(candidate.normalizedPath)
             return PlatformPath.comparisonKey(candidatePath, caseInsensitive: platform.pathsAreCaseInsensitive) == key
         } ?? record
-        refreshSession(scan, report: scan.rawReport, protectedPaths: protectedPaths, excludedItems: records)
+        refreshSession(scan, report: scan.rawReport, protectedPaths: protectedPaths,
+                       protectedProjectSpaces: protectedProjectSpaces, excludedItems: records)
         return try .object(["record": .model(saved), "reportRevision": .count(reportRevision)])
     }
 
@@ -933,13 +987,15 @@ actor SidecarServer {
             throw RPCError.invalidParams
         }
         let protectedPaths = try withStorage { try projectProtection.load() }
+        let protectedProjectSpaces = try withStorage { try projectProtection.loadProjectSpaces() }
         let record = ExcludedItemRecord(
             path: path, displayName: project.id.name, clientID: clientID, clientName: representative.clientName,
             category: .sessions, isDirectory: true, isProject: true
         )
         let records = try withStorage { try exclusions.add(record) }
         let saved = records.first { $0.isProject == true && $0.clientID == clientID && $0.normalizedPath == path } ?? record
-        let next = refreshSession(scan, report: scan.rawReport, protectedPaths: protectedPaths, excludedItems: records)
+        let next = refreshSession(scan, report: scan.rawReport, protectedPaths: protectedPaths,
+                                  protectedProjectSpaces: protectedProjectSpaces, excludedItems: records)
         return try .object(["record": .model(saved), "reportRevision": .count(reportRevision), "selection": selectionResult(next)])
     }
 
@@ -948,9 +1004,11 @@ actor SidecarServer {
         let remaining = id.map { id in previous.filter { $0.id != id } } ?? []
         guard remaining.count != previous.count else { return .object([:]) }
         let paths = try withStorage { try projectProtection.load() }
+        let protectedProjectSpaces = try withStorage { try projectProtection.loadProjectSpaces() }
         try withStorage { try exclusions.save(remaining) }
         if let scan = session {
-            refreshSession(scan, report: scan.rawReport, protectedPaths: paths, excludedItems: remaining)
+            refreshSession(scan, report: scan.rawReport, protectedPaths: paths,
+                           protectedProjectSpaces: protectedProjectSpaces, excludedItems: remaining)
         }
         return .object([:])
     }
@@ -1000,21 +1058,116 @@ actor SidecarServer {
         guard let path = project.id.workspacePath,
               let enabled = try optionalBool("enabled", in: params) else { throw RPCError.invalidParams }
         var paths = try withStorage { try projectProtection.load() }
+        let protectedProjectSpaces = try withStorage { try projectProtection.loadProjectSpaces() }
         let original = paths
         if enabled { paths.insert(path) } else { paths.remove(path) }
-        if paths != scan.protectedPaths || paths != original {
+        if paths != scan.protectedPaths || protectedProjectSpaces != scan.protectedProjectSpaces || paths != original {
             let records = try withStorage { try exclusions.loadChecked() }
             if paths != original { try withStorage { try projectProtection.save(paths) } }
-            refreshSession(scan, report: scan.rawReport, protectedPaths: paths, excludedItems: records)
+            refreshSession(scan, report: scan.rawReport, protectedPaths: paths,
+                           protectedProjectSpaces: protectedProjectSpaces, excludedItems: records)
         }
         return .object(["isProtected": .bool(enabled)])
     }
 
+    private func listProjectSpaces(_ params: [String: RPCValue]) throws -> RPCValue {
+        guard Set(params.keys).isSubset(of: ["scanId"]) else { throw RPCError.invalidParams }
+        let scan = try requiredSession(params)
+        let index = scan.report.projectSpaceIndex
+        let displayed = scan.report.allDisplayedItems
+        var summaries = index.summaries(items: displayed, platform: platform)
+        let existingIDs = Set(summaries.map(\.id))
+
+        // 已开启项目级保护的项目即使当前所有条目被排除/清理，也保留在列表中，确保用户仍可解除保护。
+        for wireID in scan.protectedProjectSpaces.keys.sorted() {
+            guard let project = index.project(forWireValue: wireID),
+                  project != .unidentified,
+                  !existingIDs.contains(project) else { continue }
+            let meta = index.metadata(for: project)
+            summaries.append(ProjectSpaceSummary(
+                id: project,
+                name: meta?.name ?? project.displayName,
+                displayPath: meta?.displayPath ?? project.displayPath,
+                identifiedBytes: 0,
+                recommendedBytes: 0
+            ))
+        }
+
+        let payload: [RPCValue] = summaries.map { summary in
+            let members = index.items(for: summary.id, in: displayed, platform: platform)
+            let state = index.protectionState(
+                for: summary.id,
+                items: members,
+                legacyProtection: scan.legacyProtection,
+                protectedProjectSpaces: scan.protectedProjectSpaces,
+                platform: platform
+            )
+            let isProjectProtected = summary.id != .unidentified && scan.protectedProjectSpaces[summary.id.wireValue] != nil
+            var fields: [String: RPCValue] = [
+                "projectId": .string(summary.id.wireValue),
+                "name": .string(summary.name),
+                "identifiedBytes": .integer(summary.identifiedBytes),
+                "recommendedBytes": .integer(summary.recommendedBytes),
+                "protection": .string(state.rawValue),
+                "isProjectProtected": .bool(isProjectProtected),
+                "spaceKind": .string(summary.spaceKind.rawValue),
+                "clientIds": .array(summary.clientIDs.map(RPCValue.string)),
+                "itemCount": .integer(Int64(summary.itemCount)),
+                "sessionCount": .integer(Int64(summary.sessionCount)),
+                "taskWorkspaceCount": .integer(Int64(summary.taskWorkspaceCount)),
+                "worktreeCount": .integer(Int64(summary.worktreeCount)),
+            ]
+            if let path = summary.displayPath {
+                fields["workspacePath"] = .string(path)
+            }
+            return .object(fields)
+        }
+        return .object(["projects": .array(payload)])
+    }
+
+    private func setProjectSpaceProtection(_ params: [String: RPCValue]) throws -> RPCValue {
+        guard Set(params.keys).isSubset(of: ["scanId", "projectId", "enabled"]) else { throw RPCError.invalidParams }
+        let scan = try requiredSession(params)
+        let rawID = try requiredString("projectId", in: params)
+        guard let enabled = try optionalBool("enabled", in: params) else { throw RPCError.invalidParams }
+        let index = scan.report.projectSpaceIndex
+        guard let project = index.project(forWireValue: rawID), project != .unidentified else {
+            throw RPCError.invalidParams
+        }
+        let protectedPaths = try withStorage { try projectProtection.load() }
+        var spaces = try withStorage { try projectProtection.loadProjectSpaces() }
+        let original = spaces
+        if enabled {
+            var trustedPaths = Set(index.metadata(for: project)?.checkoutPaths ?? [])
+            if let displayPath = index.metadata(for: project)?.displayPath ?? project.displayPath {
+                trustedPaths.insert(displayPath)
+            }
+            let validPaths = Set(trustedPaths.filter { PlatformPath.isAbsolute($0) && !$0.contains("\0") })
+            guard !validPaths.isEmpty else { throw RPCError.invalidParams }
+            spaces[project.wireValue] = validPaths
+        } else {
+            spaces.removeValue(forKey: project.wireValue)
+        }
+        if spaces != original {
+            try withStorage { try projectProtection.saveProjectSpaces(spaces) }
+        }
+        let excludedItems = try withStorage { try exclusions.loadChecked() }
+        let refreshed = refreshSession(
+            scan,
+            report: scan.rawReport,
+            protectedPaths: protectedPaths,
+            protectedProjectSpaces: spaces,
+            excludedItems: excludedItems
+        )
+        return .object(["reportRevision": .count(reportRevision), "selection": selectionResult(refreshed)])
+    }
+
     @discardableResult
     private func refreshSession(_ scan: Session, report: ScanReport, protectedPaths: Set<String>,
+                                protectedProjectSpaces: [String: Set<String>],
                                 excludedItems: [ExcludedItemRecord]) -> Session {
         let next = Session(id: scan.id, report: report, snapshots: scan.snapshots, protectedPaths: protectedPaths,
-                           excludedItems: excludedItems, platform: platform)
+                           protectedProjectSpaces: protectedProjectSpaces, excludedItems: excludedItems, platform: platform)
         session = next
         cachedQuery = nil
         reportRevision += 1

@@ -96,6 +96,30 @@
     {
       "jsonrpc": "2.0",
       "id": 12,
+      "method": "projectSpace.list",
+      "params": { "scanId": "SCAN-1" }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 13,
+      "method": "projectSpace.setProtection",
+      "params": { "scanId": "SCAN-1", "projectId": "git:/Users/test/ai-cleaner/.git", "enabled": true }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 14,
+      "method": "items.query",
+      "params": { "scanId": "SCAN-1", "scope": { "kind": "projectSpace", "projectId": "git:/Users/test/ai-cleaner/.git" }, "offset": 0, "limit": 200 }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 15,
+      "method": "selection.apply",
+      "params": { "scanId": "SCAN-1", "scope": { "kind": "projectSpace", "projectId": "git:/Users/test/ai-cleaner/.git" }, "op": "toggle", "itemIds": ["cursor::/Users/test/.cursor/worktrees/task"] }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 12,
       "method": "uninstall.execute",
       "params": { "confirmationToken": "UNINSTALL-TOKEN-1", "acknowledgedDataLoss": false }
     }

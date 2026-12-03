@@ -142,7 +142,7 @@ public struct UninstallPlanner: Sendable {
         var protectionUnreadable = false
         if let projectProtection {
             do {
-                protectedProjects = try projectProtection.load()
+                protectedProjects = try projectProtection.loadUninstallProtectedPaths()
             } catch {
                 protectionUnreadable = true
             }

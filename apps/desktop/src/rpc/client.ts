@@ -21,6 +21,7 @@ import type {
   PlatformKind,
   PluginSetEnabledResponse,
   PluginsListResponse,
+  ProjectSpaceSummaryDTO,
   ProjectSummaryDTO,
   RepoRootDTO,
   RepoRootsListResponse,
@@ -542,6 +543,16 @@ export class CoreClient {
     limit?: number;
   }): Promise<ItemsQueryResponse> {
     return this.requestForScan('projects.sessions', params);
+  }
+
+  listProjectSpaces(scanId: string): Promise<{ projects: ProjectSpaceSummaryDTO[] }> {
+    return this.requestForScan('projectSpace.list', { scanId });
+  }
+
+  setProjectSpaceProtection(
+    scanId: string, projectId: string, enabled: boolean,
+  ): Promise<{ reportRevision: number; selection: SelectionSummaryDTO }> {
+    return this.requestForScan('projectSpace.setProtection', { scanId, projectId, enabled });
   }
 
   setProjectProtection(projectId: string, enabled: boolean): Promise<{ isProtected: boolean }> {

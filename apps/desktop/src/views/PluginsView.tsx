@@ -282,8 +282,8 @@ export function PluginsView({
     });
   }, [builtInClients, builtInSearch]);
 
-  const enabledBuiltInCount = useMemo(
-    () => builtInClients.filter((client) => client.enabled).length,
+  const disabledBuiltInCount = useMemo(
+    () => builtInClients.filter((client) => !client.enabled).length,
     [builtInClients]
   );
 
@@ -391,7 +391,6 @@ export function PluginsView({
               data-testid="plugins-tab-builtin"
             >
               <span>{t('plugins.tab.builtin')}</span>
-              <span className="plugins-tab-count mono-num">{builtInClients.length}</span>
             </button>
             <button
               type="button"
@@ -464,11 +463,10 @@ export function PluginsView({
               )}
             </div>
             <span className="plugins-controls-spacer" />
-            <span className="plugin-builtin-summary mono-num" data-testid="plugins-builtin-summary">
-              {t('plugins.builtinSummary', {
-                enabled: enabledBuiltInCount,
-                total: builtInClients.length,
-              })}
+            <span className="plugin-builtin-summary" data-testid="plugins-builtin-summary">
+              {disabledBuiltInCount > 0
+                ? t('plugins.builtinSummaryDisabled', { count: disabledBuiltInCount })
+                : t('plugins.builtinSummaryAllEnabled')}
             </span>
           </div>
         ) : (

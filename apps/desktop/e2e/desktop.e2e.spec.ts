@@ -11,6 +11,20 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const desktopRoot = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(desktopRoot, '../..');
 const distDir = path.join(desktopRoot, 'dist');
+
+/**
+ * Build the Project Space row test id the same way the Swift side does
+ * (`ProjectSpaceIndex` → `PlatformPath.normalize` → `git:<path>`): Windows
+ * drive letters are upper-cased and separators become `/`, POSIX paths are
+ * kept as-is. Node's `path.join` yields `C:\...` on Windows, which never
+ * matches the rendered `projectId`.
+ */
+function projectSpaceRepoTestId(repoPath: string): string {
+  const normalized = process.platform === 'win32'
+    ? repoPath.replace(/\\/g, '/').replace(/^[a-z]:/, (d) => d.toUpperCase())
+    : repoPath;
+  return `project-space-row-git:${normalized}/.git`;
+}
 /**
  * The Kiroween seasonal invitation (Oct 25 – Dec 15) opens on fresh settings and would
  * block clicks. Whenever it shows up, dismiss it so the flow under test keeps going.
@@ -807,6 +821,163 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await expect(html).toHaveAttribute('lang', 'en');
       await expect(page.getByTestId('toolbar-language')).toContainText('EN');
       await expect(page.getByTestId('start-scan-button')).toContainText('Start Scan');
+    } finally {
+      await bridge.close();
+    }
+  });
+
+  test('Project Space merges clients, separates independent clones, syncs All Worktrees selection, and preserves legacy protection', async ({
+    page,
+  }) => {
+    let mainRepoPath = '';
+    let cloneRepoPath = '';
+    let subDirPath = '';
+    const bridge = await startE2EBridge({
+      repoRoot,
+      distDir,
+      setupSandbox(home) {
+        const realHome = fs.realpathSync(home);
+        const makeRepo = (rel: string) => {
+          const dir = path.join(realHome, rel);
+          fs.mkdirSync(dir, { recursive: true });
+          execFileSync('git', ['init', '--quiet', '--template=', dir]);
+          execFileSync('git', [
+            '-C', dir, '-c', 'user.name=E2E', '-c', 'user.email=e2e@example.invalid',
+            '-c', 'commit.gpgSign=false', 'commit', '--quiet', '--allow-empty', '-m', 'init',
+          ]);
+          execFileSync('git', ['-C', dir, 'remote', 'add', 'origin', 'https://example.invalid/shared/app.git']);
+          return dir;
+        };
+
+        mainRepoPath = makeRepo('code/app');
+        subDirPath = path.join(mainRepoPath, 'apps', 'desktop');
+        fs.mkdirSync(subDirPath, { recursive: true });
+        cloneRepoPath = makeRepo('clone/app');
+
+        // External linked worktree under Cursor's centralized worktrees directory
+        const cursorWt = path.join(realHome, '.cursor', 'worktrees', 'task-wt');
+        fs.mkdirSync(path.dirname(cursorWt), { recursive: true });
+        execFileSync('git', ['-C', mainRepoPath, 'worktree', 'add', '--quiet', '--detach', cursorWt, 'HEAD']);
+        fs.writeFileSync(path.join(cursorWt, 'notes.txt'), 'worktree-file-content');
+
+        // Codex session at repo root
+        const codexID = randomUUID();
+        const codexDir = path.join(realHome, '.codex', 'sessions', '2026', '02');
+        fs.mkdirSync(codexDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(codexDir, `rollout-2026-02-01T10-00-00-${codexID}.jsonl`),
+          [
+            { type: 'session_meta', payload: { id: codexID, cwd: mainRepoPath } },
+            { type: 'event_msg', payload: { type: 'user_message', message: 'Codex root session' } },
+          ].map((r) => JSON.stringify(r)).join('\n') + '\n',
+        );
+
+        // Claude Code session in subdirectory apps/desktop
+        const claudeSubID = randomUUID();
+        const claudeDir = path.join(realHome, '.claude', 'projects', '-code-app-desktop');
+        fs.mkdirSync(claudeDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(claudeDir, `${claudeSubID}.jsonl`),
+          JSON.stringify({
+            type: 'user',
+            sessionId: claudeSubID,
+            cwd: subDirPath,
+            message: { role: 'user', content: 'Claude subdir session' },
+          }) + '\n',
+        );
+
+        // Claude Code session in independent clone (same remote, same folder name "app")
+        const cloneID = randomUUID();
+        const cloneClaudeDir = path.join(realHome, '.claude', 'projects', '-clone-app');
+        fs.mkdirSync(cloneClaudeDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(cloneClaudeDir, `${cloneID}.jsonl`),
+          JSON.stringify({
+            type: 'user',
+            sessionId: cloneID,
+            cwd: cloneRepoPath,
+            message: { role: 'user', content: 'Independent clone session' },
+          }) + '\n',
+        );
+      },
+    });
+    try {
+      await page.setViewportSize({ width: 1020, height: 660 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(`${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`);
+
+      // Start scan from Space Overview
+      await page.getByTestId('start-scan-button').click();
+      await expect(page.getByTestId('item-list-view')).toBeVisible({ timeout: 30_000 });
+
+      // First protect only the legacy subdirectory workspace via Claude Code's project sessions view
+      await page.getByTestId('nav-client-claude-code').click();
+      await page.getByTestId('open-project-sessions-btn').click();
+      await page.getByTestId('project-row-desktop').click();
+      await page.getByTestId('toggle-project-protection-btn').click();
+      await expect(page.getByTestId('project-protected-banner')).toBeVisible();
+
+      // Open Project Space via sidebar
+      await page.getByTestId('nav-project-space').click();
+      await expect(page.getByTestId('project-space-view')).toBeVisible();
+
+      // Main repo and independent clone appear as two distinct rows
+      const mainRow = page.getByTestId(projectSpaceRepoTestId(mainRepoPath));
+      const cloneRow = page.getByTestId(projectSpaceRepoTestId(cloneRepoPath));
+      await expect(mainRow).toBeVisible();
+      await expect(cloneRow).toBeVisible();
+      await expect(mainRow.getByTestId('project-space-partial-badge')).toBeVisible();
+
+      // Inspect main repo detail: Codex + Claude Code + Cursor merged into one project
+      await mainRow.click();
+      const detail = page.getByTestId('project-space-detail');
+      await expect(detail).toContainText('Codex');
+      await expect(detail).toContainText('Claude Code');
+      await expect(detail).toContainText('Cursor');
+      await expect(detail.getByTestId('project-space-section-session')).toBeVisible();
+      await expect(detail.getByTestId('project-space-section-worktree')).toBeVisible();
+
+      // Legacy protected Claude Code session checkbox is disabled; Cursor worktree can be checked
+      const claudeItem = detail.locator('[data-testid^="project-space-item-claude-code::"]');
+      await expect(claudeItem.locator('input[type="checkbox"]')).toBeDisabled();
+      const wtItem = detail.locator('[data-testid^="project-space-item-cursor::"]');
+      const wtCheckbox = wtItem.locator('input[type="checkbox"]');
+      await expect(wtCheckbox).toBeEnabled();
+      await wtCheckbox.click();
+      await expect(page.getByTestId('selection-count')).toHaveText('1');
+
+      // Switch to All Worktrees -> same Worktree stays checked; scan folders popover opens; preview lists it once
+      await page.getByTestId('project-space-all-worktrees-btn').click();
+      await expect(page.getByTestId('worktrees-view')).toBeVisible();
+      const wtCheckBtn = page.locator('[data-testid^="worktree-check-cursor::"]');
+      await expect(wtCheckBtn).toHaveAttribute('aria-pressed', 'true');
+      await page.getByTestId('worktrees-scan-folders-btn').click();
+      await expect(page.getByTestId('worktrees-scan-folders-popover')).toBeVisible();
+      await page.keyboard.press('Escape');
+
+      await page.getByTestId('open-trash-confirm-btn').click();
+      const modal = page.getByTestId('trash-confirm-modal');
+      await expect(modal).toBeVisible();
+      await expect(modal).toContainText('task-wt');
+      await modal.getByRole('button', { name: '取消' }).click();
+
+      // Return to Project Space -> expand mainRow -> enable project protection -> locks all items & clears selection
+      await page.getByTestId('worktrees-back-to-project-space-btn').click();
+      await mainRow.click();
+      await page.getByTestId('project-space-toggle-protection-btn').click();
+      await expect(mainRow.getByTestId('project-space-full-badge')).toBeVisible();
+      await expect(page.getByTestId('selection-dock')).toBeHidden();
+      await expect(wtCheckbox).toBeDisabled();
+
+      // Disable project protection -> returns to partial protection; legacy Claude Code session stays locked
+      await page.getByTestId('project-space-toggle-protection-btn').click();
+      await expect(mainRow.getByTestId('project-space-partial-badge')).toBeVisible();
+      await expect(claudeItem.locator('input[type="checkbox"]')).toBeDisabled();
+      await expect(wtCheckbox).toBeEnabled();
+
+      // Clicking the expanded row header collapses its detail drawer
+      await mainRow.click();
+      await expect(detail).toBeHidden();
     } finally {
       await bridge.close();
     }

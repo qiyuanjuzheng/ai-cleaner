@@ -209,6 +209,81 @@ public struct GitWorktreeService: Sendable {
         return true
     }
 
+    /// 校验普通本地 Git 主仓库目录（不要求存在 `worktrees/`，但必须包含真实 `.git` 目录与常规 `HEAD` 文件，且路径链不含符号链接）。
+    func inspectMainRepository(at repoURL: URL) -> URL? {
+        guard let normalizedRepo = normalizedFileURL(repoURL),
+              !PlatformPath.isRoot(PlatformPath.normalize(normalizedRepo)),
+              directoryIdentity(at: normalizedRepo) != nil else {
+            return nil
+        }
+        let dotGitURL = normalizedRepo.appendingPathComponent(".git", isDirectory: true)
+        guard directoryIdentity(at: dotGitURL) != nil,
+              readPointer(at: dotGitURL.appendingPathComponent("HEAD")) != nil else {
+            return nil
+        }
+        return dotGitURL
+    }
+
+    /// 校验本地 Git 子模块 checkout（`.git` 常规文件指向真实管理目录，且该目录 `config` 中的 `[core] worktree` 反向指向当前 checkout）。
+    func inspectSubmodule(at checkoutURL: URL) -> URL? {
+        guard let normalizedCheckout = normalizedFileURL(checkoutURL),
+              !PlatformPath.isRoot(PlatformPath.normalize(normalizedCheckout)),
+              directoryIdentity(at: normalizedCheckout) != nil else {
+            return nil
+        }
+        let dotGitURL = normalizedCheckout.appendingPathComponent(".git", isDirectory: false)
+        guard let pointer = readPointer(at: dotGitURL),
+              let rawGitDir = Self.parseGitDirPointer(pointer.text),
+              let gitDirURL = resolveGitPath(rawGitDir, relativeTo: normalizedCheckout, isDirectory: true),
+              directoryIdentity(at: gitDirURL) != nil,
+              readPointer(at: gitDirURL.appendingPathComponent("HEAD")) != nil else {
+            return nil
+        }
+        let caseInsensitive = !platform.volumeIsCaseSensitive(at: normalizedCheckout)
+        guard !pathsMatch(gitDirURL, dotGitURL, caseInsensitive: caseInsensitive),
+              let configuredWorktree = readCoreWorktreeConfig(in: gitDirURL),
+              let resolvedWorktree = resolveGitPath(configuredWorktree, relativeTo: gitDirURL, isDirectory: true),
+              pathsMatch(resolvedWorktree, normalizedCheckout, caseInsensitive: caseInsensitive) else {
+            return nil
+        }
+        return gitDirURL
+    }
+
+    private func readCoreWorktreeConfig(in gitDirURL: URL) -> String? {
+        let configURL = gitDirURL.appendingPathComponent("config", isDirectory: false)
+        let maxConfigBytes = 65_536
+        guard let identity = try? platform.identity(at: configURL), identity.kind == .regular,
+              (1...Int64(maxConfigBytes)).contains(identity.size),
+              let reader = platform.openReadOnlyRegularFile(at: configURL) else {
+            return nil
+        }
+        defer { reader.close() }
+        guard let data = reader.read(upToCount: maxConfigBytes + 1),
+              data.count == identity.size,
+              (try? platform.identity(at: configURL)) == identity,
+              let content = String(data: data, encoding: .utf8) else {
+            return nil
+        }
+        var inCoreSection = false
+        for rawLine in content.split(whereSeparator: \.isNewline) {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty || line.hasPrefix("#") || line.hasPrefix(";") { continue }
+            if line.hasPrefix("["), let close = line.firstIndex(of: "]") {
+                let header = line[line.index(after: line.startIndex)..<close].trimmingCharacters(in: .whitespaces).lowercased()
+                inCoreSection = (header == "core")
+                continue
+            }
+            guard inCoreSection, let eq = line.firstIndex(of: "=") else { continue }
+            let key = line[..<eq].trimmingCharacters(in: .whitespaces).lowercased()
+            if key == "worktree" {
+                let value = line[line.index(after: eq)...].trimmingCharacters(in: .whitespaces)
+                guard !value.isEmpty else { return nil }
+                return value
+            }
+        }
+        return nil
+    }
+
     /// 在工作目录成功移入废纸篓后，调用 `git --git-dir <commonGitDir> worktree prune` 清理主仓库的失效 worktree 登记。
     @discardableResult
     public func pruneWorktree(info: GitWorktreeInfo) -> Bool {

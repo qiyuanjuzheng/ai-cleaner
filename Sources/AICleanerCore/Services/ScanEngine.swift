@@ -455,16 +455,29 @@ public struct ScanEngine: ScanPerforming, Sendable {
             summaries.append(result.summary)
         }
 
-        // 5. 汇总各客户端条目、过滤排除项并生成最终报告
+        // 5. 汇总各客户端条目、构建项目空间归属索引、过滤排除项并生成最终报告
         if !isCancelled() {
             progress?.update(stage: .tallyingCleanableSpace)
+        }
+        let projectSpaceIndex: ProjectSpaceIndex
+        if !isCancelled() {
+            let rawItems = summaries.flatMap(\.allDisplayedItems)
+            projectSpaceIndex = RepoWorktreeScanner(
+                homeDirectory: homeDirectory,
+                safetyGuard: safetyGuard,
+                sizer: sizer,
+                git: gitWorktreeService
+            ).projectSpaceIndex(items: rawItems, repoRoots: repoRoots, isCancelled: isCancelled)
+        } else {
+            projectSpaceIndex = .empty
         }
         let report = ScanReport(
             scannedAt: referenceNow,
             clientSummaries: summaries,
             totalBuiltInProfilesCount: builtInProfiles.count,
             detectedBuiltInClientsCount: detectedBuiltInCount,
-            skippedProtectedCount: totalSkippedProtected
+            skippedProtectedCount: totalSkippedProtected,
+            projectSpaceIndex: projectSpaceIndex
         ).filtering(excludedItems: excludedItems, platform: platform)
         if !isCancelled() {
             progress?.flush()
@@ -1181,13 +1194,21 @@ public struct ScanEngine: ScanPerforming, Sendable {
                     }
 
                     let canonicalPath = taskURL.standardizedFileURL.path
-                    let hasGCCompletedMarker = (try? platform.identity(at: taskURL.appendingPathComponent(".gc_meta.json"))) != nil
+                    let completionMarker = rule.workspaceCompletion.map {
+                        taskURL.appendingPathComponent($0.markerFile)
+                    }
+                    let existingCompletionMarker = completionMarker.flatMap { marker in
+                        (try? platform.identity(at: marker)) == nil ? nil : marker
+                    }
+                    let completedTaskTitle = existingCompletionMarker.flatMap {
+                        sessionReader.taskWorkspaceCompletionTitle(at: $0, titleKeys: rule.workspaceCompletion?.titleKeys ?? [])
+                    }
                     let snapshot = inspection.cleanupSnapshot
                     let metadata = sessionReader.taskWorkspaceMetadata(
                         itemURL: taskURL,
                         parentFolderName: candidate.parentFolderName,
                         worktreeInfo: worktreeInfo,
-                        hasGCCompletedMarker: hasGCCompletedMarker,
+                        completedTaskTitle: completedTaskTitle,
                         sessionIndex: sessionIndex
                     )
 
@@ -1220,7 +1241,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                     let (note, noteMessage, requiresIndividual) = Self.resolveTaskWorkspaceGuidance(
                         rule: rule,
                         worktreeInfo: worktreeInfo,
-                        hasGCCompletedMarker: hasGCCompletedMarker
+                        hasCompletionMarker: existingCompletionMarker != nil
                     )
 
                     discoveredItems.append(
@@ -1545,7 +1566,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
     private static func resolveTaskWorkspaceGuidance(
         rule: ScanRule,
         worktreeInfo: GitWorktreeInfo?,
-        hasGCCompletedMarker: Bool
+        hasCompletionMarker: Bool
     ) -> (String, LocalizedMessage?, Bool) {
         if worktreeInfo?.hasUnmergedCommits == true {
             if worktreeInfo?.hasUncommittedChanges == true {
@@ -1568,7 +1589,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                 true
             )
         }
-        if worktreeInfo?.hasUncommittedChanges == false && worktreeInfo?.hasUnmergedCommits == false && hasGCCompletedMarker {
+        if worktreeInfo?.hasUncommittedChanges == false && worktreeInfo?.hasUnmergedCommits == false && hasCompletionMarker {
             return (
                 "已完成的历史任务沙箱，移入废纸篓后将自动清理对应的 Git worktree 登记，确认无需保留后可勾选清理。",
                 LocalizedMessage(key: "core.workspace.completedWorktree"),
@@ -1582,7 +1603,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                 true
             )
         }
-        if hasGCCompletedMarker {
+        if hasCompletionMarker {
             return (
                 "已完成的历史任务沙箱目录，确认无需保留后可勾选移入废纸篓。",
                 LocalizedMessage(key: "core.workspace.completed"),

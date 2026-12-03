@@ -75,6 +75,7 @@ import type {
   MenuActionId,
   PlatformKind,
   ProjectItemGroupDTO,
+  ProjectSpaceSummaryDTO,
   RepoRootDTO,
   ReportSummaryDTO,
   ScanCategory,
@@ -89,6 +90,7 @@ import { ExcludedItemsView } from './views/ExcludedItemsView';
 import { ItemListView } from './views/ItemListView';
 import { PluginsView } from './views/PluginsView';
 import { ProjectSessionsView } from './views/ProjectSessionsView';
+import { ProjectSpaceView } from './views/ProjectSpaceView';
 import { WorktreesView } from './views/WorktreesView';
 
 const OVERVIEW_SELECTION = { kind: 'allClients' } as const;
@@ -282,6 +284,17 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   const [registryError, setRegistryError] = useState<unknown>(null);
   const [busyPluginId, setBusyPluginId] = useState<string | null>(null);
   const registryFetchedOnceRef = useRef(false);
+  const projectSpacesCacheRef = useRef<{
+    scanKey: string;
+    projects: ProjectSpaceSummaryDTO[];
+    filter: string;
+    search: string;
+  } | null>(null);
+  const worktreesCacheRef = useRef<{
+    scanKey: string;
+    selectionRevision: number;
+    items: CleanableItemDTO[];
+  } | null>(null);
 
   // Modals
   const [showingAddCustom, setShowingAddCustom] = useState(false);
@@ -307,6 +320,8 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   const clearScanResults = useCallback(() => {
     scanIdRef.current = null;
     pageRequestRef.current = null;
+    projectSpacesCacheRef.current = null;
+    worktreesCacheRef.current = null;
     setScanId(null);
     setReportSummary(null);
     setClients([]);
@@ -960,6 +975,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     setIsScanning(true);
     setScanProgress(null);
     if (
+      sidebarSelection.kind === 'projectSpace' ||
       sidebarSelection.kind === 'history' ||
       sidebarSelection.kind === 'excluded' ||
       sidebarSelection.kind === 'plugins' ||
@@ -1416,6 +1432,80 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     [core, handleCoreError, refreshReportSnapshot, scanId]
   );
 
+  const handleToggleProjectSpaceItem = useCallback(
+    async (item: CleanableItemDTO, projectId: string) => {
+      if (!scanId || item.hardProtectionReason) return;
+      if (!item.selected && item.recommendation === 'notRecommended') {
+        setPendingRiskItem(item);
+        return;
+      }
+      try {
+        const nextSel = await core.applySelection({
+          scanId,
+          op: 'toggle',
+          scope: { kind: 'projectSpace', projectId },
+          itemIds: [item.id],
+        });
+        if (scanIdRef.current === scanId) setSelectionSummary(nextSel);
+      } catch (err) {
+        if (err instanceof CoreRpcError && err.code === -32005) {
+          if (scanIdRef.current === scanId) setPendingRiskItem(item);
+        } else {
+          handleCoreError(err);
+        }
+      }
+    },
+    [core, handleCoreError, scanId]
+  );
+
+  const handleToggleProjectSpaceSessions = useCallback(
+    async (sessions: CleanableItemDTO[], selectAll: boolean) => {
+      if (!scanId) return;
+      const targetIds = sessions
+        .filter(
+          (s) =>
+            s.bulkSelectable &&
+            !s.hardProtectionReason &&
+            s.recommendation !== 'notRecommended' &&
+            (selectAll ? !s.selected : s.selected)
+        )
+        .map((s) => s.id);
+      if (targetIds.length === 0) return;
+      try {
+        let latest = selectionSummary;
+        for (let i = 0; i < targetIds.length; i += 500) {
+          if (scanIdRef.current !== scanId) return;
+          latest = await core.applySelection({
+            scanId,
+            op: 'toggle',
+            scope: { kind: 'all' },
+            itemIds: targetIds.slice(i, i + 500),
+          });
+        }
+        if (scanIdRef.current === scanId) setSelectionSummary(latest);
+      } catch (err) {
+        handleCoreError(err);
+      }
+    },
+    [core, handleCoreError, scanId, selectionSummary]
+  );
+
+  const handleToggleProjectSpaceProtection = useCallback(
+    async (projectId: string, nextProtected: boolean) => {
+      if (!scanId) return;
+      try {
+        const res = await core.setProjectSpaceProtection(scanId, projectId, nextProtected);
+        if (scanIdRef.current !== scanId) return;
+        setSelectionSummary(res.selection);
+        setReportRevision(res.reportRevision);
+        await refreshReportSnapshot(scanId);
+      } catch (err) {
+        handleCoreError(err);
+      }
+    },
+    [core, handleCoreError, refreshReportSnapshot, scanId]
+  );
+
   // Unified menu & keyboard shortcut dispatch
   const handleMenuAction = useCallback(
     (action: MenuActionId) => {
@@ -1504,7 +1594,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   );
 
   const activeAccent = useMemo(() => {
-    if (sidebarSelection.kind === 'worktrees') return 'var(--cat-sessions)';
+    if (sidebarSelection.kind === 'projectSpace' || sidebarSelection.kind === 'worktrees') return 'var(--cat-sessions)';
     if (sidebarSelection.kind === 'excluded') return EXCLUDED_ACCENT_FILL;
     if (sidebarSelection.kind === 'history') return 'var(--chart-2)';
     if (sidebarSelection.kind === 'plugins') return 'var(--chart-3)';
@@ -1682,6 +1772,30 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
             />
           )}
 
+          <ProjectSpaceView
+            visible={sidebarSelection.kind === 'projectSpace'}
+            core={core}
+            scanId={scanId}
+            reportRevision={reportRevision}
+            selectionRevision={selectionSummary.selectionRevision}
+            isScanning={isScanning}
+            isCleaning={isCleaning}
+            platform={platform}
+            effectiveTheme={effectiveTheme}
+            cacheRef={projectSpacesCacheRef}
+            onOpenAllWorktrees={() => {
+              setSidebarSelection({ kind: 'worktrees' });
+              void refreshRepoRoots(true);
+            }}
+            onStartScan={() => void handleStartScan()}
+            onToggleItem={handleToggleProjectSpaceItem}
+            onToggleSessionBatch={handleToggleProjectSpaceSessions}
+            onToggleProtection={handleToggleProjectSpaceProtection}
+            onInspectFullTitle={(item) => void handleInspectFullTitle(item)}
+            onRevealItem={handleRevealItem}
+            onScanNotFound={handleCoreError}
+          />
+
           <WorktreesView
             visible={sidebarSelection.kind === 'worktrees'}
             core={core}
@@ -1692,6 +1806,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
             isCleaning={isCleaning}
             platform={platform}
             effectiveTheme={effectiveTheme}
+            cacheRef={worktreesCacheRef}
             repoRoots={repoRoots}
             repoRootStatuses={repoRootStatuses}
             onAddRepoRoot={handleAddRepoRoot}
@@ -1700,6 +1815,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
             onToggleItem={(item) => void handleToggleWorktreeItem(item)}
             onRevealItem={handleRevealItem}
             onStartScan={() => void handleStartScan()}
+            onBackToProjectSpace={() => setSidebarSelection({ kind: 'projectSpace' })}
             onScanNotFound={handleCoreError}
           />
 
@@ -1761,7 +1877,12 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         </div>
 
         <BottomActionBar
-          visible={isListPage || sidebarSelection.kind === 'clientProjects' || sidebarSelection.kind === 'worktrees'}
+          visible={
+            isListPage
+            || sidebarSelection.kind === 'clientProjects'
+            || sidebarSelection.kind === 'projectSpace'
+            || sidebarSelection.kind === 'worktrees'
+          }
           selection={selectionSummary}
           isScanning={isScanning}
           isCleaning={isCleaning}

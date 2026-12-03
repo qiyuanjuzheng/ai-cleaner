@@ -145,6 +145,16 @@
         "anyMarkers": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/text" } },
         "lockFiles": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/text" } },
         "worktreeSubpath": { "$ref": "#/$defs/text" },
+        "workspaceCompletion": {
+          "description": "Completion metadata used by built-in task workspace rules.",
+          "type": "object",
+          "required": ["markerFile", "titleKeys"],
+          "additionalProperties": false,
+          "properties": {
+            "markerFile": { "$ref": "#/$defs/text" },
+            "titleKeys": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/text" } }
+          }
+        },
         "promptExtraction": { "$ref": "#/$defs/promptExtraction" },
         "verification": { "$ref": "#/$defs/verification" },
         "evidence": { "$ref": "#/$defs/text" }

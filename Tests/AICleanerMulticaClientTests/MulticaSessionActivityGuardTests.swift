@@ -2,7 +2,7 @@ import AICleanerCore
 import Foundation
 import XCTest
 
-@testable import AICleanerClientModules
+import AICleanerMulticaClient
 
 /// Multica 内置 client 模块活跃会话守卫判定测试：
 /// 覆盖身份标记、活跃窗口、守护进程登记表反查与完成标记的组合语义。
@@ -193,8 +193,8 @@ final class MulticaSessionActivityGuardTests: XCTestCase {
         XCTAssertFalse(verdict.isActive, "损坏的登记表条目必须被忽略，绝不能误判活")
     }
 
-    func testDefaultGuardsExposeMulticaImplementation() {
-        let guards = BuiltInClientSessionGuards.defaultGuards(platform: HostPlatformAdapter.shared)
-        XCTAssertTrue(guards["multica"] is MulticaSessionActivityGuard)
+    func testGuardClientIDMatchesBuiltInProfile() {
+        let profiles = BuiltInClientRules.profiles(for: HostPlatformAdapter.shared)
+        XCTAssertTrue(profiles.contains { $0.id == MulticaSessionActivityGuard.clientID })
     }
 }

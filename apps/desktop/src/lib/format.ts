@@ -30,6 +30,17 @@ export function formatBytes(bytes: number): string {
   return `${formatted} ${units[unitIndex]}`;
 }
 
+const dateTimeOptions: Intl.DateTimeFormatOptions = {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+};
+const dateTimeFormatters = new Map<ResolvedLocale, Intl.DateTimeFormat>();
+let shortEnglishDateTimeFormatter: Intl.DateTimeFormat | undefined;
+
 export function formatDateTime(
   iso: string | Date | null | undefined,
   locale: ResolvedLocale = 'zh-CN'
@@ -37,14 +48,12 @@ export function formatDateTime(
   if (!iso) return '—';
   const date = typeof iso === 'string' ? new Date(iso) : iso;
   if (Number.isNaN(date.getTime())) return '—';
-  return new Intl.DateTimeFormat(locale, {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(date);
+  let formatter = dateTimeFormatters.get(locale);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, dateTimeOptions);
+    dateTimeFormatters.set(locale, formatter);
+  }
+  return formatter.format(date);
 }
 
 export function formatShortDateTime(
@@ -57,13 +66,14 @@ export function formatShortDateTime(
   if (locale === 'zh-CN') {
     return formatDateTime(date, 'zh-CN').slice(5, 16);
   }
-  return new Intl.DateTimeFormat('en', {
+  shortEnglishDateTimeFormatter ??= new Intl.DateTimeFormat('en', {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,
-  }).format(date);
+  });
+  return shortEnglishDateTimeFormatter.format(date);
 }
 
 export function formatTimeShort(

@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { AlertTriangle, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { AppExtensions, AppSelection } from './appExtensions';
 import { AddCustomDirectoryModal } from './components/AddCustomDirectoryModal';
 import { AuroraBackdrop } from './components/AuroraBackdrop';
@@ -49,7 +49,13 @@ import {
 import { DEFAULT_THEME_ID, type ThemeState } from './lib/themeState';
 import { themeDefinitionForKey, themeOptionLabel, type ThemeChoice } from './lib/themes';
 import { useWindowVisibility } from './lib/useWindowVisibility';
-import { ITEMS_PAGE_SIZE } from './lib/virtualRows';
+import {
+  applyItemToggle,
+  areItemGroupsEqual,
+  areProjectGroupsEqual,
+  ITEMS_PAGE_SIZE,
+  type ItemPage,
+} from './lib/virtualRows';
 import { CoreClient, CoreRpcError, ScanNotFoundError } from './rpc/client';
 import type {
   BuiltInClientPackDTO,
@@ -96,6 +102,17 @@ const EMPTY_SELECTION: SelectionSummaryDTO = {
 
 /** 启动后延迟自动检查更新的等待时长：让首帧与 Kiroween 邀请弹窗先落定，避免弹窗叠加。 */
 export const AUTO_UPDATE_CHECK_DELAY_MS = 4000;
+
+type ItemQueryParams = Omit<Parameters<CoreClient['queryItems']>[0], 'offset' | 'limit'>;
+
+interface ItemPageRequest {
+  params: ItemQueryParams;
+  selectionRevision: number;
+  requestedPages: Set<number>;
+  hasLayout: boolean;
+  hasGroupSummary: boolean;
+  groupSummaryPending: boolean;
+}
 
 interface AppProps {
   client?: CoreClient;
@@ -228,10 +245,9 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   const [groups, setGroups] = useState<ItemGroupDTO[]>([]);
   const [projectGroups, setProjectGroups] = useState<ProjectItemGroupDTO[] | undefined>(undefined);
   const [totalItems, setTotalItems] = useState(0);
-  const [pageItems, setPageItems] = useState<Map<number, CleanableItemDTO[]>>(() => new Map());
-  const [inFlightPages, setInFlightPages] = useState<Set<number>>(() => new Set());
+  const [pageItems, setPageItems] = useState<ReadonlyMap<number, ItemPage>>(() => new Map());
   const [scopeUnfilteredGroups, setScopeUnfilteredGroups] = useState<ItemGroupDTO[] | null>(null);
-  const queryEpochRef = useRef(0);
+  const pageRequestRef = useRef<ItemPageRequest | null>(null);
 
   // Selection & Cleanup state
   const [selectionSummary, setSelectionSummary] = useState<SelectionSummaryDTO>(EMPTY_SELECTION);
@@ -290,7 +306,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
 
   const clearScanResults = useCallback(() => {
     scanIdRef.current = null;
-    queryEpochRef.current += 1;
+    pageRequestRef.current = null;
     setScanId(null);
     setReportSummary(null);
     setClients([]);
@@ -298,7 +314,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     setProjectGroups(undefined);
     setTotalItems(0);
     setPageItems(new Map());
-    setInFlightPages(new Set());
     setScopeUnfilteredGroups(null);
     setSelectionSummary(EMPTY_SELECTION);
     setPendingRiskItem(null);
@@ -741,68 +756,100 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     [filter, locale, t]
   );
 
-  // Fetch page 0 and scope stats whenever scanId, scope, filter, sort, groupBy, reportRevision, or selectionRevision changes
-  const fetchPage = useCallback(
-    async (
-      targetScanId: string,
-      pageIndex: number,
-      scope: ScopeDTO,
-      activeFilter: FilterDTO,
-      sort: ItemSortOrder,
-      groupBy: ItemGroupBy,
-      epoch: number
-    ) => {
-      setInFlightPages((prev) => new Set(prev).add(pageIndex));
-      try {
-        const res = await core.queryItems({
-          scanId: targetScanId,
-          scope,
-          filter: activeFilter,
-          sort,
-          ...(groupBy === 'project' ? { groupBy } : {}),
-          offset: pageIndex * ITEMS_PAGE_SIZE,
-          limit: ITEMS_PAGE_SIZE,
-        });
-        if (queryEpochRef.current !== epoch) return;
-        setGroups(res.groups);
-        setProjectGroups(groupBy === 'project' ? res.projectGroups : undefined);
-        setTotalItems(res.total);
-        setPageItems((prev) => {
-          const next = new Map(prev);
-          next.set(pageIndex, res.items);
-          return next;
-        });
-      } catch (err) {
-        if (err instanceof ScanNotFoundError || queryEpochRef.current === epoch) {
-          handleCoreError(err);
-        }
-      } finally {
-        if (queryEpochRef.current === epoch) {
-          setInFlightPages((prev) => {
-            if (!prev.has(pageIndex)) return prev;
-            const next = new Set(prev);
-            next.delete(pageIndex);
-            return next;
-          });
-        }
-      }
-    },
-    [core, handleCoreError]
-  );
+  // Only a change to the report or query can change which item belongs at an offset.
+  const itemQuery = useMemo<ItemQueryParams | null>(() => {
+    if (!scanId || !reportSummary || !isListPage) return null;
+    return {
+      scanId,
+      scope: currentScope,
+      filter: effectiveFilter,
+      sort: sortOrder,
+      ...(activeGroupBy === 'project' ? { groupBy: activeGroupBy } : {}),
+    };
+  }, [scanId, reportSummary, isListPage, currentScope, effectiveFilter, sortOrder, activeGroupBy, reportRevision]);
+  const { selectionRevision } = selectionSummary;
 
-  useEffect(() => {
-    if (!scanId || !reportSummary || !isListPage) {
+  const fetchPage = useCallback(async (request: ItemPageRequest, pageIndex: number, groupsOnly = false) => {
+    if (groupsOnly) {
+      if (request.hasGroupSummary || request.groupSummaryPending || request.requestedPages.size > 0) return;
+      request.groupSummaryPending = true;
+    } else {
+      if (request.requestedPages.has(pageIndex)) return;
+      request.requestedPages.add(pageIndex);
+    }
+    const queryPage = () => core.queryItems({
+      ...request.params,
+      offset: pageIndex * ITEMS_PAGE_SIZE,
+      limit: groupsOnly ? 1 : ITEMS_PAGE_SIZE,
+    });
+    try {
+      const res = await queryPage().catch((err: unknown) => {
+        const transient = err instanceof TypeError || (err instanceof CoreRpcError && (
+          err.errorName === 'SIDECAR_TIMEOUT' ||
+          err.errorName === 'SIDECAR_CHANNEL_CLOSED' ||
+          err.errorName === 'SIDECAR_WRITE_FAILED'
+        ));
+        if (!transient || pageRequestRef.current !== request) throw err;
+        return queryPage();
+      });
+      if (pageRequestRef.current !== request) return;
+      if (!request.hasGroupSummary) {
+        request.hasLayout = true;
+        request.hasGroupSummary = true;
+        setGroups((prev) => (areItemGroupsEqual(prev, res.groups) ? prev : res.groups));
+        setProjectGroups((prev) => {
+          const next = request.params.groupBy === 'project' ? res.projectGroups : undefined;
+          return areProjectGroupsEqual(prev, next) ? prev : next;
+        });
+        setTotalItems(res.total);
+      }
+      if (!groupsOnly) {
+        setPageItems((prev) => {
+          const previousItems = prev.get(pageIndex)?.items;
+          const items = res.items.map((item, index) => {
+            const previous = previousItems?.[index];
+            // Selection is the only mutable item field within the same scan report and query.
+            if (previous?.id === item.id && previous.selected === item.selected) return previous;
+            return item;
+          });
+          return new Map(prev).set(pageIndex, { items, selectionRevision: request.selectionRevision });
+        });
+      }
+    } catch (err) {
+      if (!groupsOnly) request.requestedPages.delete(pageIndex);
+      if (err instanceof ScanNotFoundError || pageRequestRef.current === request) {
+        handleCoreError(err);
+      }
+    } finally {
+      if (groupsOnly) request.groupSummaryPending = false;
+    }
+  }, [core, handleCoreError]);
+
+  // Set up the generation before the list requests pages for its visible range.
+  useLayoutEffect(() => {
+    const previous = pageRequestRef.current;
+    if (!itemQuery) {
+      pageRequestRef.current = null;
       setGroups([]);
       setProjectGroups(undefined);
       setTotalItems(0);
       setPageItems(new Map());
       return;
     }
-    const epoch = ++queryEpochRef.current;
-    setPageItems(new Map());
-    setInFlightPages(new Set());
-    void fetchPage(scanId, 0, currentScope, effectiveFilter, sortOrder, activeGroupBy, epoch);
-  }, [scanId, reportSummary, isListPage, currentScope, effectiveFilter, sortOrder, activeGroupBy, reportRevision, selectionSummary.selectionRevision, fetchPage]);
+    const sameQuery = previous?.params === itemQuery;
+    const request: ItemPageRequest = {
+      params: itemQuery,
+      selectionRevision,
+      requestedPages: new Set(),
+      hasLayout: sameQuery && previous.hasLayout,
+      hasGroupSummary: false,
+      groupSummaryPending: false,
+    };
+    pageRequestRef.current = request;
+    if (!sameQuery) setPageItems(new Map());
+    // Selection refreshes keep the row bodies mounted and fetch the current viewport first.
+    if (!request.hasLayout) void fetchPage(request, 0);
+  }, [itemQuery, selectionRevision, fetchPage]);
 
   // Keep scope-level unfiltered counts accurate for client dashboard headers
   useEffect(() => {
@@ -829,14 +876,12 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     };
   }, [core, handleCoreError, scanId, reportSummary, sidebarSelection, reportRevision]);
 
-  const handleRequestPage = useCallback(
-    (pageIndex: number) => {
-      if (!scanId) return;
-      const epoch = queryEpochRef.current;
-      void fetchPage(scanId, pageIndex, currentScope, effectiveFilter, sortOrder, activeGroupBy, epoch);
-    },
-    [scanId, currentScope, effectiveFilter, sortOrder, activeGroupBy, fetchPage]
-  );
+  const handleRequestPage = useCallback((pageIndex: number, hasCurrentItems: boolean) => {
+    const request = pageRequestRef.current;
+    if (request?.params === itemQuery && request.selectionRevision === selectionRevision && request.hasLayout) {
+      void fetchPage(request, pageIndex, hasCurrentItems);
+    }
+  }, [itemQuery, selectionRevision, fetchPage]);
 
   // Actions
   const handleCheckUpdates = useCallback(
@@ -964,6 +1009,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         setPendingRiskItem(item);
         return;
       }
+      const previousParams = pageRequestRef.current?.params;
       try {
         const nextSel = await core.applySelection({
           scanId,
@@ -972,7 +1018,19 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
           filter: effectiveFilter,
           itemIds: [item.id],
         });
-        if (scanIdRef.current === scanId) setSelectionSummary(nextSel);
+        if (scanIdRef.current !== scanId) return;
+        if (
+          previousParams &&
+          pageRequestRef.current?.params === previousParams &&
+          nextSel.selectionRevision > 0
+        ) {
+          // Each acknowledged toggle advances the sidecar by +1; patch pages at rev - 1 so
+          // consecutive rapid clicks stay incremental and never mark sibling rows pending.
+          setPageItems((current) =>
+            applyItemToggle(current, item.id, nextSel.selectionRevision - 1, nextSel.selectionRevision),
+          );
+        }
+        setSelectionSummary((current) => (nextSel.selectionRevision > current.selectionRevision ? nextSel : current));
       } catch (err) {
         if (err instanceof CoreRpcError && err.code === -32005) {
           if (scanIdRef.current === scanId) setPendingRiskItem(item);
@@ -987,10 +1045,21 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   const handleConfirmRisk = useCallback(async () => {
     if (!scanId || !pendingRiskItem) return;
     const target = pendingRiskItem;
+    const previousParams = pageRequestRef.current?.params;
     setPendingRiskItem(null);
     try {
       const nextSel = await core.confirmRisk(scanId, target.id);
-      if (scanIdRef.current === scanId) setSelectionSummary(nextSel);
+      if (scanIdRef.current !== scanId) return;
+      if (
+        previousParams &&
+        pageRequestRef.current?.params === previousParams &&
+        nextSel.selectionRevision > 0
+      ) {
+        setPageItems((current) =>
+          applyItemToggle(current, target.id, nextSel.selectionRevision - 1, nextSel.selectionRevision, true),
+        );
+      }
+      setSelectionSummary((current) => (nextSel.selectionRevision > current.selectionRevision ? nextSel : current));
     } catch (err) {
       handleCoreError(err);
     }
@@ -1553,7 +1622,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
             projectGroups={projectGroups}
             total={totalItems}
             pageItems={pageItems}
-            inFlightPages={inFlightPages}
+            selectionRevision={selectionRevision}
             platform={platform}
             effectiveTheme={effectiveTheme}
             themeKey={theme.resolved.key}
@@ -1580,14 +1649,14 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
               setGroupsSessionsByProject(true);
             }}
             onRequestPage={handleRequestPage}
-            onToggleItem={(item) => void handleToggleItem(item)}
+            onToggleItem={handleToggleItem}
             onToggleSection={(rec) => void handleApplySelectionOp('toggleSection', rec)}
             onToggleProjectGroup={(projectId) => void handleToggleProjectGroup(projectId)}
             onExcludeProjectGroup={sidebarSelection.kind === 'client' ? handleExcludeProjectGroup : undefined}
-            onExcludeItem={(item) => void handleExcludeItem(item)}
+            onExcludeItem={handleExcludeItem}
             onRevealItem={handleRevealItem}
             onCopyPath={handleCopyText}
-            onInspectFullTitle={(item) => void handleInspectFullTitle(item)}
+            onInspectFullTitle={handleInspectFullTitle}
           />
 
           {sidebarSelection.kind === 'clientProjects' && (
@@ -1603,7 +1672,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
               onToggleSessionItem={handleToggleProjectSession}
               onSelectAllSessions={handleSelectAllProjectSessions}
               onToggleProtection={handleToggleProjectProtection}
-              onInspectFullTitle={(item) => void handleInspectFullTitle(item)}
+              onInspectFullTitle={handleInspectFullTitle}
               onRevealItem={handleRevealItem}
               onScanNotFound={handleCoreError}
               onStartScan={() => void handleStartScan()}

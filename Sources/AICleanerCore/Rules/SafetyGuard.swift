@@ -296,6 +296,9 @@ public struct SafetyGuard: Sendable {
                PlatformPath.normalize(url.deletingLastPathComponent()) == PlatformPath.normalize(worktreeRoot) {
                 return validateNode(at: url, identity: identity, safetyProfile: safetyProfile)
             }
+            if let worktreeRoot, isInsideRebuildableDependencyCache(url, relativeTo: worktreeRoot) {
+                return validateNode(at: url, identity: identity, safetyProfile: safetyProfile)
+            }
             return .blocked("此工作树包含嵌套的 Git 仓库。为保护仓库内容，已阻止清理。", key: "safety.worktree.nestedRepository")
         }
         let inspection = validateNode(at: url, identity: identity, safetyProfile: safetyProfile)
@@ -527,6 +530,36 @@ public struct SafetyGuard: Sendable {
             return .blocked("特殊系统节点（Socket/FIFO/设备文件）不允许清理：\(name)", key: "safety.specialSystemNode", params: ["name": .string(name)])
         }
         return .allowed
+    }
+
+    /// 识别位于常见可重建构建/依赖缓存目录内的 `.git`（例如 SwiftPM `.build/checkouts/<pkg>/.git`、
+    /// `node_modules/.../.git`、`target/.../.git`），避免把构建产物中的依赖检出误判为用户嵌套仓库或子模块。
+    private func isInsideRebuildableDependencyCache(_ url: URL, relativeTo root: URL) -> Bool {
+        let caseInsensitive = platform.pathsAreCaseInsensitive
+        let normalizedRoot = PlatformPath.comparisonKey(PlatformPath.normalize(root), caseInsensitive: caseInsensitive)
+        let normalizedParent = PlatformPath.comparisonKey(
+            PlatformPath.normalize(url.deletingLastPathComponent()),
+            caseInsensitive: caseInsensitive
+        )
+        let prefix = normalizedRoot.hasSuffix("/") ? normalizedRoot : normalizedRoot + "/"
+        guard normalizedParent.hasPrefix(prefix) else { return false }
+        let relative = normalizedParent.dropFirst(prefix.count)
+        let segments = relative.split(separator: "/").map { $0.lowercased() }
+        guard !segments.isEmpty else { return false }
+        if segments.count >= 2, segments[0] == ".build",
+           segments[1] == "checkouts" || segments[1] == "repositories" {
+            return true
+        }
+        let cacheAncestors: Set<String> = [
+            "node_modules", ".pnpm", "pods", "deriveddata", ".venv", "venv", ".tox"
+        ]
+        if segments.contains(where: { cacheAncestors.contains($0) }) {
+            return true
+        }
+        if segments.count >= 2, segments[0] == "target" {
+            return true
+        }
+        return false
     }
 
     private static func databaseBaseName(_ name: String) -> String {

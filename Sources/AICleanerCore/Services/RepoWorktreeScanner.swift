@@ -45,7 +45,7 @@ struct RepoWorktreeScanner: Sendable {
     let sizer: DirectorySizer
     let git: GitWorktreeService
 
-    private var platform: any PlatformAdapter { safetyGuard.platform }
+    var platform: any PlatformAdapter { safetyGuard.platform }
 
     func scan(
         profiles: [AIClientProfile],
@@ -101,12 +101,9 @@ struct RepoWorktreeScanner: Sendable {
                 let profile: AIClientProfile
                 if let client {
                     profile = client
-                } else if relative.hasPrefix(".worktrees/") || (!isInsideRepo && explicitRoots.contains { root in
-                    let rootKey = PlatformPath.comparisonKey(normalize(root), caseInsensitive: caseInsensitive)
-                    let prefix = rootKey + "/"
-                    guard (repoKey == rootKey || repoKey.hasPrefix(prefix)), checkoutKey.hasPrefix(prefix) else { return false }
-                    return checkoutKey.dropFirst(prefix.count).split(separator: "/").dropLast().contains(".worktrees")
-                }) {
+                } else if relative.hasPrefix(".worktrees/") || !isInsideRepo {
+                    // 仓库内 `.worktrees/` 与仓库外任意已登记 Git worktree（同级目录、自定义路径等）均纳入发现；
+                    // 仓库外目录在 `inspectCandidate` 中保持 `externalReadOnly` 只读保护，仅统计真实体积并供查看。
                     profile = Self.genericProfile
                 } else {
                     continue
@@ -181,7 +178,8 @@ struct RepoWorktreeScanner: Sendable {
             return .skipped(clientID: profile.id)
         }
         guard let inspection = sizer.inspect(url: checkout, safetyGuard: safetyGuard, safetyProfile: .repoWorktree,
-                                             captureSnapshot: true, isCancelled: isCancelled),
+                                             captureSnapshot: true, continueSizingWhenProtected: true,
+                                             isCancelled: isCancelled),
               !isCancelled() else {
             return .ignored
         }
@@ -213,8 +211,8 @@ struct RepoWorktreeScanner: Sendable {
             clientID: profile.id, clientName: profile.name, ruleID: "\(profile.id)-repo-worktrees",
             displayName: "\(repo.lastPathComponent) / \(name)", fileName: name, url: checkout,
             category: .sessions, recommendation: .reviewSuggested, safetyNote: protection?.blockReason ?? note.text,
-            sizeBytes: inspection.protectedDescendantReason == nil ? inspection.sizeBytes : 0,
-            fileCount: inspection.protectedDescendantReason == nil ? inspection.fileCount : 0, modifiedAt: inspection.modifiedAt,
+            sizeBytes: inspection.sizeBytes,
+            fileCount: inspection.fileCount, modifiedAt: inspection.modifiedAt,
             isDirectory: true, isCustom: false, hardProtectionReason: protection?.blockReason, requiresIndividualSelection: true,
             sessionProjectName: repo.lastPathComponent,
             sourceBadge: candidate.isInsideRepo ? "仓库内 Worktree" : "仓库外",
@@ -324,7 +322,7 @@ struct RepoWorktreeScanner: Sendable {
         return repositories
     }
 
-    private func isSearchBoundary(_ path: String) -> Bool {
+    func isSearchBoundary(_ path: String) -> Bool {
         if PlatformPath.isRoot(path) { return true }
         let home = normalize(homeDirectory)
         let insensitive = platform.pathsAreCaseInsensitive
@@ -348,11 +346,11 @@ struct RepoWorktreeScanner: Sendable {
         PlatformPath.comparisonKey(normalize(url), caseInsensitive: !platform.volumeIsCaseSensitive(at: url))
     }
 
-    private func fileURL(_ path: String) -> URL {
+    func fileURL(_ path: String) -> URL {
         URL(fileURLWithPath: path, isDirectory: true)
     }
 
-    private func normalize(_ url: URL) -> String {
+    func normalize(_ url: URL) -> String {
         let path = PlatformPath.normalize(url)
         if platform.platform == .macos,
            ["/var", "/tmp"].contains(where: { path == $0 || path.hasPrefix($0 + "/") }) {
@@ -361,12 +359,12 @@ struct RepoWorktreeScanner: Sendable {
         return path
     }
 
-    private func isPlainDirectory(_ url: URL) -> Bool {
+    func isPlainDirectory(_ url: URL) -> Bool {
         var cache: [String: Bool] = [:]
         return isPlainDirectory(url, cache: &cache)
     }
 
-    private func isPlainDirectory(_ url: URL, cache: inout [String: Bool]) -> Bool {
+    func isPlainDirectory(_ url: URL, cache: inout [String: Bool]) -> Bool {
         let path = normalize(url)
         if let result = cache[path] { return result }
         if PlatformPath.isRoot(path) { return true }

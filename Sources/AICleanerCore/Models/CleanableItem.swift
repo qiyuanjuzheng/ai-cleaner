@@ -273,6 +273,8 @@ public struct ScanReport: Sendable {
     public let clientSummaries: [ClientScanSummary]
     /// Includes project candidates hidden by the exclusion list, for parent-directory protection.
     public let projectItems: [CleanableItem]
+    /// Cached project-space ownership index built once per scan from raw scan evidence.
+    public let projectSpaceIndex: ProjectSpaceIndex
     public let totalBuiltInProfilesCount: Int
     public let detectedBuiltInClientsCount: Int
     public let skippedProtectedCount: Int
@@ -309,12 +311,14 @@ public struct ScanReport: Sendable {
         totalBuiltInProfilesCount: Int,
         detectedBuiltInClientsCount: Int,
         skippedProtectedCount: Int = 0,
-        projectItems: [CleanableItem]? = nil
+        projectItems: [CleanableItem]? = nil,
+        projectSpaceIndex: ProjectSpaceIndex = .empty
     ) {
         self.scannedAt = scannedAt
         self.clientSummaries = clientSummaries
         self.projectItems = projectItems ?? clientSummaries.flatMap(\.allDisplayedItems)
             .filter { $0.category == .sessions || $0.isSessionArtifact }
+        self.projectSpaceIndex = projectSpaceIndex
         self.totalBuiltInProfilesCount = totalBuiltInProfilesCount
         self.detectedBuiltInClientsCount = detectedBuiltInClientsCount
         self.skippedProtectedCount = skippedProtectedCount
@@ -419,7 +423,7 @@ public struct ScanReport: Sendable {
         return ScanReport(
             scannedAt: scannedAt, clientSummaries: summaries, totalBuiltInProfilesCount: totalBuiltInProfilesCount,
             detectedBuiltInClientsCount: detectedBuiltInClientsCount, skippedProtectedCount: skippedProtectedCount,
-            projectItems: projectItems
+            projectItems: projectItems, projectSpaceIndex: projectSpaceIndex
         )
     }
 
@@ -478,7 +482,8 @@ public struct ScanReport: Sendable {
             totalBuiltInProfilesCount: totalBuiltInProfilesCount,
             detectedBuiltInClientsCount: builtIn.count,
             skippedProtectedCount: skippedProtectedCount,
-            projectItems: remainingProjectItems ?? projectItems
+            projectItems: remainingProjectItems ?? projectItems,
+            projectSpaceIndex: projectSpaceIndex
         )
     }
 
@@ -575,7 +580,8 @@ public struct ScanReport: Sendable {
             totalBuiltInProfilesCount: totalBuiltInProfilesCount,
             detectedBuiltInClientsCount: builtIn.count,
             skippedProtectedCount: skippedProtectedCount,
-            projectItems: projectItems
+            projectItems: projectItems,
+            projectSpaceIndex: projectSpaceIndex
         )
     }
 

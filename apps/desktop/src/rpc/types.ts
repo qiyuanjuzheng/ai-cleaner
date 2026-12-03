@@ -60,7 +60,8 @@ export type ScopeDTO =
   | { kind: 'all' }
   | { kind: 'worktrees' }
   | { kind: 'client'; clientId: string }
-  | { kind: 'clientProjects'; clientId: string; projectId: string };
+  | { kind: 'clientProjects'; clientId: string; projectId: string }
+  | { kind: 'projectSpace'; projectId: string };
 
 export interface FilterDTO {
   search?: string | null;
@@ -132,6 +133,8 @@ export interface ReportSummaryDTO {
   totalProtectedItemCount: number;
   worktreeCount?: number;
   worktreeSizeBytes?: number;
+  projectSpaceCount?: number;
+  projectSpaceSizeBytes?: number;
 }
 
 export interface ScanCompletedNotification {
@@ -165,7 +168,28 @@ export interface ClientSummaryDTO {
   install?: ClientInstallStatusDTO;
 }
 
+export type ProjectSpaceItemKind = 'session' | 'taskWorkspace' | 'worktree';
+
+export type ProjectSpaceKind = 'gitRepo' | 'workspace' | 'ephemeral' | 'unidentified';
+
+export interface ProjectSpaceSummaryDTO {
+  projectId: string;
+  name: string;
+  workspacePath?: string;
+  identifiedBytes: number;
+  recommendedBytes: number;
+  protection: 'none' | 'partial' | 'full';
+  isProjectProtected: boolean;
+  spaceKind?: ProjectSpaceKind;
+  clientIds?: string[];
+  itemCount?: number;
+  sessionCount?: number;
+  taskWorkspaceCount?: number;
+  worktreeCount?: number;
+}
+
 export interface CleanableItemDTO {
+  projectSpaceKind?: ProjectSpaceItemKind;
   id: string;
   clientId: string;
   clientName: string;
@@ -567,6 +591,7 @@ export interface InstalledPluginDTO {
 
 export type SidebarSelection =
   | { kind: 'allClients' }
+  | { kind: 'projectSpace' }
   | { kind: 'worktrees' }
   | { kind: 'history' }
   | { kind: 'excluded' }

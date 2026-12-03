@@ -98,14 +98,25 @@ describe('Sidebar AI 客户端 empty state (11.11)', () => {
     expect(img).toHaveAttribute('draggable', 'false');
   });
 
-  it('places Worktrees directly below Space Overview and shows worktree size after scan', () => {
+  it('places Project Space second and Client Plugins third below Space Overview', () => {
     const { container } = renderSidebar({
-      reportSummary: { ...summary, worktreeCount: 3, worktreeSizeBytes: 5 * 1024 * 1024 },
+      reportSummary: {
+        ...summary,
+        worktreeCount: 3,
+        worktreeSizeBytes: 5 * 1024 * 1024,
+        projectSpaceCount: 4,
+        projectSpaceSizeBytes: 25_000_000,
+      },
     });
     const navButtons = Array.from(container.querySelectorAll('nav.sidebar-scroll > button.sidebar-tile'));
     expect(navButtons[0]).toHaveAttribute('data-testid', 'nav-all-clients');
-    expect(navButtons[1]).toHaveAttribute('data-testid', 'nav-worktrees');
-    expect(navButtons[1]).toHaveTextContent('Worktrees');
-    expect(navButtons[1]).toHaveTextContent('MB');
+    expect(navButtons[1]).toHaveAttribute('data-testid', 'nav-project-space');
+    expect(navButtons[1]).toHaveTextContent('项目空间');
+    expect(screen.getByTestId('nav-project-space-meta')).toHaveTextContent('25 MB');
+    expect(navButtons[2]).toHaveAttribute('data-testid', 'nav-plugins');
+    expect(navButtons[2]).toHaveTextContent('客户端插件');
+    expect(navButtons[3]).toHaveAttribute('data-testid', 'nav-history');
+    expect(navButtons[4]).toHaveAttribute('data-testid', 'nav-excluded');
+    expect(screen.queryByRole('button', { name: /Worktrees/ })).not.toBeInTheDocument();
   });
 });

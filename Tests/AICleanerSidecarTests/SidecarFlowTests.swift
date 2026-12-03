@@ -202,6 +202,163 @@ final class SidecarFlowTests: XCTestCase {
         XCTAssertNil(unlocked["items"]?.array?.first?["hardProtectionReason"])
     }
 
+    func testProjectSpaceMergesClientsSharesWorktreeSelectionAndPreservesLegacyProtection() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let fm = FileManager.default
+
+        // 1. Main repo + subdirectory + external linked worktree + independent workspace + unidentified session
+        let repo = fixture.root.appendingPathComponent("code/app", isDirectory: true)
+        let sub = repo.appendingPathComponent("apps/desktop", isDirectory: true)
+        let other = fixture.root.appendingPathComponent("plain/notes", isDirectory: true)
+        let wt = fixture.root.appendingPathComponent(".cursor/worktrees/task-wt", isDirectory: true)
+        try fm.createDirectory(at: sub, withIntermediateDirectories: true)
+        try fm.createDirectory(at: other, withIntermediateDirectories: true)
+        try fm.createDirectory(at: repo.appendingPathComponent(".git/objects"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: repo.appendingPathComponent(".git/refs"), withIntermediateDirectories: true)
+        try Data("ref: refs/heads/main\n".utf8).write(to: repo.appendingPathComponent(".git/HEAD"))
+        try Data("[core]\n\tbare = false\n".utf8).write(to: repo.appendingPathComponent(".git/config"))
+
+        try fm.createDirectory(at: wt, withIntermediateDirectories: true)
+        try Data("gitdir: \(PlatformPath.normalize(repo))/.git/worktrees/task-wt\n".utf8)
+            .write(to: wt.appendingPathComponent(".git"))
+        try fm.createDirectory(at: repo.appendingPathComponent(".git/worktrees/task-wt"), withIntermediateDirectories: true)
+        try Data("../..\n".utf8).write(to: repo.appendingPathComponent(".git/worktrees/task-wt/commondir"))
+        try Data("\(PlatformPath.normalize(wt))/.git\n".utf8)
+            .write(to: repo.appendingPathComponent(".git/worktrees/task-wt/gitdir"))
+        try Data("worktree-payload".utf8).write(to: wt.appendingPathComponent("artifact.txt"))
+
+        let codexURL = fixture.root.appendingPathComponent(".codex/sessions/2026/01/rollout-11111111-1111-4111-8111-111111111111.jsonl")
+        try fm.createDirectory(at: codexURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("{\"type\":\"session_meta\",\"payload\":{\"id\":\"11111111-1111-4111-8111-111111111111\",\"cwd\":\"\(repo.path)\"}}\n".utf8)
+            .write(to: codexURL)
+
+        let claudeSubURL = fixture.root.appendingPathComponent(".claude/projects/-code-app/22222222-2222-4222-8222-222222222222.jsonl")
+        try fm.createDirectory(at: claudeSubURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("{\"type\":\"user\",\"sessionId\":\"22222222-2222-4222-8222-222222222222\",\"cwd\":\"\(sub.path)\",\"message\":{\"role\":\"user\",\"content\":\"sub\"}}\n".utf8)
+            .write(to: claudeSubURL)
+
+        let otherURL = fixture.root.appendingPathComponent(".claude/projects/-plain-notes/33333333-3333-4333-8333-333333333333.jsonl")
+        try fm.createDirectory(at: otherURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("{\"type\":\"user\",\"sessionId\":\"33333333-3333-4333-8333-333333333333\",\"cwd\":\"\(other.path)\",\"message\":{\"role\":\"user\",\"content\":\"notes\"}}\n".utf8)
+            .write(to: otherURL)
+
+        let unknownURL = fixture.root.appendingPathComponent(".claude/projects/unknown/44444444-4444-4444-8444-444444444444.jsonl")
+        try fm.createDirectory(at: unknownURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("{\"type\":\"user\",\"sessionId\":\"44444444-4444-4444-8444-444444444444\",\"message\":{\"role\":\"user\",\"content\":\"orphan\"}}\n".utf8)
+            .write(to: unknownURL)
+
+        // Pre-existing legacy workspace protection on apps/desktop only
+        let store = ProjectProtectionStore(platform: fixture.platform)
+        let legacySubPath = PlatformPath.normalize(fixture.platform.resolveSymlinks(at: sub))
+        try store.save([legacySubPath])
+
+        let profiles = ["codex", "claude-code", "cursor"].map(BuiltInClientRules.profile(forID:))
+        let scanner = ScanEngine(builtInProfiles: profiles, systemTempRoot: nil, platform: fixture.platform)
+        let client = TestClient(platform: fixture.platform, scanner: scanner)
+        let scanID = try await client.scan()
+
+        // 2. projectSpace.list merges Codex root + Claude subdir + Cursor external worktree; reports partial protection
+        let listRes = try await client.call("projectSpace.list", ["scanId": scanID])
+        let projects = try XCTUnwrap(listRes["projects"]?.array)
+        let appSpace = try XCTUnwrap(projects.first { $0["workspacePath"]?.string?.hasSuffix("/code/app") == true })
+        let notesSpace = try XCTUnwrap(projects.first { $0["workspacePath"]?.string?.hasSuffix("/plain/notes") == true })
+        let unknownSpace = try XCTUnwrap(projects.first { $0["projectId"] == .string("unidentified") })
+        XCTAssertNil(unknownSpace["workspacePath"])
+        XCTAssertEqual(appSpace["protection"], .string("partial"))
+        XCTAssertEqual(appSpace["isProjectProtected"], .bool(false))
+        XCTAssertEqual(notesSpace["protection"], .string("none"))
+        let appID = try XCTUnwrap(appSpace["projectId"])
+        let notesID = try XCTUnwrap(notesSpace["projectId"])
+
+        // 3. items.query for projectSpace returns all 3 clients with projectSpaceKind and allows unidentified
+        let appItemsRes = try await client.call("items.query", [
+            "scanId": scanID,
+            "scope": .object(["kind": .string("projectSpace"), "projectId": appID]),
+        ])
+        let appItems = try XCTUnwrap(appItemsRes["items"]?.array)
+        XCTAssertEqual(Set(appItems.compactMap { $0["clientId"]?.string }), ["codex", "claude-code", "cursor"])
+        let worktreeItem = try XCTUnwrap(appItems.first { $0["projectSpaceKind"] == .string("worktree") })
+        let worktreeID = try XCTUnwrap(worktreeItem["id"])
+        XCTAssertEqual(worktreeItem["clientId"], .string("cursor"))
+
+        let unknownItemsRes = try await client.call("items.query", [
+            "scanId": scanID,
+            "scope": .object(["kind": .string("projectSpace"), "projectId": .string("unidentified")]),
+        ])
+        XCTAssertEqual(unknownItemsRes["items"]?.array?.count, 1)
+
+        // 4. Reject unknown params, invalid IDs, stale scanId, bulk selection, cross-project item toggle, unidentified protection
+        try await client.expectError(-32602, from: "projectSpace.list", ["scanId": scanID, "extra": .bool(true)])
+        try await client.expectError(-32002, from: "projectSpace.list", ["scanId": .string("stale-scan")])
+        try await client.expectError(-32602, from: "projectSpace.setProtection", [
+            "scanId": scanID, "projectId": .string("unidentified"), "enabled": .bool(true)
+        ])
+        try await client.expectError(-32602, from: "selection.apply", [
+            "scanId": scanID,
+            "scope": .object(["kind": .string("projectSpace"), "projectId": appID]),
+            "op": .string("selectAllVisible")
+        ])
+        let notesItemsRes = try await client.call("items.query", [
+            "scanId": scanID,
+            "scope": .object(["kind": .string("projectSpace"), "projectId": notesID]),
+        ])
+        let notesItemID = try XCTUnwrap(notesItemsRes["items"]?.array?.first?["id"])
+        try await client.expectError(-32602, from: "selection.apply", [
+            "scanId": scanID,
+            "scope": .object(["kind": .string("projectSpace"), "projectId": appID]),
+            "op": .string("toggle"),
+            "itemIds": .array([notesItemID])
+        ])
+
+        // 5. Toggle Worktree in projectSpace scope -> shared with worktrees scope & trash.preview lists it once
+        let toggleSel = try await client.call("selection.apply", [
+            "scanId": scanID,
+            "scope": .object(["kind": .string("projectSpace"), "projectId": appID]),
+            "op": .string("toggle"),
+            "itemIds": .array([worktreeID])
+        ])
+        XCTAssertEqual(toggleSel["selectedCount"], .integer(1))
+
+        let worktreesQuery = try await client.call("items.query", [
+            "scanId": scanID,
+            "scope": .object(["kind": .string("worktrees")]),
+        ])
+        let matchedWT = try XCTUnwrap(worktreesQuery["items"]?.array?.first { $0["id"] == worktreeID })
+        XCTAssertEqual(matchedWT["selected"], .bool(true))
+
+        let preview = try await client.call("trash.preview", ["scanId": scanID])
+        XCTAssertEqual(preview["items"]?.array?.count, 1)
+        let previewToken = try XCTUnwrap(preview["confirmationToken"])
+
+        // 6. Enable project-space protection -> locks all items, clears selection, invalidates preview, keeps legacy file intact
+        let protectRes = try await client.call("projectSpace.setProtection", [
+            "scanId": scanID, "projectId": appID, "enabled": .bool(true)
+        ])
+        XCTAssertEqual(protectRes["selection"]?["selectedCount"], .integer(0))
+        try await client.expectError(-32006, from: "trash.execute", [
+            "scanId": scanID, "confirmationToken": previewToken
+        ])
+        XCTAssertEqual(try store.load(), [legacySubPath])
+        XCTAssertEqual(try store.loadProjectSpaces().count, 1)
+
+        let fullListRes = try await client.call("projectSpace.list", ["scanId": scanID])
+        let fullApp = try XCTUnwrap(fullListRes["projects"]?.array?.first { $0["projectId"] == appID })
+        XCTAssertEqual(fullApp["protection"], .string("full"))
+        XCTAssertEqual(fullApp["isProjectProtected"], .bool(true))
+
+        // 7. Disable project-space protection -> legacy workspace protection still active (returns to partial)
+        _ = try await client.call("projectSpace.setProtection", [
+            "scanId": scanID, "projectId": appID, "enabled": .bool(false)
+        ])
+        let restoredListRes = try await client.call("projectSpace.list", ["scanId": scanID])
+        let restoredApp = try XCTUnwrap(restoredListRes["projects"]?.array?.first { $0["projectId"] == appID })
+        XCTAssertEqual(restoredApp["protection"], .string("partial"))
+        XCTAssertEqual(restoredApp["isProjectProtected"], .bool(false))
+        XCTAssertEqual(try store.load(), [legacySubPath])
+        XCTAssertTrue(try store.loadProjectSpaces().isEmpty)
+    }
+
     func testItemsQueryGroupByProjectAndToggleProjectGroupSelection() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }

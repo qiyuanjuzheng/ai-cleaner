@@ -33,6 +33,25 @@ describe('RPC v1 schema and cross-language contract conformance', () => {
     expect(validate({ ...request, params: { ...params, filter: { search: 'sample' } } })).toBe(false);
   });
 
+  it('validates project space requests, query scopes and individual selection', () => {
+    const request = { jsonrpc: '2.0', id: 1, method: 'projectSpace.list' };
+    const scanId = 'scan';
+    const projectId = 'git:local-repo';
+    const scope = { kind: 'projectSpace', projectId };
+
+    expect(validate({ ...request, params: { scanId } })).toBe(true);
+    expect(validate({ ...request, params: { scanId, path: '/local/repo' } })).toBe(false);
+    const protection = { ...request, method: 'projectSpace.setProtection' };
+    expect(validate({ ...protection, params: { scanId, projectId, enabled: true } })).toBe(true);
+    expect(validate({ ...protection, params: { scanId, projectId: '', enabled: true } })).toBe(false);
+    const query = { ...request, method: 'items.query', params: { scanId, scope } };
+    expect(validate(query)).toBe(true);
+    const selection = { ...request, method: 'selection.apply' };
+    expect(validate({ ...selection, params: { scanId, scope, op: 'toggle', itemIds: ['one'] } })).toBe(true);
+    expect(validate({ ...selection, params: { scanId, scope, op: 'selectAllVisible' } })).toBe(false);
+    expect(validate({ ...selection, params: { scanId, scope, op: 'toggle', itemIds: ['one', 'two'] } })).toBe(false);
+  });
+
   it('validates all shared notification fixtures against rpc-v1.schema.json', () => {
     expect(fixtures.notifications.length).toBeGreaterThan(0);
     for (const note of fixtures.notifications) {

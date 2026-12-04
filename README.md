@@ -155,6 +155,7 @@ In addition to the 41 built-in clients, AI Cleaner supports declarative JSON **C
   - Standalone client example: [`community-plugins/examples/sample-ai-client/`](community-plugins/examples/sample-ai-client/)
   - Rule extension example: [`community-plugins/examples/sample-codex-extension/`](community-plugins/examples/sample-codex-extension/)
   - Static validator: `python3 scripts/validate-client-pack.py <your-plugin-dir>`
+- **Automated rule watch**: A daily GitHub Actions bot in `qiyuanjuzheng/ai-cleaner-plugins` polls npm / Homebrew / PyPI / GitHub Releases for every package declared in `clients/<id>/manifest.json`, flags deprecated or mislabelled packages, and surfaces new AI-client candidates. Actionable findings roll into a single tracker issue (**「[rules-bot] 待处理的规则变更」**) with evidence and a Client Pack skeleton. See [`community-plugins/README.md` §12](community-plugins/README.md#12-规则巡检机器人-rules-bot).
 
 ### 6. Themes, Motion & Internationalization
 

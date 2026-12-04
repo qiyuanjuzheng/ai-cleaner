@@ -131,6 +131,15 @@ To add or update an AI client:
 3. Optionally add `<id>.png` (or `<id>-light.png` + `<id>-dark.png`) to `apps/desktop/public/client-logos/` and document provenance/license in `apps/desktop/public/client-logos/SOURCES.md`.
 4. Run `python3 scripts/generate-built-in-rules.py` and verify with `--check`. Commit both the `clients/` JSON sources and generated artifacts.
 
+### Handling Rules-Bot Findings
+
+A daily bot in `qiyuanjuzheng/ai-cleaner-plugins` opens a single tracker issue (**「[rules-bot] 待处理的规则变更」**) with rule changes it detected. When working from that issue:
+
+- **Route by section, never by convenience.** Items under *需要去主仓库修改内置规则* (`core-change`: renamed/moved paths, uninstall residue changes, protected-path changes, deprecated or mislabelled `uninstall.packages` entries) MUST be fixed in `clients/<id>/manifest.json` here. Items under *extension* / *new-plugin* MUST be done as Client Packs in `ai-cleaner-plugins`. Extension packs cannot edit existing rules, carry `uninstall`, or add protected paths — do not try to force a `core-change` through the plugin repo.
+- **Verify before editing.** Open the evidence link (release notes, npm/Homebrew/PyPI page) and confirm the path/package change is real. A version bump alone is not a rule change. Ticking the checkbox without a change is the correct outcome for a false positive.
+- **Never ship LLM-guessed paths.** The Client Pack skeleton embedded under a `new-plugin` item has `TODO` placeholders for every path. Fill them only from source code, official docs, or a real install, then run `python3 scripts/validate-client-pack.py <dir>` and the §11 checklist.
+- **Finish the loop.** After the fix merges, edit the issue checkbox from `- [ ]` to `- [x]` so the next bot run removes the item.
+
 ---
 
 ## 5. Frontend UI, Theme, Motion & Cross-Platform Rules

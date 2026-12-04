@@ -155,6 +155,7 @@
   - 独立客户端示例：[`community-plugins/examples/sample-ai-client/`](community-plugins/examples/sample-ai-client/)
   - 规则扩展示例：[`community-plugins/examples/sample-codex-extension/`](community-plugins/examples/sample-codex-extension/)
   - 静态校验命令：`python3 scripts/validate-client-pack.py <your-plugin-dir>`
+- **规则自动巡检**：`qiyuanjuzheng/ai-cleaner-plugins` 里的每日 GitHub Actions 机器人轮询 `clients/<id>/manifest.json` 声明的所有 npm / Homebrew / PyPI 包及对应 GitHub Releases，标记已弃用或 formula/cask 标错的包，并发现新的 AI 客户端候选。需要处理的项汇总到**一个常驻 Issue**（「[rules-bot] 待处理的规则变更」），附带证据与 Client Pack 骨架。详见 [`community-plugins/README.md` §12](community-plugins/README.md#12-规则巡检机器人-rules-bot)。
 
 ### 6. 主题、动效与多语言
 

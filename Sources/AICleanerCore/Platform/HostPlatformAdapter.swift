@@ -154,7 +154,8 @@ public struct HostPlatformAdapter: PlatformAdapter {
             modifiedTimestamp: FileTimestamp(seconds: info.modified_sec, nanoseconds: info.modified_nsec),
             changedTimestamp: info.has_changed ? FileTimestamp(seconds: info.changed_sec, nanoseconds: info.changed_nsec) : nil,
             createdTimestamp: info.has_created ? FileTimestamp(seconds: info.created_sec, nanoseconds: info.created_nsec) : nil,
-            isHiddenOrSystem: info.is_hidden_or_system
+            isHiddenOrSystem: info.is_hidden_or_system,
+            linkCount: info.has_link_count ? info.link_count : nil
         )
     }
 
@@ -184,6 +185,11 @@ public struct HostPlatformAdapter: PlatformAdapter {
     static func canonicalURL(at url: URL) -> URL? {
         let path = PlatformPath.fileSystemPath(for: url)
         return readCString { aicl_resolve_real_path(path, $0, $1) }.map { URL(fileURLWithPath: $0) }
+    }
+
+    public func readLink(at url: URL) -> String? {
+        let path = PlatformPath.fileSystemPath(for: url)
+        return Self.readCString { aicl_read_link(path, $0, $1) }
     }
 
     public func volumeIsCaseSensitive(at url: URL) -> Bool {

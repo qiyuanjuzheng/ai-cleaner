@@ -56,6 +56,8 @@ pub const ALLOWED_METHODS: &[&str] = &[
     "plugins.list",
     "plugins.setEnabled",
     "plugins.reload",
+    "inventory.list",
+    "inventory.resolvePath",
 ];
 
 pub fn is_allowed_method(method: &str) -> bool {
@@ -567,7 +569,7 @@ mod tests {
 
     #[test]
     fn whitelist_enforces_exact_rpc_v1_methods() {
-        assert_eq!(ALLOWED_METHODS.len(), 43);
+        assert_eq!(ALLOWED_METHODS.len(), 45);
         assert!(is_allowed_method("core.handshake"));
         assert!(is_allowed_method("items.resolvePath"));
         assert!(is_allowed_method("trash.execute"));
@@ -577,6 +579,8 @@ mod tests {
         assert!(is_allowed_method("plugins.list"));
         assert!(is_allowed_method("plugins.setEnabled"));
         assert!(is_allowed_method("plugins.reload"));
+        assert!(is_allowed_method("inventory.list"));
+        assert!(is_allowed_method("inventory.resolvePath"));
         assert!(is_allowed_method("repoRoots.list"));
         assert!(is_allowed_method("repoRoots.validate"));
         assert!(is_allowed_method("projectSpace.list"));

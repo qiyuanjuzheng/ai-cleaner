@@ -83,6 +83,26 @@ async fn reveal_scan_item(
 }
 
 #[tauri::command]
+async fn reveal_inventory_item(
+    state: tauri::State<'_, HostState>,
+    entry_id: String,
+) -> Result<(), InvokeError> {
+    let resolved = state
+        .sidecar
+        .request("inventory.resolvePath", json!({ "entryId": entry_id }))
+        .await?;
+    let raw_path = resolved
+        .get("path")
+        .and_then(Value::as_str)
+        .ok_or_else(|| {
+            HostError::new("host.reveal.missingResolvedPath", "核心服务未返回有效路径")
+        })?;
+    let safe_path = validate_existing_path_from_core(raw_path)?;
+    reveal::reveal_in_file_manager(&safe_path)?;
+    Ok(())
+}
+
+#[tauri::command]
 async fn reveal_excluded_item(
     state: tauri::State<'_, HostState>,
     record_id: String,
@@ -250,6 +270,7 @@ pub fn run_with_extensions(
         .invoke_handler(tauri::generate_handler![
             core_request,
             reveal_scan_item,
+            reveal_inventory_item,
             reveal_excluded_item,
             host_platform,
             set_window_scheme,

@@ -139,6 +139,9 @@ actor SidecarServer {
     private var selectedIDs: Set<String> = []
     private var preview: Preview?
     private var uninstallPreview: UninstallPreview?
+    private var inventorySnapshot: InventorySnapshot?
+    private var inventoryRevision = 0
+    private var inventoryPathsByID: [String: String] = [:]
 
     init(platform: any PlatformAdapter = HostPlatformAdapter.shared, scanner: (any ScanPerforming)? = nil,
          uninstallPlanner: UninstallPlanner? = nil, uninstallExecutor: UninstallExecutor? = nil,
@@ -272,7 +275,7 @@ actor SidecarServer {
                 "protocolVersion": .string(Self.protocolVersion), "coreVersion": .string(Self.protocolVersion),
                 "platform": .string(platform.platform.rawValue),
                 "capabilities": .array([
-                    "scan", "scan.progress", "items", "selection", "trash", "uninstall", "customDirs", "repoRoots", "worktrees", "history", "excluded", "projects", "settings", "plugins"
+                    "scan", "scan.progress", "items", "selection", "trash", "uninstall", "customDirs", "repoRoots", "worktrees", "history", "excluded", "projects", "settings", "plugins", "inventory"
                 ].map(RPCValue.string))
             ])
         }
@@ -355,6 +358,11 @@ actor SidecarServer {
             guard params.isEmpty else { throw RPCError.invalidParams }
             reloadPluginCatalog()
             return pluginsListPayload()
+        case "inventory.list":
+            guard params.isEmpty else { throw RPCError.invalidParams }
+            return listInventory()
+        case "inventory.resolvePath":
+            return try resolveInventoryPath(params)
         case "customDirs.list": return try .object(["directories": .model(withStorage { try directories.loadChecked() })])
         case "customDirs.validate": return try validateDirectory(params)
         case "customDirs.add": return try addDirectory(params)
@@ -1264,6 +1272,59 @@ actor SidecarServer {
         let id = try requiredUUID("id", in: params)
         let remaining = try withStorage { try repoRoots.remove(id: id) }
         return try .object(["roots": .model(remaining)])
+    }
+
+    private func listInventory() -> RPCValue {
+        let disabledBuiltInIDs = Set((try? settings.load().disabledBuiltInClientIds) ?? [])
+        let resolved = InventorySourceCatalog.resolve(
+            platform: platform,
+            safetyGuard: scanner.safetyGuard,
+            disabledBuiltInIDs: disabledBuiltInIDs,
+            plugins: pluginSnapshots
+        )
+        let scan = SkillInventoryScanner.scan(
+            sources: resolved.accepted,
+            platform: platform
+        )
+        inventoryRevision += 1
+        let snapshot = SkillDedupePlanner.plan(
+            scan: scan,
+            sources: resolved.accepted,
+            platform: platform.platform,
+            keepRule: .keepAgents,
+            rejectedSources: resolved.rejected,
+            revision: inventoryRevision,
+            generatedAt: Date(),
+            mcpServers: []
+        )
+
+        var pathsByID: [String: String] = [:]
+        for source in snapshot.sources {
+            pathsByID[source.sourceID] = PlatformPath.fileSystemPath(for: URL(fileURLWithPath: source.path))
+        }
+        for entity in snapshot.skillEntities {
+            pathsByID[entity.entryID] = PlatformPath.fileSystemPath(for: URL(fileURLWithPath: entity.path))
+            for mount in entity.mounts {
+                pathsByID[mount.entryID] = PlatformPath.fileSystemPath(for: URL(fileURLWithPath: mount.path))
+            }
+        }
+        for unlinked in snapshot.unlinkedMounts {
+            pathsByID[unlinked.entryID] = PlatformPath.fileSystemPath(for: URL(fileURLWithPath: unlinked.path))
+        }
+        for server in snapshot.mcpServers {
+            pathsByID[server.entryID] = PlatformPath.fileSystemPath(for: URL(fileURLWithPath: server.configPath))
+        }
+
+        inventorySnapshot = snapshot
+        inventoryPathsByID = pathsByID
+        return RPCWire.inventorySnapshot(snapshot)
+    }
+
+    private func resolveInventoryPath(_ params: [String: RPCValue]) throws -> RPCValue {
+        guard Set(params.keys) == ["entryId"] else { throw RPCError.invalidParams }
+        let entryID = try requiredString("entryId", in: params)
+        guard let path = inventoryPathsByID[entryID] else { throw RPCError.invalidParams }
+        return .object(["path": .string(path)])
     }
 
     private func directoryURL(_ params: [String: RPCValue]) throws -> URL {

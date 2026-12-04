@@ -122,6 +122,18 @@
       "id": 12,
       "method": "uninstall.execute",
       "params": { "confirmationToken": "UNINSTALL-TOKEN-1", "acknowledgedDataLoss": false }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 16,
+      "method": "inventory.list",
+      "params": {}
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 17,
+      "method": "inventory.resolvePath",
+      "params": { "entryId": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
     }
   ],
   "settingsResponses": [

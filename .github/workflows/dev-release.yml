@@ -14,7 +14,7 @@ on:
   pull_request:
     types: [closed]
     branches: [dev]
-    paths: &dev-paths
+    paths:
       - apps/desktop/**
       - protocol/**
       - Package.swift

@@ -2,8 +2,13 @@ name: Dev pre-release
 
 # Builds a signed pre-release for every pull request merged into `dev`.
 # Stable users are untouched: the artifacts are published as a GitHub
-# pre-release (never "latest") and dev builds check a separate update channel
-# (the moving `dev-latest` tag) so a dev build never offers itself to a stable install.
+# pre-release (never "latest") and dev builds check a separate update channel:
+# a fixed `dev-latest` release that only carries latest-dev.json. That way a
+# dev build can update to newer dev builds but never offers itself to a stable
+# install (which keeps reading releases/latest/download/latest.json).
+#
+# Note: the paths filter below means a PR that changes no matching file (e.g. an
+# empty commit) will not trigger a build.
 
 on:
   pull_request:

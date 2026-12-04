@@ -4,7 +4,7 @@
 
 **Cross-platform desktop cleaner and safe uninstaller for AI clients** — built with Tauri 2, Swift 6, and React 19 for **macOS, Windows, and Linux**.
 
-Read-only scanning for **41 built-in AI clients** (plus declarative community plugins) across caches, logs, chat sessions, dynamic agent task workspaces, `/tmp` leftovers, and custom folders. Every cleanup and file-based uninstall moves targets to the OS Trash / Recycle Bin — never permanent deletion.
+Read-only scanning for **dozens of built-in AI clients** (plus declarative community plugins) across caches, logs, chat sessions, dynamic agent task workspaces, `/tmp` leftovers, and custom folders. Every cleanup and file-based uninstall moves targets to the OS Trash / Recycle Bin — never permanent deletion.
 
 [Download Latest Release](https://github.com/qiyuanjuzheng/ai-cleaner/releases/latest) · [Website](https://qiyuanjuzheng.github.io/ai-cleaner/) · [Supported Clients](#supported-clients) · [Client Plugins](#5-client-plugins--extensions) · [Development & Build](#development--build)
 
@@ -12,7 +12,7 @@ Read-only scanning for **41 built-in AI clients** (plus declarative community pl
 
 ## Highlights
 
-- **41 Built-in AI Clients + Plugin Ecosystem**: Covers macOS (41), Windows (40), and Linux (34) out of the box, with official community plugins (including WorkDaddy, Cline, Roo Code, and more via `qiyuanjuzheng/ai-cleaner-plugins`) and zero-code JSON **Client Pack v1** extensions.
+- **Dozens of Built-in AI Clients + Plugin Ecosystem**: Covers macOS, Windows, and Linux out of the box, with official community plugins (including WorkDaddy, Cline, Roo Code, and more via `qiyuanjuzheng/ai-cleaner-plugins`) and zero-code JSON **Client Pack v1** extensions.
 - **Three-Tier Safety & Trash-Only Recovery**: Classifies items into **Recommended**, **Review Suggested**, and **Not Recommended**. Credentials, login state, and primary databases are locked; every file removal goes through the system Trash / Recycle Bin with TOCTOU re-verification.
 - **Project Sessions & Task Workspaces**: Groups sessions by workspace project with **Protect Project** locks, safely scans dynamic agent workspaces and Git worktrees (Cursor, Codex, Windsurf, OpenCode, Multica, T3 Code), and links Codex `Documents/Codex` chat workspaces.
 - **Allowlist Tiered Uninstaller**: Removes app binaries / CLI packages and system leftovers by default while keeping sessions and credentials opt-in, blocking while running, and running package managers without shell interpolation or `sudo`.
@@ -42,7 +42,7 @@ Track cumulative and daily reclaimed space (weekly aggregation beyond 180 days),
 
 ### Client Plugins & Extensions
 
-Manage installed packs, toggle any of the 41 built-in client packs on or off, browse the Community Registry, or import local plugin folders and `manifest.json` files.
+Manage installed packs, toggle any built-in client pack on or off, browse the Community Registry, or import local plugin folders and `manifest.json` files.
 
 ![Client Plugins Management View](docs/screenshots/plugins.png)
 
@@ -146,9 +146,9 @@ Available for installed built-in AI clients and official-registry verified clien
 
 ### 5. Client Plugins & Extensions
 
-In addition to the 41 built-in clients, AI Cleaner supports declarative JSON **Client Pack v1** bundles to add standalone clients (`kind: "client"`) or append scan rules and `/tmp` attribution signatures to existing clients (`kind: "extension"`) without waiting for an app release:
+In addition to the built-in clients, AI Cleaner supports declarative JSON **Client Pack v1** bundles to add standalone clients (`kind: "client"`) or append scan rules and `/tmp` attribution signatures to existing clients (`kind: "extension"`) without waiting for an app release:
 
-- **In-app management**: Open **Client Plugins** in the sidebar to switch across **Installed**, **Built-in** (toggle any of the 41 built-in client packs on or off), and **Community Registry** (`qiyuanjuzheng/ai-cleaner-plugins`, featuring WorkDaddy, Cline, Roo Code, and more). You can install/update community packs in one click, import a local plugin folder or `manifest.json`, reload packs, and inspect diagnostics.
+- **In-app management**: Open **Client Plugins** in the sidebar to switch across **Installed**, **Built-in** (toggle any built-in client pack on or off), and **Community Registry** (`qiyuanjuzheng/ai-cleaner-plugins`, featuring WorkDaddy, Cline, Roo Code, and more). You can install/update community packs in one click, import a local plugin folder or `manifest.json`, reload packs, and inspect diagnostics.
 - **Two-tier trust & safety**: Packs contain **no executable code** and remain strictly bounded by `SafetyGuard` and Trash-only invariants. Locally imported (`localUnverified`) packs automatically disable uninstall rules; official registry packs are SHA-256 verified file-by-file on install and tamper-checked on every load.
 - **Authoring guide & examples**:
   - Full authoring guide & field reference: [`community-plugins/README.md`](community-plugins/README.md)
@@ -167,7 +167,7 @@ In addition to the 41 built-in clients, AI Cleaner supports declarative JSON **C
 
 ## Supported Clients
 
-Currently **41** built-in AI clients (**macOS 41** / **Windows 40** / **Linux 34**), plus official community plugins (including WorkDaddy, Cline, Roo Code, and more via `qiyuanjuzheng/ai-cleaner-plugins`).
+Dozens of built-in AI clients across macOS, Windows, and Linux, plus official community plugins (including WorkDaddy, Cline, Roo Code, and more via `qiyuanjuzheng/ai-cleaner-plugins`).
 
 > **Legend**: **Full** supports both storage scanning/cleanup and app or CLI uninstall; **Scan Only** covers IDE plugins, system-managed packages, or data-directory-only installations; **—** means no official client exists on that OS yet or rules are not added yet. Windows uninstall targets user-level install directories (e.g. `%LOCALAPPDATA%\Programs`); Linux uninstall targets user-level AppImage / `~/.local` and user-level package-manager installs.
 
@@ -245,7 +245,7 @@ ai-cleaner/
 │   ├── src/                      # React 19 + TypeScript UI, i18n, themes, Vitest tests
 │   ├── src-tauri/                # Tauri 2 Rust host, native menus, plugin bridge, updater
 │   └── e2e/                      # Playwright E2E tests against real aicleaner-core
-├── clients/                      # 41 built-in Client Pack manifests, i18n, templates & order
+├── clients/                      # built-in Client Pack manifests, i18n, templates & order
 ├── community-plugins/            # Plugin authoring guide, runnable examples & registry CI template
 ├── protocol/                     # JSON Schemas (rpc-v1, rules-v1, install-rules-v1, client-pack-v1, registry-v1)
 ├── scripts/                      # Rule codegen, validation, packaging & release helpers

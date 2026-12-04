@@ -327,7 +327,7 @@
       scanBtn.classList.add("is-spinning");
       badgeEl.textContent = "SCANNING";
       badgeEl.classList.add("is-scanning");
-      labelEl.textContent = "只读扫描 41 款内置规则…";
+      labelEl.textContent = "只读扫描内置规则…";
       subEl.textContent = "校验路径与活跃进程锁";
       trashBtn.disabled = true;
 
@@ -465,7 +465,7 @@
   }
 
   /* ========================================================================
-     6. 41 Built-in AI Clients Interactive Matrix (Exact Match with README.md)
+     6. Built-in AI Clients Interactive Matrix (Exact Match with README.md)
      ======================================================================== */
   const CLIENTS = [
     // 国内客户端 (11 款)

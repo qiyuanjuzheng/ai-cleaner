@@ -4,7 +4,7 @@
 
 **面向 macOS、Windows 与 Linux 的跨平台 AI 客户端空间清理与安全卸载工具** —— 基于 Tauri 2、Swift 6 与 React 19 构建。
 
-只读扫描 **41 款内置 AI 客户端**（并支持声明式社区插件扩展）的缓存、日志、聊天会话、动态代理任务工作区、`/tmp` 临时残留及自定义目录。所有文件清理与基于文件的卸载操作均统一移入系统废纸篓 / 回收站，绝不执行永久删除。
+只读扫描 **数十款内置 AI 客户端**（并支持声明式社区插件扩展）的缓存、日志、聊天会话、动态代理任务工作区、`/tmp` 临时残留及自定义目录。所有文件清理与基于文件的卸载操作均统一移入系统废纸篓 / 回收站，绝不执行永久删除。
 
 [下载最新版](https://github.com/qiyuanjuzheng/ai-cleaner/releases/latest) · [官方网站](https://qiyuanjuzheng.github.io/ai-cleaner/) · [支持的客户端](#支持的客户端) · [客户端插件](#5-客户端插件与扩展) · [源码构建与开发](#源码构建与开发)
 
@@ -12,7 +12,7 @@
 
 ## 核心特性
 
-- **41 款内置 AI 客户端 + 插件生态**：开箱覆盖 macOS（41 款）、Windows（40 款）与 Linux（34 款），另可通过官方社区插件市场（`qiyuanjuzheng/ai-cleaner-plugins`）一键安装 WorkDaddy、Cline、Roo Code 等客户端插件，并支持零代码的声明式 JSON **Client Pack v1** 规则扩展。
+- **数十款内置 AI 客户端 + 插件生态**：开箱覆盖 macOS、Windows 与 Linux，另可通过官方社区插件市场（`qiyuanjuzheng/ai-cleaner-plugins`）一键安装 WorkDaddy、Cline、Roo Code 等客户端插件，并支持零代码的声明式 JSON **Client Pack v1** 规则扩展。
 - **三档安全分级 & 仅移入废纸篓**：自动划分为 **建议清理 / 按需清理 / 不建议清理**。凭据、登录态与主数据库默认硬锁定；所有文件移除均走系统废纸篓 / 回收站，并在执行前进行 TOCTOU 文件身份与修改时间复核。
 - **按项目管理会话 & 动态任务工作区**：会话默认按工作区项目分组并支持**项目保护锁**；安全扫描动态代理工作区与 Git Worktree（Cursor、Codex、Windsurf、OpenCode、Multica、T3 Code），并支持将 Codex `Documents/Codex` 聊天工作区与会话关联。
 - **白名单分级安全卸载**：默认仅移走应用本体 / CLI 包与缓存、日志及系统残留，会话与凭据均默认保留；运行时自动阻断（不强杀进程），包管理器卸载采用固定参数模板执行（不经过 shell、不使用 `sudo`）。
@@ -42,7 +42,7 @@
 
 ### 客户端插件与规则扩展
 
-管理已安装插件、一键启停任意内置 41 款客户端规则包、浏览社区市场，或导入本地插件目录与 `manifest.json`。
+管理已安装插件、一键启停任意内置客户端规则包、浏览社区市场，或导入本地插件目录与 `manifest.json`。
 
 ![客户端插件管理视图](docs/screenshots/zh-CN/plugins.png)
 
@@ -146,9 +146,9 @@
 
 ### 5. 客户端插件与扩展
 
-除内置 41 款客户端外，AI Cleaner 支持通过纯声明式 JSON **Client Pack v1** 插件新增独立客户端（`kind: "client"`）或为现有客户端补充扫描规则与 `/tmp` 归属特征（`kind: "extension"`），无需等待主应用发版：
+除内置客户端外，AI Cleaner 支持通过纯声明式 JSON **Client Pack v1** 插件新增独立客户端（`kind: "client"`）或为现有客户端补充扫描规则与 `/tmp` 归属特征（`kind: "extension"`），无需等待主应用发版：
 
-- **应用内管理**：在左侧栏打开 **客户端插件**，切换 **已安装**、**内置**（支持对 41 款内置客户端按需启停）与 **社区市场**（`qiyuanjuzheng/ai-cleaner-plugins`，内置 WorkDaddy、Cline、Roo Code 等插件）。支持社区插件一键安装/更新、点击 **导入插件目录… / 导入 manifest.json…** 导入本地插件，以及重新加载与诊断信息查看。
+- **应用内管理**：在左侧栏打开 **客户端插件**，切换 **已安装**、**内置**（支持对内置客户端按需启停）与 **社区市场**（`qiyuanjuzheng/ai-cleaner-plugins`，内置 WorkDaddy、Cline、Roo Code 等插件）。支持社区插件一键安装/更新、点击 **导入插件目录… / 导入 manifest.json…** 导入本地插件，以及重新加载与诊断信息查看。
 - **两级信任与安全边界**：插件不含任何可执行脚本，所有规则均受 `SafetyGuard` 与废纸篓不变量约束。本地导入插件（`localUnverified`）自动禁用卸载规则；官方社区市场插件安装时逐文件 SHA-256 验签，每次加载期均进行防篡改校验。
 - **编写指南与可运行示例**：
   - 完整编写与字段参考指南：[`community-plugins/README.md`](community-plugins/README.md)
@@ -167,7 +167,7 @@
 
 ## 支持的客户端
 
-当前共内置 **41 款** AI 客户端（**macOS 41 款** / **Windows 40 款** / **Linux 34 款**），另可通过官方社区插件市场（`qiyuanjuzheng/ai-cleaner-plugins`）一键安装 WorkDaddy、Cline、Roo Code 等客户端插件。
+当前已内置数十款 AI 客户端，覆盖 macOS、Windows 与 Linux，另可通过官方社区插件市场（`qiyuanjuzheng/ai-cleaner-plugins`）一键安装 WorkDaddy、Cline、Roo Code 等客户端插件。
 
 > **说明**：**支持（含卸载）** 表示同时支持空间扫描清理与应用/CLI 卸载；**支持（仅扫描）** 表示 IDE 插件、系统级包或纯数据目录形态，仅提供扫描清理与数据清除；**—** 表示该平台暂无官方客户端或暂未收录规则。Windows 卸载仅处理 `%LOCALAPPDATA%\Programs` 等用户级安装目录；Linux 卸载仅处理用户级 AppImage / `~/.local` 及用户级包管理器安装。
 
@@ -245,7 +245,7 @@ ai-cleaner/
 │   ├── src/                      # React 19 + TypeScript UI、i18n、主题系统与 Vitest 测试
 │   ├── src-tauri/                # Tauri 2 Rust 宿主、原生菜单、插件宿主桥接与自动更新
 │   └── e2e/                      # 基于真实 aicleaner-core 的 Playwright 端到端测试
-├── clients/                      # 41 款内置客户端 Client Pack 规则包、翻译与共享模板
+├── clients/                      # 内置客户端 Client Pack 规则包、翻译与共享模板
 ├── community-plugins/            # 社区插件编写指南、示例插件与市场发布 CI 模板
 ├── protocol/                     # JSON Schema（rpc-v1、rules-v1、install-rules-v1、client-pack-v1、registry-v1）
 ├── scripts/                      # 规则代码生成、校验、打包与发版脚本

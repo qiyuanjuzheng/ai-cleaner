@@ -26,8 +26,13 @@ def main() -> None:
         parser.error("expected a GitHub repository in owner/name format")
     version = args.tag[1:]
     # macOS CFBundleVersion must be numeric (up to three integers): 2.4.1-dev.3 -> 2.4.1
-    bundle_version = version.split("-dev.")[0]
-    config = {"version": version, "bundle": {"macOS": {"bundleVersion": bundle_version}}}
+    core_version, dev_number = split_dev_version(version)
+    config = {"version": version, "bundle": {"macOS": {"bundleVersion": core_version}}}
+    if dev_number is not None:
+        # MSI (WiX) only accepts a numeric pre-release identifier, so it cannot use 2.4.1-dev.125.
+        # Keep the SemVer version everywhere else (NSIS, updater, macOS, Linux) and give the
+        # MSI a numeric 4th segment instead: 2.4.1-dev.125 -> 2.4.1.125.
+        config["bundle"]["windows"] = {"wix": {"version": f"{core_version}.{dev_number}"}}
     pubkey = os.environ.get("TAURI_UPDATER_PUBLIC_KEY", "").strip()
     if args.release and not pubkey:
         parser.error("configure TAURI_UPDATER_PUBLIC_KEY in repository variables")
@@ -41,6 +46,15 @@ def main() -> None:
             updater["endpoints"] = [f"https://github.com/{args.repository}/releases/download/dev-latest/latest-dev.json"]
         config["plugins"] = {"updater": updater}
     args.output.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+
+
+def split_dev_version(version: str) -> tuple[str, int | None]:
+    """Split '2.4.1-dev.125' into ('2.4.1', 125); a stable version yields (version, None)."""
+    match = re.fullmatch(r"((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))(?:-dev\.(\d+))?", version)
+    if match is None:
+        raise ValueError(f"unsupported version: {version}")
+    core, dev_number = match.groups()
+    return core, (int(dev_number) if dev_number is not None else None)
 
 
 def is_supported_tag(tag: str) -> bool:

@@ -360,4 +360,32 @@ describe('InventoryView', () => {
     fireEvent.click(screen.getByTestId('inventory-tab-mcp'));
     expect(screen.getByTestId('inventory-mcp-placeholder')).toBeInTheDocument();
   });
+
+  it('dynamically measures wrapped virtual rows so taller rows do not overlap the next row', ({ onTestFinished }) => {
+    const origGetRect = Element.prototype.getBoundingClientRect;
+    const rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.classList.contains('inventory-virtual-row') && this.getAttribute('data-index') === '0') {
+        return {
+          width: 480,
+          height: 132,
+          top: 0,
+          left: 0,
+          right: 480,
+          bottom: 132,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        } as DOMRect;
+      }
+      return origGetRect.call(this);
+    });
+    onTestFinished(() => rectSpy.mockRestore());
+
+    const { container } = renderView();
+    const row0 = container.querySelector('.inventory-virtual-row[data-index="0"]') as HTMLElement | null;
+    const row1 = container.querySelector('.inventory-virtual-row[data-index="1"]') as HTMLElement | null;
+    expect(row0).not.toBeNull();
+    expect(row1).not.toBeNull();
+    expect(row1?.style.transform).toBe('translateY(132px)');
+  });
 });

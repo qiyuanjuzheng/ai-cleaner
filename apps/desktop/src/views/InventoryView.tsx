@@ -212,6 +212,10 @@ export function InventoryView({
     estimateSize: () => 84,
     overscan: 8,
     initialRect: { width: 520, height: 520 },
+    measureElement: (element) => {
+      const height = element.getBoundingClientRect().height;
+      return height > 0 ? height : 84;
+    },
     observeElementRect: (instance, cb) => {
       const el = instance.scrollElement;
       if (!el) return;
@@ -828,6 +832,8 @@ export function InventoryView({
                     return (
                       <div
                         key={row.entryId}
+                        data-index={virtualItem.index}
+                        ref={virtualizer.measureElement}
                         className="inventory-virtual-row"
                         style={{ transform: `translateY(${virtualItem.start}px)` }}
                       >
@@ -868,6 +874,8 @@ export function InventoryView({
                   return (
                     <div
                       key={row.entryId}
+                      data-index={virtualItem.index}
+                      ref={virtualizer.measureElement}
                       className="inventory-virtual-row"
                       style={{ transform: `translateY(${virtualItem.start}px)` }}
                     >

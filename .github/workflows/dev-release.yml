@@ -161,6 +161,8 @@ jobs:
           MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
         run: |
           set -euo pipefail
+          # Shell variables do not survive across steps; the dist/release directory does.
+          assets=dist/release
           gh release create "$TAG" --verify-tag --prerelease \
             --title "AI Cleaner $TAG (dev)" \
             --notes "$RUNNER_TEMP/dev-notes.md"

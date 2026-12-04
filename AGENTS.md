@@ -133,11 +133,12 @@ To add or update an AI client:
 
 ### Handling Rules-Bot Findings
 
-A daily bot in `qiyuanjuzheng/ai-cleaner-plugins` opens a single tracker issue (**「[rules-bot] 待处理的规则变更」**) with rule changes it detected. When working from that issue:
+A daily bot in `qiyuanjuzheng/ai-cleaner-plugins` opens a single tracker issue (**「[rules-bot] 待处理的规则变更」**) in **this repository's Issues** with rule changes it detected. When working from that issue:
 
-- **Route by section, never by convenience.** Items under *需要去主仓库修改内置规则* (`core-change`: renamed/moved paths, uninstall residue changes, protected-path changes, deprecated or mislabelled `uninstall.packages` entries) MUST be fixed in `clients/<id>/manifest.json` here. Items under *extension* / *new-plugin* MUST be done as Client Packs in `ai-cleaner-plugins`. Extension packs cannot edit existing rules, carry `uninstall`, or add protected paths — do not try to force a `core-change` through the plugin repo.
-- **Verify before editing.** Open the evidence link (release notes, npm/Homebrew/PyPI page) and confirm the path/package change is real. A version bump alone is not a rule change. Ticking the checkbox without a change is the correct outcome for a false positive.
+- **Route by section, never by convenience.** Items under *需要在本仓库修改内置规则* (`core-change`: renamed/moved paths, uninstall residue changes, protected-path changes, deprecated or mislabelled `uninstall.packages` entries) MUST be fixed in `clients/<id>/manifest.json` here. Items under *extension* / *new-plugin* MUST be done as Client Packs in `ai-cleaner-plugins`. Extension packs cannot edit existing rules, carry `uninstall`, or add protected paths — do not try to force a `core-change` through the plugin repo.
+- **Verify before editing.** Open the evidence link (release notes, npm/Homebrew/PyPI page) and confirm the path/package change is real. A version bump alone is not a rule change. The bot's one-line description can be imprecise — trust the evidence over the summary (e.g. it reported a formula/cask swap when the real issue was a renamed, duplicated cask token). Ticking the checkbox without a change is the correct outcome for a false positive.
 - **Never ship LLM-guessed paths.** The Client Pack skeleton embedded under a `new-plugin` item has `TODO` placeholders for every path. Fill them only from source code, official docs, or a real install, then run `python3 scripts/validate-client-pack.py <dir>` and the §11 checklist.
+- **Package renames: keep a legacy entry.** When an npm/PyPI package is renamed, update the primary `uninstall.packages` entry to the new name but keep a second entry for the old one (same `processNames`) so users who installed before the rename can still uninstall.
 - **Finish the loop.** After the fix merges, edit the issue checkbox from `- [ ]` to `- [x]` so the next bot run removes the item.
 
 ---

@@ -413,21 +413,53 @@ AI_CLEANER_HOME="$sandbox/home" AI_CLEANER_SYSTEM_TMP="$sandbox/tmp" \
 
 ### 结果在哪 / Where to look
 
-**一个常驻 Issue**：标题固定为 **「[rules-bot] 待处理的规则变更」**，标签 `rules-bot`。有待办时自动打开，清空后自动关闭。正文按落地位置分三块：
+**一个常驻 Issue**：开在**主仓库 `qiyuanjuzheng/ai-cleaner`**，标题固定为 **「[rules-bot] 待处理的规则变更」**，标签 `rules-bot`。有待办时自动打开，清空后自动关闭。这是唯一的待办入口——不管最终要改哪个仓库，都先看这里。
+
+正文按落地位置分三块：
 
 | 区块 | 含义 | 去哪里处理 |
 | --- | --- | --- |
-| 需要去主仓库修改内置规则（`core-change`） | 路径改名/迁移、卸载残留变化、受保护路径变化、卸载声明的包名或 formula/cask 类型有误 | **本仓库** `ai-cleaner`：改 `clients/<id>/manifest.json`，走正常 PR 与发版 |
-| 可以追加 extension pack（`extension`） | 只需为已有客户端追加扫描路径或 `/tmp` 特征 | `ai-cleaner-plugins`：新建 `kind: "extension"` 的 pack |
-| 建议新建 client pack（`new-plugin`） | 候选是尚未支持的 AI 客户端 | `ai-cleaner-plugins`：新建 `kind: "client"` 的 pack |
+| 需要在本仓库修改内置规则（`core-change`） | 路径改名/迁移、卸载残留变化、受保护路径变化、卸载声明的包名或 formula/cask 类型有误 | **`ai-cleaner`**：改 `clients/<id>/manifest.json`，走正常 PR 与发版 |
+| 去 `ai-cleaner-plugins` 追加 extension pack（`extension`） | 只需为已有客户端追加扫描路径或 `/tmp` 特征 | **`ai-cleaner-plugins`**：新建 `kind: "extension"` 的 pack |
+| 去 `ai-cleaner-plugins` 新建 client pack（`new-plugin`） | 候选是尚未支持的 AI 客户端 | **`ai-cleaner-plugins`**：新建 `kind: "client"` 的 pack |
 
-每一项是一个 checkbox。处理完后在 Issue 里把 `- [ ]` 改成 `- [x]`，下次巡检自动移除；30 天内没有再出现变化的项也会自动过期。
+每一项是一个 checkbox。处理完后在 Issue 里把 `- [ ]` 改成 `- [x]`，下次巡检自动移除；30 天内没有再出现变化的项也会自动过期。但如果问题持续存在（例如某个包一直是 deprecated），它会每天重新进入待办，直到真正修好。
 
 > [!IMPORTANT]
 > `new-plugin` 条目下方附带的 Client Pack 骨架**所有路径都是 `TODO` 占位**。LLM 只判断「这个候选值得支持」，并不知道真实路径。必须从源码、文档或真实安装中核实后再填写，再按第 11 节检查清单提交。
 
 > [!NOTE]
 > 为什么 `core-change` 不能在插件仓库解决：extension pack 只能追加规则，不能修改/删除已有规则、不能携带 `uninstall`、不能新增受保护路径。详见 [设计文档 §4.3](../docs/superpowers/specs/2026-12-01-client-plugin-system-design.md#43-合并优先级与冲突策略)。
+
+### 闭环 / Who closes the loop
+
+机器人只负责**发现问题、给出证据和骨架**，不做最后一步：卸载规则里一条错误路径的后果是把用户不该删的东西移进废纸篓，所以 LLM 猜的路径不能直接上线。闭环动作永远是「**人在对应仓库合并 PR → 回 Issue 勾掉**」。
+
+```mermaid
+flowchart TD
+    Bot[rules-bot 每天巡检] --> Issue["主仓库 Issue「待处理的规则变更」<br/>（唯一入口）"]
+    Issue --> A["① core-change<br/>改 clients/manifest.json"]
+    Issue --> B["② extension<br/>plugins/ 新增 pack"]
+    Issue --> C["③ new-plugin<br/>plugins/ 新增 pack<br/>路径需人工核实"]
+    A -->|"ai-cleaner PR → 合并 → 自动发版"| Done["回 Issue 勾 [x]"]
+    B -->|"plugins PR → 合并 → 自动发布 registry"| Done
+    C -->|"plugins PR → 合并 → 自动发布 registry"| Done
+    Done -->|"下次巡检自动移除"| Empty["列表清空 → Issue 自动关闭"]
+    Empty -.->|"有新项时自动重开"| Issue
+```
+
+**新客户端的具体流程**（②/③）：
+
+1. 机器人通过 npm / GitHub 搜索发现候选，先经 LLM 过滤——SDK、框架、MCP server、测试工具直接判 `none`，不会进 Issue。
+2. 判为 `new-plugin` 的进入 Issue，附一份 manifest 骨架（路径全是 `TODO`）。
+3. 在 `ai-cleaner-plugins` 的 `plugins/<id>/` 新建目录，把骨架贴进去。
+4. **核实路径**——这是唯一需要人做的实质工作：翻源码 / 文档，或者装一次看它往哪写数据。
+5. `python3 scripts/validate-client-pack.py plugins/<id>`，提 PR。
+6. 合并后 CI 自动发布 `registry.json`，**用户不用升级 App**，在插件面板刷新即可安装。
+7. 回 Issue 勾掉。
+
+> [!TIP]
+> 包改名时保留一条 legacy 条目。例如 pi 的 npm 包从 `@mariozechner/pi-coding-agent` 改到 `@earendil-works/pi-coding-agent`，两条都写进 `uninstall.packages`，已经装了旧包的用户才仍能卸载。
 
 ### 配置 / Configuration
 
@@ -438,6 +470,7 @@ AI_CLEANER_HOME="$sandbox/home" AI_CLEANER_SYSTEM_TMP="$sandbox/tmp" \
 | `LLM_API_KEY` | Secret | 必填。未配置时 LLM 步骤跳过，注册表异常仍会进 Issue |
 | `LLM_BASE_URL` | Variable | 默认 `https://open.bigmodel.cn/api/paas/v4`，任何 OpenAI 兼容接口均可 |
 | `LLM_MODEL` | Variable | 默认 `glm-4.5` |
+| `MAIN_REPO_ISSUE_TOKEN` | Secret | 跨仓库开 Issue 用的 fine-grained PAT（Resource owner 选组织，仅 `ai-cleaner`，仅 Issues 读写）。不配则退回在 `ai-cleaner-plugins` 开 Issue。到期前 GitHub 会邮件提醒，重新生成后替换即可 |
 
 ### 处理 bot 开出的 `core-change` / Handling a `core-change` item
 
@@ -446,5 +479,8 @@ AI_CLEANER_HOME="$sandbox/home" AI_CLEANER_SYSTEM_TMP="$sandbox/tmp" \
 3. 运行 `python3 scripts/generate-built-in-rules.py` 并用 `--check` 验证；如涉及新客户端，同步更新 `clients/_order.json` 与 `tokens.css`。
 4. 提交 PR，合并后由 release-pr 自动发版。
 5. 回 Issue 勾掉对应项。
+
+> [!NOTE]
+> bot 的描述可能和实际情况有出入，**以证据链接为准**。例如它报「ollama 声明为 cask 实际是 formula」，核实后发现 formula `ollama`（CLI）本身没错，真正的问题是 cask token `ollama` 已改名为 `ollama-app`、manifest 里两个都写了——修法是删重复条目而不是改类型。
 
 若发现 bot 误判（例如版本号变化但路径未变），直接勾掉即可；如果某类误判反复出现，调整 `ai-cleaner-plugins/_watch/prompts/triage-system.md`。

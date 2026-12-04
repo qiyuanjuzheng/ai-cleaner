@@ -81,6 +81,10 @@ jobs:
   build:
     name: Build dev installers
     needs: plan
+    # Reusable workflows cannot inherit permissions from a `permissions: {}` caller;
+    # the callee needs contents: read to check out the tag (same as release.yml).
+    permissions:
+      contents: read
     uses: ./.github/workflows/tauri-packaging.yml
     with:
       tag: ${{ needs.plan.outputs.tag }}

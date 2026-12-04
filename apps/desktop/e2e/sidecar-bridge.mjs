@@ -135,6 +135,30 @@ export function seedSandbox(sandboxHome, options = {}) {
   fs.mkdirSync(safeCustomDir, { recursive: true });
   fs.writeFileSync(path.join(safeCustomDir, 'custom-export.log'), 'custom log payload'.repeat(80), 'utf8');
 
+  // 5. Skills inventory fixtures: shared library skill, duplicate copy in Claude Code, dangling symlink in Cursor
+  const demoSkillContent = [
+    '---',
+    'name: demo-skill',
+    'description: Demo skill for E2E inventory tests',
+    '---',
+    '# Demo Skill',
+    'Reusable instructions for E2E verification.',
+    '',
+  ].join('\n');
+
+  const sharedDemoSkillDir = path.join(sandboxHome, '.agents', 'skills', 'demo-skill');
+  fs.mkdirSync(sharedDemoSkillDir, { recursive: true });
+  fs.writeFileSync(path.join(sharedDemoSkillDir, 'SKILL.md'), demoSkillContent, 'utf8');
+
+  const claudeDemoSkillDir = path.join(sandboxHome, '.claude', 'skills', 'demo-skill');
+  fs.mkdirSync(claudeDemoSkillDir, { recursive: true });
+  fs.writeFileSync(path.join(claudeDemoSkillDir, 'SKILL.md'), demoSkillContent, 'utf8');
+
+  const cursorSkillsDir = path.join(sandboxHome, '.cursor', 'skills');
+  fs.mkdirSync(cursorSkillsDir, { recursive: true });
+  const brokenLinkPath = path.join(cursorSkillsDir, 'broken-link');
+  fs.symlinkSync('../../.agents/skills/missing', brokenLinkPath, 'dir');
+
   const blockedRootDir = process.platform === 'win32' ? 'C:\\Windows' : '/';
 
   return {
@@ -146,6 +170,9 @@ export function seedSandbox(sandboxHome, options = {}) {
     projectName: 'demo-ai-project',
     safeCustomDir,
     blockedRootDir,
+    sharedDemoSkillDir,
+    claudeDemoSkillDir,
+    brokenLinkPath,
   };
 }
 

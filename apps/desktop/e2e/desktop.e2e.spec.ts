@@ -982,4 +982,68 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await bridge.close();
     }
   });
+
+  test('Skills & MCP Inventory lists duplicate copies and dangling symlinks, reveals path, switches to English with zero CJK, and fits 1020×660', async ({
+    page,
+  }) => {
+    const bridge = await startE2EBridge({ repoRoot, distDir });
+    try {
+      await page.setViewportSize({ width: 1020, height: 660 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(`${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`);
+
+      // Navigate to Skills & MCP Inventory directly from sidebar
+      await page.getByTestId('nav-inventory').click();
+      const inventoryView = page.getByTestId('inventory-view');
+      await expect(inventoryView).toBeVisible();
+      await expect(page.getByTestId('inventory-summary-bar')).toBeVisible();
+
+      const listViewport = page.getByTestId('inventory-list-viewport');
+      await expect(listViewport).toContainText('demo-skill');
+      await expect(listViewport).toContainText('broken-link');
+
+      // Filter by duplicate copies and dangling symlinks
+      await page.getByTestId('inventory-filter-duplicates').click();
+      await expect(listViewport).toContainText('demo-skill');
+      await expect(listViewport).not.toContainText('broken-link');
+
+      await page.getByTestId('inventory-filter-dangling').click();
+      await expect(listViewport).toContainText('broken-link');
+      await expect(listViewport).not.toContainText('demo-skill');
+
+      await page.getByTestId('inventory-filter-all').click();
+      await expect(listViewport).toContainText('demo-skill');
+      await expect(listViewport).toContainText('broken-link');
+
+      // Select demo-skill and verify detail panel + group breakdown + Reveal action
+      await listViewport.locator('button.inventory-row-btn', { hasText: 'demo-skill' }).first().click();
+      const detailPanel = page.getByTestId('inventory-detail-panel');
+      await expect(detailPanel).toContainText('demo-skill');
+      await expect(page.getByTestId('inventory-group-breakdown')).toBeVisible();
+
+      await page.getByTestId('inventory-detail-reveal').click();
+      await expect.poll(() => bridge.revealedPaths.length).toBeGreaterThan(0);
+      expect(bridge.revealedPaths[0]).toContain('demo-skill');
+
+      // Verify zero horizontal overflow at 1020×660 in default zh-CN locale
+      await waitForEntranceAnimations(page);
+      const zhScrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(zhScrollWidth).toBeLessThanOrEqual(1020);
+
+      // Switch to English and verify zero CJK characters in Inventory view
+      await page.getByTestId('toolbar-language').click();
+      await expect(page.getByTestId('language-menu')).toBeVisible();
+      await page.getByTestId('language-option-en').click();
+      await expect(page.getByTestId('language-menu')).toBeHidden();
+      await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+
+      await expect.poll(async () => inventoryView.innerText()).not.toMatch(/[\u4e00-\u9fff]/);
+
+      // Verify zero horizontal overflow at 1020×660 in English locale as well
+      const enScrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(enScrollWidth).toBeLessThanOrEqual(1020);
+    } finally {
+      await bridge.close();
+    }
+  });
 });

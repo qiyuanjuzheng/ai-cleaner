@@ -255,7 +255,7 @@
             "displayName": "Codex CLI (Homebrew)",
             "manager": "brew",
             "name": "codex",
-            "kind": "formula",
+            "kind": "cask",
             "processNames": [
               "codex"
             ]
@@ -657,7 +657,7 @@
             "displayName": "Codex CLI (Homebrew)",
             "manager": "brew",
             "name": "codex",
-            "kind": "formula",
+            "kind": "cask",
             "processNames": [
               "codex"
             ]

@@ -25,9 +25,11 @@
   },
   "installEntries": {
     "pi-npm": "Pi (npm)",
+    "pi-npm-legacy": "Pi (npm, legacy package name)",
     "pi-home": "Pi Data (~/.pi)",
     "win-pi-home": "Pi Data (.pi)",
     "lnx-pi-npm": "Pi (npm)",
+    "lnx-pi-npm-legacy": "Pi (npm, legacy package name)",
     "lnx-pi-home": "Pi Data (~/.pi)"
   }
 }

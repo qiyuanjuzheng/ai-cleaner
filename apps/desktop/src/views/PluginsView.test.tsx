@@ -246,6 +246,89 @@ describe('PluginsView', () => {
     expect(container.firstChild).toBeNull();
   });
 
+  it('filters installed entries by what they support and restores the full list', async () => {
+    const plugins = makeInstalledPlugins();
+    plugins.push({ ...plugins[0], id: 'cline', name: 'Cline', locales: {} });
+    const { props } = renderPluginsView({ plugins });
+    const filter = within(screen.getByRole('group', { name: '按类型筛选' }));
+    const all = filter.getByRole('button', { name: '全部', pressed: true });
+    const clients = filter.getByRole('button', { name: '客户端' });
+    const extensions = filter.getByRole('button', { name: '插件' });
+
+    expect(screen.getAllByRole('article')).toHaveLength(4);
+
+    fireEvent.click(clients);
+    expect(screen.getAllByRole('article')).toHaveLength(2);
+    expect(screen.getByTestId('plugin-card-acme-ai')).toBeInTheDocument();
+    expect(screen.queryByTestId('plugin-card-cline')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('plugin-toggle-acme-ai'));
+    await waitFor(() => expect(props.onToggleEnabled).toHaveBeenCalledWith('acme-ai', false));
+
+    fireEvent.click(extensions);
+    expect(screen.getAllByRole('article')).toHaveLength(2);
+    expect(within(screen.getByTestId('plugin-card-cline')).getByText('IDE 插件')).toBeInTheDocument();
+    expect(screen.queryByTestId('plugin-card-acme-ai')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('plugin-details-btn-cursor-extra'));
+    expect(screen.getByTestId('plugin-details-panel-cursor-extra')).toBeInTheDocument();
+
+    fireEvent.click(all);
+    expect(screen.getAllByRole('article')).toHaveLength(4);
+  });
+
+  it('filters built-in IDE plugins together with the built-in search', async () => {
+    const builtInClients = makeBuiltInClients();
+    builtInClients.push({ ...builtInClients[0], id: 'lingma', name: '通义灵码', tempSignatures: [] });
+    const { props } = renderPluginsView({ builtInClients });
+    fireEvent.click(screen.getByTestId('plugins-tab-builtin'));
+    const filter = within(screen.getByRole('group', { name: '按类型筛选' }));
+    const search = screen.getByTestId('plugins-builtin-search-input');
+
+    fireEvent.click(filter.getByRole('button', { name: '插件' }));
+    expect(screen.getByTestId('builtin-card-lingma')).toBeInTheDocument();
+    expect(screen.queryByTestId('builtin-card-codex')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('builtin-toggle-lingma'));
+    await waitFor(() => expect(props.onToggleEnabled).toHaveBeenCalledWith('lingma', false));
+
+    fireEvent.change(search, { target: { value: 'cursor' } });
+    expect(screen.queryByTestId('builtin-card-cursor')).not.toBeInTheDocument();
+    fireEvent.click(within(screen.getByTestId('plugins-empty-builtin')).getByRole('button', { name: '清除筛选' }));
+    expect(filter.getByRole('button', { name: '全部', pressed: true })).toBeInTheDocument();
+    expect(search).toHaveValue('');
+    expect(screen.getAllByRole('article')).toHaveLength(3);
+  });
+
+  it('combines the shared category filter with registry search and keeps matching entries installable', async () => {
+    const registryResponse = makeRegistryResponse();
+    const rooCode = { ...registryResponse.registry.plugins[0], id: 'roo-code', name: 'Roo Code' };
+    const { props } = renderPluginsView({
+      registryResponse: {
+        ...registryResponse,
+        registry: { ...registryResponse.registry, plugins: [...registryResponse.registry.plugins, rooCode] },
+      },
+    }, 'en');
+    const filter = within(screen.getByRole('group', { name: 'Filter by type' }));
+    fireEvent.click(filter.getByRole('button', { name: 'Plugins' }));
+    fireEvent.click(screen.getByTestId('plugins-tab-community'));
+    expect(filter.getByRole('button', { name: 'Plugins', pressed: true })).toBeInTheDocument();
+    expect(screen.getAllByRole('article')).toHaveLength(2);
+    expect(screen.getByTestId('registry-card-roo-code')).toBeInTheDocument();
+
+    const search = screen.getByTestId('plugins-search-input');
+    fireEvent.change(search, { target: { value: 'Claude' } });
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    fireEvent.click(screen.getByTestId('registry-action-btn-claude-extra'));
+    fireEvent.click(within(screen.getByTestId('plugin-install-modal')).getByTestId('plugin-install-confirm-btn'));
+    await waitFor(() => {
+      expect(props.onInstallFromRegistry).toHaveBeenCalledWith(expect.objectContaining({ id: 'claude-extra' }));
+    });
+
+    fireEvent.click(filter.getByRole('button', { name: 'Clients' }));
+    expect(screen.getByTestId('plugins-empty-search')).toBeInTheDocument();
+    fireEvent.click(filter.getByRole('button', { name: 'All' }));
+    expect(search).toHaveValue('Claude');
+    expect(screen.getByTestId('registry-card-claude-extra')).toBeInTheDocument();
+  });
+
   it('renders installed plugins with trust, tampered, status, uninstall, and SemVer update badges', () => {
     renderPluginsView();
 

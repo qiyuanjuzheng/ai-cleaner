@@ -10,6 +10,7 @@ const desktopRoot = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(desktopRoot, '../..');
 const distDir = path.join(desktopRoot, 'dist');
 const samplePluginSourceDir = path.join(repoRoot, 'community-plugins', 'examples', 'sample-ai-client');
+const sampleExtensionSourceDir = path.join(repoRoot, 'community-plugins', 'examples', 'sample-codex-extension');
 
 /**
  * Dismisses the seasonal Kiroween invitation (Oct 25 – Dec 15) if it appears on fresh settings.
@@ -75,6 +76,7 @@ test.describe('Client Plugins E2E (Real Swift aicleaner-core sidecar)', () => {
   test('loads sample-ai-client plugin, scans its cache, previews trash safely, and disables it cleanly', async ({
     page,
   }) => {
+    await page.setViewportSize({ width: 1020, height: 660 });
     let cacheFile = '';
     let expectedDirName = '';
     let stateFilePath = '';
@@ -87,8 +89,9 @@ test.describe('Client Plugins E2E (Real Swift aicleaner-core sidecar)', () => {
         const installedPluginDir = path.join(pluginsRoot, 'installed', 'sample-ai-client');
         stateFilePath = path.join(pluginsRoot, 'plugins-state.json');
 
-        // Stage the community example plugin into the isolated AI_CLEANER_HOME data directory.
+        // Stage both pack kinds into the isolated AI_CLEANER_HOME data directory.
         copyDirectoryStrict(samplePluginSourceDir, installedPluginDir);
+        copyDirectoryStrict(sampleExtensionSourceDir, path.join(pluginsRoot, 'installed', 'sample-codex-extension'));
 
         // Seed a realistic dummy cache file in the OS-appropriate path matching manifest.json.
         const cacheSpec = resolveSampleAICacheSpec(sandboxHome);
@@ -109,7 +112,21 @@ test.describe('Client Plugins E2E (Real Swift aicleaner-core sidecar)', () => {
       await expect(page.getByTestId('plugins-view')).toBeVisible();
 
       const pluginCard = page.getByTestId('plugin-card-sample-ai-client');
+      const extensionCard = page.getByTestId('plugin-card-sample-codex-extension');
+      const categoryFilter = page.getByRole('group', { name: '按类型筛选' });
+      const all = categoryFilter.getByRole('button', { name: '全部' });
+      await expect(all).toHaveAttribute('aria-pressed', 'true');
       await expect(pluginCard).toBeVisible();
+      await expect(extensionCard).toBeVisible();
+      await categoryFilter.getByRole('button', { name: '插件', exact: true }).click();
+      await expect(pluginCard).toHaveCount(0);
+      await expect(extensionCard).toBeVisible();
+      await all.click();
+      await expect(pluginCard).toBeVisible();
+      await expect(extensionCard).toBeVisible();
+      await categoryFilter.getByRole('button', { name: '客户端', exact: true }).click();
+      await expect(pluginCard).toBeVisible();
+      await expect(extensionCard).toHaveCount(0);
       await expect(pluginCard).toContainText('Sample AI');
       await expect(page.getByTestId('plugin-trust-sample-ai-client')).toHaveText('本地未验证');
       await expect(page.getByTestId('plugin-status-sample-ai-client')).toHaveText('已启用');

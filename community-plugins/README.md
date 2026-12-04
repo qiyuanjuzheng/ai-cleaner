@@ -6,7 +6,7 @@ AI Cleaner uses declarative JSON **Client Pack v1** bundles to add new AI client
 
 - 独立客户端示例 / Standalone client example: [`examples/sample-ai-client/`](examples/sample-ai-client/)
 - 规则扩展示例 / Extension pack example: [`examples/sample-codex-extension/`](examples/sample-codex-extension/)
-- 内置 42 款客户端真实范例 / Real built-in packs (42 clients): [`../clients/`](../clients/)
+- 内置客户端真实范例 / Real built-in packs: [`../clients/`](../clients/)
 - 协议 Schema / JSON Schemas: [`../protocol/client-pack-v1.schema.json`](../protocol/client-pack-v1.schema.json), [`../protocol/rules-v1.schema.json`](../protocol/rules-v1.schema.json), [`../protocol/install-rules-v1.schema.json`](../protocol/install-rules-v1.schema.json), [`../protocol/registry-v1.schema.json`](../protocol/registry-v1.schema.json)
 - 社区市场 CI 模板 / Registry CI template: [`workflows/validate-and-publish.yml`](workflows/validate-and-publish.yml)
 
@@ -71,7 +71,7 @@ AI Cleaner uses declarative JSON **Client Pack v1** bundles to add new AI client
 | --- | --- | --- | --- |
 | 适用场景 | 为尚未内置的 AI 客户端新增完整扫描（及可选卸载）支持 | 为内置或已有插件客户端补充额外缓存、工作区或 `/tmp` 特征 | 随主应用版本编译内置的通用主流客户端 |
 | 安装方式 | 本地导入或社区市场一键安装（无需等主应用发版） | 本地导入或社区市场一键安装 | 随 AI Cleaner 发版内置 |
-| `id` 限制 | 禁止与内置 42 款客户端 ID 冲突 | 不得与其他插件 ID 冲突 | 需登记到 `clients/_order.json` |
+| `id` 限制 | 禁止与内置客户端 ID 冲突 | 不得与其他插件 ID 冲突 | 需登记到 `clients/_order.json` |
 | `protectedSummary` | **必填** | 可选 | **必填** |
 | `extendsClientId` | **禁止声明** | **必填**（指向目标客户端 ID） | **禁止声明** |
 | `platforms.<os>.uninstall` | 可选（仅官方社区市场验签包生效） | **禁止声明** | 可选（编译期内嵌生效） |
@@ -374,7 +374,7 @@ AI_CLEANER_HOME="$sandbox/home" AI_CLEANER_SYSTEM_TMP="$sandbox/tmp" \
 | 现象 / 报错 | 原因与解决方法 |
 | --- | --- |
 | `directory name ... must match manifest id` | 插件文件夹名必须与 `manifest.json` 里的 `id` 完全一致 |
-| `client plugin id ... collides with built-in client` | `kind: "client"` 不能与内置 42 款客户端重名；若要补充内置客户端规则请改用 `kind: "extension"` + `extendsClientId` |
+| `client plugin id ... collides with built-in client` | `kind: "client"` 不能与内置客户端重名；若要补充内置客户端规则请改用 `kind: "extension"` + `extendsClientId` |
 | `disallowed file: .DS_Store` | macOS Finder 生成了隐藏文件；删除目录内的 `.DS_Store` 后再校验/导入 |
 | 规则在「查看详情」中被 `SafetyGuard` 丢弃 | 规则路径指向了受保护路径（如用户主目录、客户端根目录、凭据或主库目录），请将路径收敛到具体的缓存/日志/会话子目录，或标记 `"protected": true` |
 | 本地导入后卸载按钮未出现 | 正常安全行为：`localUnverified` 插件禁用 `uninstall`，提交合入官方社区市场后自动激活 |

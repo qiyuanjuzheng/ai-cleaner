@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#070b14">
   <meta name="color-scheme" content="dark">
-  <meta name="description" content="AI Cleaner 是一款面向 macOS、Windows 与 Linux 的跨平台 AI 客户端清理与安全卸载工具。只读扫描 41 款内置 AI 客户端及社区插件的会话、缓存、日志与 /tmp 临时文件，确认后移入系统废纸篓。">
-  <meta property="og:title" content="AI Cleaner — 为 41 款 AI 客户端精准释放空间">
+  <meta name="description" content="AI Cleaner 是一款面向 macOS、Windows 与 Linux 的跨平台 AI 客户端清理与安全卸载工具。只读扫描数十款内置 AI 客户端及社区插件的会话、缓存、日志与 /tmp 临时文件，确认后移入系统废纸篓。">
+  <meta property="og:title" content="AI Cleaner — 为数十款 AI 客户端精准释放空间">
   <meta property="og:description" content="跨平台只读扫描、三档安全边界、/tmp 双层隔离与白名单分级卸载。全程可见，全程可逆。">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://qiyuanjuzheng.github.io/ai-cleaner/">
-  <title>AI Cleaner — 为 41 款 AI 客户端精准释放空间</title>
+  <title>AI Cleaner — 为数十款 AI 客户端精准释放空间</title>
   <link rel="icon" href="./assets/app-icon.png" type="image/png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -43,7 +43,7 @@
         <a href="#preview">界面实拍</a>
         <a href="#architecture">安全边界</a>
         <a href="#uninstaller">分级卸载</a>
-        <a href="#clients">41 款内置客户端</a>
+        <a href="#clients">内置客户端</a>
         <a href="#install">下载安装</a>
       </nav>
 
@@ -75,7 +75,7 @@
           </h1>
 
           <p class="hero-lead">
-            只读扫描 41 款内置 AI 客户端及社区插件积累的缓存、日志、历史会话与 <code class="mono">/tmp</code> 临时目录。按三档安全边界逐项核对后移入系统废纸篓，并支持白名单分级安全卸载——全程可见、全程可逆。
+            只读扫描数十款内置 AI 客户端及社区插件积累的缓存、日志、历史会话与 <code class="mono">/tmp</code> 临时目录。按三档安全边界逐项核对后移入系统废纸篓，并支持白名单分级安全卸载——全程可见、全程可逆。
           </p>
 
           <div class="hero-cta-group">
@@ -87,7 +87,7 @@
               </svg>
               <span data-hero-download-label>下载 macOS 通用版</span>
             </a>
-            <a class="btn btn-lg btn-ghost" href="#clients">查看 41 款内置客户端</a>
+            <a class="btn btn-lg btn-ghost" href="#clients">查看内置客户端</a>
           </div>
 
           <div class="hero-meta">
@@ -106,7 +106,7 @@
           <dl class="hero-stats" aria-label="核心能力指标">
             <div>
               <dt>内置 AI 客户端规则</dt>
-              <dd class="mono">41 <span class="stat-unit">款+</span></dd>
+              <dd class="mono">数十<span class="stat-unit">款+</span></dd>
             </div>
             <div>
               <dt>跨平台原生分发</dt>
@@ -290,7 +290,7 @@
           <li>
             <span class="rail-step mono">01</span>
             <h3>只读扫描与精准归类</h3>
-            <p>按 <kbd class="mono">⌘R</kbd> 或点击扫描按钮，Swift Core 引擎以只读模式遍历 41 款内置客户端及已启用社区插件路径、会话标题摘要与自定义目录，不改动任何文件。</p>
+            <p>按 <kbd class="mono">⌘R</kbd> 或点击扫描按钮，Swift Core 引擎以只读模式遍历内置客户端及已启用社区插件路径、会话标题摘要与自定义目录，不改动任何文件。</p>
           </li>
           <li>
             <span class="rail-step mono">02</span>
@@ -507,15 +507,15 @@
       </div>
     </section>
 
-    <!-- SECTION 5: 41 Built-in AI Clients Interactive Matrix -->
+    <!-- SECTION 5: Built-in AI Clients Interactive Matrix -->
     <section class="section clients-section" id="clients" aria-labelledby="clients-title">
       <div class="wrap">
         <div class="section-head">
           <div>
-            <h2 id="clients-title">全面覆盖 41 款主流 AI 客户端</h2>
-            <p>内置 11 款国内生态客户端与 30 款国际及开源工具的专属规则（macOS 41 款 · Windows 40 款 · Linux 34 款），另支持官方社区插件一键扩展。</p>
+            <h2 id="clients-title">全面覆盖数十款主流 AI 客户端</h2>
+            <p>内置国内生态、国际及开源工具的专属规则，覆盖 macOS、Windows 与 Linux，另支持官方社区插件一键扩展。</p>
           </div>
-          <div class="clients-counter mono" id="clients-counter" aria-live="polite">显示 41 / 41 款</div>
+          <div class="clients-counter mono" id="clients-counter" aria-live="polite">加载中…</div>
         </div>
 
         <div class="clients-toolbar">
@@ -528,7 +528,7 @@
           </div>
 
           <div class="filter-group" role="group" aria-label="按地区生态筛选">
-            <button type="button" class="filter-pill is-active" data-filter-region="all">全部 41</button>
+            <button type="button" class="filter-pill is-active" data-filter-region="all">全部</button>
             <button type="button" class="filter-pill" data-filter-region="intl">国际与开源 30</button>
             <button type="button" class="filter-pill" data-filter-region="cn">国内客户端 11</button>
           </div>
@@ -548,11 +548,11 @@
         </div>
 
         <ul class="clients-grid" id="clients-grid" role="list">
-          <!-- Populated dynamically by site.js from exact 41-client table -->
+          <!-- Populated dynamically by site.js from the built-in client table -->
         </ul>
 
         <div class="clients-expand-wrap" id="clients-expand-wrap">
-          <button type="button" class="btn btn-ghost" id="clients-expand-btn">展开全部 41 款客户端</button>
+          <button type="button" class="btn btn-ghost" id="clients-expand-btn">展开全部客户端</button>
         </div>
       </div>
     </section>

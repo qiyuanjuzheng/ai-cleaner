@@ -281,8 +281,13 @@ jobs:
           if ($env:RELEASE_TAG) {
             if (-not $env:TAURI_SIGNING_PRIVATE_KEY) { throw 'Missing Tauri updater key' }
             $releaseConfig = Join-Path $env:RUNNER_TEMP 'tauri-release.json'
-            $devChannel = if ('${{ inputs.dev_channel }}' -eq 'true') { @('--dev-channel') } else { @() }
-            python ../../scripts/tauri-build-config.py $env:RELEASE_TAG $env:GITHUB_REPOSITORY $releaseConfig --release @devChannel
+            # No splatting: an `if` expression returning a one-element array is unwrapped to a
+            # string by PowerShell, and splatting a string passes it character by character.
+            if ('${{ inputs.dev_channel }}' -eq 'true') {
+              python ../../scripts/tauri-build-config.py $env:RELEASE_TAG $env:GITHUB_REPOSITORY $releaseConfig --release --dev-channel
+            } else {
+              python ../../scripts/tauri-build-config.py $env:RELEASE_TAG $env:GITHUB_REPOSITORY $releaseConfig --release
+            }
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             $config += @('--config', $releaseConfig)
           } else {

@@ -204,6 +204,15 @@ export function isNewerSemVer(candidate: string, current: string): boolean {
 }
 
 type PluginsTab = 'installed' | 'builtin' | 'community';
+const PLUGIN_CATEGORY_OPTIONS = ['all', 'client', 'plugin'] as const;
+type PluginCategoryFilter = (typeof PLUGIN_CATEGORY_OPTIONS)[number];
+
+// Pack kind describes how AI Cleaner loads the rules. These client packs cover IDE plugins.
+const IDE_PLUGIN_PACK_IDS = new Set(['continue', 'lingma', 'cline', 'roo-code']);
+
+function getPluginCategory(id: string, kind: PluginKind = 'client'): Exclude<PluginCategoryFilter, 'all'> {
+  return kind === 'extension' || IDE_PLUGIN_PACK_IDS.has(id) ? 'plugin' : 'client';
+}
 
 export function PluginsView({
   visible,
@@ -226,6 +235,7 @@ export function PluginsView({
 }: PluginsViewProps) {
   const { locale, t, translator, localizeClientName, localizeError } = useI18n();
   const [activeTab, setActiveTab] = useState<PluginsTab>('installed');
+  const [categoryFilter, setCategoryFilter] = useState<PluginCategoryFilter>('all');
   const [search, setSearch] = useState('');
   const [builtInSearch, setBuiltInSearch] = useState('');
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
@@ -252,11 +262,18 @@ export function PluginsView({
     return map;
   }, [registryResponse]);
 
+  const filteredInstalledPlugins = useMemo(() => {
+    if (categoryFilter === 'all') return plugins;
+    return plugins.filter((plugin) => getPluginCategory(plugin.id, plugin.kind) === categoryFilter);
+  }, [plugins, categoryFilter]);
+
   const filteredRegistryEntries = useMemo(() => {
     const all = registryResponse?.registry.plugins ?? [];
     const q = search.trim().toLowerCase();
-    if (!q) return all;
+    if (!q && categoryFilter === 'all') return all;
     return all.filter((entry) => {
+      if (categoryFilter !== 'all' && getPluginCategory(entry.id, entry.kind) !== categoryFilter) return false;
+      if (!q) return true;
       return (
         entry.name.toLowerCase().includes(q) ||
         entry.id.toLowerCase().includes(q) ||
@@ -265,12 +282,14 @@ export function PluginsView({
         (entry.author?.toLowerCase().includes(q) ?? false)
       );
     });
-  }, [registryResponse, search]);
+  }, [registryResponse, search, categoryFilter]);
 
   const filteredBuiltInClients = useMemo(() => {
     const q = builtInSearch.trim().toLowerCase();
-    if (!q) return builtInClients;
+    if (!q && categoryFilter === 'all') return builtInClients;
     return builtInClients.filter((client) => {
+      if (categoryFilter !== 'all' && getPluginCategory(client.id) !== categoryFilter) return false;
+      if (!q) return true;
       const enCopy = EN_PROFILE_COPY[client.id];
       return (
         client.name.toLowerCase().includes(q) ||
@@ -280,7 +299,7 @@ export function PluginsView({
         client.tempSignatures.some((sig) => sig.toLowerCase().includes(q))
       );
     });
-  }, [builtInClients, builtInSearch]);
+  }, [builtInClients, builtInSearch, categoryFilter]);
 
   const disabledBuiltInCount = useMemo(
     () => builtInClients.filter((client) => !client.enabled).length,
@@ -304,6 +323,11 @@ export function PluginsView({
 
   const localizedRegistryDescription = (entry: PluginRegistryEntry): string => {
     return locale === 'en' && entry.descriptionEn ? entry.descriptionEn : entry.description;
+  };
+
+  const localizedPluginKind = (id: string, kind: PluginKind): string => {
+    if (kind === 'extension') return t('plugins.kind.extension');
+    return t(getPluginCategory(id, kind) === 'plugin' ? 'plugins.kind.idePlugin' : 'plugins.kind.client');
   };
 
   const toggleDetails = (id: string) => {
@@ -360,6 +384,36 @@ export function PluginsView({
   };
 
   const anyMutationBusy = busyPluginId !== null || loadingPlugins;
+  const categorySelector = (
+    <div className="segmented-track" role="group" aria-label={t('plugins.filter.label')}>
+      {PLUGIN_CATEGORY_OPTIONS.map((category) => (
+        <button
+          key={category}
+          type="button"
+          aria-pressed={categoryFilter === category}
+          className={`segmented-btn ${categoryFilter === category ? 'active' : ''}`}
+          onClick={() => setCategoryFilter(category)}
+        >
+          {t(`plugins.filter.${category}`)}
+        </button>
+      ))}
+    </div>
+  );
+  const hasActiveSearch = (activeTab === 'builtin' && builtInSearch !== '')
+    || (activeTab === 'community' && search !== '');
+  const clearFiltersButton = (categoryFilter !== 'all' || hasActiveSearch) && (
+    <button
+      type="button"
+      className="btn-subtle-pill"
+      onClick={() => {
+        setCategoryFilter('all');
+        if (activeTab === 'builtin') setBuiltInSearch('');
+        if (activeTab === 'community') setSearch('');
+      }}
+    >
+      {t(categoryFilter === 'all' ? 'items.clearSearchAria' : 'plugins.filter.clear')}
+    </button>
+  );
 
   return (
     <div className="page-scroll plugins-scroll" data-testid="plugins-view">
@@ -407,6 +461,7 @@ export function PluginsView({
 
         {activeTab === 'installed' ? (
           <div className="plugins-controls-row">
+            {categorySelector}
             <button
               type="button"
               className="toolbar-btn"
@@ -441,6 +496,7 @@ export function PluginsView({
           </div>
         ) : activeTab === 'builtin' ? (
           <div className="plugins-controls-row">
+            {categorySelector}
             <div className="search-box">
               <Search size={13} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
               <input
@@ -471,6 +527,7 @@ export function PluginsView({
           </div>
         ) : (
           <div className="plugins-controls-row">
+            {categorySelector}
             <div className="search-box">
               <Search size={13} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
               <input
@@ -542,16 +599,17 @@ export function PluginsView({
               <RefreshCw size={20} className="spin-icon" />
               <span>{t('common.loading')}</span>
             </div>
-          ) : plugins.length === 0 ? (
+          ) : filteredInstalledPlugins.length === 0 ? (
             <div className="plugins-empty-stage" data-testid="plugins-empty-installed">
               <div className="plugins-empty-icon">
                 <Puzzle size={22} />
               </div>
-              <strong>{t('plugins.emptyInstalled')}</strong>
+              <strong>{t(plugins.length === 0 ? 'plugins.emptyInstalled' : 'plugins.filter.empty')}</strong>
+              {clearFiltersButton}
             </div>
           ) : (
             <div className="plugins-list" data-testid="plugins-installed-list">
-              {plugins.map((plugin) => {
+              {filteredInstalledPlugins.map((plugin) => {
                 const displayName = localizedPluginName(plugin);
                 const description = localizedPluginDescription(plugin);
                 const registryMatch = registryById.get(plugin.id);
@@ -624,7 +682,7 @@ export function PluginsView({
 
                         <div className="plugin-badges-row">
                           <span className="badge-pill plugin-badge-neutral">
-                            {plugin.kind === 'client' ? t('plugins.kind.client') : t('plugins.kind.extension')}
+                            {localizedPluginKind(plugin.id, plugin.kind)}
                           </span>
 
                           {plugin.kind === 'extension' && plugin.extendsClientId && (
@@ -781,7 +839,8 @@ export function PluginsView({
               <div className="plugins-empty-icon">
                 <Search size={20} />
               </div>
-              <strong>{t('plugins.emptyBuiltInSearch')}</strong>
+              <strong>{t(categoryFilter === 'all' ? 'plugins.emptyBuiltInSearch' : 'plugins.filter.empty')}</strong>
+              {clearFiltersButton}
             </div>
           ) : (
             <div className="plugins-list" data-testid="plugins-builtin-list">
@@ -990,15 +1049,12 @@ export function PluginsView({
                   <Puzzle size={22} />
                 </div>
                 <strong>{t('plugins.emptyCommunity')}</strong>
+                {clearFiltersButton}
               </div>
             ) : filteredRegistryEntries.length === 0 && registryResponse ? (
               <div className="plugins-empty-stage" data-testid="plugins-empty-search">
-                <strong>{t('plugins.emptySearch')}</strong>
-                {search && (
-                  <button type="button" className="btn-subtle-pill" onClick={() => setSearch('')}>
-                    {t('items.clearSearchAria')}
-                  </button>
-                )}
+                <strong>{t(categoryFilter === 'all' ? 'plugins.emptySearch' : 'plugins.filter.empty')}</strong>
+                {clearFiltersButton}
               </div>
             ) : (
               <div className="plugins-list" data-testid="plugins-community-list">
@@ -1043,7 +1099,7 @@ export function PluginsView({
 
                           <div className="plugin-badges-row">
                             <span className="badge-pill plugin-badge-neutral">
-                              {entry.kind === 'client' ? t('plugins.kind.client') : t('plugins.kind.extension')}
+                              {localizedPluginKind(entry.id, entry.kind)}
                             </span>
 
                             {entry.kind === 'extension' && entry.extendsClientId && (
@@ -1140,9 +1196,7 @@ export function PluginsView({
               <div className="plugins-modal-meta-grid">
                 <div className="plugins-modal-meta-item">
                   <span className="plugins-modal-meta-label">
-                    {retainedInstall.entry.kind === 'client'
-                      ? t('plugins.kind.client')
-                      : t('plugins.kind.extension')}
+                    {localizedPluginKind(retainedInstall.entry.id, retainedInstall.entry.kind)}
                   </span>
                   <span className="plugins-modal-meta-value">
                     {retainedInstall.entry.name}{' '}

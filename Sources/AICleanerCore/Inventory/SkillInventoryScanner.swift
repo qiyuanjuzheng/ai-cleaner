@@ -86,13 +86,22 @@ public enum SkillInventoryScanner {
         isCancelled: () -> Bool = { false }
     ) -> SkillScanOutput {
         let lockSkillNames = readSkillLockNames(platform: platform)
-        let agentsSkillsURL = platform.homeDirectory
+        let rawAgentsSkillsURL = platform.homeDirectory
             .appendingPathComponent(".agents", isDirectory: true)
             .appendingPathComponent("skills", isDirectory: true)
-        let agentsSkillsComparisonKey = PlatformPath.comparisonKey(
-            PlatformPath.normalize(agentsSkillsURL),
-            caseInsensitive: platform.pathsAreCaseInsensitive
-        )
+        let resolvedAgentsSkillsURL = platform.resolveSymlinks(at: platform.homeDirectory)
+            .appendingPathComponent(".agents", isDirectory: true)
+            .appendingPathComponent("skills", isDirectory: true)
+        let agentsSkillsComparisonKeys: Set<String> = [
+            PlatformPath.comparisonKey(
+                PlatformPath.normalize(rawAgentsSkillsURL),
+                caseInsensitive: platform.pathsAreCaseInsensitive
+            ),
+            PlatformPath.comparisonKey(
+                PlatformPath.normalize(resolvedAgentsSkillsURL),
+                caseInsensitive: platform.pathsAreCaseInsensitive
+            )
+        ]
 
         var sourceStatuses: [String: InventorySourceStatus] = [:]
         var records: [EntityRecord] = []
@@ -158,7 +167,7 @@ public enum SkillInventoryScanner {
                         clientID: source.clientID,
                         trust: source.trust,
                         allowsCleanup: source.allowsCleanup,
-                        agentsSkillsComparisonKey: agentsSkillsComparisonKey,
+                        agentsSkillsComparisonKeys: agentsSkillsComparisonKeys,
                         lockSkillNames: lockSkillNames,
                         platform: platform,
                         metricsCache: &metricsCache,
@@ -282,7 +291,13 @@ public enum SkillInventoryScanner {
         }
 
         // Attach resolved mounts to their target entities (order-independent across sources).
-        for pending in pendingMounts {
+        let sortedPendingMounts = pendingMounts.sorted { lhs, rhs in
+            if lhs.mount.clientID != rhs.mount.clientID {
+                return lhs.mount.clientID.utf8.lexicographicallyPrecedes(rhs.mount.clientID.utf8)
+            }
+            return lhs.mount.path.utf8.lexicographicallyPrecedes(rhs.mount.path.utf8)
+        }
+        for pending in sortedPendingMounts {
             if let existingIndex = recordIndexByKey[pending.targetKey] {
                 records[existingIndex].mounts.append(pending.mount)
             } else {
@@ -295,7 +310,7 @@ public enum SkillInventoryScanner {
                     clientID: pending.mount.clientID,
                     trust: pending.mount.trust,
                     allowsCleanup: false,
-                    agentsSkillsComparisonKey: agentsSkillsComparisonKey,
+                    agentsSkillsComparisonKeys: agentsSkillsComparisonKeys,
                     lockSkillNames: lockSkillNames,
                     platform: platform,
                     metricsCache: &metricsCache,
@@ -365,7 +380,7 @@ public enum SkillInventoryScanner {
         clientID: String,
         trust: InventoryTrustTier,
         allowsCleanup: Bool,
-        agentsSkillsComparisonKey: String,
+        agentsSkillsComparisonKeys: Set<String>,
         lockSkillNames: Set<String>,
         platform: any PlatformAdapter,
         metricsCache: inout [DirMetricsCacheKey: DirMetrics],
@@ -407,7 +422,7 @@ public enum SkillInventoryScanner {
             parentNorm,
             caseInsensitive: platform.pathsAreCaseInsensitive
         )
-        let isUnderAgentsSkills = parentComparisonKey == agentsSkillsComparisonKey
+        let isUnderAgentsSkills = agentsSkillsComparisonKeys.contains(parentComparisonKey)
         let managedByLock = isUnderAgentsSkills
             && (lockSkillNames.contains(dirName) || lockSkillNames.contains(name))
 

@@ -339,6 +339,10 @@ final class SkillInventoryScannerTests: XCTestCase {
             sources: [claudeSource, cursorSource, unreadableSource],
             platform: customPlatform
         )
+        let reversedOutput = SkillInventoryScanner.scan(
+            sources: [cursorSource, claudeSource, unreadableSource],
+            platform: customPlatform
+        )
 
         XCTAssertEqual(output.sourceStatuses["src-codex"], .unreadable)
         XCTAssertEqual(output.sourceStatuses["src-claude"], .ok)
@@ -351,5 +355,52 @@ final class SkillInventoryScannerTests: XCTestCase {
         XCTAssertFalse(extEntity.allowsCleanup)
         XCTAssertEqual(extEntity.mounts.count, 2)
         XCTAssertEqual(extEntity.dependentMountCount, 2)
+
+        // Order-independent external entity synthesis regardless of input sources order
+        XCTAssertEqual(output.entities, reversedOutput.entities)
+        XCTAssertEqual(extEntity.clientID, "claude-code")
+        XCTAssertEqual(extEntity.sourceID, "src-claude")
+    }
+
+    // MARK: - 8. managedByLock Matches Canonicalized Home Directory
+
+    func testManagedByLockMatchesCanonicalizedHomeDirectory() throws {
+        // Create a symlinked home alias pointing to sandbox.homeURL so homeDirectory != resolveSymlinks(homeDirectory)
+        let homeAlias = sandbox.rootURL.appendingPathComponent("HomeAlias", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: homeAlias, withDestinationURL: sandbox.homeURL)
+
+        let lockJSON = """
+        {
+          "skills": {
+            "canon-locked": {}
+          }
+        }
+        """
+        try writeTextFile(relativeToHome: ".agents/.skill-lock.json", content: lockJSON)
+        try writeTextFile(relativeToHome: ".agents/skills/canon-locked/SKILL.md", content: "---\nname: canon-locked\n---\n")
+
+        let aliasPlatform = SandboxPlatformAdapter(
+            wrapping: HostPlatformAdapter.shared,
+            platform: .macos,
+            homeDirectory: homeAlias,
+            userDataDirectory: sandbox.rootURL.appendingPathComponent("UserData", isDirectory: true)
+        )
+
+        // Pass the canonicalized (resolved) path for ~/.agents/skills
+        let resolvedAgentsSkills = aliasPlatform.resolveSymlinks(at: homeAlias)
+            .appendingPathComponent(".agents/skills", isDirectory: true)
+        let agentsSource = ResolvedInventorySource(
+            sourceID: "src-agents-resolved",
+            clientID: "agents",
+            kind: .skillsRoot,
+            url: resolvedAgentsSkills,
+            trust: .builtIn,
+            allowsCleanup: true
+        )
+
+        let output = SkillInventoryScanner.scan(sources: [agentsSource], platform: aliasPlatform)
+        let entity = try XCTUnwrap(output.entities.first)
+        XCTAssertEqual(entity.name, "canon-locked")
+        XCTAssertTrue(entity.managedByLock)
     }
 }

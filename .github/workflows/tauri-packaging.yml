@@ -7,6 +7,10 @@ on:
         description: Release tag for building installers and signed update assets
         type: string
         required: true
+      dev_channel:
+        description: Point the updater at the dev pre-release channel (latest-dev.json under the dev-latest tag)
+        type: boolean
+        default: false
     secrets:
       TAURI_SIGNING_PRIVATE_KEY:
         required: true
@@ -74,9 +78,14 @@ jobs:
         run: |
           if [[ -n "$RELEASE_TAG" ]]; then
             tag="$RELEASE_TAG"
-            if [[ -n "$APPLE_CERTIFICATE" ]]; then
+            extra=()
+            # Dev pre-release builds: same signing, but the updater follows the dev channel.
+            [[ '${{ inputs.dev_channel }}' == 'true' ]] && extra+=(--dev)
+            if [[ -n "$APPLE_CERTIFICATE" && ${#extra[@]} -eq 0 ]]; then
               # Developer ID credentials present: the helper signs and notarizes automatically.
               ./scripts/build-tauri-macos-assets.sh --tag "$tag"
+            elif [[ ${#extra[@]} -gt 0 ]]; then
+              ./scripts/build-tauri-macos-assets.sh --tag "$tag" "${extra[@]}"
             else
               # The helper at the existing v1.0.1 tag needs the explicit flag on a retry.
               ./scripts/build-tauri-macos-assets.sh --tag "$tag" --ad-hoc
@@ -174,7 +183,8 @@ jobs:
           fi
           : "${TAURI_SIGNING_PRIVATE_KEY:?Missing Tauri updater key}"
           config="$RUNNER_TEMP/tauri-updater.json"
-          python3 ../../scripts/tauri-build-config.py "$tag" "$GITHUB_REPOSITORY" "$config" "${mode[@]}"
+          python3 ../../scripts/tauri-build-config.py "$tag" "$GITHUB_REPOSITORY" "$config" "${mode[@]}" \
+            ${{ inputs.dev_channel && '--dev-channel' || '' }}
           npm run tauri build -- --ci --target x86_64-unknown-linux-gnu \
             --bundles deb,rpm,appimage --config src-tauri/tauri.release.conf.json --config "$config" -- --locked
       - name: Extract installers and exercise their bundled sidecars
@@ -271,7 +281,8 @@ jobs:
           if ($env:RELEASE_TAG) {
             if (-not $env:TAURI_SIGNING_PRIVATE_KEY) { throw 'Missing Tauri updater key' }
             $releaseConfig = Join-Path $env:RUNNER_TEMP 'tauri-release.json'
-            python ../../scripts/tauri-build-config.py $env:RELEASE_TAG $env:GITHUB_REPOSITORY $releaseConfig --release
+            $devChannel = if ('${{ inputs.dev_channel }}' -eq 'true') { @('--dev-channel') } else { @() }
+            python ../../scripts/tauri-build-config.py $env:RELEASE_TAG $env:GITHUB_REPOSITORY $releaseConfig --release @devChannel
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             $config += @('--config', $releaseConfig)
           } else {

@@ -8,25 +8,27 @@ APP_NAME="AI Cleaner"
 REPOSITORY="${GITHUB_REPOSITORY:-qiyuanjuzheng/ai-cleaner}"
 
 usage() {
-  echo "用法: $0 --tag vX.Y.Z [--local | --ad-hoc]"
+  echo "用法: $0 --tag vX.Y.Z [--local | --ad-hoc | --dev]"
 }
 
 if [[ $# -eq 1 && ( "$1" == --help || "$1" == -h ) ]]; then
   usage
   exit 0
 fi
-if [[ $# -lt 2 || $# -gt 3 || "$1" != --tag || ( $# -eq 3 && "$3" != --local && "$3" != --ad-hoc ) ]]; then
+if [[ $# -lt 2 || $# -gt 3 || "$1" != --tag || ( $# -eq 3 && "$3" != --local && "$3" != --ad-hoc && "$3" != --dev ) ]]; then
   usage >&2
   exit 2
 fi
 TAG="$2"
-if ! [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+if ! [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-dev\.[0-9]+)?$ ]]; then
   usage >&2
   exit 2
 fi
 VERSION="${TAG#v}"
 
 LOCAL=false
+DEV=false
+[[ ${3:-} == --dev ]] && DEV=true
 DESTINATION="$ROOT_DIR/dist/tauri-release/$TAG"
 if [[ ${3:-} == --local ]]; then
   LOCAL=true
@@ -76,7 +78,11 @@ if [[ "$LOCAL" == true ]]; then
   fi
   python3 "$ROOT_DIR/scripts/tauri-build-config.py" "$TAG" "$REPOSITORY" "$STAGING/bundle.json"
 else
-  python3 "$ROOT_DIR/scripts/tauri-build-config.py" "$TAG" "$REPOSITORY" "$STAGING/bundle.json" --release
+  if [[ "$DEV" == true ]]; then
+    python3 "$ROOT_DIR/scripts/tauri-build-config.py" "$TAG" "$REPOSITORY" "$STAGING/bundle.json" --release --dev-channel
+  else
+    python3 "$ROOT_DIR/scripts/tauri-build-config.py" "$TAG" "$REPOSITORY" "$STAGING/bundle.json" --release
+  fi
 fi
 
 cd "$ROOT_DIR"
@@ -102,7 +108,9 @@ plist_value() {
   /usr/libexec/PlistBuddy -c "Print :$1" "$INFO"
 }
 test "$(plist_value CFBundleIdentifier)" = "$BUNDLE_ID"
-test "$(plist_value CFBundleVersion)" = "$VERSION"
+# CFBundleVersion must be numeric (up to three dot-separated integers): 2.4.1-dev.3 -> 2.4.1
+BUNDLE_VERSION="${VERSION%%-dev.*}"
+test "$(plist_value CFBundleVersion)" = "$BUNDLE_VERSION"
 test "$(plist_value CFBundleShortVersionString)" = "$VERSION"
 test "$(plist_value LSMinimumSystemVersion)" = "14.0"
 lipo "$APP/Contents/MacOS/$(plist_value CFBundleExecutable)" -verify_arch arm64 x86_64

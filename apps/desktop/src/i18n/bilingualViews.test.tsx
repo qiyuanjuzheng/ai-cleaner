@@ -24,6 +24,7 @@ import type {
 } from '../rpc/types';
 import { CleanupHistoryView } from '../views/CleanupHistoryView';
 import { ExcludedItemsView } from '../views/ExcludedItemsView';
+import { InventoryView } from '../views/InventoryView';
 import { ItemListView } from '../views/ItemListView';
 import { PluginsView } from '../views/PluginsView';
 import { ProjectSessionsView } from '../views/ProjectSessionsView';
@@ -723,6 +724,147 @@ describe('English views and modals', () => {
 
     fireEvent.click(screen.getByTestId('registry-action-btn-nova-code'));
     await screen.findByTestId('plugin-install-modal');
+    expect(container.textContent ?? '').not.toMatch(CJK_RE);
+  });
+
+  it('renders InventoryView in English across Skills, duplicate breakdown, rejected sources, and MCP tab with zero CJK characters', () => {
+    const { container } = render(
+      <LocaleProvider initialPreference="en" systemLanguages={() => ['en-US']}>
+        <InventoryView
+          visible
+          loading={false}
+          platform="macos"
+          effectiveTheme="light"
+          onRefresh={vi.fn()}
+          onReveal={vi.fn()}
+          onCopyPath={vi.fn()}
+          data={{
+            revision: 1,
+            generatedAt: '2026-12-04T12:00:00Z',
+            sources: [
+              {
+                sourceId: 'src-agents',
+                clientId: 'agents',
+                kind: 'skillsRoot',
+                path: '/Users/demo/.agents/skills',
+                trust: 'builtIn',
+                allowsCleanup: true,
+                status: 'ok',
+              },
+            ],
+            rejectedSources: [
+              {
+                clientId: 'custom-plugin',
+                kind: 'skillsRoot',
+                rawPath: '~/Secrets/skills',
+                reason: '盘点路径位于受保护目录：~/Secrets/skills',
+                reasonMessage: {
+                  key: 'inventory.source.rejected.unsafeLocation',
+                  params: { path: '~/Secrets/skills' },
+                },
+              },
+            ],
+            skillEntities: [
+              {
+                entryId: 'ent-1',
+                sourceId: 'src-agents',
+                clientId: 'agents',
+                entityKey: { volumeId: 1, fileId: 1, fileIdHigh: 0 },
+                name: 'deploy-helper',
+                description: 'Deploy helper skill',
+                version: '1.0.0',
+                path: '/Users/demo/.agents/skills/deploy-helper',
+                sizeBytes: 32_000,
+                reclaimableBytes: 0,
+                sharedBytes: 0,
+                fileCount: 3,
+                modifiedAt: '2026-12-01T10:00:00Z',
+                contentHash: 'hash-1',
+                trust: 'builtIn',
+                allowsCleanup: true,
+                managedByLock: false,
+                mounts: [
+                  {
+                    entryId: 'mnt-1',
+                    sourceId: 'src-cursor',
+                    clientId: 'cursor',
+                    name: 'deploy-helper',
+                    path: '/Users/demo/.cursor/skills/deploy-helper',
+                    targetPath: '/Users/demo/.agents/skills/deploy-helper',
+                    trust: 'builtIn',
+                    allowsCleanup: true,
+                    removable: true,
+                  },
+                ],
+                dependentMountCount: 1,
+                depsMissing: ['node'],
+                removable: false,
+              },
+              {
+                entryId: 'ent-2',
+                sourceId: 'src-codex',
+                clientId: 'codex',
+                entityKey: { volumeId: 1, fileId: 2, fileIdHigh: 0 },
+                name: 'deploy-helper',
+                description: 'Deploy helper skill',
+                path: '/Users/demo/.codex/skills/deploy-helper',
+                sizeBytes: 32_000,
+                reclaimableBytes: 24_000,
+                sharedBytes: 8_000,
+                fileCount: 3,
+                modifiedAt: '2026-12-02T10:00:00Z',
+                contentHash: 'hash-1',
+                trust: 'localUnverified',
+                allowsCleanup: false,
+                managedByLock: true,
+                mounts: [],
+                dependentMountCount: 0,
+                depsMissing: [],
+                removable: true,
+              },
+            ],
+            unlinkedMounts: [
+              {
+                entryId: 'unlinked-1',
+                sourceId: 'src-cursor',
+                clientId: 'cursor',
+                name: 'broken-skill',
+                path: '/Users/demo/.cursor/skills/broken-skill',
+                targetPath: '/Users/demo/.agents/skills/missing',
+                kind: 'dangling',
+                trust: 'builtIn',
+                allowsCleanup: true,
+                removable: true,
+              },
+            ],
+            groups: [
+              {
+                groupId: 'grp-1',
+                name: 'deploy-helper',
+                kind: 'duplicateCopies',
+                entityIds: ['ent-1', 'ent-2'],
+                keptEntityId: 'ent-1',
+                removableEntityIds: ['ent-2'],
+                switchedForDependents: true,
+                reclaimableBytes: 24_000,
+              },
+            ],
+            mcpServers: [],
+          }}
+        />
+      </LocaleProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId('inventory-rejected-toggle'));
+    fireEvent.click(screen.getByTestId('inventory-row-ent-2'));
+    expect(screen.getByTestId('inventory-detail-panel')).toHaveTextContent('Shared Skills Library');
+    expect(container.textContent ?? '').not.toMatch(CJK_RE);
+
+    fireEvent.click(screen.getByTestId('inventory-row-unlinked-1'));
+    expect(container.textContent ?? '').not.toMatch(CJK_RE);
+
+    fireEvent.click(screen.getByTestId('inventory-tab-mcp'));
+    expect(screen.getByTestId('inventory-mcp-placeholder')).toHaveTextContent('MCP Server Inventory Coming Soon');
     expect(container.textContent ?? '').not.toMatch(CJK_RE);
   });
 });

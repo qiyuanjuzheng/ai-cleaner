@@ -14,7 +14,7 @@ import {
   Server,
   ShieldCheck,
 } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { ClientLogo } from '../components/ClientLogo';
 import { MiddleEllipsisPath } from '../components/MiddleEllipsisPath';
 import { useI18n } from '../i18n';
@@ -206,8 +206,14 @@ export function InventoryView({
     });
   }, [allRows, statusFilter, clientFilter, searchQuery, localizeClientName]);
 
+  const getItemKey = useCallback(
+    (index: number) => filteredRows[index]?.entryId ?? index,
+    [filteredRows],
+  );
+
   const virtualizer = useVirtualizer({
     count: filteredRows.length,
+    getItemKey,
     getScrollElement: () => listScrollRef.current,
     estimateSize: () => 84,
     overscan: 8,
@@ -831,7 +837,7 @@ export function InventoryView({
                     const isDangling = mount.kind === 'dangling';
                     return (
                       <div
-                        key={row.entryId}
+                        key={virtualItem.key}
                         data-index={virtualItem.index}
                         ref={virtualizer.measureElement}
                         className="inventory-virtual-row"
@@ -873,7 +879,7 @@ export function InventoryView({
 
                   return (
                     <div
-                      key={row.entryId}
+                      key={virtualItem.key}
                       data-index={virtualItem.index}
                       ref={virtualizer.measureElement}
                       className="inventory-virtual-row"

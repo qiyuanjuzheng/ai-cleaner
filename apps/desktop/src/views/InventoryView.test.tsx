@@ -388,4 +388,41 @@ describe('InventoryView', () => {
     expect(row1).not.toBeNull();
     expect(row1?.style.transform).toBe('translateY(132px)');
   });
+
+  it('preserves per-entry measured heights when filtering moves a taller row to index 0', ({ onTestFinished }) => {
+    const origGetRect = Element.prototype.getBoundingClientRect;
+    const rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.classList.contains('inventory-virtual-row')) {
+        const isRemovableRow = this.querySelector('[data-testid="inventory-row-ent-dup-removable"]') !== null;
+        const height = isRemovableRow ? 140 : 84;
+        return {
+          width: 480,
+          height,
+          top: 0,
+          left: 0,
+          right: 480,
+          bottom: height,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        } as DOMRect;
+      }
+      return origGetRect.call(this);
+    });
+    onTestFinished(() => rectSpy.mockRestore());
+
+    const { container } = renderView();
+    // Before filtering: index 0 is ent-dup-kept (84px), index 1 is ent-dup-removable (140px)
+    const beforeRow1 = container.querySelector('.inventory-virtual-row[data-index="1"]') as HTMLElement | null;
+    expect(beforeRow1?.style.transform).toBe('translateY(84px)');
+
+    // Filter to cursor: ent-dup-removable (140px) moves to index 0, unlinked-unresolved moves to index 1
+    fireEvent.change(screen.getByTestId('inventory-filter-client'), { target: { value: 'cursor' } });
+
+    const afterRow0 = container.querySelector('.inventory-virtual-row[data-index="0"]') as HTMLElement | null;
+    const afterRow1 = container.querySelector('.inventory-virtual-row[data-index="1"]') as HTMLElement | null;
+    expect(afterRow0?.querySelector('[data-testid="inventory-row-ent-dup-removable"]')).not.toBeNull();
+    expect(afterRow1?.querySelector('[data-testid="inventory-row-unlinked-unresolved"]')).not.toBeNull();
+    expect(afterRow1?.style.transform).toBe('translateY(140px)');
+  });
 });

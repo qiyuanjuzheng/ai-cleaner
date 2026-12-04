@@ -49,6 +49,8 @@ const ALLOWED_METHODS = new Set([
   'plugins.list',
   'plugins.setEnabled',
   'plugins.reload',
+  'inventory.list',
+  'inventory.resolvePath',
 ]);
 
 const MIME_TYPES = {
@@ -260,7 +262,13 @@ export async function startE2EBridge({ repoRoot, distDir, stressFileCount = 0, s
       return;
     }
 
-    if (req.method === 'POST' && (url.pathname === '/rpc' || url.pathname === '/reveal-scan' || url.pathname === '/reveal-excluded')) {
+    if (
+      req.method === 'POST' &&
+      (url.pathname === '/rpc' ||
+        url.pathname === '/reveal-scan' ||
+        url.pathname === '/reveal-excluded' ||
+        url.pathname === '/reveal-inventory')
+    ) {
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
@@ -297,6 +305,19 @@ export async function startE2EBridge({ repoRoot, distDir, stressFileCount = 0, s
           if (found) revealedPaths.push(found.normalizedPath);
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ ok: Boolean(found) }));
+        } catch (error) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error }));
+        }
+        return;
+      }
+
+      if (url.pathname === '/reveal-inventory') {
+        try {
+          const resolved = await sendRpc('inventory.resolvePath', { entryId: body.entryId });
+          revealedPaths.push(resolved.path);
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: true, path: resolved.path }));
         } catch (error) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error }));

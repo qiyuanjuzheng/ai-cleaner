@@ -427,6 +427,7 @@ describe('English views and modals', () => {
                 onMenuAction: () => () => {},
                 revealScanItem: vi.fn(async () => {}),
                 revealExcludedItem: vi.fn(async () => {}),
+                revealInventoryItem: vi.fn(async () => {}),
                 pickDirectory: vi.fn(async () => null),
                 getHostPlatform: vi.fn(async () => 'macos' as const),
                 setWindowScheme: vi.fn(async () => {}),
@@ -844,6 +845,7 @@ describe('Live language switching in App', () => {
       },
       async revealScanItem() {},
       async revealExcludedItem() {},
+      async revealInventoryItem() {},
       async pickDirectory() {
         return null;
       },
@@ -923,6 +925,7 @@ describe('Live language switching in App', () => {
       onMenuAction: () => () => {},
       revealScanItem: async () => {},
       revealExcludedItem: async () => {},
+      revealInventoryItem: async () => {},
       pickDirectory: async () => null,
       getHostPlatform: async () => 'macos',
     };

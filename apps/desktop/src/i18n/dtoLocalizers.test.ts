@@ -6,8 +6,10 @@ import {
   localizeError,
   localizeFailureReason,
   localizeItem,
+  localizeMCPStatusReason,
   localizeProfileDescription,
   localizeProfileProtectedSummary,
+  localizeRejectedInventorySourceReason,
   localizeUninstallEntryName,
   setPluginLocaleCatalog,
 } from './dtoLocalizers';
@@ -381,5 +383,67 @@ describe('plugin locale catalog injection', () => {
     );
     expect(hostErr).toContain('manifest.json');
     expect(hostErr).not.toMatch(/[\u4e00-\u9fff]/);
+  });
+
+  it('localizes the shared skills library client ID and all inventory rejected source reasons', () => {
+    const tZh = createTranslator('zh-CN', zhCN);
+    expect(localizeClientName('agents', 'agents', tZh.t, 'zh-CN')).toBe('共享技能库');
+    expect(localizeClientName('agents', 'agents', tEn.t, 'en')).toBe('Shared Skills Library');
+
+    const rejectedCases = [
+      { key: 'inventory.source.rejected.invalidStructure', params: { path: 'bad' } },
+      {
+        key: 'inventory.source.rejected.unsupportedPlaceholder',
+        params: { placeholder: 'appData', path: '{appData}/x/skills' },
+        mustContain: '{appData}',
+      },
+      { key: 'inventory.source.rejected.unsafeRelativePath', params: { path: '{home}/../skills' } },
+      {
+        key: 'inventory.source.rejected.unresolvablePlaceholder',
+        params: { placeholder: 'xdgConfig', path: '{xdgConfig}/x/skills' },
+        mustContain: '{xdgConfig}',
+      },
+      { key: 'inventory.source.rejected.invalidSkillsRootDeclaration', params: { path: '{home}/.a/skills' } },
+      { key: 'inventory.source.rejected.invalidSkillsRootName', params: { path: '{home}/.a/prompts' } },
+      { key: 'inventory.source.rejected.invalidMCPDeclaration', params: { path: '{home}/.a/mcp.json' } },
+      { key: 'inventory.source.rejected.blockedFilename', params: { path: '{home}/.a/auth.json' } },
+      {
+        key: 'inventory.source.rejected.extensionMismatch',
+        params: { format: 'toml', path: '{home}/.a/config.json' },
+        mustContain: 'toml',
+      },
+      { key: 'inventory.source.rejected.unsafeLocation', params: { path: '{home}/Desktop/skills' } },
+      { key: 'inventory.source.rejected.symlinkOrSpecial', params: { path: '{home}/.a/skills' } },
+      { key: 'inventory.source.rejected.notDirectory', params: { path: '{home}/.a/skills' } },
+      { key: 'inventory.source.rejected.notRegularFile', params: { path: '{home}/.a/mcp.json' } },
+    ] as const;
+
+    for (const tc of rejectedCases) {
+      const enReason = localizeRejectedInventorySourceReason(
+        {
+          reason: '中文兜底原因',
+          reasonMessage: { key: tc.key, params: tc.params },
+        },
+        tEn
+      );
+      expect(enReason).not.toBe('中文兜底原因');
+      expect(enReason).not.toMatch(/[\u4e00-\u9fff]/);
+      expect(enReason).toContain(tc.params.path);
+      if ('mustContain' in tc) {
+        expect(enReason).toContain(tc.mustContain);
+      }
+
+      const zhReason = localizeRejectedInventorySourceReason(
+        {
+          reason: '中文兜底原因',
+          reasonMessage: { key: tc.key, params: tc.params },
+        },
+        tZh
+      );
+      expect(zhReason).toBe('中文兜底原因');
+    }
+
+    expect(localizeMCPStatusReason({}, tEn)).toBeUndefined();
+    expect(localizeMCPStatusReason({ statusReason: '已断开' }, tZh)).toBe('已断开');
   });
 });

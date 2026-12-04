@@ -11,6 +11,7 @@ import type {
   ExcludedProjectResponse,
   FilterDTO,
   HandshakeResult,
+  InventoryListResponse,
   ItemGroupBy,
   ItemSortOrder,
   ItemsQueryResponse,
@@ -74,6 +75,7 @@ export interface CoreTransport {
   onMenuAction(listener: (action: MenuActionId) => void): () => void;
   revealScanItem(scanId: string, itemId: string): Promise<void>;
   revealExcludedItem(recordId: string): Promise<void>;
+  revealInventoryItem(entryId: string): Promise<void>;
   pickDirectory(title?: string): Promise<string | null>;
   getHostPlatform(): Promise<PlatformKind>;
   /** 固定原生窗口明暗，使 macOS 毛玻璃材质与应用主题一致。 */
@@ -200,6 +202,15 @@ class TauriCoreTransport implements CoreTransport {
     }
   }
 
+  async revealInventoryItem(entryId: string): Promise<void> {
+    const { invoke } = await import('@tauri-apps/api/core');
+    try {
+      await invoke('reveal_inventory_item', { entryId });
+    } catch (err) {
+      throw normalizeRpcError(err);
+    }
+  }
+
   async pickDirectory(title?: string): Promise<string | null> {
     const { open } = await import('@tauri-apps/plugin-dialog');
     const selected = await open({
@@ -277,6 +288,20 @@ class HttpBridgeTransport implements CoreTransport {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ recordId }),
     });
+  }
+
+  async revealInventoryItem(entryId: string): Promise<void> {
+    const res = await fetch(`${this.baseUrl}/reveal-inventory`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ entryId }),
+    });
+    if (!res.ok) {
+      const payload = (await res.json().catch(() => ({}))) as { error?: RpcErrorPayload };
+      if (payload.error) {
+        throw new CoreRpcError(payload.error);
+      }
+    }
   }
 
   async pickDirectory(): Promise<string | null> {
@@ -583,6 +608,14 @@ export class CoreClient {
 
   reloadPlugins(): Promise<PluginsListResponse> {
     return this.transport.request('plugins.reload', {});
+  }
+
+  listInventory(): Promise<InventoryListResponse> {
+    return this.transport.request('inventory.list', {});
+  }
+
+  revealInventoryItem(entryId: string): Promise<void> {
+    return this.transport.revealInventoryItem(entryId);
   }
 }
 

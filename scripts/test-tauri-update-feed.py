@@ -118,6 +118,8 @@ class BuildConfigTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(config["version"], "2.4.1-dev.3")
         self.assertEqual(config["bundle"]["macOS"]["bundleVersion"], "2.4.1")
+        # MSI only accepts a numeric pre-release identifier: the dev number becomes a 4th segment.
+        self.assertEqual(config["bundle"]["windows"]["wix"]["version"], "2.4.1.3")
         self.assertEqual(
             config["plugins"]["updater"]["endpoints"],
             ["https://github.com/example/ai-cleaner/releases/download/dev-latest/latest-dev.json"],
@@ -132,6 +134,8 @@ class BuildConfigTests(unittest.TestCase):
             config["plugins"]["updater"]["endpoints"],
             ["https://github.com/example/ai-cleaner/releases/latest/download/latest.json"],
         )
+        # Stable builds must not carry an MSI version override.
+        self.assertNotIn("windows", config["bundle"])
 
     def test_rejects_unsupported_tag_shapes(self):
         for bad in ("v2.0.2-beta.1", "2.0.2", "v2.0.2-dev", "v2.02.0"):

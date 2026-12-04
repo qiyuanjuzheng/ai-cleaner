@@ -26,6 +26,19 @@
     {"kind": "homeCleanupRoot", "path": ".claude/sessions"}
   ],
   "sessionIndexAdapter": "loadClaudeCodeIndex",
+  "inventory": {
+    "macos": [
+      { "kind": "skillsRoot", "path": "{home}/.claude/skills" },
+      { "kind": "mcpConfig", "path": "{home}/.claude.json", "format": "json", "servers": ["mcpServers", "projects.*.mcpServers"] },
+      { "kind": "mcpConfig", "path": "{home}/.claude/.mcp.json", "format": "json", "servers": ["mcpServers"] }
+    ],
+    "windows": [
+      { "kind": "skillsRoot", "path": "{home}/.claude/skills" }
+    ],
+    "linux": [
+      { "kind": "skillsRoot", "path": "{home}/.claude/skills" }
+    ]
+  },
   "platforms": {
     "macos": {
       "rules": [

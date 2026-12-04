@@ -28,6 +28,16 @@
     {"kind": "platformClientRoot", "path": "Doubao", "root": "appData", "platform": "windows"},
     {"kind": "platformClientRoot", "path": "jianyin_agent", "root": "appData", "platform": "windows"}
   ],
+  "inventory": {
+    "macos": [
+      { "kind": "skillsRoot", "path": "{home}/Doubao/skills" },
+      { "kind": "skillsRoot", "path": "{home}/DoubaoWork/skills" }
+    ],
+    "windows": [
+      { "kind": "skillsRoot", "path": "{home}/Doubao/skills" },
+      { "kind": "skillsRoot", "path": "{home}/DoubaoWork/skills" }
+    ]
+  },
   "platforms": {
     "macos": {
       "rules": [

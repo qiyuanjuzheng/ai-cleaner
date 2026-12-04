@@ -19,6 +19,18 @@
     {"kind": "configName", "path": "lingma_mcp.json"},
     {"kind": "homeCleanupRoot", "path": ".lingma"}
   ],
+  "inventory": {
+    "macos": [
+      { "kind": "skillsRoot", "path": "{home}/.lingma/skills" },
+      { "kind": "mcpConfig", "path": "{home}/.lingma/lingma_mcp.json", "format": "json", "servers": ["mcpServers"] }
+    ],
+    "windows": [
+      { "kind": "mcpConfig", "path": "{home}/.lingma/lingma_mcp.json", "format": "json", "servers": ["mcpServers"] }
+    ],
+    "linux": [
+      { "kind": "mcpConfig", "path": "{home}/.lingma/lingma_mcp.json", "format": "json", "servers": ["mcpServers"] }
+    ]
+  },
   "platforms": {
     "macos": {
       "rules": [

@@ -126,7 +126,7 @@ AI Cleaner operates on users' local files and AI client data. **Never weaken the
 Built-in AI clients and rules are **data-driven**. Never hand-edit generated files (`EmbeddedBuiltInRules.swift`, `EmbeddedInstallRules.swift`, `client-branding.generated.ts`, or generated i18n rule catalogs).
 
 To add or update an AI client:
-1. Create or edit `clients/<id>/manifest.json` (conforming to `protocol/client-pack-v1.schema.json`, declaring per-platform `rules`, optional `uninstall`, and optional `/tmp` `tempSignatures`) and `clients/<id>/i18n/en.json`. For a new client, also register its `<id>` in `clients/_order.json`.
+1. Create or edit `clients/<id>/manifest.json` (conforming to `protocol/client-pack-v1.schema.json`, declaring per-platform `rules`, optional `uninstall`, optional `/tmp` `tempSignatures`, and optional per-platform `inventory` declarations for `skillsRoot` / `mcpConfig`) and `clients/<id>/i18n/en.json`. For a new client, also register its `<id>` in `clients/_order.json`.
 2. Add `--client-accent-<token>` to **every** theme block in `apps/desktop/src/styles/tokens.css`.
 3. Optionally add `<id>.png` (or `<id>-light.png` + `<id>-dark.png`) to `apps/desktop/public/client-logos/` and document provenance/license in `apps/desktop/public/client-logos/SOURCES.md`.
 4. Run `python3 scripts/generate-built-in-rules.py` and verify with `--check`. Commit both the `clients/` JSON sources and generated artifacts.

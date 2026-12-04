@@ -107,6 +107,17 @@ final class SidecarFlowTests: XCTestCase {
         XCTAssertEqual(item["selected"], .bool(true))
     }
 
+    func testPreservesInventorySnapshotPastIdleTimeout() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let client = fixture.client
+        _ = try await client.call("core.handshake", ["protocolVersion": .string("1.0")])
+        _ = try await client.call("inventory.list")
+
+        let idle = await client.server.isIdle(now: ContinuousClock.now + .seconds(601))
+        XCTAssertFalse(idle, "Exiting here would discard the inventory snapshot and inventoryPathsByID")
+    }
+
     func testCancelsAStartedScanAndCannotStartAnotherUntilItFinishes() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }

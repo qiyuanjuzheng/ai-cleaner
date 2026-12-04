@@ -66,6 +66,7 @@ private struct SandboxOverridePlatformAdapter: PlatformAdapter {
     func environmentVariable(_ name: String) -> String? { base.environmentVariable(name) }
     func hasActiveFileLock(at url: URL) -> Bool { base.hasActiveFileLock(at: url) }
     func resolveSymlinks(at url: URL) -> URL { base.resolveSymlinks(at: url) }
+    func readLink(at url: URL) -> String? { base.readLink(at: url) }
     func volumeIsCaseSensitive(at url: URL) -> Bool { base.volumeIsCaseSensitive(at: url) }
 
     func moveToTrash(_ url: URL) throws -> TrashOutcome {

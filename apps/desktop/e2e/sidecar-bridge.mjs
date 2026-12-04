@@ -156,6 +156,8 @@ export function seedSandbox(sandboxHome, options = {}) {
 
   const cursorSkillsDir = path.join(sandboxHome, '.cursor', 'skills');
   fs.mkdirSync(cursorSkillsDir, { recursive: true });
+  const cursorDemoSkillMountPath = path.join(cursorSkillsDir, 'demo-skill');
+  fs.symlinkSync('../../.agents/skills/demo-skill', cursorDemoSkillMountPath, 'dir');
   const brokenLinkPath = path.join(cursorSkillsDir, 'broken-link');
   fs.symlinkSync('../../.agents/skills/missing', brokenLinkPath, 'dir');
 
@@ -172,6 +174,7 @@ export function seedSandbox(sandboxHome, options = {}) {
     blockedRootDir,
     sharedDemoSkillDir,
     claudeDemoSkillDir,
+    cursorDemoSkillMountPath,
     brokenLinkPath,
   };
 }

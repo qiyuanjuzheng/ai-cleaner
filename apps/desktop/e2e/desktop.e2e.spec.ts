@@ -1008,17 +1008,26 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await expect(listViewport).not.toContainText('broken-link');
 
       await page.getByTestId('inventory-filter-dangling').click();
-      await expect(listViewport).toContainText('broken-link');
+      const brokenLinkRow = listViewport.locator('button.inventory-row-btn', { hasText: 'broken-link' });
+      await expect(brokenLinkRow).toBeVisible();
+      await expect(brokenLinkRow).toContainText('悬空链接');
+      await expect(brokenLinkRow).not.toContainText('外部目标');
+      await expect(brokenLinkRow).not.toContainText('无法解析');
       await expect(listViewport).not.toContainText('demo-skill');
 
       await page.getByTestId('inventory-filter-all').click();
       await expect(listViewport).toContainText('demo-skill');
       await expect(listViewport).toContainText('broken-link');
 
-      // Select demo-skill and verify detail panel + group breakdown + Reveal action
-      await listViewport.locator('button.inventory-row-btn', { hasText: 'demo-skill' }).first().click();
+      // Select shared demo-skill and verify detail panel + live 1-hop Cursor symlink mount + group breakdown + Reveal action
+      const sharedDemoRow = listViewport.locator('button.inventory-row-btn', { hasText: 'demo-skill' }).filter({ hasText: /cursor/i }).first();
+      await expect(sharedDemoRow).toBeVisible();
+      await sharedDemoRow.click();
       const detailPanel = page.getByTestId('inventory-detail-panel');
       await expect(detailPanel).toContainText('demo-skill');
+      await expect(detailPanel).toContainText('符号链接挂载 (1)');
+      await expect(detailPanel).toContainText(/cursor/i);
+      await expect(detailPanel).toContainText('.cursor/skills/demo-skill');
       await expect(page.getByTestId('inventory-group-breakdown')).toBeVisible();
 
       await page.getByTestId('inventory-detail-reveal').click();
@@ -1030,12 +1039,16 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       const zhScrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
       expect(zhScrollWidth).toBeLessThanOrEqual(1020);
 
-      // Switch to English and verify zero CJK characters in Inventory view
+      // Switch to English and verify dangling badge text & zero CJK characters in Inventory view
       await page.getByTestId('toolbar-language').click();
       await expect(page.getByTestId('language-menu')).toBeVisible();
       await page.getByTestId('language-option-en').click();
       await expect(page.getByTestId('language-menu')).toBeHidden();
       await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+
+      const enBrokenLinkRow = listViewport.locator('button.inventory-row-btn', { hasText: 'broken-link' });
+      await expect(enBrokenLinkRow).toContainText('Dangling Symlink');
+      await expect(enBrokenLinkRow).not.toContainText('Unresolved');
 
       await expect.poll(async () => inventoryView.innerText()).not.toMatch(/[\u4e00-\u9fff]/);
 

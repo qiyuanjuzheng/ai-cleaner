@@ -230,8 +230,8 @@ actor SidecarServer {
     }
 
     func isIdle(now: ContinuousClock.Instant = .now) -> Bool {
-        // The desktop still needs the completed report, selection, and cleanup preview.
-        scanTask == nil && session == nil && lastRequestAt.duration(to: now) >= Self.idleTimeout
+        // The desktop still needs the completed report, selection, cleanup preview, and inventory snapshot.
+        scanTask == nil && session == nil && inventorySnapshot == nil && lastRequestAt.duration(to: now) >= Self.idleTimeout
     }
 
     func stop() {

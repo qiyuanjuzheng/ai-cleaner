@@ -66,6 +66,15 @@
             "id": "pi-npm",
             "displayName": "Pi (npm)",
             "manager": "npm",
+            "name": "@earendil-works/pi-coding-agent",
+            "processNames": [
+              "pi"
+            ]
+          },
+          {
+            "id": "pi-npm-legacy",
+            "displayName": "Pi (npm, legacy package name)",
+            "manager": "npm",
             "name": "@mariozechner/pi-coding-agent",
             "processNames": [
               "pi"
@@ -186,6 +195,15 @@
           {
             "id": "lnx-pi-npm",
             "displayName": "Pi (npm)",
+            "manager": "npm",
+            "name": "@earendil-works/pi-coding-agent",
+            "processNames": [
+              "pi"
+            ]
+          },
+          {
+            "id": "lnx-pi-npm-legacy",
+            "displayName": "Pi (npm, legacy package name)",
             "manager": "npm",
             "name": "@mariozechner/pi-coding-agent",
             "processNames": [

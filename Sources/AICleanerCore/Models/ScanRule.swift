@@ -26,6 +26,9 @@ public enum RuleSafetyProfile: String, Codable, Hashable, Sendable {
     case ephemeralWorkspace
     /// 仅由仓库内 worktree 扫描器使用，保留常规保护并精确放行根目录的 Git 指针。
     case repoWorktree
+    /// 仅用于「技能与 MCP」盘点清理：放行已校验 skills 根下、目标已不存在的悬空符号链接本身（macOS / Linux）。
+    /// 不跟随链接；Windows 上仍走重解析点保护拒绝。真实目录在该档位下按 `.standard` 原规则处理。
+    case skillMount
 }
 
 /// 声明式会话提示词与工具结果标题抽取配置（由 `rules/*.json` 驱动，避免在核心代码中硬编码客户端提示词模板）

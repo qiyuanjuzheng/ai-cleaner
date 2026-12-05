@@ -1,6 +1,9 @@
 import AICleanerCore
 import Foundation
 import XCTest
+#if os(Windows)
+import CPlatformSupport
+#endif
 
 final class SafetyGuardTests: XCTestCase {
     private var sandbox: TestSandbox!
@@ -154,5 +157,120 @@ final class SafetyGuardTests: XCTestCase {
 
         XCTAssertFalse(safetyGuard.validateTarget(linkToSecret).isAllowed)
         XCTAssertFalse(safetyGuard.validateTarget(linkOutside).isAllowed)
+    }
+
+    // MARK: - .skillMount (M1.5)
+
+    private func makeSkillMountFixture() throws -> TestSandbox {
+        let sandbox = try TestSandbox(prefix: "SkillMountGuard")
+        _ = try sandbox.createDirectory(relativeToHome: ".agents/skills/live-skill")
+        let skillsRoot = try sandbox.createDirectory(relativeToHome: ".trae/skills")
+        _ = try sandbox.createDirectory(relativeToHome: ".trae/skills/real-dir")
+        try FileManager.default.createSymbolicLink(
+            atPath: skillsRoot.appendingPathComponent("dangling").path,
+            withDestinationPath: "../../.agents/skills/missing-skill"
+        )
+        try FileManager.default.createSymbolicLink(
+            atPath: skillsRoot.appendingPathComponent("live-skill").path,
+            withDestinationPath: "../../.agents/skills/live-skill"
+        )
+        try FileManager.default.createSymbolicLink(
+            atPath: sandbox.homeURL.appendingPathComponent("outside-link").path,
+            withDestinationPath: ".agents/skills/missing-too"
+        )
+        return sandbox
+    }
+
+    private func traeRootKey(_ sandbox: TestSandbox, _ platform: any PlatformAdapter) -> Set<String> {
+        [PlatformPath.comparisonKey(
+            PlatformPath.normalize(sandbox.homeURL.appendingPathComponent(".trae/skills", isDirectory: true)),
+            caseInsensitive: platform.pathsAreCaseInsensitive
+        )]
+    }
+
+    func testSkillMountAllowsDanglingLinkInsideRootOnPosix() throws {
+        #if os(Windows)
+        throw XCTSkip("dangling-link cleanup is macOS/Linux only")
+        #else
+        let sandbox = try makeSkillMountFixture()
+        defer { sandbox.cleanup() }
+        let platform = HostPlatformAdapter.shared
+        let decision = SafetyGuard(platform: platform)
+            .withSkillMountRoots(traeRootKey(sandbox, platform))
+            .validateTarget(sandbox.homeURL.appendingPathComponent(".trae/skills/dangling"), safetyProfile: .skillMount)
+        XCTAssertTrue(decision.isAllowed, "expected allowed, got \(String(describing: decision.blockReason))")
+        #endif
+    }
+
+    func testSkillMountRejectsWhenRootsEmpty() throws {
+        #if os(Windows)
+        throw XCTSkip("dangling-link cleanup is macOS/Linux only")
+        #else
+        let sandbox = try makeSkillMountFixture()
+        defer { sandbox.cleanup() }
+        let decision = SafetyGuard(platform: HostPlatformAdapter.shared)
+            .validateTarget(sandbox.homeURL.appendingPathComponent(".trae/skills/dangling"), safetyProfile: .skillMount)
+        XCTAssertEqual(decision.localizedReason?.key, "safety.skillMount.outsideRoot")
+        #endif
+    }
+
+    func testSkillMountRejectsLinkOutsideRoot() throws {
+        #if os(Windows)
+        throw XCTSkip("dangling-link cleanup is macOS/Linux only")
+        #else
+        let sandbox = try makeSkillMountFixture()
+        defer { sandbox.cleanup() }
+        let platform = HostPlatformAdapter.shared
+        let decision = SafetyGuard(platform: platform)
+            .withSkillMountRoots(traeRootKey(sandbox, platform))
+            .validateTarget(sandbox.homeURL.appendingPathComponent("outside-link"), safetyProfile: .skillMount)
+        XCTAssertEqual(decision.localizedReason?.key, "safety.skillMount.outsideRoot")
+        #endif
+    }
+
+    func testSkillMountRejectsLiveTargetLink() throws {
+        #if os(Windows)
+        throw XCTSkip("dangling-link cleanup is macOS/Linux only")
+        #else
+        let sandbox = try makeSkillMountFixture()
+        defer { sandbox.cleanup() }
+        let platform = HostPlatformAdapter.shared
+        let decision = SafetyGuard(platform: platform)
+            .withSkillMountRoots(traeRootKey(sandbox, platform))
+            .validateTarget(sandbox.homeURL.appendingPathComponent(".trae/skills/live-skill"), safetyProfile: .skillMount)
+        XCTAssertEqual(decision.localizedReason?.key, "safety.skillMount.notDangling")
+        #endif
+    }
+
+    func testSkillMountTreatsRealDirectoriesLikeStandard() throws {
+        let sandbox = try makeSkillMountFixture()
+        defer { sandbox.cleanup() }
+        let platform = HostPlatformAdapter.shared
+        let guard_ = SafetyGuard(platform: platform).withSkillMountRoots(traeRootKey(sandbox, platform))
+        let dir = sandbox.homeURL.appendingPathComponent(".trae/skills/real-dir", isDirectory: true)
+        let viaSkillMount = guard_.validateTarget(dir, safetyProfile: .skillMount)
+        let viaStandard = guard_.validateTarget(dir, safetyProfile: .standard)
+        XCTAssertEqual(viaSkillMount.isAllowed, viaStandard.isAllowed)
+        XCTAssertEqual(viaSkillMount.blockReason, viaStandard.blockReason)
+    }
+
+    func testSkillMountAlwaysRejectsReparsePointsOnWindows() throws {
+        #if os(Windows)
+        let sandbox = try makeSkillMountFixture()
+        defer { sandbox.cleanup() }
+        let platform = HostPlatformAdapter.shared
+        let target = try sandbox.createDirectory(relativeToHome: "elsewhere")
+        let junction = sandbox.homeURL.appendingPathComponent(".trae/skills/j", isDirectory: true)
+        XCTAssertTrue(aicl_windows_create_junction(
+            PlatformPath.fileSystemPath(for: junction),
+            PlatformPath.fileSystemPath(for: target)
+        ))
+        let decision = SafetyGuard(platform: platform)
+            .withSkillMountRoots(traeRootKey(sandbox, platform))
+            .validateTarget(junction, safetyProfile: .skillMount)
+        XCTAssertEqual(decision.localizedReason?.key, "safety.windows.reparseProtected")
+        #else
+        throw XCTSkip("Windows-only reparse-point protection")
+        #endif
     }
 }

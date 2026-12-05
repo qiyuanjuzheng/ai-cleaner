@@ -756,6 +756,7 @@ export const zhCN = {
   'inventory.cleanup.dependencyHint': '未纳入盘点的项目级符号链接无法自动检测，移除前请确认没有项目依赖这些副本。',
   'inventory.cleanup.confirmTitle': '确认移入废纸篓',
   'inventory.cleanup.confirmAction': '移入废纸篓',
+  'inventory.cleanup.confirmingAction': '正在移入废纸篓…',
   'inventory.cleanup.cancel': '取消',
   'inventory.cleanup.outcomeTitle': '部分条目未能移除（已移除 {trashed} 项，跳过 {skipped} 项，失败 {failed} 项）',
   'inventory.cleanup.outcomeDismiss': '知道了',

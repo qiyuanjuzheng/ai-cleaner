@@ -153,24 +153,30 @@ public struct InventoryCleaner: Sendable {
             )
         }
 
-        // Re-enumerate every declared root once; used by A2 and A3.
-        let freshScan = SkillInventoryScanner.scan(sources: sources, platform: platform)
-        let fresh = SkillDedupePlanner.plan(
-            scan: freshScan, sources: sources, platform: platform.platform, keepRule: .keepAgents,
-            rejectedSources: [], revision: snapshot.revision, generatedAt: Date(), mcpServers: []
-        )
-
-        // A2: every kept copy must still exist with the same entity key and content.
+        // A2: targeted re-verification — check only the kept copies referenced by this plan
+        // (avoids hashing every unrelated skill across all roots).
+        let entitiesByID = Dictionary(snapshot.skillEntities.map { ($0.entryID, $0) }, uniquingKeysWith: { first, _ in first })
         for group in prepared.plan.groups {
-            let plannedKept = snapshot.skillEntities.first { $0.entryID == group.keptEntryID }
-            let freshKept = fresh.skillEntities.first { $0.entryID == group.keptEntryID }
-            guard let plannedKept, let freshKept else {
+            guard let plannedKept = entitiesByID[group.keptEntryID] else {
                 throw InventoryCleanerError.premiseFailed(
                     reason: "保留项已不存在，请重新盘点",
                     message: LocalizedMessage(key: "inventory.cleanup.keptVanished")
                 )
             }
-            if freshKept.entityKey != plannedKept.entityKey || freshKept.contentHash != plannedKept.contentHash {
+            let keptURL = URL(fileURLWithPath: plannedKept.path, isDirectory: true)
+            guard let keptIdentity = try? platform.identity(at: keptURL), keptIdentity.kind == .directory else {
+                throw InventoryCleanerError.premiseFailed(
+                    reason: "保留项已不存在，请重新盘点",
+                    message: LocalizedMessage(key: "inventory.cleanup.keptVanished")
+                )
+            }
+            let currentKey = SkillEntityKey(
+                volumeID: keptIdentity.volumeID,
+                fileID: keptIdentity.fileID,
+                fileIDHigh: keptIdentity.fileIDHigh
+            )
+            let metrics = SkillInventoryScanner.computeDirectoryMetrics(rootURL: keptURL, platform: platform, isCancelled: { false })
+            if currentKey != plannedKept.entityKey || metrics.contentHash != plannedKept.contentHash {
                 throw InventoryCleanerError.premiseFailed(
                     reason: "保留项内容已变化，请重新盘点",
                     message: LocalizedMessage(key: "inventory.cleanup.keptChanged")
@@ -178,14 +184,18 @@ public struct InventoryCleaner: Sendable {
             }
         }
 
-        // A3: every planned duplicate-copy removal must still have zero dependents.
-        for entry in prepared.preparedEntries where entry.kind == .duplicateCopy {
-            if let freshEntity = fresh.skillEntities.first(where: { $0.entryID == entry.entryID }), !freshEntity.mounts.isEmpty {
-                throw InventoryCleanerError.premiseFailed(
-                    reason: "候选副本已被其他挂载依赖，请重新盘点",
-                    message: LocalizedMessage(key: "inventory.cleanup.dependentAppeared")
-                )
-            }
+        // A3: lightweight symlink-only scan across all declared skills roots to verify every
+        // planned duplicate-copy removal still has zero dependent mounts (zero file reads / hashing).
+        let removalTargetKeys = Set(
+            prepared.preparedEntries
+                .filter { $0.kind == .duplicateCopy }
+                .compactMap { entitiesByID[$0.entryID]?.entityKey }
+        )
+        if !removalTargetKeys.isEmpty && hasDependentMount(pointingTo: removalTargetKeys, in: sources) {
+            throw InventoryCleanerError.premiseFailed(
+                reason: "候选副本已被其他挂载依赖，请重新盘点",
+                message: LocalizedMessage(key: "inventory.cleanup.dependentAppeared")
+            )
         }
 
         // B-class: per-item drift → skip that item only.
@@ -322,6 +332,39 @@ public struct InventoryCleaner: Sendable {
             }
         }
         return nil
+    }
+
+    /// Lightweight A3 check: inspects direct-child symlinks/reparse points across all declared
+    /// `skillsRoot` sources without reading or hashing any skill directory contents.
+    private func hasDependentMount(
+        pointingTo targetEntityKeys: Set<SkillEntityKey>,
+        in sources: [ResolvedInventorySource]
+    ) -> Bool {
+        for source in sources where source.kind == .skillsRoot {
+            guard let children = try? platform.contentsOfDirectory(at: source.url) else { continue }
+            for childURL in children {
+                guard let childIdentity = try? platform.identity(at: childURL),
+                      childIdentity.kind.isLinkOrReparsePoint,
+                      let rawTarget = platform.readLink(at: childURL),
+                      !rawTarget.isEmpty else {
+                    continue
+                }
+                let targetURL = SafetyGuard.resolveSingleHopLinkTarget(rawTarget: rawTarget, linkURL: childURL)
+                guard let targetIdentity = try? platform.identity(at: targetURL),
+                      targetIdentity.kind == .directory else {
+                    continue
+                }
+                let key = SkillEntityKey(
+                    volumeID: targetIdentity.volumeID,
+                    fileID: targetIdentity.fileID,
+                    fileIDHigh: targetIdentity.fileIDHigh
+                )
+                if targetEntityKeys.contains(key) {
+                    return true
+                }
+            }
+        }
+        return false
     }
 
     private func makeCleanableItem(for entry: PreparedInventoryCleanup.PreparedEntry) -> CleanableItem {

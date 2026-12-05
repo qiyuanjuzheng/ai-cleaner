@@ -3,6 +3,9 @@ import FoundationEssentials
 #else
 import Foundation
 #endif
+#if canImport(CommonCrypto)
+import CommonCrypto
+#endif
 
 /// Pure-Swift FIPS 180-4 SHA-256 implementation with zero platform crypto or Foundation dependencies.
 /// Compiles identically on macOS, Linux, and Windows (`FoundationEssentials`).
@@ -27,6 +30,29 @@ public enum CoreSHA256 {
 
     /// Returns the 64-character lowercase hexadecimal SHA-256 digest of `data`.
     public static func hexDigest(of data: Data) -> String {
+        #if canImport(CommonCrypto)
+        var ctx = CC_SHA256_CTX()
+        CC_SHA256_Init(&ctx)
+        data.withUnsafeBytes { rawBuffer in
+            guard let base = rawBuffer.baseAddress, rawBuffer.count > 0 else { return }
+            var offset = 0
+            let chunkSize = Int(UInt32.max / 2)
+            while offset < rawBuffer.count {
+                let len = min(chunkSize, rawBuffer.count - offset)
+                CC_SHA256_Update(&ctx, base.advanced(by: offset), CC_LONG(len))
+                offset += len
+            }
+        }
+        var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
+        CC_SHA256_Final(&digest, &ctx)
+        var hex = [UInt8]()
+        hex.reserveCapacity(64)
+        for byte in digest {
+            hex.append(hexDigits[Int(byte >> 4)])
+            hex.append(hexDigits[Int(byte & 0x0F)])
+        }
+        return String(decoding: hex, as: UTF8.self)
+        #else
         var h0 = initialHash[0]
         var h1 = initialHash[1]
         var h2 = initialHash[2]
@@ -133,6 +159,7 @@ public enum CoreSHA256 {
             }
         }
         return String(decoding: hex, as: UTF8.self)
+        #endif
     }
 
     @inline(__always)

@@ -287,8 +287,31 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   const [busyPluginId, setBusyPluginId] = useState<string | null>(null);
   const registryFetchedOnceRef = useRef(false);
 
-  // Skills & MCP inventory state
-  const [inventoryData, setInventoryData] = useState<InventoryListResponse | null>(null);
+  // Skills & MCP inventory state (hydrate last cached snapshot for instant reopen; live-refresh in background)
+  const [inventoryData, setInventoryData] = useState<InventoryListResponse | null>(() => {
+    try {
+      const raw = window.localStorage.getItem('aicleaner.inventory.lastSnapshot.v1');
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as Partial<InventoryListResponse> | null;
+      if (
+        parsed &&
+        typeof parsed.revision === 'number' &&
+        Array.isArray(parsed.skillEntities) &&
+        Array.isArray(parsed.unlinkedMounts) &&
+        Array.isArray(parsed.groups) &&
+        Array.isArray(parsed.sources) &&
+        Array.isArray(parsed.rejectedSources) &&
+        Array.isArray(parsed.mcpServers)
+      ) {
+        return parsed as InventoryListResponse;
+      }
+      window.localStorage.removeItem('aicleaner.inventory.lastSnapshot.v1');
+    } catch {
+      // Ignore storage / parse failures
+    }
+    return null;
+  });
+  const [inventoryIsCached, setInventoryIsCached] = useState<boolean>(() => inventoryData !== null);
   const [loadingInventory, setLoadingInventory] = useState(false);
   const inventoryLoadedRef = useRef(false);
   const projectSpacesCacheRef = useRef<{
@@ -481,7 +504,13 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     try {
       const res = await core.listInventory();
       setInventoryData(res);
+      setInventoryIsCached(false);
       inventoryLoadedRef.current = true;
+      try {
+        window.localStorage.setItem('aicleaner.inventory.lastSnapshot.v1', JSON.stringify(res));
+      } catch {
+        // Ignore quota / private-mode storage errors
+      }
     } catch (err) {
       handleCoreError(err);
     } finally {
@@ -1903,6 +1932,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
             visible={sidebarSelection.kind === 'inventory'}
             data={inventoryData}
             loading={loadingInventory}
+            isCached={inventoryIsCached}
             platform={platform}
             effectiveTheme={effectiveTheme}
             onRefresh={() => void refreshInventory()}

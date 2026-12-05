@@ -802,6 +802,7 @@ export const en = {
   'inventory.cleanup.dependencyHint': 'Project-level symlinks outside this inventory cannot be detected automatically. Make sure no project depends on these copies before removing them.',
   'inventory.cleanup.confirmTitle': 'Move to Trash',
   'inventory.cleanup.confirmAction': 'Move to Trash',
+  'inventory.cleanup.confirmingAction': 'Moving to Trash…',
   'inventory.cleanup.cancel': 'Cancel',
   'inventory.cleanup.outcomeTitle': 'Some items could not be removed ({trashed} removed, {skipped} skipped, {failed} failed)',
   'inventory.cleanup.outcomeDismiss': 'Dismiss',

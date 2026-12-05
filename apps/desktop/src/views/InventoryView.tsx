@@ -49,6 +49,7 @@ export interface InventoryViewProps {
   visible: boolean;
   data: InventoryListResponse | null;
   loading: boolean;
+  isCached?: boolean;
   platform: PlatformKind;
   effectiveTheme: 'light' | 'dark';
   onRefresh: () => void;
@@ -62,6 +63,7 @@ export function InventoryView({
   visible,
   data,
   loading,
+  isCached = false,
   platform,
   effectiveTheme,
   onRefresh,
@@ -1149,7 +1151,7 @@ export function InventoryView({
             type="button"
             className="inventory-cleanup-submit"
             data-testid="inventory-cleanup-submit"
-            disabled={checkedIds.size === 0 || cleanupBusy}
+            disabled={checkedIds.size === 0 || cleanupBusy || isCached}
             onClick={() => void handleSubmitCleanup()}
           >
             {t('inventory.cleanup.action', {
@@ -1239,7 +1241,7 @@ function InventoryCleanupModal({
             onClick={onConfirm}
             disabled={busy || preview.plan.removals.length === 0}
           >
-            {t('inventory.cleanup.confirmAction')}
+            {busy ? t('inventory.cleanup.confirmingAction') : t('inventory.cleanup.confirmAction')}
           </button>
         </div>
       </div>

@@ -27,7 +27,6 @@ import {
 } from '../lib/format';
 import {
   SHARED_SKILLS_LIBRARY_CLIENT_ID,
-  type CleanupFailureDTO,
   type InventoryExecuteResponse,
   type InventoryListResponse,
   type InventoryPreviewResponse,
@@ -55,6 +54,7 @@ export interface InventoryViewProps {
   onRefresh: () => void;
   onReveal: (entryId: string) => void;
   onCopyPath: (path: string) => void;
+  onNotify?: (message: string) => void;
   onPreviewCleanup: (entryIds: string[]) => Promise<InventoryPreviewResponse | null>;
   onExecuteCleanup: (token: string) => Promise<InventoryExecuteResponse | null>;
 }
@@ -69,6 +69,7 @@ export function InventoryView({
   onRefresh,
   onReveal,
   onCopyPath,
+  onNotify,
   onPreviewCleanup,
   onExecuteCleanup,
 }: InventoryViewProps) {
@@ -83,11 +84,6 @@ export function InventoryView({
   const [cleanupPreview, setCleanupPreview] = useState<InventoryPreviewResponse | null>(null);
   const [cleanupBusy, setCleanupBusy] = useState(false);
   const [cleanupStale, setCleanupStale] = useState(false);
-  const [cleanupOutcome, setCleanupOutcome] = useState<{
-    trashedCount: number;
-    skipped: CleanupFailureDTO[];
-    failed: CleanupFailureDTO[];
-  } | null>(null);
   const listScrollRef = useRef<HTMLDivElement | null>(null);
 
   const entities = data?.skillEntities ?? [];
@@ -139,7 +135,6 @@ export function InventoryView({
   const handleSubmitCleanup = async () => {
     setCleanupBusy(true);
     setCleanupStale(false);
-    setCleanupOutcome(null);
     try {
       const res = await onPreviewCleanup(Array.from(checkedIds).sort());
       if (res) setCleanupPreview(res);
@@ -158,14 +153,19 @@ export function InventoryView({
       const res = await onExecuteCleanup(cleanupPreview.token);
       setCleanupPreview(null);
       if (res) {
-        if (res.result.skippedProtectedItems.length > 0 || res.result.failedItems.length > 0) {
-          setCleanupOutcome({
-            trashedCount: res.result.trashedCount,
-            skipped: res.result.skippedProtectedItems,
-            failed: res.result.failedItems,
+        const skipped = res.result.skippedProtectedItems;
+        const failed = res.result.failedItems;
+        if (skipped.length > 0 || failed.length > 0) {
+          const title = t('inventory.cleanup.outcomeTitle', {
+            trashed: res.result.trashedCount,
+            skipped: skipped.length,
+            failed: failed.length,
           });
-        } else {
-          setCleanupOutcome(null);
+          const first = skipped[0] ?? failed[0];
+          const detail = first
+            ? translator.resolveLocalizedMessage(first.reasonMessage, first.reason)
+            : '';
+          onNotify?.(detail ? `${title} · ${detail}` : title);
         }
         onRefresh();
       } else {
@@ -721,10 +721,7 @@ export function InventoryView({
             <button
               type="button"
               className="btn-subtle-pill"
-              onClick={() => {
-                setCleanupOutcome(null);
-                onRefresh();
-              }}
+              onClick={onRefresh}
               disabled={loading}
               data-testid="inventory-refresh-btn"
             >
@@ -834,57 +831,6 @@ export function InventoryView({
                     ))}
                   </div>
                 ) : null}
-              </div>
-            ) : null}
-
-            {cleanupOutcome ? (
-              <div className="inventory-outcome-banner" data-testid="inventory-cleanup-outcome-banner" role="status">
-                <div className="inventory-rejected-head">
-                  <AlertTriangle size={14} style={{ color: 'var(--text-review)', flexShrink: 0 }} />
-                  <span className="inventory-rejected-title">
-                    {t('inventory.cleanup.outcomeTitle', {
-                      trashed: cleanupOutcome.trashedCount,
-                      skipped: cleanupOutcome.skipped.length,
-                      failed: cleanupOutcome.failed.length,
-                    })}
-                  </span>
-                  <button
-                    type="button"
-                    className="btn-subtle-pill"
-                    onClick={() => setCleanupOutcome(null)}
-                    data-testid="inventory-cleanup-outcome-dismiss"
-                  >
-                    {t('inventory.cleanup.outcomeDismiss')}
-                  </button>
-                </div>
-                <div className="inventory-rejected-list" data-testid="inventory-cleanup-outcome-list">
-                  {cleanupOutcome.skipped.map((entry, idx) => (
-                    <div key={`skipped-${entry.item.id}-${idx}`} className="inventory-rejected-item">
-                      <span className="inventory-rejected-path mono-path">
-                        <span className="inventory-badge is-warn inventory-outcome-tag">
-                          {t('inventory.cleanup.outcomeSkippedTag')}
-                        </span>{' '}
-                        {entry.item.path}
-                      </span>
-                      <span className="inventory-rejected-reason">
-                        {translator.resolveLocalizedMessage(entry.reasonMessage, entry.reason)}
-                      </span>
-                    </div>
-                  ))}
-                  {cleanupOutcome.failed.map((entry, idx) => (
-                    <div key={`failed-${entry.item.id}-${idx}`} className="inventory-rejected-item">
-                      <span className="inventory-rejected-path mono-path">
-                        <span className="inventory-badge is-risk inventory-outcome-tag">
-                          {t('inventory.cleanup.outcomeFailedTag')}
-                        </span>{' '}
-                        {entry.item.path}
-                      </span>
-                      <span className="inventory-rejected-reason">
-                        {translator.resolveLocalizedMessage(entry.reasonMessage, entry.reason)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
               </div>
             ) : null}
 

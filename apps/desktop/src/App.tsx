@@ -340,11 +340,11 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     document.documentElement.dataset.platform = platform;
   }, [platform]);
 
-  const showToast = useCallback((message: string) => {
+  const showToast = useCallback((message: string, durationMs = 2200) => {
     setToastNotice(message);
     window.setTimeout(() => {
       setToastNotice((prev) => (prev === message ? null : prev));
-    }, 2200);
+    }, durationMs);
   }, []);
 
   const clearScanResults = useCallback(() => {
@@ -1756,7 +1756,8 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
                 right: 22,
                 zIndex: 90,
                 padding: '7px 14px',
-                borderRadius: 999,
+                borderRadius: 12,
+                maxWidth: 460,
                 background: 'var(--elevated-bg)',
                 border: '1px solid var(--border-rim)',
                 boxShadow: 'var(--shadow-card)',
@@ -1938,6 +1939,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
             onRefresh={() => void refreshInventory()}
             onReveal={(entryId) => void handleRevealInventoryItem(entryId)}
             onCopyPath={handleCopyText}
+            onNotify={(message) => showToast(message, 4500)}
             onPreviewCleanup={async (entryIds) => {
               try {
                 return await core.previewInventoryCleanup(entryIds);

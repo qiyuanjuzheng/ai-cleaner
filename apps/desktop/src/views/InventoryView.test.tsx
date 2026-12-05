@@ -574,42 +574,21 @@ describe('InventoryView', () => {
     const onPreviewCleanup = vi.fn().mockResolvedValue(preview);
     const onExecuteCleanup = vi.fn().mockResolvedValue(executeRes);
     const onRefresh = vi.fn();
-    const { rerender } = renderView({ data, onPreviewCleanup, onExecuteCleanup, onRefresh }, 'en');
+    const onNotify = vi.fn();
+    renderView({ data, onPreviewCleanup, onExecuteCleanup, onRefresh, onNotify }, 'en');
 
     fireEvent.click(screen.getByTestId('inventory-check-ent-rem-b'));
     fireEvent.click(screen.getByTestId('inventory-cleanup-submit'));
     await screen.findByTestId('inventory-cleanup-modal');
     fireEvent.click(screen.getByTestId('inventory-cleanup-confirm'));
 
-    const banner = await screen.findByTestId('inventory-cleanup-outcome-banner');
-    expect(banner).toHaveTextContent('0 removed, 1 skipped, 1 failed');
-    expect(banner).toHaveTextContent('Symlink is not inside a verified skills root');
-    expect(banner).toHaveTextContent('The dangling link target has changed; refresh the inventory');
-    expect(banner.textContent).not.toMatch(/[\u4e00-\u9fff]/);
-    expect(onRefresh).toHaveBeenCalledTimes(1);
-
-    // Banner must remain visible across the post-execute revision bump.
-    rerender(
-      <LocaleProvider initialPreference="en" systemLanguages={() => ['en']}>
-        <InventoryView
-          visible
-          data={{ ...data, revision: data.revision + 1 }}
-          loading={false}
-          platform="macos"
-          effectiveTheme="light"
-          onRefresh={onRefresh}
-          onReveal={vi.fn()}
-          onCopyPath={vi.fn()}
-          onPreviewCleanup={onPreviewCleanup}
-          onExecuteCleanup={onExecuteCleanup}
-        />
-      </LocaleProvider>,
-    );
-    expect(screen.getByTestId('inventory-cleanup-outcome-banner')).toBeInTheDocument();
-
-    // Dismissing clears the banner.
-    fireEvent.click(screen.getByTestId('inventory-cleanup-outcome-dismiss'));
+    await waitFor(() => expect(onNotify).toHaveBeenCalledTimes(1));
+    const toastMessage = onNotify.mock.calls[0]?.[0] as string;
+    expect(toastMessage).toContain('0 removed, 1 skipped, 1 failed');
+    expect(toastMessage).toContain('Symlink is not inside a verified skills root');
+    expect(toastMessage).not.toMatch(/[\u4e00-\u9fff]/);
     expect(screen.queryByTestId('inventory-cleanup-outcome-banner')).toBeNull();
+    expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 
   it('does not swallow Space keydown from row checkboxes on entity or dangling mount rows', () => {

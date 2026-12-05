@@ -379,6 +379,36 @@ enum RPCWire {
         ])
     }
 
+    static func inventoryCleanupPlan(_ plan: InventoryCleanupPlan) -> RPCValue {
+        .object([
+            "groups": .array(plan.groups.map { group in
+                .object([
+                    "groupId": .string(group.groupID),
+                    "name": .string(group.name),
+                    "keptEntryId": .string(group.keptEntryID),
+                    "keptPath": .string(group.keptPath)
+                ])
+            }),
+            "removals": .array(plan.removals.map { removal in
+                .object([
+                    "entryId": .string(removal.entryID),
+                    "groupId": .string(removal.groupID),
+                    "path": .string(removal.path),
+                    "kind": .string(removal.kind.rawValue),
+                    "bytes": .integer(removal.bytes)
+                ])
+            }),
+            "skipped": .array(plan.skipped.map { skipped in
+                .object([
+                    "entryId": .string(skipped.entryID),
+                    "path": .string(skipped.path),
+                    "reason": .string(skipped.reason),
+                    "reasonMessage": localizedMessage(skipped.reasonMessage)
+                ])
+            })
+        ])
+    }
+
     private static func inventorySourceSummary(_ source: InventorySourceSummary) -> RPCValue {
         var fields: [String: RPCValue] = [
             "sourceId": .string(source.sourceID),

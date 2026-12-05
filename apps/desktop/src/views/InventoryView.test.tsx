@@ -472,6 +472,34 @@ describe('InventoryView', () => {
     expect((screen.getByTestId('inventory-check-ent-rem-b') as HTMLInputElement).checked).toBe(true);
   });
 
+  it('does not swallow Space keydown from row checkboxes on entity or dangling mount rows', () => {
+    renderView({ data: dataWithRemovableDuplicate() });
+
+    const entityCheckbox = screen.getByTestId('inventory-check-ent-rem-b');
+    entityCheckbox.focus();
+    const entitySpaceEvent = new KeyboardEvent('keydown', {
+      key: ' ',
+      bubbles: true,
+      cancelable: true,
+    });
+    const entityNotCancelled = entityCheckbox.dispatchEvent(entitySpaceEvent);
+    expect(entityNotCancelled).toBe(true);
+    expect(entitySpaceEvent.defaultPrevented).toBe(false);
+    expect(screen.getByTestId('inventory-row-ent-rem-b').className).not.toContain('is-selected');
+
+    const danglingCheckbox = screen.getByTestId('inventory-check-unlinked-dangling');
+    danglingCheckbox.focus();
+    const danglingSpaceEvent = new KeyboardEvent('keydown', {
+      key: ' ',
+      bubbles: true,
+      cancelable: true,
+    });
+    const danglingNotCancelled = danglingCheckbox.dispatchEvent(danglingSpaceEvent);
+    expect(danglingNotCancelled).toBe(true);
+    expect(danglingSpaceEvent.defaultPrevented).toBe(false);
+    expect(screen.getByTestId('inventory-row-unlinked-dangling').className).not.toContain('is-selected');
+  });
+
   it('renders disk-derived HTML/URLs as plain text and shows M2 placeholder on MCP tab', () => {
     const data = makeInventoryData();
     data.skillEntities[3] = {

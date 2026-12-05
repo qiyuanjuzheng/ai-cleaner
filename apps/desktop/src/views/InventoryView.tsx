@@ -940,6 +940,7 @@ export function InventoryView({
                           className={`inventory-row-btn ${isSelected ? 'is-selected' : ''}`}
                           onClick={() => setSelectedEntryId(row.entryId)}
                           onKeyDown={(e) => {
+                            if (e.target !== e.currentTarget) return;
                             if (e.key === 'Enter' || e.key === ' ') {
                               e.preventDefault();
                               setSelectedEntryId(row.entryId);
@@ -957,6 +958,7 @@ export function InventoryView({
                                   aria-label={mount.name}
                                   checked={checkedIds.has(mount.entryId)}
                                   onClick={(e) => e.stopPropagation()}
+                                  onKeyDown={(e) => e.stopPropagation()}
                                   onChange={() => toggleChecked(mount.entryId)}
                                 />
                               )}
@@ -1000,6 +1002,7 @@ export function InventoryView({
                         className={`inventory-row-btn ${isSelected ? 'is-selected' : ''}`}
                         onClick={() => setSelectedEntryId(row.entryId)}
                         onKeyDown={(e) => {
+                          if (e.target !== e.currentTarget) return;
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault();
                             setSelectedEntryId(row.entryId);
@@ -1017,6 +1020,7 @@ export function InventoryView({
                                 aria-label={entity.name}
                                 checked={checkedIds.has(entity.entryId)}
                                 onClick={(e) => e.stopPropagation()}
+                                onKeyDown={(e) => e.stopPropagation()}
                                 onChange={() => toggleChecked(entity.entryId)}
                               />
                             )}

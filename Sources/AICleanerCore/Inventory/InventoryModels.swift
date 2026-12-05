@@ -439,3 +439,72 @@ public struct InventorySnapshot: Codable, Equatable, Sendable {
         self.mcpServers = mcpServers
     }
 }
+
+// MARK: - M1.5 cleanup plan
+
+public enum PlannedRemovalKind: String, Codable, Equatable, Hashable, Sendable {
+    /// A real-directory duplicate copy (the kept copy stays in place).
+    case duplicateCopy
+    /// A dangling symlink mount; only the link itself is removed, no bytes are freed.
+    case danglingMount
+}
+
+public struct PlannedRemoval: Codable, Equatable, Hashable, Sendable {
+    public let entryID: String
+    public let groupID: String
+    public let path: String
+    public let kind: PlannedRemovalKind
+    public let bytes: Int64
+
+    public init(entryID: String, groupID: String, path: String, kind: PlannedRemovalKind, bytes: Int64) {
+        self.entryID = entryID
+        self.groupID = groupID
+        self.path = path
+        self.kind = kind
+        self.bytes = bytes
+    }
+}
+
+public struct SkippedRemoval: Codable, Equatable, Hashable, Sendable {
+    public let entryID: String
+    public let path: String
+    public let reason: String
+    public let reasonMessage: LocalizedMessage
+
+    public init(entryID: String, path: String, reason: String, reasonMessage: LocalizedMessage) {
+        self.entryID = entryID
+        self.path = path
+        self.reason = reason
+        self.reasonMessage = reasonMessage
+    }
+}
+
+public struct PlanGroup: Codable, Equatable, Hashable, Sendable {
+    public let groupID: String
+    public let name: String
+    public let keptEntryID: String
+    public let keptPath: String
+
+    public init(groupID: String, name: String, keptEntryID: String, keptPath: String) {
+        self.groupID = groupID
+        self.name = name
+        self.keptEntryID = keptEntryID
+        self.keptPath = keptPath
+    }
+}
+
+public struct InventoryCleanupPlan: Codable, Equatable, Hashable, Sendable {
+    public let revision: Int
+    public let groups: [PlanGroup]
+    public let removals: [PlannedRemoval]
+    public let skipped: [SkippedRemoval]
+    public let totalBytes: Int64
+
+    public init(revision: Int, groups: [PlanGroup], removals: [PlannedRemoval], skipped: [SkippedRemoval], totalBytes: Int64) {
+        self.revision = revision
+        self.groups = groups
+        self.removals = removals
+        self.skipped = skipped
+        self.totalBytes = totalBytes
+    }
+}

@@ -736,6 +736,49 @@ export interface InventoryListResponse {
   mcpServers: MCPServerDTO[];
 }
 
+export type PlannedRemovalKindDTO = 'duplicateCopy' | 'danglingMount';
+
+export interface PlannedRemovalDTO {
+  entryId: string;
+  groupId: string;
+  path: string;
+  kind: PlannedRemovalKindDTO;
+  bytes: number;
+}
+
+export interface PlanGroupDTO {
+  groupId: string;
+  name: string;
+  keptEntryId: string;
+  keptPath: string;
+}
+
+export interface SkippedRemovalDTO {
+  entryId: string;
+  path: string;
+  reason: string;
+  reasonMessage: LocalizedMessageDTO;
+}
+
+export interface InventoryCleanupPlanDTO {
+  groups: PlanGroupDTO[];
+  removals: PlannedRemovalDTO[];
+  skipped: SkippedRemovalDTO[];
+}
+
+export interface InventoryPreviewResponse {
+  token: string;
+  revision: number;
+  plan: InventoryCleanupPlanDTO;
+  totalBytes: number;
+}
+
+export interface InventoryExecuteResponse {
+  result: CleanupResultDTO;
+  historyRecord?: CleanupHistoryRecordDTO;
+  historyError?: RpcErrorPayload;
+}
+
 export type SidebarSelection =
   | { kind: 'allClients' }
   | { kind: 'projectSpace' }
@@ -764,3 +807,4 @@ export const GENERIC_WORKTREES_CLIENT_ID = '_generic-worktrees';
 export const OTHER_AI_TEMP_CLIENT_ID = 'other-ai-temp';
 export const UNATTRIBUTED_TEMP_CLIENT_ID = 'system-tmp-unattributed';
 export const SHARED_SKILLS_LIBRARY_CLIENT_ID = 'agents';
+export const INVENTORY_CLIENT_ID = 'inventory';

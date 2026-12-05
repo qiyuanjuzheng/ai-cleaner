@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 const repoRoot = path.resolve(__dirname, '../../../..');
 const schemaPath = path.join(repoRoot, 'protocol/rpc-v1.schema.json');
 const inventorySchemaPath = path.join(repoRoot, 'protocol/inventory-v1.schema.json');
+const inventoryCleanupSchemaPath = path.join(repoRoot, 'protocol/inventory-cleanup-v1.schema.json');
 const fixturesPath = path.join(repoRoot, 'protocol/fixtures/rpc-v1-samples.json');
 const rustSidecarPath = path.join(repoRoot, 'apps/desktop/src-tauri/src/sidecar.rs');
 
@@ -184,6 +185,8 @@ describe('RPC v1 schema and cross-language contract conformance', () => {
     expect(rustMethods).toContain('repoRoots.remove');
     expect(rustMethods).toContain('inventory.list');
     expect(rustMethods).toContain('inventory.resolvePath');
+    expect(rustMethods).toContain('inventory.preview');
+    expect(rustMethods).toContain('inventory.execute');
   });
 
   it('validates repoRoots.* requests and worktrees query/selection scopes', () => {
@@ -337,5 +340,42 @@ describe('RPC v1 schema and cross-language contract conformance', () => {
     expect(validateInventory(sampleSnapshot), JSON.stringify(validateInventory.errors)).toBe(true);
     expect(validateInventory({ path: '/Users/demo/.agents/skills/shared-skill' })).toBe(true);
     expect(validateInventory({ path: '' })).toBe(false);
+  });
+
+  it('validates inventory.preview and inventory.execute requests and inventory-cleanup-v1 response DTOs', () => {
+    const valid = [
+      { jsonrpc: '2.0', id: 320, method: 'inventory.preview', params: { entryIds: ['abc123'] } },
+      { jsonrpc: '2.0', id: 321, method: 'inventory.execute', params: { token: 'tok-1' } },
+    ];
+    for (const request of valid) {
+      expect(validate(request), `${request.method}: ${JSON.stringify(validate.errors)}`).toBe(true);
+    }
+
+    const invalid = [
+      { jsonrpc: '2.0', id: 330, method: 'inventory.preview' }, // missing params
+      { jsonrpc: '2.0', id: 331, method: 'inventory.preview', params: { entryIds: [] } }, // empty
+      { jsonrpc: '2.0', id: 332, method: 'inventory.preview', params: { entryIds: ['a', 'a'] } }, // not unique
+      { jsonrpc: '2.0', id: 333, method: 'inventory.preview', params: { entryIds: ['a'], keepRule: 'keepLatest' } }, // extra field
+      { jsonrpc: '2.0', id: 334, method: 'inventory.execute', params: {} }, // missing token
+      { jsonrpc: '2.0', id: 335, method: 'inventory.execute', params: { token: '' } }, // empty token
+      { jsonrpc: '2.0', id: 336, method: 'inventory.execute', params: { token: 't', extra: 1 } }, // extra field
+    ];
+    for (const request of invalid) {
+      expect(validate(request), JSON.stringify(request)).toBe(false);
+    }
+
+    const cleanupSchema = JSON.parse(fs.readFileSync(inventoryCleanupSchemaPath, 'utf8'));
+    const validateCleanup = ajv.compile(cleanupSchema);
+
+    expect(fixtures.inventoryCleanupResponses).toBeDefined();
+    expect(validate(fixtures.inventoryCleanupResponses.preview), JSON.stringify(validate.errors)).toBe(true);
+    expect(validate(fixtures.inventoryCleanupResponses.execute), JSON.stringify(validate.errors)).toBe(true);
+    expect(
+      validateCleanup({
+        previewResponse: fixtures.inventoryCleanupResponses.preview.result,
+        executeResponse: fixtures.inventoryCleanupResponses.execute.result,
+      }),
+      JSON.stringify(validateCleanup.errors),
+    ).toBe(true);
   });
 });

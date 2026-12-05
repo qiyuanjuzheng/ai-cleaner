@@ -325,6 +325,12 @@ describe('English views and modals', () => {
                     freedBytes: 15_000_000,
                     itemCount: 1,
                   },
+                  {
+                    clientID: 'inventory',
+                    clientName: '技能与 MCP',
+                    freedBytes: 4096,
+                    itemCount: 1,
+                  },
                 ],
                 categoryBreakdown: [
                   {
@@ -727,7 +733,53 @@ describe('English views and modals', () => {
     expect(container.textContent ?? '').not.toMatch(CJK_RE);
   });
 
-  it('renders InventoryView in English across Skills, duplicate breakdown, rejected sources, and MCP tab with zero CJK characters', () => {
+  it('renders InventoryView in English across Skills, duplicate breakdown, rejected sources, cleanup bar/modal, and MCP tab with zero CJK characters', async () => {
+    const onPreviewCleanup = vi.fn().mockResolvedValue({
+      token: 'tok-en-1',
+      revision: 1,
+      plan: {
+        groups: [
+          {
+            groupId: 'grp-1',
+            name: 'deploy-helper',
+            keptEntryId: 'ent-1',
+            keptPath: '/Users/demo/.agents/skills/deploy-helper',
+          },
+        ],
+        removals: [
+          {
+            entryId: 'ent-2',
+            groupId: 'grp-1',
+            path: '/Users/demo/.codex/skills/deploy-helper',
+            kind: 'duplicateCopy',
+            bytes: 24_000,
+          },
+        ],
+        skipped: [
+          {
+            entryId: 'ent-skip-1',
+            path: '/Users/demo/.trae/skills/x',
+            reason: '被安全策略拦截',
+            reasonMessage: {
+              key: 'inventory.cleanup.softProtectedChild',
+              params: { name: 'memory.md', reason: 'protected' },
+            },
+          },
+        ],
+      },
+      totalBytes: 24_000,
+    });
+    const onExecuteCleanup = vi.fn().mockResolvedValue({
+      result: {
+        trashedItems: [],
+        skippedProtectedItems: [],
+        failedItems: [],
+        trashedCount: 1,
+        freedBytes: 24_000,
+        completedAt: '',
+      },
+    });
+
     const { container } = render(
       <LocaleProvider initialPreference="en" systemLanguages={() => ['en-US']}>
         <InventoryView
@@ -738,6 +790,8 @@ describe('English views and modals', () => {
           onRefresh={vi.fn()}
           onReveal={vi.fn()}
           onCopyPath={vi.fn()}
+          onPreviewCleanup={onPreviewCleanup}
+          onExecuteCleanup={onExecuteCleanup}
           data={{
             revision: 1,
             generatedAt: '2026-12-04T12:00:00Z',
@@ -862,6 +916,15 @@ describe('English views and modals', () => {
 
     fireEvent.click(screen.getByTestId('inventory-row-unlinked-1'));
     expect(container.textContent ?? '').not.toMatch(CJK_RE);
+
+    // Cleanup bar and confirmation modal in English with zero CJK
+    expect(screen.getByTestId('inventory-cleanup-bar')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('inventory-check-ent-2'));
+    fireEvent.click(screen.getByTestId('inventory-cleanup-submit'));
+    await screen.findByTestId('inventory-cleanup-modal');
+    expect(container.textContent ?? '').not.toMatch(CJK_RE);
+    fireEvent.click(screen.getByTestId('inventory-cleanup-cancel'));
+    expect(screen.queryByTestId('inventory-cleanup-modal')).toBeNull();
 
     fireEvent.click(screen.getByTestId('inventory-tab-mcp'));
     expect(screen.getByTestId('inventory-mcp-placeholder')).toHaveTextContent('MCP Server Inventory Coming Soon');

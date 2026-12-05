@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qiyuanjuzheng.github.io/ai-cleaner/protocol/inventory-cleanup-v1.schema.json",
+  "title": "inventory.preview / inventory.execute DTOs (v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["previewResponse", "executeResponse"],
+  "properties": {
+    "previewResponse": { "$ref": "#/$defs/previewResponse" },
+    "executeResponse": { "$ref": "#/$defs/executeResponse" }
+  },
+  "$defs": {
+    "plannedRemovalKind": {
+      "type": "string",
+      "enum": ["duplicateCopy", "danglingMount"]
+    },
+    "localizedMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key"],
+      "properties": {
+        "key": { "type": "string", "minLength": 1 },
+        "params": { "type": "object", "additionalProperties": { "type": "string" } }
+      }
+    },
+    "plannedRemoval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entryId", "groupId", "path", "kind", "bytes"],
+      "properties": {
+        "entryId": { "type": "string", "minLength": 1 },
+        "groupId": { "type": "string", "minLength": 1 },
+        "path": { "type": "string", "minLength": 1 },
+        "kind": { "$ref": "#/$defs/plannedRemovalKind" },
+        "bytes": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "planGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["groupId", "name", "keptEntryId", "keptPath"],
+      "properties": {
+        "groupId": { "type": "string", "minLength": 1 },
+        "name": { "type": "string" },
+        "keptEntryId": { "type": "string", "minLength": 1 },
+        "keptPath": { "type": "string", "minLength": 1 }
+      }
+    },
+    "skippedRemoval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entryId", "path", "reason", "reasonMessage"],
+      "properties": {
+        "entryId": { "type": "string", "minLength": 1 },
+        "path": { "type": "string", "minLength": 1 },
+        "reason": { "type": "string" },
+        "reasonMessage": { "$ref": "#/$defs/localizedMessage" }
+      }
+    },
+    "cleanupPlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["groups", "removals", "skipped"],
+      "properties": {
+        "groups": { "type": "array", "items": { "$ref": "#/$defs/planGroup" } },
+        "removals": { "type": "array", "items": { "$ref": "#/$defs/plannedRemoval" } },
+        "skipped": { "type": "array", "items": { "$ref": "#/$defs/skippedRemoval" } }
+      }
+    },
+    "previewResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["token", "revision", "plan", "totalBytes"],
+      "properties": {
+        "token": { "type": "string", "minLength": 1 },
+        "revision": { "type": "integer", "minimum": 1 },
+        "plan": { "$ref": "#/$defs/cleanupPlan" },
+        "totalBytes": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "executeResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["result"],
+      "properties": {
+        "result": { "type": "object" },
+        "historyRecord": { "type": "object" },
+        "historyError": { "type": "object" }
+      }
+    }
+  }
+}

@@ -11,7 +11,9 @@ import type {
   ExcludedProjectResponse,
   FilterDTO,
   HandshakeResult,
+  InventoryExecuteResponse,
   InventoryListResponse,
+  InventoryPreviewResponse,
   ItemGroupBy,
   ItemSortOrder,
   ItemsQueryResponse,
@@ -612,6 +614,14 @@ export class CoreClient {
 
   listInventory(): Promise<InventoryListResponse> {
     return this.transport.request('inventory.list', {});
+  }
+
+  previewInventoryCleanup(entryIds: string[]): Promise<InventoryPreviewResponse> {
+    return this.transport.request<InventoryPreviewResponse>('inventory.preview', { entryIds });
+  }
+
+  executeInventoryCleanup(token: string): Promise<InventoryExecuteResponse> {
+    return this.transport.request<InventoryExecuteResponse>('inventory.execute', { token });
   }
 
   revealInventoryItem(entryId: string): Promise<void> {

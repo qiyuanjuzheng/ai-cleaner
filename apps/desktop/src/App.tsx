@@ -287,8 +287,31 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   const [busyPluginId, setBusyPluginId] = useState<string | null>(null);
   const registryFetchedOnceRef = useRef(false);
 
-  // Skills & MCP inventory state
-  const [inventoryData, setInventoryData] = useState<InventoryListResponse | null>(null);
+  // Skills & MCP inventory state (hydrate last cached snapshot for instant reopen; live-refresh in background)
+  const [inventoryData, setInventoryData] = useState<InventoryListResponse | null>(() => {
+    try {
+      const raw = window.localStorage.getItem('aicleaner.inventory.lastSnapshot.v1');
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as Partial<InventoryListResponse> | null;
+      if (
+        parsed &&
+        typeof parsed.revision === 'number' &&
+        Array.isArray(parsed.skillEntities) &&
+        Array.isArray(parsed.unlinkedMounts) &&
+        Array.isArray(parsed.groups) &&
+        Array.isArray(parsed.sources) &&
+        Array.isArray(parsed.rejectedSources) &&
+        Array.isArray(parsed.mcpServers)
+      ) {
+        return parsed as InventoryListResponse;
+      }
+      window.localStorage.removeItem('aicleaner.inventory.lastSnapshot.v1');
+    } catch {
+      // Ignore storage / parse failures
+    }
+    return null;
+  });
+  const [inventoryIsCached, setInventoryIsCached] = useState<boolean>(() => inventoryData !== null);
   const [loadingInventory, setLoadingInventory] = useState(false);
   const inventoryLoadedRef = useRef(false);
   const projectSpacesCacheRef = useRef<{
@@ -317,11 +340,11 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     document.documentElement.dataset.platform = platform;
   }, [platform]);
 
-  const showToast = useCallback((message: string) => {
+  const showToast = useCallback((message: string, durationMs = 2200) => {
     setToastNotice(message);
     window.setTimeout(() => {
       setToastNotice((prev) => (prev === message ? null : prev));
-    }, 2200);
+    }, durationMs);
   }, []);
 
   const clearScanResults = useCallback(() => {
@@ -481,7 +504,13 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     try {
       const res = await core.listInventory();
       setInventoryData(res);
+      setInventoryIsCached(false);
       inventoryLoadedRef.current = true;
+      try {
+        window.localStorage.setItem('aicleaner.inventory.lastSnapshot.v1', JSON.stringify(res));
+      } catch {
+        // Ignore quota / private-mode storage errors
+      }
     } catch (err) {
       handleCoreError(err);
     } finally {
@@ -1727,7 +1756,8 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
                 right: 22,
                 zIndex: 90,
                 padding: '7px 14px',
-                borderRadius: 999,
+                borderRadius: 12,
+                maxWidth: 460,
                 background: 'var(--elevated-bg)',
                 border: '1px solid var(--border-rim)',
                 boxShadow: 'var(--shadow-card)',
@@ -1903,11 +1933,43 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
             visible={sidebarSelection.kind === 'inventory'}
             data={inventoryData}
             loading={loadingInventory}
+            isCached={inventoryIsCached}
             platform={platform}
             effectiveTheme={effectiveTheme}
             onRefresh={() => void refreshInventory()}
             onReveal={(entryId) => void handleRevealInventoryItem(entryId)}
             onCopyPath={handleCopyText}
+            onNotify={(message) => showToast(message, 4500)}
+            onPreviewCleanup={async (entryIds) => {
+              try {
+                return await core.previewInventoryCleanup(entryIds);
+              } catch (err) {
+                if (err instanceof CoreRpcError && (err.code === -32602 || err.code === -32006)) {
+                  return null;
+                }
+                handleCoreError(err);
+                throw err;
+              }
+            }}
+            onExecuteCleanup={async (token) => {
+              try {
+                const res = await core.executeInventoryCleanup(token);
+                if (res.historyError) {
+                  handleCoreError(new CoreRpcError(res.historyError));
+                }
+                if (res.result.trashedItems.length > 0 || res.historyRecord) {
+                  void refreshHistory();
+                  void refreshDiskCapacity();
+                }
+                return res;
+              } catch (err) {
+                if (err instanceof CoreRpcError && (err.code === -32602 || err.code === -32006)) {
+                  return null;
+                }
+                handleCoreError(err);
+                throw err;
+              }
+            }}
           />
 
           <PluginsView

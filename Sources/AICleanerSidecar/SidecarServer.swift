@@ -142,6 +142,16 @@ actor SidecarServer {
     private var inventorySnapshot: InventorySnapshot?
     private var inventoryRevision = 0
     private var inventoryPathsByID: [String: String] = [:]
+    private var inventorySources: [ResolvedInventorySource] = []
+    private var inventoryCleaner: InventoryCleaner?
+    private var inventoryPreview: InventoryPreview?
+
+    private struct InventoryPreview {
+        let token: String
+        let prepared: PreparedInventoryCleanup
+        let sources: [ResolvedInventorySource]
+        let cleaner: InventoryCleaner
+    }
 
     init(platform: any PlatformAdapter = HostPlatformAdapter.shared, scanner: (any ScanPerforming)? = nil,
          uninstallPlanner: UninstallPlanner? = nil, uninstallExecutor: UninstallExecutor? = nil,
@@ -231,7 +241,7 @@ actor SidecarServer {
 
     func isIdle(now: ContinuousClock.Instant = .now) -> Bool {
         // The desktop still needs the completed report, selection, cleanup preview, and inventory snapshot.
-        scanTask == nil && session == nil && inventorySnapshot == nil && lastRequestAt.duration(to: now) >= Self.idleTimeout
+        scanTask == nil && session == nil && inventorySnapshot == nil && inventoryPreview == nil && lastRequestAt.duration(to: now) >= Self.idleTimeout
     }
 
     func stop() {
@@ -363,6 +373,10 @@ actor SidecarServer {
             return listInventory()
         case "inventory.resolvePath":
             return try resolveInventoryPath(params)
+        case "inventory.preview":
+            return try previewInventoryCleanup(params)
+        case "inventory.execute":
+            return try executeInventoryCleanup(params)
         case "customDirs.list": return try .object(["directories": .model(withStorage { try directories.loadChecked() })])
         case "customDirs.validate": return try validateDirectory(params)
         case "customDirs.add": return try addDirectory(params)
@@ -474,6 +488,7 @@ actor SidecarServer {
             )
         }
         uninstallPreview = nil
+        inventoryPreview = nil
     }
 
     private func setPluginEnabled(_ params: [String: RPCValue]) throws -> RPCValue {
@@ -1275,6 +1290,7 @@ actor SidecarServer {
     }
 
     private func listInventory() -> RPCValue {
+        inventoryPreview = nil
         let disabledBuiltInIDs = Set((try? settings.load().disabledBuiltInClientIds) ?? [])
         let resolved = InventorySourceCatalog.resolve(
             platform: platform,
@@ -1317,6 +1333,15 @@ actor SidecarServer {
 
         inventorySnapshot = snapshot
         inventoryPathsByID = pathsByID
+        inventorySources = resolved.accepted
+        let inventoryGuard = scanner.safetyGuard.withSkillMountRoots(
+            SafetyGuard.skillMountRootKeys(from: resolved.accepted, platform: platform)
+        )
+        inventoryCleaner = InventoryCleaner(
+            platform: platform,
+            safetyGuard: inventoryGuard,
+            trashCleaner: TrashCleaner(platform: platform, safetyGuard: inventoryGuard)
+        )
         return RPCWire.inventorySnapshot(snapshot)
     }
 
@@ -1325,6 +1350,56 @@ actor SidecarServer {
         let entryID = try requiredString("entryId", in: params)
         guard let path = inventoryPathsByID[entryID] else { throw RPCError.invalidParams }
         return .object(["path": .string(path)])
+    }
+
+    private func previewInventoryCleanup(_ params: [String: RPCValue]) throws -> RPCValue {
+        guard Set(params.keys) == ["entryIds"] else { throw RPCError.invalidParams }
+        guard case .array(let rawIDs) = params["entryIds"] else { throw RPCError.invalidParams }
+        let entryIDs = rawIDs.compactMap { value -> String? in
+            if case .string(let id) = value { return id } else { return nil }
+        }
+        guard entryIDs.count == rawIDs.count, (1...200).contains(entryIDs.count) else { throw RPCError.invalidParams }
+        guard let snapshot = inventorySnapshot, let cleaner = inventoryCleaner else { throw RPCError.invalidParams }
+
+        let sources = inventorySources
+        let prepared: PreparedInventoryCleanup
+        do {
+            prepared = try cleaner.preview(entryIDs: entryIDs, snapshot: snapshot, sources: sources)
+        } catch InventoryCleanerError.invalidEntryIDs {
+            throw RPCError.invalidParams
+        }
+        inventoryPreview = InventoryPreview(token: prepared.token, prepared: prepared, sources: sources, cleaner: cleaner)
+        return .object([
+            "token": .string(prepared.token),
+            "revision": .count(prepared.revision),
+            "plan": RPCWire.inventoryCleanupPlan(prepared.plan),
+            "totalBytes": .integer(prepared.plan.totalBytes)
+        ])
+    }
+
+    private func executeInventoryCleanup(_ params: [String: RPCValue]) throws -> RPCValue {
+        guard Set(params.keys) == ["token"] else { throw RPCError.invalidParams }
+        let token = try requiredString("token", in: params)
+        guard let current = inventoryPreview, current.token == token,
+              let snapshot = inventorySnapshot, snapshot.revision == current.prepared.revision else {
+            throw RPCError.invalidConfirmation
+        }
+        inventoryPreview = nil // single-use: cleared on success AND failure
+
+        let result: CleanupResult
+        do {
+            result = try current.cleaner.execute(current.prepared, snapshot: snapshot, sources: current.sources)
+        } catch InventoryCleanerError.premiseFailed {
+            throw RPCError.invalidConfirmation
+        }
+        var reply: [String: RPCValue] = ["result": RPCWire.cleanup(result)]
+        do {
+            if let record = try history.record(result: result) { reply["historyRecord"] = try .model(record) }
+        } catch {
+            // Cleanup already happened; surface the storage error without letting the client retry.
+            reply["historyError"] = RPCError.storage(error).value
+        }
+        return .object(reply)
     }
 
     private func directoryURL(_ params: [String: RPCValue]) throws -> URL {

@@ -2003,4 +2003,106 @@ extension SidecarFlowTests {
         let list2 = try await client.call("inventory.list")
         XCTAssertEqual(list2["revision"], .integer(2))
     }
+
+    private static let duplicateSkillContent = "---\nname: dupe\ndescription: Dup\n---\n# Dup\n"
+
+    /// Two identical copies under the fixture home → one `duplicateCopies` group with one removable member.
+    private func seedDuplicateCopies(_ fixture: Fixture) throws {
+        let fm = FileManager.default
+        for rel in [".claude/skills/dupe", ".cursor/skills/dupe"] {
+            let dir = fixture.root.appendingPathComponent(rel, isDirectory: true)
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            try Data(Self.duplicateSkillContent.utf8).write(to: dir.appendingPathComponent("SKILL.md"))
+        }
+    }
+
+    func testInventoryPreviewRejectsBadIDs() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try seedDuplicateCopies(fixture)
+        let client = fixture.client
+        _ = try await client.call("core.handshake", ["protocolVersion": .string("1.0")])
+        let list = try await client.call("inventory.list")
+        let group = try XCTUnwrap(list["groups"]?.array?.first { $0["kind"] == .string("duplicateCopies") })
+        let removable = try XCTUnwrap(group["removableEntityIds"]?.array?.compactMap(\.string).first)
+        let kept = try XCTUnwrap(group["keptEntityId"]?.string)
+
+        try await client.expectError(-32602, from: "inventory.preview", ["entryIds": .array([])])
+        try await client.expectError(-32602, from: "inventory.preview", ["entryIds": .array([.string("nope")])])
+        try await client.expectError(-32602, from: "inventory.preview", ["entryIds": .array([.string(kept)])])
+        try await client.expectError(-32602, from: "inventory.preview", ["entryIds": .array([.string(removable), .string(removable)])])
+        try await client.expectError(-32602, from: "inventory.preview", ["entryIds": .array([.string(removable)]), "extra": .bool(true)])
+    }
+
+    func testInventoryPreviewAndExecuteHappyPath() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try seedDuplicateCopies(fixture)
+        let expectedBytes = Int64(Self.duplicateSkillContent.utf8.count)
+        #if !os(Windows)
+        let fm = FileManager.default
+        _ = try fm.createDirectory(at: fixture.root.appendingPathComponent(".agents/skills", isDirectory: true), withIntermediateDirectories: true)
+        let claudeSkills = fixture.root.appendingPathComponent(".claude/skills", isDirectory: true)
+        try fm.createDirectory(at: claudeSkills, withIntermediateDirectories: true)
+        let brokenURL = claudeSkills.appendingPathComponent("broken")
+        try fm.createSymbolicLink(atPath: brokenURL.path, withDestinationPath: "../../.agents/skills/missing-skill")
+        #endif
+        let client = fixture.client
+        _ = try await client.call("core.handshake", ["protocolVersion": .string("1.0")])
+        let list = try await client.call("inventory.list")
+        let group = try XCTUnwrap(list["groups"]?.array?.first { $0["kind"] == .string("duplicateCopies") })
+        var ids = try XCTUnwrap(group["removableEntityIds"]?.array?.compactMap(\.string))
+        XCTAssertEqual(ids.count, 1)
+        #if !os(Windows)
+        let broken = try XCTUnwrap(list["unlinkedMounts"]?.array?.first { $0["name"] == .string("broken") })
+        XCTAssertEqual(broken["kind"], .string("dangling"))
+        XCTAssertEqual(broken["removable"], .bool(true))
+        ids.append(try XCTUnwrap(broken["entryId"]?.string))
+        #endif
+
+        let preview = try await client.call("inventory.preview", ["entryIds": .array(ids.map(RPCValue.string))])
+        let token = try XCTUnwrap(preview["token"]?.string)
+        XCTAssertEqual(preview["revision"], list["revision"])
+        let plan = try XCTUnwrap(preview["plan"]?.object)
+        XCTAssertEqual(plan["removals"]?.array?.count, ids.count)
+        XCTAssertEqual(plan["groups"]?.array?.count, 1)
+        XCTAssertEqual(plan["skipped"]?.array?.count, 0)
+        XCTAssertEqual(preview["totalBytes"], .integer(expectedBytes))
+
+        let executed = try await client.call("inventory.execute", ["token": .string(token)])
+        let result = try XCTUnwrap(executed["result"]?.object)
+        XCTAssertEqual(result["trashedItems"]?.array?.count, ids.count)
+        XCTAssertEqual(result["freedBytes"], .integer(expectedBytes))
+        XCTAssertNotNil(executed["historyRecord"])
+
+        // Token is single-use.
+        try await client.expectError(-32006, from: "inventory.execute", ["token": .string(token)])
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent(".claude/skills/dupe/SKILL.md").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent(".cursor/skills/dupe").path))
+        #if !os(Windows)
+        XCTAssertNil(try? fixture.platform.identity(at: brokenURL))
+        #endif
+        let history = try await client.call("history.list")
+        XCTAssertGreaterThan(history["records"]?.array?.count ?? 0, 0)
+    }
+
+    func testInventoryPreviewTokenInvalidatedByRelist() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try seedDuplicateCopies(fixture)
+        let client = fixture.client
+        _ = try await client.call("core.handshake", ["protocolVersion": .string("1.0")])
+        let list = try await client.call("inventory.list")
+        let removable = try XCTUnwrap(
+            list["groups"]?.array?.first { $0["kind"] == .string("duplicateCopies") }?["removableEntityIds"]?.array?.compactMap(\.string).first
+        )
+        let preview = try await client.call("inventory.preview", ["entryIds": .array([.string(removable)])])
+        let token = try XCTUnwrap(preview["token"]?.string)
+
+        _ = try await client.call("inventory.list") // bumps revision → stale token
+        try await client.expectError(-32006, from: "inventory.execute", ["token": .string(token)])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent(".cursor/skills/dupe/SKILL.md").path),
+                      "stale token must not move anything")
+    }
 }

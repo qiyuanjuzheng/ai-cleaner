@@ -612,10 +612,135 @@ export interface InstalledPluginDTO {
   readonly errorMessage?: LocalizedMessageDTO;
 }
 
+export type InventorySourceKind = 'skillsRoot' | 'mcpConfig';
+export type MCPConfigFormat = 'json' | 'jsonc' | 'toml';
+export type InventoryTrustTier = 'builtIn' | 'officialRegistry' | 'localUnverified';
+export type InventorySourceStatus = 'ok' | 'empty' | 'unreadable' | 'parseError';
+export type UnlinkedMountKind = 'dangling' | 'unresolved';
+export type SkillDedupeGroupKind = 'sharedMounts' | 'duplicateCopies' | 'nameCollision' | 'standalone';
+export type MCPTransport = 'stdio' | 'http' | 'sse' | 'unknown';
+export type MCPHealthStatus = 'ok' | 'warn' | 'broken' | 'unknown';
+
+export interface InventorySourceDTO {
+  sourceId: string;
+  clientId: string;
+  kind: InventorySourceKind;
+  path: string;
+  format?: MCPConfigFormat;
+  trust: InventoryTrustTier;
+  allowsCleanup: boolean;
+  status: InventorySourceStatus;
+}
+
+export interface RejectedInventorySourceDTO {
+  clientId: string;
+  kind: InventorySourceKind;
+  rawPath: string;
+  reason: string;
+  reasonMessage: LocalizedMessageDTO;
+}
+
+export interface SkillEntityKeyDTO {
+  volumeId: number;
+  fileId: number;
+  fileIdHigh: number;
+}
+
+export interface SkillMountDTO {
+  entryId: string;
+  sourceId: string;
+  clientId: string;
+  name: string;
+  path: string;
+  targetPath: string;
+  trust: InventoryTrustTier;
+  allowsCleanup: boolean;
+  removable: boolean;
+}
+
+export interface UnlinkedSkillMountDTO {
+  entryId: string;
+  sourceId: string;
+  clientId: string;
+  name: string;
+  path: string;
+  targetPath?: string;
+  kind: UnlinkedMountKind;
+  trust: InventoryTrustTier;
+  allowsCleanup: boolean;
+  removable: boolean;
+}
+
+export interface SkillEntityDTO {
+  entryId: string;
+  sourceId: string;
+  clientId: string;
+  entityKey: SkillEntityKeyDTO;
+  name: string;
+  description?: string;
+  version?: string;
+  path: string;
+  sizeBytes: number;
+  reclaimableBytes: number;
+  sharedBytes: number;
+  fileCount: number;
+  modifiedAt: string;
+  contentHash: string;
+  trust: InventoryTrustTier;
+  allowsCleanup: boolean;
+  managedByLock: boolean;
+  mounts: SkillMountDTO[];
+  dependentMountCount: number;
+  depsMissing: string[];
+  removable: boolean;
+}
+
+export interface SkillDedupeGroupDTO {
+  groupId: string;
+  name: string;
+  kind: SkillDedupeGroupKind;
+  entityIds: string[];
+  keptEntityId?: string;
+  removableEntityIds: string[];
+  switchedForDependents: boolean;
+  reclaimableBytes: number;
+}
+
+export interface MCPServerDTO {
+  entryId: string;
+  sourceId: string;
+  clientId: string;
+  name: string;
+  transport: MCPTransport;
+  command?: string;
+  args: string[];
+  url?: string;
+  envKeys: string[];
+  headerKeys: string[];
+  scope: string;
+  projectPath?: string;
+  configPath: string;
+  status: MCPHealthStatus;
+  statusReason?: string;
+  statusReasonMessage?: LocalizedMessageDTO;
+}
+
+export interface InventoryListResponse {
+  revision: number;
+  generatedAt: string;
+  sources: InventorySourceDTO[];
+  rejectedSources: RejectedInventorySourceDTO[];
+  skillEntities: SkillEntityDTO[];
+  unlinkedMounts: UnlinkedSkillMountDTO[];
+  groups: SkillDedupeGroupDTO[];
+  mcpServers: MCPServerDTO[];
+}
+
 export type SidebarSelection =
   | { kind: 'allClients' }
   | { kind: 'projectSpace' }
   | { kind: 'worktrees' }
+  | { kind: 'inventory' }
   | { kind: 'history' }
   | { kind: 'excluded' }
   | { kind: 'plugins' }
@@ -638,3 +763,4 @@ export const CLIENT_VERSION = '2.0.0';
 export const GENERIC_WORKTREES_CLIENT_ID = '_generic-worktrees';
 export const OTHER_AI_TEMP_CLIENT_ID = 'other-ai-temp';
 export const UNATTRIBUTED_TEMP_CLIENT_ID = 'system-tmp-unattributed';
+export const SHARED_SKILLS_LIBRARY_CLIENT_ID = 'agents';

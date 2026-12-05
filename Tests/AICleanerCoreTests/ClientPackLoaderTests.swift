@@ -1899,4 +1899,232 @@ final class ClientPackLoaderTests: XCTestCase {
         }
         return String(decoding: try JSONSerialization.data(withJSONObject: manifest), as: UTF8.self)
     }
+
+    // MARK: - Inventory Declarations
+
+    func testLoadsClientPackWithInventoryDeclarationsForHostPlatform() throws {
+        let hostKey = platform.platform.rawValue
+        let otherPlatformKey = hostKey == "macos" ? "linux" : "macos"
+        let manifest = """
+        {
+          "schemaVersion": "1.0",
+          "id": "acme-inv",
+          "kind": "client",
+          "version": "1.0.0",
+          "minCoreVersion": "2.0.0",
+          "name": "Acme Inventory",
+          "description": "Client pack with inventory declarations",
+          "protectedSummary": "Protected Acme credentials",
+          "inventory": {
+            "\(hostKey)": [
+              {
+                "kind": "skillsRoot",
+                "path": "{home}/.acme-inv/skills"
+              },
+              {
+                "kind": "mcpConfig",
+                "path": "{home}/.acme-inv/mcp.json",
+                "format": "json",
+                "servers": ["mcpServers", "projects.*.mcpServers"]
+              }
+            ],
+            "\(otherPlatformKey)": [
+              {
+                "kind": "skillsRoot",
+                "path": "{home}/.acme-inv-other/skills"
+              }
+            ]
+          },
+          "platforms": {
+            "macos": {
+              "rules": [
+                {
+                  "id": "acme-inv-cache",
+                  "displayName": "Cache",
+                  "path": "{caches}/AcmeInv",
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "Cache"
+                }
+              ]
+            },
+            "windows": {
+              "rules": [
+                {
+                  "id": "acme-inv-cache",
+                  "displayName": "Cache",
+                  "path": "{localAppData}/AcmeInv",
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "Cache"
+                }
+              ]
+            },
+            "linux": {
+              "rules": [
+                {
+                  "id": "acme-inv-cache",
+                  "displayName": "Cache",
+                  "path": "{xdgCache}/AcmeInv",
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "Cache"
+                }
+              ]
+            }
+          }
+        }
+        """
+        try installPack(directoryName: "acme-inv", manifestJSON: manifest)
+
+        let result = makeLoader().loadAndMerge(
+            builtInProfiles: builtInProfiles(),
+            builtInInstallSpecs: builtInInstallSpecs()
+        )
+
+        let snapshot = try XCTUnwrap(result.snapshots.first { $0.id == "acme-inv" })
+        XCTAssertEqual(snapshot.status, .active)
+        let expected: [DeclaredInventorySource] = [
+            DeclaredInventorySource(
+                kind: .skillsRoot,
+                path: "{home}/.acme-inv/skills"
+            ),
+            DeclaredInventorySource(
+                kind: .mcpConfig,
+                path: "{home}/.acme-inv/mcp.json",
+                format: .json,
+                servers: ["mcpServers", "projects.*.mcpServers"]
+            )
+        ]
+        XCTAssertEqual(snapshot.inventorySources, expected)
+        XCTAssertEqual(result.pluginInventorySources["acme-inv"], expected)
+    }
+
+    func testExtensionPackWithInventoryMapsSourcesToExtendsClientId() throws {
+        let hostKey = platform.platform.rawValue
+        let manifest = """
+        {
+          "schemaVersion": "1.0",
+          "id": "codex-inv-ext",
+          "kind": "extension",
+          "extendsClientId": "codex",
+          "version": "1.0.0",
+          "minCoreVersion": "2.0.0",
+          "name": "Codex Inventory Extension",
+          "description": "Adds extra inventory source to Codex",
+          "inventory": {
+            "\(hostKey)": [
+              {
+                "kind": "mcpConfig",
+                "path": "{home}/.codex/extra-mcp.toml",
+                "format": "toml",
+                "servers": ["mcp_servers"]
+              }
+            ]
+          },
+          "platforms": {
+            "macos": {
+              "rules": [
+                {
+                  "id": "codex-inv-ext-cache",
+                  "displayName": "Extra Cache",
+                  "path": "{caches}/CodexInvExt",
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "Extra cache"
+                }
+              ]
+            },
+            "windows": {
+              "rules": [
+                {
+                  "id": "codex-inv-ext-cache",
+                  "displayName": "Extra Cache",
+                  "path": "{localAppData}/CodexInvExt",
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "Extra cache"
+                }
+              ]
+            },
+            "linux": {
+              "rules": [
+                {
+                  "id": "codex-inv-ext-cache",
+                  "displayName": "Extra Cache",
+                  "path": "{xdgCache}/CodexInvExt",
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "Extra cache"
+                }
+              ]
+            }
+          }
+        }
+        """
+        try installPack(directoryName: "codex-inv-ext", manifestJSON: manifest)
+
+        let result = makeLoader().loadAndMerge(
+            builtInProfiles: builtInProfiles(),
+            builtInInstallSpecs: builtInInstallSpecs()
+        )
+
+        let snapshot = try XCTUnwrap(result.snapshots.first { $0.id == "codex-inv-ext" })
+        XCTAssertEqual(snapshot.status, .active)
+        XCTAssertEqual(snapshot.kind, .extension)
+        XCTAssertEqual(snapshot.extendsClientID, "codex")
+        let expected: [DeclaredInventorySource] = [
+            DeclaredInventorySource(
+                kind: .mcpConfig,
+                path: "{home}/.codex/extra-mcp.toml",
+                format: .toml,
+                servers: ["mcp_servers"]
+            )
+        ]
+        XCTAssertEqual(snapshot.inventorySources, expected)
+        XCTAssertEqual(result.pluginInventorySources["codex"], expected)
+        XCTAssertNil(result.pluginInventorySources["codex-inv-ext"])
+    }
+
+    func testRejectsInvalidInventoryDeclarations() throws {
+        let hostKey = platform.platform.rawValue
+        let seventeenEntries = (0..<17).map { idx in
+            ["kind": "skillsRoot", "path": "{home}/.acme/dir-\(idx)/skills"]
+        }
+        let invalidCases: [(id: String, inventory: Any)] = [
+            ("inv-wildcard", [hostKey: [["kind": "skillsRoot", "path": "{home}/.acme-*/skills"]]]),
+            ("inv-traversal", [hostKey: [["kind": "skillsRoot", "path": "{home}/../outside/skills"]]]),
+            ("inv-bad-ext", [hostKey: [["kind": "mcpConfig", "path": "{home}/.acme/mcp.json", "format": "toml", "servers": ["mcpServers"]]]]),
+            ("inv-skills-name", [hostKey: [["kind": "skillsRoot", "path": "{home}/.acme/plugins"]]]),
+            ("inv-skills-extra", [hostKey: [["kind": "skillsRoot", "path": "{home}/.acme/skills", "format": "json"]]]),
+            ("inv-two-stars", [hostKey: [["kind": "mcpConfig", "path": "{home}/.acme/mcp.json", "format": "json", "servers": ["projects.*.*.mcpServers"]]]]),
+            ("inv-empty-servers", [hostKey: [["kind": "mcpConfig", "path": "{home}/.acme/mcp.json", "format": "json", "servers": []]]]),
+            ("inv-blocked-cred", [hostKey: [["kind": "mcpConfig", "path": "{home}/.acme/auth.json", "format": "json", "servers": ["mcpServers"]]]]),
+            ("inv-bad-platform", ["freebsd": [["kind": "skillsRoot", "path": "{home}/.acme/skills"]]]),
+            ("inv-too-many", [hostKey: seventeenEntries]),
+            ("inv-unknown-field", [hostKey: [["kind": "skillsRoot", "path": "{home}/.acme/skills", "unexpected": true]]]),
+            ("inv-null-field", [hostKey: [["kind": "skillsRoot", "path": "{home}/.acme/skills", "format": NSNull()]]])
+        ]
+
+        for item in invalidCases {
+            let base = try repoWorktreeManifest(id: item.id, paths: nil)
+            var raw = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(base.utf8)) as? [String: Any])
+            raw["inventory"] = item.inventory
+            let data = try JSONSerialization.data(withJSONObject: raw)
+            try installPack(directoryName: item.id, manifestJSON: String(decoding: data, as: UTF8.self))
+        }
+
+        let result = makeLoader().loadAndMerge(builtInProfiles: [], builtInInstallSpecs: [:])
+        XCTAssertEqual(result.snapshots.count, invalidCases.count)
+        for snapshot in result.snapshots {
+            XCTAssertEqual(snapshot.status, .error, "Expected error for \(snapshot.id)")
+            XCTAssertEqual(
+                snapshot.errorMessage,
+                LocalizedMessage(key: "plugin.error.invalidManifest"),
+                "Unexpected errorMessage for \(snapshot.id)"
+            )
+            XCTAssertTrue(snapshot.inventorySources.isEmpty, "Expected empty inventorySources for \(snapshot.id)")
+        }
+        XCTAssertTrue(result.pluginInventorySources.isEmpty)
+    }
 }

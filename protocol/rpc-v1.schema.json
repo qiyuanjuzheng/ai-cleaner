@@ -27,7 +27,8 @@
         "customDirs.add", "customDirs.remove", "repoRoots.list", "repoRoots.validate",
         "repoRoots.add", "repoRoots.remove", "projects.list", "projects.sessions",
         "projects.setProtection", "projectSpace.list", "projectSpace.setProtection", "disk.capacity", "settings.get", "settings.set",
-        "plugins.list", "plugins.setEnabled", "plugins.reload"
+        "plugins.list", "plugins.setEnabled", "plugins.reload",
+        "inventory.list", "inventory.resolvePath"
       ]
     },
     "request": {
@@ -155,6 +156,19 @@
           "then": {
             "required": ["params"],
             "properties": { "params": { "$ref": "#/$defs/repoRootRemoveParams" } }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "inventory.list" } } },
+          "then": {
+            "properties": { "params": { "$ref": "#/$defs/emptyParams" } }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "inventory.resolvePath" } } },
+          "then": {
+            "required": ["params"],
+            "properties": { "params": { "$ref": "#/$defs/inventoryResolvePathParams" } }
           }
         }
       ]
@@ -414,6 +428,14 @@
       "required": ["id"],
       "properties": {
         "id": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "inventoryResolvePathParams": {
+      "type": "object",
+      "required": ["entryId"],
+      "properties": {
+        "entryId": { "type": "string", "minLength": 1 }
       },
       "additionalProperties": false
     },

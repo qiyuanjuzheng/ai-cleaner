@@ -68,6 +68,7 @@ import type {
   ExcludedItemRecordDTO,
   FilterDTO,
   InstalledPluginDTO,
+  InventoryListResponse,
   ItemGroupBy,
   ItemGroupDTO,
   ItemSortOrder,
@@ -87,6 +88,7 @@ import type {
 } from './rpc/types';
 import { CleanupHistoryView } from './views/CleanupHistoryView';
 import { ExcludedItemsView } from './views/ExcludedItemsView';
+import { InventoryView } from './views/InventoryView';
 import { ItemListView } from './views/ItemListView';
 import { PluginsView } from './views/PluginsView';
 import { ProjectSessionsView } from './views/ProjectSessionsView';
@@ -284,6 +286,11 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   const [registryError, setRegistryError] = useState<unknown>(null);
   const [busyPluginId, setBusyPluginId] = useState<string | null>(null);
   const registryFetchedOnceRef = useRef(false);
+
+  // Skills & MCP inventory state
+  const [inventoryData, setInventoryData] = useState<InventoryListResponse | null>(null);
+  const [loadingInventory, setLoadingInventory] = useState(false);
+  const inventoryLoadedRef = useRef(false);
   const projectSpacesCacheRef = useRef<{
     scanKey: string;
     projects: ProjectSpaceSummaryDTO[];
@@ -466,6 +473,32 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
       }
     },
     [applyPluginCatalogs, core, handleCoreError]
+  );
+
+  const refreshInventory = useCallback(async () => {
+    if (typeof core.listInventory !== 'function') return;
+    setLoadingInventory(true);
+    try {
+      const res = await core.listInventory();
+      setInventoryData(res);
+      inventoryLoadedRef.current = true;
+    } catch (err) {
+      handleCoreError(err);
+    } finally {
+      setLoadingInventory(false);
+    }
+  }, [core, handleCoreError]);
+
+  const handleRevealInventoryItem = useCallback(
+    async (entryId: string) => {
+      if (typeof core.revealInventoryItem !== 'function') return;
+      try {
+        await core.revealInventoryItem(entryId);
+      } catch (err) {
+        handleCoreError(err);
+      }
+    },
+    [core, handleCoreError]
   );
 
   const handleRefreshRegistry = useCallback(async (forceRefresh: boolean) => {
@@ -1593,8 +1626,16 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     [historyRecords]
   );
 
+  const inventoryIssueCount = useMemo(() => {
+    if (!inventoryData) return 0;
+    const dupGroups = inventoryData.groups.filter((g) => g.kind === 'duplicateCopies').length;
+    const dangling = inventoryData.unlinkedMounts.filter((m) => m.kind === 'dangling').length;
+    return dupGroups + dangling;
+  }, [inventoryData]);
+
   const activeAccent = useMemo(() => {
     if (sidebarSelection.kind === 'projectSpace' || sidebarSelection.kind === 'worktrees') return 'var(--cat-sessions)';
+    if (sidebarSelection.kind === 'inventory') return 'var(--chart-4)';
     if (sidebarSelection.kind === 'excluded') return EXCLUDED_ACCENT_FILL;
     if (sidebarSelection.kind === 'history') return 'var(--chart-2)';
     if (sidebarSelection.kind === 'plugins') return 'var(--chart-3)';
@@ -1620,6 +1661,9 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
           if (next.kind === 'worktrees') void refreshRepoRoots(true);
           if (next.kind === 'excluded') void refreshExcluded();
           if (next.kind === 'history') void refreshHistory();
+          if (next.kind === 'inventory' && !inventoryLoadedRef.current) {
+            void refreshInventory();
+          }
           if (next.kind === 'plugins') {
             void refreshPlugins();
             void handleRefreshRegistry(false);
@@ -1633,6 +1677,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         onRemoveCustomDir={(id) => void handleRemoveCustomDir(id)}
         historicalFreedBytes={historicalFreedBytes}
         excludedCount={excludedRecords.length}
+        inventoryIssueCount={inventoryIssueCount}
         pluginCount={plugins.length}
         diskCapacity={diskCapacity}
         diskUnavailable={diskUnavailable}
@@ -1851,6 +1896,17 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
             onRestore={handleRestoreExcluded}
             onRestoreAll={handleRestoreAllExcluded}
             onReveal={handleRevealExcluded}
+            onCopyPath={handleCopyText}
+          />
+
+          <InventoryView
+            visible={sidebarSelection.kind === 'inventory'}
+            data={inventoryData}
+            loading={loadingInventory}
+            platform={platform}
+            effectiveTheme={effectiveTheme}
+            onRefresh={() => void refreshInventory()}
+            onReveal={(entryId) => void handleRevealInventoryItem(entryId)}
             onCopyPath={handleCopyText}
           />
 

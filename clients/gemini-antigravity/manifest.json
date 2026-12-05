@@ -36,6 +36,13 @@
     {"kind": "platformClientRoot", "path": "Antigravity", "root": "xdgConfig", "platform": "linux"}
   ],
   "sessionIndexAdapter": "loadAntigravityIndex",
+  "inventory": {
+    "macos": [
+      { "kind": "skillsRoot", "path": "{home}/.gemini/skills" },
+      { "kind": "skillsRoot", "path": "{home}/.gemini/antigravity/skills" },
+      { "kind": "mcpConfig", "path": "{home}/.gemini/config/mcp_config.json", "format": "json", "servers": ["mcpServers"] }
+    ]
+  },
   "platforms": {
     "macos": {
       "rules": [

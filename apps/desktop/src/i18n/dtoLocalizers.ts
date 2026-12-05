@@ -2,11 +2,14 @@ import { CoreRpcError } from '../rpc/client';
 import {
   OTHER_AI_TEMP_CLIENT_ID,
   GENERIC_WORKTREES_CLIENT_ID,
+  SHARED_SKILLS_LIBRARY_CLIENT_ID,
   UNATTRIBUTED_TEMP_CLIENT_ID,
   type CleanableItemDTO,
   type CleanupFailureDTO,
   type InstalledPluginDTO,
+  type MCPServerDTO,
   type PluginLocaleRuleCopyDTO,
+  type RejectedInventorySourceDTO,
   type ResolvedLocale,
   type ScanCategory,
   type UninstallBlockerDTO,
@@ -108,6 +111,9 @@ export function localizeClientName(
   locale?: ResolvedLocale
 ): string {
   if (clientId === GENERIC_WORKTREES_CLIENT_ID) return t('worktrees.generic');
+  if (clientId === SHARED_SKILLS_LIBRARY_CLIENT_ID) {
+    return t('inventory.sharedLibrary');
+  }
   if (clientId === OTHER_AI_TEMP_CLIENT_ID) {
     return t('client.otherAiTemp');
   }
@@ -349,6 +355,26 @@ export function localizePackageOutcome(
 ): string {
   if (translator.locale === 'zh-CN') return outcome.message;
   return translator.resolveLocalizedMessage(outcome.messageDetail, outcome.message);
+}
+
+export function localizeRejectedInventorySourceReason(
+  source: Pick<RejectedInventorySourceDTO, 'reason' | 'reasonMessage'>,
+  translator: Translator<MessageKey>
+): string {
+  if (translator.locale === 'zh-CN') return source.reason;
+  return translator.resolveLocalizedMessage(source.reasonMessage, source.reason);
+}
+
+export function localizeMCPStatusReason(
+  server: Pick<MCPServerDTO, 'statusReason' | 'statusReasonMessage'>,
+  translator: Translator<MessageKey>
+): string | undefined {
+  if (!server.statusReason && !server.statusReasonMessage) return undefined;
+  if (translator.locale === 'zh-CN') return server.statusReason;
+  return (
+    translator.resolveLocalizedMessage(server.statusReasonMessage, server.statusReason ?? '') ||
+    undefined
+  );
 }
 
 export function localizeError(

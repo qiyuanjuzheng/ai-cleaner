@@ -366,6 +366,156 @@ enum RPCWire {
         return .object(fields)
     }
 
+    static func inventorySnapshot(_ snapshot: InventorySnapshot) -> RPCValue {
+        .object([
+            "revision": .count(snapshot.revision),
+            "generatedAt": timestamp(snapshot.generatedAt),
+            "sources": .array(snapshot.sources.map(inventorySourceSummary)),
+            "rejectedSources": .array(snapshot.rejectedSources.map(rejectedInventorySource)),
+            "skillEntities": .array(snapshot.skillEntities.map(skillEntity)),
+            "unlinkedMounts": .array(snapshot.unlinkedMounts.map(unlinkedSkillMount)),
+            "groups": .array(snapshot.skillGroups.map(skillDedupeGroup)),
+            "mcpServers": .array(snapshot.mcpServers.map(mcpServerEntry))
+        ])
+    }
+
+    private static func inventorySourceSummary(_ source: InventorySourceSummary) -> RPCValue {
+        var fields: [String: RPCValue] = [
+            "sourceId": .string(source.sourceID),
+            "clientId": .string(source.clientID),
+            "kind": .string(source.kind.rawValue),
+            "path": .string(source.path),
+            "trust": .string(source.trust.rawValue),
+            "allowsCleanup": .bool(source.allowsCleanup),
+            "status": .string(source.status.rawValue)
+        ]
+        if let format = source.format {
+            fields["format"] = .string(format.rawValue)
+        }
+        return .object(fields)
+    }
+
+    private static func rejectedInventorySource(_ rejected: RejectedInventorySource) -> RPCValue {
+        .object([
+            "clientId": .string(rejected.clientID),
+            "kind": .string(rejected.kind.rawValue),
+            "rawPath": .string(rejected.rawPath),
+            "reason": .string(rejected.reason),
+            "reasonMessage": localizedMessage(rejected.reasonMessage)
+        ])
+    }
+
+    private static func skillEntityKey(_ key: SkillEntityKey) -> RPCValue {
+        .object([
+            "volumeId": .integer(Int64(clamping: key.volumeID)),
+            "fileId": .integer(Int64(clamping: key.fileID)),
+            "fileIdHigh": .integer(Int64(clamping: key.fileIDHigh))
+        ])
+    }
+
+    private static func skillMount(_ mount: SkillMount) -> RPCValue {
+        .object([
+            "entryId": .string(mount.entryID),
+            "sourceId": .string(mount.sourceID),
+            "clientId": .string(mount.clientID),
+            "name": .string(mount.name),
+            "path": .string(mount.path),
+            "targetPath": .string(mount.targetPath),
+            "trust": .string(mount.trust.rawValue),
+            "allowsCleanup": .bool(mount.allowsCleanup),
+            "removable": .bool(mount.removable)
+        ])
+    }
+
+    private static func unlinkedSkillMount(_ mount: UnlinkedSkillMount) -> RPCValue {
+        var fields: [String: RPCValue] = [
+            "entryId": .string(mount.entryID),
+            "sourceId": .string(mount.sourceID),
+            "clientId": .string(mount.clientID),
+            "name": .string(mount.name),
+            "path": .string(mount.path),
+            "kind": .string(mount.kind.rawValue),
+            "trust": .string(mount.trust.rawValue),
+            "allowsCleanup": .bool(mount.allowsCleanup),
+            "removable": .bool(mount.removable)
+        ]
+        if let targetPath = mount.targetPath {
+            fields["targetPath"] = .string(targetPath)
+        }
+        return .object(fields)
+    }
+
+    private static func skillEntity(_ entity: SkillEntity) -> RPCValue {
+        var fields: [String: RPCValue] = [
+            "entryId": .string(entity.entryID),
+            "sourceId": .string(entity.sourceID),
+            "clientId": .string(entity.clientID),
+            "entityKey": skillEntityKey(entity.entityKey),
+            "name": .string(entity.name),
+            "path": .string(entity.path),
+            "sizeBytes": .integer(entity.sizeBytes),
+            "reclaimableBytes": .integer(entity.reclaimableBytes),
+            "sharedBytes": .integer(entity.sharedBytes),
+            "fileCount": .count(entity.fileCount),
+            "modifiedAt": timestamp(entity.modifiedAt),
+            "contentHash": .string(entity.contentHash),
+            "trust": .string(entity.trust.rawValue),
+            "allowsCleanup": .bool(entity.allowsCleanup),
+            "managedByLock": .bool(entity.managedByLock),
+            "mounts": .array(entity.mounts.map(skillMount)),
+            "dependentMountCount": .count(entity.dependentMountCount),
+            "depsMissing": .array(entity.depsMissing.map(RPCValue.string)),
+            "removable": .bool(entity.removable)
+        ]
+        if let description = entity.description {
+            fields["description"] = .string(description)
+        }
+        if let version = entity.version {
+            fields["version"] = .string(version)
+        }
+        return .object(fields)
+    }
+
+    private static func skillDedupeGroup(_ group: SkillDedupeGroup) -> RPCValue {
+        var fields: [String: RPCValue] = [
+            "groupId": .string(group.groupID),
+            "name": .string(group.name),
+            "kind": .string(group.kind.rawValue),
+            "entityIds": .array(group.entityIDs.map(RPCValue.string)),
+            "removableEntityIds": .array(group.removableEntityIDs.map(RPCValue.string)),
+            "switchedForDependents": .bool(group.switchedForDependents),
+            "reclaimableBytes": .integer(group.reclaimableBytes)
+        ]
+        if let keptEntityID = group.keptEntityID {
+            fields["keptEntityId"] = .string(keptEntityID)
+        }
+        return .object(fields)
+    }
+
+    private static func mcpServerEntry(_ server: MCPServerEntry) -> RPCValue {
+        var fields: [String: RPCValue] = [
+            "entryId": .string(server.entryID),
+            "sourceId": .string(server.sourceID),
+            "clientId": .string(server.clientID),
+            "name": .string(server.name),
+            "transport": .string(server.transport.rawValue),
+            "args": .array(server.args.map(RPCValue.string)),
+            "envKeys": .array(server.envKeys.map(RPCValue.string)),
+            "headerKeys": .array(server.headerKeys.map(RPCValue.string)),
+            "scope": .string(server.scope),
+            "configPath": .string(server.configPath),
+            "status": .string(server.status.rawValue)
+        ]
+        if let command = server.command { fields["command"] = .string(command) }
+        if let url = server.url { fields["url"] = .string(url) }
+        if let projectPath = server.projectPath { fields["projectPath"] = .string(projectPath) }
+        if let statusReason = server.statusReason { fields["statusReason"] = .string(statusReason) }
+        if let statusReasonMessage = server.statusReasonMessage {
+            fields["statusReasonMessage"] = localizedMessage(statusReasonMessage)
+        }
+        return .object(fields)
+    }
+
     private static func timestamp(_ date: Date) -> RPCValue {
         .string(Date.ISO8601FormatStyle().format(date))
     }

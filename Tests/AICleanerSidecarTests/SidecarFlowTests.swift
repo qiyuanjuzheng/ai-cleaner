@@ -107,6 +107,17 @@ final class SidecarFlowTests: XCTestCase {
         XCTAssertEqual(item["selected"], .bool(true))
     }
 
+    func testPreservesInventorySnapshotPastIdleTimeout() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let client = fixture.client
+        _ = try await client.call("core.handshake", ["protocolVersion": .string("1.0")])
+        _ = try await client.call("inventory.list")
+
+        let idle = await client.server.isIdle(now: ContinuousClock.now + .seconds(601))
+        XCTAssertFalse(idle, "Exiting here would discard the inventory snapshot and inventoryPathsByID")
+    }
+
     func testCancelsAStartedScanAndCannotStartAnotherUntilItFinishes() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
@@ -1888,5 +1899,108 @@ extension SidecarFlowTests {
         // 4. Remove repoRoot and confirm list is empty
         let removed = try await client.call("repoRoots.remove", ["id": .string(rootID)])
         XCTAssertEqual(removed["roots"]?.array?.count, 0)
+    }
+
+    func testInventoryListAndResolvePath() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let fm = FileManager.default
+
+        // 1. Real skill in ~/.agents/skills + live symlink mount + dangling symlink in ~/.claude/skills
+        let sharedSkillDir = fixture.root.appendingPathComponent(".agents/skills/shared-skill", isDirectory: true)
+        try fm.createDirectory(at: sharedSkillDir, withIntermediateDirectories: true)
+        let skillMD = """
+        ---
+        name: shared-skill
+        description: Shared test skill
+        version: 1.0.0
+        ---
+        # Shared Skill
+        """
+        try Data(skillMD.utf8).write(to: sharedSkillDir.appendingPathComponent("SKILL.md"))
+
+        let claudeSkillsDir = fixture.root.appendingPathComponent(".claude/skills", isDirectory: true)
+        try fm.createDirectory(at: claudeSkillsDir, withIntermediateDirectories: true)
+        let liveMountURL = claudeSkillsDir.appendingPathComponent("shared-skill")
+        try fm.createSymbolicLink(atPath: liveMountURL.path, withDestinationPath: sharedSkillDir.path)
+
+        let danglingMountURL = claudeSkillsDir.appendingPathComponent("broken-link")
+        try fm.createSymbolicLink(atPath: danglingMountURL.path, withDestinationPath: "../does-not-exist-skill")
+
+        // 2. Make ~/.cursor/skills a regular file so Gate 3 rejects it into rejectedSources.
+        //    `cursor` declares a `skillsRoot` on macOS / Windows / Linux, unlike `codex` (macOS only so far).
+        let cursorDir = fixture.root.appendingPathComponent(".cursor", isDirectory: true)
+        try fm.createDirectory(at: cursorDir, withIntermediateDirectories: true)
+        try Data("not a directory".utf8).write(to: cursorDir.appendingPathComponent("skills"))
+
+        let client = fixture.client
+        let handshake = try await client.call("core.handshake", ["protocolVersion": .string("1.0")])
+        XCTAssertTrue(handshake["capabilities"]?.array?.contains(.string("inventory")) == true)
+
+        // Extra params on inventory.list must be rejected
+        try await client.expectError(-32602, from: "inventory.list", ["extra": .bool(true)])
+
+        let list1 = try await client.call("inventory.list")
+        XCTAssertEqual(list1["revision"], .integer(1))
+        XCTAssertNotNil(list1["generatedAt"]?.string)
+        XCTAssertEqual(list1["mcpServers"]?.array?.count, 0)
+
+        let sources = try XCTUnwrap(list1["sources"]?.array)
+        XCTAssertFalse(sources.isEmpty)
+
+        let rejectedSources = try XCTUnwrap(list1["rejectedSources"]?.array)
+        XCTAssertTrue(
+            rejectedSources.contains { $0["clientId"] == .string("cursor") && $0["kind"] == .string("skillsRoot") },
+            "Expected ~/.cursor/skills regular file to appear in rejectedSources: \(rejectedSources)"
+        )
+
+        let entities = try XCTUnwrap(list1["skillEntities"]?.array)
+        let sharedEntity = try XCTUnwrap(entities.first { $0["name"] == .string("shared-skill") })
+        let entityID = try XCTUnwrap(sharedEntity["entryId"]?.string)
+        XCTAssertEqual(sharedEntity["clientId"], .string("agents"))
+        XCTAssertEqual(sharedEntity["description"], .string("Shared test skill"))
+        XCTAssertEqual(sharedEntity["version"], .string("1.0.0"))
+        XCTAssertEqual(sharedEntity["dependentMountCount"], .integer(1))
+        let mounts = try XCTUnwrap(sharedEntity["mounts"]?.array)
+        XCTAssertEqual(mounts.count, 1)
+        let liveMountID = try XCTUnwrap(mounts.first?["entryId"]?.string)
+
+        let unlinked = try XCTUnwrap(list1["unlinkedMounts"]?.array)
+        let broken = try XCTUnwrap(unlinked.first { $0["name"] == .string("broken-link") })
+        let brokenID = try XCTUnwrap(broken["entryId"]?.string)
+        XCTAssertEqual(broken["kind"], .string("dangling"))
+
+        let groups = try XCTUnwrap(list1["groups"]?.array)
+        let sharedGroup = try XCTUnwrap(groups.first { $0["name"] == .string("shared-skill") })
+        XCTAssertEqual(sharedGroup["kind"], .string("sharedMounts"))
+
+        // Resolve valid entry IDs (entity, live mount, unlinked mount)
+        let resolvedEntity = try await client.call("inventory.resolvePath", ["entryId": .string(entityID)])
+        XCTAssertEqual(
+            PlatformPath.normalize(try XCTUnwrap(resolvedEntity["path"]?.string)),
+            PlatformPath.normalize(sharedSkillDir)
+        )
+
+        let resolvedMount = try await client.call("inventory.resolvePath", ["entryId": .string(liveMountID)])
+        XCTAssertEqual(
+            PlatformPath.normalize(try XCTUnwrap(resolvedMount["path"]?.string)),
+            PlatformPath.normalize(liveMountURL)
+        )
+
+        let resolvedBroken = try await client.call("inventory.resolvePath", ["entryId": .string(brokenID)])
+        XCTAssertEqual(
+            PlatformPath.normalize(try XCTUnwrap(resolvedBroken["path"]?.string)),
+            PlatformPath.normalize(danglingMountURL)
+        )
+
+        // Reject unknown, empty, or extra params on inventory.resolvePath
+        try await client.expectError(-32602, from: "inventory.resolvePath", ["entryId": .string("unknown-entry-id")])
+        try await client.expectError(-32602, from: "inventory.resolvePath", ["entryId": .string("")])
+        try await client.expectError(-32602, from: "inventory.resolvePath", ["entryId": .string(entityID), "extra": .bool(true)])
+        try await client.expectError(-32602, from: "inventory.resolvePath", [:])
+
+        // Second inventory.list increments revision
+        let list2 = try await client.call("inventory.list")
+        XCTAssertEqual(list2["revision"], .integer(2))
     }
 }

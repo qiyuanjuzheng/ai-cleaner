@@ -21,6 +21,14 @@
     {"kind": "platformClientRoot", "path": "Qoder", "root": "appData", "platform": "windows"},
     {"kind": "platformClientSubtree", "path": "Qoder/User", "root": "appData", "platform": "windows"}
   ],
+  "inventory": {
+    "macos": [
+      { "kind": "skillsRoot", "path": "{home}/.qoder/skills" }
+    ],
+    "windows": [
+      { "kind": "skillsRoot", "path": "{home}/.qoder/skills" }
+    ]
+  },
   "platforms": {
     "macos": {
       "rules": [

@@ -100,6 +100,7 @@ public struct FileIdentity: Hashable, Sendable {
     public let changedTimestamp: FileTimestamp?
     public let createdTimestamp: FileTimestamp?
     public let isHiddenOrSystem: Bool     // Windows FILE_ATTRIBUTE_HIDDEN|SYSTEM；POSIX 恒为 false
+    public let linkCount: UInt32?         // 硬链接计数（st_nlink / NumberOfLinks），不可得时为 nil
 
     public init(
         kind: FileKind,
@@ -111,7 +112,8 @@ public struct FileIdentity: Hashable, Sendable {
         modifiedTimestamp: FileTimestamp,
         changedTimestamp: FileTimestamp? = nil,
         createdTimestamp: FileTimestamp? = nil,
-        isHiddenOrSystem: Bool = false
+        isHiddenOrSystem: Bool = false,
+        linkCount: UInt32? = nil
     ) {
         self.kind = kind
         self.owner = owner
@@ -126,6 +128,7 @@ public struct FileIdentity: Hashable, Sendable {
         self.changedAt = changedTimestamp?.date
         self.createdAt = createdTimestamp?.date
         self.isHiddenOrSystem = isHiddenOrSystem
+        self.linkCount = linkCount
     }
 
     public init(
@@ -138,7 +141,8 @@ public struct FileIdentity: Hashable, Sendable {
         modifiedAt: Date,
         changedAt: Date? = nil,
         createdAt: Date? = nil,
-        isHiddenOrSystem: Bool = false
+        isHiddenOrSystem: Bool = false,
+        linkCount: UInt32? = nil
     ) {
         self.init(
             kind: kind,
@@ -150,7 +154,8 @@ public struct FileIdentity: Hashable, Sendable {
             modifiedTimestamp: FileTimestamp(date: modifiedAt),
             changedTimestamp: changedAt.map(FileTimestamp.init(date:)),
             createdTimestamp: createdAt.map(FileTimestamp.init(date:)),
-            isHiddenOrSystem: isHiddenOrSystem
+            isHiddenOrSystem: isHiddenOrSystem,
+            linkCount: linkCount
         )
     }
 }
@@ -266,6 +271,8 @@ public protocol PlatformAdapter: Sendable {
     func hasActiveFileLock(at url: URL) -> Bool
     /// 解析符号链接/重解析点对应的真实目标路径；若路径不存在则返回标准化路径。
     func resolveSymlinks(at url: URL) -> URL
+    /// 读取符号链接/重解析点的单跳原始目标字符串（不递归展开链路）；非链接或读取失败时返回 nil。
+    func readLink(at url: URL) -> String?
     /// 检查路径所在卷是否区分大小写。
     func volumeIsCaseSensitive(at url: URL) -> Bool
     /// 列出目录的直接子项 URL（不递归、不跟随符号链接）。
@@ -301,6 +308,8 @@ extension PlatformAdapter {
     public func resolveSymlinks(at url: URL) -> URL {
         url.standardizedFileURL
     }
+
+    public func readLink(at url: URL) -> String? { nil }
 
     public func volumeIsCaseSensitive(at url: URL) -> Bool {
         !pathsAreCaseInsensitive
@@ -473,7 +482,8 @@ public struct SandboxPlatformAdapter: PlatformAdapter {
                 modifiedTimestamp: real.modifiedTimestamp,
                 changedTimestamp: real.changedTimestamp,
                 createdTimestamp: real.createdTimestamp,
-                isHiddenOrSystem: real.isHiddenOrSystem
+                isHiddenOrSystem: real.isHiddenOrSystem,
+                linkCount: real.linkCount
             )
         }
         return real
@@ -515,6 +525,10 @@ public struct SandboxPlatformAdapter: PlatformAdapter {
 
     public func resolveSymlinks(at url: URL) -> URL {
         base.resolveSymlinks(at: url)
+    }
+
+    public func readLink(at url: URL) -> String? {
+        base.readLink(at: url)
     }
 
     public func volumeIsCaseSensitive(at url: URL) -> Bool {

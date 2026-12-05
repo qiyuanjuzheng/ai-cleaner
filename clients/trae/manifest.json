@@ -27,6 +27,12 @@
     {"kind": "platformClientSubtree", "path": "Trae/User", "root": "appData", "platform": "windows"},
     {"kind": "platformClientSubtree", "path": "Trae CN/User", "root": "appData", "platform": "windows"}
   ],
+  "inventory": {
+    "macos": [
+      { "kind": "skillsRoot", "path": "{home}/.trae/skills" },
+      { "kind": "skillsRoot", "path": "{home}/.trae-cn/skills" }
+    ]
+  },
   "platforms": {
     "macos": {
       "rules": [

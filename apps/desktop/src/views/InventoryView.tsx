@@ -1,0 +1,930 @@
+import { useVirtualizer } from '@tanstack/react-virtual';
+import {
+  AlertTriangle,
+  Blocks,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  FolderOpen,
+  Info,
+  Link2Off,
+  Lock,
+  RefreshCw,
+  Search,
+  Server,
+  ShieldCheck,
+} from 'lucide-react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { ClientLogo } from '../components/ClientLogo';
+import { MiddleEllipsisPath } from '../components/MiddleEllipsisPath';
+import { useI18n } from '../i18n';
+import { localizeRejectedInventorySourceReason } from '../i18n/dtoLocalizers';
+import {
+  abbreviatePath,
+  formatBytes,
+  formatShortDateTime,
+  revealActionTitle,
+} from '../lib/format';
+import {
+  SHARED_SKILLS_LIBRARY_CLIENT_ID,
+  type InventoryListResponse,
+  type PlatformKind,
+  type SkillDedupeGroupDTO,
+  type SkillEntityDTO,
+  type UnlinkedSkillMountDTO,
+} from '../rpc/types';
+import './InventoryView.css';
+
+type InventoryTab = 'skills' | 'mcp';
+type SkillStatusFilter = 'all' | 'duplicates' | 'dangling';
+
+type InventoryRow =
+  | { kind: 'entity'; entryId: string; entity: SkillEntityDTO; group?: SkillDedupeGroupDTO }
+  | { kind: 'unlinked'; entryId: string; mount: UnlinkedSkillMountDTO };
+
+export interface InventoryViewProps {
+  visible: boolean;
+  data: InventoryListResponse | null;
+  loading: boolean;
+  platform: PlatformKind;
+  effectiveTheme: 'light' | 'dark';
+  onRefresh: () => void;
+  onReveal: (entryId: string) => void;
+  onCopyPath: (path: string) => void;
+}
+
+export function InventoryView({
+  visible,
+  data,
+  loading,
+  platform,
+  effectiveTheme,
+  onRefresh,
+  onReveal,
+  onCopyPath,
+}: InventoryViewProps) {
+  const { locale, t, translator, localizeClientName } = useI18n();
+  const [activeTab, setActiveTab] = useState<InventoryTab>('skills');
+  const [statusFilter, setStatusFilter] = useState<SkillStatusFilter>('all');
+  const [clientFilter, setClientFilter] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [rejectedExpanded, setRejectedExpanded] = useState(false);
+  const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
+  const listScrollRef = useRef<HTMLDivElement | null>(null);
+
+  const entities = data?.skillEntities ?? [];
+  const unlinkedMounts = data?.unlinkedMounts ?? [];
+  const groups = data?.groups ?? [];
+  const rejectedSources = data?.rejectedSources ?? [];
+  const mcpServers = data?.mcpServers ?? [];
+
+  const entityById = useMemo(() => {
+    const map = new Map<string, SkillEntityDTO>();
+    for (const entity of entities) {
+      map.set(entity.entryId, entity);
+    }
+    return map;
+  }, [entities]);
+
+  const groupByEntityId = useMemo(() => {
+    const map = new Map<string, SkillDedupeGroupDTO>();
+    for (const group of groups) {
+      for (const id of group.entityIds) {
+        map.set(id, group);
+      }
+    }
+    return map;
+  }, [groups]);
+
+  const availableClients = useMemo(() => {
+    const ids = new Set<string>();
+    for (const entity of entities) {
+      ids.add(entity.clientId);
+      for (const mount of entity.mounts) {
+        ids.add(mount.clientId);
+      }
+    }
+    for (const mount of unlinkedMounts) {
+      ids.add(mount.clientId);
+    }
+    return Array.from(ids).sort((a, b) => {
+      if (a === SHARED_SKILLS_LIBRARY_CLIENT_ID) return -1;
+      if (b === SHARED_SKILLS_LIBRARY_CLIENT_ID) return 1;
+      return a.localeCompare(b);
+    });
+  }, [entities, unlinkedMounts]);
+
+  const summaryStats = useMemo(() => {
+    const totalMounts = entities.reduce((sum, e) => sum + e.mounts.length, 0);
+    const duplicateGroups = groups.filter((g) => g.kind === 'duplicateCopies').length;
+    const reclaimableBytes = groups.reduce((sum, g) => sum + Math.max(0, g.reclaimableBytes), 0);
+    return {
+      skillsCount: entities.length,
+      mountsCount: totalMounts,
+      duplicateGroups,
+      unlinkedCount: unlinkedMounts.length,
+      reclaimableBytes,
+    };
+  }, [entities, groups, unlinkedMounts.length]);
+
+  const allRows = useMemo<InventoryRow[]>(() => {
+    const entityRows: InventoryRow[] = entities.map((entity) => ({
+      kind: 'entity',
+      entryId: entity.entryId,
+      entity,
+      group: groupByEntityId.get(entity.entryId),
+    }));
+    const unlinkedRows: InventoryRow[] = unlinkedMounts.map((mount) => ({
+      kind: 'unlinked',
+      entryId: mount.entryId,
+      mount,
+    }));
+    return [...entityRows, ...unlinkedRows];
+  }, [entities, groupByEntityId, unlinkedMounts]);
+
+  const filteredRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return allRows.filter((row) => {
+      if (statusFilter === 'duplicates') {
+        if (row.kind !== 'entity' || row.group?.kind !== 'duplicateCopies') {
+          return false;
+        }
+      } else if (statusFilter === 'dangling') {
+        if (row.kind !== 'unlinked') {
+          return false;
+        }
+      }
+
+      if (clientFilter) {
+        if (row.kind === 'entity') {
+          const matchesClient =
+            row.entity.clientId === clientFilter ||
+            row.entity.mounts.some((m) => m.clientId === clientFilter);
+          if (!matchesClient) return false;
+        } else if (row.mount.clientId !== clientFilter) {
+          return false;
+        }
+      }
+
+      if (q) {
+        if (row.kind === 'entity') {
+          const { entity } = row;
+          const localizedOwner = localizeClientName(entity.clientId, entity.clientId);
+          const haystack = [
+            entity.name,
+            entity.description ?? '',
+            entity.path,
+            entity.clientId,
+            localizedOwner,
+            ...entity.mounts.flatMap((m) => [
+              m.name,
+              m.path,
+              m.clientId,
+              localizeClientName(m.clientId, m.clientId),
+            ]),
+          ]
+            .join(' ')
+            .toLowerCase();
+          if (!haystack.includes(q)) return false;
+        } else {
+          const { mount } = row;
+          const localizedOwner = localizeClientName(mount.clientId, mount.clientId);
+          const haystack = [
+            mount.name,
+            mount.path,
+            mount.targetPath ?? '',
+            mount.clientId,
+            localizedOwner,
+          ]
+            .join(' ')
+            .toLowerCase();
+          if (!haystack.includes(q)) return false;
+        }
+      }
+
+      return true;
+    });
+  }, [allRows, statusFilter, clientFilter, searchQuery, localizeClientName]);
+
+  const getItemKey = useCallback(
+    (index: number) => filteredRows[index]?.entryId ?? index,
+    [filteredRows],
+  );
+
+  const virtualizer = useVirtualizer({
+    count: filteredRows.length,
+    getItemKey,
+    getScrollElement: () => listScrollRef.current,
+    estimateSize: () => 84,
+    overscan: 8,
+    initialRect: { width: 520, height: 520 },
+    measureElement: (element) => {
+      const height = element.getBoundingClientRect().height;
+      return height > 0 ? height : 84;
+    },
+    observeElementRect: (instance, cb) => {
+      const el = instance.scrollElement;
+      if (!el) return;
+      const emit = () => {
+        const rect = el.getBoundingClientRect();
+        cb({
+          width: rect.width > 0 ? rect.width : 520,
+          height: rect.height > 0 ? rect.height : 520,
+        });
+      };
+      emit();
+      if (typeof ResizeObserver === 'undefined') return;
+      const observer = new ResizeObserver(emit);
+      observer.observe(el);
+      return () => observer.disconnect();
+    },
+  });
+
+  if (!visible) return null;
+
+  const hasActiveFilters = statusFilter !== 'all' || clientFilter !== '' || searchQuery.trim() !== '';
+  const revealLabel = revealActionTitle(platform, locale);
+
+  const selectedRow =
+    filteredRows.find((r) => r.entryId === selectedEntryId) ?? filteredRows[0] ?? null;
+
+  const resetFilters = () => {
+    setStatusFilter('all');
+    setClientFilter('');
+    setSearchQuery('');
+  };
+
+  const renderGroupBadge = (group?: SkillDedupeGroupDTO) => {
+    if (!group) return null;
+    if (group.kind === 'duplicateCopies') {
+      return <span className="inventory-badge is-warn">{t('inventory.group.duplicateCopies')}</span>;
+    }
+    if (group.kind === 'sharedMounts') {
+      return <span className="inventory-badge is-accent">{t('inventory.group.sharedMounts')}</span>;
+    }
+    if (group.kind === 'nameCollision') {
+      return <span className="inventory-badge is-risk">{t('inventory.group.nameCollision')}</span>;
+    }
+    return null;
+  };
+
+  const renderClientChip = (clientId: string) => (
+    <span key={clientId} className="inventory-client-chip">
+      <ClientLogo clientId={clientId} effectiveTheme={effectiveTheme} size={14} />
+      <span className="inventory-client-chip-label">{localizeClientName(clientId, clientId)}</span>
+    </span>
+  );
+
+  const renderDetailPanel = () => {
+    if (!selectedRow) {
+      return (
+        <aside className="inventory-detail-pane" data-testid="inventory-detail-panel">
+          <div className="inventory-empty-stage">
+            <Blocks size={26} style={{ color: 'var(--text-tertiary)' }} />
+            <h3 className="inventory-empty-title">{t('inventory.detail.emptyTitle')}</h3>
+            <p className="inventory-empty-hint">{t('inventory.detail.emptyHint')}</p>
+          </div>
+        </aside>
+      );
+    }
+
+    if (selectedRow.kind === 'unlinked') {
+      const { mount } = selectedRow;
+      const isDangling = mount.kind === 'dangling';
+      return (
+        <aside className="inventory-detail-pane" data-testid="inventory-detail-panel">
+          <div className="inventory-detail-header">
+            <div className="inventory-detail-title-row">
+              <h3 className="inventory-detail-title">{mount.name}</h3>
+              <span className={`inventory-badge ${isDangling ? 'is-risk' : 'is-warn'}`}>
+                <Link2Off size={11} />
+                {isDangling ? t('inventory.badge.dangling') : t('inventory.badge.unresolved')}
+              </span>
+            </div>
+            <div className="inventory-row-chips">
+              {renderClientChip(mount.clientId)}
+              {mount.trust === 'localUnverified' && (
+                <span className="inventory-badge is-warn" title={t('inventory.badge.unverifiedPluginHint')}>
+                  {t('inventory.badge.unverifiedPlugin')}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="inventory-detail-actions">
+            <button
+              type="button"
+              className="btn-subtle-pill"
+              onClick={() => onReveal(mount.entryId)}
+              data-testid="inventory-detail-reveal"
+            >
+              <FolderOpen size={13} />
+              <span>{revealLabel}</span>
+            </button>
+            <button
+              type="button"
+              className="btn-subtle-pill"
+              onClick={() => onCopyPath(mount.path)}
+              data-testid="inventory-detail-copy-path"
+            >
+              <Copy size={13} />
+              <span>{t('inventory.action.copyPath')}</span>
+            </button>
+          </div>
+
+          <div className="inventory-hint-box is-warn">
+            <AlertTriangle size={14} style={{ color: 'var(--text-review)', flexShrink: 0, marginTop: 1 }} />
+            <span>
+              {isDangling
+                ? t('inventory.detail.unlinkedHintDangling')
+                : t('inventory.detail.unlinkedHintUnresolved')}
+            </span>
+          </div>
+
+          <div className="inventory-meta-grid">
+            <div className="inventory-meta-item is-wide">
+              <span className="inventory-meta-label">{t('inventory.detail.path')}</span>
+              <span className="inventory-meta-value mono-path">{mount.path}</span>
+            </div>
+            {mount.targetPath ? (
+              <div className="inventory-meta-item is-wide">
+                <span className="inventory-meta-label">{t('inventory.detail.targetPath')}</span>
+                <span className="inventory-meta-value mono-path">{mount.targetPath}</span>
+              </div>
+            ) : null}
+          </div>
+        </aside>
+      );
+    }
+
+    const { entity, group } = selectedRow;
+    const groupMembers: SkillEntityDTO[] = group
+      ? group.entityIds
+          .map((id) => entityById.get(id))
+          .filter((item): item is SkillEntityDTO => item !== undefined)
+      : [];
+    const totalSharedInFocus =
+      entity.sharedBytes > 0
+        ? entity.sharedBytes
+        : groupMembers.reduce((sum, m) => sum + Math.max(0, m.sharedBytes), 0);
+
+    return (
+      <aside className="inventory-detail-pane" data-testid="inventory-detail-panel">
+        <div className="inventory-detail-header">
+          <div className="inventory-detail-title-row">
+            <h3 className="inventory-detail-title">{entity.name}</h3>
+            <div className="inventory-row-chips">
+              {entity.version ? (
+                <span className="inventory-badge mono-num">{entity.version}</span>
+              ) : null}
+              {renderGroupBadge(group)}
+              {entity.managedByLock ? (
+                <span className="inventory-badge is-accent" title={t('inventory.badge.lockManagedHint')}>
+                  <Lock size={11} />
+                  {t('inventory.badge.lockManaged')}
+                </span>
+              ) : null}
+              {entity.trust === 'localUnverified' ? (
+                <span className="inventory-badge is-warn" title={t('inventory.badge.unverifiedPluginHint')}>
+                  {t('inventory.badge.unverifiedPlugin')}
+                </span>
+              ) : null}
+            </div>
+          </div>
+
+          {entity.description ? (
+            <p className="inventory-detail-desc">{entity.description}</p>
+          ) : null}
+
+          <div className="inventory-row-chips">{renderClientChip(entity.clientId)}</div>
+        </div>
+
+        <div className="inventory-detail-actions">
+          <button
+            type="button"
+            className="btn-subtle-pill"
+            onClick={() => onReveal(entity.entryId)}
+            data-testid="inventory-detail-reveal"
+          >
+            <FolderOpen size={13} />
+            <span>{revealLabel}</span>
+          </button>
+          <button
+            type="button"
+            className="btn-subtle-pill"
+            onClick={() => onCopyPath(entity.path)}
+            data-testid="inventory-detail-copy-path"
+          >
+            <Copy size={13} />
+            <span>{t('inventory.action.copyPath')}</span>
+          </button>
+        </div>
+
+        <div className="inventory-meta-grid">
+          <div className="inventory-meta-item is-wide">
+            <span className="inventory-meta-label">{t('inventory.detail.path')}</span>
+            <span className="inventory-meta-value mono-path">{entity.path}</span>
+          </div>
+          <div className="inventory-meta-item">
+            <span className="inventory-meta-label">{t('inventory.detail.size')}</span>
+            <span className="inventory-meta-value mono-num">{formatBytes(entity.sizeBytes)}</span>
+          </div>
+          <div className="inventory-meta-item">
+            <span className="inventory-meta-label">{t('inventory.detail.reclaimable')}</span>
+            <span className="inventory-meta-value mono-num">{formatBytes(entity.reclaimableBytes)}</span>
+          </div>
+          <div className="inventory-meta-item">
+            <span className="inventory-meta-label">{t('inventory.detail.fileCount')}</span>
+            <span className="inventory-meta-value mono-num">{entity.fileCount}</span>
+          </div>
+          <div className="inventory-meta-item">
+            <span className="inventory-meta-label">{t('inventory.detail.modifiedAt')}</span>
+            <span className="inventory-meta-value mono-num">
+              {formatShortDateTime(entity.modifiedAt, locale)}
+            </span>
+          </div>
+        </div>
+
+        {totalSharedInFocus > 0 ? (
+          <div className="inventory-hint-box" data-testid="inventory-shared-bytes-hint">
+            <Info size={14} style={{ color: 'var(--text-link)', flexShrink: 0, marginTop: 1 }} />
+            <span>{t('inventory.detail.sharedBytesHint', { size: formatBytes(totalSharedInFocus) })}</span>
+          </div>
+        ) : null}
+
+        {entity.depsMissing.length > 0 ? (
+          <section className="inventory-section">
+            <h4 className="inventory-section-title">{t('inventory.detail.depsMissingTitle')}</h4>
+            <div className="inventory-row-chips">
+              {entity.depsMissing.map((dep) => (
+                <span key={dep} className="inventory-badge is-warn">
+                  {dep}
+                </span>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        <section className="inventory-section">
+          <h4 className="inventory-section-title">
+            {t('inventory.detail.mountsTitle', { count: entity.mounts.length })}
+          </h4>
+          {entity.mounts.length === 0 ? (
+            <span className="inventory-meta-label">{t('inventory.detail.noMounts')}</span>
+          ) : (
+            <div className="inventory-member-list">
+              {entity.mounts.map((mount) => (
+                <div key={mount.entryId} className="inventory-member-card">
+                  <div className="inventory-member-top">
+                    {renderClientChip(mount.clientId)}
+                    <div className="inventory-member-actions">
+                      <button
+                        type="button"
+                        className="row-action-btn"
+                        title={revealLabel}
+                        aria-label={revealLabel}
+                        onClick={() => onReveal(mount.entryId)}
+                      >
+                        <FolderOpen size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        className="row-action-btn"
+                        title={t('inventory.action.copyPath')}
+                        aria-label={t('inventory.action.copyPath')}
+                        onClick={() => onCopyPath(mount.path)}
+                      >
+                        <Copy size={12} />
+                      </button>
+                    </div>
+                  </div>
+                  <span className="inventory-member-path mono-path">{mount.path}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {group && groupMembers.length > 1 ? (
+          <section className="inventory-section" data-testid="inventory-group-breakdown">
+            <h4 className="inventory-section-title">
+              <span>{t('inventory.detail.groupTitle')}</span>
+              <span className="inventory-badge mono-num">
+                {t('inventory.group.count', { count: groupMembers.length })}
+              </span>
+              {group.switchedForDependents ? (
+                <span className="inventory-badge is-accent">
+                  {t('inventory.badge.dependentSwitch')}
+                </span>
+              ) : null}
+            </h4>
+
+            <div className="inventory-member-list">
+              {groupMembers.map((member) => {
+                const isKept = group.keptEntityId === member.entryId;
+                const isRemovable = group.removableEntityIds.includes(member.entryId);
+                const isProtected = !isKept && !isRemovable;
+                return (
+                  <div
+                    key={member.entryId}
+                    className={`inventory-member-card ${member.entryId === entity.entryId ? 'is-current' : ''}`}
+                    data-testid={`inventory-group-member-${member.entryId}`}
+                  >
+                    <div className="inventory-member-top">
+                      <div className="inventory-row-chips">
+                        {renderClientChip(member.clientId)}
+                        {isKept ? (
+                          <span className="inventory-badge is-good">
+                            <ShieldCheck size={11} />
+                            {t('inventory.detail.keptLabel')}
+                          </span>
+                        ) : isRemovable ? (
+                          <span className="inventory-badge is-warn">
+                            {t('inventory.detail.removableLabel')}
+                          </span>
+                        ) : (
+                          <span className="inventory-badge is-accent">
+                            <Lock size={11} />
+                            {t('inventory.detail.protectedLabel')}
+                          </span>
+                        )}
+                        {member.managedByLock ? (
+                          <span className="inventory-badge is-accent">
+                            {t('inventory.badge.lockManaged')}
+                          </span>
+                        ) : null}
+                        {member.dependentMountCount > 0 ? (
+                          <span className="inventory-badge">
+                            {isProtected
+                              ? t('inventory.detail.protectedDependents', { count: member.dependentMountCount })
+                              : t('inventory.badge.dependentMounts', { count: member.dependentMountCount })}
+                          </span>
+                        ) : null}
+                      </div>
+                      <span className="inventory-row-size mono-num">{formatBytes(member.sizeBytes)}</span>
+                    </div>
+                    <span className="inventory-member-path mono-path">{member.path}</span>
+                    <div className="inventory-member-actions">
+                      <button
+                        type="button"
+                        className="row-action-btn"
+                        title={revealLabel}
+                        aria-label={revealLabel}
+                        onClick={() => onReveal(member.entryId)}
+                      >
+                        <FolderOpen size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        className="row-action-btn"
+                        title={t('inventory.action.copyPath')}
+                        aria-label={t('inventory.action.copyPath')}
+                        onClick={() => onCopyPath(member.path)}
+                      >
+                        <Copy size={12} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        ) : null}
+      </aside>
+    );
+  };
+
+  return (
+    <div className="inventory-root" data-testid="inventory-view">
+      <div className="inventory-header">
+        <div className="inventory-header-top">
+          <div className="inventory-title-group">
+            <div className="inventory-title-row">
+              <h1 className="inventory-title">{t('inventory.title')}</h1>
+              <span className="inventory-badge">{t('inventory.badge.readOnly')}</span>
+            </div>
+            <p className="inventory-subtitle">{t('inventory.subtitle')}</p>
+          </div>
+          <div className="inventory-header-actions">
+            <button
+              type="button"
+              className="btn-subtle-pill"
+              onClick={onRefresh}
+              disabled={loading}
+              data-testid="inventory-refresh-btn"
+            >
+              <RefreshCw size={13} className={loading ? 'inventory-spin' : undefined} />
+              <span>{loading ? t('inventory.refreshing') : t('inventory.refresh')}</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="inventory-controls-row">
+          <div className="segmented-track" role="tablist" aria-label={t('inventory.title')}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'skills'}
+              className={`segmented-btn ${activeTab === 'skills' ? 'active' : ''}`}
+              onClick={() => setActiveTab('skills')}
+              data-testid="inventory-tab-skills"
+            >
+              <span>{t('inventory.tab.skills')}</span>
+              <span className="inventory-tab-count mono-num">
+                {entities.length + unlinkedMounts.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'mcp'}
+              className={`segmented-btn ${activeTab === 'mcp' ? 'active' : ''}`}
+              onClick={() => setActiveTab('mcp')}
+              data-testid="inventory-tab-mcp"
+            >
+              <span>{t('inventory.tab.mcp')}</span>
+              <span className="inventory-tab-count mono-num">{mcpServers.length}</span>
+            </button>
+          </div>
+        </div>
+
+        {activeTab === 'skills' && data ? (
+          <>
+            <div className="inventory-summary-bar" data-testid="inventory-summary-bar">
+              <div className="inventory-stat-card">
+                <span className="inventory-stat-label">{t('inventory.summary.skills')}</span>
+                <span className="inventory-stat-value mono-num">{summaryStats.skillsCount}</span>
+              </div>
+              <div className="inventory-stat-card">
+                <span className="inventory-stat-label">{t('inventory.summary.mounts')}</span>
+                <span className="inventory-stat-value mono-num">{summaryStats.mountsCount}</span>
+              </div>
+              <div className="inventory-stat-card">
+                <span className="inventory-stat-label">{t('inventory.summary.duplicateCopies')}</span>
+                <span
+                  className={`inventory-stat-value mono-num ${summaryStats.duplicateGroups > 0 ? 'is-warn' : ''}`}
+                >
+                  {summaryStats.duplicateGroups}
+                </span>
+              </div>
+              <div className="inventory-stat-card">
+                <span className="inventory-stat-label">{t('inventory.summary.dangling')}</span>
+                <span
+                  className={`inventory-stat-value mono-num ${summaryStats.unlinkedCount > 0 ? 'is-warn' : ''}`}
+                >
+                  {summaryStats.unlinkedCount}
+                </span>
+              </div>
+              <div className="inventory-stat-card">
+                <span className="inventory-stat-label">{t('inventory.summary.reclaimable')}</span>
+                <span className="inventory-stat-value mono-num is-accent">
+                  {formatBytes(summaryStats.reclaimableBytes)}
+                </span>
+              </div>
+            </div>
+
+            {rejectedSources.length > 0 ? (
+              <div className="inventory-rejected-banner" data-testid="inventory-rejected-banner">
+                <div className="inventory-rejected-head">
+                  <AlertTriangle size={14} style={{ color: 'var(--text-review)', flexShrink: 0 }} />
+                  <span className="inventory-rejected-title">
+                    {t('inventory.rejected.bannerTitle', { count: rejectedSources.length })}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn-subtle-pill"
+                    onClick={() => setRejectedExpanded((prev) => !prev)}
+                    data-testid="inventory-rejected-toggle"
+                  >
+                    <span>
+                      {rejectedExpanded
+                        ? t('inventory.rejected.toggleHide')
+                        : t('inventory.rejected.toggleShow')}
+                    </span>
+                    {rejectedExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                  </button>
+                </div>
+
+                {rejectedExpanded ? (
+                  <div className="inventory-rejected-list" data-testid="inventory-rejected-list">
+                    {rejectedSources.map((src, idx) => (
+                      <div key={`${src.clientId}-${src.rawPath}-${idx}`} className="inventory-rejected-item">
+                        <span className="inventory-rejected-path mono-path">
+                          {localizeClientName(src.clientId, src.clientId)} · {src.rawPath}
+                        </span>
+                        <span className="inventory-rejected-reason">
+                          {localizeRejectedInventorySourceReason(src, translator)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            <div className="inventory-controls-row">
+              <div className="segmented-track">
+                <button
+                  type="button"
+                  className={`segmented-btn ${statusFilter === 'all' ? 'active' : ''}`}
+                  onClick={() => setStatusFilter('all')}
+                  data-testid="inventory-filter-all"
+                >
+                  {t('inventory.filter.all')}
+                </button>
+                <button
+                  type="button"
+                  className={`segmented-btn ${statusFilter === 'duplicates' ? 'active' : ''}`}
+                  onClick={() => setStatusFilter('duplicates')}
+                  data-testid="inventory-filter-duplicates"
+                >
+                  {t('inventory.filter.duplicateCopies')}
+                </button>
+                <button
+                  type="button"
+                  className={`segmented-btn ${statusFilter === 'dangling' ? 'active' : ''}`}
+                  onClick={() => setStatusFilter('dangling')}
+                  data-testid="inventory-filter-dangling"
+                >
+                  {t('inventory.filter.unlinked')}
+                </button>
+              </div>
+
+              <select
+                className="inventory-client-select"
+                value={clientFilter}
+                onChange={(e) => setClientFilter(e.target.value)}
+                aria-label={t('inventory.filter.clientAll')}
+                data-testid="inventory-filter-client"
+              >
+                <option value="">{t('inventory.filter.clientAll')}</option>
+                {availableClients.map((cid) => (
+                  <option key={cid} value={cid}>
+                    {localizeClientName(cid, cid)}
+                  </option>
+                ))}
+              </select>
+
+              <div className="inventory-search-box">
+                <Search size={13} style={{ flexShrink: 0 }} />
+                <input
+                  type="search"
+                  className="inventory-search-input"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={t('inventory.searchPlaceholder')}
+                  aria-label={t('inventory.searchPlaceholder')}
+                  data-testid="inventory-search-input"
+                />
+              </div>
+            </div>
+          </>
+        ) : null}
+      </div>
+
+      {activeTab === 'mcp' ? (
+        <div className="inventory-empty-stage" data-testid="inventory-mcp-placeholder">
+          <Server size={30} style={{ color: 'var(--chart-4)' }} />
+          <h2 className="inventory-empty-title">{t('inventory.mcp.comingSoonTitle')}</h2>
+          <p className="inventory-empty-hint">{t('inventory.mcp.comingSoonHint')}</p>
+        </div>
+      ) : loading && !data ? (
+        <div className="inventory-empty-stage" data-testid="inventory-loading">
+          <RefreshCw size={24} className="inventory-spin" style={{ color: 'var(--chart-4)' }} />
+          <p className="inventory-empty-hint">{t('inventory.loading')}</p>
+        </div>
+      ) : allRows.length === 0 ? (
+        <div className="inventory-empty-stage" data-testid="inventory-empty-skills">
+          <Blocks size={28} style={{ color: 'var(--text-tertiary)' }} />
+          <h2 className="inventory-empty-title">{t('inventory.empty.skillsTitle')}</h2>
+          <p className="inventory-empty-hint">{t('inventory.empty.skillsHint')}</p>
+        </div>
+      ) : filteredRows.length === 0 ? (
+        <div className="inventory-empty-stage" data-testid="inventory-empty-matches">
+          <Search size={26} style={{ color: 'var(--text-tertiary)' }} />
+          <h2 className="inventory-empty-title">{t('inventory.empty.noMatchesTitle')}</h2>
+          <p className="inventory-empty-hint">{t('inventory.empty.noMatchesHint')}</p>
+          {hasActiveFilters ? (
+            <button
+              type="button"
+              className="btn-subtle-pill"
+              onClick={resetFilters}
+              data-testid="inventory-reset-filters"
+            >
+              {t('inventory.resetFilters')}
+            </button>
+          ) : null}
+        </div>
+      ) : (
+        <div className="inventory-body">
+          <div className="inventory-list-pane">
+            <div
+              ref={listScrollRef}
+              className="inventory-list-viewport"
+              data-testid="inventory-list-viewport"
+            >
+              <div
+                className="inventory-virtual-inner"
+                style={{ height: virtualizer.getTotalSize() }}
+              >
+                {virtualizer.getVirtualItems().map((virtualItem) => {
+                  const row = filteredRows[virtualItem.index];
+                  if (!row) return null;
+                  const isSelected = selectedRow?.entryId === row.entryId;
+
+                  if (row.kind === 'unlinked') {
+                    const { mount } = row;
+                    const isDangling = mount.kind === 'dangling';
+                    return (
+                      <div
+                        key={virtualItem.key}
+                        data-index={virtualItem.index}
+                        ref={virtualizer.measureElement}
+                        className="inventory-virtual-row"
+                        style={{ transform: `translateY(${virtualItem.start}px)` }}
+                      >
+                        <button
+                          type="button"
+                          className={`inventory-row-btn ${isSelected ? 'is-selected' : ''}`}
+                          onClick={() => setSelectedEntryId(row.entryId)}
+                          data-testid={`inventory-row-${row.entryId}`}
+                        >
+                          <div className="inventory-row-top">
+                            <div className="inventory-row-title-wrap">
+                              <span className="inventory-row-name">{mount.name}</span>
+                              <span className={`inventory-badge ${isDangling ? 'is-risk' : 'is-warn'}`}>
+                                {isDangling
+                                  ? t('inventory.badge.dangling')
+                                  : t('inventory.badge.unresolved')}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="inventory-row-chips">
+                            {renderClientChip(mount.clientId)}
+                          </div>
+                          <MiddleEllipsisPath
+                            className="inventory-row-path"
+                            path={abbreviatePath(mount.path, platform)}
+                            fullPath={mount.path}
+                          />
+                        </button>
+                      </div>
+                    );
+                  }
+
+                  const { entity, group } = row;
+                  const uniqueClientIds = Array.from(
+                    new Set([entity.clientId, ...entity.mounts.map((m) => m.clientId)]),
+                  );
+
+                  return (
+                    <div
+                      key={virtualItem.key}
+                      data-index={virtualItem.index}
+                      ref={virtualizer.measureElement}
+                      className="inventory-virtual-row"
+                      style={{ transform: `translateY(${virtualItem.start}px)` }}
+                    >
+                      <button
+                        type="button"
+                        className={`inventory-row-btn ${isSelected ? 'is-selected' : ''}`}
+                        onClick={() => setSelectedEntryId(row.entryId)}
+                        data-testid={`inventory-row-${row.entryId}`}
+                      >
+                        <div className="inventory-row-top">
+                          <div className="inventory-row-title-wrap">
+                            <span className="inventory-row-name">{entity.name}</span>
+                            {renderGroupBadge(group)}
+                            {entity.managedByLock ? (
+                              <span className="inventory-badge is-accent">
+                                <Lock size={10} />
+                                {t('inventory.badge.lockManaged')}
+                              </span>
+                            ) : null}
+                          </div>
+                          <span className="inventory-row-size mono-num">
+                            {formatBytes(entity.sizeBytes)}
+                          </span>
+                        </div>
+                        <div className="inventory-row-chips">
+                          {uniqueClientIds.map((cid) => renderClientChip(cid))}
+                        </div>
+                        <MiddleEllipsisPath
+                          className="inventory-row-path"
+                          path={abbreviatePath(entity.path, platform)}
+                          fullPath={entity.path}
+                        />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {renderDetailPanel()}
+        </div>
+      )}
+    </div>
+  );
+}

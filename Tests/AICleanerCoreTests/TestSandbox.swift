@@ -1,4 +1,9 @@
 import Foundation
+import XCTest
+@testable import AICleanerCore
+#if os(Windows)
+import CPlatformSupport
+#endif
 
 /// 测试专用隔离沙箱：在系统临时目录下构造独立假 Home 目录，严禁触碰宿主机真实用户目录。
 final class TestSandbox {
@@ -40,6 +45,21 @@ final class TestSandbox {
             try fileManager.setAttributes([.modificationDate: modifiedAt], ofItemAtPath: fileURL.path)
         }
         return fileURL.standardizedFileURL
+    }
+
+    /// 创建指向 `target` 的硬链接。Windows 上 `FileManager.linkItem` 实际创建的是符号链接而非硬链接，
+    /// 因此必须直接调用 Win32 `CreateHardLinkW` 才能得到真实的 `NumberOfLinks > 1`。
+    @discardableResult
+    func createHardLink(at linkURL: URL, to target: URL) throws -> URL {
+        let linkPath = PlatformPath.fileSystemPath(for: linkURL)
+        let targetPath = PlatformPath.fileSystemPath(for: target)
+        try fileManager.createDirectory(at: linkURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        #if os(Windows)
+        XCTAssertTrue(aicl_windows_create_hard_link(linkPath, targetPath), "CreateHardLinkW failed for \(linkPath)")
+        #else
+        try fileManager.linkItem(atPath: targetPath, toPath: linkPath)
+        #endif
+        return linkURL.standardizedFileURL
     }
 
     @discardableResult

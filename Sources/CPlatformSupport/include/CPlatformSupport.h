@@ -60,6 +60,8 @@ typedef struct {
     int64_t created_sec;
     int32_t created_nsec;
     bool is_hidden_or_system;
+    bool has_link_count;
+    uint32_t link_count;
     int32_t error_code;
 } aicl_file_identity_t;
 
@@ -77,6 +79,7 @@ int32_t aicl_current_principal(uint32_t *out_uid, char *out_sid, size_t sid_cap)
 aicl_disk_capacity_t aicl_disk_capacity(const char *utf8_path);
 bool aicl_has_active_file_lock(const char *utf8_path);
 int32_t aicl_resolve_real_path(const char *utf8_path, char *out_buf, size_t out_cap);
+int32_t aicl_read_link(const char *utf8_path, char *out_buf, size_t out_cap);
 int32_t aicl_get_env(const char *utf8_name, char *out_buf, size_t out_cap);
 int32_t aicl_get_known_path(int32_t kind, char *out_buf, size_t out_cap);
 
@@ -106,6 +109,7 @@ int32_t aicl_windows_move_to_trash(
 );
 
 bool aicl_windows_create_junction(const char *utf8_link_path, const char *utf8_target_path);
+bool aicl_windows_create_hard_link(const char *utf8_link_path, const char *utf8_target_path);
 int32_t aicl_windows_lock_file_exclusive(const char *utf8_path, void **out_handle);
 void aicl_windows_unlock_file(void *handle);
 

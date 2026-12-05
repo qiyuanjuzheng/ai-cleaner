@@ -4,16 +4,18 @@ import { CoreClient, type CoreTransport } from './client';
 
 function makeClient(response: unknown) {
   const request = vi.fn(async () => response);
+  const revealInventoryItem = vi.fn(async () => {});
   const transport = {
     request,
     onNotification: () => () => {},
     onMenuAction: () => () => {},
     revealScanItem: async () => {},
     revealExcludedItem: async () => {},
+    revealInventoryItem,
     pickDirectory: async () => null,
     getHostPlatform: async () => 'macos' as const,
   } as unknown as CoreTransport;
-  return { client: new CoreClient(transport), request };
+  return { client: new CoreClient(transport), request, revealInventoryItem };
 }
 
 describe('CoreClient handshake', () => {
@@ -70,5 +72,29 @@ describe('CoreClient settings', () => {
     const { client, request } = makeClient({ appearanceMode: 'system' });
     await client.setSettings({ appearanceMode: 'system' });
     expect(request).toHaveBeenCalledWith('settings.set', { appearanceMode: 'system' });
+  });
+});
+
+describe('CoreClient inventory', () => {
+  it('calls inventory.list with empty params', async () => {
+    const snapshot = {
+      revision: 1,
+      generatedAt: '2026-12-04T15:00:00Z',
+      sources: [],
+      rejectedSources: [],
+      skillEntities: [],
+      unlinkedMounts: [],
+      groups: [],
+      mcpServers: [],
+    };
+    const { client, request } = makeClient(snapshot);
+    await expect(client.listInventory()).resolves.toEqual(snapshot);
+    expect(request).toHaveBeenCalledWith('inventory.list', {});
+  });
+
+  it('forwards revealInventoryItem to the transport', async () => {
+    const { client, revealInventoryItem } = makeClient({});
+    await client.revealInventoryItem('ent-1');
+    expect(revealInventoryItem).toHaveBeenCalledWith('ent-1');
   });
 });

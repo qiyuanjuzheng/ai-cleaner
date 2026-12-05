@@ -7,6 +7,10 @@ export interface SandboxFixtureInfo {
   projectName: string;
   safeCustomDir: string;
   blockedRootDir: string;
+  sharedDemoSkillDir: string;
+  claudeDemoSkillDir: string;
+  cursorDemoSkillMountPath: string;
+  brokenLinkPath: string;
 }
 
 export interface E2EBridgeHandle {

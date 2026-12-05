@@ -1,0 +1,428 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { LocaleProvider } from '../i18n';
+import type { InventoryListResponse, SkillEntityDTO, UnlinkedSkillMountDTO } from '../rpc/types';
+import { InventoryView } from './InventoryView';
+
+function makeEntity(overrides: Partial<SkillEntityDTO> = {}): SkillEntityDTO {
+  return {
+    entryId: 'ent-1',
+    sourceId: 'src-agents',
+    clientId: 'agents',
+    entityKey: { volumeId: 1, fileId: 101, fileIdHigh: 0 },
+    name: 'code-review',
+    description: 'Automated code review checklist',
+    version: '1.2.0',
+    path: '/Users/demo/.agents/skills/code-review',
+    sizeBytes: 24_000,
+    reclaimableBytes: 0,
+    sharedBytes: 0,
+    fileCount: 4,
+    modifiedAt: '2026-12-01T10:00:00Z',
+    contentHash: 'hash-code-review',
+    trust: 'builtIn',
+    allowsCleanup: true,
+    managedByLock: false,
+    mounts: [
+      {
+        entryId: 'mnt-cursor-1',
+        sourceId: 'src-cursor',
+        clientId: 'cursor',
+        name: 'code-review',
+        path: '/Users/demo/.cursor/skills/code-review',
+        targetPath: '/Users/demo/.agents/skills/code-review',
+        trust: 'builtIn',
+        allowsCleanup: true,
+        removable: true,
+      },
+    ],
+    dependentMountCount: 1,
+    depsMissing: [],
+    removable: false,
+    ...overrides,
+  };
+}
+
+function makeUnlinked(overrides: Partial<UnlinkedSkillMountDTO> = {}): UnlinkedSkillMountDTO {
+  return {
+    entryId: 'unlinked-1',
+    sourceId: 'src-codex',
+    clientId: 'codex',
+    name: 'broken-skill',
+    path: '/Users/demo/.codex/skills/broken-skill',
+    targetPath: '/Users/demo/.agents/skills/deleted-skill',
+    kind: 'dangling',
+    trust: 'builtIn',
+    allowsCleanup: true,
+    removable: true,
+    ...overrides,
+  };
+}
+
+function makeInventoryData(): InventoryListResponse {
+  const keptEntity = makeEntity({
+    entryId: 'ent-dup-kept',
+    sourceId: 'src-agents',
+    clientId: 'agents',
+    entityKey: { volumeId: 1, fileId: 201, fileIdHigh: 0 },
+    name: 'deploy-helper',
+    description: 'Deploy helper skill',
+    path: '/Users/demo/.agents/skills/deploy-helper',
+    sizeBytes: 50_000,
+    reclaimableBytes: 0,
+    sharedBytes: 0,
+    contentHash: 'hash-deploy',
+    mounts: [
+      {
+        entryId: 'mnt-claude-deploy',
+        sourceId: 'src-claude',
+        clientId: 'claude-code',
+        name: 'deploy-helper',
+        path: '/Users/demo/.claude/skills/deploy-helper',
+        targetPath: '/Users/demo/.agents/skills/deploy-helper',
+        trust: 'builtIn',
+        allowsCleanup: true,
+        removable: true,
+      },
+    ],
+    dependentMountCount: 1,
+    removable: false,
+  });
+
+  const removableCopy = makeEntity({
+    entryId: 'ent-dup-removable',
+    sourceId: 'src-cursor',
+    clientId: 'cursor',
+    entityKey: { volumeId: 1, fileId: 202, fileIdHigh: 0 },
+    name: 'deploy-helper',
+    description: 'Deploy helper skill',
+    path: '/Users/demo/.cursor/skills/deploy-helper',
+    sizeBytes: 50_000,
+    reclaimableBytes: 38_000,
+    sharedBytes: 12_000,
+    contentHash: 'hash-deploy',
+    mounts: [],
+    dependentMountCount: 0,
+    removable: true,
+  });
+
+  const lockProtectedCopy = makeEntity({
+    entryId: 'ent-dup-locked',
+    sourceId: 'src-codex',
+    clientId: 'codex',
+    entityKey: { volumeId: 1, fileId: 203, fileIdHigh: 0 },
+    name: 'deploy-helper',
+    description: 'Deploy helper skill',
+    path: '/Users/demo/.codex/skills/deploy-helper',
+    sizeBytes: 50_000,
+    reclaimableBytes: 0,
+    sharedBytes: 0,
+    contentHash: 'hash-deploy',
+    managedByLock: true,
+    mounts: [],
+    dependentMountCount: 0,
+    removable: false,
+  });
+
+  const standaloneEntity = makeEntity({
+    entryId: 'ent-standalone',
+    sourceId: 'src-claude',
+    clientId: 'claude-code',
+    entityKey: { volumeId: 1, fileId: 301, fileIdHigh: 0 },
+    name: 'sql-tuning',
+    description: 'SQL tuning guide',
+    path: '/Users/demo/.claude/skills/sql-tuning',
+    sizeBytes: 15_000,
+    reclaimableBytes: 0,
+    sharedBytes: 0,
+    contentHash: 'hash-sql',
+    mounts: [],
+    dependentMountCount: 0,
+    removable: true,
+  });
+
+  const danglingMount = makeUnlinked({
+    entryId: 'unlinked-dangling',
+    clientId: 'codex',
+    name: 'broken-skill',
+    kind: 'dangling',
+  });
+
+  const unresolvedMount = makeUnlinked({
+    entryId: 'unlinked-unresolved',
+    clientId: 'cursor',
+    name: 'external-skill',
+    path: '/Users/demo/.cursor/skills/external-skill',
+    targetPath: '/opt/company/skills/external-skill',
+    kind: 'unresolved',
+  });
+
+  return {
+    revision: 1,
+    generatedAt: '2026-12-04T12:00:00Z',
+    sources: [
+      {
+        sourceId: 'src-agents',
+        clientId: 'agents',
+        kind: 'skillsRoot',
+        path: '/Users/demo/.agents/skills',
+        trust: 'builtIn',
+        allowsCleanup: true,
+        status: 'ok',
+      },
+    ],
+    rejectedSources: [
+      {
+        clientId: 'bad-plugin',
+        kind: 'skillsRoot',
+        rawPath: '~/Secrets/skills',
+        reason: '盘点路径位于受保护目录：~/Secrets/skills',
+        reasonMessage: {
+          key: 'inventory.source.rejected.unsafeLocation',
+          params: { path: '~/Secrets/skills' },
+        },
+      },
+    ],
+    skillEntities: [keptEntity, removableCopy, lockProtectedCopy, standaloneEntity],
+    unlinkedMounts: [danglingMount, unresolvedMount],
+    groups: [
+      {
+        groupId: 'grp-deploy',
+        name: 'deploy-helper',
+        kind: 'duplicateCopies',
+        entityIds: ['ent-dup-kept', 'ent-dup-removable', 'ent-dup-locked'],
+        keptEntityId: 'ent-dup-kept',
+        removableEntityIds: ['ent-dup-removable'],
+        switchedForDependents: true,
+        reclaimableBytes: 38_000,
+      },
+      {
+        groupId: 'grp-sql',
+        name: 'sql-tuning',
+        kind: 'standalone',
+        entityIds: ['ent-standalone'],
+        keptEntityId: 'ent-standalone',
+        removableEntityIds: [],
+        switchedForDependents: false,
+        reclaimableBytes: 0,
+      },
+    ],
+    mcpServers: [],
+  };
+}
+
+function renderView(
+  overrides: Partial<Parameters<typeof InventoryView>[0]> = {},
+  locale: 'zh-CN' | 'en' = 'zh-CN',
+) {
+  const props: Parameters<typeof InventoryView>[0] = {
+    visible: true,
+    data: makeInventoryData(),
+    loading: false,
+    platform: 'macos',
+    effectiveTheme: 'light',
+    onRefresh: vi.fn(),
+    onReveal: vi.fn(),
+    onCopyPath: vi.fn(),
+    ...overrides,
+  };
+  return {
+    props,
+    ...render(
+      <LocaleProvider initialPreference={locale} systemLanguages={() => [locale]}>
+        <InventoryView {...props} />
+      </LocaleProvider>,
+    ),
+  };
+}
+
+describe('InventoryView', () => {
+  it('renders summary counts, entity rows with client chips, and unlinked dangling/unresolved rows', () => {
+    renderView();
+
+    const summaryBar = screen.getByTestId('inventory-summary-bar');
+    expect(summaryBar).toHaveTextContent('4'); // 4 skill entities
+    expect(summaryBar).toHaveTextContent('38 KB'); // reclaimable bytes
+
+    const keptRow = screen.getByTestId('inventory-row-ent-dup-kept');
+    expect(keptRow).toHaveTextContent('deploy-helper');
+    expect(keptRow).toHaveTextContent('共享技能库');
+    expect(keptRow).toHaveTextContent('claude-code');
+
+    const danglingRow = screen.getByTestId('inventory-row-unlinked-dangling');
+    expect(danglingRow).toHaveTextContent('broken-skill');
+    expect(danglingRow).toHaveTextContent('悬空链接');
+
+    const unresolvedRow = screen.getByTestId('inventory-row-unlinked-unresolved');
+    expect(unresolvedRow).toHaveTextContent('external-skill');
+    expect(unresolvedRow).toHaveTextContent('外部目标');
+  });
+
+  it('filters by all / duplicates / dangling, by client, and by search text', () => {
+    renderView();
+
+    // Status: duplicates
+    fireEvent.click(screen.getByTestId('inventory-filter-duplicates'));
+    expect(screen.getByTestId('inventory-row-ent-dup-kept')).toBeInTheDocument();
+    expect(screen.queryByTestId('inventory-row-ent-standalone')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('inventory-row-unlinked-dangling')).not.toBeInTheDocument();
+
+    // Status: dangling (unlinked)
+    fireEvent.click(screen.getByTestId('inventory-filter-dangling'));
+    expect(screen.getByTestId('inventory-row-unlinked-dangling')).toBeInTheDocument();
+    expect(screen.getByTestId('inventory-row-unlinked-unresolved')).toBeInTheDocument();
+    expect(screen.queryByTestId('inventory-row-ent-dup-kept')).not.toBeInTheDocument();
+
+    // Back to all + filter by client
+    fireEvent.click(screen.getByTestId('inventory-filter-all'));
+    fireEvent.change(screen.getByTestId('inventory-filter-client'), { target: { value: 'cursor' } });
+    expect(screen.getByTestId('inventory-row-ent-dup-removable')).toBeInTheDocument();
+    expect(screen.getByTestId('inventory-row-unlinked-unresolved')).toBeInTheDocument();
+    expect(screen.queryByTestId('inventory-row-ent-standalone')).not.toBeInTheDocument();
+
+    // Reset client + search
+    fireEvent.change(screen.getByTestId('inventory-filter-client'), { target: { value: '' } });
+    fireEvent.change(screen.getByTestId('inventory-search-input'), { target: { value: 'sql-tuning' } });
+    expect(screen.getByTestId('inventory-row-ent-standalone')).toBeInTheDocument();
+    expect(screen.queryByTestId('inventory-row-ent-dup-kept')).not.toBeInTheDocument();
+  });
+
+  it('shows kept vs removable vs protected breakdown and sharedBytes hint when selecting a duplicate group', () => {
+    renderView();
+
+    fireEvent.click(screen.getByTestId('inventory-row-ent-dup-removable'));
+
+    const detail = screen.getByTestId('inventory-detail-panel');
+    expect(detail).toHaveTextContent('保留项');
+    expect(detail).toHaveTextContent('可移除副本');
+    expect(detail).toHaveTextContent('受保护');
+    expect(detail).toHaveTextContent('锁文件托管');
+    expect(detail).toHaveTextContent('已为依赖挂载切换保留项');
+    expect(screen.getByTestId('inventory-shared-bytes-hint')).toHaveTextContent('12 KB');
+  });
+
+  it('lists rejected source paths and localized reasons in the collapsible banner', () => {
+    renderView({}, 'en');
+
+    const banner = screen.getByTestId('inventory-rejected-banner');
+    expect(banner).toHaveTextContent('Skipped 1 unsafe inventory source');
+
+    fireEvent.click(screen.getByTestId('inventory-rejected-toggle'));
+    const list = screen.getByTestId('inventory-rejected-list');
+    expect(list).toHaveTextContent('~/Secrets/skills');
+    expect(list).toHaveTextContent('Inventory path is inside a protected directory: ~/Secrets/skills');
+  });
+
+  it('calls onReveal(entryId) with entryId (never a path) and onCopyPath with path', () => {
+    const onReveal = vi.fn();
+    const onCopyPath = vi.fn();
+    renderView({ onReveal, onCopyPath });
+
+    fireEvent.click(screen.getByTestId('inventory-row-ent-standalone'));
+    const detail = screen.getByTestId('inventory-detail-panel');
+
+    fireEvent.click(within(detail).getByTestId('inventory-detail-reveal'));
+    expect(onReveal).toHaveBeenCalledTimes(1);
+    expect(onReveal).toHaveBeenCalledWith('ent-standalone');
+
+    fireEvent.click(within(detail).getByTestId('inventory-detail-copy-path'));
+    expect(onCopyPath).toHaveBeenCalledTimes(1);
+    expect(onCopyPath).toHaveBeenCalledWith('/Users/demo/.claude/skills/sql-tuning');
+  });
+
+  it('contains zero deletion/cleanup action buttons in M1', () => {
+    renderView();
+    fireEvent.click(screen.getByTestId('inventory-row-ent-dup-removable'));
+
+    const buttons = screen.getAllByRole('button');
+    for (const btn of buttons) {
+      const text = `${btn.textContent ?? ''} ${btn.getAttribute('aria-label') ?? ''} ${btn.getAttribute('title') ?? ''}`;
+      expect(text).not.toMatch(/删除|移入废纸篓|清理|卸载|delete|trash|clean|remove|uninstall/i);
+    }
+  });
+
+  it('renders disk-derived HTML/URLs as plain text and shows M2 placeholder on MCP tab', () => {
+    const data = makeInventoryData();
+    data.skillEntities[3] = {
+      ...data.skillEntities[3],
+      name: '<img src=x onerror=alert(1)>',
+      description: 'Visit https://evil.example/payload for details',
+    };
+    const { container } = renderView({ data });
+
+    fireEvent.click(screen.getByTestId('inventory-row-ent-standalone'));
+    const detail = screen.getByTestId('inventory-detail-panel');
+    expect(detail).toHaveTextContent('<img src=x onerror=alert(1)>');
+    expect(detail).toHaveTextContent('Visit https://evil.example/payload for details');
+    expect(container.querySelectorAll('a').length).toBe(0);
+    expect(container.querySelectorAll('img[src="x"]').length).toBe(0);
+
+    fireEvent.click(screen.getByTestId('inventory-tab-mcp'));
+    expect(screen.getByTestId('inventory-mcp-placeholder')).toBeInTheDocument();
+  });
+
+  it('dynamically measures wrapped virtual rows so taller rows do not overlap the next row', ({ onTestFinished }) => {
+    const origGetRect = Element.prototype.getBoundingClientRect;
+    const rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.classList.contains('inventory-virtual-row') && this.getAttribute('data-index') === '0') {
+        return {
+          width: 480,
+          height: 132,
+          top: 0,
+          left: 0,
+          right: 480,
+          bottom: 132,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        } as DOMRect;
+      }
+      return origGetRect.call(this);
+    });
+    onTestFinished(() => rectSpy.mockRestore());
+
+    const { container } = renderView();
+    const row0 = container.querySelector('.inventory-virtual-row[data-index="0"]') as HTMLElement | null;
+    const row1 = container.querySelector('.inventory-virtual-row[data-index="1"]') as HTMLElement | null;
+    expect(row0).not.toBeNull();
+    expect(row1).not.toBeNull();
+    expect(row1?.style.transform).toBe('translateY(132px)');
+  });
+
+  it('preserves per-entry measured heights when filtering moves a taller row to index 0', ({ onTestFinished }) => {
+    const origGetRect = Element.prototype.getBoundingClientRect;
+    const rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.classList.contains('inventory-virtual-row')) {
+        const isRemovableRow = this.querySelector('[data-testid="inventory-row-ent-dup-removable"]') !== null;
+        const height = isRemovableRow ? 140 : 84;
+        return {
+          width: 480,
+          height,
+          top: 0,
+          left: 0,
+          right: 480,
+          bottom: height,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        } as DOMRect;
+      }
+      return origGetRect.call(this);
+    });
+    onTestFinished(() => rectSpy.mockRestore());
+
+    const { container } = renderView();
+    // Before filtering: index 0 is ent-dup-kept (84px), index 1 is ent-dup-removable (140px)
+    const beforeRow1 = container.querySelector('.inventory-virtual-row[data-index="1"]') as HTMLElement | null;
+    expect(beforeRow1?.style.transform).toBe('translateY(84px)');
+
+    // Filter to cursor: ent-dup-removable (140px) moves to index 0, unlinked-unresolved moves to index 1
+    fireEvent.change(screen.getByTestId('inventory-filter-client'), { target: { value: 'cursor' } });
+
+    const afterRow0 = container.querySelector('.inventory-virtual-row[data-index="0"]') as HTMLElement | null;
+    const afterRow1 = container.querySelector('.inventory-virtual-row[data-index="1"]') as HTMLElement | null;
+    expect(afterRow0?.querySelector('[data-testid="inventory-row-ent-dup-removable"]')).not.toBeNull();
+    expect(afterRow1?.querySelector('[data-testid="inventory-row-unlinked-unresolved"]')).not.toBeNull();
+    expect(afterRow1?.style.transform).toBe('translateY(140px)');
+  });
+});

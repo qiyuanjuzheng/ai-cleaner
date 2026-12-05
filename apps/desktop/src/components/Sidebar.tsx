@@ -1,4 +1,4 @@
-import { EyeOff, FolderGit2, FolderPlus, Puzzle, Shield, Sparkles, TrendingUp, X } from 'lucide-react';
+import { Blocks, EyeOff, FolderGit2, FolderPlus, Puzzle, Shield, Sparkles, TrendingUp, X } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import type { AppExtensionPage, AppSelection } from '../appExtensions';
 import { useI18n } from '../i18n';
@@ -32,6 +32,7 @@ interface SidebarProps {
   onRemoveCustomDir: (id: string) => void;
   historicalFreedBytes: number;
   excludedCount: number;
+  inventoryIssueCount?: number;
   pluginCount?: number;
   diskCapacity: DiskCapacityDTO | null;
   diskUnavailable: boolean;
@@ -52,6 +53,7 @@ export function Sidebar({
   onRemoveCustomDir,
   historicalFreedBytes,
   excludedCount,
+  inventoryIssueCount = 0,
   pluginCount = 0,
   diskCapacity,
   diskUnavailable,
@@ -130,6 +132,23 @@ export function Sidebar({
           {reportSummary && (reportSummary.projectSpaceSizeBytes ?? 0) > 0 ? (
             <span className="sidebar-tile-meta mono-num" data-testid="nav-project-space-meta">
               {formatBytes(reportSummary.projectSpaceSizeBytes ?? 0)}
+            </span>
+          ) : null}
+        </button>
+
+        <button
+          type="button"
+          className={`sidebar-tile ${selection.kind === 'inventory' ? 'selected' : ''}`}
+          style={{ '--tile-tint': 'var(--chart-4)' } as CSSProperties}
+          onClick={() => onSelect({ kind: 'inventory' })}
+          data-testid="nav-inventory"
+          title={t('sidebar.nav.inventoryTitle')}
+        >
+          <Blocks size={16} style={{ color: 'var(--chart-4)', flexShrink: 0 }} />
+          <span className="sidebar-tile-title">{t('sidebar.nav.inventory')}</span>
+          {inventoryIssueCount > 0 ? (
+            <span className="sidebar-tile-meta mono-num" data-testid="nav-inventory-badge">
+              {inventoryIssueCount}
             </span>
           ) : null}
         </button>

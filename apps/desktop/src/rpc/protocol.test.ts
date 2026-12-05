@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 const repoRoot = path.resolve(__dirname, '../../../..');
 const schemaPath = path.join(repoRoot, 'protocol/rpc-v1.schema.json');
+const inventorySchemaPath = path.join(repoRoot, 'protocol/inventory-v1.schema.json');
 const fixturesPath = path.join(repoRoot, 'protocol/fixtures/rpc-v1-samples.json');
 const rustSidecarPath = path.join(repoRoot, 'apps/desktop/src-tauri/src/sidecar.rs');
 
@@ -181,6 +182,8 @@ describe('RPC v1 schema and cross-language contract conformance', () => {
     expect(rustMethods).toContain('repoRoots.validate');
     expect(rustMethods).toContain('repoRoots.add');
     expect(rustMethods).toContain('repoRoots.remove');
+    expect(rustMethods).toContain('inventory.list');
+    expect(rustMethods).toContain('inventory.resolvePath');
   });
 
   it('validates repoRoots.* requests and worktrees query/selection scopes', () => {
@@ -214,5 +217,125 @@ describe('RPC v1 schema and cross-language contract conformance', () => {
     for (const req of invalidRequests) {
       expect(validate(req), JSON.stringify(req)).toBe(false);
     }
+  });
+
+  it('validates inventory.list and inventory.resolvePath requests and inventory-v1 response DTOs', () => {
+    const validRequests = [
+      { jsonrpc: '2.0', id: 300, method: 'inventory.list' },
+      { jsonrpc: '2.0', id: 301, method: 'inventory.list', params: {} },
+      { jsonrpc: '2.0', id: 302, method: 'inventory.resolvePath', params: { entryId: 'abc123' } },
+    ];
+    for (const req of validRequests) {
+      expect(validate(req), `${req.method}: ${JSON.stringify(validate.errors)}`).toBe(true);
+    }
+
+    const invalidRequests = [
+      { jsonrpc: '2.0', id: 310, method: 'inventory.list', params: { extra: true } },
+      { jsonrpc: '2.0', id: 311, method: 'inventory.resolvePath' },
+      { jsonrpc: '2.0', id: 312, method: 'inventory.resolvePath', params: {} },
+      { jsonrpc: '2.0', id: 313, method: 'inventory.resolvePath', params: { entryId: '' } },
+      { jsonrpc: '2.0', id: 314, method: 'inventory.resolvePath', params: { entryId: 'abc123', extra: 1 } },
+    ];
+    for (const req of invalidRequests) {
+      expect(validate(req), JSON.stringify(req)).toBe(false);
+    }
+
+    const inventorySchema = JSON.parse(fs.readFileSync(inventorySchemaPath, 'utf8'));
+    const validateInventory = ajv.compile(inventorySchema);
+
+    const sampleSnapshot = {
+      revision: 1,
+      generatedAt: '2026-12-04T14:51:08Z',
+      sources: [
+        {
+          sourceId: 'src-1',
+          clientId: 'agents',
+          kind: 'skillsRoot',
+          path: '/Users/demo/.agents/skills',
+          trust: 'builtIn',
+          allowsCleanup: true,
+          status: 'ok',
+        },
+      ],
+      rejectedSources: [
+        {
+          clientId: 'codex',
+          kind: 'skillsRoot',
+          rawPath: '{home}/.codex/skills',
+          reason: 'skillsRoot 路径不是目录：{home}/.codex/skills',
+          reasonMessage: {
+            key: 'inventory.source.rejected.notDirectory',
+            params: { path: '{home}/.codex/skills' },
+          },
+        },
+      ],
+      skillEntities: [
+        {
+          entryId: 'ent-1',
+          sourceId: 'src-1',
+          clientId: 'agents',
+          entityKey: { volumeId: 16777234, fileId: 123456, fileIdHigh: 0 },
+          name: 'shared-skill',
+          description: 'Shared test skill',
+          version: '1.0.0',
+          path: '/Users/demo/.agents/skills/shared-skill',
+          sizeBytes: 128,
+          reclaimableBytes: 128,
+          sharedBytes: 0,
+          fileCount: 1,
+          modifiedAt: '2026-12-04T14:50:00Z',
+          contentHash: 'deadbeef',
+          trust: 'builtIn',
+          allowsCleanup: true,
+          managedByLock: false,
+          mounts: [
+            {
+              entryId: 'mnt-1',
+              sourceId: 'src-2',
+              clientId: 'claude-code',
+              name: 'shared-skill',
+              path: '/Users/demo/.claude/skills/shared-skill',
+              targetPath: '/Users/demo/.agents/skills/shared-skill',
+              trust: 'builtIn',
+              allowsCleanup: true,
+              removable: false,
+            },
+          ],
+          dependentMountCount: 1,
+          depsMissing: [],
+          removable: false,
+        },
+      ],
+      unlinkedMounts: [
+        {
+          entryId: 'unlinked-1',
+          sourceId: 'src-2',
+          clientId: 'claude-code',
+          name: 'broken-link',
+          path: '/Users/demo/.claude/skills/broken-link',
+          targetPath: '/Users/demo/.claude/does-not-exist',
+          kind: 'dangling',
+          trust: 'builtIn',
+          allowsCleanup: true,
+          removable: true,
+        },
+      ],
+      groups: [
+        {
+          groupId: 'grp-1',
+          name: 'shared-skill',
+          kind: 'sharedMounts',
+          entityIds: ['ent-1'],
+          keptEntityId: 'ent-1',
+          removableEntityIds: [],
+          switchedForDependents: false,
+          reclaimableBytes: 0,
+        },
+      ],
+      mcpServers: [],
+    };
+    expect(validateInventory(sampleSnapshot), JSON.stringify(validateInventory.errors)).toBe(true);
+    expect(validateInventory({ path: '/Users/demo/.agents/skills/shared-skill' })).toBe(true);
+    expect(validateInventory({ path: '' })).toBe(false);
   });
 });

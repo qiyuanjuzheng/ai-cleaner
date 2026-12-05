@@ -56,6 +56,33 @@ ROOTS = {
 INSTALL_ROOTS = {**ROOTS, "macos": ROOTS["macos"] | {"applications"}}
 ROOT_PATTERN = re.compile(r"\{([A-Za-z]+)\}/(.+)")
 PARAMETER_PATTERN = re.compile(r"\{\{([A-Za-z][A-Za-z0-9]*)\}\}")
+INVENTORY_MCP_FORMAT_EXTENSIONS = {
+    "json": (".json",),
+    "jsonc": (".json", ".jsonc"),
+    "toml": (".toml",),
+}
+INVENTORY_BLOCKED_FILENAMES = {
+    "auth.json",
+    "credentials.json",
+    "oauth_creds.json",
+    "google_accounts.json",
+    "token.json",
+    "tokens.json",
+    "secrets.json",
+    "secret.json",
+    ".env",
+    ".netrc",
+    ".npmrc",
+    ".pypirc",
+    "cookies",
+    "local state",
+    "login data",
+    "login data for account",
+    "id_rsa",
+    "id_ed25519",
+}
+INVENTORY_BLOCKED_PREFIXES = (".env.", "auth.json.")
+INVENTORY_BLOCKED_EXTENSIONS = (".db", ".sqlite", ".sqlite3", ".db-wal", ".db-shm", ".db-journal", ".env")
 
 
 def read_json_bytes(raw: bytes, label: str) -> Any:
@@ -154,6 +181,35 @@ def split_path(path: str, platform: str, roots: dict[str, set[str]]) -> tuple[st
             if check_part.rstrip(" .") != check_part or any(char in '*?<>|"' for char in check_part):
                 raise ValueError(f"invalid Windows path component in {path!r}")
     return match[1], match[2]
+
+
+def validate_inventory_entry(entry: dict[str, Any], platform: str) -> tuple[str, str]:
+    path = entry["path"]
+    root, relative_path = split_path(path, platform, ROOTS)
+    if "*" in relative_path:
+        raise ValueError(f"inventory path must not contain wildcards: {path!r}")
+    last_component = relative_path.split("/")[-1].lower()
+    kind = entry["kind"]
+    if kind == "skillsRoot":
+        if last_component != "skills":
+            raise ValueError(f"inventory skillsRoot must end with 'skills': {path!r}")
+    elif kind == "mcpConfig":
+        if (
+            last_component in INVENTORY_BLOCKED_FILENAMES
+            or any(last_component.startswith(prefix) for prefix in INVENTORY_BLOCKED_PREFIXES)
+            or any(last_component.endswith(ext) for ext in INVENTORY_BLOCKED_EXTENSIONS)
+        ):
+            raise ValueError(f"inventory mcpConfig targets blocked credential/database file: {path!r}")
+        fmt = entry["format"]
+        allowed_exts = INVENTORY_MCP_FORMAT_EXTENSIONS.get(fmt, ())
+        if not any(last_component.endswith(ext) for ext in allowed_exts):
+            raise ValueError(f"inventory mcpConfig path {path!r} extension does not match format {fmt!r}")
+        for expr in entry["servers"]:
+            if expr.count("*") > 1:
+                raise ValueError(f"inventory mcpConfig servers expression allows at most one '*': {expr!r}")
+    else:
+        raise ValueError(f"unknown inventory kind: {kind!r}")
+    return root, relative_path
 
 
 def render_text(value: str, parameters: dict[str, Any]) -> str:
@@ -394,6 +450,15 @@ def validate_pack(
                         )
                     seen_uninstall_ids.add(item_id)
                     split_path(item["path"], platform, INSTALL_ROOTS)
+
+    inventory = manifest.get("inventory")
+    if inventory:
+        for platform, entries in inventory.items():
+            for inv_entry in entries:
+                try:
+                    validate_inventory_entry(inv_entry, platform)
+                except ValueError as exc:
+                    raise ValueError(f"{pack_dir.name}: inventory.{platform}: {exc}") from exc
 
     i18n_bundles: dict[str, dict[str, Any]] = {}
     for rel_path in sorted(I18N_FILES):

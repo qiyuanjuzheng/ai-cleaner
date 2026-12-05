@@ -20,6 +20,52 @@ public enum PluginLoadStatus: String, Codable, Equatable, Sendable {
     case error
 }
 
+public enum InventorySourceKind: String, Codable, Equatable, Hashable, Sendable {
+    case skillsRoot
+    case mcpConfig
+}
+
+public enum MCPConfigFormat: String, Codable, Equatable, Hashable, Sendable {
+    case json
+    case jsonc
+    case toml
+}
+
+public struct DeclaredInventorySource: Codable, Equatable, Hashable, Sendable {
+    public let kind: InventorySourceKind
+    public let path: String
+    public let format: MCPConfigFormat?
+    public let servers: [String]?
+
+    private enum CodingKeys: String, CodingKey, CaseIterable {
+        case kind
+        case path
+        case format
+        case servers
+    }
+
+    public init(
+        kind: InventorySourceKind,
+        path: String,
+        format: MCPConfigFormat? = nil,
+        servers: [String]? = nil
+    ) {
+        self.kind = kind
+        self.path = path
+        self.format = format
+        self.servers = servers
+    }
+
+    public init(from decoder: Decoder) throws {
+        try ClientPackField.validate(CodingKeys.self, in: decoder)
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.kind = try container.decode(InventorySourceKind.self, forKey: .kind)
+        self.path = try container.decode(String.self, forKey: .path)
+        self.format = try container.decodeIfPresent(MCPConfigFormat.self, forKey: .format)
+        self.servers = try container.decodeIfPresent([String].self, forKey: .servers)
+    }
+}
+
 public struct PluginStateRecord: Codable, Equatable, Sendable {
     public var enabled: Bool
     public var trustTier: PluginTrustTier
@@ -221,6 +267,7 @@ public struct InstalledPluginSnapshot: Codable, Equatable, Sendable {
     public let logoLightDataURL: String?
     public let logoDarkDataURL: String?
     public let locales: [String: PluginLocaleBundle]
+    public let inventorySources: [DeclaredInventorySource]
     public let errorReason: String?
     public let errorMessage: LocalizedMessage?
 
@@ -246,6 +293,7 @@ public struct InstalledPluginSnapshot: Codable, Equatable, Sendable {
         logoLightDataURL: String? = nil,
         logoDarkDataURL: String? = nil,
         locales: [String: PluginLocaleBundle] = [:],
+        inventorySources: [DeclaredInventorySource] = [],
         errorReason: String? = nil,
         errorMessage: LocalizedMessage? = nil
     ) {
@@ -270,6 +318,7 @@ public struct InstalledPluginSnapshot: Codable, Equatable, Sendable {
         self.logoLightDataURL = logoLightDataURL
         self.logoDarkDataURL = logoDarkDataURL
         self.locales = locales
+        self.inventorySources = inventorySources
         self.errorReason = errorReason
         self.errorMessage = errorMessage
     }

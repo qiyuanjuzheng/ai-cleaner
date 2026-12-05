@@ -247,7 +247,7 @@ final class SkillInventoryScannerTests: XCTestCase {
         // Hard-linked file (linkCount == 2): 500 bytes
         let original = try sandbox.createFile(relativeToHome: "shared-blob.bin", byteCount: 500)
         let hardLink = sandbox.homeURL.appendingPathComponent(".claude/skills/linked-skill/shared.bin")
-        try FileManager.default.linkItem(at: original, to: hardLink)
+        try sandbox.createHardLink(at: hardLink, to: original)
 
         let source = makeSource(sourceID: "src-claude", clientID: "claude-code", relativePath: ".claude/skills")
         let output = SkillInventoryScanner.scan(sources: [source], platform: platform)

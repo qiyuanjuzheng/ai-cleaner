@@ -1927,10 +1927,11 @@ extension SidecarFlowTests {
         let danglingMountURL = claudeSkillsDir.appendingPathComponent("broken-link")
         try fm.createSymbolicLink(atPath: danglingMountURL.path, withDestinationPath: "../does-not-exist-skill")
 
-        // 2. Make ~/.codex/skills a regular file so Gate 3 rejects it into rejectedSources
-        let codexDir = fixture.root.appendingPathComponent(".codex", isDirectory: true)
-        try fm.createDirectory(at: codexDir, withIntermediateDirectories: true)
-        try Data("not a directory".utf8).write(to: codexDir.appendingPathComponent("skills"))
+        // 2. Make ~/.cursor/skills a regular file so Gate 3 rejects it into rejectedSources.
+        //    `cursor` declares a `skillsRoot` on macOS / Windows / Linux, unlike `codex` (macOS only so far).
+        let cursorDir = fixture.root.appendingPathComponent(".cursor", isDirectory: true)
+        try fm.createDirectory(at: cursorDir, withIntermediateDirectories: true)
+        try Data("not a directory".utf8).write(to: cursorDir.appendingPathComponent("skills"))
 
         let client = fixture.client
         let handshake = try await client.call("core.handshake", ["protocolVersion": .string("1.0")])
@@ -1949,8 +1950,8 @@ extension SidecarFlowTests {
 
         let rejectedSources = try XCTUnwrap(list1["rejectedSources"]?.array)
         XCTAssertTrue(
-            rejectedSources.contains { $0["clientId"] == .string("codex") && $0["kind"] == .string("skillsRoot") },
-            "Expected ~/.codex/skills regular file to appear in rejectedSources: \(rejectedSources)"
+            rejectedSources.contains { $0["clientId"] == .string("cursor") && $0["kind"] == .string("skillsRoot") },
+            "Expected ~/.cursor/skills regular file to appear in rejectedSources: \(rejectedSources)"
         )
 
         let entities = try XCTUnwrap(list1["skillEntities"]?.array)

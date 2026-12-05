@@ -109,6 +109,7 @@ int32_t aicl_windows_move_to_trash(
 );
 
 bool aicl_windows_create_junction(const char *utf8_link_path, const char *utf8_target_path);
+bool aicl_windows_create_hard_link(const char *utf8_link_path, const char *utf8_target_path);
 int32_t aicl_windows_lock_file_exclusive(const char *utf8_path, void **out_handle);
 void aicl_windows_unlock_file(void *handle);
 

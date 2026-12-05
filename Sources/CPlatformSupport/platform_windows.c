@@ -1230,6 +1230,20 @@ bool aicl_windows_create_junction(const char *utf8_link_path, const char *utf8_t
     return ok != 0;
 }
 
+bool aicl_windows_create_hard_link(const char *utf8_link_path, const char *utf8_target_path) {
+    wchar_t *wlink = utf8_to_wide_path(utf8_link_path, true, false);
+    wchar_t *wtarget = utf8_to_wide_path(utf8_target_path, true, false);
+    if (!wlink || !wtarget) {
+        if (wlink) free(wlink);
+        if (wtarget) free(wtarget);
+        return false;
+    }
+    BOOL ok = CreateHardLinkW(wlink, wtarget, NULL);
+    free(wlink);
+    free(wtarget);
+    return ok != 0;
+}
+
 int32_t aicl_windows_lock_file_exclusive(const char *utf8_path, void **out_handle) {
     if (!utf8_path || !out_handle) return ERROR_INVALID_PARAMETER;
     *out_handle = NULL;

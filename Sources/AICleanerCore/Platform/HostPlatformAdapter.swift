@@ -189,7 +189,14 @@ public struct HostPlatformAdapter: PlatformAdapter {
 
     public func readLink(at url: URL) -> String? {
         let path = PlatformPath.fileSystemPath(for: url)
-        return Self.readCString { aicl_read_link(path, $0, $1) }
+        guard let raw = Self.readCString({ aicl_read_link(path, $0, $1) }) else { return nil }
+        // Windows reparse buffers store targets with `\` separators (e.g. `..\..\.agents\skills\demo`).
+        // Normalize to `/` so downstream single-hop resolution and content hashes are platform-stable.
+        #if os(Windows)
+        return raw.replacingOccurrences(of: "\\", with: "/")
+        #else
+        return raw
+        #endif
     }
 
     public func volumeIsCaseSensitive(at url: URL) -> Bool {

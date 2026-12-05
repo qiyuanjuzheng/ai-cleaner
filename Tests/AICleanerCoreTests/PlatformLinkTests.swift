@@ -51,9 +51,13 @@ final class PlatformLinkTests: XCTestCase {
         let idSingle = try adapter.identity(at: fileA)
         XCTAssertEqual(idSingle.linkCount, 1)
 
-        try FileManager.default.linkItem(at: fileA, to: fileB)
+        try sandbox.createHardLink(at: fileB, to: fileA)
         let idLinked = try adapter.identity(at: fileA)
         XCTAssertEqual(idLinked.linkCount, 2)
+        XCTAssertEqual(try adapter.identity(at: fileB).linkCount, 2)
+        // Both directory entries must resolve to the same inode / file ID.
+        XCTAssertEqual(idLinked.fileID, idSingle.fileID)
+        XCTAssertEqual(idLinked.volumeID, idSingle.volumeID)
 
         let sandboxAdapter = SandboxPlatformAdapter(
             wrapping: adapter,
@@ -62,5 +66,6 @@ final class PlatformLinkTests: XCTestCase {
         )
         let idOverridden = try sandboxAdapter.identity(at: fileA)
         XCTAssertEqual(idOverridden.linkCount, 2)
+        XCTAssertEqual(idOverridden.fileID, idLinked.fileID)
     }
 }

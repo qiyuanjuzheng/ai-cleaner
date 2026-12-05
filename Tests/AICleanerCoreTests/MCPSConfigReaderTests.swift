@@ -160,4 +160,31 @@ final class MCPSConfigReaderTests: XCTestCase {
         let out = MCPSConfigReader.read(source: try makeSource("d.json", format: .json, servers: ["mcpServers"]), platform: platform)
         XCTAssertEqual(out.servers.map(\.name), ["ok"])
     }
+
+    // 回归：`URLComponents(string:)` 对畸形 URL 返回 nil 时，必须 fail closed（返回保守掩码），绝不能原样放行 userinfo / query。
+    func testRedactURLFailsClosedOnMalformedURL() throws {
+        // 审查给出的 `…#[` 在 macOS 26 / Swift 6.2.3 的 Foundation 上 *可以* 被 URLComponents 解析（走正常脱敏路径），
+        // 因此不能触发 fail-open 分支；未闭合的 IPv6 方括号才能让 URLComponents(string:) 返回 nil。
+        let malformed = "https://user:pw@[not-ipv6/mcp?token=abc123"
+        // 前置条件：该输入确实让 URLComponents 解析失败（否则本测试不构成回归保护）。
+        XCTAssertNil(URLComponents(string: malformed), "fixture 必须是 URLComponents 无法解析的 URL")
+        let redacted = MCPSConfigReader.redactURL(malformed)
+        XCTAssertNotEqual(redacted, malformed, "畸形 URL 绝不能原样放行")
+        XCTAssertFalse(redacted.contains("pw"), "userinfo 密码不得泄漏")
+        XCTAssertFalse(redacted.contains("abc123"), "query token 不得泄漏")
+
+        // 审查者提供的原始输入也一并覆盖：无论 URLComponents 能否解析，都不得泄漏。
+        let reviewerInput = "https://user:pw@host/mcp?token=abc123#["
+        let reviewerOut = MCPSConfigReader.redactURL(reviewerInput)
+        XCTAssertFalse(reviewerOut.contains("pw"), "userinfo 密码不得泄漏")
+        XCTAssertFalse(reviewerOut.contains("abc123"), "query token 不得泄漏")
+
+        // 端到端：同一畸形 URL 经完整 read 路径进入 MCPServerEntry.url 时同样不得等于原始输入。
+        try write("malformed.json", #"{"mcpServers": {"bad": {"url": "<RAW>"}}}"#.replacingOccurrences(of: "<RAW>", with: malformed))
+        let out = MCPSConfigReader.read(source: try makeSource("malformed.json", format: .json, servers: ["mcpServers"]), platform: platform)
+        let bad = try XCTUnwrap(out.servers.first { $0.name == "bad" })
+        XCTAssertNotEqual(bad.url, malformed, "MCPServerEntry.url 不得等于原始畸形输入")
+        XCTAssertFalse(bad.url?.contains("pw") ?? false)
+        XCTAssertFalse(bad.url?.contains("abc123") ?? false)
+    }
 }

@@ -302,7 +302,8 @@ public enum MCPSConfigReader {
     }
 
     static func redactURL(_ url: String) -> String {
-        guard var components = URLComponents(string: url) else { return url }
+        // Fail closed：URLComponents 无法解析的 URL 一律返回保守掩码，绝不能原样放行可能携带的 userinfo / query。
+        guard var components = URLComponents(string: url) else { return "<redacted>" }
         if components.user != nil || components.password != nil {
             components.user = "<redacted>"
             components.password = nil
@@ -311,8 +312,9 @@ public enum MCPSConfigReader {
             components.queryItems = items.map { URLQueryItem(name: $0.name, value: "<redacted>") }
         }
         // `URLComponents.string` 会把掩码的尖括号百分号编码为 %3C / %3E；仅还原掩码本身，其余转义保持不变。
-        return (components.string ?? url)
-            .replacingOccurrences(of: "%3Credacted%3E", with: "<redacted>")
+        // 同样 fail closed：`string` 为 nil 时不得回退到原始输入。
+        guard let string = components.string else { return "<redacted>" }
+        return string.replacingOccurrences(of: "%3Credacted%3E", with: "<redacted>")
     }
 
     private static func maskBareSecret(_ s: String) -> String? {

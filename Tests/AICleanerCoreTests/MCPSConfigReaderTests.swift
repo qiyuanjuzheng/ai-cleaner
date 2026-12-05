@@ -187,4 +187,81 @@ final class MCPSConfigReaderTests: XCTestCase {
         XCTAssertFalse(bad.url?.contains("pw") ?? false)
         XCTAssertFalse(bad.url?.contains("abc123") ?? false)
     }
+
+    func testTOMLSubsetParsesTablesSubtablesAndMultiLineArrays() throws {
+        try write(".codex/config.toml", """
+        model = "gpt-5"
+        [mcp_servers.chrome-devtools]
+        command = "npx"
+        args = ["chrome-devtools-mcp@latest"]
+
+        [mcp_servers.pencil]
+        command = "/Applications/Pen.app/Contents/Resources/bin"
+        args = [
+            "--app",
+            "desktop",  # trailing comment
+            "--agent",
+        ]
+        enabled = false
+        cwd = "."
+
+        [mcp_servers.node_repl]
+        command = "node"
+        args = []
+
+        [mcp_servers."node_repl.env"]
+        API_KEY = "must-not-leak"
+        HOME = "/Users/x"
+
+        [mcp_servers.other]
+        url = "https://h.example.com/mcp"
+
+        [mcp_servers.other.headers]
+        Authorization = "Bearer x"
+        """)
+        let out = MCPSConfigReader.read(source: try makeSource(".codex/config.toml", format: .toml, servers: ["mcp_servers"]), platform: platform)
+        XCTAssertEqual(out.status, .ok)
+        XCTAssertEqual(out.servers.map(\.name), ["chrome-devtools", "node_repl", "other", "pencil"])
+        let pencil = try XCTUnwrap(out.servers.first { $0.name == "pencil" })
+        XCTAssertEqual(pencil.args, ["--app", "desktop", "--agent"])
+        XCTAssertEqual(pencil.statusReason, "disabled")
+        let nodeRepl = try XCTUnwrap(out.servers.first { $0.name == "node_repl" })
+        XCTAssertEqual(nodeRepl.command, "node")
+        XCTAssertEqual(nodeRepl.args, [])
+        XCTAssertEqual(nodeRepl.envKeys, ["API_KEY", "HOME"])
+        let other = try XCTUnwrap(out.servers.first { $0.name == "other" })
+        XCTAssertEqual(other.transport, .http)
+        XCTAssertEqual(other.headerKeys, ["Authorization"])
+        XCTAssertNil(other.command)
+        let encoded = String(data: try JSONEncoder().encode(out.servers), encoding: .utf8) ?? ""
+        XCTAssertFalse(encoded.contains("must-not-leak"))
+    }
+
+    func testTOMLMalformedTableIsDroppedWithoutFailingOthers() throws {
+        try write("c.toml", """
+        [mcp_servers.good]
+        command = "npx"
+        [mcp_servers.bad]
+        command = { inline = "table" }
+        [mcp_servers.good2]
+        command = "npx"
+        [mcp_servers.dropped_array]
+        args = [1, 2, "three"]
+        command = "npx"
+        """)
+        let out = MCPSConfigReader.read(source: try makeSource("c.toml", format: .toml, servers: ["mcp_servers"]), platform: platform)
+        XCTAssertEqual(out.servers.map(\.name), ["good", "good2"])
+        XCTAssertEqual(out.status, .ok)
+    }
+
+    func testTOMLWithoutPrefixTableIsEmptyAndIgnoresOtherTables() throws {
+        try write("c.toml", """
+        model = "x"
+        [tools.something]
+        command = "npx"
+        """)
+        let out = MCPSConfigReader.read(source: try makeSource("c.toml", format: .toml, servers: ["mcp_servers"]), platform: platform)
+        XCTAssertEqual(out.status, .empty)
+        XCTAssertTrue(out.servers.isEmpty)
+    }
 }

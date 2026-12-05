@@ -37,7 +37,7 @@ public enum MCPSConfigReader {
 
         switch format {
         case .toml:
-            return readTOML(text: text, source: source)   // Task 3 实现；本任务先返回 .parseError 桩
+            return readTOML(text: text, source: source)
         case .json, .jsonc:
             return readJSON(text: text, jsonc: format == .jsonc, source: source)
         }
@@ -345,8 +345,242 @@ public enum MCPSConfigReader {
         return result
     }
 
-    // MARK: - TOML 子集（Task 3 替换此桩）
+    // MARK: - TOML 子集（§9.2）
+
+    private struct TOMLServerTable {
+        var values: [String: Any] = [:]
+        var envKeys: [String] = []
+        var headerKeys: [String] = []
+        var malformed = false
+    }
+
     static func readTOML(text: String, source: ResolvedInventorySource) -> Output {
-        Output(servers: [], status: .parseError)
+        let prefix = source.servers.first ?? "mcp_servers"
+        var tables: [String: TOMLServerTable] = [:]
+        var currentName: String?
+        var currentSubtable: String?      // "env" | "headers" | nil
+        var pendingArray: (server: String, key: String, items: [String])?
+        var sawPrefixTable = false
+
+        func finishPendingArray() {
+            guard let pending = pendingArray else { return }
+            tables[pending.server]?.values[pending.key] = pending.items
+            pendingArray = nil
+        }
+
+        // 按行切分必须用 `isNewline`：Swift 把 `\r\n` 当作单个 Character（不等于 "\n"），
+        // 用 `separator: "\n"` 会让整份 CRLF 文件变成"一行"，表头/值全部失效（Windows 上的 config.toml 就是 CRLF）。
+        for rawLine in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
+            // `.whitespacesAndNewlines`：吃掉 CRLF 文件行尾的 `\r`，否则 `[...]\r` 不满足 hasSuffix("]")，整份 Windows 配置会被静默判为 .empty。
+            let line = stripTOMLComment(String(rawLine)).trimmingCharacters(in: .whitespacesAndNewlines)
+            if line.isEmpty { continue }
+
+            // 表头
+            if line.hasPrefix("["), line.hasSuffix("]"), !line.hasPrefix("[[") {
+                finishPendingArray()
+                let inner = String(line.dropFirst().dropLast())
+                let header = parseTOMLTableHeader(inner, prefix: prefix)
+                guard let header else { currentName = nil; currentSubtable = nil; continue }
+                sawPrefixTable = true
+                currentName = header.server
+                currentSubtable = header.subtable
+                if tables[header.server] == nil { tables[header.server] = TOMLServerTable() }
+                continue
+            }
+            if line.hasPrefix("[[") {
+                finishPendingArray()
+                currentName = nil
+                currentSubtable = nil
+                continue
+            }
+
+            // 多行数组：续行（必须先于 `key = value` 拆分——续行是单独一个元素，不含 `=`）
+            if var pending = pendingArray {
+                if line == "]" {
+                    tables[pending.server]?.values[pending.key] = pending.items
+                    pendingArray = nil
+                    continue
+                }
+                let item = line.trimmingCharacters(in: CharacterSet(charactersIn: ","))
+                    .trimmingCharacters(in: .whitespaces)
+                if !item.isEmpty {
+                    if let parsed = parseTOMLString(item) {
+                        pending.items.append(parsed)
+                    } else {
+                        tables[pending.server]?.malformed = true
+                        pendingArray = nil
+                        continue
+                    }
+                }
+                pendingArray = pending
+                continue
+            }
+
+            // 键值
+            guard let server = currentName, let eq = line.firstIndex(of: "=") else { continue }
+            let key = String(line[..<eq]).trimmingCharacters(in: .whitespaces)
+            let rawValue = String(line[line.index(after: eq)...]).trimmingCharacters(in: .whitespaces)
+            guard !key.isEmpty else { continue }
+
+            if let subtable = currentSubtable {
+                if subtable == "env" { tables[server]?.envKeys.append(key) } else { tables[server]?.headerKeys.append(key) }
+                continue
+            }
+
+            // 多行数组：开头
+            if rawValue == "[" {
+                pendingArray = (server, key, [])
+                continue
+            }
+
+            if rawValue.hasPrefix("{") || rawValue.hasPrefix("\"\"\"") || rawValue.hasPrefix("'''") {
+                tables[server]?.malformed = true
+                continue
+            }
+            if rawValue.hasPrefix("[") {
+                if let items = parseTOMLInlineArray(rawValue) {
+                    tables[server]?.values[key] = items
+                } else {
+                    tables[server]?.malformed = true
+                }
+                continue
+            }
+            if let parsed = parseTOMLString(rawValue) {
+                tables[server]?.values[key] = parsed
+            } else if rawValue == "true" {
+                tables[server]?.values[key] = true
+            } else if rawValue == "false" {
+                tables[server]?.values[key] = false
+            } else if Double(rawValue.replacingOccurrences(of: "_", with: "")) != nil {
+                // 整数/浮点：读到后忽略
+            } else {
+                tables[server]?.malformed = true
+            }
+        }
+        finishPendingArray()
+
+        guard sawPrefixTable else { return Output(servers: [], status: .empty) }
+
+        var entries: [MCPServerEntry] = []
+        let configPath = PlatformPath.normalize(source.url)
+        for (name, table) in tables where !table.malformed {
+            var merged = table.values
+            // 重复键（TOML 本身禁止，但用户文件可能写坏）只能去重，绝不能让 `uniqueKeysWithValues` 触发运行时 trap。
+            if !table.envKeys.isEmpty {
+                merged["env"] = Dictionary(table.envKeys.map { ($0, "") }, uniquingKeysWith: { first, _ in first })
+            }
+            if !table.headerKeys.isEmpty {
+                merged["headers"] = Dictionary(table.headerKeys.map { ($0, "") }, uniquingKeysWith: { first, _ in first })
+            }
+            let st = ServerTable(name: name, scope: "user", projectPath: nil, table: merged)
+            if let entry = entry(fromTable: st, sourceID: source.sourceID, clientID: source.clientID, configPath: configPath) {
+                entries.append(entry)
+            }
+        }
+        let sorted = entries.sorted { $0.name.utf8.lexicographicallyPrecedes($1.name.utf8) }
+        return Output(servers: sorted, status: sorted.isEmpty ? .empty : .ok)
+    }
+
+    struct TOMLTableHeader {
+        let server: String
+        let subtable: String?     // "env" | "headers" | nil
+    }
+
+    /// 解析 `[a.b."c.d"]` 这类表头。只在引号内允许点号；引号外的点号是分段符。
+    /// 若最后一段是 `env` / `headers`，它是子表名；其余段用 `.` 拼回 server 名。
+    static func parseTOMLTableHeader(_ inner: String, prefix: String) -> TOMLTableHeader? {
+        var segments: [String] = []
+        var current = ""
+        var inQuotes = false
+        for ch in inner {
+            if ch == "\"" {
+                inQuotes.toggle()
+                continue
+            }
+            if ch == "." && !inQuotes {
+                segments.append(current.trimmingCharacters(in: .whitespaces))
+                current = ""
+                continue
+            }
+            current.append(ch)
+        }
+        segments.append(current.trimmingCharacters(in: .whitespaces))
+        guard segments.first == prefix, segments.count >= 2 else { return nil }
+
+        let rest = segments.dropFirst().map { $0.replacingOccurrences(of: "\"", with: "") }
+        let subtableNames: Set<String> = ["env", "headers"]
+        if rest.count >= 2, let last = rest.last, subtableNames.contains(last) {
+            return TOMLTableHeader(server: rest.dropLast().joined(separator: "."), subtable: last)
+        }
+        // 引号内带点号且以 .env / .headers 结尾：[mcp_servers."node_repl.env"]
+        if rest.count == 1, let only = rest.first, let dot = only.lastIndex(of: "."), subtableNames.contains(String(only[only.index(after: dot)...])) {
+            return TOMLTableHeader(server: String(only[..<dot]), subtable: String(only[only.index(after: dot)...]))
+        }
+        return TOMLTableHeader(server: rest.joined(separator: "."), subtable: nil)
+    }
+
+    /// 单一状态机：记录当前所处的引号种类（`"` 或 `'`），而不是两个独立布尔——
+    /// 否则 `"it's"` 里的撇号会让单引号状态误开。字面量字符串（`'`）内 `\` 不是转义。
+    private static func stripTOMLComment(_ line: String) -> String {
+        var quote: Character?
+        var out = ""
+        var previous: Character = " "
+        for ch in line {
+            if let open = quote {
+                if ch == open && !(open == "\"" && previous == "\\") { quote = nil }
+            } else if ch == "\"" || ch == "'" {
+                quote = ch
+            }
+            if ch == "#" && quote == nil { return out }
+            out.append(ch)
+            previous = ch
+        }
+        return out
+    }
+
+    private static func parseTOMLString(_ raw: String) -> String? {
+        let t = raw.trimmingCharacters(in: .whitespaces)
+        if t.hasPrefix("\""), t.hasSuffix("\""), t.count >= 2 {
+            let inner = String(t.dropFirst().dropLast())
+            return inner.replacingOccurrences(of: "\\\"", with: "\"").replacingOccurrences(of: "\\\\", with: "\\")
+        }
+        if t.hasPrefix("'"), t.hasSuffix("'"), t.count >= 2 {
+            return String(t.dropFirst().dropLast())
+        }
+        return nil
+    }
+
+    /// 行内数组只接受字符串元素；遇到非字符串元素返回 nil（调用方标 malformed）。
+    private static func parseTOMLInlineArray(_ raw: String) -> [String]? {
+        var t = raw.trimmingCharacters(in: .whitespaces)
+        guard t.hasPrefix("["), t.hasSuffix("]") else { return nil }
+        t = String(t.dropFirst().dropLast())
+        if t.trimmingCharacters(in: .whitespaces).isEmpty { return [] }
+        var items: [String] = []
+        var current = ""
+        var inString = false
+        for ch in t {
+            if ch == "\"" {
+                inString.toggle()
+                current.append(ch)
+                continue
+            }
+            if ch == "," && !inString {
+                let piece = current.trimmingCharacters(in: .whitespaces)
+                if !piece.isEmpty {
+                    guard let parsed = parseTOMLString(piece) else { return nil }
+                    items.append(parsed)
+                }
+                current = ""
+                continue
+            }
+            current.append(ch)
+        }
+        let piece = current.trimmingCharacters(in: .whitespaces)
+        if !piece.isEmpty {
+            guard let parsed = parseTOMLString(piece) else { return nil }
+            items.append(parsed)
+        }
+        return items
     }
 }

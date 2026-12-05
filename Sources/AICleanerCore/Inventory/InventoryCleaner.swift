@@ -1,4 +1,8 @@
+#if canImport(FoundationEssentials)
+import FoundationEssentials
+#else
 import Foundation
+#endif
 
 public enum InventoryCleanerError: Error, Equatable {
     /// Some IDs are unknown, not `removable`, empty, or duplicated. The payload lists the offending IDs (sorted).
@@ -21,6 +25,7 @@ public struct PreparedInventoryCleanup: Sendable {
         let kind: PlannedRemovalKind
         let bytes: Int64
         let expectedContentHash: String?
+        let expectedLinkTarget: String?
         let capturedSnapshot: FileCleanupSnapshot?
     }
 
@@ -68,14 +73,16 @@ public struct InventoryCleaner: Sendable {
         let preparedEntries: [PreparedInventoryCleanup.PreparedEntry] = candidates
             .filter { !skippedIDs.contains($0.entryID) }
             .map { candidate in
-                PreparedInventoryCleanup.PreparedEntry(
+                let url = URL(fileURLWithPath: candidate.path)
+                return PreparedInventoryCleanup.PreparedEntry(
                     entryID: candidate.entryID,
                     groupID: candidate.groupID,
-                    url: URL(fileURLWithPath: candidate.path),
+                    url: url,
                     kind: candidate.kind,
                     bytes: candidate.bytes,
                     expectedContentHash: candidate.kind == .duplicateCopy ? candidate.contentHash : nil,
-                    capturedSnapshot: FileCleanupSnapshot.capture(at: URL(fileURLWithPath: candidate.path), platform: platform)
+                    expectedLinkTarget: candidate.kind == .danglingMount ? platform.readLink(at: url) : nil,
+                    capturedSnapshot: FileCleanupSnapshot.capture(at: url, platform: platform)
                 )
             }
         let removals = preparedEntries.map {
@@ -264,18 +271,27 @@ public struct InventoryCleaner: Sendable {
         guard let identity = try? platform.identity(at: url) else {
             return ("条目不存在或已被外部移除", LocalizedMessage(key: "core.cleanup.missingOrRemoved"))
         }
-        // B4: still a direct child of a declared skills root.
-        let parentKey = PlatformPath.comparisonKey(
-            PlatformPath.normalize(url.deletingLastPathComponent()),
+        // B4: still a direct child of a declared skills root, and parent itself is still a real directory (not swapped to a symlink).
+        let parentURL = url.deletingLastPathComponent()
+        let rawParentKey = PlatformPath.comparisonKey(
+            PlatformPath.normalize(parentURL),
             caseInsensitive: platform.pathsAreCaseInsensitive
         )
-        if !declaredRootKeys.contains(parentKey) {
+        let normParentKey = PlatformPath.comparisonKey(
+            PlatformPath.normalize(SafetyGuard.normalizeTempPath(parentURL, platform: platform)),
+            caseInsensitive: platform.pathsAreCaseInsensitive
+        )
+        guard (declaredRootKeys.contains(rawParentKey) || declaredRootKeys.contains(normParentKey)),
+              (try? platform.identity(at: parentURL))?.kind == .directory else {
             return ("条目已不在 skills 根内，请重新盘点", LocalizedMessage(key: "inventory.cleanup.outsideRoot"))
         }
         switch entry.kind {
         case .duplicateCopy:
             guard identity.kind == .directory else {
                 return ("条目类型已变化，请重新盘点", LocalizedMessage(key: "inventory.cleanup.kindChanged"))
+            }
+            if let rootDrift = entry.capturedSnapshot?.rootIdentityChangeReason(at: url, platform: platform) {
+                return (rootDrift.reason, rootDrift.localized)
             }
             if let expected = entry.expectedContentHash {
                 let metrics = SkillInventoryScanner.computeDirectoryMetrics(rootURL: url, platform: platform, isCancelled: { false })
@@ -287,9 +303,22 @@ public struct InventoryCleaner: Sendable {
             guard identity.kind == .symlink else {
                 return ("条目类型已变化，请重新盘点", LocalizedMessage(key: "inventory.cleanup.kindChanged"))
             }
+            // B2: readlink target must be unchanged and still genuinely missing (explicit PlatformFileError.notFound).
             guard let target = platform.readLink(at: url), !target.isEmpty,
-                  (try? platform.identity(at: SafetyGuard.resolveSingleHopLinkTarget(rawTarget: target, linkURL: url))) == nil else {
+                  target == entry.expectedLinkTarget else {
                 return ("悬空链接目标已变化，请重新盘点", LocalizedMessage(key: "inventory.cleanup.linkTargetChanged"))
+            }
+            let resolved = SafetyGuard.resolveSingleHopLinkTarget(rawTarget: target, linkURL: url)
+            do {
+                _ = try platform.identity(at: resolved)
+                return ("悬空链接目标已变化，请重新盘点", LocalizedMessage(key: "inventory.cleanup.linkTargetChanged"))
+            } catch PlatformFileError.notFound {
+                // genuinely dangling
+            } catch {
+                return ("悬空链接目标已变化，请重新盘点", LocalizedMessage(key: "inventory.cleanup.linkTargetChanged"))
+            }
+            if let rootDrift = entry.capturedSnapshot?.rootIdentityChangeReason(at: url, platform: platform) {
+                return (rootDrift.reason, rootDrift.localized)
             }
         }
         return nil

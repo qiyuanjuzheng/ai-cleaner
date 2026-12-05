@@ -278,7 +278,7 @@ final class InventoryCleanerTests: XCTestCase {
         #if os(Windows)
         throw XCTSkip("dangling-link cleanup is macOS/Linux only")
         #else
-        _ = try makeDanglingLink()
+        let linkURL = try makeDanglingLink()
         let sources = [makeSource("s-trae", "trae", ".trae/skills")]
         let snapshot = plan(sources)
         let id = try XCTUnwrap(snapshot.unlinkedMounts.first { $0.kind == .dangling && $0.removable }?.entryID)
@@ -288,7 +288,11 @@ final class InventoryCleanerTests: XCTestCase {
         let result = try cleaner.execute(prepared, snapshot: snapshot, sources: sources)
         XCTAssertEqual(result.trashedItems.count, 1)
         XCTAssertEqual(result.freedBytes, 0, "removing a link frees no space")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: sandbox.homeURL.appendingPathComponent(".trae/skills/broken").path))
+        XCTAssertThrowsError(try platform.identity(at: linkURL)) { error in
+            guard case PlatformFileError.notFound = error else {
+                return XCTFail("expected PlatformFileError.notFound, got \(error)")
+            }
+        }
         #endif
     }
 
@@ -311,6 +315,33 @@ final class InventoryCleanerTests: XCTestCase {
         XCTAssertTrue(performer.trashedInputPaths.isEmpty)
         XCTAssertEqual(result.skippedProtectedItems.count, 1)
         XCTAssertEqual(result.skippedProtectedItems.first?.reasonMessage?.key, "safety.skillMount.outsideRoot")
+        #endif
+    }
+
+    func testExecuteSkipsDanglingLinkWhenReplacedWithDifferentDanglingTarget() throws {
+        #if os(Windows)
+        throw XCTSkip("dangling-link cleanup is macOS/Linux only")
+        #else
+        let linkURL = try makeDanglingLink()
+        let sources = [makeSource("s-trae", "trae", ".trae/skills")]
+        let snapshot = plan(sources)
+        let id = try XCTUnwrap(snapshot.unlinkedMounts.first { $0.kind == .dangling && $0.removable }?.entryID)
+        let cleaner = makeCleaner(sources: sources)
+        let prepared = try cleaner.preview(entryIDs: [id], snapshot: snapshot, sources: sources)
+
+        // Replace the dangling symlink with another dangling symlink pointing to a different target.
+        try FileManager.default.removeItem(at: linkURL)
+        try FileManager.default.createSymbolicLink(
+            atPath: linkURL.path,
+            withDestinationPath: "../../.agents/skills/different-missing-skill"
+        )
+
+        let result = try cleaner.execute(prepared, snapshot: snapshot, sources: sources)
+        XCTAssertTrue(result.trashedItems.isEmpty)
+        XCTAssertTrue(performer.trashedInputPaths.isEmpty)
+        XCTAssertEqual(result.failedItems.count, 1)
+        XCTAssertEqual(result.failedItems.first?.reasonMessage?.key, "inventory.cleanup.linkTargetChanged")
+        XCTAssertEqual((try? platform.identity(at: linkURL))?.kind, .symlink)
         #endif
     }
 }

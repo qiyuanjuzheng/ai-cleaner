@@ -325,6 +325,12 @@ describe('English views and modals', () => {
                     freedBytes: 15_000_000,
                     itemCount: 1,
                   },
+                  {
+                    clientID: 'inventory',
+                    clientName: '技能与 MCP',
+                    freedBytes: 4096,
+                    itemCount: 1,
+                  },
                 ],
                 categoryBreakdown: [
                   {

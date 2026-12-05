@@ -1911,15 +1911,31 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
             onPreviewCleanup={async (entryIds) => {
               try {
                 return await core.previewInventoryCleanup(entryIds);
-              } catch {
-                return null;
+              } catch (err) {
+                if (err instanceof CoreRpcError && (err.code === -32602 || err.code === -32006)) {
+                  return null;
+                }
+                handleCoreError(err);
+                throw err;
               }
             }}
             onExecuteCleanup={async (token) => {
               try {
-                return await core.executeInventoryCleanup(token);
-              } catch {
-                return null;
+                const res = await core.executeInventoryCleanup(token);
+                if (res.historyError) {
+                  handleCoreError(new CoreRpcError(res.historyError));
+                }
+                if (res.result.trashedItems.length > 0 || res.historyRecord) {
+                  void refreshHistory();
+                  void refreshDiskCapacity();
+                }
+                return res;
+              } catch (err) {
+                if (err instanceof CoreRpcError && (err.code === -32602 || err.code === -32006)) {
+                  return null;
+                }
+                handleCoreError(err);
+                throw err;
               }
             }}
           />

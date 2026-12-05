@@ -2,6 +2,7 @@ import { CoreRpcError } from '../rpc/client';
 import {
   OTHER_AI_TEMP_CLIENT_ID,
   GENERIC_WORKTREES_CLIENT_ID,
+  INVENTORY_CLIENT_ID,
   SHARED_SKILLS_LIBRARY_CLIENT_ID,
   UNATTRIBUTED_TEMP_CLIENT_ID,
   type CleanableItemDTO,
@@ -113,6 +114,9 @@ export function localizeClientName(
   if (clientId === GENERIC_WORKTREES_CLIENT_ID) return t('worktrees.generic');
   if (clientId === SHARED_SKILLS_LIBRARY_CLIENT_ID) {
     return t('inventory.sharedLibrary');
+  }
+  if (clientId === INVENTORY_CLIENT_ID) {
+    return t('inventory.title');
   }
   if (clientId === OTHER_AI_TEMP_CLIENT_ID) {
     return t('client.otherAiTemp');

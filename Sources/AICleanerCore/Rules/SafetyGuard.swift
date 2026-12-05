@@ -81,6 +81,7 @@ public struct SafetyGuard: Sendable {
     }
 
     /// 从已校验的盘点源派生 `.skillMount` 合法根集合：只取 `skillsRoot` 且 `allowsCleanup` 的源。
+    /// 同时录入原始路径和 `normalizeTempPath` 规范化路径（如 macOS `/tmp` → `/private/tmp`），避免祖先符号链接导致根比对失配。
     public static func skillMountRootKeys(
         from sources: [ResolvedInventorySource],
         platform: any PlatformAdapter
@@ -89,6 +90,10 @@ public struct SafetyGuard: Sendable {
         for source in sources where source.kind == .skillsRoot && source.allowsCleanup {
             keys.insert(PlatformPath.comparisonKey(
                 PlatformPath.normalize(source.url),
+                caseInsensitive: platform.pathsAreCaseInsensitive
+            ))
+            keys.insert(PlatformPath.comparisonKey(
+                PlatformPath.normalize(Self.normalizeTempPath(source.url, platform: platform)),
                 caseInsensitive: platform.pathsAreCaseInsensitive
             ))
         }
@@ -325,11 +330,16 @@ public struct SafetyGuard: Sendable {
         }
 
         // 2. 链接父目录必须在已校验的根集合内。
-        let parentKey = PlatformPath.comparisonKey(
-            PlatformPath.normalize(url.deletingLastPathComponent()),
+        let parentURL = url.deletingLastPathComponent()
+        let rawParentKey = PlatformPath.comparisonKey(
+            PlatformPath.normalize(parentURL),
             caseInsensitive: platform.pathsAreCaseInsensitive
         )
-        guard skillMountRoots.contains(parentKey) else {
+        let normParentKey = PlatformPath.comparisonKey(
+            PlatformPath.normalize(Self.normalizeTempPath(parentURL, platform: platform)),
+            caseInsensitive: platform.pathsAreCaseInsensitive
+        )
+        guard skillMountRoots.contains(rawParentKey) || skillMountRoots.contains(normParentKey) else {
             return .blocked("符号链接不在已校验的 skills 根内", key: "safety.skillMount.outsideRoot")
         }
 
@@ -338,13 +348,18 @@ public struct SafetyGuard: Sendable {
             return validateTarget(url, allowUserOverride: allowUserOverride, safetyProfile: .standard)
         }
 
-        // 3. 只放行悬空链接（readlink 目标不存在）。
+        // 3. 只放行悬空链接（readlink 目标显式返回 notFound，不把 accessDenied/ioError 误判为悬空）。
         guard let rawTarget = platform.readLink(at: url), !rawTarget.isEmpty else {
             return .blocked("无法读取符号链接目标", key: "safety.skillMount.notDangling")
         }
         let resolvedTarget = Self.resolveSingleHopLinkTarget(rawTarget: rawTarget, linkURL: url)
-        if (try? platform.identity(at: resolvedTarget)) != nil {
+        do {
+            _ = try platform.identity(at: resolvedTarget)
             return .blocked("符号链接目标仍然存在，不是悬空链接", key: "safety.skillMount.notDangling")
+        } catch PlatformFileError.notFound {
+            // genuinely dangling
+        } catch {
+            return .blocked("无法验证符号链接目标状态", key: "safety.skillMount.notDangling")
         }
 
         // 4. 目标路径仍过硬保护（凭据目录、socket 等）。

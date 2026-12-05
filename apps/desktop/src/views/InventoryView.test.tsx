@@ -1,7 +1,13 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { LocaleProvider } from '../i18n';
-import type { InventoryListResponse, SkillEntityDTO, UnlinkedSkillMountDTO } from '../rpc/types';
+import type {
+  InventoryExecuteResponse,
+  InventoryListResponse,
+  InventoryPreviewResponse,
+  SkillEntityDTO,
+  UnlinkedSkillMountDTO,
+} from '../rpc/types';
 import { InventoryView } from './InventoryView';
 
 function makeEntity(overrides: Partial<SkillEntityDTO> = {}): SkillEntityDTO {
@@ -470,6 +476,140 @@ describe('InventoryView', () => {
     fireEvent.click(screen.getByTestId('inventory-cleanup-submit'));
     await screen.findByText('盘点结果已变化，请刷新后重试');
     expect((screen.getByTestId('inventory-check-ent-rem-b') as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('surfaces skipped and failed items in a dismissible banner across post-execute refresh', async () => {
+    const data = dataWithRemovableDuplicate();
+    const preview: InventoryPreviewResponse = {
+      token: 'tok-partial',
+      revision: data.revision,
+      totalBytes: 4096,
+      plan: {
+        groups: [
+          {
+            groupId: 'grp-cleanup',
+            name: 'cleanup-dupe',
+            keptEntryId: 'ent-rem-a',
+            keptPath: '/Users/demo/.agents/skills/cleanup-dupe',
+          },
+        ],
+        removals: [
+          {
+            entryId: 'ent-rem-b',
+            groupId: 'grp-cleanup',
+            path: '/Users/demo/.cursor/skills/cleanup-dupe',
+            kind: 'duplicateCopy',
+            bytes: 4096,
+          },
+        ],
+        skipped: [],
+      },
+    };
+    const executeRes: InventoryExecuteResponse = {
+      result: {
+        trashedItems: [],
+        skippedProtectedItems: [
+          {
+            item: {
+              id: 'skip-1',
+              clientId: 'inventory',
+              clientName: '技能与 MCP',
+              ruleId: 'inventory.skill-dedupe',
+              displayName: 'cleanup-dupe',
+              preferredTitle: 'cleanup-dupe',
+              fileName: 'cleanup-dupe',
+              path: '/Users/demo/.cursor/skills/cleanup-dupe',
+              category: 'custom',
+              recommendation: 'reviewSuggested',
+              safetyNote: '',
+              sizeBytes: 4096,
+              fileCount: 1,
+              modifiedAt: '2026-12-01T10:00:00Z',
+              isDirectory: true,
+              isCustom: true,
+              selected: false,
+              bulkSelectable: false,
+              requiresIndividualSelection: false,
+              isRecentlyModified: false,
+              isSessionArtifact: false,
+            },
+            reason: '符号链接不在已校验的 skills 根内',
+            reasonMessage: { key: 'safety.skillMount.outsideRoot' },
+          },
+        ],
+        failedItems: [
+          {
+            item: {
+              id: 'fail-1',
+              clientId: 'inventory',
+              clientName: '技能与 MCP',
+              ruleId: 'inventory.skill-dedupe',
+              displayName: 'broken-skill',
+              preferredTitle: 'broken-skill',
+              fileName: 'broken-skill',
+              path: '/Users/demo/.trae/skills/broken-skill',
+              category: 'custom',
+              recommendation: 'reviewSuggested',
+              safetyNote: '',
+              sizeBytes: 0,
+              fileCount: 0,
+              modifiedAt: '2026-12-01T10:00:00Z',
+              isDirectory: false,
+              isCustom: true,
+              selected: false,
+              bulkSelectable: false,
+              requiresIndividualSelection: false,
+              isRecentlyModified: false,
+              isSessionArtifact: false,
+            },
+            reason: '悬空链接目标已变化，请重新盘点',
+            reasonMessage: { key: 'inventory.cleanup.linkTargetChanged' },
+          },
+        ],
+        trashedCount: 0,
+        freedBytes: 0,
+        completedAt: '2026-12-05T10:00:00Z',
+      },
+    };
+    const onPreviewCleanup = vi.fn().mockResolvedValue(preview);
+    const onExecuteCleanup = vi.fn().mockResolvedValue(executeRes);
+    const onRefresh = vi.fn();
+    const { rerender } = renderView({ data, onPreviewCleanup, onExecuteCleanup, onRefresh }, 'en');
+
+    fireEvent.click(screen.getByTestId('inventory-check-ent-rem-b'));
+    fireEvent.click(screen.getByTestId('inventory-cleanup-submit'));
+    await screen.findByTestId('inventory-cleanup-modal');
+    fireEvent.click(screen.getByTestId('inventory-cleanup-confirm'));
+
+    const banner = await screen.findByTestId('inventory-cleanup-outcome-banner');
+    expect(banner).toHaveTextContent('0 removed, 1 skipped, 1 failed');
+    expect(banner).toHaveTextContent('Symlink is not inside a verified skills root');
+    expect(banner).toHaveTextContent('The dangling link target has changed; refresh the inventory');
+    expect(banner.textContent).not.toMatch(/[\u4e00-\u9fff]/);
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+
+    // Banner must remain visible across the post-execute revision bump.
+    rerender(
+      <LocaleProvider initialPreference="en" systemLanguages={() => ['en']}>
+        <InventoryView
+          visible
+          data={{ ...data, revision: data.revision + 1 }}
+          loading={false}
+          platform="macos"
+          effectiveTheme="light"
+          onRefresh={onRefresh}
+          onReveal={vi.fn()}
+          onCopyPath={vi.fn()}
+          onPreviewCleanup={onPreviewCleanup}
+          onExecuteCleanup={onExecuteCleanup}
+        />
+      </LocaleProvider>,
+    );
+    expect(screen.getByTestId('inventory-cleanup-outcome-banner')).toBeInTheDocument();
+
+    // Dismissing clears the banner.
+    fireEvent.click(screen.getByTestId('inventory-cleanup-outcome-dismiss'));
+    expect(screen.queryByTestId('inventory-cleanup-outcome-banner')).toBeNull();
   });
 
   it('does not swallow Space keydown from row checkboxes on entity or dangling mount rows', () => {

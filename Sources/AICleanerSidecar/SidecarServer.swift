@@ -142,6 +142,7 @@ actor SidecarServer {
     private var inventorySnapshot: InventorySnapshot?
     private var inventoryRevision = 0
     private var inventoryPathsByID: [String: String] = [:]
+    private var inventorySources: [ResolvedInventorySource] = []
     private var inventoryCleaner: InventoryCleaner?
     private var inventoryPreview: InventoryPreview?
 
@@ -487,6 +488,7 @@ actor SidecarServer {
             )
         }
         uninstallPreview = nil
+        inventoryPreview = nil
     }
 
     private func setPluginEnabled(_ params: [String: RPCValue]) throws -> RPCValue {
@@ -1331,6 +1333,7 @@ actor SidecarServer {
 
         inventorySnapshot = snapshot
         inventoryPathsByID = pathsByID
+        inventorySources = resolved.accepted
         let inventoryGuard = scanner.safetyGuard.withSkillMountRoots(
             SafetyGuard.skillMountRootKeys(from: resolved.accepted, platform: platform)
         )
@@ -1358,19 +1361,14 @@ actor SidecarServer {
         guard entryIDs.count == rawIDs.count, (1...200).contains(entryIDs.count) else { throw RPCError.invalidParams }
         guard let snapshot = inventorySnapshot, let cleaner = inventoryCleaner else { throw RPCError.invalidParams }
 
-        let resolved = InventorySourceCatalog.resolve(
-            platform: platform,
-            safetyGuard: scanner.safetyGuard,
-            disabledBuiltInIDs: Set((try? settings.load().disabledBuiltInClientIds) ?? []),
-            plugins: pluginSnapshots
-        )
+        let sources = inventorySources
         let prepared: PreparedInventoryCleanup
         do {
-            prepared = try cleaner.preview(entryIDs: entryIDs, snapshot: snapshot, sources: resolved.accepted)
+            prepared = try cleaner.preview(entryIDs: entryIDs, snapshot: snapshot, sources: sources)
         } catch InventoryCleanerError.invalidEntryIDs {
             throw RPCError.invalidParams
         }
-        inventoryPreview = InventoryPreview(token: prepared.token, prepared: prepared, sources: resolved.accepted, cleaner: cleaner)
+        inventoryPreview = InventoryPreview(token: prepared.token, prepared: prepared, sources: sources, cleaner: cleaner)
         return .object([
             "token": .string(prepared.token),
             "revision": .count(prepared.revision),

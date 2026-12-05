@@ -273,4 +273,75 @@ final class SafetyGuardTests: XCTestCase {
         throw XCTSkip("Windows-only reparse-point protection")
         #endif
     }
+
+    func testSkillMountRootKeysIncludesOnlyCleanableSkillsRoots() throws {
+        let sandbox = try makeSkillMountFixture()
+        defer { sandbox.cleanup() }
+        let platform = HostPlatformAdapter.shared
+        let allowedURL = sandbox.homeURL.appendingPathComponent(".trae/skills", isDirectory: true)
+        let unverifiedURL = sandbox.homeURL.appendingPathComponent(".unverified/skills", isDirectory: true)
+        let mcpURL = sandbox.homeURL.appendingPathComponent(".claude/mcp.json")
+        let sources = [
+            ResolvedInventorySource(
+                sourceID: "s-allowed",
+                clientID: "trae",
+                kind: .skillsRoot,
+                url: allowedURL,
+                trust: .builtIn,
+                allowsCleanup: true
+            ),
+            ResolvedInventorySource(
+                sourceID: "s-unverified",
+                clientID: "local-plugin",
+                kind: .skillsRoot,
+                url: unverifiedURL,
+                trust: .localUnverified,
+                allowsCleanup: false
+            ),
+            ResolvedInventorySource(
+                sourceID: "s-mcp",
+                clientID: "claude-code",
+                kind: .mcpConfig,
+                url: mcpURL,
+                trust: .builtIn,
+                allowsCleanup: true
+            ),
+        ]
+
+        let keys = SafetyGuard.skillMountRootKeys(from: sources, platform: platform)
+        let allowedKey = PlatformPath.comparisonKey(
+            PlatformPath.normalize(allowedURL),
+            caseInsensitive: platform.pathsAreCaseInsensitive
+        )
+        let unverifiedKey = PlatformPath.comparisonKey(
+            PlatformPath.normalize(unverifiedURL),
+            caseInsensitive: platform.pathsAreCaseInsensitive
+        )
+        let mcpKey = PlatformPath.comparisonKey(
+            PlatformPath.normalize(mcpURL),
+            caseInsensitive: platform.pathsAreCaseInsensitive
+        )
+        XCTAssertTrue(keys.contains(allowedKey))
+        XCTAssertFalse(keys.contains(unverifiedKey))
+        XCTAssertFalse(keys.contains(mcpKey))
+    }
+
+    func testSkillMountBlocksDanglingLinkPointingToHardProtectedTarget() throws {
+        #if os(Windows)
+        throw XCTSkip("dangling-link cleanup is macOS/Linux only")
+        #else
+        let sandbox = try makeSkillMountFixture()
+        defer { sandbox.cleanup() }
+        let platform = HostPlatformAdapter.shared
+        let sshLink = sandbox.homeURL.appendingPathComponent(".trae/skills/dangling-ssh")
+        try FileManager.default.createSymbolicLink(
+            atPath: sshLink.path,
+            withDestinationPath: "../../.ssh/id_rsa_missing"
+        )
+        let decision = SafetyGuard(platform: platform, homeDirectory: sandbox.homeURL)
+            .withSkillMountRoots(traeRootKey(sandbox, platform))
+            .validateTarget(sshLink, safetyProfile: .skillMount)
+        XCTAssertFalse(decision.isAllowed, "dangling link targeting hard-protected ~/.ssh path must be blocked")
+        #endif
+    }
 }

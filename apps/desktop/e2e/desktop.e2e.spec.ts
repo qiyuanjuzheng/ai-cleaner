@@ -1081,7 +1081,11 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await expect(page.getByText('demo-skill').first()).toBeVisible(); // kept copy still listed
       expect(fs.existsSync(bridge.fixtureInfo.sharedDemoSkillDir)).toBe(true);
       expect(fs.existsSync(bridge.fixtureInfo.claudeDemoSkillDir)).toBe(false);
-      expect(() => fs.lstatSync(bridge.fixtureInfo.brokenLinkPath)).toThrow();
+      if (process.platform === 'win32') {
+        expect(fs.lstatSync(bridge.fixtureInfo.brokenLinkPath).isSymbolicLink()).toBe(true);
+      } else {
+        expect(() => fs.lstatSync(bridge.fixtureInfo.brokenLinkPath)).toThrow();
+      }
       await waitForEntranceAnimations(page);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1020);
     } finally {

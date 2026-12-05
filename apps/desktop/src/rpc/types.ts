@@ -776,7 +776,7 @@ export interface InventoryPreviewResponse {
 export interface InventoryExecuteResponse {
   result: CleanupResultDTO;
   historyRecord?: CleanupHistoryRecordDTO;
-  historyError?: unknown;
+  historyError?: RpcErrorPayload;
 }
 
 export type SidebarSelection =
@@ -807,3 +807,4 @@ export const GENERIC_WORKTREES_CLIENT_ID = '_generic-worktrees';
 export const OTHER_AI_TEMP_CLIENT_ID = 'other-ai-temp';
 export const UNATTRIBUTED_TEMP_CLIENT_ID = 'system-tmp-unattributed';
 export const SHARED_SKILLS_LIBRARY_CLIENT_ID = 'agents';
+export const INVENTORY_CLIENT_ID = 'inventory';

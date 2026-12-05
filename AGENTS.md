@@ -103,6 +103,7 @@ AI Cleaner operates on users' local files and AI client data. **Never weaken the
    - Never traverse symlinks or Windows reparse points/junctions outside the scan root.
    - Skip sockets (`S_IFSOCK`), FIFOs, device nodes, other users' `/tmp` entries (`uid != getuid()`), and directories with active lock files.
    - Keep `~/Library/Caches/` rebuildable URLCache (`Cache.db`) behavior intact per existing tests.
+   - `.skillMount` is reserved for the Skills & MCP inventory cleaner. It only allows a **dangling** symlink that is a direct child of a `skillsRoot` the `InventorySourceCatalog` accepted in the current snapshot; the root set lives on `SafetyGuard` (`skillMountRoots`) and is injected by `SidecarServer`. Never accept roots as a `validateTarget` parameter, never relax Windows reparse-point protection, and never use `.skillMount` for real directories.
 3. **TOCTOU & Protected-Project Re-verification**
    - Always re-verify file identity/mtime (`FileCleanupSnapshot`) and protected-project status immediately before trashing; abort and ask to rescan if modified or replaced.
 4. **Whitelist-only Tiered Uninstaller**

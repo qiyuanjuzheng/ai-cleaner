@@ -51,6 +51,8 @@ const ALLOWED_METHODS = new Set([
   'plugins.reload',
   'inventory.list',
   'inventory.resolvePath',
+  'inventory.preview',
+  'inventory.execute',
 ]);
 
 const MIME_TYPES = {

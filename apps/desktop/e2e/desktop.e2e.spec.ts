@@ -1008,7 +1008,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await expect(listViewport).not.toContainText('broken-link');
 
       await page.getByTestId('inventory-filter-dangling').click();
-      const brokenLinkRow = listViewport.locator('button.inventory-row-btn', { hasText: 'broken-link' });
+      const brokenLinkRow = listViewport.locator('.inventory-row-btn', { hasText: 'broken-link' });
       await expect(brokenLinkRow).toBeVisible();
       await expect(brokenLinkRow).toContainText('悬空链接');
       await expect(brokenLinkRow).not.toContainText('外部目标');
@@ -1020,7 +1020,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await expect(listViewport).toContainText('broken-link');
 
       // Select shared demo-skill and verify detail panel + live 1-hop Cursor symlink mount + group breakdown + Reveal action
-      const sharedDemoRow = listViewport.locator('button.inventory-row-btn', { hasText: 'demo-skill' }).filter({ hasText: /cursor/i }).first();
+      const sharedDemoRow = listViewport.locator('.inventory-row-btn', { hasText: 'demo-skill' }).filter({ hasText: /cursor/i }).first();
       await expect(sharedDemoRow).toBeVisible();
       await sharedDemoRow.click();
       const detailPanel = page.getByTestId('inventory-detail-panel');
@@ -1046,7 +1046,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await expect(page.getByTestId('language-menu')).toBeHidden();
       await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 
-      const enBrokenLinkRow = listViewport.locator('button.inventory-row-btn', { hasText: 'broken-link' });
+      const enBrokenLinkRow = listViewport.locator('.inventory-row-btn', { hasText: 'broken-link' });
       await expect(enBrokenLinkRow).toContainText('Dangling Symlink');
       await expect(enBrokenLinkRow).not.toContainText('Unresolved');
 
@@ -1055,6 +1055,35 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       // Verify zero horizontal overflow at 1020×660 in English locale as well
       const enScrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
       expect(enScrollWidth).toBeLessThanOrEqual(1020);
+    } finally {
+      await bridge.close();
+    }
+  });
+
+  test('inventory cleanup: select, preview, confirm, and trash a duplicate copy', async ({ page }) => {
+    const bridge = await startE2EBridge({ repoRoot, distDir });
+    try {
+      await page.setViewportSize({ width: 1020, height: 660 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(`${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`);
+
+      await page.getByTestId('nav-inventory').click();
+      await expect(page.getByTestId('inventory-cleanup-bar')).toBeVisible();
+      await page.getByTestId('inventory-select-all').click();
+      const submit = page.getByTestId('inventory-cleanup-submit');
+      await expect(submit).toBeEnabled();
+      await submit.click();
+      const modal = page.getByTestId('inventory-cleanup-modal');
+      await expect(modal).toBeVisible();
+      await expect(modal).toContainText('demo-skill');
+      await page.getByTestId('inventory-cleanup-confirm').click();
+      await expect(page.getByTestId('inventory-cleanup-modal')).toHaveCount(0);
+      await expect(page.getByText('demo-skill').first()).toBeVisible(); // kept copy still listed
+      expect(fs.existsSync(bridge.fixtureInfo.sharedDemoSkillDir)).toBe(true);
+      expect(fs.existsSync(bridge.fixtureInfo.claudeDemoSkillDir)).toBe(false);
+      expect(() => fs.lstatSync(bridge.fixtureInfo.brokenLinkPath)).toThrow();
+      await waitForEntranceAnimations(page);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1020);
     } finally {
       await bridge.close();
     }

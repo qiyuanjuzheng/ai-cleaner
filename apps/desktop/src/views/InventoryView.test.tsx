@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { LocaleProvider } from '../i18n';
 import type { InventoryListResponse, SkillEntityDTO, UnlinkedSkillMountDTO } from '../rpc/types';
@@ -224,6 +224,8 @@ function renderView(
     onRefresh: vi.fn(),
     onReveal: vi.fn(),
     onCopyPath: vi.fn(),
+    onPreviewCleanup: vi.fn(),
+    onExecuteCleanup: vi.fn(),
     ...overrides,
   };
   return {
@@ -330,15 +332,144 @@ describe('InventoryView', () => {
     expect(onCopyPath).toHaveBeenCalledWith('/Users/demo/.claude/skills/sql-tuning');
   });
 
-  it('contains zero deletion/cleanup action buttons in M1', () => {
-    renderView();
-    fireEvent.click(screen.getByTestId('inventory-row-ent-dup-removable'));
+  function dataWithNoRemovableItems(): InventoryListResponse {
+    const data = makeInventoryData();
+    return {
+      ...data,
+      skillEntities: data.skillEntities.map((e) => ({ ...e, removable: false })),
+      unlinkedMounts: data.unlinkedMounts.filter((m) => m.kind !== 'dangling'),
+      groups: data.groups.map((g) => ({ ...g, removableEntityIds: [], reclaimableBytes: 0 })),
+    };
+  }
 
-    const buttons = screen.getAllByRole('button');
-    for (const btn of buttons) {
-      const text = `${btn.textContent ?? ''} ${btn.getAttribute('aria-label') ?? ''} ${btn.getAttribute('title') ?? ''}`;
-      expect(text).not.toMatch(/删除|移入废纸篓|清理|卸载|delete|trash|clean|remove|uninstall/i);
-    }
+  function dataWithRemovableDuplicate(): InventoryListResponse {
+    const data = makeInventoryData();
+    return {
+      ...data,
+      groups: [
+        ...data.groups,
+        {
+          groupId: 'dup:cleanup',
+          name: 'cleanup-dupe',
+          kind: 'duplicateCopies',
+          entityIds: ['ent-rem-a', 'ent-rem-b'],
+          keptEntityId: 'ent-rem-a',
+          removableEntityIds: ['ent-rem-b'],
+          switchedForDependents: false,
+          reclaimableBytes: 1024,
+        },
+      ],
+      skillEntities: [
+        ...data.skillEntities,
+        makeEntity({
+          entryId: 'ent-rem-a',
+          name: 'cleanup-dupe',
+          path: '/Users/demo/.claude/skills/cleanup-dupe',
+          removable: false,
+          mounts: [],
+        }),
+        makeEntity({
+          entryId: 'ent-rem-b',
+          name: 'cleanup-dupe',
+          path: '/Users/demo/.cursor/skills/cleanup-dupe',
+          removable: true,
+          mounts: [],
+          reclaimableBytes: 1024,
+        }),
+      ],
+    };
+  }
+
+  it('hides the cleanup bar when nothing is removable', () => {
+    renderView({ data: dataWithNoRemovableItems() });
+    expect(screen.queryByTestId('inventory-cleanup-bar')).toBeNull();
+  });
+
+  it('shows the cleanup bar only when removable items exist and submits the checked IDs', async () => {
+    const onPreviewCleanup = vi.fn().mockResolvedValue(null);
+    renderView({ data: dataWithRemovableDuplicate(), onPreviewCleanup });
+
+    expect(screen.getByTestId('inventory-cleanup-bar')).toBeTruthy();
+    const submit = screen.getByTestId('inventory-cleanup-submit') as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+
+    fireEvent.click(screen.getByTestId('inventory-check-ent-rem-b'));
+    expect(submit.disabled).toBe(false);
+    fireEvent.click(submit);
+
+    await waitFor(() => expect(onPreviewCleanup).toHaveBeenCalledWith(['ent-rem-b']));
+  });
+
+  it('lists removal paths and skipped items in the confirmation modal, then executes with the token', async () => {
+    const data = dataWithRemovableDuplicate();
+    const onPreviewCleanup = vi.fn().mockResolvedValue({
+      token: 'tok-1',
+      revision: data.revision,
+      plan: {
+        groups: [
+          {
+            groupId: 'dup:cleanup',
+            name: 'cleanup-dupe',
+            keptEntryId: 'ent-rem-a',
+            keptPath: '/Users/demo/.claude/skills/cleanup-dupe',
+          },
+        ],
+        removals: [
+          {
+            entryId: 'ent-rem-b',
+            groupId: 'dup:cleanup',
+            path: '/Users/demo/.cursor/skills/cleanup-dupe',
+            kind: 'duplicateCopy',
+            bytes: 1024,
+          },
+        ],
+        skipped: [
+          {
+            entryId: 'ent-x',
+            path: '/Users/demo/.trae/skills/x',
+            reason: 'memory.md: soft',
+            reasonMessage: {
+              key: 'inventory.cleanup.softProtectedChild',
+              params: { name: 'memory.md', reason: 'soft' },
+            },
+          },
+        ],
+      },
+      totalBytes: 1024,
+    });
+    const onExecuteCleanup = vi.fn().mockResolvedValue({
+      result: {
+        trashedItems: [],
+        skippedProtectedItems: [],
+        failedItems: [],
+        trashedCount: 1,
+        freedBytes: 1024,
+        completedAt: '',
+      },
+    });
+    const onRefresh = vi.fn();
+    renderView({ data, onPreviewCleanup, onExecuteCleanup, onRefresh });
+
+    fireEvent.click(screen.getByTestId('inventory-check-ent-rem-b'));
+    fireEvent.click(screen.getByTestId('inventory-cleanup-submit'));
+    const modal = await screen.findByTestId('inventory-cleanup-modal');
+    expect(modal).toHaveTextContent('/Users/demo/.cursor/skills/cleanup-dupe');
+    expect(screen.getByTestId('inventory-cleanup-skipped-title')).toHaveTextContent('1');
+    expect(modal).toHaveTextContent('/Users/demo/.trae/skills/x');
+
+    fireEvent.click(screen.getByTestId('inventory-cleanup-confirm'));
+    await waitFor(() => expect(onExecuteCleanup).toHaveBeenCalledWith('tok-1'));
+    await waitFor(() => expect(onRefresh).toHaveBeenCalled());
+    expect(screen.queryByTestId('inventory-cleanup-modal')).toBeNull();
+  });
+
+  it('shows the stale hint when preview fails and keeps the item checked', async () => {
+    const onPreviewCleanup = vi.fn().mockResolvedValue(null);
+    renderView({ data: dataWithRemovableDuplicate(), onPreviewCleanup });
+    fireEvent.click(screen.getByTestId('inventory-check-ent-rem-b'));
+    fireEvent.click(screen.getByTestId('inventory-cleanup-submit'));
+    await screen.findByText('盘点结果已变化，请刷新后重试');
+    expect((screen.getByTestId('inventory-check-ent-rem-b') as HTMLInputElement).checked).toBe(true);
   });
 
   it('renders disk-derived HTML/URLs as plain text and shows M2 placeholder on MCP tab', () => {

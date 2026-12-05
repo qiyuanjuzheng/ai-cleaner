@@ -1908,6 +1908,20 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
             onRefresh={() => void refreshInventory()}
             onReveal={(entryId) => void handleRevealInventoryItem(entryId)}
             onCopyPath={handleCopyText}
+            onPreviewCleanup={async (entryIds) => {
+              try {
+                return await core.previewInventoryCleanup(entryIds);
+              } catch {
+                return null;
+              }
+            }}
+            onExecuteCleanup={async (token) => {
+              try {
+                return await core.executeInventoryCleanup(token);
+              } catch {
+                return null;
+              }
+            }}
           />
 
           <PluginsView

@@ -14,7 +14,7 @@ import {
   Server,
   ShieldCheck,
 } from 'lucide-react';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ClientLogo } from '../components/ClientLogo';
 import { MiddleEllipsisPath } from '../components/MiddleEllipsisPath';
 import { useI18n } from '../i18n';
@@ -27,7 +27,9 @@ import {
 } from '../lib/format';
 import {
   SHARED_SKILLS_LIBRARY_CLIENT_ID,
+  type InventoryExecuteResponse,
   type InventoryListResponse,
+  type InventoryPreviewResponse,
   type PlatformKind,
   type SkillDedupeGroupDTO,
   type SkillEntityDTO,
@@ -51,6 +53,8 @@ export interface InventoryViewProps {
   onRefresh: () => void;
   onReveal: (entryId: string) => void;
   onCopyPath: (path: string) => void;
+  onPreviewCleanup: (entryIds: string[]) => Promise<InventoryPreviewResponse | null>;
+  onExecuteCleanup: (token: string) => Promise<InventoryExecuteResponse | null>;
 }
 
 export function InventoryView({
@@ -62,6 +66,8 @@ export function InventoryView({
   onRefresh,
   onReveal,
   onCopyPath,
+  onPreviewCleanup,
+  onExecuteCleanup,
 }: InventoryViewProps) {
   const { locale, t, translator, localizeClientName } = useI18n();
   const [activeTab, setActiveTab] = useState<InventoryTab>('skills');
@@ -70,6 +76,10 @@ export function InventoryView({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [rejectedExpanded, setRejectedExpanded] = useState(false);
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
+  const [checkedIds, setCheckedIds] = useState<Set<string>>(() => new Set());
+  const [cleanupPreview, setCleanupPreview] = useState<InventoryPreviewResponse | null>(null);
+  const [cleanupBusy, setCleanupBusy] = useState(false);
+  const [cleanupStale, setCleanupStale] = useState(false);
   const listScrollRef = useRef<HTMLDivElement | null>(null);
 
   const entities = data?.skillEntities ?? [];
@@ -77,6 +87,76 @@ export function InventoryView({
   const groups = data?.groups ?? [];
   const rejectedSources = data?.rejectedSources ?? [];
   const mcpServers = data?.mcpServers ?? [];
+
+  const removableIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const group of groups) {
+      for (const id of group.removableEntityIds) ids.add(id);
+    }
+    for (const mount of unlinkedMounts) {
+      if (mount.kind === 'dangling' && mount.removable) ids.add(mount.entryId);
+    }
+    return ids;
+  }, [groups, unlinkedMounts]);
+
+  const removableBytesById = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const entity of entities) map.set(entity.entryId, entity.reclaimableBytes);
+    return map;
+  }, [entities]);
+
+  const checkedBytes = useMemo(
+    () => Array.from(checkedIds).reduce((sum, id) => sum + (removableBytesById.get(id) ?? 0), 0),
+    [checkedIds, removableBytesById],
+  );
+
+  useEffect(() => {
+    setCheckedIds(new Set());
+    setCleanupPreview(null);
+    setCleanupStale(false);
+  }, [data?.revision]);
+
+  const toggleChecked = (id: string) => {
+    setCheckedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () =>
+    setCheckedIds(checkedIds.size === removableIds.size ? new Set() : new Set(removableIds));
+
+  const handleSubmitCleanup = async () => {
+    setCleanupBusy(true);
+    setCleanupStale(false);
+    try {
+      const res = await onPreviewCleanup(Array.from(checkedIds).sort());
+      if (res) setCleanupPreview(res);
+      else setCleanupStale(true);
+    } catch {
+      setCleanupStale(true);
+    } finally {
+      setCleanupBusy(false);
+    }
+  };
+
+  const handleConfirmCleanup = async () => {
+    if (!cleanupPreview) return;
+    setCleanupBusy(true);
+    try {
+      const res = await onExecuteCleanup(cleanupPreview.token);
+      setCleanupPreview(null);
+      if (res) onRefresh();
+      else setCleanupStale(true);
+    } catch {
+      setCleanupPreview(null);
+      setCleanupStale(true);
+    } finally {
+      setCleanupBusy(false);
+    }
+  };
 
   const entityById = useMemo(() => {
     const map = new Map<string, SkillEntityDTO>();
@@ -532,6 +612,17 @@ export function InventoryView({
                   >
                     <div className="inventory-member-top">
                       <div className="inventory-row-chips">
+                        {isRemovable && (
+                          <input
+                            type="checkbox"
+                            className="inventory-check-input"
+                            data-testid={`inventory-detail-check-${member.entryId}`}
+                            aria-label={member.name}
+                            checked={checkedIds.has(member.entryId)}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={() => toggleChecked(member.entryId)}
+                          />
+                        )}
                         {renderClientChip(member.clientId)}
                         {isKept ? (
                           <span className="inventory-badge is-good">
@@ -843,14 +934,32 @@ export function InventoryView({
                         className="inventory-virtual-row"
                         style={{ transform: `translateY(${virtualItem.start}px)` }}
                       >
-                        <button
-                          type="button"
+                        <div
+                          role="button"
+                          tabIndex={0}
                           className={`inventory-row-btn ${isSelected ? 'is-selected' : ''}`}
                           onClick={() => setSelectedEntryId(row.entryId)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setSelectedEntryId(row.entryId);
+                            }
+                          }}
                           data-testid={`inventory-row-${row.entryId}`}
                         >
                           <div className="inventory-row-top">
                             <div className="inventory-row-title-wrap">
+                              {isDangling && mount.removable && (
+                                <input
+                                  type="checkbox"
+                                  className="inventory-check-input"
+                                  data-testid={`inventory-check-${mount.entryId}`}
+                                  aria-label={mount.name}
+                                  checked={checkedIds.has(mount.entryId)}
+                                  onClick={(e) => e.stopPropagation()}
+                                  onChange={() => toggleChecked(mount.entryId)}
+                                />
+                              )}
                               <span className="inventory-row-name">{mount.name}</span>
                               <span className={`inventory-badge ${isDangling ? 'is-risk' : 'is-warn'}`}>
                                 {isDangling
@@ -867,7 +976,7 @@ export function InventoryView({
                             path={abbreviatePath(mount.path, platform)}
                             fullPath={mount.path}
                           />
-                        </button>
+                        </div>
                       </div>
                     );
                   }
@@ -885,14 +994,32 @@ export function InventoryView({
                       className="inventory-virtual-row"
                       style={{ transform: `translateY(${virtualItem.start}px)` }}
                     >
-                      <button
-                        type="button"
+                      <div
+                        role="button"
+                        tabIndex={0}
                         className={`inventory-row-btn ${isSelected ? 'is-selected' : ''}`}
                         onClick={() => setSelectedEntryId(row.entryId)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedEntryId(row.entryId);
+                          }
+                        }}
                         data-testid={`inventory-row-${row.entryId}`}
                       >
                         <div className="inventory-row-top">
                           <div className="inventory-row-title-wrap">
+                            {removableIds.has(entity.entryId) && (
+                              <input
+                                type="checkbox"
+                                className="inventory-check-input"
+                                data-testid={`inventory-check-${entity.entryId}`}
+                                aria-label={entity.name}
+                                checked={checkedIds.has(entity.entryId)}
+                                onClick={(e) => e.stopPropagation()}
+                                onChange={() => toggleChecked(entity.entryId)}
+                              />
+                            )}
                             <span className="inventory-row-name">{entity.name}</span>
                             {renderGroupBadge(group)}
                             {entity.managedByLock ? (
@@ -914,7 +1041,7 @@ export function InventoryView({
                           path={abbreviatePath(entity.path, platform)}
                           fullPath={entity.path}
                         />
-                      </button>
+                      </div>
                     </div>
                   );
                 })}
@@ -925,6 +1052,120 @@ export function InventoryView({
           {renderDetailPanel()}
         </div>
       )}
+
+      {activeTab === 'skills' && removableIds.size > 0 && (
+        <footer className="inventory-cleanup-bar" data-testid="inventory-cleanup-bar">
+          <button
+            type="button"
+            className="btn-subtle-pill inventory-cleanup-select"
+            data-testid="inventory-select-all"
+            onClick={toggleSelectAll}
+          >
+            {checkedIds.size === removableIds.size
+              ? t('inventory.cleanup.selectNone')
+              : t('inventory.cleanup.selectAll')}
+          </button>
+          {cleanupStale && (
+            <span className="inventory-cleanup-stale">{t('inventory.cleanup.staleHint')}</span>
+          )}
+          <button
+            type="button"
+            className="inventory-cleanup-submit"
+            data-testid="inventory-cleanup-submit"
+            disabled={checkedIds.size === 0 || cleanupBusy}
+            onClick={() => void handleSubmitCleanup()}
+          >
+            {t('inventory.cleanup.action', {
+              count: checkedIds.size,
+              bytes: formatBytes(checkedBytes),
+            })}
+          </button>
+        </footer>
+      )}
+
+      {cleanupPreview && (
+        <InventoryCleanupModal
+          preview={cleanupPreview}
+          busy={cleanupBusy}
+          onCancel={() => setCleanupPreview(null)}
+          onConfirm={() => void handleConfirmCleanup()}
+        />
+      )}
+    </div>
+  );
+}
+
+function InventoryCleanupModal({
+  preview,
+  busy,
+  onCancel,
+  onConfirm,
+}: {
+  preview: InventoryPreviewResponse;
+  busy: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const { t, translator } = useI18n();
+  return (
+    <div
+      className="inventory-cleanup-overlay"
+      role="dialog"
+      aria-modal="true"
+      data-testid="inventory-cleanup-modal"
+    >
+      <div className="inventory-cleanup-dialog">
+        <h3 className="inventory-cleanup-dialog-title">{t('inventory.cleanup.confirmTitle')}</h3>
+        <p className="inventory-cleanup-hint">{t('inventory.cleanup.dependencyHint')}</p>
+        <ul className="inventory-cleanup-paths">
+          {preview.plan.removals.map((r) => (
+            <li key={r.entryId} className="inventory-cleanup-path-item">
+              <span className="mono-path inventory-cleanup-path-text">{r.path}</span>
+              <span className="mono-num inventory-cleanup-path-bytes">{formatBytes(r.bytes)}</span>
+            </li>
+          ))}
+        </ul>
+        {preview.plan.skipped.length > 0 && (
+          <>
+            <h4
+              className="inventory-cleanup-skipped-title"
+              data-testid="inventory-cleanup-skipped-title"
+            >
+              {t('inventory.cleanup.skippedTitle', { count: preview.plan.skipped.length })}
+            </h4>
+            <ul className="inventory-cleanup-skipped">
+              {preview.plan.skipped.map((s) => (
+                <li key={s.entryId} className="inventory-cleanup-skipped-item">
+                  <span className="mono-path inventory-cleanup-path-text">{s.path}</span>
+                  <span className="inventory-cleanup-skipped-reason">
+                    {translator.resolveLocalizedMessage(s.reasonMessage, s.reason)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <div className="inventory-cleanup-actions">
+          <button
+            type="button"
+            className="btn-subtle-pill"
+            data-testid="inventory-cleanup-cancel"
+            onClick={onCancel}
+            disabled={busy}
+          >
+            {t('inventory.cleanup.cancel')}
+          </button>
+          <button
+            type="button"
+            className="inventory-cleanup-confirm"
+            data-testid="inventory-cleanup-confirm"
+            onClick={onConfirm}
+            disabled={busy || preview.plan.removals.length === 0}
+          >
+            {t('inventory.cleanup.confirmAction')}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

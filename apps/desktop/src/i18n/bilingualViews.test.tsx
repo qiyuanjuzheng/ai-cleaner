@@ -852,6 +852,7 @@ describe('English views and modals', () => {
                 ],
                 dependentMountCount: 1,
                 depsMissing: ['node'],
+                depsUnknown: [],
                 removable: false,
               },
               {
@@ -874,6 +875,7 @@ describe('English views and modals', () => {
                 mounts: [],
                 dependentMountCount: 0,
                 depsMissing: [],
+                depsUnknown: [],
                 removable: true,
               },
             ],

@@ -692,6 +692,7 @@ export interface SkillEntityDTO {
   mounts: SkillMountDTO[];
   dependentMountCount: number;
   depsMissing: string[];
+  depsUnknown: string[];
   removable: boolean;
 }
 
@@ -723,6 +724,7 @@ export interface MCPServerDTO {
   status: MCPHealthStatus;
   statusReason?: string;
   statusReasonMessage?: LocalizedMessageDTO;
+  commandOutsidePath: boolean;
 }
 
 export interface InventoryListResponse {

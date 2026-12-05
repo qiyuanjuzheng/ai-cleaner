@@ -306,6 +306,7 @@ describe('RPC v1 schema and cross-language contract conformance', () => {
           ],
           dependentMountCount: 1,
           depsMissing: [],
+          depsUnknown: [],
           removable: false,
         },
       ],

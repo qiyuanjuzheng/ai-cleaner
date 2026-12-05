@@ -44,6 +44,7 @@ function makeEntity(overrides: Partial<SkillEntityDTO> = {}): SkillEntityDTO {
     ],
     dependentMountCount: 1,
     depsMissing: [],
+    depsUnknown: [],
     removable: false,
     ...overrides,
   };

@@ -240,6 +240,7 @@ public struct SkillEntity: Codable, Equatable, Hashable, Sendable {
     public let mounts: [SkillMount]
     public let dependentMountCount: Int
     public let depsMissing: [String]
+    public let depsUnknown: [String]
     public let removable: Bool
 
     public init(
@@ -263,6 +264,7 @@ public struct SkillEntity: Codable, Equatable, Hashable, Sendable {
         mounts: [SkillMount] = [],
         dependentMountCount: Int = 0,
         depsMissing: [String] = [],
+        depsUnknown: [String] = [],
         removable: Bool = false
     ) {
         self.entryID = entryID
@@ -285,6 +287,7 @@ public struct SkillEntity: Codable, Equatable, Hashable, Sendable {
         self.mounts = mounts
         self.dependentMountCount = dependentMountCount
         self.depsMissing = depsMissing
+        self.depsUnknown = depsUnknown
         self.removable = removable
     }
 }
@@ -344,7 +347,7 @@ public enum MCPTransport: String, Codable, Equatable, Hashable, Sendable {
     case unknown
 }
 
-/// MCP server read-only health evaluation status (placeholder populated in M2).
+/// MCP server read-only health evaluation status.
 public enum MCPHealthStatus: String, Codable, Equatable, Hashable, Sendable {
     case ok
     case warn
@@ -352,7 +355,7 @@ public enum MCPHealthStatus: String, Codable, Equatable, Hashable, Sendable {
     case unknown
 }
 
-/// A parsed and redacted MCP server entry (placeholder populated in M2; empty array in M1).
+/// A parsed and redacted MCP server entry (populated by MCPSConfigReader + MCPHealthEvaluator).
 public struct MCPServerEntry: Codable, Equatable, Hashable, Sendable {
     public let entryID: String
     public let sourceID: String
@@ -370,6 +373,7 @@ public struct MCPServerEntry: Codable, Equatable, Hashable, Sendable {
     public let status: MCPHealthStatus
     public let statusReason: String?
     public let statusReasonMessage: LocalizedMessage?
+    public let commandOutsidePath: Bool
 
     public init(
         entryID: String,
@@ -387,7 +391,8 @@ public struct MCPServerEntry: Codable, Equatable, Hashable, Sendable {
         configPath: String,
         status: MCPHealthStatus = .unknown,
         statusReason: String? = nil,
-        statusReasonMessage: LocalizedMessage? = nil
+        statusReasonMessage: LocalizedMessage? = nil,
+        commandOutsidePath: Bool = false
     ) {
         self.entryID = entryID
         self.sourceID = sourceID
@@ -405,6 +410,7 @@ public struct MCPServerEntry: Codable, Equatable, Hashable, Sendable {
         self.status = status
         self.statusReason = statusReason
         self.statusReasonMessage = statusReasonMessage
+        self.commandOutsidePath = commandOutsidePath
     }
 }
 

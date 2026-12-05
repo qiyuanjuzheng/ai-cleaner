@@ -1099,6 +1099,9 @@ swift test --filter MCPSConfigReaderTests/testTOML 2>&1 | grep -E "error:|failed
     }
 ```
 
+> [!IMPORTANT]
+> **实施后修订（Task 3 执行中发现 4 个本节代码缺陷，已在 `d0260ab` 修正）**：① `pendingArray` 续行块原位于 `firstIndex(of: "=")` 守卫之后，对无 `=` 的续行不可达——须移到键值切分之前；② `Dictionary(uniqueKeysWithValues:)` 在 env/headers 子表出现重复键时**崩溃**——须用 `uniquingKeysWith: { first, _ in first }`；③ CRLF 文件被 `split(separator: "\n")` 当成**一整行**（Swift 把 `\r\n` 视为一个字素）——须用 `whereSeparator: \.isNewline`；④ `stripTOMLComment` 只跟踪 `"`，`'literal'` 里的 `#` 被当注释——须用单一 `quote: Character?` 状态。以上文代码为准时请对照 `Sources/AICleanerCore/Inventory/MCPSConfigReader.swift` 的实际实现。
+
 **注意 `parseTOMLTableHeader` 的一个细节**：切分时引号已被吃掉（`inQuotes.toggle(); continue` 不把 `"` 放进 `current`），所以 `[mcp_servers."node_repl.env"]` 切出来是 `["mcp_servers", "node_repl.env"]`（引号内的点不分段）。但 `[mcp_servers.node_repl.env]`（无引号）切出来是 `["mcp_servers", "node_repl", "env"]`。两条路径分别由 `rest.count == 1` 分支和 `rest.count >= 2` 分支处理，结果一致。`rest` 上的 `.replacingOccurrences(of: "\"", with: "")` 是多余保险（单引号字面量 `'a.b'` 作为表名时引号会留在 `current` 里），保留。
 
 - [ ] **Step 4: 跑全部 Reader 测试直到 PASS**

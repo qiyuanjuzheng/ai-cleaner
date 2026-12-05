@@ -736,6 +736,49 @@ export interface InventoryListResponse {
   mcpServers: MCPServerDTO[];
 }
 
+export type PlannedRemovalKindDTO = 'duplicateCopy' | 'danglingMount';
+
+export interface PlannedRemovalDTO {
+  entryId: string;
+  groupId: string;
+  path: string;
+  kind: PlannedRemovalKindDTO;
+  bytes: number;
+}
+
+export interface PlanGroupDTO {
+  groupId: string;
+  name: string;
+  keptEntryId: string;
+  keptPath: string;
+}
+
+export interface SkippedRemovalDTO {
+  entryId: string;
+  path: string;
+  reason: string;
+  reasonMessage: LocalizedMessageDTO;
+}
+
+export interface InventoryCleanupPlanDTO {
+  groups: PlanGroupDTO[];
+  removals: PlannedRemovalDTO[];
+  skipped: SkippedRemovalDTO[];
+}
+
+export interface InventoryPreviewResponse {
+  token: string;
+  revision: number;
+  plan: InventoryCleanupPlanDTO;
+  totalBytes: number;
+}
+
+export interface InventoryExecuteResponse {
+  result: CleanupResultDTO;
+  historyRecord?: CleanupHistoryRecordDTO;
+  historyError?: unknown;
+}
+
 export type SidebarSelection =
   | { kind: 'allClients' }
   | { kind: 'projectSpace' }

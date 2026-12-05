@@ -39,7 +39,7 @@ public enum SkillInventoryScanner {
         let modifiedTimestamp: FileTimestamp
     }
 
-    private struct DirMetrics {
+    struct DirMetrics {
         let sizeBytes: Int64
         let reclaimableBytes: Int64
         let sharedBytes: Int64
@@ -509,7 +509,7 @@ public enum SkillInventoryScanner {
 
     // MARK: - Content Hash & Directory Metrics
 
-    private static func computeDirectoryMetrics(
+    static func computeDirectoryMetrics(
         rootURL: URL,
         platform: any PlatformAdapter,
         isCancelled: () -> Bool

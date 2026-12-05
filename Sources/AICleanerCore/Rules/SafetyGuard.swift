@@ -271,6 +271,9 @@ public struct SafetyGuard: Sendable {
         if safetyProfile == .skillMount {
             return validateSkillMountTarget(url, allowUserOverride: allowUserOverride)
         }
+        if safetyProfile == .skillCopy {
+            return validateSkillCopyTarget(url)
+        }
 
         let identity = try? platform.identity(at: url)
         if let identity {
@@ -382,6 +385,47 @@ public struct SafetyGuard: Sendable {
         return URL(fileURLWithPath: normalizedTarget).standardizedFileURL
     }
 
+    /// `.skillCopy` 档位：只放行位于已校验 `skillMountRoots` 内的直接真实目录（绝不放行链接/重解析点）。
+    /// 保留全部硬保护与节点检查，仅跳过面向缓存扫描的软保护文件名。
+    private func validateSkillCopyTarget(_ url: URL) -> SafetyDecision {
+        let parentURL = url.deletingLastPathComponent()
+        let parentKey = PlatformPath.comparisonKey(
+            PlatformPath.normalize(parentURL),
+            caseInsensitive: platform.pathsAreCaseInsensitive
+        )
+        let normalizedParentKey = PlatformPath.comparisonKey(
+            PlatformPath.normalize(SafetyGuard.normalizeTempPath(parentURL, platform: platform)),
+            caseInsensitive: platform.pathsAreCaseInsensitive
+        )
+        guard skillMountRoots.contains(parentKey) || skillMountRoots.contains(normalizedParentKey) else {
+            return .blocked("目录不在已校验的 skills 根内", key: "safety.skillCopy.outsideRoot")
+        }
+        guard let identity = try? platform.identity(at: url) else {
+            return validateHardProtection(path: PlatformPath.normalize(url))
+        }
+        let inspection = validateNode(at: url, identity: identity, safetyProfile: .skillCopy)
+        guard inspection.isAllowed else { return inspection }
+        guard identity.kind == .directory else {
+            return validateTarget(url, allowUserOverride: false, safetyProfile: .standard)
+        }
+        return validateHardProtection(path: PlatformPath.normalize(url))
+    }
+
+    /// 校验单个文件或子目录是否命中硬保护或受保护数据库文件（供 `.skillCopy` 预检与后代校验使用）
+    public func validateSkillCopyEntry(url: URL, isDirectory: Bool) -> SafetyDecision {
+        let hardCheck = validateHardProtection(path: PlatformPath.normalize(url))
+        guard hardCheck.isAllowed else { return hardCheck }
+        if !isDirectory {
+            let fileName = PlatformPath.lastPathComponent(PlatformPath.normalize(url))
+            let lowerName = fileName.lowercased()
+            let ext = PlatformPath.pathExtension(Self.databaseBaseName(lowerName))
+            if Self.protectedDatabaseExtensions.contains(ext) {
+                return .blocked("受保护的数据库文件：\(fileName)", key: "safety.protectedDatabaseFile", params: ["name": .string(fileName)])
+            }
+        }
+        return .allowed
+    }
+
     /// 校验单个文件或子目录的名称与扩展名是否属于受保护资产
     public func validateEntry(url: URL, isDirectory: Bool) -> SafetyDecision {
         let hardCheck = validateHardProtection(path: PlatformPath.normalize(url))
@@ -416,6 +460,9 @@ public struct SafetyGuard: Sendable {
                 path: PlatformPath.normalize(url),
                 allowUserOverride: inBuildArtifact
             )
+        }
+        if safetyProfile == .skillCopy {
+            return validateSkillCopyEntry(url: url, isDirectory: identity.kind == .directory)
         }
         if allowUserOverride || safetyProfile == .ephemeralWorkspace {
             return validateHardProtection(path: PlatformPath.normalize(url), allowUserOverride: true)

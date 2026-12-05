@@ -135,23 +135,46 @@ final class InventoryCleanerTests: XCTestCase {
         #endif
     }
 
-    // MARK: - preview: soft-protection pre-check
+    // MARK: - preview: hard-protection & database pre-check + .skillCopy soft-file allowance
 
-    func testPrecheckPutsTopLevelSoftProtectedCopyInSkipped() throws {
+    func testPrecheckPutsTopLevelHardProtectedCopyInSkipped() throws {
         try makeDuplicateCopies()
         let sources = dupeSources()
         let snapshot = plan(sources)
         let group = try dupeGroup(snapshot)
         let removableID = try XCTUnwrap(group.removableEntityIDs.first)
-        // Add a top-level file that hits soft protection AFTER the snapshot was taken.
+        // Add a top-level credential file that hits hard protection AFTER the snapshot was taken.
         let removableURL = URL(fileURLWithPath: try entityPath(snapshot, removableID), isDirectory: true)
-        try Data("user memory".utf8).write(to: removableURL.appendingPathComponent("memory.md"))
+        try Data("{\"token\":\"secret\"}".utf8).write(to: removableURL.appendingPathComponent("auth.json"))
 
         let cleaner = makeCleaner(sources: sources)
         let prepared = try cleaner.preview(entryIDs: [removableID], snapshot: snapshot, sources: sources)
-        XCTAssertEqual(prepared.plan.removals, [], "soft-protected copy must not be in removals")
+        XCTAssertEqual(prepared.plan.removals, [], "hard-protected copy must not be in removals")
         XCTAssertEqual(prepared.plan.skipped.map(\.entryID), [removableID])
         XCTAssertEqual(prepared.plan.totalBytes, 0)
+    }
+
+    func testExecuteAllowsDuplicateCopyContainingSoftConfigYml() throws {
+        for rel in [".claude/skills/anatomy", ".cursor/skills/anatomy"] {
+            let dir = try writeSkill(at: rel, name: "anatomy")
+            let ghDir = dir.appendingPathComponent(".github/ISSUE_TEMPLATE", isDirectory: true)
+            try FileManager.default.createDirectory(at: ghDir, withIntermediateDirectories: true)
+            try Data("blank_issues_enabled: false\n".utf8).write(to: ghDir.appendingPathComponent("config.yml"))
+        }
+        let sources = dupeSources()
+        let snapshot = plan(sources)
+        let group = try dupeGroup(snapshot, name: "anatomy")
+        let removableID = try XCTUnwrap(group.removableEntityIDs.first)
+        let cleaner = makeCleaner(sources: sources)
+
+        let prepared = try cleaner.preview(entryIDs: [removableID], snapshot: snapshot, sources: sources)
+        XCTAssertEqual(prepared.plan.skipped, [])
+        XCTAssertEqual(prepared.plan.removals.count, 1)
+
+        let result = try cleaner.execute(prepared, snapshot: snapshot, sources: sources)
+        XCTAssertEqual(result.trashedItems.count, 1)
+        XCTAssertTrue(result.skippedProtectedItems.isEmpty)
+        XCTAssertTrue(result.failedItems.isEmpty)
     }
 
     // MARK: - preview: plan shape

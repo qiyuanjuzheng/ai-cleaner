@@ -344,4 +344,31 @@ final class SafetyGuardTests: XCTestCase {
         XCTAssertFalse(decision.isAllowed, "dangling link targeting hard-protected ~/.ssh path must be blocked")
         #endif
     }
+
+    func testSkillCopyAllowsConfigYmlInsideVerifiedRootButBlocksHardProtectedAndOutsideRoot() throws {
+        let sandbox = try makeSkillMountFixture()
+        defer { sandbox.cleanup() }
+        let platform = HostPlatformAdapter.shared
+        let guardWithRoots = SafetyGuard(platform: platform, homeDirectory: sandbox.homeURL)
+            .withSkillMountRoots(traeRootKey(sandbox, platform))
+
+        let skillDir = sandbox.homeURL.appendingPathComponent(".trae/skills/real-dir", isDirectory: true)
+        let nestedGH = skillDir.appendingPathComponent(".github/ISSUE_TEMPLATE", isDirectory: true)
+        try FileManager.default.createDirectory(at: nestedGH, withIntermediateDirectories: true)
+        try Data("blank_issues_enabled: false\n".utf8).write(to: nestedGH.appendingPathComponent("config.yml"))
+
+        // Allowed under .skillCopy inside verified root, even with nested config.yml
+        let allowed = guardWithRoots.validateTargetRecursively(skillDir, safetyProfile: .skillCopy)
+        XCTAssertTrue(allowed.isAllowed, "expected .skillCopy to allow config.yml inside verified root, got \(String(describing: allowed.blockReason))")
+
+        // Blocked when roots are empty (fail-closed)
+        let emptyGuard = SafetyGuard(platform: platform, homeDirectory: sandbox.homeURL)
+        let blockedEmpty = emptyGuard.validateTarget(skillDir, safetyProfile: .skillCopy)
+        XCTAssertEqual(blockedEmpty.localizedReason?.key, "safety.skillCopy.outsideRoot")
+
+        // Still blocks hard-protected credentials (auth.json) and SQLite databases
+        try Data("{\"token\":\"x\"}".utf8).write(to: skillDir.appendingPathComponent("auth.json"))
+        let blockedCred = guardWithRoots.validateTargetRecursively(skillDir, safetyProfile: .skillCopy)
+        XCTAssertFalse(blockedCred.isAllowed, ".skillCopy must still block auth.json")
+    }
 }

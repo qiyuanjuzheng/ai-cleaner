@@ -773,6 +773,7 @@ export const zhCN = {
   'inventory.cleanup.outsideRoot': '条目已不在 skills 根内，请重新盘点',
   'safety.skillMount.outsideRoot': '符号链接不在已校验的 skills 根内',
   'safety.skillMount.notDangling': '符号链接目标仍然存在，不是悬空链接',
+  'safety.skillCopy.outsideRoot': '目录不在已校验的 skills 根内',
   'inventory.detail.protectedLabel': '受保护',
   'inventory.detail.protectedDependents': '被 {count} 个符号链接依赖，已受保护',
   'inventory.detail.depsMissingTitle': '缺失依赖',

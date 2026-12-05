@@ -819,6 +819,7 @@ export const en = {
   'inventory.cleanup.outsideRoot': 'Item is no longer inside a skills root; refresh the inventory',
   'safety.skillMount.outsideRoot': 'Symlink is not inside a verified skills root',
   'safety.skillMount.notDangling': 'Symlink target still exists; not a dangling link',
+  'safety.skillCopy.outsideRoot': 'Directory is not inside a verified skills root',
   'inventory.detail.protectedLabel': 'Protected',
   'inventory.detail.protectedDependents': {
     one: 'Protected by {count} dependent mount',

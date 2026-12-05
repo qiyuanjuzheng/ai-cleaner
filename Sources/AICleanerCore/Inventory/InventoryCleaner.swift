@@ -105,16 +105,16 @@ public struct InventoryCleaner: Sendable {
         )
     }
 
-    /// Top-level soft-protection pre-check (the directory itself + its direct children only, non-recursive).
-    /// Reports entries `TrashCleaner` would reject so the UI can show them before confirmation. This is informational:
-    /// `TrashCleaner` still runs its full recursive check at execute time.
+    /// Top-level hard-protection & database pre-check (the directory itself + its direct children only, non-recursive).
+    /// Reports entries `TrashCleaner` would reject under `.skillCopy` so the UI can show them before confirmation.
+    /// This is informational: `TrashCleaner` still runs its full recursive check at execute time.
     public func precheckSoftProtection(entryIDs: [String], snapshot: InventorySnapshot) -> [SkippedRemoval] {
         let entitiesByID = Dictionary(snapshot.skillEntities.map { ($0.entryID, $0) }, uniquingKeysWith: { first, _ in first })
         var skipped: [SkippedRemoval] = []
         for id in entryIDs {
             guard let entity = entitiesByID[id], entity.removable else { continue }
             let url = URL(fileURLWithPath: entity.path, isDirectory: true)
-            if let reason = safetyGuard.validateEntry(url: url, isDirectory: true).blockReason {
+            if let reason = safetyGuard.validateSkillCopyEntry(url: url, isDirectory: true).blockReason {
                 skipped.append(SkippedRemoval(entryID: id, path: entity.path, reason: reason,
                                               reasonMessage: LocalizedMessage(key: "inventory.cleanup.softProtected",
                                                                               params: ["reason": .string(reason)])))
@@ -122,7 +122,7 @@ public struct InventoryCleaner: Sendable {
             }
             for child in (try? platform.contentsOfDirectory(at: url)) ?? [] {
                 let isDir = (try? platform.identity(at: child))?.kind == .directory
-                if let reason = safetyGuard.validateEntry(url: child, isDirectory: isDir).blockReason {
+                if let reason = safetyGuard.validateSkillCopyEntry(url: child, isDirectory: isDir).blockReason {
                     skipped.append(SkippedRemoval(entryID: id, path: entity.path,
                                                   reason: "\(child.lastPathComponent): \(reason)",
                                                   reasonMessage: LocalizedMessage(key: "inventory.cleanup.softProtectedChild",
@@ -385,7 +385,7 @@ public struct InventoryCleaner: Sendable {
             isCustom: true,
             cleanupSnapshot: entry.capturedSnapshot,
             displayNameMessage: LocalizedMessage(key: "inventory.cleanup.displayName", params: ["name": .string(entry.url.lastPathComponent)]),
-            safetyProfile: entry.kind == .danglingMount ? .skillMount : .standard
+            safetyProfile: entry.kind == .danglingMount ? .skillMount : .skillCopy
         )
     }
 }

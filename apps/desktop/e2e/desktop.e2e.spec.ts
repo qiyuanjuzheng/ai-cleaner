@@ -1034,6 +1034,44 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await expect.poll(() => bridge.revealedPaths.length).toBeGreaterThan(0);
       expect(bridge.revealedPaths[0]).toContain('demo-skill');
 
+      // M2: dependency-missing badge on demo-skill rows (requires.bins declares a command that does not exist)
+      const demoSkillRow = listViewport.locator('.inventory-row-btn', { hasText: 'demo-skill' }).first();
+      await expect(demoSkillRow).toContainText('依赖缺失');
+      await expect(demoSkillRow).toContainText('definitely-missing-e2e-tool-zz');
+      await expect(page.getByTestId('inventory-summary-bar')).toContainText('依赖缺失');
+
+      // M2: MCP tab renders the remote server with unknown status, redacted URL, and no cleanup bar
+      await page.getByTestId('inventory-tab-mcp').click();
+      const mcpListViewport = page.getByTestId('inventory-list-viewport');
+      await expect(mcpListViewport).toContainText('e2e-remote');
+      await expect(mcpListViewport).toContainText('未检测');
+      await expect(mcpListViewport).toContainText('远程服务器');
+      await expect(mcpListViewport).not.toContainText('secret-value');
+      await expect(page.getByTestId('inventory-cleanup-bar')).toHaveCount(0);
+      const mcpRow = mcpListViewport.locator('.inventory-row-btn', { hasText: 'e2e-remote' });
+      await mcpRow.click();
+      const mcpDetail = page.getByTestId('inventory-mcp-detail');
+      await expect(mcpDetail).toContainText('https://e2e.example.com/mcp?token=<redacted>');
+      await expect(mcpDetail).toContainText('mcp-config.json');
+      await expect(mcpDetail).not.toContainText('secret-value');
+      await expect(page.getByTestId('inventory-filter-mcp-suspect')).toHaveCount(1);
+      await page.getByTestId('inventory-filter-mcp-unknown').click();
+      await expect(mcpListViewport).toContainText('e2e-remote');
+      await page.getByTestId('inventory-filter-mcp-suspect').click();
+      await expect(mcpListViewport).not.toContainText('e2e-remote');
+      await page.getByTestId('inventory-filter-mcp-all').click();
+      await expect(mcpListViewport).toContainText('e2e-remote');
+
+      // Verify zero horizontal overflow at 1020×660 on MCP tab in zh-CN locale
+      await waitForEntranceAnimations(page);
+      const zhMcpOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(zhMcpOverflow).toBeLessThanOrEqual(0);
+
+      // Back to skills tab for zh-CN skills overflow check and English assertions below
+      await page.getByTestId('inventory-tab-skills').click();
+
       // Verify zero horizontal overflow at 1020×660 in default zh-CN locale
       await waitForEntranceAnimations(page);
       const zhScrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
@@ -1051,6 +1089,15 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await expect(enBrokenLinkRow).not.toContainText('Unresolved');
 
       await expect.poll(async () => inventoryView.innerText()).not.toMatch(/[\u4e00-\u9fff]/);
+
+      await page.getByTestId('inventory-tab-mcp').click();
+      await expect(page.getByTestId('inventory-list-viewport')).toContainText('Remote server');
+      await expect.poll(async () => inventoryView.innerText()).not.toMatch(/[\u4e00-\u9fff]/);
+      const enMcpOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(enMcpOverflow).toBeLessThanOrEqual(0);
+      await page.getByTestId('inventory-tab-skills').click();
 
       // Verify zero horizontal overflow at 1020×660 in English locale as well
       const enScrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);

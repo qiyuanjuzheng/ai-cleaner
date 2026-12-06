@@ -142,6 +142,9 @@ export function seedSandbox(sandboxHome, options = {}) {
     '---',
     'name: demo-skill',
     'description: Demo skill for E2E inventory tests',
+    'metadata:',
+    '  requires:',
+    '    bins: ["definitely-missing-e2e-tool-zz"]',
     '---',
     '# Demo Skill',
     'Reusable instructions for E2E verification.',
@@ -162,6 +165,20 @@ export function seedSandbox(sandboxHome, options = {}) {
   fs.symlinkSync('../../.agents/skills/demo-skill', cursorDemoSkillMountPath, 'dir');
   const brokenLinkPath = path.join(cursorSkillsDir, 'broken-link');
   fs.symlinkSync('../../.agents/skills/missing', brokenLinkPath, 'dir');
+
+  // 6. MCP inventory fixture: remote http server (unknown / remoteTransport, deterministic across macOS/Windows/Linux via Copilot)
+  const copilotDir = path.join(sandboxHome, '.copilot');
+  fs.mkdirSync(copilotDir, { recursive: true });
+  const copilotMCPPath = path.join(copilotDir, 'mcp-config.json');
+  fs.writeFileSync(
+    copilotMCPPath,
+    JSON.stringify({
+      mcpServers: {
+        'e2e-remote': { url: 'https://e2e.example.com/mcp?token=secret-value' },
+      },
+    }),
+    'utf8',
+  );
 
   const blockedRootDir = process.platform === 'win32' ? 'C:\\Windows' : '/';
 

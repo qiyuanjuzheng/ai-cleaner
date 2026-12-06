@@ -137,7 +137,7 @@ final class CommandProbeTests: XCTestCase {
         // 所以断言用同一构造方式比较（CI 在三端都跑 `swift test`）；关键是 executable 只由 `SystemRoot` 推导，
         // 不含任何用户输入。
         XCTAssertEqual(launcher.calls[0].executable, URL(fileURLWithPath: "C:\\Windows\\System32\\where.exe").path)
-        XCTAssertTrue(launcher.calls[0].executable.hasSuffix("System32\\where.exe"))
+        XCTAssertTrue(launcher.calls[0].executable.replacingOccurrences(of: "\\", with: "/").hasSuffix("System32/where.exe"))
         XCTAssertEqual(launcher.calls[0].arguments, ["npx"])
         XCTAssertEqual(launcher.calls[0].environment, ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8"])
     }

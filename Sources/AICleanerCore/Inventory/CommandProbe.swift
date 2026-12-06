@@ -44,7 +44,7 @@ public enum CommandProbe {
             return .unavailable
         }
         if result.timedOut { return .unavailable }
-        if result.succeeded, !result.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if result.succeeded, !result.standardOutput.trimmedWhitespaceAndNewlines().isEmpty {
             return .found
         }
         return existsInCandidateDirectories(command, platform: platform) ? .foundOutsidePath : .notFound

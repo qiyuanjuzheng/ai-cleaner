@@ -15,7 +15,7 @@ public enum CommandProbeOutcome: Sendable, Equatable {
 /// 只读命令存在性探测。唯一允许 spawn 的是 `/usr/bin/env which <cmd>`（POSIX）或 `%SystemRoot%\System32\where.exe <cmd>`（Windows），
 /// 固定 argv、绝不经 shell。`which` 没找到时查硬编码候选目录白名单（只做 `identity(at:)`，不执行任何文件）。
 public enum CommandProbe {
-    public static let probeTimeout: TimeInterval = 2
+    public static let probeTimeout: TimeInterval = 5
     public static let outputLimit = 4 * 1024
     public static let maxConcurrency = 8
     public static let defaultBudget: TimeInterval = 10
@@ -43,7 +43,12 @@ public enum CommandProbe {
         }
     }
 
-    public static func probe(command: String, platform: any PlatformAdapter, launcher: any ProcessLaunching) -> CommandProbeOutcome {
+    public static func probe(
+        command: String,
+        platform: any PlatformAdapter,
+        launcher: any ProcessLaunching,
+        timeout: TimeInterval = probeTimeout
+    ) -> CommandProbeOutcome {
         guard !command.isEmpty, !command.contains("/"), !command.contains("\\"), !command.contains("\0") else {
             return .notFound
         }
@@ -64,7 +69,7 @@ public enum CommandProbe {
             executable: executable,
             arguments: arguments,
             environment: probeEnvironment(for: platform),
-            timeout: probeTimeout,
+            timeout: timeout,
             outputLimit: outputLimit
         ) else {
             return .unavailable
@@ -91,9 +96,16 @@ public enum CommandProbe {
             group.enter()
             DispatchQueue.global(qos: .utility).async {
                 defer { group.leave() }
-                while Date() < deadline {
+                while true {
+                    let remaining = deadline.timeIntervalSinceNow
+                    guard remaining > 0 else { return }
                     guard let command = iterator.withLock({ $0.next() }) else { return }
-                    let outcome = probe(command: command, platform: platform, launcher: launcher)
+                    let outcome = probe(
+                        command: command,
+                        platform: platform,
+                        launcher: launcher,
+                        timeout: min(probeTimeout, remaining)
+                    )
                     results.withLock { $0[command] = outcome }
                 }
             }

@@ -107,21 +107,6 @@ public struct SafetyGuard: Sendable {
         validateBasePath(url, allowHomeSubdirectoryRoots: true)
     }
 
-    /// 校验用户尝试添加的「自定义扫描目录」根路径是否安全
-    public func validateCustomDirectoryRoot(_ url: URL) -> SafetyDecision {
-        let pathCheck = validateBasePath(url, allowHomeSubdirectoryRoots: false)
-        if !pathCheck.isAllowed {
-            return pathCheck
-        }
-
-        let nameCheck = validateEntry(url: url, isDirectory: true)
-        if !nameCheck.isAllowed {
-            return nameCheck
-        }
-
-        return .allowed
-    }
-
     /// 校验用户显式添加的「只读代码扫描根目录」是否安全：
     /// 严禁根目录、用户主目录、系统与隐私敏感目录、顶层个人文件夹、云盘同步目录及符号链接；
     /// 允许具体的工作区文件夹（如 `~/workspace`、`~/Documents/code`）或单个 Git 仓库目录。

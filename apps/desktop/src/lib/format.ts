@@ -347,8 +347,3 @@ export function sortOrderDisplayName(sort: ItemSortOrder, locale: ResolvedLocale
       return '名称 A–Z';
   }
 }
-
-export function extractCustomDirectoryId(clientId: string): string | null {
-  if (!clientId.startsWith('custom-')) return null;
-  return clientId.slice('custom-'.length) || null;
-}

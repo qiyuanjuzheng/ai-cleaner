@@ -63,6 +63,13 @@ const TIER_LABEL_KEY: Record<UninstallTier, MessageKey> = {
   credentials: 'uninstall.tier.credentials',
 };
 
+function renderUninstallEntryIcon(entry: UninstallEntryDTO) {
+  if (entry.isPackage) return <Terminal size={13} />;
+  if (entry.kind === 'appBundle') return <Package size={13} />;
+  if (entry.isDirectory) return <Folder size={13} />;
+  return <FileText size={13} />;
+}
+
 export function UninstallDialog({
   client,
   platform,
@@ -672,15 +679,7 @@ export function UninstallDialog({
                                   flexShrink: 0,
                                 }}
                               >
-                                {entry.isPackage ? (
-                                  <Terminal size={13} />
-                                ) : entry.kind === 'appBundle' ? (
-                                  <Package size={13} />
-                                ) : entry.isDirectory ? (
-                                  <Folder size={13} />
-                                ) : (
-                                  <FileText size={13} />
-                                )}
+                                {renderUninstallEntryIcon(entry)}
                               </span>
                               <div style={{ flex: 1, minWidth: 0 }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>

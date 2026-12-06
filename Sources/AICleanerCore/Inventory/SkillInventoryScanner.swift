@@ -214,7 +214,7 @@ public enum SkillInventoryScanner {
                         continue
                     }
 
-                    let targetURL = resolveSingleHopTarget(rawTarget: rawTarget, linkURL: childURL)
+                    let targetURL = SafetyGuard.resolveSingleHopLinkTarget(rawTarget: rawTarget, linkURL: childURL)
                     let targetNorm = PlatformPath.normalize(targetURL)
 
                     let targetIdentity: FileIdentity
@@ -474,19 +474,7 @@ public enum SkillInventoryScanner {
         CoreSHA256.hexDigest(of: Data("skill|\(clientID)|\(normalizedPath)".utf8))
     }
 
-    // MARK: - Symlink Target Resolution & Ancestor Check
-
-    private static func resolveSingleHopTarget(rawTarget: String, linkURL: URL) -> URL {
-        let normalizedTarget: String
-        if PlatformPath.isAbsolute(rawTarget) {
-            normalizedTarget = PlatformPath.normalize(rawTarget)
-        } else {
-            let parentNorm = PlatformPath.normalize(linkURL.deletingLastPathComponent())
-            let joined = parentNorm.hasSuffix("/") ? "\(parentNorm)\(rawTarget)" : "\(parentNorm)/\(rawTarget)"
-            normalizedTarget = PlatformPath.normalize(joined)
-        }
-        return URL(fileURLWithPath: normalizedTarget).standardizedFileURL
-    }
+    // MARK: - Ancestor Check
 
     /// Returns `true` if any ancestor directory strictly between `platform.homeDirectory` (or root)
     /// and `targetURL` is a symlink or Windows reparse point.

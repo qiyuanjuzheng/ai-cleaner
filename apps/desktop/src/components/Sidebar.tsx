@@ -1,8 +1,8 @@
-import { Blocks, EyeOff, FolderGit2, FolderPlus, Puzzle, Shield, Sparkles, TrendingUp, X } from 'lucide-react';
+import { Blocks, EyeOff, FolderGit2, Puzzle, Shield, Sparkles, TrendingUp } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import type { AppExtensionPage, AppSelection } from '../appExtensions';
 import { useI18n } from '../i18n';
-import { extractCustomDirectoryId, formatBytes } from '../lib/format';
+import { formatBytes } from '../lib/format';
 import {
   accentColorForToken,
   clientAccentById,
@@ -12,7 +12,6 @@ import {
 } from '../lib/theme';
 import type {
   ClientSummaryDTO,
-  CustomScanDirectoryDTO,
   DiskCapacityDTO,
   PlatformKind,
   ReportSummaryDTO,
@@ -27,9 +26,6 @@ interface SidebarProps {
   isScanning: boolean;
   reportSummary: ReportSummaryDTO | null;
   clients: ClientSummaryDTO[];
-  customDirs: CustomScanDirectoryDTO[];
-  onOpenAddCustom: () => void;
-  onRemoveCustomDir: (id: string) => void;
   historicalFreedBytes: number;
   excludedCount: number;
   inventoryIssueCount?: number;
@@ -41,6 +37,12 @@ interface SidebarProps {
   effectiveTheme: 'light' | 'dark';
 }
 
+function formatOverviewBytes(reportSummary: ReportSummaryDTO | null): string {
+  if (!reportSummary) return '';
+  if (reportSummary.totalSizeBytes > 0) return formatBytes(reportSummary.totalSizeBytes);
+  return reportSummary.protectedSizeBytes > 0 ? '' : '0 B';
+}
+
 export function Sidebar({
   selection,
   onSelect,
@@ -48,9 +50,6 @@ export function Sidebar({
   isScanning,
   reportSummary,
   clients,
-  customDirs,
-  onOpenAddCustom,
-  onRemoveCustomDir,
   historicalFreedBytes,
   excludedCount,
   inventoryIssueCount = 0,
@@ -64,15 +63,8 @@ export function Sidebar({
   const { locale, t, localizeClientName } = useI18n();
   const builtInClients = clients.filter((c) => c.kind === 'builtInClient');
   const tempClients = clients.filter((c) => c.kind === 'otherAITemp' || c.kind === 'unattributedTemp');
-  const customClients = clients.filter((c) => c.kind === 'customDirectory');
 
-  const overviewBytesText = reportSummary
-    ? reportSummary.totalSizeBytes > 0
-      ? formatBytes(reportSummary.totalSizeBytes)
-      : reportSummary.protectedSizeBytes > 0
-        ? ''
-        : '0 B'
-    : '';
+  const overviewBytesText = formatOverviewBytes(reportSummary);
 
   const overviewProtectedOnly = Boolean(
     reportSummary && reportSummary.totalSizeBytes === 0 && reportSummary.protectedSizeBytes > 0
@@ -294,71 +286,6 @@ export function Sidebar({
             })}
           </>
         )}
-
-        <div className="sidebar-section-header">
-          <span>{t('sidebar.section.custom')}</span>
-          {customDirs.length > 0 && <span className="mono-num">{customDirs.length}</span>}
-        </div>
-
-        {customClients.length > 0
-          ? customClients.map((client) => {
-              const isSelected = selection.kind === 'client' && selection.clientId === client.id;
-              const customId = extractCustomDirectoryId(client.id);
-              return (
-                <div key={client.id} className="sidebar-tile-row">
-                  <button
-                    type="button"
-                    className={`sidebar-tile ${isSelected ? 'selected' : ''}`}
-                    style={{ '--tile-tint': 'var(--client-accent-custom)' } as CSSProperties}
-                    onClick={() => onSelect({ kind: 'client', clientId: client.id })}
-                    data-testid={`nav-client-${client.id}`}
-                  >
-                    <FolderPlus size={16} style={{ color: 'var(--client-accent-custom)', flexShrink: 0 }} />
-                    <span className="sidebar-tile-title">{client.name}</span>
-                    <span className="sidebar-tile-meta mono-num">{formatBytes(client.totalSizeBytes)}</span>
-                  </button>
-                  {customId && (
-                    <button
-                      type="button"
-                      className="sidebar-tile-remove"
-                      title={t('sidebar.action.removeCustom')}
-                      aria-label={t('sidebar.action.removeCustomAria', { name: client.name })}
-                      onClick={() => onRemoveCustomDir(customId)}
-                    >
-                      <X size={12} />
-                    </button>
-                  )}
-                </div>
-              );
-            })
-          : customDirs.map((dir) => (
-              <div key={dir.id} className="sidebar-tile-row">
-                <div className="sidebar-tile" style={{ cursor: 'default' }}>
-                  <FolderPlus size={15} style={{ color: 'var(--client-accent-custom)', flexShrink: 0 }} />
-                  <span className="sidebar-tile-title">{dir.displayName}</span>
-                </div>
-                <button
-                  type="button"
-                  className="sidebar-tile-remove"
-                  title={t('sidebar.action.removeCustom')}
-                  aria-label={t('sidebar.action.removeCustomAria', { name: dir.displayName })}
-                  onClick={() => onRemoveCustomDir(dir.id)}
-                >
-                  <X size={12} />
-                </button>
-              </div>
-            ))}
-
-        <button
-          type="button"
-          className="sidebar-tile"
-          style={{ color: 'var(--text-tertiary)' }}
-          onClick={onOpenAddCustom}
-          data-testid="sidebar-add-custom"
-        >
-          <FolderPlus size={15} style={{ flexShrink: 0 }} />
-          <span className="sidebar-tile-title">{t('sidebar.action.addCustom')}</span>
-        </button>
       </nav>
 
       <DiskUsageFooter

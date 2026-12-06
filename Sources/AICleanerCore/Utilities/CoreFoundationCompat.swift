@@ -341,6 +341,20 @@ public enum CoreStorageIO {
         }
     }
 
+    public static func writeJSON<Value: Encodable>(
+        _ value: Value,
+        to url: URL,
+        outputFormatting: JSONEncoder.OutputFormatting = [.prettyPrinted, .sortedKeys]
+    ) throws {
+        let parent = url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = outputFormatting
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(value)
+        try data.write(to: url, options: .atomic)
+    }
+
     @discardableResult
     public static func quarantineCorruptFile(at storageURL: URL, now: Date = Date()) -> URL? {
         let fm = FileManager.default

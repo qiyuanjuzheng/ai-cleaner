@@ -15,11 +15,6 @@ public enum ScanCategory: String, CaseIterable, Codable, Hashable, Sendable, Ide
 
     public var id: String { rawValue }
 
-    /// 可供用户新建自定义目录时选择的类别（排除仅供受保护展示用的 protectedData）
-    public static var userSelectableCases: [ScanCategory] {
-        [.sessions, .cache, .temporary, .logs, .custom]
-    }
-
     /// 界面展示的简体中文标签
     public var displayName: String {
         switch self {

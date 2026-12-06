@@ -18,20 +18,12 @@ interface PluginBrandingEntry extends PluginLogoSet {
 
 let pluginBrandingById = new Map<string, PluginBrandingEntry>();
 
-function sanitizeHexAccent(value: string | undefined): string | undefined {
+export function sanitizePluginAccentColor(value: string | undefined): string | undefined {
   return typeof value === 'string' && PLUGIN_ACCENT_HEX_RE.test(value) ? value : undefined;
 }
 
-function sanitizePngDataUrl(value: string | undefined): string | undefined {
-  return typeof value === 'string' && PLUGIN_PNG_DATA_URL_RE.test(value) ? value : undefined;
-}
-
-export function sanitizePluginAccentColor(value: string | undefined): string | undefined {
-  return sanitizeHexAccent(value);
-}
-
 export function sanitizePluginLogoDataUrl(value: string | undefined): string | undefined {
-  return sanitizePngDataUrl(value);
+  return typeof value === 'string' && PLUGIN_PNG_DATA_URL_RE.test(value) ? value : undefined;
 }
 
 export function resolveThemedPluginLogoSrc(
@@ -39,9 +31,9 @@ export function resolveThemedPluginLogoSrc(
   effectiveTheme: 'light' | 'dark'
 ): string | null {
   if (!logos) return null;
-  const light = sanitizePngDataUrl(logos.logoLightDataUrl);
-  const dark = sanitizePngDataUrl(logos.logoDarkDataUrl);
-  const fallback = sanitizePngDataUrl(logos.logoDataUrl);
+  const light = sanitizePluginLogoDataUrl(logos.logoLightDataUrl);
+  const dark = sanitizePluginLogoDataUrl(logos.logoDarkDataUrl);
+  const fallback = sanitizePluginLogoDataUrl(logos.logoDataUrl);
   if (effectiveTheme === 'dark') {
     return dark ?? fallback ?? light ?? null;
   }
@@ -52,10 +44,10 @@ export function setPluginBrandingCatalog(plugins: readonly InstalledPluginDTO[])
   const next = new Map<string, PluginBrandingEntry>();
   for (const plugin of plugins) {
     if (plugin.kind !== 'client') continue;
-    const accentColor = sanitizeHexAccent(plugin.accentColor);
-    const logoDataUrl = sanitizePngDataUrl(plugin.logoDataUrl);
-    const logoLightDataUrl = sanitizePngDataUrl(plugin.logoLightDataUrl);
-    const logoDarkDataUrl = sanitizePngDataUrl(plugin.logoDarkDataUrl);
+    const accentColor = sanitizePluginAccentColor(plugin.accentColor);
+    const logoDataUrl = sanitizePluginLogoDataUrl(plugin.logoDataUrl);
+    const logoLightDataUrl = sanitizePluginLogoDataUrl(plugin.logoLightDataUrl);
+    const logoDarkDataUrl = sanitizePluginLogoDataUrl(plugin.logoDarkDataUrl);
     if (accentColor || logoDataUrl || logoLightDataUrl || logoDarkDataUrl) {
       next.set(plugin.id, {
         accentColor,
@@ -113,7 +105,7 @@ export function clientAccentById(clientId: string, fallbackAccentColor?: string)
   }
   const pluginAccent = pluginBrandingById.get(clientId)?.accentColor;
   if (pluginAccent) return pluginAccent;
-  const fallbackAccent = sanitizeHexAccent(fallbackAccentColor);
+  const fallbackAccent = sanitizePluginAccentColor(fallbackAccentColor);
   if (fallbackAccent) return fallbackAccent;
   return accentColorForToken(clientId);
 }
@@ -124,20 +116,5 @@ export function resolveClientLogoSrc(clientId: string, effectiveTheme: 'light' |
     const filename = spec.kind === 'themed' ? `${spec.name}-${effectiveTheme}` : spec.name;
     return `/client-logos/${filename}.png`;
   }
-  const pluginBranding = pluginBrandingById.get(clientId);
-  if (!pluginBranding) return null;
-  if (effectiveTheme === 'dark') {
-    return (
-      pluginBranding.logoDarkDataUrl ??
-      pluginBranding.logoDataUrl ??
-      pluginBranding.logoLightDataUrl ??
-      null
-    );
-  }
-  return (
-    pluginBranding.logoLightDataUrl ??
-    pluginBranding.logoDataUrl ??
-    pluginBranding.logoDarkDataUrl ??
-    null
-  );
+  return resolveThemedPluginLogoSrc(pluginBrandingById.get(clientId), effectiveTheme);
 }

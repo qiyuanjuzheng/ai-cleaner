@@ -3,8 +3,6 @@ import type {
   ClientSummaryDTO,
   CleanupHistoryRecordDTO,
   CoreNotification,
-  CustomDirValidateResponse,
-  CustomScanDirectoryDTO,
   DiskCapacityDTO,
   ExcludedItemRecordDTO,
   ExcludedListResponse,
@@ -32,8 +30,6 @@ import type {
   ReportSummaryDTO,
   ResolvedLocale,
   RpcErrorPayload,
-  ScanCategory,
-  ScanTargetMode,
   ScopeDTO,
   SelectionOp,
   SelectionSummaryDTO,
@@ -124,7 +120,7 @@ function normalizeRpcError(err: unknown): CoreRpcError {
   });
 }
 
-function isTauriRuntime(): boolean {
+export function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && typeof window.__TAURI_INTERNALS__ !== 'undefined';
 }
 
@@ -513,27 +509,6 @@ export class CoreClient {
 
   restoreAllExcluded(): Promise<Record<string, never>> {
     return this.transport.request('excluded.restoreAll', {});
-  }
-
-  listCustomDirs(): Promise<{ directories: CustomScanDirectoryDTO[] }> {
-    return this.transport.request('customDirs.list', {});
-  }
-
-  validateCustomDir(path: string): Promise<CustomDirValidateResponse> {
-    return this.transport.request('customDirs.validate', { path });
-  }
-
-  addCustomDir(params: {
-    path: string;
-    displayName?: string;
-    category: ScanCategory;
-    mode: ScanTargetMode;
-  }): Promise<{ directory: CustomScanDirectoryDTO }> {
-    return this.transport.request('customDirs.add', params);
-  }
-
-  removeCustomDir(id: string): Promise<Record<string, never>> {
-    return this.transport.request('customDirs.remove', { id });
   }
 
   listRepoRoots(): Promise<RepoRootsListResponse> {

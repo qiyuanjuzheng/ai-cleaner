@@ -1,3 +1,4 @@
+import { isTauriRuntime } from '../rpc/client';
 import type { PlatformKind, PluginKind, PluginTrustTier } from '../rpc/types';
 
 export interface PluginRegistryFileDigest {
@@ -47,10 +48,6 @@ export interface PluginInstallResult {
   readonly version: string;
   readonly trustTier: PluginTrustTier;
   readonly manifestSha256: string;
-}
-
-function isTauriRuntime(): boolean {
-  return typeof window !== 'undefined' && typeof window.__TAURI_INTERNALS__ !== 'undefined';
 }
 
 export async function fetchPluginRegistry(forceRefresh?: boolean): Promise<RegistryFetchResponse> {

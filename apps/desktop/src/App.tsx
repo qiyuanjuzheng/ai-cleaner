@@ -2,7 +2,6 @@ import { invoke } from '@tauri-apps/api/core';
 import { AlertTriangle, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { AppExtensions, AppSelection } from './appExtensions';
-import { AddCustomDirectoryModal } from './components/AddCustomDirectoryModal';
 import { AuroraBackdrop } from './components/AuroraBackdrop';
 import { BottomActionBar } from './components/BottomActionBar';
 import { resolveCelebration } from './components/CelebrationBurst';
@@ -56,14 +55,13 @@ import {
   ITEMS_PAGE_SIZE,
   type ItemPage,
 } from './lib/virtualRows';
-import { CoreClient, CoreRpcError, ScanNotFoundError } from './rpc/client';
+import { CoreClient, CoreRpcError, isTauriRuntime, ScanNotFoundError } from './rpc/client';
 import type {
   BuiltInClientPackDTO,
   CleanableItemDTO,
   CleanupHistoryRecordDTO,
   CleanupResultDTO,
   ClientSummaryDTO,
-  CustomScanDirectoryDTO,
   DiskCapacityDTO,
   ExcludedItemRecordDTO,
   FilterDTO,
@@ -80,9 +78,7 @@ import type {
   ProjectSpaceSummaryDTO,
   RepoRootDTO,
   ReportSummaryDTO,
-  ScanCategory,
   ScanProgressNotification,
-  ScanTargetMode,
   ScopeDTO,
   SelectionSummaryDTO,
   SkillEntityDTO,
@@ -134,10 +130,6 @@ function readSystemDark(): boolean {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
     ? window.matchMedia(SYSTEM_DARK_QUERY).matches
     : false;
-}
-
-function isTauriRuntime(): boolean {
-  return typeof window !== 'undefined' && typeof window.__TAURI_INTERNALS__ !== 'undefined';
 }
 
 /** 矩形中心（视口坐标），作为主题过渡的原点。 */
@@ -273,7 +265,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   const [historyRecords, setHistoryRecords] = useState<CleanupHistoryRecordDTO[]>([]);
   const [excludedRecords, setExcludedRecords] = useState<ExcludedItemRecordDTO[]>([]);
   const [excludedStatuses, setExcludedStatuses] = useState<Record<string, boolean>>({});
-  const [customDirs, setCustomDirs] = useState<CustomScanDirectoryDTO[]>([]);
   const [repoRoots, setRepoRoots] = useState<RepoRootDTO[]>([]);
   const [repoRootStatuses, setRepoRootStatuses] = useState<Record<string, boolean>>({});
   const [diskCapacity, setDiskCapacity] = useState<DiskCapacityDTO | null>(null);
@@ -338,7 +329,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   } | null>(null);
 
   // Modals
-  const [showingAddCustom, setShowingAddCustom] = useState(false);
   const [inspectedItem, setInspectedItem] = useState<CleanableItemDTO | null>(null);
   const [uninstallTargetClient, setUninstallTargetClient] = useState<ClientSummaryDTO | null>(null);
   // 模态框关闭时数据立即清空；保留最后的内容供退出动画期间显示。
@@ -419,15 +409,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
       const res = await core.listExcluded();
       setExcludedRecords(res.records);
       setExcludedStatuses(res.statuses);
-    } catch (err) {
-      handleCoreError(err);
-    }
-  }, [core, handleCoreError]);
-
-  const refreshCustomDirs = useCallback(async () => {
-    try {
-      const res = await core.listCustomDirs();
-      setCustomDirs(res.directories);
     } catch (err) {
       handleCoreError(err);
     }
@@ -753,7 +734,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         await Promise.allSettled([
           refreshHistory(),
           refreshExcluded(),
-          refreshCustomDirs(),
           refreshRepoRoots(true),
           refreshDiskCapacity(),
           refreshPlugins(true),
@@ -771,7 +751,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   }, [
     core,
     handleCoreError,
-    refreshCustomDirs,
     refreshDiskCapacity,
     refreshExcluded,
     refreshHistory,
@@ -1318,32 +1297,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     }
   }, [core, handleCoreError, refreshExcluded, refreshReportSnapshot, scanId]);
 
-  const validateCustomDir = useCallback((path: string) => core.validateCustomDir(path), [core]);
-
-  const handleAddCustomDir = useCallback(
-    async (params: { path: string; displayName?: string; category: ScanCategory; mode: ScanTargetMode }) => {
-      await core.addCustomDir(params);
-      await refreshCustomDirs();
-      void handleStartScan();
-    },
-    [core, handleStartScan, refreshCustomDirs]
-  );
-
-  const handleRemoveCustomDir = useCallback(
-    async (id: string) => {
-      try {
-        await core.removeCustomDir(id);
-        await refreshCustomDirs();
-        if (sidebarSelection.kind === 'client' && sidebarSelection.clientId === `custom-${id}`) {
-          setSidebarSelection({ kind: 'allClients' });
-        }
-      } catch (err) {
-        handleCoreError(err);
-      }
-    },
-    [core, handleCoreError, refreshCustomDirs, sidebarSelection]
-  );
-
   const handleAddRepoRoot = useCallback(
     async (path: string) => {
       await core.addRepoRoot({ path });
@@ -1594,9 +1547,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         case 'scan.start':
           void handleStartScan();
           break;
-        case 'customDirs.openAdd':
-          setShowingAddCustom(true);
-          break;
         case 'nav.history':
           setSidebarSelection({ kind: 'history' });
           break;
@@ -1730,9 +1680,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         isScanning={isScanning}
         reportSummary={reportSummary}
         clients={clients}
-        customDirs={customDirs}
-        onOpenAddCustom={() => setShowingAddCustom(true)}
-        onRemoveCustomDir={(id) => void handleRemoveCustomDir(id)}
         historicalFreedBytes={historicalFreedBytes}
         excludedCount={excludedRecords.length}
         inventoryIssueCount={inventoryIssueCount}
@@ -2072,16 +2019,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
             onRefreshPreview={() => void handleRequestTrash()}
           />
         )}
-      </Presence>
-
-      <Presence present={showingAddCustom}>
-        <AddCustomDirectoryModal
-          platform={platform}
-          onClose={() => setShowingAddCustom(false)}
-          onPickDirectory={() => core.transport.pickDirectory(t('app.pickDirTitle'))}
-          onValidate={validateCustomDir}
-          onSubmit={handleAddCustomDir}
-        />
       </Presence>
 
       <Presence present={inspectedItem !== null}>

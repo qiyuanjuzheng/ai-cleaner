@@ -30,10 +30,6 @@ const ALLOWED_METHODS = new Set([
   'excluded.addProject',
   'excluded.restore',
   'excluded.restoreAll',
-  'customDirs.list',
-  'customDirs.validate',
-  'customDirs.add',
-  'customDirs.remove',
   'repoRoots.list',
   'repoRoots.validate',
   'repoRoots.add',
@@ -133,9 +129,6 @@ export function seedSandbox(sandboxHome, options = {}) {
   fs.writeFileSync(protectedAuth, '{"token":"do-not-delete"}\n', 'utf8');
 
   // 4. Safe custom directory candidate
-  const safeCustomDir = path.join(sandboxHome, 'my-custom-ai-cache');
-  fs.mkdirSync(safeCustomDir, { recursive: true });
-  fs.writeFileSync(path.join(safeCustomDir, 'custom-export.log'), 'custom log payload'.repeat(80), 'utf8');
 
   // 5. Skills inventory fixtures: shared library skill, duplicate copy in Claude Code, dangling symlink in Cursor
   const demoSkillContent = [
@@ -180,7 +173,6 @@ export function seedSandbox(sandboxHome, options = {}) {
     'utf8',
   );
 
-  const blockedRootDir = process.platform === 'win32' ? 'C:\\Windows' : '/';
 
   return {
     sandboxHome,
@@ -189,8 +181,6 @@ export function seedSandbox(sandboxHome, options = {}) {
     sessionFile,
     longTitle,
     projectName: 'demo-ai-project',
-    safeCustomDir,
-    blockedRootDir,
     sharedDemoSkillDir,
     claudeDemoSkillDir,
     cursorDemoSkillMountPath,

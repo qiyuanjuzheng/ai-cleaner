@@ -254,24 +254,28 @@ export function ItemListView({
     ? localizeClientName(activeClient.id, activeClient.name, t)
     : t('sidebar.nav.allClients');
   const totalCleanableCount = scopeStats.recommendedCount + scopeStats.reviewCount;
-  const headerSubtitle = activeClient
-    ? scopeStats.protectedCount > 0
-      ? t('items.clientSubtitleWithProtected', {
-          count: totalCleanableCount,
-          protected: scopeStats.protectedCount,
-        })
-      : t('items.clientSubtitle', { count: totalCleanableCount })
-    : t('items.overviewSubtitle', {
-        detected: reportSummary.detectedBuiltInClientsCount,
-        count: reportSummary.totalItemCount,
-      });
 
-  const noticeText =
-    activeClient?.kind === 'unattributedTemp'
-      ? t('items.unattributedHint')
-      : !activeClient && reportSummary.skippedProtectedCount > 0
-        ? t('items.skippedProtectedHint', { count: reportSummary.skippedProtectedCount })
-        : null;
+  let headerSubtitle: string;
+  if (!activeClient) {
+    headerSubtitle = t('items.overviewSubtitle', {
+      detected: reportSummary.detectedBuiltInClientsCount,
+      count: reportSummary.totalItemCount,
+    });
+  } else if (scopeStats.protectedCount > 0) {
+    headerSubtitle = t('items.clientSubtitleWithProtected', {
+      count: totalCleanableCount,
+      protected: scopeStats.protectedCount,
+    });
+  } else {
+    headerSubtitle = t('items.clientSubtitle', { count: totalCleanableCount });
+  }
+
+  let noticeText: string | null = null;
+  if (activeClient?.kind === 'unattributedTemp') {
+    noticeText = t('items.unattributedHint');
+  } else if (!activeClient && reportSummary.skippedProtectedCount > 0) {
+    noticeText = t('items.skippedProtectedHint', { count: reportSummary.skippedProtectedCount });
+  }
 
   const tiers: Array<{ tier: CleanupRecommendation; bytes: number; count: number }> = [
     { tier: 'recommended', bytes: scopeStats.recommendedBytes, count: scopeStats.recommendedCount },

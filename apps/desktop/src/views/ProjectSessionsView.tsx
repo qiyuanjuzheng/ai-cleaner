@@ -1,4 +1,4 @@
-import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   Check,
   ChevronDown,
@@ -10,30 +10,12 @@ import {
   MessageSquareText,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-
-function observeNonEmptyRect(
-  instance: Virtualizer<HTMLDivElement, Element>,
-  cb: (rect: { width: number; height: number }) => void
-): (() => void) | void {
-  const el = instance.scrollElement;
-  if (!el) return;
-  const emit = () => {
-    const rect = el.getBoundingClientRect();
-    if (rect.width > 0 || rect.height > 0) {
-      cb({ width: rect.width, height: rect.height });
-    }
-  };
-  emit();
-  if (typeof ResizeObserver === 'undefined') return;
-  const observer = new ResizeObserver(emit);
-  observer.observe(el);
-  return () => observer.disconnect();
-}
+import { Presence } from '../components/Presence';
 import { localizeClientName, localizeItem, useI18n } from '../i18n';
 import { abbreviatePath, formatBytes, formatDateTime, revealActionTitle } from '../lib/format';
 import { RECOMMENDATION_FILL } from '../lib/theme';
+import { observeNonEmptyRect } from '../lib/virtualRows';
 import { ScanNotFoundError, type CoreClient } from '../rpc/client';
-import { Presence } from '../components/Presence';
 import type {
   CleanableItemDTO,
   ClientSummaryDTO,

@@ -65,18 +65,19 @@ public struct CleanableItem: Identifiable, Hashable, Sendable {
         isCleanable && !requiresIndividualSelection
     }
 
+    private var isUntitledSessionPlaceholder: Bool {
+        let name = displayName.trimmedWhitespaceAndNewlines()
+        let fileStem = isDirectory ? fileName : url.deletingPathExtension().lastPathComponent
+        return name.isEmpty || (name == fileName && UUID(uuidString: fileStem) != nil)
+    }
+
     /// 面向界面与排除记录的统一首选标题：会话条目优先使用保存的会话标题，避免退化为裸 UUID 文件名
     public var preferredDisplayTitle: String {
         guard category == .sessions else { return displayName }
         if let sessionTitle, !sessionTitle.trimmedWhitespaceAndNewlines().isEmpty {
             return sessionTitle
         }
-        let name = displayName.trimmedWhitespaceAndNewlines()
-        let fileStem = isDirectory ? fileName : url.deletingPathExtension().lastPathComponent
-        if name.isEmpty || (name == fileName && UUID(uuidString: fileStem) != nil) {
-            return "未命名会话"
-        }
-        return name
+        return isUntitledSessionPlaceholder ? "未命名会话" : displayName.trimmedWhitespaceAndNewlines()
     }
 
     /// 首选标题对应的结构化本地化消息（如未命名会话占位符或会话摘要占位标题）。
@@ -85,9 +86,7 @@ public struct CleanableItem: Identifiable, Hashable, Sendable {
             if let sessionTitle, !sessionTitle.trimmedWhitespaceAndNewlines().isEmpty {
                 return nil
             }
-            let name = displayName.trimmedWhitespaceAndNewlines()
-            let fileStem = isDirectory ? fileName : url.deletingPathExtension().lastPathComponent
-            if name.isEmpty || (name == fileName && UUID(uuidString: fileStem) != nil) {
+            if isUntitledSessionPlaceholder {
                 return LocalizedMessage(key: "core.untitledSession")
             }
         }
@@ -200,7 +199,7 @@ public struct CleanableItem: Identifiable, Hashable, Sendable {
     }
 }
 
-/// 单个 AI 客户端（或自定义目录）的扫描汇总结果
+/// 单个 AI 客户端（或系统临时目录分组）的扫描汇总结果
 public struct ClientScanSummary: Identifiable, Hashable, Sendable {
     public let profile: AIClientProfile
     /// 允许清理的条目（「建议清理」+「按需清理」）
@@ -368,7 +367,7 @@ public struct ScanReport: Sendable {
     }
 
     /// 返回按排除清单过滤后的新扫描报告，并实时重算所有客户端分组与全局统计汇总。
-    /// 与 `ScanEngine` 约定保持一致：内置客户端与系统临时目录分组若已无任何展示条目则从列表移除，自定义目录分组保留。
+    /// 与 `ScanEngine` 约定保持一致：内置客户端与系统临时目录分组若已无任何展示条目则从列表移除。
     public func filtering(excluding matcher: ExcludedItemMatcher) -> ScanReport {
         guard !matcher.isEmpty else { return self }
         return rebuilding { !matcher.isExcluded($0.url) }
@@ -403,7 +402,7 @@ public struct ScanReport: Sendable {
 
     /// 原位移除已成功移入废纸篓的条目（含按规范化路径前缀归属已清理目录内部的残留子条目），
     /// 并实时重算各客户端分组摘要与全局 `O(1)` 统计字段。
-    /// 与 `filtering(excluding:)` 保持一致：内置客户端与系统临时目录分组清空后自动移除，自定义目录分组保留。
+    /// 与 `filtering(excluding:)` 保持一致：内置客户端与系统临时目录分组清空后自动移除。
     public func removing(trashedItems: [CleanableItem]) -> ScanReport {
         guard !trashedItems.isEmpty else { return self }
         let matcher = TrashedItemMatcher(items: trashedItems)
@@ -445,44 +444,23 @@ public struct ScanReport: Sendable {
     ) -> ScanReport {
         var builtIn: [ClientScanSummary] = []
         var tempGroups: [ClientScanSummary] = []
-        var custom: [ClientScanSummary] = []
 
         for summary in clientSummaries {
             let filteredItems = summary.items.filter(shouldKeep)
             let filteredProtected = summary.protectedItems.filter(shouldKeep)
+            guard !filteredItems.isEmpty || !filteredProtected.isEmpty else { continue }
 
+            let rebuilt = ClientScanSummary(
+                profile: summary.profile,
+                items: filteredItems,
+                protectedItems: filteredProtected,
+                skippedProtectedCount: summary.skippedProtectedCount
+            )
             switch summary.profile.kind {
-            case .customDirectory:
-                custom.append(
-                    ClientScanSummary(
-                        profile: summary.profile,
-                        items: filteredItems,
-                        protectedItems: filteredProtected,
-                        skippedProtectedCount: summary.skippedProtectedCount
-                    )
-                )
             case .otherAITemp, .unattributedTemp, .genericWorktrees:
-                if !filteredItems.isEmpty || !filteredProtected.isEmpty {
-                    tempGroups.append(
-                        ClientScanSummary(
-                            profile: summary.profile,
-                            items: filteredItems,
-                            protectedItems: filteredProtected,
-                            skippedProtectedCount: summary.skippedProtectedCount
-                        )
-                    )
-                }
+                tempGroups.append(rebuilt)
             case .builtInClient:
-                if !filteredItems.isEmpty || !filteredProtected.isEmpty {
-                    builtIn.append(
-                        ClientScanSummary(
-                            profile: summary.profile,
-                            items: filteredItems,
-                            protectedItems: filteredProtected,
-                            skippedProtectedCount: summary.skippedProtectedCount
-                        )
-                    )
-                }
+                builtIn.append(rebuilt)
             }
         }
 
@@ -491,109 +469,11 @@ public struct ScanReport: Sendable {
 
         return ScanReport(
             scannedAt: scannedAt,
-            clientSummaries: builtIn + tempGroups + custom,
+            clientSummaries: builtIn + tempGroups,
             totalBuiltInProfilesCount: totalBuiltInProfilesCount,
             detectedBuiltInClientsCount: builtIn.count,
             skippedProtectedCount: skippedProtectedCount,
             projectItems: remainingProjectItems ?? projectItems,
-            projectSpaceIndex: projectSpaceIndex
-        )
-    }
-
-    /// 将同一次扫描会话中曾被临时排除的条目快照无闪烁合并回报告（自动跳过仍被排除或已重复存在的条目）
-    public func mergingRestoredItems(
-        _ entries: [(item: CleanableItem, profile: AIClientProfile, isProtected: Bool)],
-        excluding matcher: ExcludedItemMatcher
-    ) -> ScanReport {
-        guard !entries.isEmpty else { return self }
-
-        var byProfileID: [String: (profile: AIClientProfile, items: [CleanableItem], protectedItems: [CleanableItem], skipped: Int, order: Int)] = [:]
-        var nextOrder = 0
-        for summary in clientSummaries {
-            byProfileID[summary.id] = (
-                profile: summary.profile,
-                items: summary.items,
-                protectedItems: summary.protectedItems,
-                skipped: summary.skippedProtectedCount,
-                order: nextOrder
-            )
-            nextOrder += 1
-        }
-
-        var didInsert = false
-        for entry in entries {
-            guard !matcher.isExcluded(entry.item.url) else { continue }
-            var bucket = byProfileID[entry.profile.id] ?? (
-                profile: entry.profile,
-                items: [],
-                protectedItems: [],
-                skipped: 0,
-                order: nextOrder
-            )
-            if byProfileID[entry.profile.id] == nil {
-                nextOrder += 1
-            }
-
-            if entry.isProtected {
-                if !bucket.protectedItems.contains(where: { $0.id == entry.item.id }) {
-                    bucket.protectedItems.append(entry.item)
-                    didInsert = true
-                }
-            } else {
-                if !bucket.items.contains(where: { $0.id == entry.item.id }) {
-                    bucket.items.append(entry.item)
-                    didInsert = true
-                }
-            }
-            byProfileID[entry.profile.id] = bucket
-        }
-
-        guard didInsert else { return self }
-
-        var builtIn: [ClientScanSummary] = []
-        var tempGroups: [ClientScanSummary] = []
-        var custom: [(order: Int, summary: ClientScanSummary)] = []
-
-        for bucket in byProfileID.values {
-            let sortedItems = bucket.items.sorted { lhs, rhs in
-                if lhs.sizeBytes != rhs.sizeBytes { return lhs.sizeBytes > rhs.sizeBytes }
-                return lhs.modifiedAt > rhs.modifiedAt
-            }
-            let sortedProtected = bucket.protectedItems.sorted { lhs, rhs in
-                if lhs.sizeBytes != rhs.sizeBytes { return lhs.sizeBytes > rhs.sizeBytes }
-                return CoreTextCompare.caseInsensitiveAscending(lhs.displayName, rhs.displayName)
-            }
-            let summary = ClientScanSummary(
-                profile: bucket.profile,
-                items: sortedItems,
-                protectedItems: sortedProtected,
-                skippedProtectedCount: bucket.skipped
-            )
-            switch bucket.profile.kind {
-            case .customDirectory:
-                custom.append((bucket.order, summary))
-            case .otherAITemp, .unattributedTemp, .genericWorktrees:
-                if !summary.items.isEmpty || !summary.protectedItems.isEmpty {
-                    tempGroups.append(summary)
-                }
-            case .builtInClient:
-                if !summary.items.isEmpty || !summary.protectedItems.isEmpty {
-                    builtIn.append(summary)
-                }
-            }
-        }
-
-        builtIn.sort(by: Self.compareBuiltInSummaries)
-        tempGroups.sort(by: Self.compareTempSummaries)
-        let sortedCustom = custom.sorted { $0.order < $1.order }.map(\.summary)
-
-        return ScanReport(
-            scannedAt: scannedAt,
-            clientSummaries: builtIn + tempGroups + sortedCustom,
-            totalBuiltInProfilesCount: totalBuiltInProfilesCount,
-            detectedBuiltInClientsCount: builtIn.count,
-            skippedProtectedCount: skippedProtectedCount,
-            projectItems: projectItems,
             projectSpaceIndex: projectSpaceIndex
         )
     }

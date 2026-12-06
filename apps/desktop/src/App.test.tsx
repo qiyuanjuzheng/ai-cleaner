@@ -240,7 +240,6 @@ function createMockTransport(options?: MockTransportOptions) {
         }));
       return { records, statuses: Object.fromEntries(records.map((r) => [r.id, true])) };
     }
-    if (method === 'customDirs.list') return { directories: [] };
     if (method === 'disk.capacity') return { total: 500_000_000_000, available: 200_000_000_000 };
     if (method === 'scan.start') {
       const scanId = `scan-${++scanCount}`;
@@ -447,11 +446,6 @@ function createMockTransport(options?: MockTransportOptions) {
       projectProtected = Boolean(params.enabled);
       return { isProtected: projectProtected };
     }
-    if (method === 'customDirs.validate') {
-      const p = String(params.path ?? '');
-      if (p === '/') return { allowed: false, reason: '不允许添加系统根目录' };
-      return { allowed: true };
-    }
     if (method === 'plugins.list' || method === 'plugins.reload') {
       return { plugins: options?.plugins ?? [] };
     }
@@ -585,7 +579,6 @@ describe('App integration with CoreClient', () => {
         if (method === 'disk.capacity') return { available: false };
         if (method === 'history.list') return { records: [] };
         if (method === 'excluded.list') return { records: [], statuses: {} };
-        if (method === 'customDirs.list') return { directories: [], statuses: {} };
         if (method === 'repoRoots.list') return { roots: [], statuses: {} };
         if (method === 'plugins.list') return { plugins: [] };
         if (method === 'scan.start') {
@@ -856,28 +849,6 @@ describe('App integration with CoreClient', () => {
     await waitFor(() => {
       expect(request).toHaveBeenCalledWith('settings.set', { themeId: 'kiroween', appearanceMode: 'dark' });
     });
-
-    // Open Add Custom Directory modal and verify live SafetyGuard rejection for "/"
-    fireEvent.click(screen.getByTestId('sidebar-add-custom'));
-    const pathInput = await screen.findByTestId('custom-dir-path-input');
-    fireEvent.change(pathInput, { target: { value: '/' } });
-    const errBox = await screen.findByTestId('custom-dir-validation-error');
-    expect(errBox).toHaveTextContent('不允许添加系统根目录');
-    expect(screen.getByTestId('submit-custom-dir-btn')).toBeDisabled();
-  });
-
-  it('keeps a validated custom directory ready to submit when the app rerenders', async () => {
-    const { transport } = createMockTransport();
-    const client = new CoreClient(transport);
-    const { rerender } = render(<App client={client} />);
-    fireEvent.click(await screen.findByTestId('sidebar-add-custom'));
-    fireEvent.change(screen.getByTestId('custom-dir-path-input'), { target: { value: '/Users/test/custom-cache' } });
-    const submit = screen.getByTestId('submit-custom-dir-btn');
-    await waitFor(() => expect(submit).toBeEnabled());
-
-    rerender(<App client={client} />);
-
-    expect(submit).toBeEnabled();
   });
 
   it('mounts kiroween decorations only while Kiroween is active', async () => {

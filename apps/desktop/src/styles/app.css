@@ -218,12 +218,6 @@ button:disabled {
   padding-top: 4px;
 }
 
-.sidebar-tile-row {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
 .sidebar-tile {
   position: relative;
   width: 100%;
@@ -314,24 +308,6 @@ button:disabled {
   font-size: 11px;
   color: var(--text-secondary);
   flex-shrink: 0;
-}
-
-.sidebar-tile-remove {
-  width: 22px;
-  height: 22px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-tertiary);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.sidebar-tile-remove:hover {
-  background: var(--surface-muted);
-  color: var(--text-primary);
 }
 
 .sidebar-empty-hint {
@@ -1558,154 +1534,11 @@ button:disabled {
   height: auto;
 }
 
-/* 双层玻璃焦散折射光斑：营造光球悬浮在光学台面上的立体景深。 */
-.ready-orb-caustic {
-  position: absolute;
-  border-radius: 50%;
-  pointer-events: none;
-}
-
-.ready-orb-caustic.caustic-a {
-  width: 236px;
-  height: 236px;
-  background: radial-gradient(
-    circle,
-    color-mix(in srgb, var(--fill-recommended) 28%, transparent) 0%,
-    color-mix(in srgb, var(--fill-link) 12%, transparent) 48%,
-    transparent 74%
-  );
-  animation: ready-caustic-a 6.8s ease-in-out infinite alternate;
-}
-
-.ready-orb-caustic.caustic-b {
-  width: 224px;
-  height: 224px;
-  background: radial-gradient(
-    circle,
-    color-mix(in srgb, var(--fill-link) 24%, transparent) 0%,
-    color-mix(in srgb, var(--fill-excluded) 12%, transparent) 46%,
-    transparent 74%
-  );
-  animation: ready-caustic-b 8.4s ease-in-out infinite alternate;
-}
-
-/* 60 格精密光学表盘 SVG */
-.ready-dial-svg {
-  position: absolute;
-  width: 272px;
-  height: 272px;
-  pointer-events: none;
-  opacity: 0.78;
-  transition: transform var(--dur-emphasis) var(--ease-spring), opacity var(--dur-enter) var(--ease-standard);
-}
-
-.ready-orb-stage:hover .ready-dial-svg {
-  transform: scale(1.035);
-  opacity: 1;
-}
-
-.ready-dial-ticks {
-  transform-origin: 136px 136px;
-  animation: spin-orbital 96s linear infinite;
-}
-
-.ready-dial-tick {
-  stroke: color-mix(in srgb, var(--text-tertiary) 30%, transparent);
-  stroke-width: 1;
-  stroke-linecap: round;
-}
-
-.ready-dial-tick.is-major {
-  stroke: color-mix(in srgb, var(--fill-link) 50%, var(--text-tertiary));
-  stroke-width: 1.4;
-}
-
-.ready-dial-arc {
-  stroke: color-mix(in srgb, var(--fill-recommended) 62%, transparent);
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  transform-origin: 136px 136px;
-  animation: spin-orbital-reverse 26s linear infinite;
-}
-
-.ready-dial-arc.is-secondary {
-  stroke: color-mix(in srgb, var(--fill-link) 52%, transparent);
-}
-
-.ready-orb-ring {
-  position: absolute;
-  border-radius: 50%;
-  pointer-events: none;
-  transition: transform var(--dur-emphasis) var(--ease-enter), opacity var(--dur-emphasis) var(--ease-enter);
-}
-
-.ready-orb-ring-outer {
-  inset: 28px;
-  border: 1px solid color-mix(in srgb, var(--fill-link) 18%, transparent);
-  animation: spin-orbital 16s linear infinite;
-}
-
-.ready-orb-ring-outer::after {
-  content: '';
-  position: absolute;
-  top: -3.5px;
-  left: 50%;
-  width: 7px;
-  height: 7px;
-  margin-left: -3.5px;
-  border-radius: 50%;
-  background: var(--fill-recommended);
-  box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--fill-recommended) 25%, transparent),
-    0 0 12px var(--fill-recommended);
-}
-
 .ready-orb-magnet {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-}
-
-/* 磨砂玻璃金属环托座：赋予扫描球真实的精密仪器底座感。 */
-.ready-orb-bezel {
-  position: absolute;
-  width: 192px;
-  height: 192px;
-  border-radius: 50%;
-  pointer-events: none;
-  background: linear-gradient(
-    155deg,
-    color-mix(in srgb, var(--card-bg) 88%, #fff),
-    color-mix(in srgb, var(--surface-muted) 72%, transparent)
-  );
-  border: 1px solid color-mix(in srgb, #fff 68%, var(--border-rim));
-  box-shadow:
-    0 2px 6px rgba(15, 23, 42, 0.06),
-    0 18px 44px -10px color-mix(in srgb, var(--orb-glow) 75%, rgba(15, 23, 42, 0.14)),
-    inset 0 2px 2px rgba(255, 255, 255, 0.78),
-    inset 0 -2px 4px rgba(15, 23, 42, 0.06);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  transition: transform var(--dur-enter) var(--ease-spring);
-}
-
-:root[data-theme='dark'] .ready-orb-bezel {
-  background: linear-gradient(
-    155deg,
-    color-mix(in srgb, var(--surface-2) 86%, rgba(255, 255, 255, 0.08)),
-    color-mix(in srgb, var(--surface-1) 70%, transparent)
-  );
-  border-color: color-mix(in srgb, #fff 16%, transparent);
-  box-shadow:
-    0 4px 12px rgba(0, 0, 0, 0.36),
-    0 20px 48px -8px color-mix(in srgb, var(--orb-glow) 85%, rgba(0, 0, 0, 0.45)),
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.16),
-    inset 0 -2px 6px rgba(0, 0, 0, 0.35);
-}
-
-.ready-orb-stage:hover .ready-orb-bezel {
-  transform: scale(1.03);
 }
 
 .ready-orb-btn {
@@ -1762,128 +1595,6 @@ button:disabled {
 .ready-orb-btn:active {
   transform: scale(0.945);
   transition: transform var(--dur-press) var(--ease-standard);
-}
-
-/* 球体内部慢旋折射光层 */
-.ready-orb-refraction {
-  position: absolute;
-  inset: -18%;
-  pointer-events: none;
-  background: conic-gradient(
-    from 0deg,
-    transparent 0deg,
-    rgba(255, 255, 255, 0.26) 65deg,
-    transparent 135deg,
-    rgba(255, 255, 255, 0.14) 220deg,
-    transparent 360deg
-  );
-  opacity: 0.48;
-  animation: spin-orbital 14s linear infinite;
-}
-
-/* 顶部曲面弯月玻璃高光 */
-.ready-orb-dome-gloss {
-  position: absolute;
-  inset: 3px 10px 44%;
-  border-radius: 50%;
-  pointer-events: none;
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.54) 0%,
-    rgba(255, 255, 255, 0.14) 55%,
-    transparent 100%
-  );
-}
-
-/* 跟随光标的镜面追光亮点 */
-.ready-orb-specular {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background: radial-gradient(
-    circle 66px at var(--spec-x, 38%) var(--spec-y, 26%),
-    rgba(255, 255, 255, 0.42),
-    transparent 72%
-  );
-  opacity: 0.85;
-}
-
-/* 底部环境反光弧，拉出晶体球立体厚重感 */
-.ready-orb-rim-bounce {
-  position: absolute;
-  left: 16%;
-  right: 16%;
-  bottom: 5px;
-  height: 26%;
-  border-radius: 50%;
-  pointer-events: none;
-  background: radial-gradient(
-    ellipse 72% 48% at 50% 96%,
-    rgba(255, 255, 255, 0.42),
-    transparent 74%
-  );
-}
-
-.ready-orb-sheen {
-  position: absolute;
-  inset: -20%;
-  pointer-events: none;
-  background: linear-gradient(
-    115deg,
-    transparent 32%,
-    rgba(255, 255, 255, 0.4) 50%,
-    transparent 68%
-  );
-  transform: translateX(-120%);
-  opacity: 0;
-}
-
-.ready-orb-btn:hover .ready-orb-sheen {
-  animation: orb-sheen-sweep 0.85s var(--ease-enter) both;
-}
-
-.ready-orb-icon {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.18));
-  transition: transform var(--dur-enter) var(--ease-spring);
-}
-
-.ready-orb-btn:hover .ready-orb-icon {
-  transform: translateY(-2px) scale(1.12) rotate(12deg);
-}
-
-.ready-orb-label {
-  position: relative;
-  z-index: 1;
-  font-size: 16.5px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
-}
-
-.ready-orb-kbd {
-  position: relative;
-  z-index: 1;
-  margin-top: 1px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  background: rgba(255, 255, 255, 0.18);
-  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.35);
-  opacity: 0.82;
-  transition: opacity var(--dur-hover) var(--ease-standard), transform var(--dur-hover) var(--ease-spring);
-}
-
-.ready-orb-btn:hover .ready-orb-kbd {
-  opacity: 1;
-  transform: translateY(1px);
 }
 
 /* 真实 AI 客户端玻璃徽章列（macOS Dock 风格微放大与品牌色光晕） */
@@ -3516,28 +3227,6 @@ button:disabled {
   }
 }
 
-@keyframes ready-caustic-a {
-  from {
-    opacity: 0.62;
-    transform: translate(-18px, -14px) scale(0.94);
-  }
-  to {
-    opacity: 0.95;
-    transform: translate(12px, 10px) scale(1.06);
-  }
-}
-
-@keyframes ready-caustic-b {
-  from {
-    opacity: 0.55;
-    transform: translate(16px, 14px) scale(1.04);
-  }
-  to {
-    opacity: 0.88;
-    transform: translate(-14px, -10px) scale(0.96);
-  }
-}
-
 @keyframes ready-aura-breathe {
   0%,
   100% {
@@ -3547,18 +3236,6 @@ button:disabled {
   50% {
     opacity: 1;
     transform: scale(1.07);
-  }
-}
-
-@keyframes ready-ring-pulse {
-  0%,
-  100% {
-    opacity: 0.52;
-    transform: scale(0.97);
-  }
-  50% {
-    opacity: 0.88;
-    transform: scale(1.03);
   }
 }
 

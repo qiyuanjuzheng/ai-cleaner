@@ -41,9 +41,6 @@ function renderSidebar(overrides: Partial<Parameters<typeof Sidebar>[0]> = {}) {
     isScanning: false,
     reportSummary: null,
     clients: [],
-    customDirs: [],
-    onOpenAddCustom: vi.fn(),
-    onRemoveCustomDir: vi.fn(),
     historicalFreedBytes: 0,
     excludedCount: 0,
     diskCapacity: null,
@@ -68,9 +65,6 @@ describe('Sidebar AI 客户端 empty state (11.11)', () => {
         isScanning={false}
         reportSummary={summary}
         clients={[client]}
-        customDirs={[]}
-        onOpenAddCustom={vi.fn()}
-        onRemoveCustomDir={vi.fn()}
         historicalFreedBytes={0}
         excludedCount={0}
         diskCapacity={null}

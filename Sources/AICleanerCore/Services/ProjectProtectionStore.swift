@@ -50,9 +50,6 @@ public struct ProjectProtectionStore: Sendable {
     }
 
     private func saveJSON<T: Encodable>(_ value: T, to url: URL) throws {
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
-        try encoder.encode(value).write(to: url, options: .atomic)
+        try CoreStorageIO.writeJSON(value, to: url, outputFormatting: .sortedKeys)
     }
 }

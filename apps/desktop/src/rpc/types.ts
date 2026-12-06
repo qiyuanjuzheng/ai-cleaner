@@ -27,10 +27,7 @@ export type ClientKind =
   | 'builtInClient'
   | 'otherAITemp'
   | 'unattributedTemp'
-  | 'customDirectory'
   | 'genericWorktrees';
-
-export type ScanTargetMode = 'directory' | 'children' | 'projectSessions' | 'recursiveFiles';
 
 export type ItemAgeFilter = 'all' | 'olderThan7Days' | 'olderThan30Days' | 'olderThan90Days';
 
@@ -454,21 +451,6 @@ export interface ExcludedProjectResponse {
   selection: SelectionSummaryDTO;
 }
 
-export interface CustomScanDirectoryDTO {
-  id: string;
-  displayName: string;
-  path: string;
-  category: ScanCategory;
-  mode: ScanTargetMode;
-  createdAt: string;
-}
-
-export interface CustomDirValidateResponse {
-  allowed: boolean;
-  reason?: string;
-  reasonMessage?: LocalizedMessageDTO;
-}
-
 export interface RepoRootDTO {
   id: string;
   displayName: string;
@@ -795,7 +777,6 @@ export type SidebarSelection =
 export type MenuActionId =
   | 'app.checkForUpdates'
   | 'scan.start'
-  | 'customDirs.openAdd'
   | 'nav.history'
   | 'nav.excluded'
   | 'selection.recommended'

@@ -537,19 +537,19 @@ final class TempDirectoryScannerTests: XCTestCase {
     func testAIClientProfileDecodesLegacyJSONWithoutKindField() throws {
         let legacyJSON = """
         {
-            "id": "legacy-custom",
+            "id": "legacy-client",
             "name": "Legacy",
             "symbolName": "folder",
             "accentToken": "custom",
             "description": "Legacy profile",
             "protectedSummary": "Protected",
             "rules": [],
-            "isCustom": true,
+            "isCustom": false,
             "customDirectoryID": null
         }
         """
         let decoded = try JSONDecoder().decode(AIClientProfile.self, from: Data(legacyJSON.utf8))
-        XCTAssertEqual(decoded.kind, .customDirectory)
+        XCTAssertEqual(decoded.kind, .builtInClient)
         XCTAssertTrue(decoded.tempSignatures.isEmpty)
     }
 

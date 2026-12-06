@@ -47,8 +47,6 @@ export const MESSAGE_CATALOGS = {
   en,
 } as const;
 
-export type LocaleSelectionSource = 'user' | 'boot' | 'system';
-
 export interface I18nContextValue {
   readonly preference: LanguagePreference;
   readonly locale: ResolvedLocale;

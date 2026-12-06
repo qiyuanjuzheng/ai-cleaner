@@ -64,10 +64,6 @@ final class SafetyGuardTests: XCTestCase {
                 safetyGuard.validateTarget(root).isAllowed,
                 "客户端根目录不应允许整体清理：\(root.path)"
             )
-            XCTAssertFalse(
-                safetyGuard.validateCustomDirectoryRoot(root).isAllowed,
-                "客户端根目录不应允许直接作为自定义扫描根目录：\(root.path)"
-            )
         }
     }
 

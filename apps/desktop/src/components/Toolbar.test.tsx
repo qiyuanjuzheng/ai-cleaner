@@ -29,7 +29,6 @@ it('hides the scan button before scan results exist and shows rescan once result
   const props = baseProps();
   const { rerender } = render(<Toolbar {...props} />);
   expect(screen.queryByTestId('toolbar-scan')).not.toBeInTheDocument();
-  expect(screen.queryByTestId('toolbar-add-custom')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '检查更新' })).not.toBeInTheDocument();
 
   rerender(<Toolbar {...props} hasScanResults />);

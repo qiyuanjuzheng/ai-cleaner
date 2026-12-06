@@ -86,6 +86,28 @@ function inferSpaceKind(project: ProjectSpaceSummaryDTO): ProjectSpaceKind {
   return 'workspace';
 }
 
+function renderProjectSpaceIcon(
+  spaceKind: ProjectSpaceSummaryDTO['spaceKind'],
+  protection: ProjectSpaceSummaryDTO['protection']
+) {
+  if (spaceKind === 'unidentified') {
+    return <HelpCircle size={16} style={{ color: 'var(--text-tertiary)' }} />;
+  }
+  if (protection === 'full') {
+    return <Lock size={16} style={{ color: 'var(--fill-risk)' }} />;
+  }
+  if (protection === 'partial') {
+    return <ShieldAlert size={16} style={{ color: 'var(--fill-review)' }} />;
+  }
+  if (spaceKind === 'gitRepo') {
+    return <FolderGit2 size={16} style={{ color: 'var(--cat-sessions)' }} />;
+  }
+  if (spaceKind === 'ephemeral') {
+    return <Box size={16} style={{ color: 'var(--text-tertiary)' }} />;
+  }
+  return <Folder size={16} style={{ color: 'var(--text-secondary)' }} />;
+}
+
 export function ProjectSpaceView({
   visible,
   core,
@@ -717,19 +739,7 @@ export function ProjectSpaceView({
                       </span>
 
                       <span className="project-space-kind-icon" aria-hidden="true">
-                        {spaceKind === 'unidentified' ? (
-                          <HelpCircle size={16} style={{ color: 'var(--text-tertiary)' }} />
-                        ) : project.protection === 'full' ? (
-                          <Lock size={16} style={{ color: 'var(--fill-risk)' }} />
-                        ) : project.protection === 'partial' ? (
-                          <ShieldAlert size={16} style={{ color: 'var(--fill-review)' }} />
-                        ) : spaceKind === 'gitRepo' ? (
-                          <FolderGit2 size={16} style={{ color: 'var(--cat-sessions)' }} />
-                        ) : spaceKind === 'ephemeral' ? (
-                          <Box size={16} style={{ color: 'var(--text-tertiary)' }} />
-                        ) : (
-                          <Folder size={16} style={{ color: 'var(--text-secondary)' }} />
-                        )}
+                        {renderProjectSpaceIcon(spaceKind, project.protection)}
                       </span>
 
                       <div className="project-space-row-identity">

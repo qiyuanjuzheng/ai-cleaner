@@ -112,7 +112,6 @@ actor SidecarServer {
     private var uninstallPlanner: UninstallPlanner
     private let uninstallExecutor: UninstallExecutor
     private let commandLauncher: any ProcessLaunching
-    private let directories: CustomDirectoryStore
     private let repoRoots: RepoRootStore
     private let exclusions: ExcludedItemStore
     private let history: CleanupHistoryStore
@@ -211,7 +210,6 @@ actor SidecarServer {
         self.uninstallExecutor = uninstallExecutor ?? UninstallExecutor(
             platform: platform, safetyGuard: resolvedScanner.safetyGuard, projectProtection: projectProtection
         )
-        self.directories = CustomDirectoryStore(platform: platform, safetyGuard: resolvedScanner.safetyGuard)
         self.repoRoots = RepoRootStore(platform: platform, safetyGuard: resolvedScanner.safetyGuard)
         self.exclusions = ExcludedItemStore(platform: platform)
         self.history = CleanupHistoryStore(platform: platform)
@@ -294,7 +292,7 @@ actor SidecarServer {
                 "protocolVersion": .string(Self.protocolVersion), "coreVersion": .string(Self.protocolVersion),
                 "platform": .string(platform.platform.rawValue),
                 "capabilities": .array([
-                    "scan", "scan.progress", "items", "selection", "trash", "uninstall", "customDirs", "repoRoots", "worktrees", "history", "excluded", "projects", "settings", "plugins", "inventory"
+                    "scan", "scan.progress", "items", "selection", "trash", "uninstall", "repoRoots", "worktrees", "history", "excluded", "projects", "settings", "plugins", "inventory"
                 ].map(RPCValue.string))
             ])
         }
@@ -345,10 +343,10 @@ actor SidecarServer {
         case "history.list": return try .object(["records": .model(withStorage { try history.loadChecked() })])
         case "history.delete":
             let id = try requiredUUID("id", in: params)
-            do { _ = try history.delete(id: id) } catch { throw RPCError.storage(error) }
+            _ = try withStorage { try history.delete(id: id) }
             return .object([:])
         case "history.clear":
-            do { try history.clearAll() } catch { throw RPCError.storage(error) }
+            try withStorage { try history.clearAll() }
             return .object([:])
         case "excluded.list": return try listExclusions()
         case "excluded.add": return try excludeItem(params, scan: requiredSession(params))
@@ -386,13 +384,6 @@ actor SidecarServer {
             return try previewInventoryCleanup(params)
         case "inventory.execute":
             return try executeInventoryCleanup(params)
-        case "customDirs.list": return try .object(["directories": .model(withStorage { try directories.loadChecked() })])
-        case "customDirs.validate": return try validateDirectory(params)
-        case "customDirs.add": return try addDirectory(params)
-        case "customDirs.remove":
-            let id = try requiredUUID("id", in: params)
-            do { _ = try directories.remove(id: id) } catch { throw RPCError.storage(error) }
-            return .object([:])
         case "repoRoots.list":
             guard params.isEmpty else { throw RPCError.invalidParams }
             return try listRepoRoots()
@@ -498,10 +489,29 @@ actor SidecarServer {
         }
         uninstallPreview = nil
         inventoryPreview = nil
+        clearInventoryState()
+    }
+
+    private func clearInventoryState() {
         inventorySnapshot = nil
         inventoryPathsByID = [:]
         inventorySources = []
         inventoryCleaner = nil
+    }
+
+    private func appendHistory(
+        result: CleanupResult,
+        kind: CleanupOperationKind = .cleanup,
+        to reply: inout [String: RPCValue]
+    ) {
+        do {
+            if let record = try history.record(result: result, kind: kind) {
+                reply["historyRecord"] = try .model(record)
+            }
+        } catch {
+            // Cleanup already happened. Preserve its result so the client cannot retry the same operation.
+            reply["historyError"] = RPCError.storage(error).value
+        }
     }
 
     private func setPluginEnabled(_ params: [String: RPCValue]) throws -> RPCValue {
@@ -544,7 +554,6 @@ actor SidecarServer {
     private func startScan() throws -> RPCValue {
         guard scanTask == nil else { throw RPCError.scanInProgress }
         let id = UUID().uuidString
-        let customDirectories = try withStorage { try directories.loadChecked() }
         let configuredRepoRoots = try withStorage { try repoRoots.loadChecked() }
         // Apply project rules in Session so their rows and snapshots can be restored without rescanning.
         let excludedItems = try withStorage { try exclusions.loadChecked() }.filter { $0.isProject != true }
@@ -571,7 +580,6 @@ actor SidecarServer {
             let (report, snapshots): (ScanReport, [String: FileCleanupSnapshot]) = await withCheckedContinuation { continuation in
                 DispatchQueue.global(qos: .utility).async {
                     let report = scanner.scan(
-                        customDirectories: customDirectories,
                         repoRoots: configuredRepoRoots,
                         excludedItems: excludedItems,
                         now: nil,
@@ -915,12 +923,7 @@ actor SidecarServer {
                            protectedProjectSpaces: protectedProjectSpaces, excludedItems: excludedItems)
         }
         var reply: [String: RPCValue] = ["result": RPCWire.cleanup(result), "reportRevision": .count(reportRevision)]
-        do {
-            if let record = try history.record(result: result) { reply["historyRecord"] = try .model(record) }
-        } catch {
-            // Cleanup already happened. Preserve its result so the client cannot retry the same operation.
-            reply["historyError"] = RPCError.storage(error).value
-        }
+        appendHistory(result: result, to: &reply)
         return .object(reply)
     }
 
@@ -977,14 +980,7 @@ actor SidecarServer {
             "result": RPCWire.uninstallResult(result),
             "reportRevision": .count(reportRevision)
         ]
-        do {
-            if let record = try history.record(result: cleanupResult, kind: .uninstall) {
-                reply["historyRecord"] = try .model(record)
-            }
-        } catch {
-            // Uninstall already happened. Preserve its result so the client cannot retry the same operation.
-            reply["historyError"] = RPCError.storage(error).value
-        }
+        appendHistory(result: cleanupResult, kind: .uninstall, to: &reply)
         return .object(reply)
     }
 
@@ -1215,43 +1211,6 @@ actor SidecarServer {
         return next
     }
 
-    private func validateDirectory(_ params: [String: RPCValue]) throws -> RPCValue {
-        let url = try directoryURL(params)
-        let decision = scanner.safetyGuard.validateCustomDirectoryRoot(url)
-        if let reason = decision.blockReason {
-            var payload: [String: RPCValue] = ["allowed": .bool(false), "reason": .string(reason)]
-            if let localized = decision.localizedReason {
-                payload["reasonMessage"] = RPCWire.localizedMessage(localized)
-            }
-            return .object(payload)
-        }
-        guard (try? platform.identity(at: url))?.kind == .directory else {
-            return .object([
-                "allowed": .bool(false),
-                "reason": .string("目录不存在或不可读取"),
-                "reasonMessage": RPCWire.localizedMessage(LocalizedMessage(key: "core.customDir.missingOrUnreadable"))
-            ])
-        }
-        return .object(["allowed": .bool(true)])
-    }
-
-    private func addDirectory(_ params: [String: RPCValue]) throws -> RPCValue {
-        let url = try directoryURL(params)
-        let title = try optionalString("displayName", in: params)
-        let category: ScanCategory = try optionalEnum("category", in: params) ?? .custom
-        let mode: ScanTargetMode = try optionalEnum("mode", in: params) ?? .children
-        do {
-            return try .object(["directory": .model(directories.add(url: url, displayName: title, category: category, mode: mode))])
-        } catch CustomDirectoryError.protectedPath(let reason) {
-            let decision = scanner.safetyGuard.validateCustomDirectoryRoot(url)
-            throw safetyBlocked(reason, localized: decision.localizedReason)
-        } catch let error as CustomDirectoryError {
-            throw RPCError(-32011, "Invalid path", name: "INVALID_PATH", reason: error.description, localizedMessage: error.localizedMessage())
-        } catch {
-            throw RPCError.storage(error)
-        }
-    }
-
     private func listRepoRoots() throws -> RPCValue {
         let roots = try withStorage { try repoRoots.loadChecked() }
         let statuses = Dictionary(roots.map { root in
@@ -1455,19 +1414,11 @@ actor SidecarServer {
             )
         }
         if !result.trashedItems.isEmpty {
-            inventorySnapshot = nil
-            inventoryPathsByID = [:]
-            inventorySources = []
-            inventoryCleaner = nil
+            clearInventoryState()
             inventoryRevision += 1
         }
         var reply: [String: RPCValue] = ["result": RPCWire.cleanup(result)]
-        do {
-            if let record = try history.record(result: result) { reply["historyRecord"] = try .model(record) }
-        } catch {
-            // Cleanup already happened; surface the storage error without letting the client retry.
-            reply["historyError"] = RPCError.storage(error).value
-        }
+        appendHistory(result: result, to: &reply)
         return .object(reply)
     }
 

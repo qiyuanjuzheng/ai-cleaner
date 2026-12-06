@@ -180,27 +180,8 @@ final class ExcludedItemsTests: XCTestCase {
         )
         let codexExcludedDir = codexOldDayFile.deletingLastPathComponent()
 
-        // 3. 自定义目录（包含被排除子目录及其嵌套文件，以及应保留的兄弟文件）
-        let customRoot = try sandbox.createDirectory(relativeToHome: "MyScratch")
-        let customSubDir = try sandbox.createDirectory(relativeToHome: "MyScratch/keep-me-forever")
-        _ = try sandbox.createFile(relativeToHome: "MyScratch/keep-me-forever/nested.tmp", byteCount: 8_000)
-        let customSiblingFile = try sandbox.createFile(relativeToHome: "MyScratch/cleanable.tmp", byteCount: 1_500)
-        let customEntry = CustomScanDirectory(
-            displayName: "临时工作区",
-            path: customRoot.path,
-            category: .custom,
-            mode: .children
-        )
-        // 再加一条直接指向被排除子目录的自定义目录，验证子路径也一并被过滤
-        let customNestedEntry = CustomScanDirectory(
-            displayName: "子目录扫描",
-            path: customSubDir.path,
-            category: .custom,
-            mode: .children
-        )
-
         let engine = ScanEngine(homeDirectory: sandbox.homeURL, builtInProfiles: BuiltInClientRules.allProfiles)
-        let baseline = engine.scan(customDirectories: [customEntry, customNestedEntry])
+        let baseline = engine.scan()
 
         let baselinePaths = Set(baseline.allItems.map(\.url.path))
         XCTAssertTrue(baselinePaths.contains(debugA.path))
@@ -209,11 +190,9 @@ final class ExcludedItemsTests: XCTestCase {
         XCTAssertTrue(baselinePaths.contains(sessionExclude.path))
         XCTAssertTrue(baselinePaths.contains(codexOldDayFile.path))
         XCTAssertTrue(baselinePaths.contains(codexKeepDayFile.path))
-        XCTAssertTrue(baselinePaths.contains(customSubDir.path))
-        XCTAssertTrue(baselinePaths.contains(customSiblingFile.path))
         XCTAssertFalse(baselinePaths.contains(credURL.path))
 
-        // 排除：单个日志、单个会话、Codex 整个日期子目录、自定义目录下的子目录
+        // 排除：单个日志、单个会话、Codex 整个日期子目录
         let exclusions: [ExcludedItemRecord] = [
             ExcludedItemRecord(
                 path: debugA.path,
@@ -238,21 +217,10 @@ final class ExcludedItemsTests: XCTestCase {
                 clientName: "Codex",
                 category: .sessions,
                 isDirectory: true
-            ),
-            ExcludedItemRecord(
-                path: customSubDir.path,
-                displayName: "keep-me-forever",
-                clientID: customEntry.toClientProfile().id,
-                clientName: customEntry.displayName,
-                category: .custom,
-                isDirectory: true
             )
         ]
 
-        let rescanned = engine.scan(
-            customDirectories: [customEntry, customNestedEntry],
-            excludedItems: exclusions
-        )
+        let rescanned = engine.scan(excludedItems: exclusions)
         let rescannedPaths = Set(rescanned.allItems.map(\.url.path))
 
         XCTAssertFalse(rescannedPaths.contains(debugA.path))
@@ -261,9 +229,6 @@ final class ExcludedItemsTests: XCTestCase {
         XCTAssertTrue(rescannedPaths.contains(sessionKeep.path))
         XCTAssertFalse(rescannedPaths.contains(codexOldDayFile.path))
         XCTAssertTrue(rescannedPaths.contains(codexKeepDayFile.path))
-        XCTAssertFalse(rescannedPaths.contains(customSubDir.path))
-        XCTAssertFalse(rescannedPaths.contains(customSubDir.appendingPathComponent("nested.tmp").path))
-        XCTAssertTrue(rescannedPaths.contains(customSiblingFile.path))
         XCTAssertFalse(rescannedPaths.contains(credURL.path))
 
         // 验证汇总统计重算精确一致（与内存中过滤 baseline 完全一致）
@@ -285,10 +250,7 @@ final class ExcludedItemsTests: XCTestCase {
                 isDirectory: false
             )
         ]
-        let withoutCodex = engine.scan(
-            customDirectories: [customEntry, customNestedEntry],
-            excludedItems: excludeAllCodex
-        )
+        let withoutCodex = engine.scan(excludedItems: excludeAllCodex)
         XCTAssertNil(withoutCodex.clientSummaries.first(where: { $0.id == "codex" }))
         XCTAssertEqual(withoutCodex.detectedBuiltInClientsCount, 1)
     }

@@ -58,19 +58,12 @@ async fn core_request(
         .await
 }
 
-#[tauri::command]
-async fn reveal_scan_item(
-    state: tauri::State<'_, HostState>,
-    scan_id: String,
-    item_id: String,
+async fn reveal_resolved_path(
+    sidecar: &SidecarManager,
+    method: &str,
+    params: Value,
 ) -> Result<(), InvokeError> {
-    let resolved = state
-        .sidecar
-        .request(
-            "items.resolvePath",
-            json!({ "scanId": scan_id, "itemId": item_id }),
-        )
-        .await?;
+    let resolved = sidecar.request(method, params).await?;
     let raw_path = resolved
         .get("path")
         .and_then(Value::as_str)
@@ -83,23 +76,30 @@ async fn reveal_scan_item(
 }
 
 #[tauri::command]
+async fn reveal_scan_item(
+    state: tauri::State<'_, HostState>,
+    scan_id: String,
+    item_id: String,
+) -> Result<(), InvokeError> {
+    reveal_resolved_path(
+        &state.sidecar,
+        "items.resolvePath",
+        json!({ "scanId": scan_id, "itemId": item_id }),
+    )
+    .await
+}
+
+#[tauri::command]
 async fn reveal_inventory_item(
     state: tauri::State<'_, HostState>,
     entry_id: String,
 ) -> Result<(), InvokeError> {
-    let resolved = state
-        .sidecar
-        .request("inventory.resolvePath", json!({ "entryId": entry_id }))
-        .await?;
-    let raw_path = resolved
-        .get("path")
-        .and_then(Value::as_str)
-        .ok_or_else(|| {
-            HostError::new("host.reveal.missingResolvedPath", "核心服务未返回有效路径")
-        })?;
-    let safe_path = validate_existing_path_from_core(raw_path)?;
-    reveal::reveal_in_file_manager(&safe_path)?;
-    Ok(())
+    reveal_resolved_path(
+        &state.sidecar,
+        "inventory.resolvePath",
+        json!({ "entryId": entry_id }),
+    )
+    .await
 }
 
 #[tauri::command]
@@ -184,20 +184,15 @@ fn set_app_locale<R: tauri::Runtime>(
     if !uses_native_app_menu(host_platform_name()) {
         return Ok(());
     }
-    let app_menu = menu::build_app_menu(&app, parsed).map_err(|e| {
+    let menu_error = |e: tauri::Error| {
         HostError::with_params(
             "host.locale.menuRebuildFailed",
             json!({ "detail": e.to_string() }),
             format!("无法更新应用菜单：{e}"),
         )
-    })?;
-    app.set_menu(app_menu).map_err(|e| {
-        HostError::with_params(
-            "host.locale.menuRebuildFailed",
-            json!({ "detail": e.to_string() }),
-            format!("无法更新应用菜单：{e}"),
-        )
-    })?;
+    };
+    let app_menu = menu::build_app_menu(&app, parsed).map_err(menu_error)?;
+    app.set_menu(app_menu).map_err(menu_error)?;
     Ok(())
 }
 

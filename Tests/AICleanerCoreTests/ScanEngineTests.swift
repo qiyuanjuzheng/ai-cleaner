@@ -67,35 +67,6 @@ final class ScanEngineTests: XCTestCase {
         XCTAssertEqual(afterDate?.timeIntervalSince1970 ?? 0, fixedDate.timeIntervalSince1970, accuracy: 1.0)
     }
 
-    func testScanIncludesCustomDirectoriesAndFiltersSensitiveChildren() throws {
-        let customDir = try sandbox.createDirectory(relativeToHome: "my-ai-exports")
-        try sandbox.createFile(relativeToHome: "my-ai-exports/temp-preview.png", byteCount: 3_000)
-        try sandbox.createFile(relativeToHome: "my-ai-exports/secret_api_key.txt", byteCount: 120)
-        try sandbox.createFile(relativeToHome: "my-ai-exports/records.sqlite", byteCount: 4_000)
-
-        let emptyCustomDir = try sandbox.createDirectory(relativeToHome: "my-empty-scratch")
-
-        let customList = [
-            CustomScanDirectory(displayName: "AI 临时导出", path: customDir.path, category: .temporary, mode: .children),
-            CustomScanDirectory(displayName: "空草稿目录", path: emptyCustomDir.path, category: .custom, mode: .children)
-        ]
-
-        let engine = ScanEngine(homeDirectory: sandbox.homeURL, builtInProfiles: BuiltInClientRules.allProfiles)
-        let report = engine.scan(customDirectories: customList)
-
-        XCTAssertEqual(report.clientSummaries.count, 2)
-
-        let exportsSummary = try XCTUnwrap(report.clientSummaries.first(where: { $0.profile.name == "AI 临时导出" }))
-        XCTAssertEqual(exportsSummary.items.count, 1)
-        XCTAssertEqual(exportsSummary.items.first?.fileName, "temp-preview.png")
-        XCTAssertEqual(exportsSummary.totalSizeBytes, 3_000)
-        XCTAssertEqual(exportsSummary.skippedProtectedCount, 2)
-
-        // 空自定义目录依然保留在侧边栏分组中以便用户查看与移除
-        let emptySummary = try XCTUnwrap(report.clientSummaries.first(where: { $0.profile.name == "空草稿目录" }))
-        XCTAssertTrue(emptySummary.items.isEmpty)
-    }
-
     func testPrecomputedSummaryAndReportTotalsMatchItemBreakdown() throws {
         // 混合建议清理（缓存）、按需清理（近期会话）与受保护数据（skills），验证 O(1) 预计算汇总与明细完全一致
         try sandbox.createFile(relativeToHome: ".claude/paste-cache/c1.txt", byteCount: 1_500)

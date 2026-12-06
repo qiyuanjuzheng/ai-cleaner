@@ -230,30 +230,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await page.getByTestId('restore-excluded-btn').first().click();
       await expect(page.getByTestId('excluded-empty-state')).toBeVisible();
 
-      // 7. Custom directory live SafetyGuard validation (reject system root, accept safe dir)
-      await page.getByTestId('sidebar-add-custom').click();
-      const customPathInput = page.getByTestId('custom-dir-path-input');
-      await customPathInput.fill(bridge.fixtureInfo.blockedRootDir);
-      await expect(page.getByTestId('custom-dir-validation-error')).toBeVisible();
-      await expect(page.getByTestId('submit-custom-dir-btn')).toBeDisabled();
-
-      await customPathInput.fill(bridge.fixtureInfo.safeCustomDir);
-      const submitCustomDir = page.getByTestId('submit-custom-dir-btn');
-      await expect(submitCustomDir).toBeEnabled();
-      const [addDirectoryResponse] = await Promise.all([
-        page.waitForResponse((response) => (
-          response.url() === `${bridge.baseUrl}/rpc` &&
-          response.request().method() === 'POST' &&
-          response.request().postDataJSON()?.method === 'customDirs.add'
-        )),
-        submitCustomDir.click(),
-      ]);
-      expect(await addDirectoryResponse.json()).toHaveProperty('result.directory');
-      await expect(page.getByTestId('add-custom-dir-modal')).toBeHidden();
-      // Triggers scan automatically and returns to overview with new custom dir scanned
-      await expect(page.getByTestId('item-list-view')).toBeVisible();
-
-      // 8. Select one recommended file -> Preview -> Execute real native recycle
+      // 7. Select one recommended file -> Preview -> Execute real native recycle
       await page.getByTestId('nav-all-clients').click();
       await searchInput.fill('e2e-stale-cache.log');
       await expect(page.getByTestId('scan-item-row')).toHaveCount(1);

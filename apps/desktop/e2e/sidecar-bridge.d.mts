@@ -5,8 +5,6 @@ export interface SandboxFixtureInfo {
   sessionFile: string;
   longTitle: string;
   projectName: string;
-  safeCustomDir: string;
-  blockedRootDir: string;
   sharedDemoSkillDir: string;
   claudeDemoSkillDir: string;
   cursorDemoSkillMountPath: string;

@@ -37,10 +37,6 @@ pub const ALLOWED_METHODS: &[&str] = &[
     "excluded.addProject",
     "excluded.restore",
     "excluded.restoreAll",
-    "customDirs.list",
-    "customDirs.validate",
-    "customDirs.add",
-    "customDirs.remove",
     "repoRoots.list",
     "repoRoots.validate",
     "repoRoots.add",
@@ -323,11 +319,7 @@ impl SidecarManager {
                                 *active = None;
                             }
                         }
-                        if let Ok(guard) = sink_ref.lock() {
-                            if let Some(ref sink) = *guard {
-                                sink(msg);
-                            }
-                        }
+                        emit_notification(&sink_ref, msg);
                     }
                 }
 
@@ -338,14 +330,7 @@ impl SidecarManager {
                 }
                 if let Ok(mut map) = pending_ref.lock() {
                     for (_, tx) in map.drain() {
-                        let _ = tx.send(Err(RpcErrorPayload {
-                            code: -32093,
-                            message: "核心服务进程已退出，请重试或重新扫描。".into(),
-                            data: Some(json!({
-                                "name": "SIDECAR_EXITED",
-                                "localizedMessage": { "key": "host.sidecar.exited" }
-                            })),
-                        }));
+                        let _ = tx.send(Err(sidecar_exited_error()));
                     }
                 }
                 let orphaned_scan = active_scan_ref.lock().ok().and_then(|mut active| active.take());
@@ -358,21 +343,10 @@ impl SidecarManager {
                             "status": "failed",
                             "reportRevision": 0,
                             "summary": null,
-                            "error": {
-                                "code": -32093,
-                                "message": "核心服务进程已退出，请重试或重新扫描。",
-                                "data": {
-                                    "name": "SIDECAR_EXITED",
-                                    "localizedMessage": { "key": "host.sidecar.exited" }
-                                }
-                            }
+                            "error": sidecar_exited_error()
                         }
                     });
-                    if let Ok(guard) = sink_ref.lock() {
-                        if let Some(ref sink) = *guard {
-                            sink(failure);
-                        }
-                    }
+                    emit_notification(&sink_ref, failure);
                 }
             })
             .map_err(|err| RpcErrorPayload {
@@ -432,11 +406,13 @@ impl SidecarManager {
             map.insert(id, tx);
         }
 
-        let payload = if params.is_null() {
-            json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": {} })
-        } else {
-            json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })
-        };
+        let normalized_params = if params.is_null() { json!({}) } else { params };
+        let payload = json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "method": method,
+            "params": normalized_params
+        });
         let encoded = format!("{payload}\n");
 
         let write_result = {
@@ -475,12 +451,10 @@ impl SidecarManager {
         }
 
         // Long operations like `trash.execute` / `uninstall.execute` / `inventory.execute` get a generous timeout.
-        let timeout = if method == "trash.execute" || method == "uninstall.execute" || method == "inventory.execute" {
-            Duration::from_secs(180)
-        } else if method == "uninstall.preview" {
-            Duration::from_secs(60)
-        } else {
-            Duration::from_secs(45)
+        let timeout = match method {
+            "trash.execute" | "uninstall.execute" | "inventory.execute" => Duration::from_secs(180),
+            "uninstall.preview" => Duration::from_secs(60),
+            _ => Duration::from_secs(45),
         };
 
         match tokio::time::timeout(timeout, rx).await {
@@ -554,6 +528,25 @@ pub fn host_platform_name() -> &'static str {
     }
 }
 
+fn sidecar_exited_error() -> RpcErrorPayload {
+    RpcErrorPayload {
+        code: -32093,
+        message: "核心服务进程已退出，请重试或重新扫描。".into(),
+        data: Some(json!({
+            "name": "SIDECAR_EXITED",
+            "localizedMessage": { "key": "host.sidecar.exited" }
+        })),
+    }
+}
+
+fn emit_notification(sink_ref: &Arc<Mutex<Option<NotificationSink>>>, payload: Value) {
+    if let Ok(guard) = sink_ref.lock() {
+        if let Some(ref sink) = *guard {
+            sink(payload);
+        }
+    }
+}
+
 pub fn validate_existing_path_from_core(raw: &str) -> Result<PathBuf, crate::HostError> {
     if raw.is_empty() || raw.contains('\0') {
         return Err(crate::HostError::new("host.reveal.invalidPath", "无效路径"));
@@ -571,7 +564,8 @@ mod tests {
 
     #[test]
     fn whitelist_enforces_exact_rpc_v1_methods() {
-        assert_eq!(ALLOWED_METHODS.len(), 47);
+        assert_eq!(ALLOWED_METHODS.len(), 43);
+        assert!(!is_allowed_method("customDirs.list"));
         assert!(is_allowed_method("core.handshake"));
         assert!(is_allowed_method("items.resolvePath"));
         assert!(is_allowed_method("trash.execute"));

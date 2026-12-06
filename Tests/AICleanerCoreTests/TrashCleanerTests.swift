@@ -363,19 +363,6 @@ final class TrashCleanerTests: XCTestCase {
             rules: [],
             kind: .unattributedTemp
         )
-        let customID = UUID()
-        let customProfile = AIClientProfile(
-            id: "custom-\(customID.uuidString)",
-            name: "自定义缓存",
-            symbolName: "folder",
-            accentToken: "custom",
-            description: "自定义目录",
-            protectedSummary: "自定义受保护项",
-            rules: [],
-            isCustom: true,
-            customDirectoryID: customID,
-            kind: .customDirectory
-        )
 
         let dirItem = makeItem(
             clientID: clientAProfile.id,
@@ -468,16 +455,6 @@ final class TrashCleanerTests: XCTestCase {
             recommendation: .reviewSuggested,
             modifiedAt: now
         )
-        let customNestedItem = makeItem(
-            clientID: customProfile.id,
-            clientName: customProfile.name,
-            url: nestedChild,
-            sizeBytes: 300,
-            isDirectory: false,
-            recommendation: .reviewSuggested,
-            modifiedAt: now,
-            isCustom: true
-        )
 
         let report = ScanReport(
             scannedAt: now,
@@ -492,8 +469,7 @@ final class TrashCleanerTests: XCTestCase {
                     items: [clientCCleanableItem],
                     protectedItems: [clientCProtectedItem]
                 ),
-                ClientScanSummary(profile: tempProfile, items: [tempDirItem, tempNestedItem]),
-                ClientScanSummary(profile: customProfile, items: [customNestedItem])
+                ClientScanSummary(profile: tempProfile, items: [tempDirItem, tempNestedItem])
             ],
             totalBuiltInProfilesCount: 31,
             detectedBuiltInClientsCount: 3,
@@ -530,8 +506,7 @@ final class TrashCleanerTests: XCTestCase {
         // - client-b 清空后从侧栏移除
         // - client-c 仅剩 protectedItem，继续保留且可清理为 0
         // - tempProfile 清空后自动移除
-        // - customProfile 清空后仍保留在侧栏末尾（items 为空）
-        XCTAssertEqual(updated.clientSummaries.map(\.id), [clientAProfile.id, clientCProfile.id, customProfile.id])
+        XCTAssertEqual(updated.clientSummaries.map(\.id), [clientAProfile.id, clientCProfile.id])
         XCTAssertEqual(updated.detectedBuiltInClientsCount, 2)
         XCTAssertEqual(updated.skippedProtectedCount, 2)
         XCTAssertEqual(updated.scannedAt, now)
@@ -547,13 +522,9 @@ final class TrashCleanerTests: XCTestCase {
         XCTAssertEqual(updated.protectedSizeBytes, 128)
         XCTAssertEqual(updated.totalDiskFootprintBytes, 1_378)
 
-        let customSummary = try XCTUnwrap(updated.clientSummaries.first(where: { $0.id == customProfile.id }))
-        XCTAssertTrue(customSummary.items.isEmpty)
-        XCTAssertEqual(customSummary.totalSizeBytes, 0)
-
         // 5. 移除受保护（非硬保护风险覆盖）条目后，client-c 彻底清空并从内置客户端移除
         let afterRemovingProtected = updated.removing(trashedItems: [clientCProtectedItem])
-        XCTAssertEqual(afterRemovingProtected.clientSummaries.map(\.id), [clientAProfile.id, customProfile.id])
+        XCTAssertEqual(afterRemovingProtected.clientSummaries.map(\.id), [clientAProfile.id])
         XCTAssertEqual(afterRemovingProtected.detectedBuiltInClientsCount, 1)
         XCTAssertEqual(afterRemovingProtected.totalProtectedItemCount, 0)
         XCTAssertEqual(afterRemovingProtected.protectedSizeBytes, 0)

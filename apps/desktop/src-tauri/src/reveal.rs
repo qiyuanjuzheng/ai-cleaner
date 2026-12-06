@@ -7,24 +7,18 @@ use crate::HostError;
 
 fn resolve_reveal_target(path: &Path) -> Result<&Path, HostError> {
     if path.symlink_metadata().is_ok() {
-        Ok(path)
-    } else if let Some(parent) = path.parent() {
-        if parent.symlink_metadata().is_ok() {
-            Ok(parent)
-        } else {
-            Err(HostError::with_params(
-                "host.reveal.pathMissing",
-                json!({ "path": path.display().to_string() }),
-                format!("路径不存在：{}", path.display()),
-            ))
-        }
-    } else {
-        Err(HostError::with_params(
-            "host.reveal.pathMissing",
-            json!({ "path": path.display().to_string() }),
-            format!("路径不存在：{}", path.display()),
-        ))
+        return Ok(path);
     }
+    if let Some(parent) = path.parent() {
+        if parent.symlink_metadata().is_ok() {
+            return Ok(parent);
+        }
+    }
+    Err(HostError::with_params(
+        "host.reveal.pathMissing",
+        json!({ "path": path.display().to_string() }),
+        format!("路径不存在：{}", path.display()),
+    ))
 }
 
 /// Reveals a Core-verified path in the native file manager (Finder / Explorer / Linux FM).

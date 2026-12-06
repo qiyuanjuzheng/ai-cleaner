@@ -199,16 +199,7 @@ public struct ExcludedItemStore: Sendable {
 
     /// 原子保存全部排除记录至 JSON 文件
     public func save(_ records: [ExcludedItemRecord]) throws {
-        let parent = storageURL.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
-
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        encoder.dateEncodingStrategy = .iso8601
-
-        let sorted = deduplicateAndSort(records)
-        let data = try encoder.encode(sorted)
-        try data.write(to: storageURL, options: .atomic)
+        try CoreStorageIO.writeJSON(deduplicateAndSort(records), to: storageURL)
     }
 
     private func canonicalKey(_ path: String) -> String {

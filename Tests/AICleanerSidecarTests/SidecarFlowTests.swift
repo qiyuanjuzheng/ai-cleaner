@@ -521,6 +521,9 @@ final class SidecarFlowTests: XCTestCase {
         try FileManager.default.createDirectory(at: codex.deletingLastPathComponent(), withIntermediateDirectories: true)
         let meta = ["type": "session_meta", "payload": ["id": codexID, "cwd": workspace.path]] as [String: Any]
         try (JSONSerialization.data(withJSONObject: meta) + Data([10])).write(to: codex)
+        let claudeCache = fixture.root.appendingPathComponent(".claude/paste-cache/sample.txt")
+        try FileManager.default.createDirectory(at: claudeCache.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("cache".utf8).write(to: claudeCache)
         let scanner = ScanEngine(builtInProfiles: [
             BuiltInClientRules.profile(forID: "claude-code"), BuiltInClientRules.profile(forID: "codex"),
         ], systemTempRoot: nil, platform: fixture.platform)
@@ -861,12 +864,10 @@ final class SidecarFlowTests: XCTestCase {
         let scanID = try await client.scan()
         let history = try await client.call("history.list")
         let exclusions = try await client.call("excluded.list")
-        let directories = try await client.call("customDirs.list")
         let projects = try await client.call("projects.list", ["scanId": scanID, "clientId": .string("claude-code")])
         let settings = try await client.call("settings.get")
         XCTAssertEqual(history["records"]?.array?.first?["freedBytes"], .integer(8192))
         XCTAssertEqual(exclusions["records"]?.array?.first?["displayName"], .string("Existing exclusion"))
-        XCTAssertEqual(directories["directories"]?.array?.first?["displayName"], .string("Existing custom directory"))
         let protectedProject = try XCTUnwrap(projects["projects"]?.array?.first)
         XCTAssertEqual(protectedProject["isProtected"], .bool(true))
         let sessions = try await client.call("projects.sessions", [
@@ -1442,18 +1443,36 @@ private struct Fixture {
         } else {
             nativePerformer = nil
         }
+        let dataDir = root.appendingPathComponent("data", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
         try Data("payload".utf8).write(to: file)
         let platform = SandboxPlatformAdapter(
             wrapping: HostPlatformAdapter.shared,
             homeDirectory: root,
-            userDataDirectory: root.appendingPathComponent("data"),
+            userDataDirectory: dataDir,
             moveToTrashOverride: nativePerformer,
             mockTrashDirectory: nativeTrash ? nil : trash
         )
-        let scanner = ScanEngine(builtInProfiles: [], systemTempRoot: nil, platform: platform)
-        let store = CustomDirectoryStore(platform: platform)
-        try store.add(url: directory, category: .cache)
+        let testProfile = AIClientProfile(
+            id: "test-fixture",
+            name: "Test Fixture",
+            symbolName: "folder",
+            accentToken: "custom",
+            description: "Sidecar test fixture",
+            protectedSummary: "",
+            rules: [
+                ScanRule(
+                    id: "test-fixture-cache",
+                    displayName: "Cache",
+                    path: directory.path,
+                    category: .cache,
+                    mode: .children,
+                    explanation: "Test cache"
+                )
+            ]
+        )
+        let scanner = ScanEngine(builtInProfiles: [testProfile], systemTempRoot: nil, platform: platform)
         self.root = root
         self.file = file
         self.trash = trash
@@ -1473,12 +1492,11 @@ private struct WaitingScanner: ScanPerforming {
         safetyGuard = SafetyGuard(platform: platform)
     }
 
-    func scan(customDirectories: [CustomScanDirectory], excludedItems: [ExcludedItemRecord], now: Date?) -> ScanReport {
-        scan(customDirectories: customDirectories, excludedItems: excludedItems, now: now, onProgress: nil, isCancelled: { Task.isCancelled })
+    func scan(excludedItems: [ExcludedItemRecord], now: Date?) -> ScanReport {
+        scan(excludedItems: excludedItems, now: now, onProgress: nil, isCancelled: { Task.isCancelled })
     }
 
     func scan(
-        customDirectories: [CustomScanDirectory],
         excludedItems: [ExcludedItemRecord],
         now: Date?,
         onProgress: ScanProgressHandler?,

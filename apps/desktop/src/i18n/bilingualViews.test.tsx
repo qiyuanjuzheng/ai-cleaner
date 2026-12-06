@@ -1,7 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
-import { AddCustomDirectoryModal } from '../components/AddCustomDirectoryModal';
 import { BottomActionBar } from '../components/BottomActionBar';
 import { FullTitleModal } from '../components/FullTitleModal';
 import { RiskConfirmDialog } from '../components/RiskConfirmDialog';
@@ -234,9 +233,6 @@ describe('English views and modals', () => {
             isScanning={false}
             reportSummary={summary}
             clients={[client]}
-            customDirs={[]}
-            onOpenAddCustom={vi.fn()}
-            onRemoveCustomDir={vi.fn()}
             historicalFreedBytes={25_000_000}
             excludedCount={1}
             diskCapacity={{ total: 500_000_000_000, available: 200_000_000_000 }}
@@ -472,13 +468,6 @@ describe('English views and modals', () => {
 
           <RiskConfirmDialog item={item} platform="macos" onCancel={vi.fn()} onConfirm={vi.fn()} />
           <FullTitleModal item={tempItem} platform="macos" onCopyText={vi.fn()} onReveal={vi.fn()} onClose={vi.fn()} />
-          <AddCustomDirectoryModal
-            platform="macos"
-            onClose={vi.fn()}
-            onPickDirectory={vi.fn().mockResolvedValue(null)}
-            onValidate={vi.fn().mockResolvedValue({ ok: true, normalizedPath: '/tmp', defaultDisplayName: 'tmp' })}
-            onSubmit={vi.fn().mockResolvedValue(undefined)}
-          />
           <UninstallDialog
             client={client}
             platform="macos"
@@ -1015,8 +1004,6 @@ describe('Live language switching in App', () => {
             } as T;
           case 'disk.capacity':
             return { total: 500_000_000_000, available: 200_000_000_000 } as T;
-          case 'customDirs.list':
-            return { directories: [] } as T;
           case 'history.list':
             return { records: [] } as T;
           case 'excluded.list':

@@ -166,6 +166,14 @@ public enum SkillInventoryScanner {
                 switch childIdentity.kind {
                 case .directory:
                     discoveredCount += 1
+                    let childEntityKey = SkillEntityKey(
+                        volumeID: childIdentity.volumeID,
+                        fileID: childIdentity.fileID,
+                        fileIDHigh: childIdentity.fileIDHigh
+                    )
+                    guard recordIndexByKey[childEntityKey] == nil else {
+                        continue
+                    }
                     let built = buildSkillEntity(
                         dirURL: childURL,
                         dirIdentity: childIdentity,
@@ -179,9 +187,7 @@ public enum SkillInventoryScanner {
                         metricsCache: &metricsCache,
                         isCancelled: isCancelled
                     )
-                    if recordIndexByKey[built.entity.entityKey] == nil {
-                        recordIndexByKey[built.entity.entityKey] = records.count
-                    }
+                    recordIndexByKey[built.entity.entityKey] = records.count
                     records.append(EntityRecord(entity: built.entity, mounts: []))
                     requiresBinsByEntryID[built.entity.entryID] = built.requiresBins
 
@@ -423,7 +429,9 @@ public enum SkillInventoryScanner {
                 platform: platform,
                 isCancelled: isCancelled
             )
-            metricsCache[cacheKey] = computed
+            if !isCancelled() {
+                metricsCache[cacheKey] = computed
+            }
             metrics = computed
         }
 
@@ -433,8 +441,10 @@ public enum SkillInventoryScanner {
             caseInsensitive: platform.pathsAreCaseInsensitive
         )
         let isUnderAgentsSkills = agentsSkillsComparisonKeys.contains(parentComparisonKey)
+        let normalizedDirName = platform.pathsAreCaseInsensitive ? dirName.lowercased() : dirName
+        let normalizedName = platform.pathsAreCaseInsensitive ? name.lowercased() : name
         let managedByLock = isUnderAgentsSkills
-            && (lockSkillNames.contains(dirName) || lockSkillNames.contains(name))
+            && (lockSkillNames.contains(normalizedDirName) || lockSkillNames.contains(normalizedName))
 
         return (
             SkillEntity(
@@ -560,8 +570,12 @@ public enum SkillInventoryScanner {
                 case .regular:
                     let fileDigest: String
                     if let reader = platform.openReadOnlyRegularFile(at: childURL) {
-                        let data = readAllData(from: reader)
-                        fileDigest = CoreSHA256.hexDigest(of: data)
+                        defer { reader.close() }
+                        var hasher = CoreSHA256.Hasher()
+                        while !isCancelled(), let chunk = reader.read(upToCount: readChunkSize), !chunk.isEmpty {
+                            hasher.update(chunk)
+                        }
+                        fileDigest = hasher.finalizeHex()
                     } else {
                         fileDigest = ""
                     }
@@ -806,7 +820,10 @@ public enum SkillInventoryScanner {
               let skills = doc.skills else {
             return []
         }
-        return Set(skills.keys)
+        let keys = platform.pathsAreCaseInsensitive
+            ? skills.keys.map { $0.lowercased() }
+            : Array(skills.keys)
+        return Set(keys)
     }
 
     private static func readAllData(from reader: any ReadOnlyFileReader, maxBytes: Int? = nil) -> Data {

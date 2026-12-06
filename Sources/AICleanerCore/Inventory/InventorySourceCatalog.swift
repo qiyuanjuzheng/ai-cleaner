@@ -117,6 +117,7 @@ public enum InventorySourceCatalog {
         var accepted: [ResolvedInventorySource] = []
         var rejected: [RejectedInventorySource] = []
         var seenKeys: Set<String> = []
+        var seenCanonicalKeys: Set<String> = []
 
         for candidate in candidates {
             switch validate(candidate, platform: platform, safetyGuard: safetyGuard) {
@@ -129,8 +130,27 @@ public enum InventorySourceCatalog {
                     caseInsensitive: platform.pathsAreCaseInsensitive
                 )
                 let dedupeKey = "\(candidate.kind.rawValue)|\(comparisonKey)"
-                guard seenKeys.insert(dedupeKey).inserted else {
+                guard !seenKeys.contains(dedupeKey) else {
                     continue
+                }
+
+                var canonicalDedupeKey: String?
+                if (try? platform.identity(at: resolvedURL)) != nil {
+                    let canonicalPath = PlatformPath.normalize(platform.resolveSymlinks(at: resolvedURL))
+                    let canonicalKey = PlatformPath.comparisonKey(
+                        canonicalPath,
+                        caseInsensitive: platform.pathsAreCaseInsensitive
+                    )
+                    let key = "\(candidate.kind.rawValue)|\(canonicalKey)"
+                    if seenCanonicalKeys.contains(key) {
+                        continue
+                    }
+                    canonicalDedupeKey = key
+                }
+
+                seenKeys.insert(dedupeKey)
+                if let canonicalDedupeKey {
+                    seenCanonicalKeys.insert(canonicalDedupeKey)
                 }
 
                 let sourceID = CoreSHA256.hexDigest(

@@ -897,4 +897,40 @@ final class SkillDedupePlannerTests: XCTestCase {
         XCTAssertEqual(planned.depsMissing, ["missing-cli"])
         XCTAssertEqual(planned.depsUnknown, ["timed-out-cli"])
     }
+
+    // MARK: - 9. Same-Inode Defense-in-Depth
+
+    func testDuplicateInodeEntitiesAreNeverMarkedRemovable() throws {
+        let claudeSource = makeSource(sourceID: "src-claude", clientID: "claude-code", path: "/Users/test/.claude/skills")
+        let cursorSource = makeSource(sourceID: "src-cursor", clientID: "cursor", path: "/Users/test/.cursor/skills")
+
+        let e1 = makeEntity(
+            entryID: "e-claude",
+            sourceID: "src-claude",
+            clientID: "claude-code",
+            fileID: 999,
+            name: "solo",
+            path: "/Users/test/.claude/skills/solo"
+        )
+        let e2 = makeEntity(
+            entryID: "e-cursor",
+            sourceID: "src-cursor",
+            clientID: "cursor",
+            fileID: 999, // same physical inode as e1
+            name: "solo",
+            path: "/Users/test/.cursor/skills/solo"
+        )
+
+        let snapshot = SkillDedupePlanner.plan(
+            scan: SkillScanOutput(entities: [e1, e2], unlinkedMounts: [], sourceStatuses: ["src-claude": .ok, "src-cursor": .ok]),
+            sources: [claudeSource, cursorSource],
+            platform: .macos,
+            keepRule: .keepAgents
+        )
+
+        let group = try XCTUnwrap(snapshot.skillGroups.first)
+        XCTAssertTrue(group.removableEntityIDs.isEmpty, "Entities sharing the kept entity's inode must never be marked removable")
+        XCTAssertEqual(group.reclaimableBytes, 0)
+        XCTAssertTrue(snapshot.skillEntities.allSatisfy { !$0.removable })
+    }
 }

@@ -451,4 +451,55 @@ final class SkillInventoryScannerTests: XCTestCase {
         XCTAssertEqual(output.requiresBinsByEntryID[output.entities[0].entryID], ["lark-cli"])
         XCTAssertEqual(output.entities[0].depsMissing, [], "scanner 本身不探测，depsMissing 保持空")
     }
+
+    // MARK: - 10. Symlinked-Ancestor Roots Never Emit Duplicate-Inode Entities
+
+    func testSymlinkedClientRootNeverProducesDuplicateInodeEntities() throws {
+        #if os(Windows)
+        throw XCTSkip("POSIX symlinked ancestor test")
+        #else
+        let claudeDir = try sandbox.createDirectory(relativeToHome: ".claude")
+        try writeTextFile(relativeToHome: ".claude/skills/solo/SKILL.md", content: "---\nname: solo\n---\n# Solo\n")
+        let cursorLink = sandbox.homeURL.appendingPathComponent(".cursor", isDirectory: false)
+        try FileManager.default.createSymbolicLink(atPath: cursorLink.path, withDestinationPath: claudeDir.path)
+
+        let claudeSource = makeSource(sourceID: "src-claude", clientID: "claude-code", relativePath: ".claude/skills")
+        let cursorSource = makeSource(sourceID: "src-cursor", clientID: "cursor", relativePath: ".cursor/skills")
+
+        let output = SkillInventoryScanner.scan(
+            sources: [claudeSource, cursorSource],
+            platform: platform
+        )
+
+        XCTAssertEqual(output.entities.count, 1, "Same physical directory inode must never be emitted twice")
+
+        let snapshot = SkillDedupePlanner.plan(
+            scan: output,
+            sources: [claudeSource, cursorSource],
+            platform: .macos,
+            keepRule: .keepAgents
+        )
+        XCTAssertFalse(snapshot.skillGroups.contains { $0.kind == .duplicateCopies })
+        XCTAssertTrue(snapshot.skillEntities.allSatisfy { !$0.removable })
+        #endif
+    }
+
+    // MARK: - 11. Streaming CoreSHA256.Hasher Parity
+
+    func testStreamingCoreSHA256HasherMatchesOneShotDigest() {
+        let payload = Data((0..<200_000).map { UInt8($0 & 0xFF) })
+        let expected = CoreSHA256.hexDigest(of: payload)
+
+        var hasher = CoreSHA256.Hasher()
+        var offset = 0
+        let chunkSizes = [1, 7, 63, 64, 65, 4096, 65536]
+        var idx = 0
+        while offset < payload.count {
+            let size = min(chunkSizes[idx % chunkSizes.count], payload.count - offset)
+            hasher.update(payload.subdata(in: offset..<(offset + size)))
+            offset += size
+            idx += 1
+        }
+        XCTAssertEqual(hasher.finalizeHex(), expected)
+    }
 }

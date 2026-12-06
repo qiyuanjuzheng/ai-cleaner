@@ -20,7 +20,16 @@
       "required": ["key"],
       "properties": {
         "key": { "type": "string", "minLength": 1 },
-        "params": { "type": "object", "additionalProperties": { "type": "string" } }
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "oneOf": [
+              { "type": "string" },
+              { "type": "integer" },
+              { "$ref": "#/$defs/localizedMessage" }
+            ]
+          }
+        }
       }
     },
     "plannedRemoval": {

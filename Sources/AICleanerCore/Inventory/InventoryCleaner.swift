@@ -62,9 +62,15 @@ public struct InventoryCleaner: Sendable {
         sources: [ResolvedInventorySource]
     ) throws -> PreparedInventoryCleanup {
         guard !entryIDs.isEmpty else { throw InventoryCleanerError.invalidEntryIDs([]) }
-        let uniqueIDs = Set(entryIDs)
-        let duplicates = entryIDs.filter { id in entryIDs.filter { $0 == id }.count > 1 }
-        guard duplicates.isEmpty else { throw InventoryCleanerError.invalidEntryIDs(Array(Set(duplicates)).sorted()) }
+        var uniqueIDs: Set<String> = []
+        uniqueIDs.reserveCapacity(entryIDs.count)
+        var duplicateIDs: Set<String> = []
+        for id in entryIDs {
+            if !uniqueIDs.insert(id).inserted {
+                duplicateIDs.insert(id)
+            }
+        }
+        guard duplicateIDs.isEmpty else { throw InventoryCleanerError.invalidEntryIDs(duplicateIDs.sorted()) }
 
         let candidates = try eligibleCandidates(for: uniqueIDs, snapshot: snapshot)
         let skipped = precheckSoftProtection(entryIDs: Array(uniqueIDs).sorted(), snapshot: snapshot)
@@ -114,20 +120,22 @@ public struct InventoryCleaner: Sendable {
         for id in entryIDs {
             guard let entity = entitiesByID[id], entity.removable else { continue }
             let url = URL(fileURLWithPath: entity.path, isDirectory: true)
-            if let reason = safetyGuard.validateSkillCopyEntry(url: url, isDirectory: true).blockReason {
+            let dirDecision = safetyGuard.validateSkillCopyEntry(url: url, isDirectory: true)
+            if let reason = dirDecision.blockReason {
                 skipped.append(SkippedRemoval(entryID: id, path: entity.path, reason: reason,
                                               reasonMessage: LocalizedMessage(key: "inventory.cleanup.softProtected",
-                                                                              params: ["reason": .string(reason)])))
+                                                                              params: ["reason": dirDecision.nestedParam(fallback: reason)])))
                 continue
             }
             for child in (try? platform.contentsOfDirectory(at: url)) ?? [] {
                 let isDir = (try? platform.identity(at: child))?.kind == .directory
-                if let reason = safetyGuard.validateSkillCopyEntry(url: child, isDirectory: isDir).blockReason {
+                let childDecision = safetyGuard.validateSkillCopyEntry(url: child, isDirectory: isDir)
+                if let reason = childDecision.blockReason {
                     skipped.append(SkippedRemoval(entryID: id, path: entity.path,
                                                   reason: "\(child.lastPathComponent): \(reason)",
                                                   reasonMessage: LocalizedMessage(key: "inventory.cleanup.softProtectedChild",
                                                                                   params: ["name": .string(child.lastPathComponent),
-                                                                                           "reason": .string(reason)])))
+                                                                                           "reason": childDecision.nestedParam(fallback: reason)])))
                     break
                 }
             }
@@ -156,6 +164,7 @@ public struct InventoryCleaner: Sendable {
         // A2: targeted re-verification — check only the kept copies referenced by this plan
         // (avoids hashing every unrelated skill across all roots).
         let entitiesByID = Dictionary(snapshot.skillEntities.map { ($0.entryID, $0) }, uniquingKeysWith: { first, _ in first })
+        var keptEntityKeys: Set<SkillEntityKey> = []
         for group in prepared.plan.groups {
             guard let plannedKept = entitiesByID[group.keptEntryID] else {
                 throw InventoryCleanerError.premiseFailed(
@@ -182,6 +191,31 @@ public struct InventoryCleaner: Sendable {
                     message: LocalizedMessage(key: "inventory.cleanup.keptChanged")
                 )
             }
+            keptEntityKeys.insert(currentKey)
+        }
+
+        // Defense-in-depth: never trash a removal candidate that resolves to the same physical inode as a kept copy.
+        for entry in prepared.preparedEntries where entry.kind == .duplicateCopy {
+            if let candidateEntity = entitiesByID[entry.entryID],
+               keptEntityKeys.contains(candidateEntity.entityKey) {
+                throw InventoryCleanerError.premiseFailed(
+                    reason: "候选副本与保留项指向同一物理目录，请重新盘点",
+                    message: LocalizedMessage(key: "inventory.cleanup.keptChanged")
+                )
+            }
+            if let liveIdentity = try? platform.identity(at: entry.url) {
+                let liveKey = SkillEntityKey(
+                    volumeID: liveIdentity.volumeID,
+                    fileID: liveIdentity.fileID,
+                    fileIDHigh: liveIdentity.fileIDHigh
+                )
+                if keptEntityKeys.contains(liveKey) {
+                    throw InventoryCleanerError.premiseFailed(
+                        reason: "候选副本与保留项指向同一物理目录，请重新盘点",
+                        message: LocalizedMessage(key: "inventory.cleanup.keptChanged")
+                    )
+                }
+            }
         }
 
         // A3: lightweight symlink-only scan across all declared skills roots to verify every
@@ -203,21 +237,32 @@ public struct InventoryCleaner: Sendable {
         let declaredRootKeys = SafetyGuard.skillMountRootKeys(from: sources, platform: platform)
         var items: [CleanableItem] = []
         var failures: [CleanupFailure] = []
+        var liveReclaimableBytesByItemID: [String: Int64] = [:]
         for entry in prepared.preparedEntries {
             let item = makeCleanableItem(for: entry)
-            if let drift = itemDriftReason(entry, declaredRootKeys: declaredRootKeys) {
-                failures.append(CleanupFailure(item: item, reason: drift.reason, reasonMessage: drift.message))
-            } else {
+            switch verifyItemDrift(entry, declaredRootKeys: declaredRootKeys) {
+            case let .drifted(reason, message):
+                failures.append(CleanupFailure(item: item, reason: reason, reasonMessage: message))
+            case let .ok(liveReclaimableBytes):
+                if let liveReclaimableBytes {
+                    liveReclaimableBytesByItemID[item.id] = liveReclaimableBytes
+                }
                 items.append(item)
             }
         }
 
         let base = trashCleaner.trash(items: items)
-        // Symlink removals free no user disk space (lstat reports the target-path string length).
-        let adjustedTrashed = base.trashedItems.map { record in
-            record.item.safetyProfile == .skillMount
-                ? TrashedItemRecord(item: record.item, resultingTrashURL: record.resultingTrashURL, trashedBytes: 0)
-                : record
+        // Symlink removals free no user disk space (lstat reports the target-path string length),
+        // and duplicate copies with hard-linked files only reclaim non-shared bytes.
+        let adjustedTrashed = base.trashedItems.map { record -> TrashedItemRecord in
+            if record.item.safetyProfile == .skillMount {
+                return TrashedItemRecord(item: record.item, resultingTrashURL: record.resultingTrashURL, trashedBytes: 0)
+            }
+            if record.item.safetyProfile == .skillCopy,
+               let liveReclaimableBytes = liveReclaimableBytesByItemID[record.item.id] {
+                return TrashedItemRecord(item: record.item, resultingTrashURL: record.resultingTrashURL, trashedBytes: liveReclaimableBytes)
+            }
+            return record
         }
         let freedBytes = adjustedTrashed.reduce(Int64(0)) { $0 + $1.trashedBytes }
         return CleanupResult(
@@ -248,8 +293,17 @@ public struct InventoryCleaner: Sendable {
         let unlinkedByID = Dictionary(snapshot.unlinkedMounts.map { ($0.entryID, $0) }, uniquingKeysWith: { first, _ in first })
         for id in ids.sorted() {
             if let entity = entitiesByID[id], entity.removable {
-                let groupID = snapshot.skillGroups.first { $0.removableEntityIDs.contains(id) }?.groupID ?? "standalone:\(id)"
-                candidates.append(Candidate(entryID: id, groupID: groupID, path: entity.path, kind: .duplicateCopy,
+                guard let group = snapshot.skillGroups.first(where: { $0.kind == .duplicateCopies && $0.removableEntityIDs.contains(id) }) else {
+                    invalid.append(id)
+                    continue
+                }
+                if let keptID = group.keptEntityID,
+                   let keptEntity = entitiesByID[keptID],
+                   entity.entityKey == keptEntity.entityKey {
+                    invalid.append(id)
+                    continue
+                }
+                candidates.append(Candidate(entryID: id, groupID: group.groupID, path: entity.path, kind: .duplicateCopy,
                                             bytes: entity.reclaimableBytes, contentHash: entity.contentHash))
             } else if let mount = unlinkedByID[id], mount.kind == .dangling, mount.removable {
                 candidates.append(Candidate(entryID: id, groupID: "dangling:\(id)", path: mount.path, kind: .danglingMount,
@@ -273,13 +327,18 @@ public struct InventoryCleaner: Sendable {
         }
     }
 
-    private func itemDriftReason(
+    private enum ItemDriftCheck {
+        case ok(liveReclaimableBytes: Int64?)
+        case drifted(reason: String, message: LocalizedMessage)
+    }
+
+    private func verifyItemDrift(
         _ entry: PreparedInventoryCleanup.PreparedEntry,
         declaredRootKeys: Set<String>
-    ) -> (reason: String, message: LocalizedMessage)? {
+    ) -> ItemDriftCheck {
         let url = entry.url
         guard let identity = try? platform.identity(at: url) else {
-            return ("条目不存在或已被外部移除", LocalizedMessage(key: "core.cleanup.missingOrRemoved"))
+            return .drifted(reason: "条目不存在或已被外部移除", message: LocalizedMessage(key: "core.cleanup.missingOrRemoved"))
         }
         // B4: still a direct child of a declared skills root, and parent itself is still a real directory (not swapped to a symlink).
         let parentURL = url.deletingLastPathComponent()
@@ -293,45 +352,44 @@ public struct InventoryCleaner: Sendable {
         )
         guard (declaredRootKeys.contains(rawParentKey) || declaredRootKeys.contains(normParentKey)),
               (try? platform.identity(at: parentURL))?.kind == .directory else {
-            return ("条目已不在 skills 根内，请重新盘点", LocalizedMessage(key: "inventory.cleanup.outsideRoot"))
+            return .drifted(reason: "条目已不在 skills 根内，请重新盘点", message: LocalizedMessage(key: "inventory.cleanup.outsideRoot"))
         }
         switch entry.kind {
         case .duplicateCopy:
             guard identity.kind == .directory else {
-                return ("条目类型已变化，请重新盘点", LocalizedMessage(key: "inventory.cleanup.kindChanged"))
+                return .drifted(reason: "条目类型已变化，请重新盘点", message: LocalizedMessage(key: "inventory.cleanup.kindChanged"))
             }
             if let rootDrift = entry.capturedSnapshot?.rootIdentityChangeReason(at: url, platform: platform) {
-                return (rootDrift.reason, rootDrift.localized)
+                return .drifted(reason: rootDrift.reason, message: rootDrift.localized)
             }
-            if let expected = entry.expectedContentHash {
-                let metrics = SkillInventoryScanner.computeDirectoryMetrics(rootURL: url, platform: platform, isCancelled: { false })
-                if metrics.contentHash != expected {
-                    return ("条目内容已变化，请重新盘点", LocalizedMessage(key: "core.cleanup.itemModified"))
-                }
+            let metrics = SkillInventoryScanner.computeDirectoryMetrics(rootURL: url, platform: platform, isCancelled: { false })
+            if let expected = entry.expectedContentHash, metrics.contentHash != expected {
+                return .drifted(reason: "条目内容已变化，请重新盘点", message: LocalizedMessage(key: "core.cleanup.itemModified"))
             }
+            return .ok(liveReclaimableBytes: metrics.reclaimableBytes)
         case .danglingMount:
             guard identity.kind == .symlink else {
-                return ("条目类型已变化，请重新盘点", LocalizedMessage(key: "inventory.cleanup.kindChanged"))
+                return .drifted(reason: "条目类型已变化，请重新盘点", message: LocalizedMessage(key: "inventory.cleanup.kindChanged"))
             }
             // B2: readlink target must be unchanged and still genuinely missing (explicit PlatformFileError.notFound).
             guard let target = platform.readLink(at: url), !target.isEmpty,
                   target == entry.expectedLinkTarget else {
-                return ("悬空链接目标已变化，请重新盘点", LocalizedMessage(key: "inventory.cleanup.linkTargetChanged"))
+                return .drifted(reason: "悬空链接目标已变化，请重新盘点", message: LocalizedMessage(key: "inventory.cleanup.linkTargetChanged"))
             }
             let resolved = SafetyGuard.resolveSingleHopLinkTarget(rawTarget: target, linkURL: url)
             do {
                 _ = try platform.identity(at: resolved)
-                return ("悬空链接目标已变化，请重新盘点", LocalizedMessage(key: "inventory.cleanup.linkTargetChanged"))
+                return .drifted(reason: "悬空链接目标已变化，请重新盘点", message: LocalizedMessage(key: "inventory.cleanup.linkTargetChanged"))
             } catch PlatformFileError.notFound {
                 // genuinely dangling
             } catch {
-                return ("悬空链接目标已变化，请重新盘点", LocalizedMessage(key: "inventory.cleanup.linkTargetChanged"))
+                return .drifted(reason: "悬空链接目标已变化，请重新盘点", message: LocalizedMessage(key: "inventory.cleanup.linkTargetChanged"))
             }
             if let rootDrift = entry.capturedSnapshot?.rootIdentityChangeReason(at: url, platform: platform) {
-                return (rootDrift.reason, rootDrift.localized)
+                return .drifted(reason: rootDrift.reason, message: rootDrift.localized)
             }
+            return .ok(liveReclaimableBytes: nil)
         }
-        return nil
     }
 
     /// Lightweight A3 check: inspects direct-child symlinks/reparse points across all declared

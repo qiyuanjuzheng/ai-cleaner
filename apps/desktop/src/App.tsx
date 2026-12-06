@@ -575,6 +575,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
       if (res && Array.isArray(res.builtInClients)) {
         setBuiltInClients(res.builtInClients);
       }
+      inventoryLoadedRef.current = false;
     } catch (err) {
       handleCoreError(err);
     } finally {
@@ -622,6 +623,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
           const updatedBuiltIn = res.builtInClient;
           setBuiltInClients((prev) => prev.map((c) => (c.id === id ? updatedBuiltIn : c)));
         }
+        inventoryLoadedRef.current = false;
       } catch (err) {
         handleCoreError(err);
         throw err;
@@ -649,6 +651,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
             applyPluginCatalogs(res.plugins);
           }
         }
+        inventoryLoadedRef.current = false;
       } catch (err) {
         handleCoreError(err);
         throw err;
@@ -682,6 +685,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
             applyPluginCatalogs(res.plugins);
           }
         }
+        inventoryLoadedRef.current = false;
         return true;
       } catch (err) {
         handleCoreError(err);
@@ -712,6 +716,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         } else {
           clearSidebarIfPluginInactive([], id);
         }
+        inventoryLoadedRef.current = false;
       } catch (err) {
         handleCoreError(err);
         throw err;

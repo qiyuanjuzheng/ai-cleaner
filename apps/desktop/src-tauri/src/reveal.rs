@@ -5,28 +5,32 @@ use serde_json::json;
 
 use crate::HostError;
 
-/// Reveals a Core-verified path in the native file manager (Finder / Explorer / Linux FM).
-/// Never invoked with raw user input — callers must first resolve paths via `aicleaner-core`.
-pub fn reveal_in_file_manager(path: &Path) -> Result<(), HostError> {
-    let target = if path.exists() {
-        path
+fn resolve_reveal_target(path: &Path) -> Result<&Path, HostError> {
+    if path.symlink_metadata().is_ok() {
+        Ok(path)
     } else if let Some(parent) = path.parent() {
-        if parent.exists() {
-            parent
+        if parent.symlink_metadata().is_ok() {
+            Ok(parent)
         } else {
-            return Err(HostError::with_params(
+            Err(HostError::with_params(
                 "host.reveal.pathMissing",
                 json!({ "path": path.display().to_string() }),
                 format!("路径不存在：{}", path.display()),
-            ));
+            ))
         }
     } else {
-        return Err(HostError::with_params(
+        Err(HostError::with_params(
             "host.reveal.pathMissing",
             json!({ "path": path.display().to_string() }),
             format!("路径不存在：{}", path.display()),
-        ));
-    };
+        ))
+    }
+}
+
+/// Reveals a Core-verified path in the native file manager (Finder / Explorer / Linux FM).
+/// Never invoked with raw user input — callers must first resolve paths via `aicleaner-core`.
+pub fn reveal_in_file_manager(path: &Path) -> Result<(), HostError> {
+    let target = resolve_reveal_target(path)?;
 
     #[cfg(target_os = "macos")]
     {
@@ -62,7 +66,11 @@ pub fn reveal_in_file_manager(path: &Path) -> Result<(), HostError> {
 
     #[cfg(all(unix, not(target_os = "macos")))]
     {
-        let dir_to_open = if target.is_dir() {
+        let dir_to_open = if target
+            .symlink_metadata()
+            .map(|m| m.file_type().is_dir())
+            .unwrap_or(false)
+        {
             target
         } else {
             target.parent().unwrap_or(target)
@@ -78,5 +86,37 @@ pub fn reveal_in_file_manager(path: &Path) -> Result<(), HostError> {
                 )
             })?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn resolves_dangling_symlink_to_itself_not_parent() {
+        use std::os::unix::fs::symlink;
+
+        let dir = std::env::temp_dir().join(format!(
+            "aicleaner-reveal-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let dangling = dir.join("broken-skill");
+        symlink(dir.join("does-not-exist"), &dangling).unwrap();
+
+        assert!(
+            !dangling.exists(),
+            "sanity check: Path::exists() follows symlinks and returns false for dangling links"
+        );
+        let resolved = resolve_reveal_target(&dangling).expect("dangling symlink must resolve");
+        assert_eq!(resolved, dangling.as_path());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

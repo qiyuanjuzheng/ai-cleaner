@@ -104,7 +104,7 @@ public enum SkillDedupePlanner {
 
                 for entity in sortedBucket {
                     let isRemovable: Bool
-                    if entity.entryID == finalKept.entryID {
+                    if entity.entryID == finalKept.entryID || entity.entityKey == finalKept.entityKey {
                         isRemovable = false
                     } else {
                         let sourceAllowsCleanup = sourceAllowsCleanupByID[entity.sourceID] ?? entity.allowsCleanup

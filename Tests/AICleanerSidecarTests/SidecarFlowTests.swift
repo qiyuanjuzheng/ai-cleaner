@@ -1514,9 +1514,11 @@ private final class TestClient {
         return try XCTUnwrap(response["result"], "Expected result for \(method), got \(response)")
     }
 
-    func expectError(_ code: Int64, from method: String, _ params: [String: RPCValue] = [:]) async throws {
+    @discardableResult
+    func expectError(_ code: Int64, from method: String, _ params: [String: RPCValue] = [:]) async throws -> RPCValue {
         let response = try await request(method, params)
         XCTAssertEqual(response["error"]?["code"], .integer(code), "Method: \(method)")
+        return try XCTUnwrap(response["error"], "Expected error for \(method), got \(response)")
     }
 
     func handshake() async throws {
@@ -2174,6 +2176,69 @@ extension SidecarFlowTests {
         XCTAssertEqual(
             Set(launcher.spawnedArguments.map { $0.joined(separator: " ") }),
             expectedProbes
+        )
+    }
+
+    func testInventoryExecuteInvalidatesSnapshotUntilRelisted() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let fm = FileManager.default
+        for skill in ["dupe-a", "dupe-b"] {
+            let content = "---\nname: \(skill)\ndescription: Dup \(skill)\n---\n# \(skill)\n"
+            for rel in [".claude/skills/\(skill)", ".cursor/skills/\(skill)"] {
+                let dir = fixture.root.appendingPathComponent(rel, isDirectory: true)
+                try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+                try Data(content.utf8).write(to: dir.appendingPathComponent("SKILL.md"))
+            }
+        }
+        let client = fixture.client
+        _ = try await client.call("core.handshake", ["protocolVersion": .string("1.0")])
+        let list = try await client.call("inventory.list")
+        XCTAssertEqual(list["revision"], .integer(1))
+        let groups = try XCTUnwrap(list["groups"]?.array?.filter { $0["kind"] == .string("duplicateCopies") })
+        XCTAssertEqual(groups.count, 2)
+        let firstRemovable = try XCTUnwrap(groups[0]["removableEntityIds"]?.array?.compactMap(\.string).first)
+        let secondRemovable = try XCTUnwrap(groups[1]["removableEntityIds"]?.array?.compactMap(\.string).first)
+
+        let preview1 = try await client.call("inventory.preview", ["entryIds": .array([.string(firstRemovable)])])
+        let token1 = try XCTUnwrap(preview1["token"]?.string)
+        let executed = try await client.call("inventory.execute", ["token": .string(token1)])
+        XCTAssertEqual(executed["result"]?["trashedItems"]?.array?.count, 1)
+
+        // Old snapshot is invalidated after a non-empty execute; re-previewing stale IDs fails until relisted.
+        try await client.expectError(-32602, from: "inventory.preview", ["entryIds": .array([.string(secondRemovable)])])
+
+        // Re-listing restores a fresh snapshot with bumped revision (+1 on execute, +1 on list).
+        let relisted = try await client.call("inventory.list")
+        XCTAssertEqual(relisted["revision"], .integer(3))
+        let remainingGroup = try XCTUnwrap(relisted["groups"]?.array?.first { $0["kind"] == .string("duplicateCopies") })
+        let freshRemovable = try XCTUnwrap(remainingGroup["removableEntityIds"]?.array?.compactMap(\.string).first)
+        let preview2 = try await client.call("inventory.preview", ["entryIds": .array([.string(freshRemovable)])])
+        XCTAssertNotNil(preview2["token"]?.string)
+    }
+
+    func testInventoryExecutePremiseFailedPreservesLocalizedMessage() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try seedDuplicateCopies(fixture)
+        let client = fixture.client
+        _ = try await client.call("core.handshake", ["protocolVersion": .string("1.0")])
+        let list = try await client.call("inventory.list")
+        let group = try XCTUnwrap(list["groups"]?.array?.first { $0["kind"] == .string("duplicateCopies") })
+        let removable = try XCTUnwrap(group["removableEntityIds"]?.array?.compactMap(\.string).first)
+
+        let preview = try await client.call("inventory.preview", ["entryIds": .array([.string(removable)])])
+        let token = try XCTUnwrap(preview["token"]?.string)
+
+        // Delete the kept copy before execute so InventoryCleaner throws premiseFailed(keptVanished).
+        try FileManager.default.removeItem(at: fixture.root.appendingPathComponent(".claude/skills/dupe"))
+
+        let error = try await client.expectError(-32006, from: "inventory.execute", ["token": .string(token)])
+        XCTAssertEqual(error["data"]?["name"], .string("CONFIRMATION_TOKEN_INVALID"))
+        XCTAssertEqual(error["data"]?["localizedMessage"]?["key"], .string("inventory.cleanup.keptVanished"))
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent(".cursor/skills/dupe/SKILL.md").path),
+            "premise failure must not move the removable copy"
         )
     }
 }

@@ -221,7 +221,7 @@ actor SidecarServer {
     }
 
     /// Returns false after the shutdown response has been written.
-    func receive(_ line: String) -> Bool {
+    func receive(_ line: String) async -> Bool {
         let payload: RPCValue
         do {
             payload = try JSONDecoder().decode(RPCValue.self, from: Data(line.utf8))
@@ -234,9 +234,15 @@ actor SidecarServer {
                 fail(.invalidRequest, id: .null)
                 return true
             }
-            let replies = batch.compactMap(handle)
+            var replies: [RPCValue] = []
+            replies.reserveCapacity(batch.count)
+            for item in batch {
+                if let reply = await handle(item) {
+                    replies.append(reply)
+                }
+            }
             if !replies.isEmpty { emit(.array(replies)) }
-        } else if let reply = handle(payload) {
+        } else if let reply = await handle(payload) {
             emit(reply)
         }
         return !shouldShutdown
@@ -255,7 +261,7 @@ actor SidecarServer {
         scanTask = nil
     }
 
-    private func handle(_ payload: RPCValue) -> RPCValue? {
+    private func handle(_ payload: RPCValue) async -> RPCValue? {
         guard let request = payload.object,
               request["jsonrpc"] == .string("2.0"),
               let method = request["method"]?.string,
@@ -267,7 +273,7 @@ actor SidecarServer {
         do {
             guard !shouldShutdown else { throw RPCError.invalidRequest }
             guard request["params"] == nil || request["params"]?.object != nil else { throw RPCError.invalidParams }
-            let result = try route(method, params: request["params"]?.object ?? [:])
+            let result = try await route(method, params: request["params"]?.object ?? [:])
             return id.map { response(id: $0, key: "result", value: result) }
         } catch let error as RPCError {
             return id.map { response(id: $0, key: "error", value: error.value) }
@@ -277,7 +283,7 @@ actor SidecarServer {
         }
     }
 
-    private func route(_ method: String, params: [String: RPCValue]) throws -> RPCValue {
+    private func route(_ method: String, params: [String: RPCValue]) async throws -> RPCValue {
         if method == "core.handshake" {
             let version = try requiredString("protocolVersion", in: params).split(separator: ".", omittingEmptySubsequences: false)
             guard version.count == 2, Int(version[0]) == 1, let minor = Int(version[1]), minor >= 0 else {
@@ -373,7 +379,7 @@ actor SidecarServer {
             return pluginsListPayload()
         case "inventory.list":
             guard params.isEmpty else { throw RPCError.invalidParams }
-            return listInventory()
+            return await listInventory()
         case "inventory.resolvePath":
             return try resolveInventoryPath(params)
         case "inventory.preview":
@@ -492,6 +498,10 @@ actor SidecarServer {
         }
         uninstallPreview = nil
         inventoryPreview = nil
+        inventorySnapshot = nil
+        inventoryPathsByID = [:]
+        inventorySources = []
+        inventoryCleaner = nil
     }
 
     private func setPluginEnabled(_ params: [String: RPCValue]) throws -> RPCValue {
@@ -1292,53 +1302,62 @@ actor SidecarServer {
         return try .object(["roots": .model(remaining)])
     }
 
-    private func listInventory() -> RPCValue {
+    private func listInventory() async -> RPCValue {
         inventoryPreview = nil
+        let platform = self.platform
+        let safetyGuard = scanner.safetyGuard
         let disabledBuiltInIDs = Set((try? settings.load().disabledBuiltInClientIds) ?? [])
-        let resolved = InventorySourceCatalog.resolve(
-            platform: platform,
-            safetyGuard: scanner.safetyGuard,
-            disabledBuiltInIDs: disabledBuiltInIDs,
-            plugins: pluginSnapshots
-        )
-        let scan = SkillInventoryScanner.scan(
-            sources: resolved.accepted,
-            platform: platform
-        )
+        let plugins = pluginSnapshots
+        let launcher = commandLauncher
 
-        // M2: MCP 配置解析 → 健康判定；Skill 依赖检查。两者共用同一个 launcher 与 10 秒总预算。
-        var mcpSourceStatuses: [String: InventorySourceStatus] = [:]
-        var pendingMCPServers: [MCPServerEntry] = []
-        for source in resolved.accepted where source.kind == .mcpConfig {
-            let output = MCPSConfigReader.read(source: source, platform: platform)
-            mcpSourceStatuses[source.sourceID] = output.status
-            pendingMCPServers.append(contentsOf: output.servers)
-        }
-        let probeStart = Date()
-        let mcpServers = MCPHealthEvaluator.evaluate(
-            entries: pendingMCPServers,
-            platform: platform,
-            launcher: commandLauncher
-        )
-        let remainingProbeBudget = max(0, MCPHealthEvaluator.totalBudget - Date().timeIntervalSince(probeStart))
-        let entitiesWithDeps = SkillDependencyChecker.check(
-            entities: scan.entities,
-            requiresBinsByEntryID: scan.requiresBinsByEntryID,
-            platform: platform,
-            launcher: commandLauncher,
-            budget: remainingProbeBudget
-        )
-        var mergedSourceStatuses = scan.sourceStatuses
-        for (sourceID, status) in mcpSourceStatuses {
-            mergedSourceStatuses[sourceID] = status
-        }
-        let enrichedScan = SkillScanOutput(
-            entities: entitiesWithDeps,
-            unlinkedMounts: scan.unlinkedMounts,
-            sourceStatuses: mergedSourceStatuses,
-            requiresBinsByEntryID: scan.requiresBinsByEntryID
-        )
+        let (resolved, enrichedScan, mcpServers) = await Task.detached(priority: .userInitiated) {
+            let resolved = InventorySourceCatalog.resolve(
+                platform: platform,
+                safetyGuard: safetyGuard,
+                disabledBuiltInIDs: disabledBuiltInIDs,
+                plugins: plugins
+            )
+            let scan = SkillInventoryScanner.scan(
+                sources: resolved.accepted,
+                platform: platform
+            )
 
+            // M2: MCP 配置解析 → 健康判定；Skill 依赖检查。两者共用同一个 launcher 与 10 秒总预算。
+            var mcpSourceStatuses: [String: InventorySourceStatus] = [:]
+            var pendingMCPServers: [MCPServerEntry] = []
+            for source in resolved.accepted where source.kind == .mcpConfig {
+                let output = MCPSConfigReader.read(source: source, platform: platform)
+                mcpSourceStatuses[source.sourceID] = output.status
+                pendingMCPServers.append(contentsOf: output.servers)
+            }
+            let probeStart = Date()
+            let mcpServers = MCPHealthEvaluator.evaluate(
+                entries: pendingMCPServers,
+                platform: platform,
+                launcher: launcher
+            )
+            let remainingProbeBudget = max(0, MCPHealthEvaluator.totalBudget - Date().timeIntervalSince(probeStart))
+            let entitiesWithDeps = SkillDependencyChecker.check(
+                entities: scan.entities,
+                requiresBinsByEntryID: scan.requiresBinsByEntryID,
+                platform: platform,
+                launcher: launcher,
+                budget: remainingProbeBudget
+            )
+            var mergedSourceStatuses = scan.sourceStatuses
+            for (sourceID, status) in mcpSourceStatuses {
+                mergedSourceStatuses[sourceID] = status
+            }
+            let enrichedScan = SkillScanOutput(
+                entities: entitiesWithDeps,
+                unlinkedMounts: scan.unlinkedMounts,
+                sourceStatuses: mergedSourceStatuses,
+                requiresBinsByEntryID: scan.requiresBinsByEntryID
+            )
+            return (resolved, enrichedScan, mcpServers)
+        }.value
+
+        inventoryPreview = nil
         inventoryRevision += 1
         let snapshot = SkillDedupePlanner.plan(
             scan: enrichedScan,
@@ -1371,7 +1390,7 @@ actor SidecarServer {
         inventorySnapshot = snapshot
         inventoryPathsByID = pathsByID
         inventorySources = resolved.accepted
-        let inventoryGuard = scanner.safetyGuard.withSkillMountRoots(
+        let inventoryGuard = safetyGuard.withSkillMountRoots(
             SafetyGuard.skillMountRootKeys(from: resolved.accepted, platform: platform)
         )
         inventoryCleaner = InventoryCleaner(
@@ -1426,8 +1445,21 @@ actor SidecarServer {
         let result: CleanupResult
         do {
             result = try current.cleaner.execute(current.prepared, snapshot: snapshot, sources: current.sources)
-        } catch InventoryCleanerError.premiseFailed {
-            throw RPCError.invalidConfirmation
+        } catch InventoryCleanerError.premiseFailed(let reason, let message) {
+            throw RPCError(
+                RPCError.invalidConfirmation.code,
+                reason,
+                name: RPCError.invalidConfirmation.name,
+                reason: reason,
+                localizedMessage: message
+            )
+        }
+        if !result.trashedItems.isEmpty {
+            inventorySnapshot = nil
+            inventoryPathsByID = [:]
+            inventorySources = []
+            inventoryCleaner = nil
+            inventoryRevision += 1
         }
         var reply: [String: RPCValue] = ["result": RPCWire.cleanup(result)]
         do {

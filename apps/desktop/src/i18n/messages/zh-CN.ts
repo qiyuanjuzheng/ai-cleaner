@@ -732,7 +732,6 @@ export const zhCN = {
   'inventory.summary.mounts': '符号挂载',
   'inventory.summary.duplicateCopies': '重复副本',
   'inventory.summary.mcpServers': 'MCP 服务器',
-  'inventory.summary.reclaimable': '重复占用',
   'inventory.summary.sources': '扫描源',
   'inventory.summary.dangling': '悬空 / 未关联',
   'inventory.summary.depsMissing': '依赖缺失',

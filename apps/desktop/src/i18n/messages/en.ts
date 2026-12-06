@@ -778,7 +778,6 @@ export const en = {
   'inventory.summary.mounts': 'Mounts',
   'inventory.summary.duplicateCopies': 'Duplicate Copies',
   'inventory.summary.mcpServers': 'MCP Servers',
-  'inventory.summary.reclaimable': 'Duplicate Space',
   'inventory.summary.sources': 'Sources',
   'inventory.summary.dangling': 'Dangling / Unlinked',
   'inventory.summary.depsMissing': 'Missing deps',

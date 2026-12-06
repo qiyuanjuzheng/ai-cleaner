@@ -1106,10 +1106,17 @@ export function InventoryView({
                 }}
               >
                 <span className="inventory-stat-label">{t('inventory.summary.duplicateCopies')}</span>
-                <span
-                  className={`inventory-stat-value mono-num ${summaryStats.duplicateGroups > 0 ? 'is-warn' : ''}`}
-                >
-                  {summaryStats.duplicateGroups}
+                <span className="inventory-stat-value-row">
+                  <span
+                    className={`inventory-stat-value mono-num ${summaryStats.duplicateGroups > 0 ? 'is-warn' : ''}`}
+                  >
+                    {summaryStats.duplicateGroups}
+                  </span>
+                  {summaryStats.reclaimableBytes > 0 ? (
+                    <span className="inventory-stat-sub mono-num">
+                      {formatBytes(summaryStats.reclaimableBytes)}
+                    </span>
+                  ) : null}
                 </span>
               </button>
               <button
@@ -1176,26 +1183,6 @@ export function InventoryView({
                   className={`inventory-stat-value mono-num ${summaryStats.mcpSuspectCount > 0 ? 'is-warn' : ''}`}
                 >
                   {summaryStats.mcpSuspectCount}
-                </span>
-              </button>
-              <button
-                type="button"
-                className={`inventory-stat-card ${activeTab === 'skills' && statusFilter === 'duplicates' ? 'is-active' : ''}`}
-                aria-pressed={activeTab === 'skills' && statusFilter === 'duplicates'}
-                data-testid="inventory-stat-reclaimable"
-                onClick={() => {
-                  if (activeTab === 'skills' && statusFilter === 'duplicates') {
-                    setStatusFilter('all');
-                  } else {
-                    setActiveTab('skills');
-                    setStatusFilter('duplicates');
-                    setSelectedMcpId(null);
-                  }
-                }}
-              >
-                <span className="inventory-stat-label">{t('inventory.summary.reclaimable')}</span>
-                <span className="inventory-stat-value mono-num is-accent">
-                  {formatBytes(summaryStats.reclaimableBytes)}
                 </span>
               </button>
             </div>

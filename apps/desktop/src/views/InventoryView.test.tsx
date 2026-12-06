@@ -1025,10 +1025,11 @@ describe('InventoryView', () => {
     expect(screen.getByTestId('inventory-mcp-row-mcp-suspect-1')).toBeInTheDocument();
     expect(screen.queryByTestId('inventory-mcp-row-mcp-ok-1')).not.toBeInTheDocument();
 
-    // Click reclaimable card from MCP tab -> switches back to Skills tab & filters to duplicates
-    fireEvent.click(screen.getByTestId('inventory-stat-reclaimable'));
+    // Click duplicates card from MCP tab -> switches back to Skills tab & filters to duplicates
+    fireEvent.click(screen.getByTestId('inventory-stat-duplicates'));
     expect(screen.getByTestId('inventory-tab-skills')).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTestId('inventory-stat-duplicates')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('inventory-stat-duplicates')).toHaveTextContent('38 KB');
     expect(screen.getByTestId('inventory-row-ent-dup-kept')).toBeInTheDocument();
     expect(screen.queryByTestId('inventory-row-ent-standalone')).not.toBeInTheDocument();
   });

@@ -24,7 +24,15 @@ public enum MCPHealthEvaluator {
         }
         let probeResults = CommandProbe.probeAll(commands: commandsToProbe, platform: platform, launcher: launcher, budget: budget)
         let home = platform.homeDirectory
-        return entries.map { reify($0, probeResults: probeResults, home: home, platform: platform) }
+        let needsNpxCache = entries.contains {
+            $0.statusReason != "disabled" && $0.transport == .stdio && launcherKind(for: $0.command) == .npx
+        }
+        let cachedNpxHashDirs: [URL]? = needsNpxCache
+            ? (try? platform.contentsOfDirectory(at: home.appendingPathComponent(".npm/_npx", isDirectory: true))) ?? []
+            : nil
+        return entries.map {
+            reify($0, probeResults: probeResults, home: home, platform: platform, cachedNpxHashDirs: cachedNpxHashDirs)
+        }
     }
 
     private static func needsProbe(_ entry: MCPServerEntry) -> Bool {
@@ -34,7 +42,13 @@ public enum MCPHealthEvaluator {
         return true
     }
 
-    private static func reify(_ e: MCPServerEntry, probeResults: [String: CommandProbeOutcome], home: URL, platform: any PlatformAdapter) -> MCPServerEntry {
+    private static func reify(
+        _ e: MCPServerEntry,
+        probeResults: [String: CommandProbeOutcome],
+        home: URL,
+        platform: any PlatformAdapter,
+        cachedNpxHashDirs: [URL]?
+    ) -> MCPServerEntry {
         if e.statusReason == "disabled" { return e }
 
         switch e.transport {
@@ -92,7 +106,7 @@ public enum MCPHealthEvaluator {
             reason = outsidePath ? "commandFoundOutsidePath" : nil
         case .npx:
             if let package = packageName(fromArgs: e.args) {
-                if npxCacheContains(package, home: home, platform: platform) {
+                if npxCacheContains(package, home: home, platform: platform, preloadedHashes: cachedNpxHashDirs) {
                     status = .ok
                     reason = "packageCached"
                 } else {
@@ -145,8 +159,7 @@ public enum MCPHealthEvaluator {
     }
 
     private static func isRegularFile(_ path: String, platform: any PlatformAdapter) -> Bool {
-        guard let identity = try? platform.identity(at: URL(fileURLWithPath: path)) else { return false }
-        return identity.kind == .regular
+        CommandProbe.isRegularExecutableFile(at: URL(fileURLWithPath: path), platform: platform)
     }
 
     static func resolveTilde(_ command: String, home: URL) -> String? {
@@ -209,9 +222,21 @@ public enum MCPHealthEvaluator {
         return spec
     }
 
-    static func npxCacheContains(_ packageName: String, home: URL, platform: any PlatformAdapter) -> Bool {
-        let npxRoot = home.appendingPathComponent(".npm/_npx", isDirectory: true)
-        guard let hashes = try? platform.contentsOfDirectory(at: npxRoot) else { return false }
+    static func npxCacheContains(
+        _ packageName: String,
+        home: URL,
+        platform: any PlatformAdapter,
+        preloadedHashes: [URL]? = nil
+    ) -> Bool {
+        guard isSafeNpmPackageName(packageName) else { return false }
+        let hashes: [URL]
+        if let preloadedHashes {
+            hashes = preloadedHashes
+        } else {
+            let npxRoot = home.appendingPathComponent(".npm/_npx", isDirectory: true)
+            guard let listed = try? platform.contentsOfDirectory(at: npxRoot) else { return false }
+            hashes = listed
+        }
         for hash in hashes {
             let candidate = hash
                 .appendingPathComponent("node_modules", isDirectory: true)
@@ -221,6 +246,23 @@ public enum MCPHealthEvaluator {
             }
         }
         return false
+    }
+
+    /// 校验 npm 包名，防止不可信 `args` 中的 `..`、绝对路径或反斜杠跳出 `node_modules`。
+    static func isSafeNpmPackageName(_ name: String) -> Bool {
+        guard !name.isEmpty, !name.hasPrefix("/"), !name.hasSuffix("/"),
+              !name.contains("\\"), !name.contains("\0") else {
+            return false
+        }
+        let segments = name.split(separator: "/", omittingEmptySubsequences: false)
+        guard segments.count == 1 || segments.count == 2 else { return false }
+        for segment in segments {
+            guard !segment.isEmpty, segment != ".", segment != ".." else { return false }
+        }
+        if segments.count == 2 {
+            return segments[0].hasPrefix("@") && segments[0].count > 1
+        }
+        return true
     }
 
     static func weakCacheNonEmpty(_ kind: LauncherKind, home: URL, platform: any PlatformAdapter) -> Bool {

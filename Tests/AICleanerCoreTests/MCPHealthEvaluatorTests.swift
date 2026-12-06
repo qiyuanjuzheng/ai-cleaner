@@ -53,9 +53,19 @@ final class MCPHealthEvaluatorTests: XCTestCase {
 
     func testAbsoluteCommandExistsAndMissing() throws {
         let bin = try sandbox.createFile(relativeToHome: "bin/tool", byteCount: 4)
+        let symlinkBin = try sandbox.createSymlink(relativeToHome: "bin/tool-link", destination: bin)
+        let danglingBin = try sandbox.createSymlink(
+            relativeToHome: "bin/dangling-link",
+            destination: sandbox.homeURL.appendingPathComponent("bin/no-such-target")
+        )
         let launcher = EvaluatorStubLauncher([:])
         let out = MCPHealthEvaluator.evaluate(
-            entries: [entry("a", command: bin.path), entry("b", command: sandbox.homeURL.appendingPathComponent("nope").path)],
+            entries: [
+                entry("a", command: bin.path),
+                entry("b", command: sandbox.homeURL.appendingPathComponent("nope").path),
+                entry("c", command: symlinkBin.path),
+                entry("d", command: danglingBin.path),
+            ],
             platform: platform, launcher: launcher
         )
         XCTAssertEqual(out[0].status, .ok)
@@ -64,7 +74,29 @@ final class MCPHealthEvaluatorTests: XCTestCase {
         XCTAssertEqual(out[1].status, .broken)
         XCTAssertEqual(out[1].statusReason, "commandPathMissing")
         XCTAssertEqual(out[1].statusReasonMessage?.key, "inventory.reason.commandPathMissing")
+        XCTAssertEqual(out[2].status, .ok, "指向常规文件的有效符号链接（如 Homebrew）应判 ok")
+        XCTAssertNil(out[2].statusReason)
+        XCTAssertEqual(out[3].status, .broken, "悬空符号链接应判 broken")
+        XCTAssertEqual(out[3].statusReason, "commandPathMissing")
         XCTAssertTrue(launcher.spawned.isEmpty, "绝对路径不 spawn")
+    }
+
+    func testNpxCacheRejectsPathTraversalPackageNames() throws {
+        _ = try sandbox.createDirectory(relativeToHome: ".npm/_npx/h1/node_modules")
+        _ = try sandbox.createDirectory(relativeToHome: ".npm/escape-target")
+        XCTAssertFalse(MCPHealthEvaluator.isSafeNpmPackageName("../../../escape-target"))
+        XCTAssertFalse(MCPHealthEvaluator.isSafeNpmPackageName("/etc/passwd"))
+        XCTAssertFalse(MCPHealthEvaluator.isSafeNpmPackageName("a/b"))
+        XCTAssertTrue(MCPHealthEvaluator.isSafeNpmPackageName("@scope/pkg"))
+        XCTAssertTrue(MCPHealthEvaluator.isSafeNpmPackageName("chrome-devtools-mcp"))
+
+        let launcher = EvaluatorStubLauncher(["npx": found])
+        let out = MCPHealthEvaluator.evaluate(
+            entries: [entry("trav", command: "npx", args: ["-y", "../../escape-target"])],
+            platform: platform, launcher: launcher
+        )
+        XCTAssertEqual(out[0].status, .warn)
+        XCTAssertEqual(out[0].statusReason, "packageNotCached")
     }
 
     func testTildeExpandsAndRelativeIsUnknown() {

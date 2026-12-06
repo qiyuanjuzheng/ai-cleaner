@@ -419,6 +419,12 @@ export function InventoryView({
   }, [clientMenuOpen]);
 
   useEffect(() => {
+    if (!clientMenuOpen) return;
+    const selectedIdx = Math.max(0, ['', ...availableClients].indexOf(clientFilter));
+    clientOptionRefs.current[selectedIdx]?.focus();
+  }, [clientMenuOpen, availableClients, clientFilter]);
+
+  useEffect(() => {
     if (!visible) setClientMenuOpen(false);
   }, [visible]);
 

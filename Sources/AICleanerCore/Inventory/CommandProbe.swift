@@ -22,7 +22,7 @@ public enum CommandProbe {
 
     private static let defaultPOSIXPath = "/usr/bin:/bin:/usr/sbin:/sbin"
     private static let defaultWindowsPathext = ".COM;.EXE;.BAT;.CMD"
-    private static let windowsPathtext = [".COM", ".EXE", ".BAT", ".CMD"]
+    private static let windowsPathext = [".COM", ".EXE", ".BAT", ".CMD"]
 
     static func probeEnvironment(for platform: any PlatformAdapter) -> [String: String] {
         switch platform.platform {
@@ -83,7 +83,6 @@ public enum CommandProbe {
 
         let results = CoreLock<[String: CommandProbeOutcome]>(initialState: [:])
         let iterator = CoreLock(initialState: sorted.makeIterator())
-        let semaphore = DispatchSemaphore(value: maxConcurrency)
         let group = DispatchGroup()
         let deadline = Date().addingTimeInterval(budget)
 
@@ -93,8 +92,6 @@ public enum CommandProbe {
             DispatchQueue.global(qos: .utility).async {
                 defer { group.leave() }
                 while Date() < deadline {
-                    semaphore.wait()
-                    defer { semaphore.signal() }
                     guard let command = iterator.withLock({ $0.next() }) else { return }
                     let outcome = probe(command: command, platform: platform, launcher: launcher)
                     results.withLock { $0[command] = outcome }
@@ -137,17 +134,32 @@ public enum CommandProbe {
     static func existsInCandidateDirectories(_ command: String, platform: any PlatformAdapter) -> Bool {
         let names: [String]
         if platform.platform == .windows {
-            names = windowsPathtext.map { command + $0.lowercased() }
+            let lower = command.lowercased()
+            let hasKnownExt = windowsPathext.contains { lower.hasSuffix($0.lowercased()) }
+            names = hasKnownExt ? [command] : [command] + windowsPathext.map { command + $0.lowercased() }
         } else {
             names = [command]
         }
         for directory in candidateDirectories(for: platform) {
             for name in names {
                 let candidate = directory.appendingPathComponent(name, isDirectory: false)
-                if let identity = try? platform.identity(at: candidate), identity.kind == .regular {
+                if isRegularExecutableFile(at: candidate, platform: platform) {
                     return true
                 }
             }
+        }
+        return false
+    }
+
+    /// 检查路径是否为常规文件，或指向常规文件的有效符号链接（如 Homebrew `/opt/homebrew/bin/npx -> ../Cellar/...`）。
+    /// 拒绝目录、悬空链接与特殊节点，且绝不执行目标文件。
+    static func isRegularExecutableFile(at url: URL, platform: any PlatformAdapter) -> Bool {
+        guard let identity = try? platform.identity(at: url) else { return false }
+        if identity.kind == .regular { return true }
+        if identity.kind == .symlink {
+            let resolved = platform.resolveSymlinks(at: url)
+            guard let targetIdentity = try? platform.identity(at: resolved) else { return false }
+            return targetIdentity.kind == .regular
         }
         return false
     }

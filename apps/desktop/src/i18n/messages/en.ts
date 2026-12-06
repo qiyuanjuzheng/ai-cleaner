@@ -878,7 +878,6 @@ export const en = {
   'inventory.mcp.scope.project': 'Project',
   'inventory.mcp.scope.user': 'User',
   'inventory.mcp.args': 'Arguments',
-  'inventory.mcp.disabledHint': 'Disabled in the client config; not checked',
   'inventory.mcp.outsidePathHint': 'Found outside PATH; the app may not be able to launch it directly',
   'inventory.mcp.weakCacheHint': '(cache-level signal; cannot resolve to the exact package)',
   'inventory.mcp.emptyTitle': 'No MCP configuration found',

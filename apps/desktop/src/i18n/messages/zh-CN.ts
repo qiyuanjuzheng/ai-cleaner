@@ -829,7 +829,6 @@ export const zhCN = {
   'inventory.mcp.scope.project': '项目',
   'inventory.mcp.scope.user': '用户',
   'inventory.mcp.args': '参数',
-  'inventory.mcp.disabledHint': '已在客户端配置中禁用，未检测',
   'inventory.mcp.outsidePathHint': '在非 PATH 目录找到，应用内可能无法直接启动',
   'inventory.mcp.weakCacheHint': '（缓存信号，无法精确到包）',
   'inventory.mcp.emptyTitle': '未发现 MCP 配置',

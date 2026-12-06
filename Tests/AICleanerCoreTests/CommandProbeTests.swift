@@ -93,16 +93,32 @@ final class CommandProbeTests: XCTestCase {
         XCTAssertEqual(CommandProbe.probe(command: "mytool", platform: platform, launcher: launcher), .foundOutsidePath)
     }
 
-    /// 候选目录里只有**常规文件**才算命中：同名目录与符号链接都不算（`FileKind == .regular`，与 `PlatformAdapter.identity(at:)` 不穿透链接的契约一致）。
+    /// 候选目录允许常规文件或指向常规文件的有效符号链接（如 Homebrew `/opt/homebrew/bin/npx`）；
+    /// 同名目录与悬空符号链接必须拒绝。
     func testCandidateDirectoryOnlyCountsRegularFiles() throws {
         let launcher = RecordingLauncher()
         launcher.results["dirtool-zz"] = ProcessRunResult(exitCode: 1)
         launcher.results["linktool-zz"] = ProcessRunResult(exitCode: 1)
+        launcher.results["danglingtool-zz"] = ProcessRunResult(exitCode: 1)
         _ = try sandbox.createDirectory(relativeToHome: ".local/bin/dirtool-zz")
         let realTarget = try sandbox.createFile(relativeToHome: "real-target-zz", byteCount: 4)
         _ = try sandbox.createSymlink(relativeToHome: ".local/bin/linktool-zz", destination: realTarget)
+        let missingTarget = sandbox.homeURL.appendingPathComponent("missing-target-zz")
+        _ = try sandbox.createSymlink(relativeToHome: ".local/bin/danglingtool-zz", destination: missingTarget)
         XCTAssertEqual(CommandProbe.probe(command: "dirtool-zz", platform: platform, launcher: launcher), .notFound)
-        XCTAssertEqual(CommandProbe.probe(command: "linktool-zz", platform: platform, launcher: launcher), .notFound)
+        XCTAssertEqual(CommandProbe.probe(command: "linktool-zz", platform: platform, launcher: launcher), .foundOutsidePath)
+        XCTAssertEqual(CommandProbe.probe(command: "danglingtool-zz", platform: platform, launcher: launcher), .notFound)
+    }
+
+    func testWindowsCandidateDirectoryMatchesCommandWithExplicitExtension() throws {
+        let windowsPlatform = SandboxPlatformAdapter(
+            wrapping: HostPlatformAdapter.shared,
+            platform: .windows,
+            homeDirectory: sandbox.homeURL
+        )
+        _ = try sandbox.createFile(relativeToHome: ".cargo/bin/npx.cmd", byteCount: 4)
+        XCTAssertTrue(CommandProbe.existsInCandidateDirectories("npx.cmd", platform: windowsPlatform))
+        XCTAssertTrue(CommandProbe.existsInCandidateDirectories("npx", platform: windowsPlatform))
     }
 
     func testLauncherNilOrTimeoutIsUnavailable() {

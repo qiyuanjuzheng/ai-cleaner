@@ -134,8 +134,72 @@
       "id": 17,
       "method": "inventory.resolvePath",
       "params": { "entryId": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 320,
+      "method": "inventory.preview",
+      "params": { "entryIds": ["skill:cursor:def", "skill:trae:abc"] }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 321,
+      "method": "inventory.execute",
+      "params": { "token": "11111111-2222-3333-4444-555555555555" }
     }
   ],
+  "inventoryCleanupResponses": {
+    "preview": {
+      "jsonrpc": "2.0",
+      "id": 320,
+      "result": {
+        "token": "11111111-2222-3333-4444-555555555555",
+        "revision": 3,
+        "plan": {
+          "groups": [
+            {
+              "groupId": "dup:dupe",
+              "name": "dupe",
+              "keptEntryId": "skill:claude-code:abc",
+              "keptPath": "/Users/demo/.claude/skills/dupe"
+            }
+          ],
+          "removals": [
+            {
+              "entryId": "skill:cursor:def",
+              "groupId": "dup:dupe",
+              "path": "/Users/demo/.cursor/skills/dupe",
+              "kind": "duplicateCopy",
+              "bytes": 4096
+            },
+            {
+              "entryId": "skill:trae:abc",
+              "groupId": "dangling:skill:trae:abc",
+              "path": "/Users/demo/.trae/skills/broken",
+              "kind": "danglingMount",
+              "bytes": 0
+            }
+          ],
+          "skipped": []
+        },
+        "totalBytes": 4096
+      }
+    },
+    "execute": {
+      "jsonrpc": "2.0",
+      "id": 321,
+      "result": {
+        "result": {
+          "trashedItems": [],
+          "skippedProtectedItems": [],
+          "failedItems": [],
+          "trashedCount": 0,
+          "freedBytes": 0,
+          "completedAt": "2026-12-05T00:00:00Z"
+        }
+      }
+    }
+  },
   "settingsResponses": [
     {
       "jsonrpc": "2.0",

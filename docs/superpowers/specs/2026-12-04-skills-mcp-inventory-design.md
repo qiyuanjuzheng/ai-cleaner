@@ -1,8 +1,10 @@
 # Skills 与 MCP 盘点、去重、失效检测与统一清理 — 设计方案
 
-> 状态：已确认（v5）。日期：2026-12-04。目标分支：`dev`。
+> 状态：M1 已合并（PR #129）；M1.5 已评审（v6）。日期：2026-12-04，M1.5 评审 2026-12-05。目标分支：`dev`。
 >
 > v5 变更：修正 `mcpConfig` 命名约束（不再要求文件名含 `mcp`）与位置约束（不调 `validateEntry`，显式用 `platform.identity(at:)` 校验节点类型）；「在 Finder 中显示」改用 `inventory.resolvePath` 查内存快照避免重扫；`inventory.list` 返回值新增 `unlinkedMounts[]` 承载悬空链接与 `unresolved` 链接。
+>
+> v6 变更（M1.5 评审，详见 §12 第 10–13 条）：`inventory.preview` 改为只接受快照内 `removable == true` 的 `entryIds`，不再接收 `candidateIds` + `keepRule`，保留策略单一事实来源（§5.2）；`.skillMount` 的合法根集合由 `SafetyGuard` 持有并与盘点快照同生命周期，不接受调用方传入（§5.5 / §9.4）；软保护规则一条不放宽，`preview` 做顶层预检并单列 `plan.skipped[]`（§5.5）；执行前复核按「方案前提失效 → 整批中止」与「单条漂移 → 跳过继续」两类处理（§5.4）。
 
 ## 0. 结论先行
 
@@ -240,7 +242,7 @@ MCP 配置文件不再由代码里的一张固定表决定，而是清单里 `ki
 - `keepAgents`（**默认**）：优先保留 `~/.agents/skills` 下的实体；该组没有 `.agents` 份时回退到 `keepLatest`。
 - `keepLatest`：保留修改时间最新的实体。
 - `keepOldest`：保留最老的实体。
-- `keepManual`：用户手动指定保留哪个实体。
+- `keepManual`：用户手动指定保留哪个实体。（M1 未实现，M1.5 也不做；需与「切换保留策略」一起作为独立 UI 功能后续评估。）
 
 保留策略只决定**在一组重复实体里选哪一个**。它选出来的结果还要过 §3.5 的依赖检查。
 
@@ -321,31 +323,52 @@ GUI 启动的应用不继承登录 shell 的 PATH。sidecar 使用 Tauri host �
 ### 5.1 流程
 
 ```
-选择候选 → inventory.preview（core 计算方案 + 捕获快照 + 生成令牌）
-        → 确认弹窗（列出全部将移入废纸篓的完整路径）
+选择候选 → inventory.preview（core 复核候选资格 + 捕获快照 + 生成令牌）
+        → 确认弹窗（列出全部将移入废纸篓的完整路径 + 被安全策略预检拦截的条目）
         → inventory.execute（重新复核 → TrashCleaner → 废纸篓 → 写清理记录）
 ```
 
 ### 5.2 方案计算（core 内部）
 
-对每个去重组：应用保留策略（§3.4）→ 依赖检查（§3.5）→ 得到保留项 + 移除项集合。方案包含 `kept`、`removals`、`keepRule`、`inventoryRevision`，以及每个保留项是否因依赖而改选的标记 `switchedForDependents`。
+**保留策略在 `inventory.list` 时一次性算定，`preview` 不重算。** `inventory.list` 对每个去重组应用保留策略（§3.4）→ 依赖检查（§3.5）→ 得到保留项 + 移除项集合，并把结果写进快照的 `skillGroups[]`（`keptEntityID` / `removableEntityIDs` / `switchedForDependents`）和每个条目的 `removable` 标志。M1.5 固定使用 `keepAgents`（与 M1 一致）；切换保留策略是独立的 UI 功能，留到以后加到 `inventory.list` 的参数里重算快照，不与清理流程耦合。
+
+`inventory.preview` 只接收 `{ entryIds: string[] }`。core 从**当前快照**里按 ID 取条目，并要求每个 ID 都满足：
+
+1. 存在于当前快照；
+2. `removable == true`（真实目录副本来自某个 `duplicateCopies` 组的 `removableEntityIDs`，悬空链接来自 `unlinkedMounts[]` 中 `kind == "dangling"` 且 `removable == true`）。
+
+任一 ID 不满足 → 整个请求 `invalidParams`，前端无法扩大范围，也无法把保留项塞进来。方案包含 `plan.removals[]`（扁平列表，每项带 `groupID`）、`plan.groups[]`（按组聚合元信息：`groupID`、`name`、`keptEntryId`、`keptPath`）、`plan.skipped[]`（顶层预检命中软保护的条目，见 §5.5）、`inventoryRevision`。
+
+这样「用户在列表上看到的保留/可移除」和「确认弹窗里将移除的」永远是同一份计算结果。
 
 ### 5.3 令牌绑定
 
-确认令牌（UUID，单次使用）绑定：`inventoryRevision` + 精确的候选 ID 集合 + 保留策略。任一不匹配 → `invalidConfirmation`（与 `trash.execute` 同错误形态）。执行后（无论成败）令牌清空。
+确认令牌（UUID，单次使用）绑定：`inventoryRevision` + 精确的 `entryIds` 集合（按字典序排序后比对）。任一不匹配 → `invalidConfirmation`（与 `trash.execute` 同错误形态）。执行后（无论成败）令牌清空；每次新的 `inventory.list` 成功都会递增 `inventoryRevision`，从而使旧令牌自动失效。
 
 ### 5.4 执行前复核
 
-对每个移除路径：
+`InventoryCleaner` 在**移动任何文件之前**先对全部条目完成复核，复核结果分两类处理：
 
-1. 仍在声明的 skills 根的直接子项位置；
-2. 类型未变（悬空链接仍是悬空链接，真实目录仍是目录）；
-3. 悬空链接：readlink 目标字符串未变，且目标仍然不存在；
-4. 真实目录：内容哈希未变（复用 `FileCleanupSnapshot` 根身份 + 内容摘要，预览时新捕获，不复用扫描会话快照）；
-5. 保留项在移除后仍然存在且属于该组（按实体键或哈希）；
-6. **依赖未变**：重新枚举所有 skills 根，确认每个将被移除的实体依赖数仍为 0。预览之后如果用户新建了一个指向某候选实体的软链接，执行会中止并提示重新盘点。
+**A 类：方案前提失效 → 整批中止（`invalidConfirmation`，令牌清空，提示重新盘点）**
 
-任一失败 → 中止整批并提示重新盘点。
+| # | 检查 | 为什么是整批中止 |
+|---|---|---|
+| A1 | `inventoryRevision` 与令牌绑定值不一致 | 用户中途刷新了盘点，方案基于旧快照 |
+| A2 | 保留项在移除后将不存在 / 不属于该组（按实体键或哈希核对） | 移除决策的前提是「还有一份留着」，前提不成立就不能删 |
+| A3 | 依赖未变：重新枚举所有 skills 根，每个待移除实体的依赖数仍为 0；每个待移除悬空链接所在位置仍是声明 skills 根的直接子项 | 预览后用户新建了指向某候选实体的软链接，移除会让它悬空 |
+
+A 类任一命中 → 不移动任何文件，抛 `invalidConfirmation`。
+
+**B 类：单条漂移 → 跳过该项（进 `result.failed`，其余继续）**
+
+| # | 检查 |
+|---|---|
+| B1 | 条目类型未变（悬空链接仍是链接，真实目录仍是目录） |
+| B2 | 悬空链接：readlink 目标字符串未变，且目标仍然不存在 |
+| B3 | 真实目录：内容哈希未变（预览时新捕获，不复用扫描会话快照） |
+| B4 | 条目仍在声明 skills 根的直接子项位置 |
+
+B 类只影响该条目自身的移除决策，不影响其他条目，因此与 `TrashCleaner` 现有的逐条 `failed[]` / `skippedProtected[]` 语义一致。A 类全部通过后，`InventoryCleaner` 才把 B 类通过的条目交给 `TrashCleaner.trash()`；`TrashCleaner` 内部的 `validateTarget` + `validateTargetRecursively` + 快照复核作为纵深防线再跑一遍，那一步的单条失败同样走「跳过继续」。
 
 ### 5.5 清理项构造
 
@@ -356,6 +379,8 @@ core 从自身盘点条目按 **ID** 派生 `CleanableItem`（不接受前端传
 - 按条目类型选档位：**挂载（链接）用 `.skillMount`**（新增档位，见下）；**真实目录副本用 `.standard`**。无硬保护原因。
 - 预览时新捕获 `FileCleanupSnapshot`（链接条目的快照只含根身份，不含 mtime）
 - 不传 `scannedSnapshots` / `verifyProjectSelection`：§5.4 的复核由 `InventoryCleaner` 自己完成，`TrashCleaner` 内部的 `validateTarget` + `validateTargetRecursively` 仍作为纵深防线再跑一遍
+
+**软保护预检（不放宽规则，只提前告知）**：`TrashCleaner` 对真实目录会递归检查每个后代，命中软保护名单（`memory/`、`commands/`、`hooks/`、`plugins/`、`skills/` 子目录或 `config.json`、`mcp.json`、`memory.md`、`CLAUDE.md` 等文件）就整条拦截。Skill 目录恰恰容易命中这些名字。M1.5 **不放宽任何软保护规则**；`inventory.preview` 对每个候选做一次**顶层预检**（目录自身 + 直接子项，不递归），命中者不进 `removals[]` 而是列在 `plan.skipped[]` 里并带原因，让用户在确认前就看到「这些会被安全策略拦截」。预检不是防线：执行时 `TrashCleaner` 的递归检查仍会跑，预检通过但执行时被拦的条目走 §5.4 B 类「跳过继续」。
 
 **为什么需要新档位（以及 Windows 平台限制）**：
 
@@ -371,13 +396,14 @@ core 从自身盘点条目按 **ID** 派生 `CleanableItem`（不接受前端传
 
 - **仅限 macOS / Linux**：Windows 上 `SafetyGuard.validateNode` 对所有符号链接与重解析点返回 `safety.windows.reparseProtected`，且 `HostPlatformAdapter.moveToTrash` 的 Windows 分支只接受 `regular` / `directory`。本设计**不放宽 Windows 的重解析点保护**——Windows 上悬空链接/失效联接仅展示、不提供清理（`removable = false`）。
 - 仅当链接路径是**某个声明 skills 根的直接子项**时放行（即 `~/.trae/skills/<一级条目>` 这种位置）。根目录以外的任何链接仍按原规则处理。
+- **合法根集合由 `SafetyGuard` 持有，不接受调用方传入**（见 §9.4）：`SafetyGuard` 新增 `skillMountRoots: Set<String>`（规范化路径），由 `SidecarServer` 在每次 `inventory.list` 成功后用 `InventorySourceCatalog` 的结果重建，与盘点快照严格同生命周期。集合为空（尚未盘点）时 `.skillMount` 对所有链接都拒绝（fail-closed）。
 - 仅对**悬空链接**（readlink 目标已不存在）放行。指向存活目标的链接（即冗余挂载）不在清理候选内，本档位对它们也不放行，仍按原规则处理。
 - 仅对**链接本身**放行。真实目录副本仍走原有 `.standard` 的全部软/硬保护规则，一条都不放宽。
 - 解析后的目标仍要过 `validateHardProtection`：如果目标命中系统凭据目录（`.ssh`、`.gnupg`、Keychains）或 socket 等节点，仍然拒绝。
 
 安全模型上的效果：即使前端被劫持、传回伪造的 ID，能被移除的也只限于「声明 skills 根下、core 自己算出来的候选」那几个链接。
 
-**已知保守限制**：真实目录副本若内部含名为 `memory/`、`commands/`、`hooks/`、`plugins/` 的子目录或 `config.json`、`mcp.json`、`memory.md` 等文件，会被软保护拦截并跳过（带原因）。本机实测 16 组副本里仅 **1 组**（`media-use` 含 `references/memory.md`）触发此限制，影响很小；接受此保守行为，不为去重放宽软保护。
+**已知保守限制**：真实目录副本若内部（任意深度）含名为 `memory/`、`commands/`、`hooks/`、`plugins/` 的子目录或 `config.json`、`mcp.json`、`memory.md` 等文件，会被软保护拦截并跳过（带原因）。本机实测 16 组副本里仅 **1 组**（`media-use` 含 `references/memory.md`）触发此限制，影响很小；接受此保守行为，不为去重放宽软保护。注意这一例是**嵌套**命中（`references/memory.md`），顶层预检看不到它，会在执行时才被 `TrashCleaner` 拦截——这是预检「不是防线」的直接体现。
 
 移除悬空链接时只移除链接本身，**不释放磁盘空间**；真正的释放量来自移除真实目录的副本。
 
@@ -391,10 +417,13 @@ core 从自身盘点条目按 **ID** 派生 `CleanableItem`（不接受前端传
 
 | 方法 | 阶段 | 参数 | 返回 |
 |---|---|---|---|
-| `inventory.list` | M1 | `{}` | `{ revision, generatedAt, sources[], rejectedSources[], skillEntities[], unlinkedMounts[], mcpServers[] }` |
+| `inventory.list` | M1 | `{}` | `{ revision, generatedAt, sources[], rejectedSources[], skillEntities[], unlinkedMounts[], skillGroups[], mcpServers[] }` |
 | `inventory.resolvePath` | M1 | `{ entryId: string }` | `{ path: string }`（查内存快照，供 host 显示用） |
-| `inventory.preview` | M1.5 | `{ candidateIds: string[], keepRule: enum }` | `{ token, revision, plan: { groups[] }, totalBytes }` |
+| `inventory.preview` | M1.5 | `{ entryIds: string[] }`（1–200 项，去重，全部必须是快照内 `removable == true` 的条目） | `{ token, revision, plan: { groups[], removals[], skipped[] }, totalBytes }` |
 | `inventory.execute` | M1.5 | `{ token }` | `{ result, historyRecord? }` |
+
+- `inventory.preview` 的 `plan.removals[]` 每项：`entryId`、`path`、`kind`（`duplicateCopy` / `danglingMount`）、`bytes`、`groupID`；`plan.groups[]` 每项：`groupID`、`name`、`keptEntryId`、`keptPath`；`plan.skipped[]` 每项：`entryId`、`path`、`reason`、`reasonMessage`。`totalBytes` 只累计 `removals[]`。
+- `inventory.execute` 的 `result` 与 `trash.execute` 同形态（`trashedItems` / `skippedProtected` / `failed` / `trashedBytes`）。
 
 - `inventory.list` 响应上限约 300KB（本机实测约 160 实体 / 300+ 挂载 / 约 40 MCP 条目）。
 - `sources[]` 每项：`sourceID`、`clientID`、`kind`、`path`、`format`、`trust`（`builtIn` / `officialRegistry` / `localUnverified`）、`allowsCleanup`、`status`（`ok` / `empty` / `unreadable` / `parseError`）。`rejectedSources[]` 是被三道闸拦下的源，带拦截原因，供 UI 解释「为什么某个插件的 skills 没出现」。
@@ -419,13 +448,13 @@ core 从自身盘点条目按 **ID** 派生 `CleanableItem`（不接受前端传
 - **Skill Tab**：
   - 筛选：`全部 / 仅重复 / 仅悬空`、按客户端、搜索框。
   - 列表：一行一个实体——名称 + 描述 + 客户端 chips（`ClientLogo` + 强调色，>3 个折叠为「+N」）+ 大小 + 修改时间。
-  - 选中行 → 右侧详情面板：该组内全部实体与挂载，分「保留 / 可移除（M1.5）/ 不处理（有依赖或由 lock 托管）」三组；保留项因依赖改选时显示「因 N 个挂载依赖而改选此项」，由 `.skill-lock.json` 托管时显示「由 `.skill-lock.json` 托管」。纯挂载组（无重复副本）只展示各客户端的挂载关系，不提供移除操作。
+  - 选中行 → 右侧详情面板：该组内全部实体与挂载，分「保留 / 可移除（M1.5）/ 不处理（有依赖或由 lock 托管）」三组；可移除项带勾选框（默认全选，用户可逐项取消）；保留项因依赖改选时显示「因 N 个挂载依赖而改选此项」，由 `.skill-lock.json` 托管时显示「由 `.skill-lock.json` 托管」。纯挂载组（无重复副本）只展示各客户端的挂载关系，不提供移除操作。
   - 副本的释放量显示：`预计释放 X`；有硬链接共享时追加「其中 Y 与其他路径共享，移除后不会释放」。
   - 依赖缺失的 Skill 行（M2）显示「依赖缺失：`<bin>`」徽标。
 - **MCP Tab**（M2）：
   - 列表：名称 + transport 徽标 + 来源客户端 chips + 判定徽标 + 原因。
   - 展开详情：command / 脱敏后的 args / 脱敏后的 URL / env 键名 / header 键名（值永不显示）/ 配置文件路径。
-- **底部操作栏**（M1.5 启用；M1 无清理操作栏）：`清理 N 项重复副本与悬空链接（预计释放 X）` → 预览 → 确认弹窗（复用 `TrashConfirmationModal`，列出全部路径，并提示「未纳入盘点的项目级符号链接无法自动检测」）。
+- **底部操作栏**（M1.5 启用；M1 无清理操作栏）：`清理已勾选的 N 项（预计释放 X）` → 调 `inventory.preview({ entryIds })` → 确认弹窗（复用 `TrashConfirmationModal`，列出 `plan.removals[]` 全部路径；若 `plan.skipped[]` 非空，单独列出「以下 N 项将被安全策略拦截，不会移除」及原因；并提示「未纳入盘点的项目级符号链接无法自动检测」）→ `inventory.execute({ token })` → 刷新快照。零勾选时按钮禁用。`preview` 返回 `invalidParams`（某 ID 已不再 `removable`）时提示「盘点结果已变化，请刷新」。
 
 ### 7.3 动作
 
@@ -445,7 +474,8 @@ core 从自身盘点条目按 **ID** 派生 `CleanableItem`（不接受前端传
 
 | 威胁 | 防线 |
 |---|---|
-| 前端被劫持，尝试传任意路径 | 执行只接受 ID；路径由 core 从自身盘点派生 |
+| 前端被劫持，尝试传任意路径或任意 ID | 执行只接受 token；token 绑定 `revision` + 精确 `entryIds`；`preview` 只接受快照内 `removable == true` 的 ID，路径由 core 从自身快照派生 |
+| 调用方伪造 `.skillMount` 根 | 合法根集合由 `SafetyGuard` 持有、`SidecarServer` 注入，`validateTarget` 不接受调用方传根；空集 fail-closed |
 | 恶意 / 写错的插件包把 skills 根指向敏感或无关目录 | 结构 + 命名 + 位置三道闸（§2.1）；任一不过整个源丢弃；执行时 `.skillMount` 只对**通过校验的根**的直接子项放行 |
 | 移除非候选条目 | 候选资格由 core 判定（§3.6），前端无法扩大范围 |
 | 扫描后条目被替换 | `FileCleanupSnapshot` 根身份 + 内容摘要复核 |
@@ -489,9 +519,17 @@ Sources/AICleanerCore/Inventory/
 
 ### 9.4 SafetyGuard（M1.5；M1 不修改 `SafetyGuard`）
 
-- `RuleSafetyProfile` 新增 `.skillMount`（仅 macOS / Linux 生效；Windows 仍走原有 `reparseProtected` 拒绝）；`validateTarget` 对该档位放行"通过校验的 skills 根的直接子项"的**悬空**链接，目标仍过 `validateHardProtection`。**校验通过的根集合由 core 在盘点时计算并持有**，`SafetyGuard` 不接受调用方直接传入根路径——否则任何调用方都能自己声明一个根。
+- `RuleSafetyProfile` 新增 `.skillMount`（仅 macOS / Linux 生效；Windows 仍走原有 `reparseProtected` 拒绝）。
+- `SafetyGuard` 新增 `skillMountRoots: Set<String>`（规范化路径，默认空集），`init` 带默认参数不影响现有调用方；提供 `withSkillMountRoots(_:)` 返回重建实例（`SafetyGuard` 是 `struct`，重建而非原地改）。**校验通过的根集合由 core 在盘点时计算并持有**，`validateTarget` 不接受调用方直接传入根路径——否则任何调用方都能自己声明一个根。
+- `validateTarget` 对 `.skillMount` 档位的处理顺序：
+  1. Windows → 立即 `.blocked("safety.windows.reparseProtected")`（与现有 `validateNode` 一致，不放宽）；
+  2. 节点不是符号链接 → 按原规则处理（`.skillMount` 对真实目录不生效，真实目录副本走 `.standard`）；
+  3. 链接父目录规范化后不在 `skillMountRoots` 中 → `.blocked("safety.skillMount.outsideRoot")`；
+  4. `platform.readLink(at:)` 为 nil 或目标仍存在（不是悬空）→ `.blocked("safety.skillMount.notDangling")`；
+  5. 解析后的目标路径过 `validateHardProtection`：命中系统凭据目录（`.ssh`、`.gnupg`、Keychains）或 socket 等节点 → 拒绝；
+  6. 以上全过 → `.allowed`（跳过 `symlinkOutside` 检查，因为移除的是链接本身，不跟随）。
 - `validateTargetRecursively` 对非目录根直接返回 `.allowed`（现有行为，无需改）。
-- `SafetyGuardTests` 补：`.skillMount` 放行 macOS/Linux 根内悬空链接、拒绝根外链接、拒绝指向存活目标的链接、拒绝目标命中系统凭据目录、Windows 上始终拒绝。
+- `SafetyGuardTests` 补：`.skillMount` 放行 macOS/Linux 根内悬空链接、拒绝根外链接、拒绝指向存活目标的链接、拒绝目标命中系统凭据目录、`skillMountRoots` 为空时拒绝、Windows 上始终拒绝、`.skillMount` 对真实目录不生效（走原规则）。
 
 ### 9.5 数据源声明的触点
 
@@ -507,6 +545,12 @@ Sources/AICleanerCore/Inventory/
 ### 9.6 Sidecar
 
 `SidecarServer.swift`：M1 增加 `inventory.list`、`inventory.resolvePath` 与最近快照/revision 状态；M1.5 增加 `inventory.preview` / `inventory.execute` 与待执行令牌/服务端方案快照。
+
+M1.5 具体状态与生命周期：
+
+- `listInventory()` 成功后，用本次 `InventorySourceCatalog.resolve` 得到的 `accepted` 源（`kind == .skillsRoot`，且 `allowsCleanup == true`）重建 `SafetyGuard`（`withSkillMountRoots`），并同步重建持有该 guard 的 `TrashCleaner`。根集合与 `inventorySnapshot` 严格同时更新。
+- 新增 `private var inventoryPreview: InventoryPreview?`（`token`、`revision`、`sortedEntryIDs`、`plan`、预览时捕获的快照/哈希）。`inventory.preview` 写入；`inventory.execute` 读取后立即清空（无论成败）；`listInventory()` 开头也清空（新快照使旧方案失效）。`isIdle()` 条件追加 `inventoryPreview == nil`。
+- `inventory.execute` 归入 Rust host 的 180 秒超时档（与 `trash.execute` 同档）。
 
 ### 9.7 协议
 
@@ -557,10 +601,10 @@ apps/desktop/src/i18n/dtoLocalizers.ts
   - `SkillDependencyCheckerTests`（M2）：`requires.bins` 存在 / 缺失 / 未声明。
   - `MCPSConfigReaderTests`（M2）：各格式 fixture、JSONC 注释/尾逗号、TOML 点号引号、env/headers 值不泄漏、**`args` 密钥参数与 URL query/userinfo 脱敏**。
   - `MCPHealthEvaluatorTests`（M2）：命令存在/缺失、缓存命中/未命中、`unknown` 回退、绝不 spawn 非白名单进程。
-  - `InventoryCleanerTests`（M1.5）：方案复核各失败分支、macOS/Linux 悬空链接只移除链接自身、Windows 上悬空链接被拒绝、指向存活目标的链接被 `SafetyGuard` 拒绝、保留项消失时中止。
-- **Sidecar 测试**（`SidecarFlowTests.swift`）：M1 覆盖 `inventory.list`（含 `unlinkedMounts`）与 `inventory.resolvePath`；M1.5 覆盖 `inventory.preview`/`execute` 的参数校验、令牌绑定、revision 不匹配、执行后令牌清空。
+  - `InventoryCleanerTests`（M1.5）：`preview` 拒绝非 `removable` ID / 未知 ID / 空 / 重复 ID；顶层软保护预检把命中者放进 `skipped[]` 且不计入 `totalBytes`；A 类复核（revision 不符、保留项消失、依赖数变 0→N）整批抛 `invalidConfirmation` 且**零文件移动**；B 类复核（哈希变、悬空链接目标变活、类型变）只跳过该条其余继续；macOS/Linux 悬空链接只移除链接自身且目标（若中途出现）不受影响；Windows 上悬空链接被拒绝；指向存活目标的链接被 `SafetyGuard` 拒绝；执行后写入 `CleanupHistoryStore` 记录（`kind: .cleanup`）。
+- **Sidecar 测试**（`SidecarFlowTests.swift`）：M1 覆盖 `inventory.list`（含 `unlinkedMounts`）与 `inventory.resolvePath`；M1.5 覆盖 `inventory.preview`/`execute` 的参数校验（额外字段 / 空 `entryIds` / 非 removable ID）、令牌绑定（错 token、重复执行、`list` 后旧 token 失效）、revision 不匹配、执行后令牌清空、`isIdle()` 在有待执行预览时为 false、真实沙箱里悬空链接与重复副本被移入 mock trash 且保留项完好。
 - **协议测试**：`protocol.test.ts` 校验 fixture + Rust whitelist 同步（M1：43 → 45；M1.5：45 → 47）。
-- **前端**：`InventoryView.test.tsx`（筛选、分组、保留切换、确认弹窗路径列表）；`bilingualViews.test.tsx`；`Sidebar.test.tsx` 更新导航顺序。
+- **前端**：`InventoryView.test.tsx`（筛选、分组、勾选候选、底部操作栏计数与字节、确认弹窗列出 `removals[]` 路径与 `skipped[]` 原因、执行后刷新快照、零勾选时按钮禁用）；`bilingualViews.test.tsx`；`Sidebar.test.tsx` 更新导航顺序。
 - **E2E**：`sidecar-bridge.mjs` 补 whitelist；沙箱内种 skills 根与 MCP 配置；`1020×660` 布局断言。
 - **验证命令**：`generate-built-in-rules.py --check`、`swift test`、`npm run typecheck && npm test && npm run build`、`cargo test`、`npm run test:e2e`。
 
@@ -577,6 +621,10 @@ apps/desktop/src/i18n/dtoLocalizers.ts
 | 7 | 盘点源写死在代码里，还是走配置 | **走配置**。新增清单字段 `inventory`，按操作系统声明；内置客户端与第三方 Client Pack 共用同一字段与校验（§2.1）。开放给第三方是因为它只声明「读哪些路径」，不改变任何保护规则；恶意包由三道闸拦下 |
 | 8 | M1 是否拆分为只读盘点与清理两阶段 | **拆分**：M1 只做只读盘点（`inventory.list` + `inventory.resolvePath`，零删除风险）；M1.5 再做统一清理与 `.skillMount`（单独评审） |
 | 9 | 被 `.skill-lock.json` 托管的实体 | 标记 `managedByLock`，不进移除候选，避免与外部 CLI 打架（§3.5） |
+| 10 | **M1.5**：`inventory.preview` 接收 `candidateIds + keepRule` 还是只接收快照内 `removable` 的 `entryIds` | **只接收 `entryIds`**。保留策略在 `list` 时一次算定，`preview` 不重算，保证列表展示与确认弹窗永远是同一份计算结果；非 `removable` ID 整个请求拒绝。`keepRule` 切换是独立 UI 功能，留待以后加到 `list` 参数（§5.2） |
+| 11 | **M1.5**：`.skillMount` 的合法根集合放哪 | **`SafetyGuard.skillMountRoots`**，由 `SidecarServer` 在每次 `list` 成功后用 `InventorySourceCatalog` 结果重建，与快照同生命周期；空集 fail-closed；`validateTarget` 不接受调用方传根（§5.5 / §9.4） |
+| 12 | **M1.5**：Skill 目录容易命中软保护，要不要放宽 | **不放宽**。`preview` 做顶层预检把命中者列进 `plan.skipped[]`，执行时 `TrashCleaner` 递归检查仍是防线；预检通过但执行时被拦的走「跳过继续」（§5.5） |
+| 13 | **M1.5**：执行前复核失败是整批中止还是逐条跳过 | **按性质分两类**：方案前提失效（revision 不符 / 保留项消失 / 依赖数变）→ 整批中止且零移动；单条漂移（哈希 / 目标 / 类型 / 位置变）→ 跳过该项其余继续，与 `TrashCleaner` 逐条语义一致（§5.4） |
 
 ### 关于第 5 条的解释
 

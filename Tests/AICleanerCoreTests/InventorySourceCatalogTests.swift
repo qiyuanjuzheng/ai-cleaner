@@ -472,4 +472,37 @@ final class InventorySourceCatalogTests: XCTestCase {
         let extraClaudeSkills = claudeSkills.first { PlatformPath.normalize($0.url) == "\(home)/.claude-extra/skills" }
         XCTAssertEqual(extraClaudeSkills?.trust, .officialRegistry)
     }
+
+    // MARK: - Canonical Deduplication Across Symlinked Client Roots
+
+    func testSymlinkedClientRootDeduplicatesPhysicalSkillsRoot() throws {
+        #if os(Windows)
+        throw XCTSkip("POSIX symlinked ancestor test")
+        #else
+        let claudeDir = try sandbox.createDirectory(relativeToHome: ".claude")
+        _ = try sandbox.createDirectory(relativeToHome: ".claude/skills/shared-skill")
+        let cursorLink = sandbox.homeURL.appendingPathComponent(".cursor", isDirectory: false)
+        try FileManager.default.createSymbolicLink(atPath: cursorLink.path, withDestinationPath: claudeDir.path)
+
+        let result = InventorySourceCatalog.resolve(
+            platform: macPlatform,
+            safetyGuard: macSafetyGuard,
+            disabledBuiltInIDs: [],
+            plugins: []
+        )
+
+        let canonicalTarget = PlatformPath.comparisonKey(
+            PlatformPath.normalize(macPlatform.resolveSymlinks(at: claudeDir.appendingPathComponent("skills", isDirectory: true))),
+            caseInsensitive: macPlatform.pathsAreCaseInsensitive
+        )
+        let matching = result.accepted.filter { source in
+            source.kind == .skillsRoot
+                && PlatformPath.comparisonKey(
+                    PlatformPath.normalize(macPlatform.resolveSymlinks(at: source.url)),
+                    caseInsensitive: macPlatform.pathsAreCaseInsensitive
+                ) == canonicalTarget
+        }
+        XCTAssertEqual(matching.count, 1, "Symlinked ancestor roots pointing to the same physical skills dir must deduplicate to one source")
+        #endif
+    }
 }

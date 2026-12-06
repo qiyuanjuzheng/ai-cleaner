@@ -49,12 +49,20 @@ public struct SafetyGuard: Sendable {
     private let clientHomeSubtrees: [String]
     private let cachesPathPrefixes: [String]
     private let lowerCachesPathPrefixes: [String]
+    /// 已通过三道闸校验的 skills 根（规范化比较键）。仅 `.skillMount` 档位读取；由 `SidecarServer` 在盘点后注入，
+    /// `validateTarget` 不接受调用方传入根路径。空集时 `.skillMount` 对所有链接 fail-closed。
+    private let skillMountRoots: Set<String>
 
-    public init(platform: any PlatformAdapter = HostPlatformAdapter.shared, homeDirectory: URL? = nil) {
+    public init(
+        platform: any PlatformAdapter = HostPlatformAdapter.shared,
+        homeDirectory: URL? = nil,
+        skillMountRoots: Set<String> = []
+    ) {
         self.platform = platform
         let resolvedInput = (homeDirectory ?? platform.homeDirectory).standardizedFileURL
         self.homeDirectory = resolvedInput
         self.platformPolicy = PlatformSafetyPolicy(platform: platform, home: resolvedInput)
+        self.skillMountRoots = skillMountRoots
 
         self.clientHomeRoots = Self.blockedExactUserRoots + BuiltInDataProtection.paths(kind: .homeCleanupRoot)
         self.clientHomeSubtrees = BuiltInDataProtection.paths(kind: .homeProtectedSubtree).map { $0.lowercased() }
@@ -65,6 +73,31 @@ public struct SafetyGuard: Sendable {
         self.lowerHomePathVariants = Set(self.homePathVariants.map { $0.lowercased() })
         self.cachesPathPrefixes = Array(self.homePathVariants).map { "\($0)/Library/Caches/" }
         self.lowerCachesPathPrefixes = Array(self.lowerHomePathVariants).map { "\($0)/library/caches/" }
+    }
+
+    /// 返回替换了 skills 根集合的重建实例。`SafetyGuard` 是不可变值类型，重建而非原地修改。
+    public func withSkillMountRoots(_ roots: Set<String>) -> SafetyGuard {
+        SafetyGuard(platform: platform, homeDirectory: homeDirectory, skillMountRoots: roots)
+    }
+
+    /// 从已校验的盘点源派生 `.skillMount` 合法根集合：只取 `skillsRoot` 且 `allowsCleanup` 的源。
+    /// 同时录入原始路径和 `normalizeTempPath` 规范化路径（如 macOS `/tmp` → `/private/tmp`），避免祖先符号链接导致根比对失配。
+    public static func skillMountRootKeys(
+        from sources: [ResolvedInventorySource],
+        platform: any PlatformAdapter
+    ) -> Set<String> {
+        var keys = Set<String>()
+        for source in sources where source.kind == .skillsRoot && source.allowsCleanup {
+            keys.insert(PlatformPath.comparisonKey(
+                PlatformPath.normalize(source.url),
+                caseInsensitive: platform.pathsAreCaseInsensitive
+            ))
+            keys.insert(PlatformPath.comparisonKey(
+                PlatformPath.normalize(Self.normalizeTempPath(source.url, platform: platform)),
+                caseInsensitive: platform.pathsAreCaseInsensitive
+            ))
+        }
+        return keys
     }
 
     /// 校验内置规则在展开子会话或子项时的容器目录本身是否安全（严禁进入系统核心目录或隐私敏感子树，
@@ -235,6 +268,13 @@ public struct SafetyGuard: Sendable {
         let pathCheck = validateBasePath(url, allowHomeSubdirectoryRoots: false, allowUserOverride: allowUserOverride)
         guard pathCheck.isAllowed else { return pathCheck }
 
+        if safetyProfile == .skillMount {
+            return validateSkillMountTarget(url, allowUserOverride: allowUserOverride)
+        }
+        if safetyProfile == .skillCopy {
+            return validateSkillCopyTarget(url)
+        }
+
         let identity = try? platform.identity(at: url)
         if let identity {
             let inspection = validateNode(at: url, identity: identity)
@@ -282,6 +322,116 @@ public struct SafetyGuard: Sendable {
             : validateSoftProtection(url: url, isDirectory: isDirectory)
     }
 
+    /// `.skillMount` 档位：只放行「已校验 skills 根的直接子项」且「目标不存在」的符号链接本身。其余一律按原规则。
+    private func validateSkillMountTarget(_ url: URL, allowUserOverride: Bool) -> SafetyDecision {
+        // 1. Windows 不放宽重解析点保护。
+        if platform.platform == .windows {
+            if let identity = try? platform.identity(at: url), identity.kind.isLinkOrReparsePoint {
+                return .blocked("Windows 符号链接或重解析点受保护", key: "safety.windows.reparseProtected")
+            }
+            return validateTarget(url, allowUserOverride: allowUserOverride, safetyProfile: .standard)
+        }
+
+        // 2. 链接父目录必须在已校验的根集合内。
+        let parentURL = url.deletingLastPathComponent()
+        let rawParentKey = PlatformPath.comparisonKey(
+            PlatformPath.normalize(parentURL),
+            caseInsensitive: platform.pathsAreCaseInsensitive
+        )
+        let normParentKey = PlatformPath.comparisonKey(
+            PlatformPath.normalize(Self.normalizeTempPath(parentURL, platform: platform)),
+            caseInsensitive: platform.pathsAreCaseInsensitive
+        )
+        guard skillMountRoots.contains(rawParentKey) || skillMountRoots.contains(normParentKey) else {
+            return .blocked("符号链接不在已校验的 skills 根内", key: "safety.skillMount.outsideRoot")
+        }
+
+        guard let identity = try? platform.identity(at: url), identity.kind == .symlink else {
+            // 不是符号链接：`.skillMount` 对真实目录不生效，走原规则。
+            return validateTarget(url, allowUserOverride: allowUserOverride, safetyProfile: .standard)
+        }
+
+        // 3. 只放行悬空链接（readlink 目标显式返回 notFound，不把 accessDenied/ioError 误判为悬空）。
+        guard let rawTarget = platform.readLink(at: url), !rawTarget.isEmpty else {
+            return .blocked("无法读取符号链接目标", key: "safety.skillMount.notDangling")
+        }
+        let resolvedTarget = Self.resolveSingleHopLinkTarget(rawTarget: rawTarget, linkURL: url)
+        do {
+            _ = try platform.identity(at: resolvedTarget)
+            return .blocked("符号链接目标仍然存在，不是悬空链接", key: "safety.skillMount.notDangling")
+        } catch PlatformFileError.notFound {
+            // genuinely dangling
+        } catch {
+            return .blocked("无法验证符号链接目标状态", key: "safety.skillMount.notDangling")
+        }
+
+        // 4. 目标路径仍过硬保护（凭据目录、socket 等）。
+        let hardCheck = validateHardProtection(path: PlatformPath.normalize(resolvedTarget))
+        if !hardCheck.isAllowed { return hardCheck }
+
+        return .allowed
+    }
+
+    /// 解析单跳相对/绝对链接目标（不递归展开），与 `SkillInventoryScanner.resolveSingleHopTarget` 语义一致。
+    static func resolveSingleHopLinkTarget(rawTarget: String, linkURL: URL) -> URL {
+        let normalizedTarget: String
+        if PlatformPath.isAbsolute(rawTarget) {
+            normalizedTarget = PlatformPath.normalize(rawTarget)
+        } else {
+            let parentNorm = PlatformPath.normalize(linkURL.deletingLastPathComponent())
+            let joined = parentNorm.hasSuffix("/") ? "\(parentNorm)\(rawTarget)" : "\(parentNorm)/\(rawTarget)"
+            normalizedTarget = PlatformPath.normalize(joined)
+        }
+        return URL(fileURLWithPath: normalizedTarget).standardizedFileURL
+    }
+
+    /// `.skillCopy` 档位：只放行位于已校验 `skillMountRoots` 内的直接真实目录（绝不放行链接/重解析点）。
+    /// 保留全部硬保护与节点检查，仅跳过面向缓存扫描的软保护文件名。
+    private func validateSkillCopyTarget(_ url: URL) -> SafetyDecision {
+        let parentURL = url.deletingLastPathComponent()
+        let parentKey = PlatformPath.comparisonKey(
+            PlatformPath.normalize(parentURL),
+            caseInsensitive: platform.pathsAreCaseInsensitive
+        )
+        let normalizedParentKey = PlatformPath.comparisonKey(
+            PlatformPath.normalize(SafetyGuard.normalizeTempPath(parentURL, platform: platform)),
+            caseInsensitive: platform.pathsAreCaseInsensitive
+        )
+        guard skillMountRoots.contains(parentKey) || skillMountRoots.contains(normalizedParentKey) else {
+            return .blocked("目录不在已校验的 skills 根内", key: "safety.skillCopy.outsideRoot")
+        }
+        guard let identity = try? platform.identity(at: url) else {
+            return .blocked("无法验证技能目录状态", key: "safety.skillCopy.notDirectory")
+        }
+        if identity.kind.isLinkOrReparsePoint {
+            if platform.platform == .windows {
+                return .blocked("Windows 符号链接或重解析点受保护", key: "safety.windows.reparseProtected")
+            }
+            return .blocked("不允许将符号链接作为技能目录副本清理", key: "safety.skillCopy.symlinkBlocked")
+        }
+        let inspection = validateNode(at: url, identity: identity, safetyProfile: .skillCopy)
+        guard inspection.isAllowed else { return inspection }
+        guard identity.kind == .directory else {
+            return .blocked("仅允许清理真实技能目录副本", key: "safety.skillCopy.notDirectory")
+        }
+        return validateHardProtection(path: PlatformPath.normalize(url))
+    }
+
+    /// 校验单个文件或子目录是否命中硬保护或受保护数据库文件（供 `.skillCopy` 预检与后代校验使用）
+    public func validateSkillCopyEntry(url: URL, isDirectory: Bool) -> SafetyDecision {
+        let hardCheck = validateHardProtection(path: PlatformPath.normalize(url))
+        guard hardCheck.isAllowed else { return hardCheck }
+        if !isDirectory {
+            let fileName = PlatformPath.lastPathComponent(PlatformPath.normalize(url))
+            let lowerName = fileName.lowercased()
+            let ext = PlatformPath.pathExtension(Self.databaseBaseName(lowerName))
+            if Self.protectedDatabaseExtensions.contains(ext) {
+                return .blocked("受保护的数据库文件：\(fileName)", key: "safety.protectedDatabaseFile", params: ["name": .string(fileName)])
+            }
+        }
+        return .allowed
+    }
+
     /// 校验单个文件或子目录的名称与扩展名是否属于受保护资产
     public func validateEntry(url: URL, isDirectory: Bool) -> SafetyDecision {
         let hardCheck = validateHardProtection(path: PlatformPath.normalize(url))
@@ -316,6 +466,9 @@ public struct SafetyGuard: Sendable {
                 path: PlatformPath.normalize(url),
                 allowUserOverride: inBuildArtifact
             )
+        }
+        if safetyProfile == .skillCopy {
+            return validateSkillCopyEntry(url: url, isDirectory: identity.kind == .directory)
         }
         if allowUserOverride || safetyProfile == .ephemeralWorkspace {
             return validateHardProtection(path: PlatformPath.normalize(url), allowUserOverride: true)

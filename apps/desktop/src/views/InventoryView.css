@@ -598,12 +598,213 @@
   }
 }
 
+.inventory-check-input {
+  flex-shrink: 0;
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--chart-4);
+}
+
+.inventory-cleanup-bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  padding: 10px 20px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.inventory-cleanup-stale {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-review);
+  min-width: 0;
+}
+
+.inventory-cleanup-submit {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--fill-risk) 45%, transparent);
+  background: color-mix(in srgb, var(--fill-risk) 16%, var(--surface-1));
+  color: var(--text-risk);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: opacity var(--dur-hover) ease, transform var(--dur-hover) ease;
+}
+
+.inventory-cleanup-submit:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.inventory-cleanup-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--text-primary) 20%, transparent);
+  opacity: 0;
+  animation: inventory-cleanup-fade-in 160ms ease-out forwards;
+}
+
+.inventory-cleanup-dialog {
+  max-width: 640px;
+  width: calc(100% - 48px);
+  max-height: calc(100vh - 96px);
+  overflow: auto;
+  padding: 20px 24px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  transform: translateY(8px);
+  animation: inventory-cleanup-rise 160ms ease-out forwards;
+}
+
+.inventory-cleanup-dialog-title {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.inventory-cleanup-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.inventory-cleanup-paths,
+.inventory-cleanup-skipped {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.inventory-cleanup-path-item,
+.inventory-cleanup-skipped-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-1);
+  font-size: 11.5px;
+  min-width: 0;
+}
+
+.inventory-cleanup-skipped-item {
+  flex-direction: column;
+  gap: 3px;
+  border-color: color-mix(in srgb, var(--fill-review) 36%, transparent);
+  background: color-mix(in srgb, var(--fill-review) 10%, var(--surface-1));
+}
+
+.inventory-cleanup-path-text {
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.inventory-cleanup-path-bytes {
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.inventory-cleanup-skipped-title {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-review);
+}
+
+.inventory-cleanup-skipped-reason {
+  font-size: 11px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.inventory-cleanup-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.inventory-cleanup-confirm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--fill-risk) 50%, transparent);
+  background: color-mix(in srgb, var(--fill-risk) 18%, var(--surface-1));
+  color: var(--text-risk);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.inventory-cleanup-confirm:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@keyframes inventory-cleanup-fade-in {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes inventory-cleanup-rise {
+  to {
+    transform: translateY(0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .inventory-spin {
     animation: none;
   }
-  .inventory-row-btn {
+  .inventory-row-btn,
+  .inventory-cleanup-submit {
     transition: none;
+  }
+  .inventory-cleanup-overlay,
+  .inventory-cleanup-dialog {
+    animation: none;
+    opacity: 1;
+    transform: none;
   }
 }
 

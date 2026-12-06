@@ -403,4 +403,49 @@ final class SkillInventoryScannerTests: XCTestCase {
         XCTAssertEqual(entity.name, "canon-locked")
         XCTAssertTrue(entity.managedByLock)
     }
+
+    // MARK: - 9. Frontmatter metadata.requires.bins
+
+    func testParseRequiresBinsReadsInlineArrayUnderMetadataRequires() {
+        let bins = SkillInventoryScanner.parseRequiresBins(frontmatterLines: [
+            "name: lark-approval",
+            "description: X",
+            "metadata:",
+            "  requires:",
+            "    bins: [\"lark-cli\", 'other-cli']",
+            "  cliHelp: \"lark-cli approval --help\"",
+        ])
+        XCTAssertEqual(bins, ["lark-cli", "other-cli"])
+    }
+
+    func testParseRequiresBinsIgnoresOtherShapes() {
+        XCTAssertEqual(SkillInventoryScanner.parseRequiresBins(frontmatterLines: ["requires:", "  bins: [\"x\"]"]), [])
+        XCTAssertEqual(SkillInventoryScanner.parseRequiresBins(frontmatterLines: ["metadata:", "  bins: [\"not-under-requires\"]"]), [])
+        XCTAssertEqual(SkillInventoryScanner.parseRequiresBins(frontmatterLines: ["metadata:", "  requires:", "    bins:", "      - a"]), [])
+        XCTAssertEqual(SkillInventoryScanner.parseRequiresBins(frontmatterLines: ["metadata:", "  requires:", "    bins: []"]), [])
+        XCTAssertEqual(SkillInventoryScanner.parseRequiresBins(frontmatterLines: ["metadata:", "  requires:", "    bins: [\"/usr/bin/x\", \"a\\\\b\", \"ok\"]"]), ["ok"])
+        XCTAssertEqual(SkillInventoryScanner.parseRequiresBins(frontmatterLines: []), [])
+    }
+
+    func testScanExposesRequiresBinsByEntryID() throws {
+        let skillDir = try sandbox.createDirectory(relativeToHome: ".agents/skills/lark-thing")
+        try Data("""
+        ---
+        name: lark-thing
+        metadata:
+          requires:
+            bins: ["lark-cli"]
+        ---
+        # body
+        """.utf8).write(to: skillDir.appendingPathComponent("SKILL.md"))
+        let source = ResolvedInventorySource(
+            sourceID: "s1", clientID: "agents", kind: .skillsRoot,
+            url: sandbox.homeURL.appendingPathComponent(".agents/skills", isDirectory: true),
+            trust: .builtIn, allowsCleanup: true
+        )
+        let output = SkillInventoryScanner.scan(sources: [source], platform: platform)
+        XCTAssertEqual(output.entities.count, 1)
+        XCTAssertEqual(output.requiresBinsByEntryID[output.entities[0].entryID], ["lark-cli"])
+        XCTAssertEqual(output.entities[0].depsMissing, [], "scanner 本身不探测，depsMissing 保持空")
+    }
 }

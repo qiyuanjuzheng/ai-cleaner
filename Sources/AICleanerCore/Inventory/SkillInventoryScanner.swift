@@ -9,15 +9,19 @@ public struct SkillScanOutput: Equatable, Sendable {
     public let entities: [SkillEntity]
     public let unlinkedMounts: [UnlinkedSkillMount]
     public let sourceStatuses: [String: InventorySourceStatus]
+    /// entryID → frontmatter `metadata.requires.bins`（已清洗）。scanner 不探测，只负责解析。
+    public let requiresBinsByEntryID: [String: [String]]
 
     public init(
         entities: [SkillEntity],
         unlinkedMounts: [UnlinkedSkillMount],
-        sourceStatuses: [String: InventorySourceStatus]
+        sourceStatuses: [String: InventorySourceStatus],
+        requiresBinsByEntryID: [String: [String]] = [:]
     ) {
         self.entities = entities
         self.unlinkedMounts = unlinkedMounts
         self.sourceStatuses = sourceStatuses
+        self.requiresBinsByEntryID = requiresBinsByEntryID
     }
 }
 
@@ -51,6 +55,7 @@ public enum SkillInventoryScanner {
         let name: String?
         let description: String?
         let version: String?
+        let requiresBins: [String]
     }
 
     private struct HashEntry {
@@ -109,6 +114,7 @@ public enum SkillInventoryScanner {
         var pendingMounts: [PendingMount] = []
         var unlinkedMounts: [UnlinkedSkillMount] = []
         var metricsCache: [DirMetricsCacheKey: DirMetrics] = [:]
+        var requiresBinsByEntryID: [String: [String]] = [:]
 
         for source in sources where source.kind == .skillsRoot {
             if isCancelled() {
@@ -160,7 +166,7 @@ public enum SkillInventoryScanner {
                 switch childIdentity.kind {
                 case .directory:
                     discoveredCount += 1
-                    let entity = buildSkillEntity(
+                    let built = buildSkillEntity(
                         dirURL: childURL,
                         dirIdentity: childIdentity,
                         sourceID: source.sourceID,
@@ -173,10 +179,11 @@ public enum SkillInventoryScanner {
                         metricsCache: &metricsCache,
                         isCancelled: isCancelled
                     )
-                    if recordIndexByKey[entity.entityKey] == nil {
-                        recordIndexByKey[entity.entityKey] = records.count
+                    if recordIndexByKey[built.entity.entityKey] == nil {
+                        recordIndexByKey[built.entity.entityKey] = records.count
                     }
-                    records.append(EntityRecord(entity: entity, mounts: []))
+                    records.append(EntityRecord(entity: built.entity, mounts: []))
+                    requiresBinsByEntryID[built.entity.entryID] = built.requiresBins
 
                 case .symlink, .reparsePoint:
                     discoveredCount += 1
@@ -303,7 +310,7 @@ public enum SkillInventoryScanner {
             } else {
                 // Target is a valid real directory outside any declared skillsRoot.
                 // Surface it as an entity with allowsCleanup: false so the mount is preserved safely.
-                let externalEntity = buildSkillEntity(
+                let built = buildSkillEntity(
                     dirURL: pending.targetURL,
                     dirIdentity: pending.targetIdentity,
                     sourceID: pending.mount.sourceID,
@@ -318,7 +325,8 @@ public enum SkillInventoryScanner {
                 )
                 let newIndex = records.count
                 recordIndexByKey[pending.targetKey] = newIndex
-                records.append(EntityRecord(entity: externalEntity, mounts: [pending.mount]))
+                records.append(EntityRecord(entity: built.entity, mounts: [pending.mount]))
+                requiresBinsByEntryID[built.entity.entryID] = built.requiresBins
             }
         }
 
@@ -348,6 +356,7 @@ public enum SkillInventoryScanner {
                 mounts: sortedMounts,
                 dependentMountCount: sortedMounts.count,
                 depsMissing: e.depsMissing,
+                depsUnknown: e.depsUnknown,
                 removable: e.removable
             )
         }.sorted { lhs, rhs in
@@ -367,7 +376,8 @@ public enum SkillInventoryScanner {
         return SkillScanOutput(
             entities: finalEntities,
             unlinkedMounts: sortedUnlinked,
-            sourceStatuses: sourceStatuses
+            sourceStatuses: sourceStatuses,
+            requiresBinsByEntryID: requiresBinsByEntryID
         )
     }
 
@@ -385,7 +395,7 @@ public enum SkillInventoryScanner {
         platform: any PlatformAdapter,
         metricsCache: inout [DirMetricsCacheKey: DirMetrics],
         isCancelled: () -> Bool
-    ) -> SkillEntity {
+    ) -> (entity: SkillEntity, requiresBins: [String]) {
         let normalizedPath = PlatformPath.normalize(dirURL)
         let entryID = makeEntryID(clientID: clientID, normalizedPath: normalizedPath)
         let entityKey = SkillEntityKey(
@@ -426,24 +436,27 @@ public enum SkillInventoryScanner {
         let managedByLock = isUnderAgentsSkills
             && (lockSkillNames.contains(dirName) || lockSkillNames.contains(name))
 
-        return SkillEntity(
-            entryID: entryID,
-            sourceID: sourceID,
-            clientID: clientID,
-            entityKey: entityKey,
-            name: name,
-            description: frontmatter.description,
-            version: frontmatter.version,
-            path: normalizedPath,
-            sizeBytes: metrics.sizeBytes,
-            reclaimableBytes: metrics.reclaimableBytes,
-            sharedBytes: metrics.sharedBytes,
-            fileCount: metrics.fileCount,
-            modifiedAt: dirIdentity.modifiedAt,
-            contentHash: metrics.contentHash,
-            trust: trust,
-            allowsCleanup: allowsCleanup,
-            managedByLock: managedByLock
+        return (
+            SkillEntity(
+                entryID: entryID,
+                sourceID: sourceID,
+                clientID: clientID,
+                entityKey: entityKey,
+                name: name,
+                description: frontmatter.description,
+                version: frontmatter.version,
+                path: normalizedPath,
+                sizeBytes: metrics.sizeBytes,
+                reclaimableBytes: metrics.reclaimableBytes,
+                sharedBytes: metrics.sharedBytes,
+                fileCount: metrics.fileCount,
+                modifiedAt: dirIdentity.modifiedAt,
+                contentHash: metrics.contentHash,
+                trust: trust,
+                allowsCleanup: allowsCleanup,
+                managedByLock: managedByLock
+            ),
+            frontmatter.requiresBins
         )
     }
 
@@ -606,12 +619,12 @@ public enum SkillInventoryScanner {
     private static func parseFrontmatter(in dirURL: URL, platform: any PlatformAdapter) -> FrontmatterMetadata {
         let skillMDURL = dirURL.appendingPathComponent("SKILL.md", isDirectory: false)
         guard let reader = platform.openReadOnlyRegularFile(at: skillMDURL) else {
-            return FrontmatterMetadata(name: nil, description: nil, version: nil)
+            return FrontmatterMetadata(name: nil, description: nil, version: nil, requiresBins: [])
         }
 
         let rawData = readAllData(from: reader, maxBytes: maxFrontmatterBytes)
         guard !rawData.isEmpty else {
-            return FrontmatterMetadata(name: nil, description: nil, version: nil)
+            return FrontmatterMetadata(name: nil, description: nil, version: nil, requiresBins: [])
         }
 
         var text = String(decoding: rawData, as: UTF8.self)
@@ -624,7 +637,7 @@ public enum SkillInventoryScanner {
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
         guard let firstLine = lines.first,
               firstLine.trimmingCharacters(in: .whitespaces) == "---" else {
-            return FrontmatterMetadata(name: nil, description: nil, version: nil)
+            return FrontmatterMetadata(name: nil, description: nil, version: nil, requiresBins: [])
         }
 
         var frontmatterLines: [Substring] = []
@@ -639,7 +652,7 @@ public enum SkillInventoryScanner {
         }
 
         guard foundClosingDelimiter else {
-            return FrontmatterMetadata(name: nil, description: nil, version: nil)
+            return FrontmatterMetadata(name: nil, description: nil, version: nil, requiresBins: [])
         }
 
         var name: String?
@@ -672,7 +685,81 @@ public enum SkillInventoryScanner {
             }
         }
 
-        return FrontmatterMetadata(name: name, description: description, version: version)
+        return FrontmatterMetadata(
+            name: name,
+            description: description,
+            version: version,
+            requiresBins: parseRequiresBins(frontmatterLines: frontmatterLines)
+        )
+    }
+
+    /// 读取 `metadata.requires.bins` 行内数组。只追踪一层缩进关系：`requires:` 必须比 `metadata:` 深，`bins:` 必须比 `requires:` 深。
+    /// 块式列表不支持（返回空）。含路径分隔符的元素被丢弃——`bins` 的语义是命令名。
+    static func parseRequiresBins(frontmatterLines: [Substring]) -> [String] {
+        var metadataIndent: Int?
+        var requiresIndent: Int?
+
+        for line in frontmatterLines {
+            let indent = line.prefix(while: { $0 == " " || $0 == "\t" }).count
+            let content = String(line.drop(while: { $0 == " " || $0 == "\t" })).trimmedWhitespaceAndNewlines()
+            guard !content.isEmpty, !content.hasPrefix("#") else { continue }
+
+            if let metadata = metadataIndent, indent <= metadata {
+                metadataIndent = nil
+                requiresIndent = nil
+            } else if let requires = requiresIndent, indent <= requires {
+                requiresIndent = nil
+            }
+
+            if metadataIndent == nil {
+                if content == "metadata:" || content.hasPrefix("metadata:") {
+                    metadataIndent = indent
+                }
+                continue
+            }
+            guard let metadata = metadataIndent, indent > metadata else { continue }
+
+            if requiresIndent == nil {
+                if content.hasPrefix("requires:") {
+                    requiresIndent = indent
+                }
+                continue
+            }
+            guard let requires = requiresIndent, indent > requires else { continue }
+
+            if content.hasPrefix("bins:") {
+                let raw = String(content.dropFirst("bins:".count)).trimmedWhitespaceAndNewlines()
+                return parseInlineStringArray(raw).filter { !$0.isEmpty && !$0.contains("/") && !$0.contains("\\") }
+            }
+        }
+        return []
+    }
+
+    private static func parseInlineStringArray(_ raw: String) -> [String] {
+        var body = raw
+        if body.hasPrefix("["), body.hasSuffix("]") {
+            body = String(body.dropFirst().dropLast())
+        }
+        return body
+            .split(separator: ",")
+            .map { stripSurroundingQuotes(String($0).trimmedWhitespaceAndNewlines()).trimmedWhitespaceAndNewlines() }
+    }
+
+    private static func stripSurroundingQuotes(_ value: String) -> String {
+        var start = value.startIndex
+        var end = value.endIndex
+        while start < end && (value[start] == "\"" || value[start] == "'") {
+            start = value.index(after: start)
+        }
+        while end > start {
+            let prev = value.index(before: end)
+            if value[prev] == "\"" || value[prev] == "'" {
+                end = prev
+            } else {
+                break
+            }
+        }
+        return String(value[start..<end])
     }
 
     private static func stripMatchingQuotes(_ value: String) -> String {

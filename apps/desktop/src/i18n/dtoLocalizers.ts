@@ -370,15 +370,27 @@ export function localizeRejectedInventorySourceReason(
 }
 
 export function localizeMCPStatusReason(
-  server: Pick<MCPServerDTO, 'statusReason' | 'statusReasonMessage'>,
+  server: Pick<MCPServerDTO, 'statusReason' | 'statusReasonMessage' | 'command'>,
   translator: Translator<MessageKey>
 ): string | undefined {
-  if (!server.statusReason && !server.statusReasonMessage) return undefined;
-  if (translator.locale === 'zh-CN') return server.statusReason;
-  return (
-    translator.resolveLocalizedMessage(server.statusReasonMessage, server.statusReason ?? '') ||
-    undefined
-  );
+  const { t, hasKey, resolveLocalizedMessage } = translator;
+  const reason = server.statusReason;
+  if (!reason) return undefined;
+  const key = `inventory.reason.${reason}` as MessageKey;
+  if (hasKey(key)) {
+    return t(key, { launcher: server.command ?? '' });
+  }
+  if (server.statusReasonMessage) {
+    return resolveLocalizedMessage(server.statusReasonMessage, reason);
+  }
+  return reason;
+}
+
+export function localizeMCPStatus(
+  status: MCPServerDTO['status'],
+  translator: Translator<MessageKey>
+): string {
+  return translator.t(`inventory.mcp.status.${status}` as MessageKey);
 }
 
 export function localizeError(

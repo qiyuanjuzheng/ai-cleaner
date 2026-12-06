@@ -128,7 +128,7 @@
         "entryId", "sourceId", "clientId", "entityKey", "name", "path",
         "sizeBytes", "reclaimableBytes", "sharedBytes", "fileCount",
         "modifiedAt", "contentHash", "trust", "allowsCleanup", "managedByLock",
-        "mounts", "dependentMountCount", "depsMissing", "removable"
+        "mounts", "dependentMountCount", "depsMissing", "depsUnknown", "removable"
       ],
       "properties": {
         "entryId": { "type": "string", "minLength": 1 },
@@ -154,6 +154,10 @@
         },
         "dependentMountCount": { "$ref": "#/$defs/count" },
         "depsMissing": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "depsUnknown": {
           "type": "array",
           "items": { "type": "string" }
         },
@@ -189,7 +193,7 @@
       "type": "object",
       "required": [
         "entryId", "sourceId", "clientId", "name", "transport", "args",
-        "envKeys", "headerKeys", "scope", "configPath", "status"
+        "envKeys", "headerKeys", "scope", "configPath", "status", "commandOutsidePath"
       ],
       "properties": {
         "entryId": { "type": "string", "minLength": 1 },
@@ -216,7 +220,8 @@
         "configPath": { "type": "string", "minLength": 1 },
         "status": { "$ref": "#/$defs/mcpHealthStatus" },
         "statusReason": { "type": "string" },
-        "statusReasonMessage": { "$ref": "#/$defs/localizedMessageDTO" }
+        "statusReasonMessage": { "$ref": "#/$defs/localizedMessageDTO" },
+        "commandOutsidePath": { "type": "boolean" }
       },
       "additionalProperties": false
     },

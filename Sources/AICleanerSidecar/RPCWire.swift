@@ -495,6 +495,7 @@ enum RPCWire {
             "mounts": .array(entity.mounts.map(skillMount)),
             "dependentMountCount": .count(entity.dependentMountCount),
             "depsMissing": .array(entity.depsMissing.map(RPCValue.string)),
+            "depsUnknown": .array(entity.depsUnknown.map(RPCValue.string)),
             "removable": .bool(entity.removable)
         ]
         if let description = entity.description {
@@ -534,7 +535,8 @@ enum RPCWire {
             "headerKeys": .array(server.headerKeys.map(RPCValue.string)),
             "scope": .string(server.scope),
             "configPath": .string(server.configPath),
-            "status": .string(server.status.rawValue)
+            "status": .string(server.status.rawValue),
+            "commandOutsidePath": .bool(server.commandOutsidePath)
         ]
         if let command = server.command { fields["command"] = .string(command) }
         if let url = server.url { fields["url"] = .string(url) }

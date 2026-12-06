@@ -306,6 +306,7 @@ describe('RPC v1 schema and cross-language contract conformance', () => {
           ],
           dependentMountCount: 1,
           depsMissing: [],
+          depsUnknown: [],
           removable: false,
         },
       ],
@@ -335,9 +336,31 @@ describe('RPC v1 schema and cross-language contract conformance', () => {
           reclaimableBytes: 0,
         },
       ],
-      mcpServers: [],
+      mcpServers: [
+        {
+          entryId: 'mcp-1',
+          sourceId: 'src-mcp-1',
+          clientId: 'claude-code',
+          name: 'example',
+          transport: 'stdio',
+          command: 'npx',
+          args: ['some-pkg'],
+          envKeys: [],
+          headerKeys: [],
+          scope: 'user',
+          configPath: '/Users/demo/.claude.json',
+          status: 'unknown',
+          commandOutsidePath: false,
+        },
+      ],
     };
     expect(validateInventory(sampleSnapshot), JSON.stringify(validateInventory.errors)).toBe(true);
+
+    const missingOutsidePath = {
+      ...sampleSnapshot,
+      mcpServers: sampleSnapshot.mcpServers.map(({ commandOutsidePath: _omit, ...rest }) => rest),
+    };
+    expect(validateInventory(missingOutsidePath), JSON.stringify(validateInventory.errors)).toBe(false);
     expect(validateInventory({ path: '/Users/demo/.agents/skills/shared-skill' })).toBe(true);
     expect(validateInventory({ path: '' })).toBe(false);
   });

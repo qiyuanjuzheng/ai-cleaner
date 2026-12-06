@@ -6,6 +6,7 @@ import {
   localizeError,
   localizeFailureReason,
   localizeItem,
+  localizeMCPStatus,
   localizeMCPStatusReason,
   localizeProfileDescription,
   localizeProfileProtectedSummary,
@@ -445,5 +446,18 @@ describe('plugin locale catalog injection', () => {
 
     expect(localizeMCPStatusReason({}, tEn)).toBeUndefined();
     expect(localizeMCPStatusReason({ statusReason: '已断开' }, tZh)).toBe('已断开');
+    expect(localizeMCPStatusReason({ statusReason: 'packageNotCached', command: 'npx' }, tZh)).toBe(
+      'npx 缓存中没有此包，首次运行可能需要下载'
+    );
+    expect(localizeMCPStatusReason({ statusReason: 'packageNotCached', command: 'npx' }, tEn)).toBe(
+      'Package not in the npx cache; first run may need to download it'
+    );
+    expect(localizeMCPStatusReason({ statusReason: 'launcherCacheReady', command: 'uvx' }, tEn)).toBe(
+      'uvx cache is ready'
+    );
+    expect(localizeMCPStatus('broken', tZh)).toBe('可能失效');
+    expect(localizeMCPStatus('broken', tEn)).toBe('Possibly Broken');
+    expect(localizeMCPStatus('warn', tZh)).toBe('警告');
+    expect(localizeMCPStatus('warn', tEn)).toBe('Warning');
   });
 });

@@ -1,10 +1,12 @@
 # Skills 与 MCP 盘点、去重、失效检测与统一清理 — 设计方案
 
-> 状态：M1 已合并（PR #129）；M1.5 已评审（v6）。日期：2026-12-04，M1.5 评审 2026-12-05。目标分支：`dev`。
+> 状态：M1 已合并（PR #129）；M1.5 已评审（v6，PR #130）；M2 已评审（v7）。日期：2026-12-04，M1.5 评审 2026-12-05，M2 评审 2026-12-05。目标分支：`dev`。
 >
 > v5 变更：修正 `mcpConfig` 命名约束（不再要求文件名含 `mcp`）与位置约束（不调 `validateEntry`，显式用 `platform.identity(at:)` 校验节点类型）；「在 Finder 中显示」改用 `inventory.resolvePath` 查内存快照避免重扫；`inventory.list` 返回值新增 `unlinkedMounts[]` 承载悬空链接与 `unresolved` 链接。
 >
 > v6 变更（M1.5 评审，详见 §12 第 10–13 条）：`inventory.preview` 改为只接受快照内 `removable == true` 的 `entryIds`，不再接收 `candidateIds` + `keepRule`，保留策略单一事实来源（§5.2）；`.skillMount` 的合法根集合由 `SafetyGuard` 持有并与盘点快照同生命周期，不接受调用方传入（§5.5 / §9.4）；软保护规则一条不放宽，`preview` 做顶层预检并单列 `plan.skipped[]`（§5.5）；执行前复核按「方案前提失效 → 整批中止」与「单条漂移 → 跳过继续」两类处理（§5.4）。
+>
+> v7 变更（M2 评审，详见 §12 第 14–20 条）：健康探测**内嵌在 `inventory.list` 内**，按命令去重 + 并发上限 8 + 总预算 10 秒，超预算标 `unknown`；不新增 RPC、不改 `list` 参数（§4.4）。`which` 失败时再查一组**硬编码候选目录白名单**（纯存在性检查，不解析 shell 配置），都没有才 `broken`（§4.2）。`args` 脱敏改为「键名命中敏感词表 → 值掩码」+「裸值仅匹配高置信度密钥模式」两层，其余原样保留（§2.2）。`broken` 的路径检查**收窄到只查 `command`**（绝对路径与 `~` 开头可查；`./`、`$VAR` 相对路径标 `unknown`；`args` 不判定）；`disabled: true` / `enabled: false` 的 server 跳过探测（§4.1）。包缓存检查按启动器分别定义，`uvx` / `bunx` 只能给弱信号，UI 文案区分强度（§4.2）。`MCPSConfigReader` 兼容 OpenCode 的**数组型 `command`**、TOML **多行数组**与**一级子表** `.<name>.env` / `.<name>.headers`（§2.2 / §9.2）。frontmatter 解析扩展为追踪缩进层级以读取 `metadata.requires.bins`（§3.7 / §9.1）。
 
 ## 0. 结论先行
 
@@ -170,15 +172,30 @@ MCP 配置文件不再由代码里的一张固定表决定，而是清单里 `ki
 
 - `json`：标准 JSON。
 - `jsonc`：允许 `//` 与 `/* */` 注释和尾逗号。用小型状态机先剥离注释和尾逗号再按 JSON 解析，不引入第三方库。
-- `toml`：TOML 子集（§9.2），只取 `[mcp_servers.<name>]` 表。
-
 #### 每个 server 条目提取的字段与脱敏
 
 （**机密值永不离开 sidecar**）提取：名称、transport（stdio / http / sse）、`command`、脱敏后的 `args`、脱敏后的 URL、header **名称**列表、env **键**列表、scope（user / project）、配置文件路径、来源客户端 ID。
 
-脱敏规则（在 sidecar 端完成，前端永远拿不到原文）：
+**条目形态的兼容规则（v7，按本机实测补充）**：
+
+| 形态 | 来源示例 | 处理 |
+|---|---|---|
+| `command: string` + `args: [string]` | Claude、Cursor、Codex、WorkBuddy | 标准 stdio |
+| **`command: [string]`**（数组） | OpenCode `"command": ["/path/bin", "--app", "desktop"]` | argv[0] 作为 `command`，其余作为 `args`；视为 stdio |
+| `url: string`（有或无 `headers`） | WorkBuddy、Claude Desktop 远程 | transport 按是否有 `type: "sse"` / URL 末尾 `/sse` 分 `sse`，否则 `http`；不探测 |
+| `disabled: true` 或 `enabled: false` | WorkBuddy、OpenCode | 照常列出，但**跳过探测**，`status = unknown`，原因「已禁用」 |
+| 其他无法识别的形态 | — | transport `unknown`，不探测 |
+
+脱敏规则（在 sidecar 端完成，前端永远拿不到原文；v7 定稿）：
+
 - `env` 与 `headers`：只返回键名列表，值全部丢弃。
-- `args`：保留 `${VAR}` 等环境变量占位符原样展示；对疑似明文密钥的参数值做掩码替换（如 `--api-key=<val>`、`--token=<val>`、`key=<val>`、`secret=<val>`、`password=<val>`、`Bearer <val>`，以及紧跟 `--api-key` / `--token` / `-k` 后的下一个参数），替换为 `<redacted>`。
+- `args` 分两层，**从严格到宽松**，其余原样保留：
+  1. **键值对形式**：`--flag=value`、`-f=value`、`flag=value`、`--flag value`、`-f value`。键名（去掉前导 `-`、转小写、`-`/`_` 归一）命中敏感词表 → 值替换为 `<redacted>`。敏感词表：`key`、`token`、`secret`、`password`、`passwd`、`pwd`、`auth`、`credential`、`cookie`、`session`、`apikey`、`bearer`（**子串匹配**，所以 `--api-key`、`--access-token`、`X-Api-Key` 都命中）。分离形式（`--token <next>`）替换**紧随其后的下一个参数**（若存在且不以 `-` 开头）。
+  2. **裸值形态**（无键名）：仅匹配高置信度密钥模式才掩码——`sk-[A-Za-z0-9_-]{20,}`、`ghp_` / `gho_` / `github_pat_` 前缀、`xox[baprs]-` 前缀、`AKIA[0-9A-Z]{16}`、JWT 三段 `eyJ...\.yyy\.zzz`、`Bearer <token>`（保留 `Bearer ` 前缀，token 掩码）。**不**因为「长」或「看起来随机」就掩。
+  3. 其余原样保留，包括 `@scope/pkg@1.2.3`、`--app`、`desktop`、`${VAR}` 占位符、相对/绝对路径（它们是 §4.1 的检查输入，不是密钥）。
+- `url`：剥离 userinfo（`user:pass@host` → `<redacted>@host`）与 query string 中所有参数值（`?token=abc` → `?token=<redacted>`）。
+- **脱敏发生在 `MCPSConfigReader` 内部**：`MCPServerEntry` 从构造起就不含原文；原文不进任何缓存、日志、哈希。
+
 - `url`：剥离 userinfo（`user:pass@host` → `<redacted>@host`）与 query string 中所有参数值（`?token=abc` → `?token=<redacted>`）。
 
 #### 第三方包带来的新格式
@@ -281,42 +298,96 @@ MCP 配置文件不再由代码里的一张固定表决定，而是清单里 `ki
 
 ### 3.7 Skill 依赖检查（M2）
 
-部分 Skill 在 frontmatter 里声明运行所需的命令：
+部分 Skill 在 frontmatter 里声明运行所需的命令（本机 `~/.agents/skills/lark-*` 实测）：
 
 ```yaml
 metadata:
   requires:
     bins: ["lark-cli"]
+  cliHelp: "lark-cli approval --help"
 ```
 
-检查方式与 §4.2 相同：固定 argv 的 `which` / `where.exe` 查找，不经 shell。每个 Skill 给出 `depsOk` / `depsMissing: [bin, ...]`，UI 上标「依赖缺失：lark-cli」。仅提示，不进入清理候选。没有声明 `requires.bins` 的 Skill 不检查。
+**解析（v7）**：现有 `SkillInventoryScanner.parseFrontmatter` 只读顶层键，所有缩进行都被跳过。M2 扩展为**追踪缩进层级的最小状态机**：进入 `metadata:` 后记录其缩进，只在缩进更深的子块里识别 `requires:`，再下一层识别 `bins:`；离开 `metadata:` 的缩进层级即退出。只支持 `bins` 的**行内数组**形式（`["a", "b"]` / `['a']`），不支持块式列表（`- a`）。`metadata` 与 `requires` 之外的内容一概忽略，`cliHelp` 等兄弟键不影响解析。仍只读前 4KB。`bins` 的每个元素做基本清洗（去空白、去引号、丢弃空串与含路径分隔符的值——`requires.bins` 语义是命令名不是路径）。
 
-## 4. 失效 MCP 检测（M2）
+**检查**：与 §4.2 共用 `CommandProbe`（`which` / `where.exe` + 候选目录白名单）。每个 `SkillEntity` 给出 `depsMissing: [bin, ...]`（M1 已预留该字段，恒为空；M2 填值）。**仅提示，不影响 `removable`**，不进入清理候选。没有声明 `requires.bins` 的 Skill 不检查，`depsMissing` 保持空。
 
-### 4.1 判定
+**去重**：同一实体的多个挂载共享同一份 `SKILL.md`（同一实体键），依赖只在实体上算一次；所有实体的 `bins` 并集后去重再探测，结果按命令名缓存。
+
+### 4. 失效 MCP 检测（M2）
+
+#### 4.1 判定（v7 收窄）
 
 | 状态 | 条件 |
 |---|---|
-| `broken` | 启动命令不存在；或展开后的绝对路径参数不存在 |
+| `broken` | **`command` 不存在**：绝对路径（`/` 或 `X:\` 开头）或 `~` 开头的 `command` 在磁盘上不存在 / 不是常规文件；或裸命令名经 `which` + 候选目录白名单都找不到 |
 | `warn` | 启动命令存在，但包管理器本地缓存中找不到包（可能尚未下载，运行时会自动拉取） |
-| `unknown` | 探测被跳过或无法完成（如 `which` 查找失败、相对路径无法解析） |
+| `unknown` | 探测被跳过或无法完成：server 已禁用（`disabled: true` / `enabled: false`）、transport 是 `http` / `sse` / `unknown`、`command` 是 `./` 或 `$VAR` 等无法解析的相对路径、探测超出总预算（§4.4）、启动器不是 `npx` / `uvx` / `bunx` 之外的已知运行时且无缓存规则 |
 | `ok` | 以上检查全部通过 |
 
-### 4.2 允许的探测手段（白名单）
+**`command` 形态决定能否检查（v7，收窄自「展开后的绝对路径参数」）**：
 
-- 命令存在性：固定 argv 的 `/usr/bin/env which <cmd>`（Windows 用 `where.exe`），不经 shell，超时 2 秒，stdout 上限 4KB。
-- 包缓存存在性（只读、不跟随链接、不读包内部）：
-  - `npx` → `~/.npm/_npx/<hash>/node_modules/<pkg>`
-  - `uvx` → `~/.cache/uv/archive-v0/`
-  - `bunx` → `~/.bun/install/cache/<pkg>@<ver>`
-- 绝对路径参数存在性：`platform.identity(at:)`。
-- Windows 上对 `npx` 等做 PATHEXT 解析（`npx` → `npx.cmd`）。
+| `command` 形态 | 示例（本机实测） | 检查 | 结果 |
+|---|---|---|---|
+| 绝对路径 | `/Applications/Pen.app/.../mcp-server-darwin-arm64` | `platform.identity(at:)` 存在且为常规文件 | 不存在 → `broken`「启动命令不存在」 |
+| `~` 开头 | `~/bin/foo` | 用 sidecar 的 home 展开（`~` 在所有客户端语义一致）后同上 | 不存在 → `broken` |
+| `./`、`../`、`$VAR`、`${VAR}` 开头 | `./Codex Computer Use.app/...` | **不检查**（相对于运行时 `cwd`，盘点器无法得知） | `unknown`「相对路径无法解析」 |
+| 裸命令名 | `npx`、`uvx`、`node`、`python3` | `which` + 候选目录白名单 → 找到则继续缓存检查 | 找不到 → `broken`；找到 → `ok` / `warn` |
 
-**禁止**：spawn MCP server 进程、发网络请求、读取 env/headers 的值参与判定。
+**`args` 里的任何值都不参与路径存在性判定**。原文「展开后的绝对路径参数不存在」需要用 MCP 客户端运行时的 env 做 shell 展开，sidecar 并不知道那个 env，等于在猜；而 `args` 里「路径」与「恰好像路径的普通值」没有可靠区分方式。`args` 只脱敏、不判定。
 
-### 4.3 PATH 注意事项
+**已禁用的 server 跳过探测**（`disabled: true` / `enabled: false`）：直接 `unknown`「已禁用」。既省预算，也避免把用户主动关掉的 server 报成失效。
 
-GUI 启动的应用不继承登录 shell 的 PATH。sidecar 使用 Tauri host 传入的进程 env，可能漏掉 `~/.cargo/bin`、`~/.local/bin` 等。因此 UI 措辞必须是"可能失效"，不能断言"已损坏"。
+#### 4.2 允许的探测手段（白名单）
+
+**命令存在性**：固定 argv，不经 shell。
+
+- macOS / Linux：`/usr/bin/env` + `["which", "<cmd>"]`，超时 2 秒，stdout 上限 4KB。用 `env which` 而不是 `/usr/bin/which`，是为了在 Linux 上不依赖 `which` 的绝对位置（Debian 装在 `/usr/bin/which`，某些最小系统只有 `command -v`）。
+- Windows：`%SystemRoot%\System32\where.exe` + `["<cmd>"]`，同一超时与上限。`where.exe` 本身按 `PATHEXT` 解析，所以 `npx` 能找到 `npx.cmd`，不需要手工枚举扩展名。
+- 复用现有 `ProcessLaunching` / `SystemProcessLauncher`（`PackageManagerRunner.swift`），它已经满足「argv 直启、不经 shell、超时、输出上限、可注入替身」。
+
+**候选目录白名单（v7 新增，`which` 失败后的第二次机会）**：GUI 启动的应用不继承登录 shell 的 PATH，只信 `which` 会在 Tauri 环境下大量误报 `broken`。`which` 没找到时，在下列**硬编码**目录里查是否有同名常规文件（只做 `platform.identity(at:)`，不执行任何东西；Windows 按 `PATHEXT` 顺序尝试 `.cmd` / `.bat` / `.exe`）：
+
+| 平台 | 候选目录 |
+|---|---|
+| macOS | `/opt/homebrew/bin`、`/usr/local/bin`、`~/.cargo/bin`、`~/.local/bin`、`~/.npm-global/bin`、`~/.bun/bin`、`~/go/bin`、`/opt/local/bin`（MacPorts） |
+| Linux | `/usr/local/bin`、`/usr/bin`、`~/.local/bin`、`~/.cargo/bin`、`~/.npm-global/bin`、`~/.bun/bin`、`~/go/bin`、`/snap/bin` |
+| Windows | `%APPDATA%\npm`、`%LOCALAPPDATA%\Programs`、`%USERPROFILE%\.cargo\bin`、`%USERPROFILE%\.bun\bin`、`%LOCALAPPDATA%\Microsoft\WindowsApps` |
+
+找到 → 视为命令存在，`statusReason` 标 `commandFoundOutsidePath`（UI 文案「在非 PATH 目录找到，应用内可能无法直接启动」），最终状态按缓存规则给 `ok` / `warn`。**不**读取 `~/.zshrc`、`~/.bashrc`、`~/.profile` 等 shell 配置（解析它们等于执行用户脚本）。
+
+**包缓存存在性**（只读、不跟随链接、不读包内部；v7 按本机实测重新定义）：
+
+先从 `args` 提取包名——跳过 `-y` / `--yes` / `-q` / `--quiet` 这类无值开关、`-p` / `--package` / `--package` 这类带值开关**及其下一个参数**，取**首个非开关参数**；剥掉 `@latest` 或 `@<version>` 后缀（`chrome-devtools-mcp@latest` → `chrome-devtools-mcp`），**保留** `@scope/` 前缀（`@scope/pkg@1.0.0` → `@scope/pkg`）。
+
+| 启动器 | 检查路径 | 命中条件 | 信号强度 |
+|---|---|---|---|
+| `npx` / `pnpm dlx` | 遍历 `~/.npm/_npx/*/node_modules/` | 存在 `<name>/` 或 `<scope>/<name>/`（scope 包要拼子路径；部分 hash 目录为空，跳过） | **精确**：「npx 缓存中已找到此包」 |
+| `uvx` | `~/.cache/uv/archive-v0/` | 目录存在且非空（archive 按 hash 命名，无法对应包名） | **弱**：「uv 缓存已就绪（无法精确到包）」 |
+| `bunx` | `~/.bun/install/cache/` | 目录存在且非空（bun 缓存按 hash 命名 `<hash>.npm`，无包名） | **弱**：「bun 缓存已就绪（无法精确到包）」 |
+
+启动器存在但缓存未命中 → `warn`「可能需要首次下载」。提取不到包名（`args` 为空或全是开关）→ 不检查缓存，`ok`。`command` 是 `node` / `python` / `python3` / `uv` 这类**运行时**时没有缓存规则，命令存在即 `ok`。
+
+**禁止**：spawn MCP server 进程、发网络请求、读取 env/headers 的值参与判定、读取 shell 配置文件、执行候选目录里的任何文件。
+
+#### 4.3 PATH 注意事项
+
+GUI 启动的应用不继承登录 shell 的 PATH。sidecar 使用 Tauri host 传入的进程 env，可能漏掉 `~/.cargo/bin`、`~/.local/bin` 等。§4.2 的候选目录白名单是为了压低误报，但**不能完全消除**（用户可能把工具装在白名单之外的目录）。因此 UI 措辞必须是「可能失效」，不能断言「已损坏」；`broken` 的原因文案统一以「未找到」而非「不存在于系统」表述。
+
+#### 4.4 探测的执行时机与预算（v7 新增）
+
+**探测内嵌在 `inventory.list` 内，不新增 RPC、不改 `list` 参数。** 理由：M2 的目标就是「打开页面一页看到失效 MCP 与依赖缺失」，拆成两步会让缓存快照里永远是 `unknown`、首屏多一轮加载态，且要四层同步新增方法。
+
+预算控制：
+
+- **按命令去重**：所有 MCP `command` 与所有 Skill `requires.bins` 合并成一个 `Set<String>`，每个命令只探一次（`which` + 候选目录），结果按命令名缓存。
+- **并发上限 8**：`TaskGroup` 最多同时 8 个探测；每个探测内部 2 秒超时。
+- **总预算 10 秒**：从探测阶段开始计时；超预算时未完成的命令一律记为 `unknown`，对应的 MCP server / Skill 依赖标 `unknown`「检测超时」。已经完成的结果照常使用。
+- 超预算不会让 `inventory.list` 失败，只是部分条目的状态降级为 `unknown`。
+- `inventory.list` 在 Rust host 走默认 45 秒超时（不改）：本机实测 skill 扫描约 1.4 秒 + 探测 ≤10 秒，留有充足余量。
+
+**依赖缺失的 Skill 不会因为探测超时被误报为「缺失」**：超时记为 `unknown` 而不是「未找到」，`depsMissing` 只收录明确「未找到」的命令；超时的命令放进 `depsUnknown[]`（见 §6），UI 上不显示「依赖缺失」徽标。
+
+**缓存快照（M1.5 的 `localStorage`）**：继续生效。缓存里的 `mcpServers[].status` 与 `depsMissing` 是上次结果，前端在 `isCached` 期间照常展示（MCP Tab 不涉及清理按钮，不受「缓存时禁用清理」影响）。
 
 ## 5. 统一清理（M1.5）
 
@@ -417,7 +488,7 @@ core 从自身盘点条目按 **ID** 派生 `CleanableItem`（不接受前端传
 
 | 方法 | 阶段 | 参数 | 返回 |
 |---|---|---|---|
-| `inventory.list` | M1 | `{}` | `{ revision, generatedAt, sources[], rejectedSources[], skillEntities[], unlinkedMounts[], skillGroups[], mcpServers[] }` |
+| `inventory.list` | M1（M2 填充 `mcpServers[]` / `depsMissing[]` / `depsUnknown[]`） | `{}` | `{ revision, generatedAt, sources[], rejectedSources[], skillEntities[], unlinkedMounts[], skillGroups[], mcpServers[] }` |
 | `inventory.resolvePath` | M1 | `{ entryId: string }` | `{ path: string }`（查内存快照，供 host 显示用） |
 | `inventory.preview` | M1.5 | `{ entryIds: string[] }`（1–200 项，去重，全部必须是快照内 `removable == true` 的条目） | `{ token, revision, plan: { groups[], removals[], skipped[] }, totalBytes }` |
 | `inventory.execute` | M1.5 | `{ token }` | `{ result, historyRecord? }` |
@@ -429,7 +500,29 @@ core 从自身盘点条目按 **ID** 派生 `CleanableItem`（不接受前端传
 - `sources[]` 每项：`sourceID`、`clientID`、`kind`、`path`、`format`、`trust`（`builtIn` / `officialRegistry` / `localUnverified`）、`allowsCleanup`、`status`（`ok` / `empty` / `unreadable` / `parseError`）。`rejectedSources[]` 是被三道闸拦下的源，带拦截原因，供 UI 解释「为什么某个插件的 skills 没出现」。
 - `unlinkedMounts[]`：专门承载没有真实目录实体的挂载项——**悬空链接**（`kind: "dangling"`）与多层/祖先含链接的不可解析链接（`kind: "unresolved"`）。每项带 `entryId`、`sourceID`、`clientID`、`path`、`targetPath`、`kind`、`removable`（`unresolved` 恒为 false；`dangling` 在 macOS/Linux 且源允许清理时为 true，Windows 恒为 false）。
 - 每个实体和挂载带 `entryId`、`sourceID`、`managedByLock` 与 `removable`；`removable` 为 core 综合「源允许清理」「在候选规则内」「依赖数为 0」「未被 lock 托管」「当前平台支持」之后的结果，前端只展示不计算。
-- 响应中的挂载条目带 `targetPath`（一层 readlink 的直接目标），实体带 `contentHash`、`reclaimableBytes`、`sharedBytes`、`dependentMountCount`、`depsMissing[]`。
+- 响应中的挂载条目带 `targetPath`（一层 readlink 的直接目标），实体带 `contentHash`、`reclaimableBytes`、`sharedBytes`、`dependentMountCount`、`depsMissing[]`、`depsUnknown[]`（M2 新增，见 §4.4：探测超时/无法完成的命令，**不计入** `depsMissing`）。
+- **M2 对协议的唯一改动是 `skillEntities[].depsUnknown: string[]`**（`protocol/inventory-v1.schema.json` + `rpc/types.ts` 加一个字段，向后兼容）。`mcpServers[]` 的 DTO 形状 M1 已定稿（`entryId / sourceId / clientId / name / transport / command / args / url / envKeys / headerKeys / scope / projectPath / configPath / status / statusReason / statusReasonMessage`），M2 只是从恒为 `[]` 变成真实数据；`status` 取 `ok / warn / broken / unknown`，`statusReason` 是机器可读的稳定键（见下表），`statusReasonMessage` 是 `LocalizedMessage` 结构化载荷。
+
+`statusReason` 稳定键（v7 定稿，前端按 key 选文案，不得解析 `statusReasonMessage` 的中文回退）：
+
+| key | status | 含义 |
+|---|---|---|
+| `commandNotFound` | `broken` | 裸命令名经 `which` + 候选目录都未找到 |
+| `commandPathMissing` | `broken` | 绝对路径 / `~` 开头的 `command` 在磁盘上不存在 |
+| `commandFoundOutsidePath` | `ok` / `warn` | `which` 未找到但在候选目录白名单中找到（见 §4.2）；作为附加标记与缓存结论并存 |
+| `packageNotCached` | `warn` | 启动器存在但包缓存未命中（精确信号，npx） |
+| `launcherCacheOnly` | `warn` | 启动器存在但缓存目录为空 / 不存在（弱信号，uvx / bunx） |
+| `launcherCacheReady` | `ok` | 弱信号命中：uvx / bunx 缓存目录存在且非空（UI 需注明「无法精确到包」） |
+| `packageCached` | `ok` | npx 缓存中精确找到此包 |
+| `disabled` | `unknown` | server 已被用户禁用（`disabled: true` / `enabled: false`） |
+| `relativeCommand` | `unknown` | `command` 是 `./` / `$VAR` 等无法解析的相对路径 |
+| `remoteTransport` | `unknown` | `http` / `sse` 远程 server，不做本地探测 |
+| `probeTimeout` | `unknown` | 探测超出 §4.4 总预算 |
+| `probeUnavailable` | `unknown` | 探测器无法执行（如 `which` 进程启动失败） |
+
+**`commandFoundOutsidePath` 与其他 reason 的组合**：它是「命令在哪里找到」的信息，不是终态结论。为了保持 `statusReason` 是单值，约定：当 `commandFoundOutsidePath` 与缓存结论同时存在时，**缓存结论优先**写入 `statusReason`（如 `packageCached`），并通过 `MCPServerEntry` 新增的布尔字段 `commandOutsidePath: true` 携带「在非 PATH 目录找到」这一事实，UI 据此追加提示。该布尔字段与 `depsUnknown[]` 一起构成 M2 的两处协议新增，均向后兼容。
+
+**弱信号的展示规则**：`statusReason` 为 `launcherCacheReady` / `launcherCacheOnly` 时，UI 徽标旁追加「（无法精确到包）」提示，不与精确命中用同一文案。
 - 推送：`inventory.snapshot` 通知（可选，M1 可先不做，用请求-响应即可）。
 - Rust host 超时：`inventory.list` 走默认 45 秒；`inventory.execute` 与 `trash.execute` 同档 180 秒。
 - 并发：`SidecarServer` 是 actor，请求串行处理（现有 `uninstall.preview` 最长 60 秒也是这样）。`inventory.list` 的构建放在 detached Task 中并 await，期间其他 RPC 排队，与现状一致。
@@ -443,17 +536,19 @@ core 从自身盘点条目按 **ID** 派生 `CleanableItem`（不接受前端传
 ### 7.2 页面结构
 
 - **顶部**：标题 + 副标题 + 刷新按钮。
-- **摘要条**（格式）：`{skills} 个 Skill · {dupGroups} 组重复副本 · {dangling} 个悬空`（M2 起追加 `· {depsMissing} 个依赖缺失 · {mcps} 个 MCP · {mcpSuspect} 个可能失效`）。另有「`{sharedGroups}` 组共享挂载」作为信息项展示，不计入可清理。
+- **摘要条**（格式）：`{skills} 个 Skill · {dupGroups} 组重复副本 · {dangling} 个悬空`（M2 起追加 `· {depsMissing} 个依赖缺失 · {mcps} 个 MCP · {mcpSuspect} 个可能失效`，其中 `mcpSuspect` = `broken` + `warn`，**不含** `unknown`）。另有「`{sharedGroups}` 组共享挂载」作为信息项展示，不计入可清理。
 - **Tab**：`Skill` / `MCP`（M2 启用）。
 - **Skill Tab**：
   - 筛选：`全部 / 仅重复 / 仅悬空`、按客户端、搜索框。
   - 列表：一行一个实体——名称 + 描述 + 客户端 chips（`ClientLogo` + 强调色，>3 个折叠为「+N」）+ 大小 + 修改时间。
   - 选中行 → 右侧详情面板：该组内全部实体与挂载，分「保留 / 可移除（M1.5）/ 不处理（有依赖或由 lock 托管）」三组；可移除项带勾选框（默认全选，用户可逐项取消）；保留项因依赖改选时显示「因 N 个挂载依赖而改选此项」，由 `.skill-lock.json` 托管时显示「由 `.skill-lock.json` 托管」。纯挂载组（无重复副本）只展示各客户端的挂载关系，不提供移除操作。
   - 副本的释放量显示：`预计释放 X`；有硬链接共享时追加「其中 Y 与其他路径共享，移除后不会释放」。
-  - 依赖缺失的 Skill 行（M2）显示「依赖缺失：`<bin>`」徽标。
-- **MCP Tab**（M2）：
-  - 列表：名称 + transport 徽标 + 来源客户端 chips + 判定徽标 + 原因。
-  - 展开详情：command / 脱敏后的 args / 脱敏后的 URL / env 键名 / header 键名（值永不显示）/ 配置文件路径。
+  - 依赖缺失的 Skill 行（M2）显示「依赖缺失：`<bin>`」徽标；`depsUnknown` 非空的行**不**显示该徽标（探测未完成不等于缺失），仅在详情面板里以中性文案列出「未能检测：`<bin>`」。
+- **MCP Tab**（M2 启用）：
+  - 列表：名称 + transport 徽标 + 来源客户端 chips + 判定徽标（`ok` / `warn` / `broken` / `unknown` 四色；**`broken` 文案用「可能失效」不用「已损坏」**，与 §4.3 一致）+ 原因（按 `statusReason` 选文案；弱信号追加「无法精确到包」；`commandOutsidePath` 为 true 时追加「在非 PATH 目录找到」）+ scope 标记（`project` 时显示项目目录名）。
+  - 展开详情：command / 脱敏后的 args（`<redacted>` 原样展示）/ 脱敏后的 URL / env 键名 / header 键名（值永不显示）/ 配置文件路径 / 「显示」（`inventory.resolvePath`，复用 §7.3）/ 「复制路径」。
+  - 筛选：`全部 / 仅可能失效（broken + warn）/ 仅未知`、按客户端、搜索框。
+  - **MCP Tab 没有勾选框与底部清理操作栏**（配置文件只读，永不提供清理）。底部操作栏只在 Skill Tab 渲染。
 - **底部操作栏**（M1.5 启用；M1 无清理操作栏）：`清理已勾选的 N 项（预计释放 X）` → 调 `inventory.preview({ entryIds })` → 确认弹窗（复用 `TrashConfirmationModal`，列出 `plan.removals[]` 全部路径；若 `plan.skipped[]` 非空，单独列出「以下 N 项将被安全策略拦截，不会移除」及原因；并提示「未纳入盘点的项目级符号链接无法自动检测」）→ `inventory.execute({ token })` → 刷新快照。零勾选时按钮禁用。`preview` 返回 `invalidParams`（某 ID 已不再 `removable`）时提示「盘点结果已变化，请刷新」。
 
 ### 7.3 动作
@@ -502,14 +597,26 @@ Sources/AICleanerCore/Inventory/
   SkillInventoryScanner.swift  # 枚举 skills 根、分类、一层 readlink、哈希
   MCPSConfigReader.swift       # JSON / JSONC / TOML 子集解析，脱敏提取
   SkillDedupePlanner.swift     # 分组、保留策略、依赖检查、候选判定
-  SkillDependencyChecker.swift # M2：metadata.requires.bins 的 which/where 查找
-  MCPHealthEvaluator.swift     # M2：判定 + 只读探测
-  InventoryCleaner.swift       # M1.5：方案复核 + CleanableItem 派生 + 调用 TrashCleaner
+  CommandProbe.swift           # M2：which/where.exe + 候选目录白名单，按命令名缓存；MCP 与 Skill 依赖共用
+  SkillDependencyChecker.swift # M2：从 frontmatter requires.bins 计算 depsMissing / depsUnknown
+  MCPHealthEvaluator.swift     # M2：按 §4.1 判定 + 包缓存检查 + TaskGroup 并发 + 总预算
+
+M2 对 `SkillInventoryScanner.swift` 的改动只有一处：`parseFrontmatter` 扩展为追踪缩进层级以读取 `metadata.requires.bins`（§3.7），产出 `FrontmatterMetadata.requiresBins: [String]`。依赖探测本身**不在 scanner 里**——scanner 保持纯文件系统读取，不 spawn 进程；`SkillDependencyChecker` 在 `SidecarServer.listInventory()` 里于扫描完成后、`plan` 之前运行，把 `depsMissing` / `depsUnknown` 回填到实体上（`SkillEntity` 新增 `depsUnknown: [String]` 字段，默认空；通过重建实体赋值，与 scanner 现有的 `finalEntities` 重建模式一致）。
+
+`MCPServerEntry` 新增 `commandOutsidePath: Bool`（默认 false）。两者都是**加字段、不改既有字段语义**，`inventory-v1.schema.json` 对应放宽为「可选字段」。
 ```
 
 ### 9.2 TOML 子集解析
 
-只需支持 `[mcp_servers.<name>]` 表头（含点号在引号内的情形，如 `mcp_servers."node_repl.env"`）、`key = "value"`、字符串数组、布尔值、注释。不需要内联表。
+按本机 `~/.codex/config.toml` 实测，只需支持：
+
+- 表头 `[mcp_servers.<name>]`（`<name>` 可含点号但必须在引号内，如 `[mcp_servers."node_repl.env"]`；无引号的 `[mcp_servers.node_repl.env]` 解析为 `node_repl` 下嵌套表 `env`，两种写法等价）。
+- **一级子表** `[mcp_servers.<name>.env]` / `.headers`：只收集键名进 `envKeys` / `headerKeys`，值丢弃。更深层子表忽略。
+- `key = "value"`（基本字符串、字面量字符串、常见转义）、布尔 `true` / `false`、**多行数组**（`args = [` 换行后每行一个元素，可带尾逗号与注释，`]` 闭合）、行内数组 `[ "a", "b" ]`、整数/浮点（读到后忽略，只用于不报错）。`cwd` / `enabled` 等非目标键照常解析：`enabled = false` 进 §4.1 的禁用判定，`cwd` 忽略。
+- `#` 注释（行首或行尾）。不需要内联表、多行字符串、日期时间、表数组 `[[ ]]`——遇到时该 server 条目丢弃并在源上记 `parseError`，其他 server 照常。
+- 解析器是**逐行状态机**：当前表路径 + 当前数组未闭合状态。任何不符合子集的行只影响**所在 server 条目**。
+
+**JSON / JSONC**：JSONC 先用状态机剥离 `//`、`/* */`、尾逗号（注意字符串内的 `//`），再交给 `JSONSerialization`。`command` 数组形态按 §2.2 的兼容规则处理。
 
 ### 9.3 平台层（CPlatformSupport）
 
@@ -587,7 +694,7 @@ apps/desktop/src/i18n/dtoLocalizers.ts
 |---|---|
 | **M1（只读盘点）** | 平台层 `aicl_read_link` + `link_count`；清单字段 `inventory`（schema + loader 校验 + codegen + 校验脚本 + 文档）；`InventorySourceCatalog`（三道闸）；`SkillInventoryScanner`（含子链接哈希、悬空/不可解析挂载与 lock 文件识别）；`SkillDedupePlanner`（含依赖检查）；`inventory.list` + `inventory.resolvePath`（2 个只读 RPC，`ALLOWED_METHODS` 43→45）；`InventoryView` Skill Tab（含被拒源展示、零删除操作）；测试。**不碰 `SafetyGuard`** |
 | **M1.5（统一清理，单独评审）** | `SafetyGuard` `.skillMount`（仅 macOS/Linux 悬空链接）；`InventoryCleaner`；`inventory.preview` + `inventory.execute`（`ALLOWED_METHODS` 45→47）；确认弹窗与清理记录；测试 |
-| **M2（MCP 与依赖检测）** | `MCPSConfigReader` 全部格式 + `args`/`url` 脱敏；`MCPHealthEvaluator`；`SkillDependencyChecker`（`requires.bins`）；MCP Tab 与判定徽标；测试 |
+| **M2（MCP 与依赖检测）** | `MCPSConfigReader` 全部格式（含数组型 `command`、TOML 多行数组/一级子表）+ `args`/`url` 脱敏；`CommandProbe`（`which`/`where.exe` + 候选目录白名单）；`MCPHealthEvaluator`（并发上限 8 + 总预算 10 秒）；`SkillDependencyChecker`（`requires.bins`）+ frontmatter 缩进解析；协议加 `depsUnknown[]` 与 `commandOutsidePath`（无新 RPC）；MCP Tab 与判定徽标；测试 |
 | **M3（可选增强）** | 插件缓存目录 Skill 盘点（`~/.claude/plugins/cache/**/skills`，只展示不清理）；`inventory.snapshot` 推送 |
 
 ## 11. 测试策略
@@ -598,11 +705,13 @@ apps/desktop/src/i18n/dtoLocalizers.ts
   - `InventorySourceCatalogTests`：三道闸各自拦截（占位符不属于该平台、目录名不是 `skills`、解析后命中 `.ssh`、`mcpConfig` 扩展名与 `format` 不匹配或命中凭据/数据库名）；**内置非 `mcp` 命名配置（`.claude.json`、`config.toml`、`opencode.json`、`claude_desktop_config.json`）正常通过**；不通过的源整体丢弃且进 `rejectedSources`；安装后目录/文件被换成符号链接时在盘点时被拦。
   - `ClientPackLoaderTests`（扩充）：第三方 `client` / `extension` 包可声明 `inventory`；`extension` 包不得声明 `uninstall`（现有）与 `inventory` 无冲突；本地未验证包的源 `allowsCleanup == false`。
   - `PlatformLinkTests`：`aicl_read_link` 单层语义（两层链只返回第一层目标）、相对目标原样返回、`linkCount` 正确读取（用 `link()` 创建硬链接 fixture）。
-  - `SkillDependencyCheckerTests`（M2）：`requires.bins` 存在 / 缺失 / 未声明。
-  - `MCPSConfigReaderTests`（M2）：各格式 fixture、JSONC 注释/尾逗号、TOML 点号引号、env/headers 值不泄漏、**`args` 密钥参数与 URL query/userinfo 脱敏**。
-  - `MCPHealthEvaluatorTests`（M2）：命令存在/缺失、缓存命中/未命中、`unknown` 回退、绝不 spawn 非白名单进程。
+  - `SkillInventoryScannerTests`（M2 扩充）：frontmatter 缩进层级解析——`metadata.requires.bins` 行内数组（双引号 / 单引号 / 混合空白）、`metadata` 外的同名 `requires` 不命中、`cliHelp` 等兄弟键不影响、块式列表 `- a` 不支持（返回空）、含路径分隔符的元素被丢弃、超出 4KB 截断后无 `bins` 时安全返回空。
+  - `CommandProbeTests`（M2）：注入 `ProcessLaunching` 替身断言 argv 恰为 `[/usr/bin/env, which, <cmd>]`（Windows 为 `where.exe`）且**绝无 shell**；`which` 找到 → 不查候选目录；`which` 失败 → 候选目录命中返回 `foundOutsidePath`；全部未命中 → `notFound`；launcher 返回 `nil` / 超时 → `unavailable`；按命令名缓存（同命令只 spawn 一次）；Windows PATHEXT 顺序。
+  - `SkillDependencyCheckerTests`（M2）：`requires.bins` 存在 → `depsMissing` 空；缺失 → 进 `depsMissing`；未声明 → 两者皆空；探测超时 → 进 `depsUnknown` 而**不**进 `depsMissing`；多个实体共享同一 bin 只探一次。
+  - `MCPSConfigReaderTests`（M2）：各格式 fixture、JSONC 注释/尾逗号/字符串内 `//`、TOML 点号引号 / 多行数组 / 一级子表、**数组型 `command`**（OpenCode）、`disabled` / `enabled: false` 识别、`projects.*.mcpServers` 产出 scope=project + 项目路径、env/headers 值不泄漏、**`args` 键名命中敏感词表（`--flag=value` / `--flag value` / `flag=value`）脱敏、裸值仅高置信度模式脱敏、`@scope/pkg@1.2.3` / `${VAR}` / 路径原样保留**、URL query/userinfo 脱敏。
+  - `MCPHealthEvaluatorTests`（M2）：绝对路径存在/缺失、`~` 展开、`./` 与 `$VAR` 标 `unknown`、禁用 server 跳过探测且 `unknown`、`http`/`sse` 标 `unknown`、npx 缓存精确命中（含 scope 包）/ 未命中 `warn`、uvx/bunx 缓存非空 `ok`(弱) / 空 `warn`、`node`/`python` 无缓存规则、包名提取（跳过开关与带值开关、剥 `@version` 保留 `@scope/`）、总预算超时后剩余命令 `unknown` 且已完成的保留、**绝不 spawn 非白名单可执行文件**（替身记录所有 argv）。
   - `InventoryCleanerTests`（M1.5）：`preview` 拒绝非 `removable` ID / 未知 ID / 空 / 重复 ID；顶层软保护预检把命中者放进 `skipped[]` 且不计入 `totalBytes`；A 类复核（revision 不符、保留项消失、依赖数变 0→N）整批抛 `invalidConfirmation` 且**零文件移动**；B 类复核（哈希变、悬空链接目标变活、类型变）只跳过该条其余继续；macOS/Linux 悬空链接只移除链接自身且目标（若中途出现）不受影响；Windows 上悬空链接被拒绝；指向存活目标的链接被 `SafetyGuard` 拒绝；执行后写入 `CleanupHistoryStore` 记录（`kind: .cleanup`）。
-- **Sidecar 测试**（`SidecarFlowTests.swift`）：M1 覆盖 `inventory.list`（含 `unlinkedMounts`）与 `inventory.resolvePath`；M1.5 覆盖 `inventory.preview`/`execute` 的参数校验（额外字段 / 空 `entryIds` / 非 removable ID）、令牌绑定（错 token、重复执行、`list` 后旧 token 失效）、revision 不匹配、执行后令牌清空、`isIdle()` 在有待执行预览时为 false、真实沙箱里悬空链接与重复副本被移入 mock trash 且保留项完好。
+- **Sidecar 测试**（`SidecarFlowTests.swift`）：M1 覆盖 `inventory.list`（含 `unlinkedMounts`）与 `inventory.resolvePath`；M1.5 覆盖 `inventory.preview`/`execute` 的参数校验（额外字段 / 空 `entryIds` / 非 removable ID）、令牌绑定（错 token、重复执行、`list` 后旧 token 失效）、revision 不匹配、执行后令牌清空、`isIdle()` 在有待执行预览时为 false、真实沙箱里悬空链接与重复副本被移入 mock trash 且保留项完好。**M2 覆盖**：沙箱内种一个 `mcpConfig` JSON 文件 + 一个带 `requires.bins` 的 Skill，`inventory.list` 返回非空 `mcpServers[]`（字段脱敏正确）与正确的 `depsMissing`；探测全部走注入替身（沙箱测试不依赖宿主机 PATH）；`mcpServers[].statusReason` 取值在上表内。
 - **协议测试**：`protocol.test.ts` 校验 fixture + Rust whitelist 同步（M1：43 → 45；M1.5：45 → 47）。
 - **前端**：`InventoryView.test.tsx`（筛选、分组、勾选候选、底部操作栏计数与字节、确认弹窗列出 `removals[]` 路径与 `skipped[]` 原因、执行后刷新快照、零勾选时按钮禁用）；`bilingualViews.test.tsx`；`Sidebar.test.tsx` 更新导航顺序。
 - **E2E**：`sidecar-bridge.mjs` 补 whitelist；沙箱内种 skills 根与 MCP 配置；`1020×660` 布局断言。
@@ -625,6 +734,13 @@ apps/desktop/src/i18n/dtoLocalizers.ts
 | 11 | **M1.5**：`.skillMount` 的合法根集合放哪 | **`SafetyGuard.skillMountRoots`**，由 `SidecarServer` 在每次 `list` 成功后用 `InventorySourceCatalog` 结果重建，与快照同生命周期；空集 fail-closed；`validateTarget` 不接受调用方传根（§5.5 / §9.4） |
 | 12 | **M1.5**：Skill 目录容易命中软保护，要不要放宽 | **不放宽**。`preview` 做顶层预检把命中者列进 `plan.skipped[]`，执行时 `TrashCleaner` 递归检查仍是防线；预检通过但执行时被拦的走「跳过继续」（§5.5） |
 | 13 | **M1.5**：执行前复核失败是整批中止还是逐条跳过 | **按性质分两类**：方案前提失效（revision 不符 / 保留项消失 / 依赖数变）→ 整批中止且零移动；单条漂移（哈希 / 目标 / 类型 / 位置变）→ 跳过该项其余继续，与 `TrashCleaner` 逐条语义一致（§5.4） |
+| 14 | **M2**：健康探测放在 `inventory.list` 内，还是独立 RPC / `list` 加 `probe` 参数 | **内嵌在 `list` 内**。按命令去重 + 并发上限 8 + 总预算 10 秒，超预算标 `unknown`。不新增 RPC、不改参数——拆成两步会让缓存快照永远是 `unknown`、首屏多一轮加载态，还要四层同步（§4.4） |
+| 15 | **M2**：GUI 环境下 `which` 漏掉非登录 shell 的 PATH 导致误报 | `which` 失败后再查一组**硬编码候选目录白名单**（纯 `identity(at:)` 存在性检查）。**不**解析 `~/.zshrc` 等 shell 配置。白名单不能完全消除误报，所以 `broken` 文案统一用「未找到」（§4.2 / §4.3） |
+| 16 | **M2**：`args` 脱敏的边界 | 两层：键名命中敏感词表（子串匹配）→ 值掩码；裸值仅匹配高置信度密钥模式（`sk-`、`ghp_`、JWT、`Bearer` 等）才掩；**其余原样保留**，包括 `@scope/pkg@ver`、`${VAR}`、路径——过度脱敏会掩盖 `warn` 判定需要的包名（§2.2） |
+| 17 | **M2**：`broken` 的「展开后的绝对路径参数不存在」怎么落地 | **收窄到只查 `command`**。绝对路径与 `~` 开头可查；`./`、`$VAR` 标 `unknown`；**`args` 里的任何值都不判定**（没有可靠方式区分路径参数与普通值，展开需要运行时 env）。`disabled` / `enabled: false` 的 server 跳过探测（§4.1） |
+| 18 | **M2**：`uvx` / `bunx` 缓存按 hash 命名，无法对应包名 | 给**弱信号**：缓存目录非空 = `ok`（`launcherCacheReady`），空 = `warn`（`launcherCacheOnly`）；UI 文案注明「无法精确到包」。npx 缓存可精确到 `<name>` / `<scope>/<name>`，给精确信号（§4.2） |
+| 19 | **M2**：探测超时如何影响 Skill 的「依赖缺失」 | 新增 `skillEntities[].depsUnknown[]`（协议改动之一，向后兼容）。超时 / 无法探测的命令进 `depsUnknown`，**不**进 `depsMissing`，避免把「没来得及查」误报成「缺失」（§4.4 / §6） |
+| 20 | **M2**：「在非 PATH 目录找到」如何与缓存结论共存于单值 `statusReason` | 新增 `mcpServers[].commandOutsidePath: bool`（协议改动之二，向后兼容）。`statusReason` 优先写缓存结论；布尔字段单独携带「命令在候选目录找到」。M2 协议改动仅此两处加字段（§6） |
 
 ### 关于第 5 条的解释
 

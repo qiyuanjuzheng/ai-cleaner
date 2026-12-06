@@ -73,6 +73,7 @@ import type {
   ItemGroupDTO,
   ItemSortOrder,
   LanguagePreference,
+  MCPServerDTO,
   MenuActionId,
   PlatformKind,
   ProjectItemGroupDTO,
@@ -84,6 +85,7 @@ import type {
   ScanTargetMode,
   ScopeDTO,
   SelectionSummaryDTO,
+  SkillEntityDTO,
   TrashPreviewResponse,
 } from './rpc/types';
 import { CleanupHistoryView } from './views/CleanupHistoryView';
@@ -301,7 +303,16 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         Array.isArray(parsed.groups) &&
         Array.isArray(parsed.sources) &&
         Array.isArray(parsed.rejectedSources) &&
-        Array.isArray(parsed.mcpServers)
+        Array.isArray(parsed.mcpServers) &&
+        parsed.skillEntities.every(
+          (e) => e !== null && typeof e === 'object' && Array.isArray((e as Partial<SkillEntityDTO>).depsUnknown),
+        ) &&
+        parsed.mcpServers.every(
+          (s) =>
+            s !== null &&
+            typeof s === 'object' &&
+            typeof (s as Partial<MCPServerDTO>).commandOutsidePath === 'boolean',
+        )
       ) {
         return parsed as InventoryListResponse;
       }
@@ -1683,6 +1694,19 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
 
   const viewportKey = `${sidebarSelection.kind}-${'clientId' in sidebarSelection ? sidebarSelection.clientId : ''}-${filter.category ?? ''}-${filter.recommendation ?? ''}-${filter.age ?? ''}-${filter.search ?? ''}-${sortOrder}-${activeGroupBy}`;
 
+  const inventoryClientDisplayNames = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const client of builtInClients) {
+      map[client.id] = client.name;
+    }
+    for (const plugin of plugins) {
+      if (plugin.kind === 'client' && plugin.name) {
+        map[plugin.id] = plugin.name;
+      }
+    }
+    return map;
+  }, [builtInClients, plugins]);
+
   const ThemeDecoration = themeDefinitionForKey(theme.resolved.key)?.decoration;
   return (
     <div className="app-shell">
@@ -1941,6 +1965,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
             isCached={inventoryIsCached}
             platform={platform}
             effectiveTheme={effectiveTheme}
+            clientDisplayNames={inventoryClientDisplayNames}
             onRefresh={() => void refreshInventory()}
             onReveal={(entryId) => void handleRevealInventoryItem(entryId)}
             onCopyPath={handleCopyText}

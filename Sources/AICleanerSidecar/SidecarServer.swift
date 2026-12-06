@@ -111,6 +111,7 @@ actor SidecarServer {
     private let cleaner: TrashCleaner
     private var uninstallPlanner: UninstallPlanner
     private let uninstallExecutor: UninstallExecutor
+    private let commandLauncher: any ProcessLaunching
     private let directories: CustomDirectoryStore
     private let repoRoots: RepoRootStore
     private let exclusions: ExcludedItemStore
@@ -157,6 +158,7 @@ actor SidecarServer {
          uninstallPlanner: UninstallPlanner? = nil, uninstallExecutor: UninstallExecutor? = nil,
          legacyAppearance: @escaping @Sendable () -> AppearanceMode? = SettingsStore.installedAppearance,
          extensionMethods: [String: SidecarExtensionHandler] = [:],
+         launcher: (any ProcessLaunching)? = nil,
          emit: @escaping @Sendable (RPCValue) -> Void) {
         self.extensionMethods = extensionMethods
         let usingDefaultScanner = scanner == nil
@@ -203,6 +205,7 @@ actor SidecarServer {
         self.pluginSnapshots = catalog.snapshots
         self.builtInClientStates = builtInStates
         self.scanner = resolvedScanner
+        self.commandLauncher = launcher ?? SystemProcessLauncher()
         self.cleaner = TrashCleaner(safetyGuard: resolvedScanner.safetyGuard)
         self.uninstallPlanner = resolvedUninstallPlanner
         self.uninstallExecutor = uninstallExecutor ?? UninstallExecutor(
@@ -1305,8 +1308,9 @@ actor SidecarServer {
         let safetyGuard = scanner.safetyGuard
         let disabledBuiltInIDs = Set((try? settings.load().disabledBuiltInClientIds) ?? [])
         let plugins = pluginSnapshots
+        let launcher = commandLauncher
 
-        let (resolved, scan) = await Task.detached(priority: .userInitiated) {
+        let (resolved, enrichedScan, mcpServers) = await Task.detached(priority: .userInitiated) {
             let resolved = InventorySourceCatalog.resolve(
                 platform: platform,
                 safetyGuard: safetyGuard,
@@ -1317,20 +1321,53 @@ actor SidecarServer {
                 sources: resolved.accepted,
                 platform: platform
             )
-            return (resolved, scan)
+
+            // M2: MCP 配置解析 → 健康判定；Skill 依赖检查。两者共用同一个 launcher 与 10 秒总预算。
+            var mcpSourceStatuses: [String: InventorySourceStatus] = [:]
+            var pendingMCPServers: [MCPServerEntry] = []
+            for source in resolved.accepted where source.kind == .mcpConfig {
+                let output = MCPSConfigReader.read(source: source, platform: platform)
+                mcpSourceStatuses[source.sourceID] = output.status
+                pendingMCPServers.append(contentsOf: output.servers)
+            }
+            let probeStart = Date()
+            let mcpServers = MCPHealthEvaluator.evaluate(
+                entries: pendingMCPServers,
+                platform: platform,
+                launcher: launcher
+            )
+            let remainingProbeBudget = max(0, MCPHealthEvaluator.totalBudget - Date().timeIntervalSince(probeStart))
+            let entitiesWithDeps = SkillDependencyChecker.check(
+                entities: scan.entities,
+                requiresBinsByEntryID: scan.requiresBinsByEntryID,
+                platform: platform,
+                launcher: launcher,
+                budget: remainingProbeBudget
+            )
+            var mergedSourceStatuses = scan.sourceStatuses
+            for (sourceID, status) in mcpSourceStatuses {
+                mergedSourceStatuses[sourceID] = status
+            }
+            let enrichedScan = SkillScanOutput(
+                entities: entitiesWithDeps,
+                unlinkedMounts: scan.unlinkedMounts,
+                sourceStatuses: mergedSourceStatuses,
+                requiresBinsByEntryID: scan.requiresBinsByEntryID
+            )
+            return (resolved, enrichedScan, mcpServers)
         }.value
 
         inventoryPreview = nil
         inventoryRevision += 1
         let snapshot = SkillDedupePlanner.plan(
-            scan: scan,
+            scan: enrichedScan,
             sources: resolved.accepted,
             platform: platform.platform,
             keepRule: .keepAgents,
             rejectedSources: resolved.rejected,
             revision: inventoryRevision,
             generatedAt: Date(),
-            mcpServers: []
+            mcpServers: mcpServers
         )
 
         var pathsByID: [String: String] = [:]

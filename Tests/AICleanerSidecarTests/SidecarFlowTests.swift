@@ -1500,10 +1500,11 @@ private final class TestClient {
 
     init(platform: any PlatformAdapter, scanner: (any ScanPerforming)? = nil,
          extensionMethods: [String: SidecarExtensionHandler] = [:],
-         legacyAppearance: @escaping @Sendable () -> AppearanceMode? = { nil }) {
+         legacyAppearance: @escaping @Sendable () -> AppearanceMode? = { nil },
+         launcher: (any ProcessLaunching)? = nil) {
         let messages = self.messages
         server = SidecarServer(platform: platform, scanner: scanner, legacyAppearance: legacyAppearance,
-                               extensionMethods: extensionMethods) { message in
+                               extensionMethods: extensionMethods, launcher: launcher) { message in
             messages.withLock { $0.append(message) }
         }
     }
@@ -2108,6 +2109,76 @@ extension SidecarFlowTests {
                       "stale token must not move anything")
     }
 
+    func testInventoryListIncludesMCPServersAndSkillDeps() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let fm = FileManager.default
+
+        // 1. 带 requires.bins 的 Skill（~/.agents/skills 是内置声明的共享技能库）
+        let skillDir = fixture.root.appendingPathComponent(".agents/skills/lark-thing", isDirectory: true)
+        try fm.createDirectory(at: skillDir, withIntermediateDirectories: true)
+        try Data("""
+        ---
+        name: lark-thing
+        metadata:
+          requires:
+            bins: ["definitely-missing-lark-zz", "slow-timeout-lark-zz"]
+        ---
+        """.utf8).write(to: skillDir.appendingPathComponent("SKILL.md"))
+
+        // 2. MCP 配置（~/.copilot/mcp-config.json 在 macOS/Windows/Linux 均为内置声明的 mcpConfig 源）：一个 npx stdio + 一个 http
+        let copilotDir = fixture.root.appendingPathComponent(".copilot", isDirectory: true)
+        try fm.createDirectory(at: copilotDir, withIntermediateDirectories: true)
+        let copilotJSON = copilotDir.appendingPathComponent("mcp-config.json")
+        try Data(#"{"mcpServers": {"chrome": {"command": "npx", "args": ["chrome-devtools-mcp@latest"], "env": {"TOKEN": "must-not-leak"}}, "remote": {"url": "https://h.example.com/mcp?k=v"}}}"#.utf8).write(to: copilotJSON)
+
+        // 3. 另一个 mcpConfig 源写成坏 JSON，验证 sources[].status = parseError
+        let cursorDir = fixture.root.appendingPathComponent(".cursor", isDirectory: true)
+        try fm.createDirectory(at: cursorDir, withIntermediateDirectories: true)
+        try Data("{not json".utf8).write(to: cursorDir.appendingPathComponent("mcp.json"))
+
+        let launcher = InventoryStubLauncher(outcomes: [
+            "npx": ProcessRunResult(exitCode: 0, standardOutput: "/usr/local/bin/npx"),
+            "slow-timeout-lark-zz": ProcessRunResult(exitCode: -1, timedOut: true),
+        ])
+        let client = TestClient(platform: fixture.platform, launcher: launcher)
+        try await client.handshake()
+
+        let list = try await client.call("inventory.list")
+
+        let servers = try XCTUnwrap(list["mcpServers"]?.array)
+        XCTAssertEqual(servers.count, 2)
+        let chrome = try XCTUnwrap(servers.first { $0["name"]?.string == "chrome" })
+        XCTAssertEqual(chrome["clientId"]?.string, "copilot")
+        XCTAssertEqual(chrome["status"]?.string, "warn")
+        XCTAssertEqual(chrome["statusReason"]?.string, "packageNotCached")
+        XCTAssertEqual(chrome["envKeys"]?.array?.compactMap(\.string), ["TOKEN"])
+        XCTAssertFalse(String(describing: chrome).contains("must-not-leak"))
+        let remote = try XCTUnwrap(servers.first { $0["name"]?.string == "remote" })
+        XCTAssertEqual(remote["transport"]?.string, "http")
+        XCTAssertEqual(remote["url"]?.string, "https://h.example.com/mcp?k=<redacted>")
+        XCTAssertEqual(remote["statusReason"]?.string, "remoteTransport")
+
+        let sources = try XCTUnwrap(list["sources"]?.array)
+        let cursorSource = try XCTUnwrap(sources.first { $0["clientId"]?.string == "cursor" && $0["kind"]?.string == "mcpConfig" })
+        XCTAssertEqual(cursorSource["status"]?.string, "parseError")
+
+        let entities = try XCTUnwrap(list["skillEntities"]?.array)
+        let lark = try XCTUnwrap(entities.first { $0["name"]?.string == "lark-thing" })
+        XCTAssertEqual(lark["depsMissing"]?.array?.compactMap(\.string), ["definitely-missing-lark-zz"])
+        XCTAssertEqual(lark["depsUnknown"]?.array?.compactMap(\.string), ["slow-timeout-lark-zz"])
+
+        #if os(Windows)
+        let expectedProbes: Set<String> = ["definitely-missing-lark-zz", "slow-timeout-lark-zz", "npx"]
+        #else
+        let expectedProbes: Set<String> = ["which definitely-missing-lark-zz", "which slow-timeout-lark-zz", "which npx"]
+        #endif
+        XCTAssertEqual(
+            Set(launcher.spawnedArguments.map { $0.joined(separator: " ") }),
+            expectedProbes
+        )
+    }
+
     func testInventoryExecuteInvalidatesSnapshotUntilRelisted() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
@@ -2169,5 +2240,23 @@ extension SidecarFlowTests {
             FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent(".cursor/skills/dupe/SKILL.md").path),
             "premise failure must not move the removable copy"
         )
+    }
+}
+
+private final class InventoryStubLauncher: ProcessLaunching, @unchecked Sendable {
+    private let lock = NSLock()
+    private(set) var spawnedArguments: [[String]] = []
+    let outcomes: [String: ProcessRunResult]
+
+    init(outcomes: [String: ProcessRunResult]) {
+        self.outcomes = outcomes
+    }
+
+    func run(executable: URL, arguments: [String], environment: [String: String], timeout: TimeInterval, outputLimit: Int) -> ProcessRunResult? {
+        lock.lock()
+        spawnedArguments.append(arguments)
+        lock.unlock()
+        let command = arguments.last ?? ""
+        return outcomes[command] ?? ProcessRunResult(exitCode: 1)
     }
 }

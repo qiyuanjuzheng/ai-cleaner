@@ -852,6 +852,7 @@ describe('English views and modals', () => {
                 ],
                 dependentMountCount: 1,
                 depsMissing: ['node'],
+                depsUnknown: [],
                 removable: false,
               },
               {
@@ -874,6 +875,7 @@ describe('English views and modals', () => {
                 mounts: [],
                 dependentMountCount: 0,
                 depsMissing: [],
+                depsUnknown: [],
                 removable: true,
               },
             ],
@@ -903,7 +905,43 @@ describe('English views and modals', () => {
                 reclaimableBytes: 24_000,
               },
             ],
-            mcpServers: [],
+            mcpServers: [
+              {
+                entryId: 'mcp-en-1',
+                sourceId: 'src-claude-mcp',
+                clientId: 'claude-code',
+                name: 'chrome-devtools',
+                transport: 'stdio',
+                command: 'npx',
+                args: ['chrome-devtools-mcp@latest', '--token=<redacted>'],
+                envKeys: ['API_TOKEN'],
+                headerKeys: [],
+                scope: 'user',
+                configPath: '/Users/demo/.claude.json',
+                status: 'warn',
+                statusReason: 'packageNotCached',
+                statusReasonMessage: { key: 'inventory.reason.packageNotCached' },
+                commandOutsidePath: false,
+              },
+              {
+                entryId: 'mcp-en-2',
+                sourceId: 'src-cursor-mcp',
+                clientId: 'cursor',
+                name: 'missing-bin',
+                transport: 'stdio',
+                command: 'definitely-missing-bin',
+                args: [],
+                envKeys: [],
+                headerKeys: [],
+                scope: 'project',
+                projectPath: '/Users/demo/workspace',
+                configPath: '/Users/demo/workspace/.mcp.json',
+                status: 'broken',
+                statusReason: 'commandNotFound',
+                statusReasonMessage: { key: 'inventory.reason.commandNotFound' },
+                commandOutsidePath: true,
+              },
+            ],
           }}
         />
       </LocaleProvider>,
@@ -927,7 +965,10 @@ describe('English views and modals', () => {
     expect(screen.queryByTestId('inventory-cleanup-modal')).toBeNull();
 
     fireEvent.click(screen.getByTestId('inventory-tab-mcp'));
-    expect(screen.getByTestId('inventory-mcp-placeholder')).toHaveTextContent('MCP Server Inventory Coming Soon');
+    expect(screen.getByTestId('inventory-mcp-row-mcp-en-1')).toHaveTextContent('Warning');
+    expect(screen.getByTestId('inventory-mcp-row-mcp-en-2')).toHaveTextContent('Possibly Broken');
+    fireEvent.click(screen.getByTestId('inventory-mcp-row-mcp-en-1'));
+    expect(screen.getByTestId('inventory-mcp-detail')).toHaveTextContent('chrome-devtools');
     expect(container.textContent ?? '').not.toMatch(CJK_RE);
   });
 });

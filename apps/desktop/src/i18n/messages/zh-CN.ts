@@ -331,13 +331,7 @@ export const zhCN = {
   'client.otherAiTemp': '其他 AI 工具临时文件',
   'client.unattributedTemp': '系统临时目录（未归属）',
 
-  // Category default safety descriptions (for custom directories)
-  'category.safety.sessions': 'AI 客户端保存的本地聊天会话记录。移入废纸篓仅移除所选会话记录，不影响账号登录、配置与项目记忆。',
-  'category.safety.cache': '应用运行或渲染缓存，移入废纸篓后下次启动会自动重建，不影响登录与配置。',
-  'category.safety.temporary': '会话快照、临时下载或更新包等一次性文件，可安全移入废纸篓并在需要时恢复。',
-  'category.safety.logs': '调试输出与崩溃转储日志，移入废纸篓不会影响客户端数据与设置。',
-  'category.safety.custom': '用户手动添加的自定义扫描目录，扫描与清理时仍会自动跳过凭据、配置与数据库文件。',
-  'category.safety.protectedData': '展示账号凭据、核心配置、已装插件、运行时组件、项目记忆或主数据库的占用大小及保护原因。',
+  // Category default safety descriptions
 
   // Swift Core structured messages
   'core.untitledSession': '未命名会话',
@@ -374,9 +368,6 @@ export const zhCN = {
   'core.cleanup.itemReplaced': '条目已被替换，请重新扫描',
   'core.cleanup.itemModified': '条目或其内容已更新，请重新扫描',
   'core.cleanup.trashFailed': '移入废纸篓失败：{detail}',
-  'core.customDir.notFound': '目录不存在：{path}',
-  'core.customDir.notDirectory': '所选路径不是文件夹：{path}',
-  'core.customDir.protected': '出于安全限制，无法添加该目录：{reason}',
   'core.repoRoot.duplicate': '该目录已在扫描目录列表中：{path}',
   'core.uninstall.blocker.running': '客户端仍在运行（{process}），请先退出后再卸载',
   'core.uninstall.blocker.nothingToUninstall': '未发现可卸载的内容',

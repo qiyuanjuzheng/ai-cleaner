@@ -11,6 +11,9 @@ final class SidecarFlowTests: XCTestCase {
 
         let handshake = try await client.call("core.handshake", ["protocolVersion": .string("1.0")])
         XCTAssertEqual(handshake["protocolVersion"], .string("1.0"))
+        // `coreVersion` 必须是 sidecar 的构建版本，绝不能冒用协议版本号。
+        XCTAssertNotEqual(handshake["coreVersion"], .string("1.0"), "coreVersion 不应再回传协议版本")
+        XCTAssertFalse((handshake["coreVersion"]?.string ?? "").isEmpty)
         let scan = try await client.call("scan.start")
         let scanID = try XCTUnwrap(scan["scanId"])
         let completed = try await client.completedScan(scanID)
@@ -22,6 +25,8 @@ final class SidecarFlowTests: XCTestCase {
         let id = try XCTUnwrap(item["id"])
         XCTAssertEqual(item["fileName"], .string("sample.bin"))
         XCTAssertEqual(item["sizeBytes"], .integer(7))
+        XCTAssertEqual(item["isCustom"], .bool(false))
+        XCTAssertEqual(item["category"], .string("cache"))
         try await client.expectError(-32602, from: "selection.apply", [
             "scanId": scanID, "op": .string("toggle"), "itemIds": .array([.string(fixture.file.path)])
         ])
@@ -45,6 +50,108 @@ final class SidecarFlowTests: XCTestCase {
         let history = try await client.call("history.list")
         XCTAssertEqual(history["records"]?.array?.first?["freedBytes"], .integer(7))
         try await client.expectError(-32006, from: "trash.execute", params)
+    }
+
+    func testRejectsUnknownQueryAndSelectionParameters() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let client = fixture.client
+        try await client.expectError(-32602, from: "core.handshake", [
+            "protocolVersion": .string("1.0"), "clientVerison": .string("2.0.0")
+        ])
+        _ = try await client.call("core.handshake", [
+            "protocolVersion": .string("1.0"), "clientVersion": .string("2.0.0"), "locale": .string("en")
+        ])
+        let scan = try await client.call("scan.start")
+        let scanID = try XCTUnwrap(scan["scanId"])
+        _ = try await client.completedScan(scanID)
+
+        try await client.expectError(-32602, from: "items.query", ["scanId": scanID, "limti": .count(1)])
+        try await client.expectError(-32602, from: "items.query", [
+            "scanId": scanID, "scope": .object(["kind": .string("all"), "extra": .bool(true)])
+        ])
+        try await client.expectError(-32602, from: "items.query", [
+            "scanId": scanID, "filter": .object(["serach": .string("sample")])
+        ])
+        try await client.expectError(-32602, from: "selection.apply", [
+            "scanId": scanID, "op": .string("clearAll"), "extra": .bool(true)
+        ])
+        try await client.expectError(-32602, from: "selection.apply", [
+            "scanId": scanID, "op": .string("clearAll"), "filter": .object(["serach": .string("sample")])
+        ])
+    }
+
+    func testInterleavedQueriesKeepLiveSelectionAndReportRevision() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try Data("other".utf8).write(to: fixture.file.deletingLastPathComponent().appendingPathComponent("other.bin"))
+        let client = fixture.client
+        try await client.handshake()
+        let scan = try await client.call("scan.start")
+        let scanID = try XCTUnwrap(scan["scanId"])
+        _ = try await client.completedScan(scanID)
+
+        let filter = RPCValue.object(["search": .string("sample")])
+        let filteredParams: [String: RPCValue] = ["scanId": scanID, "filter": filter, "limit": .count(1)]
+        let filtered = try await client.call("items.query", filteredParams)
+        let item = try XCTUnwrap(filtered["items"]?.array?.first)
+        let id = try XCTUnwrap(item["id"])
+        XCTAssertEqual(filtered["total"], .count(1))
+        XCTAssertEqual(item["selected"], .bool(false))
+
+        let all = try await client.call("items.query", ["scanId": scanID, "limit": .count(1)])
+        XCTAssertEqual(all["total"], .count(2))
+        let selection = try await client.call("selection.apply", [
+            "scanId": scanID, "filter": filter, "op": .string("selectAllVisible")
+        ])
+        XCTAssertEqual(selection["selectedCount"], .count(1))
+        let selectedPage = try await client.call("items.query", filteredParams)
+        XCTAssertEqual(selectedPage["items"]?.array?.first?["selected"], .bool(true))
+        XCTAssertEqual(selectedPage["reportRevision"], filtered["reportRevision"])
+
+        _ = try await client.call("excluded.add", ["scanId": scanID, "itemId": id])
+        let refreshed = try await client.call("items.query", filteredParams)
+        XCTAssertEqual(refreshed["total"], .count(0))
+        XCTAssertNotEqual(refreshed["reportRevision"], filtered["reportRevision"])
+    }
+
+    func testUnverifiableScanSnapshotRequiresRescan() async throws {
+        let firstIdentity = CoreLock(initialState: true)
+        let fixture = try Fixture(identityOverride: { url in
+            guard url.lastPathComponent == "transient.bin", firstIdentity.withLock({ first in
+                defer { first = false }
+                return first
+            }) else { return nil }
+            let real = try HostPlatformAdapter.shared.identity(at: url)
+            return FileIdentity(
+                kind: real.kind, owner: real.owner, volumeID: real.volumeID, fileID: 0, size: real.size,
+                modifiedTimestamp: real.modifiedTimestamp, changedTimestamp: real.changedTimestamp,
+                createdTimestamp: real.createdTimestamp, isHiddenOrSystem: real.isHiddenOrSystem, linkCount: real.linkCount
+            )
+        })
+        defer { fixture.remove() }
+        let directory = fixture.file.deletingLastPathComponent().appendingPathComponent("partial-cache", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = directory.appendingPathComponent("transient.bin")
+        try Data("cached bytes".utf8).write(to: file)
+        let client = fixture.client
+        try await client.handshake()
+        let scan = try await client.call("scan.start")
+        let scanID = try XCTUnwrap(scan["scanId"])
+        _ = try await client.completedScan(scanID)
+        let query = try await client.call("items.query", [
+            "scanId": scanID, "filter": .object(["search": .string("partial-cache")])
+        ])
+        let id = try XCTUnwrap(query["items"]?.array?.first?["id"])
+        _ = try await client.call("selection.apply", ["scanId": scanID, "op": .string("toggle"), "itemIds": .array([id])])
+        let preview = try await client.call("trash.preview", ["scanId": scanID])
+        let result = try await client.call("trash.execute", [
+            "scanId": scanID, "confirmationToken": try XCTUnwrap(preview["confirmationToken"]),
+            "acknowledgedNotRecommendedRisk": .bool(false)
+        ])
+        let failure = try XCTUnwrap(result["result"]?["failedItems"]?.array?.first)
+        XCTAssertEqual(failure["reasonMessage"]?["key"], .string("core.cleanup.snapshotUnverifiable"))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
     }
 
     func testDispatchesOnlyExplicitProMethodsAfterHandshake() async throws {
@@ -1427,7 +1534,10 @@ private struct Fixture {
     let platform: SandboxPlatformAdapter
     let client: TestClient
 
-    init(nativeTrash: Bool = false) throws {
+    init(
+        nativeTrash: Bool = false,
+        identityOverride: (@Sendable (URL) throws -> FileIdentity?)? = nil
+    ) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("AICleanerSidecar-\(UUID())")
         let directory = root.appendingPathComponent("cache", isDirectory: true)
         let filename = nativeTrash ? "AICleaner-CI-\(UUID().uuidString).bin" : "sample.bin"
@@ -1451,6 +1561,7 @@ private struct Fixture {
             wrapping: HostPlatformAdapter.shared,
             homeDirectory: root,
             userDataDirectory: dataDir,
+            identityOverride: identityOverride,
             moveToTrashOverride: nativePerformer,
             mockTrashDirectory: nativeTrash ? nil : trash
         )
@@ -2092,7 +2203,9 @@ extension SidecarFlowTests {
 
         let executed = try await client.call("inventory.execute", ["token": .string(token)])
         let result = try XCTUnwrap(executed["result"]?.object)
-        XCTAssertEqual(result["trashedItems"]?.array?.count, ids.count)
+        let trashedItems = try XCTUnwrap(result["trashedItems"]?.array)
+        XCTAssertEqual(trashedItems.count, ids.count)
+        XCTAssertTrue(trashedItems.allSatisfy { $0["item"]?["isCustom"] == .bool(true) })
         XCTAssertEqual(result["freedBytes"], .integer(expectedBytes))
         XCTAssertNotNil(executed["historyRecord"])
 

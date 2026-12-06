@@ -509,29 +509,20 @@ public struct ScanEngine: ScanPerforming, Sendable {
 
             // 统计「不建议清理」条目的占用，并判断是否允许风险覆盖。
             if rule.recommendation == .notRecommended {
-                guard let inspection = sizer.inspect(
-                    url: targetURL,
-                    safetyGuard: nil,
-                    fileManager: fileManager,
-                    captureSnapshot: true,
-                    isCancelled: isCancelled
-                ) else {
-                    continue
-                }
+                guard let (inspection, hardProtectionDecision) = DirectorySizer.inspectForOverride(
+                    url: targetURL, safetyGuard: safetyGuard, isCancelled: isCancelled
+                ) else { continue }
                 if isCancelled() { break }
 
-                // 跳过完全空的受保护目录（如新建尚未使用的空 skills 目录），避免视觉噪音
-                if inspection.isDirectory && inspection.fileCount == 0 && inspection.sizeBytes == 0 {
+                // 无法检查的子树（如挂载点）不能当成空目录隐藏。
+                if hardProtectionDecision.isAllowed && inspection.isDirectory
+                    && inspection.fileCount == 0 && inspection.sizeBytes == 0 {
                     continue
                 }
 
                 let canonicalPath = targetURL.standardizedFileURL.path
                 guard seenProtectedPaths.insert(canonicalPath).inserted else { continue }
 
-                let hardProtectionDecision = safetyGuard.validateTargetRecursively(
-                    targetURL, fileManager: fileManager, allowUserOverride: true, isCancelled: isCancelled
-                )
-                if isCancelled() { break }
                 protectedItems.append(
                     CleanableItem(
                         clientID: profile.id,
@@ -547,7 +538,6 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         fileCount: inspection.fileCount,
                         modifiedAt: inspection.modifiedAt,
                         isDirectory: inspection.isDirectory,
-                        isCustom: false,
                         hardProtectionReason: hardProtectionDecision.blockReason,
                         cleanupSnapshot: hardProtectionDecision.blockReason == nil ? inspection.cleanupSnapshot : nil,
                         hardProtectionMessage: hardProtectionDecision.localizedReason
@@ -611,7 +601,6 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         fileCount: inspection.fileCount,
                         modifiedAt: inspection.modifiedAt,
                         isDirectory: inspection.isDirectory,
-                        isCustom: false,
                         requiresIndividualSelection: requiresIndividualSelection,
                         cleanupSnapshot: inspection.cleanupSnapshot,
                         safetyNoteMessage: noteMessage
@@ -660,7 +649,6 @@ public struct ScanEngine: ScanPerforming, Sendable {
                             fileCount: inspection.fileCount,
                             modifiedAt: inspection.modifiedAt,
                             isDirectory: false,
-                            isCustom: false,
                             requiresIndividualSelection: requiresIndividualSelection,
                             cleanupSnapshot: inspection.cleanupSnapshot,
                             safetyNoteMessage: noteMessage
@@ -784,7 +772,6 @@ public struct ScanEngine: ScanPerforming, Sendable {
                             fileCount: inspection.fileCount,
                             modifiedAt: inspection.modifiedAt,
                             isDirectory: inspection.isDirectory,
-                            isCustom: false,
                             requiresIndividualSelection: requiresIndividualSelection,
                             sessionTitle: metadata.title,
                             sessionProjectName: metadata.projectName,
@@ -895,7 +882,6 @@ public struct ScanEngine: ScanPerforming, Sendable {
                                 fileCount: inspection.fileCount,
                                 modifiedAt: inspection.modifiedAt,
                                 isDirectory: inspection.isDirectory,
-                                isCustom: false,
                                 requiresIndividualSelection: requiresIndividualSelection,
                                 sessionTitle: metadata.title,
                                 sessionProjectName: metadata.projectName,
@@ -998,7 +984,6 @@ public struct ScanEngine: ScanPerforming, Sendable {
                             fileCount: 1,
                             modifiedAt: inspection.modifiedAt,
                             isDirectory: false,
-                            isCustom: false,
                             requiresIndividualSelection: requiresIndividualSelection,
                             sessionTitle: metadata.title,
                             sessionProjectName: metadata.projectName,
@@ -1201,7 +1186,6 @@ public struct ScanEngine: ScanPerforming, Sendable {
                             fileCount: inspection.fileCount,
                             modifiedAt: inspection.modifiedAt,
                             isDirectory: inspection.isDirectory,
-                            isCustom: false,
                             requiresIndividualSelection: requiresIndividual,
                             sessionTitle: metadata.title,
                             sessionProjectName: metadata.projectName,
@@ -1354,7 +1338,6 @@ public struct ScanEngine: ScanPerforming, Sendable {
             fileCount: inspection.fileCount,
             modifiedAt: inspection.modifiedAt,
             isDirectory: inspection.isDirectory,
-            isCustom: false,
             hardProtectionReason: nil,
             requiresIndividualSelection: true,
             sessionTitle: metadata.title,

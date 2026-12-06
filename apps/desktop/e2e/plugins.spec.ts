@@ -8,7 +8,6 @@ import { startE2EBridge } from './sidecar-bridge.mjs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const desktopRoot = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(desktopRoot, '../..');
-const distDir = path.join(desktopRoot, 'dist');
 const samplePluginSourceDir = path.join(repoRoot, 'community-plugins', 'examples', 'sample-ai-client');
 const sampleExtensionSourceDir = path.join(repoRoot, 'community-plugins', 'examples', 'sample-codex-extension');
 
@@ -83,7 +82,6 @@ test.describe('Client Plugins E2E (Real Swift aicleaner-core sidecar)', () => {
 
     const bridge = await startE2EBridge({
       repoRoot,
-      distDir,
       setupSandbox(sandboxHome) {
         const pluginsRoot = path.join(sandboxHome, '.aicleaner-data', 'plugins');
         const installedPluginDir = path.join(pluginsRoot, 'installed', 'sample-ai-client');
@@ -103,7 +101,7 @@ test.describe('Client Plugins E2E (Real Swift aicleaner-core sidecar)', () => {
     });
 
     try {
-      const appUrl = `${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`;
+      const appUrl = bridge.baseUrl;
       await page.goto(appUrl);
       await expect(page.getByTestId('scan-ready-hero')).toBeVisible();
 

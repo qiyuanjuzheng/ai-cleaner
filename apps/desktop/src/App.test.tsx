@@ -205,7 +205,7 @@ function createMockTransport(options?: MockTransportOptions) {
       }
       return {
         protocolVersion: '1.0',
-        coreVersion: '1.0',
+        coreVersion: '2.4.1',
         platform,
         capabilities: ['scan', 'items', 'selection', 'trash', 'history', 'excluded', 'projects', 'settings'],
       };
@@ -489,9 +489,10 @@ describe('App integration with CoreClient', () => {
     render(<App client={new CoreClient(transport)} />);
 
     fireEvent.click(await screen.findByRole('button', { name: '项目空间' }));
+    const openWorktrees = await screen.findByRole('button', { name: '全部 Worktree' });
     expect(screen.getByTestId('detail-view')).toHaveAttribute('data-view', 'projectSpace');
-    fireEvent.click(screen.getByRole('button', { name: '全部 Worktree' }));
-    fireEvent.click(screen.getByTestId('worktrees-scan-folders-btn'));
+    fireEvent.click(openWorktrees);
+    fireEvent.click(await screen.findByTestId('worktrees-scan-folders-btn'));
     expect(screen.getByTestId('worktrees-scan-folders-popover')).toBeVisible();
   });
 
@@ -1026,6 +1027,18 @@ describe('App integration with CoreClient', () => {
     expect(screen.getByTestId('menu-cat-filter-all')).not.toHaveTextContent('✓');
   });
 
+  it('offers the Other filter for rules that use the custom category', async () => {
+    const { transport } = createMockTransport({ platform: 'macos' });
+    render(<App client={new CoreClient(transport)} />);
+
+    fireEvent.click(await screen.findByTestId('start-scan-button'));
+    await screen.findByTestId('item-list-view');
+
+    expect(screen.getByTestId('cat-filter-custom')).toHaveTextContent('其他');
+    fireEvent.click(screen.getByTestId('control-options-btn'));
+    expect(screen.getByTestId('menu-cat-filter-custom')).toHaveTextContent('其他');
+  });
+
   it('remounts the detail view container with the enter animation on each sidebar view change only', async () => {
     const { transport } = createMockTransport({ platform: 'macos' });
     render(<App client={new CoreClient(transport)} />);
@@ -1490,12 +1503,13 @@ describe('更新提醒：列出当前版本与最新版本的差异', () => {
       });
 
       expect(tauriInvoke).toHaveBeenCalledWith('check_for_updates');
-      const modal = screen.getByTestId('update-modal');
-      expect(within(modal).getByTestId('update-version-line')).toHaveTextContent('1.6.0');
-      expect(within(modal).getByText('启动时自动检查更新。')).toBeVisible();
     } finally {
       vi.useRealTimers();
     }
+
+    const modal = await screen.findByTestId('update-modal');
+    expect(within(modal).getByTestId('update-version-line')).toHaveTextContent('1.6.0');
+    expect(within(modal).getByText('启动时自动检查更新。')).toBeVisible();
   });
 
   it('skips scheduled and menu update checks when a distribution disables updates', async () => {

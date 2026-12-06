@@ -95,7 +95,6 @@ final class RecommendationAndDomesticClientsTests: XCTestCase {
             fileCount: 1,
             modifiedAt: Date(),
             isDirectory: false,
-            isCustom: false
         )
 
         let spy = GuardedPerformerSpy()
@@ -165,7 +164,6 @@ final class RecommendationAndDomesticClientsTests: XCTestCase {
                 fileCount: 1,
                 modifiedAt: Date(),
                 isDirectory: url == clientRoot,
-                isCustom: false
             )
         }
         let spy = GuardedPerformerSpy()

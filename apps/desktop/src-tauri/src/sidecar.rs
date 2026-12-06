@@ -717,6 +717,50 @@ mod tests {
 
     #[cfg(unix)]
     #[tokio::test]
+    async fn handshake_preserves_frontend_and_sidecar_build_versions() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp_dir = std::env::temp_dir().join(format!(
+            "aicl-rust-sidecar-version-test-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&temp_dir).unwrap();
+        // A separately built sidecar must keep its version when used by this host.
+        let script = temp_dir.join("version-sidecar.sh");
+        std::fs::write(
+            &script,
+            r#"#!/bin/sh
+read line1
+client_version=$(printf '%s' "$line1" | sed -E 's/.*"clientVersion":"([^"]*)".*/\1/')
+printf '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"1.0","coreVersion":"2.4.1-dev.3","platform":"macos","capabilities":["scan"],"echoClientVersion":"%s"}}\n' "$client_version"
+"#,
+        )
+        .unwrap();
+        let mut perms = std::fs::metadata(&script).unwrap().permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&script, perms).unwrap();
+
+        let manager = SidecarManager::new(Some(script));
+        let hello = manager
+            .request(
+                "core.handshake",
+                json!({ "protocolVersion": "1.0", "clientVersion": "2.4.2" }),
+            )
+            .await
+            .expect("handshake succeeds");
+
+        assert_eq!(hello["echoClientVersion"], "2.4.2");
+        assert_eq!(hello["protocolVersion"], "1.0");
+        assert_eq!(hello["coreVersion"], "2.4.1-dev.3");
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
     async fn emits_failed_scan_completed_when_sidecar_exits_mid_scan() {
         use std::os::unix::fs::PermissionsExt;
 

@@ -26,7 +26,8 @@ public struct SystemTrashPerformer: TrashPerforming {
 public struct TrashCleaner: Sendable {
     public let safetyGuard: SafetyGuard
     public let performer: any TrashPerforming
-    public let sizer: DirectorySizer
+    public var sizer: DirectorySizer { sizingOverride ?? DirectorySizer(platform: safetyGuard.platform) }
+    private let sizingOverride: DirectorySizer?
     public let gitWorktreeService: GitWorktreeService
 
     public init(
@@ -37,7 +38,7 @@ public struct TrashCleaner: Sendable {
     ) {
         self.safetyGuard = safetyGuard
         self.performer = performer ?? PlatformTrashPerformer(platform: safetyGuard.platform)
-        self.sizer = sizer ?? DirectorySizer(platform: safetyGuard.platform)
+        self.sizingOverride = sizer
         self.gitWorktreeService = gitWorktreeService ?? GitWorktreeService(platform: safetyGuard.platform)
     }
 
@@ -52,7 +53,7 @@ public struct TrashCleaner: Sendable {
         self.init(
             safetyGuard: resolvedGuard,
             performer: performer ?? PlatformTrashPerformer(platform: platform),
-            sizer: sizer ?? DirectorySizer(platform: platform),
+            sizer: sizer,
             gitWorktreeService: gitWorktreeService ?? GitWorktreeService(platform: platform)
         )
     }
@@ -196,21 +197,29 @@ public struct TrashCleaner: Sendable {
                 }
             }
 
-            // 在最后一次安全校验前计算大小，缩短校验与移动之间的间隔。
-            let liveSize = sizer.inspect(url: url, safetyGuard: nil, fileManager: fileManager)?.sizeBytes ?? item.sizeBytes
-
-            // 使用新的 URL 读取当前类型，避免复用体积扫描缓存的文件属性。
+            let configuredSize = sizingOverride.map {
+                $0.inspect(url: url, fileManager: fileManager)?.sizeBytes ?? item.sizeBytes
+            }
+            // Read live sizes during the safety walk. The scan snapshot is checked independently below.
+            var liveBytes: Int64?
             let safetyDecision = safetyGuard.validateTargetRecursively(
                 URL(fileURLWithPath: PlatformPath.fileSystemPath(for: url)),
-                fileManager: fileManager,
                 allowUserOverride: isOverride,
                 safetyProfile: item.safetyProfile,
-                tempLockPolicy: item.tempLockPolicy
+                tempLockPolicy: item.tempLockPolicy,
+                observeEntry: configuredSize == nil ? { identity, isRoot in
+                    if isRoot {
+                        liveBytes = identity.kind == .directory ? 0 : max(0, identity.size)
+                    } else if identity.kind == .regular || identity.kind.isLinkOrReparsePoint {
+                        liveBytes = (liveBytes ?? 0) + max(0, identity.size)
+                    }
+                } : nil
             )
             if let reason = safetyDecision.blockReason {
                 skippedProtected.append(CleanupFailure(item: item, reason: reason, reasonMessage: safetyDecision.localizedReason))
                 continue
             }
+            let liveSize = configuredSize ?? liveBytes ?? item.sizeBytes
 
             do {
                 let currentProjectPaths = try projectProtectionStore?.load() ?? []

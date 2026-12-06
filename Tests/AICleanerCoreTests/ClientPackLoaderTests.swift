@@ -602,6 +602,27 @@ final class ClientPackLoaderTests: XCTestCase {
         XCTAssertNil(result.mergedProfiles.first { $0.id == "actual-id" })
     }
 
+    func testDevelopmentCoreVersionPrecedesTheMatchingStableVersion() throws {
+        _ = try installPack(directoryName: "older-ai", manifestJSON: fullClientManifest(
+            id: "older-ai", name: "Older AI", minCoreVersion: "2.4.0"
+        ))
+        _ = try installPack(directoryName: "current-ai", manifestJSON: fullClientManifest(
+            id: "current-ai", name: "Current AI", minCoreVersion: "2.4.1"
+        ))
+
+        let dev = makeLoader(currentCoreVersion: "2.4.1-dev.3").loadAndMerge(
+            builtInProfiles: [], builtInInstallSpecs: [:]
+        )
+        XCTAssertEqual(dev.mergedProfiles.map(\.id), ["older-ai"])
+        let unavailable = try XCTUnwrap(dev.snapshots.first { $0.id == "current-ai" })
+        XCTAssertEqual(unavailable.errorMessage?.key, "plugin.error.coreVersionTooOld")
+
+        let stable = makeLoader(currentCoreVersion: "2.4.1").loadAndMerge(
+            builtInProfiles: [], builtInInstallSpecs: [:]
+        )
+        XCTAssertEqual(Set(stable.mergedProfiles.map(\.id)), ["older-ai", "current-ai"])
+    }
+
     // MARK: - 5. Extension Pack Appends Only Without Overriding Existing or Protected Rules
 
     func testExtensionPackAppendsRulesOnlyWithoutOverridingExistingOrProtectedRules() throws {
@@ -1779,8 +1800,7 @@ final class ClientPackLoaderTests: XCTestCase {
                 clientID: client, clientName: client, ruleID: "sessions", displayName: name,
                 fileName: name, url: sandbox.homeURL.appendingPathComponent(name), category: .sessions,
                 recommendation: .recommended, safetyNote: "", sizeBytes: 1, fileCount: 1,
-                modifiedAt: .distantPast, isDirectory: false, isCustom: false,
-                projectEvidence: .reported(PlatformPath.normalize(directory))
+                modifiedAt: .distantPast, isDirectory: false, projectEvidence: .reported(PlatformPath.normalize(directory))
             )
         }
         let first = try item("1.jsonl", workspace: "sample_tasks-dev/owner/tools-0123456789/task-1", client: "sample-client")

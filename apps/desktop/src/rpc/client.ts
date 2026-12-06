@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core';
 import type {
   CleanableItemDTO,
   ClientSummaryDTO,
@@ -85,8 +86,6 @@ export interface CoreTransport {
 declare global {
   interface Window {
     __TAURI_INTERNALS__?: unknown;
-    __AI_CLEANER_TRANSPORT__?: CoreTransport;
-    __AI_CLEANER_BRIDGE_URL__?: string;
   }
 }
 
@@ -124,17 +123,8 @@ export function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && typeof window.__TAURI_INTERNALS__ !== 'undefined';
 }
 
-function detectBrowserPlatform(): PlatformKind {
-  if (typeof navigator === 'undefined') return 'macos';
-  const ua = `${navigator.platform ?? ''} ${navigator.userAgent ?? ''}`.toLowerCase();
-  if (ua.includes('win')) return 'windows';
-  if (ua.includes('linux')) return 'linux';
-  return 'macos';
-}
-
 class TauriCoreTransport implements CoreTransport {
   async request<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
-    const { invoke } = await import('@tauri-apps/api/core');
     try {
       return await invoke<T>('core_request', { method, params });
     } catch (err) {
@@ -183,7 +173,6 @@ class TauriCoreTransport implements CoreTransport {
   }
 
   async revealScanItem(scanId: string, itemId: string): Promise<void> {
-    const { invoke } = await import('@tauri-apps/api/core');
     try {
       await invoke('reveal_scan_item', { scanId, itemId });
     } catch (err) {
@@ -192,7 +181,6 @@ class TauriCoreTransport implements CoreTransport {
   }
 
   async revealExcludedItem(recordId: string): Promise<void> {
-    const { invoke } = await import('@tauri-apps/api/core');
     try {
       await invoke('reveal_excluded_item', { recordId });
     } catch (err) {
@@ -201,7 +189,6 @@ class TauriCoreTransport implements CoreTransport {
   }
 
   async revealInventoryItem(entryId: string): Promise<void> {
-    const { invoke } = await import('@tauri-apps/api/core');
     try {
       await invoke('reveal_inventory_item', { entryId });
     } catch (err) {
@@ -220,123 +207,19 @@ class TauriCoreTransport implements CoreTransport {
   }
 
   async getHostPlatform(): Promise<PlatformKind> {
-    const { invoke } = await import('@tauri-apps/api/core');
     return invoke<PlatformKind>('host_platform');
   }
 
   async setWindowScheme(scheme: 'light' | 'dark'): Promise<void> {
-    const { invoke } = await import('@tauri-apps/api/core');
     await invoke('set_window_scheme', { scheme });
   }
 
   async setAppLocale(locale: ResolvedLocale): Promise<void> {
-    const { invoke } = await import('@tauri-apps/api/core');
     await invoke('set_app_locale', { locale });
   }
 }
 
-class HttpBridgeTransport implements CoreTransport {
-  private readonly baseUrl: string;
-
-  constructor(baseUrl: string) {
-    this.baseUrl = baseUrl.replace(/\/$/, '');
-  }
-
-  async request<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
-    const res = await fetch(`${this.baseUrl}/rpc`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ method, params }),
-    });
-    const payload = (await res.json()) as { result?: T; error?: RpcErrorPayload };
-    if (payload.error) {
-      throw new CoreRpcError(payload.error);
-    }
-    return payload.result as T;
-  }
-
-  onNotification(listener: (notification: CoreNotification) => void): () => void {
-    const source = new EventSource(`${this.baseUrl}/events`);
-    source.onmessage = (event) => {
-      try {
-        const parsed = JSON.parse(event.data) as CoreNotification;
-        listener(parsed);
-      } catch {
-        // ignore malformed bridge event
-      }
-    };
-    return () => source.close();
-  }
-
-  onMenuAction(_listener: (action: MenuActionId) => void): () => void {
-    return () => {};
-  }
-
-  async revealScanItem(scanId: string, itemId: string): Promise<void> {
-    await fetch(`${this.baseUrl}/reveal-scan`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ scanId, itemId }),
-    });
-  }
-
-  async revealExcludedItem(recordId: string): Promise<void> {
-    await fetch(`${this.baseUrl}/reveal-excluded`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ recordId }),
-    });
-  }
-
-  async revealInventoryItem(entryId: string): Promise<void> {
-    const res = await fetch(`${this.baseUrl}/reveal-inventory`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ entryId }),
-    });
-    if (!res.ok) {
-      const payload = (await res.json().catch(() => ({}))) as { error?: RpcErrorPayload };
-      if (payload.error) {
-        throw new CoreRpcError(payload.error);
-      }
-    }
-  }
-
-  async pickDirectory(): Promise<string | null> {
-    return null;
-  }
-
-  async getHostPlatform(): Promise<PlatformKind> {
-    try {
-      const res = await fetch(`${this.baseUrl}/platform`);
-      const data = (await res.json()) as { platform?: PlatformKind };
-      return data.platform ?? detectBrowserPlatform();
-    } catch {
-      return detectBrowserPlatform();
-    }
-  }
-
-  async setWindowScheme(_scheme: 'light' | 'dark'): Promise<void> {}
-
-  async setAppLocale(_locale: ResolvedLocale): Promise<void> {}
-}
-
 export function createDefaultTransport(): CoreTransport {
-  if (typeof window !== 'undefined') {
-    if (window.__AI_CLEANER_TRANSPORT__) {
-      return window.__AI_CLEANER_TRANSPORT__;
-    }
-    if (isTauriRuntime()) {
-      return new TauriCoreTransport();
-    }
-    const bridgeUrl =
-      window.__AI_CLEANER_BRIDGE_URL__ ||
-      (import.meta.env?.VITE_BRIDGE_URL as string | undefined) ||
-      new URLSearchParams(window.location.search).get('bridge');
-    if (bridgeUrl) {
-      return new HttpBridgeTransport(bridgeUrl);
-    }
-  }
   return new TauriCoreTransport();
 }
 

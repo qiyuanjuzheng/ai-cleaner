@@ -374,13 +374,7 @@ export const en = {
   'client.otherAiTemp': 'Other AI Tool Temp Files',
   'client.unattributedTemp': 'System Temp (Unattributed)',
 
-  // Category default safety descriptions (for custom directories)
-  'category.safety.sessions': 'Local chat session history stored by AI clients. Moving selected sessions to Trash does not affect sign-in, configuration, or project memory.',
-  'category.safety.cache': 'Runtime or rendering cache; automatically rebuilt on next launch without affecting sign-in or configuration.',
-  'category.safety.temporary': 'One-off files such as session snapshots, temporary downloads, or update packages. Safe to move to Trash and restore if needed.',
-  'category.safety.logs': 'Diagnostic output and crash logs. Moving them to Trash does not affect client data or settings.',
-  'category.safety.custom': 'User-added custom scan folder. Credentials, core configs, and database files are still automatically skipped.',
-  'category.safety.protectedData': 'Shows disk footprint and protection reasons for credentials, core configs, plugins, runtimes, project memory, and main databases.',
+  // Category default safety descriptions
 
   // Swift Core structured messages
   'core.untitledSession': 'Untitled Session',
@@ -417,9 +411,6 @@ export const en = {
   'core.cleanup.itemReplaced': 'Item was replaced on disk. Please rescan',
   'core.cleanup.itemModified': 'Item or its contents changed after scanning. Please rescan',
   'core.cleanup.trashFailed': 'Failed to move to Trash: {detail}',
-  'core.customDir.notFound': 'Folder does not exist: {path}',
-  'core.customDir.notDirectory': 'Selected path is not a folder: {path}',
-  'core.customDir.protected': 'Cannot add folder due to safety restrictions: {reason}',
   'core.repoRoot.duplicate': 'This folder is already in Scan Folders: {path}',
   'core.uninstall.blocker.running': 'Client is still running ({process}). Please quit it before uninstalling',
   'core.uninstall.blocker.nothingToUninstall': 'Nothing found to uninstall',

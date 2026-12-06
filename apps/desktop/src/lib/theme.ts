@@ -97,7 +97,6 @@ export function accentColorForToken(token: string): string {
 }
 
 export function clientAccentById(clientId: string, fallbackAccentColor?: string): string {
-  if (clientId.startsWith('custom-')) return accentColorForToken('custom');
   if (clientId === 'other-ai-temp') return accentColorForToken('tempAI');
   if (clientId === 'system-tmp-unattributed') return accentColorForToken('tempUnattributed');
   if (Object.prototype.hasOwnProperty.call(CLIENT_ACCENT_TOKEN_BY_ID, clientId)) {

@@ -67,7 +67,7 @@ final class PlatformAdapterTests: XCTestCase {
         CleanableItem(
             clientID: "test", clientName: "Test", ruleID: "cache", displayName: "Cache",
             fileName: source.lastPathComponent, url: source, category: .cache, safetyNote: "",
-            sizeBytes: 16, fileCount: 1, modifiedAt: Date(), isDirectory: false, isCustom: false
+            sizeBytes: 16, fileCount: 1, modifiedAt: Date(), isDirectory: false,
         )
     }
 

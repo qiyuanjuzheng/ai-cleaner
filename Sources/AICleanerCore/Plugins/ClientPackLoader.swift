@@ -1,3 +1,4 @@
+import CPlatformSupport
 #if canImport(FoundationEssentials)
 import FoundationEssentials
 #else
@@ -27,7 +28,11 @@ public struct LoadedPluginCatalog: Sendable {
 /// Validates installed Client Pack v1 directories, enforces two-tier trust & SHA-256 tamper downgrade,
 /// expands templates, filters rules through `SafetyGuard`, and merges active packs with built-in catalogs.
 public struct ClientPackLoader: Sendable {
-    public static let currentCoreVersion = "2.0.0"
+    public static let currentCoreVersion: String = {
+        let buildVersion = String(cString: aicl_core_build_version())
+        // An unversioned SwiftPM build uses the v1 client-pack compatibility baseline.
+        return buildVersion == "dev" ? "2.0.0" : buildVersion
+    }()
 
     public let platform: any PlatformAdapter
     public let safetyGuard: SafetyGuard
@@ -450,8 +455,11 @@ public struct ClientPackLoader: Sendable {
             )
         }
 
+        let coreVersionParts = currentCoreVersion.components(separatedBy: "-dev.")
+        let isDevBuild = coreVersionParts.count == 2 && Int(coreVersionParts[1]).map { $0 >= 0 } == true
+        let releaseVersion = isDevBuild ? coreVersionParts[0] : currentCoreVersion
         guard let requiredCoreVersion = Self.parseSemVer(manifest.minCoreVersion),
-              let runningCoreVersion = Self.parseSemVer(currentCoreVersion) else {
+              let runningCoreVersion = Self.parseSemVer(releaseVersion) else {
             return .finalized(
                 makeErrorSnapshot(
                     from: parsed,
@@ -490,7 +498,7 @@ public struct ClientPackLoader: Sendable {
             )
         }
 
-        if runningCoreVersion < requiredCoreVersion {
+        if runningCoreVersion < requiredCoreVersion || (isDevBuild && runningCoreVersion == requiredCoreVersion) {
             return .finalized(
                 makeErrorSnapshot(
                     from: parsed,

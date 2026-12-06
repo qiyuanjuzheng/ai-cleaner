@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core';
 import { isTauriRuntime } from '../rpc/client';
 import type { PlatformKind, PluginKind, PluginTrustTier } from '../rpc/types';
 
@@ -51,24 +52,20 @@ export interface PluginInstallResult {
 }
 
 export async function fetchPluginRegistry(forceRefresh?: boolean): Promise<RegistryFetchResponse> {
-  const { invoke } = await import('@tauri-apps/api/core');
   return invoke<RegistryFetchResponse>('plugins_fetch_registry', {
     forceRefresh: Boolean(forceRefresh),
   });
 }
 
 export async function installRegistryPlugin(pluginId: string): Promise<PluginInstallResult> {
-  const { invoke } = await import('@tauri-apps/api/core');
   return invoke<PluginInstallResult>('plugins_install_from_registry', { pluginId });
 }
 
 export async function importLocalPlugin(sourcePath: string): Promise<PluginInstallResult> {
-  const { invoke } = await import('@tauri-apps/api/core');
   return invoke<PluginInstallResult>('plugins_import_local', { sourcePath });
 }
 
 export async function removeInstalledPlugin(pluginId: string): Promise<void> {
-  const { invoke } = await import('@tauri-apps/api/core');
   await invoke<void>('plugins_remove', { pluginId });
 }
 

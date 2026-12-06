@@ -1,5 +1,6 @@
 import AICleanerCore
 import AICleanerMulticaClient
+import CPlatformSupport
 import Dispatch
 #if canImport(FoundationEssentials)
 import FoundationEssentials
@@ -9,6 +10,7 @@ import Foundation
 
 actor SidecarServer {
     static let protocolVersion = "1.0"
+    static let coreVersion = String(cString: aicl_core_build_version())
     static let idleTimeout = Duration.seconds(600)
 
     private let extensionMethods: [String: SidecarExtensionHandler]
@@ -79,9 +81,7 @@ actor SidecarServer {
 
     private struct CachedQuery {
         let key: QueryCacheKey
-        let total: Int
-        let isProjectScope: Bool
-        let isProjectSpaceScope: Bool
+        let scoped: ScopedItems
         let buckets: ScanItemBuckets
         let projectBuckets: ScanItemProjectBuckets?
         let orderedItems: [CleanableItem]
@@ -133,7 +133,7 @@ actor SidecarServer {
     private var activeScanCancelFlag: CoreLock<Bool>?
     private var scanTask: Task<Void, Never>?
     private var session: Session?
-    private var cachedQuery: CachedQuery?
+    private var cachedQueries: [CachedQuery] = []
     private var reportRevision = 0
     private var selectionRevision = 0
     private var selectedIDs: Set<String> = []
@@ -283,13 +283,16 @@ actor SidecarServer {
 
     private func route(_ method: String, params: [String: RPCValue]) async throws -> RPCValue {
         if method == "core.handshake" {
+            try rejectUnknownFields(in: params, allowing: ["protocolVersion", "clientVersion", "locale"])
+            _ = try optionalString("clientVersion", in: params)
+            _ = try optionalString("locale", in: params)
             let version = try requiredString("protocolVersion", in: params).split(separator: ".", omittingEmptySubsequences: false)
             guard version.count == 2, Int(version[0]) == 1, let minor = Int(version[1]), minor >= 0 else {
                 throw RPCError.versionMismatch
             }
             handshaken = true
             return .object([
-                "protocolVersion": .string(Self.protocolVersion), "coreVersion": .string(Self.protocolVersion),
+                "protocolVersion": .string(Self.protocolVersion), "coreVersion": .string(Self.coreVersion),
                 "platform": .string(platform.platform.rawValue),
                 "capabilities": .array([
                     "scan", "scan.progress", "items", "selection", "trash", "uninstall", "repoRoots", "worktrees", "history", "excluded", "projects", "settings", "plugins", "inventory"
@@ -317,7 +320,10 @@ actor SidecarServer {
             return .object(["clients": .array(scan.report.clientSummaries.map { client in
                 RPCWire.client(client, installStatus: statuses[client.id])
             })])
-        case "items.query": return try queryItems(params, scan: requiredSession(params))
+        case "items.query":
+            try rejectUnknownFields(in: params, allowing: ["scanId", "scope", "filter", "sort", "groupBy", "offset", "limit"])
+            try validateQueryObjects(in: params)
+            return try queryItems(params, scan: requiredSession(params))
         case "items.get":
             let scan = try requiredSession(params)
             let items = try requiredIDs("ids", in: params).map { id in try requiredItem(id, in: scan) }
@@ -326,7 +332,10 @@ actor SidecarServer {
             let scan = try requiredSession(params)
             let item = try requiredItem(requiredString("itemId", in: params), in: scan)
             return .object(["path": .string(PlatformPath.fileSystemPath(for: item.url))])
-        case "selection.apply": return try applySelection(params, scan: requiredSession(params))
+        case "selection.apply":
+            try rejectUnknownFields(in: params, allowing: ["scanId", "op", "scope", "filter", "itemIds", "recommendation", "projectId"])
+            try validateQueryObjects(in: params)
+            return try applySelection(params, scan: requiredSession(params))
         case "selection.confirmRisk":
             let scan = try requiredSession(params)
             let item = try requiredItem(requiredString("itemId", in: params), in: scan)
@@ -558,7 +567,6 @@ actor SidecarServer {
         // Apply project rules in Session so their rows and snapshots can be restored without rescanning.
         let excludedItems = try withStorage { try exclusions.loadChecked() }.filter { $0.isProject != true }
         let scanner = self.scanner
-        let platform = self.platform
         let progress = AsyncStream<ScanProgressEvent>.makeStream(bufferingPolicy: .bufferingNewest(1))
         let relay = Task { [weak self] in
             for await event in progress.stream { await self?.sendProgress(event, scanID: id) }
@@ -568,7 +576,7 @@ actor SidecarServer {
         activeScanCancelFlag = cancelFlag
         lastProgressAt = nil
         session = nil
-        cachedQuery = nil
+        cachedQueries.removeAll()
         replaceSelection([])
         preview = nil
         uninstallPreview = nil
@@ -591,11 +599,19 @@ actor SidecarServer {
                         isCancelled: isCancelled
                     )
                     var snapshots: [String: FileCleanupSnapshot] = [:]
-                    if !isCancelled() {
-                        for item in report.allDisplayedItems where item.hardProtectionReason == nil {
-                            if isCancelled() { break }
-                            snapshots[item.id] = item.cleanupSnapshot ?? FileCleanupSnapshot.capture(at: item.url, platform: platform)
+                    var missingSnapshots = 0
+                    for item in report.allDisplayedItems where item.hardProtectionReason == nil {
+                        if isCancelled() { break }
+                        // A failed scan-time capture cannot authorize cleanup from a newer filesystem state.
+                        if let captured = item.cleanupSnapshot {
+                            snapshots[item.id] = captured
+                        } else {
+                            missingSnapshots += 1
                         }
+                    }
+                    if missingSnapshots > 0 && !isCancelled() {
+                        let note = "aicleaner-core: SCAN_SNAPSHOT_MISSING \(missingSnapshots) item(s)\n"
+                        try? FileHandle.standardError.write(contentsOf: Data(note.utf8))
                     }
                     continuation.resume(returning: (report, snapshots))
                 }
@@ -633,7 +649,7 @@ actor SidecarServer {
                 let next = Session(id: id, report: report, snapshots: snapshots, protectedPaths: paths,
                                    protectedProjectSpaces: projectSpaces, excludedItems: excludedItems, platform: platform)
                 session = next
-                cachedQuery = nil
+                cachedQueries.removeAll()
                 reportRevision += 1
                 params["status"] = .string("completed")
                 params["summary"] = RPCWire.summary(next.report, platform: platform)
@@ -651,6 +667,24 @@ actor SidecarServer {
         if let session, session.id == id { return session }
         if activeScanID == id { throw RPCError.scanNotReady }
         throw RPCError.scanNotFound
+    }
+
+    private func rejectUnknownFields(in params: [String: RPCValue], allowing names: Set<String>) throws {
+        guard params.keys.allSatisfy(names.contains) else { throw RPCError.invalidParams }
+    }
+
+    private func validateQueryObjects(in params: [String: RPCValue]) throws {
+        if let value = params["scope"], value != .null {
+            guard let scope = value.object else { throw RPCError.invalidParams }
+            try rejectUnknownFields(in: scope, allowing: ["kind", "clientId", "projectId"])
+        }
+        if let value = params["filter"], value != .null {
+            guard let filter = value.object else { throw RPCError.invalidParams }
+            try rejectUnknownFields(in: filter, allowing: [
+                "search", "category", "recommendation", "age", "matchingRuleIds", "matchingClientIds",
+                "matchingCategories", "matchingRecommendations", "matchRecentlyModified"
+            ])
+        }
     }
 
     private func scopedItems(_ params: [String: RPCValue], scan: Session, project: ProjectScope? = nil) throws -> ScopedItems {
@@ -736,9 +770,12 @@ actor SidecarServer {
             groupBy: groupBy
         )
 
+        // The cutoff for an age filter can change while the report stays open.
+        let age = params["filter"]?.object?["age"]
+        let cacheable = age == nil || age == .null || age == .string("all")
         let resolved: CachedQuery
-        if let cachedQuery, cachedQuery.key == cacheKey {
-            resolved = cachedQuery
+        if cacheable, let index = cachedQueries.firstIndex(where: { $0.key == cacheKey }) {
+            resolved = cachedQueries.remove(at: index)
         } else {
             let scoped = try scopedItems(params, scan: scan, project: project)
             let items = scoped.isProjectSpaceScope ? scoped.filtered : sort.sorting(scoped.filtered)
@@ -751,14 +788,15 @@ actor SidecarServer {
                 : (projectBuckets?.sections.flatMap(\.items) ?? buckets.sections.flatMap(\.items))
             resolved = CachedQuery(
                 key: cacheKey,
-                total: items.count,
-                isProjectScope: scoped.isProjectScope,
-                isProjectSpaceScope: scoped.isProjectSpaceScope,
+                scoped: scoped,
                 buckets: buckets,
                 projectBuckets: projectBuckets,
                 orderedItems: orderedItems
             )
-            self.cachedQuery = resolved
+        }
+        if cacheable {
+            cachedQueries.append(resolved)
+            if cachedQueries.count > 4 { cachedQueries.removeFirst() }
         }
 
         let selectedIDs = self.selectedIDs
@@ -790,15 +828,15 @@ actor SidecarServer {
         }
         let page = resolved.orderedItems.dropFirst(min(offset, resolved.orderedItems.count)).prefix(limit)
         let rows = Array(page.map { item in
-            let kind = resolved.isProjectSpaceScope ? scan.report.projectSpaceIndex.kind(forItemID: item.id) : nil
+            let kind = resolved.scoped.isProjectSpaceScope ? scan.report.projectSpaceIndex.kind(forItemID: item.id) : nil
             let row = RPCWire.item(item, selected: selectedIDs, projectSpaceKind: kind)
-            guard resolved.isProjectScope, var fields = row.object else { return row }
+            guard resolved.scoped.isProjectScope, var fields = row.object else { return row }
             let artifacts = scan.catalog.artifacts(for: item).compactMap { scan.itemsByID[$0.id] }
             fields["artifacts"] = .array(artifacts.map { RPCWire.item($0, selected: selectedIDs) })
             return .object(fields)
         })
         var reply: [String: RPCValue] = [
-            "reportRevision": .count(reportRevision), "total": .count(resolved.total),
+            "reportRevision": .count(reportRevision), "total": .count(resolved.scoped.filtered.count),
             "groups": .array(groups), "items": .array(rows)
         ]
         if let projectGroupsPayload {
@@ -813,7 +851,12 @@ actor SidecarServer {
             replaceSelection([])
             return selectionResult(scan)
         }
-        let scope = try scopedItems(params, scan: scan)
+        let cached = cachedQueries.last { entry in
+            let key = entry.key
+            return key.scanID == scan.id && key.reportRevision == reportRevision && key.projectID == nil
+                && key.scope == params["scope"] && key.filter == params["filter"]
+        }
+        let scope = try cached?.scoped ?? scopedItems(params, scan: scan)
         if scope.isProjectSpaceScope {
             guard op == "toggle" else { throw RPCError.invalidParams }
             let ids = try requiredIDs("itemIds", in: params)
@@ -1201,7 +1244,7 @@ actor SidecarServer {
         let next = Session(id: scan.id, report: report, snapshots: scan.snapshots, protectedPaths: protectedPaths,
                            protectedProjectSpaces: protectedProjectSpaces, excludedItems: excludedItems, platform: platform)
         session = next
-        cachedQuery = nil
+        cachedQueries.removeAll()
         reportRevision += 1
         preview = nil
         replaceSelection(selectedIDs.filter { id in

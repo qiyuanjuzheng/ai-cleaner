@@ -47,7 +47,7 @@ ai-cleaner/
 ### Toolchain Requirements
 - **macOS**: macOS 14+, Xcode 16+ (Swift 6+)
 - **Node.js**: 22 (`apps/desktop/`)
-- **Rust**: >= 1.90 (required by Tauri 2.12+; use `RUSTUP_TOOLCHAIN=1.91.1` / `cargo +1.91.1` if system default is older)
+- **Rust**: Install rustup. The desktop host and CI use `apps/desktop/src-tauri/rust-toolchain.toml` to select Rust 1.91.1.
 - **Python 3**: with `jsonschema==4.23.0` for rule schema validation & codegen
 
 ### Common Verification Commands

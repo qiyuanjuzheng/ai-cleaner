@@ -10,7 +10,6 @@ import { startE2EBridge } from './sidecar-bridge.mjs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const desktopRoot = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(desktopRoot, '../..');
-const distDir = path.join(desktopRoot, 'dist');
 
 /**
  * Build the Project Space row test id the same way the Swift side does
@@ -59,7 +58,6 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
     const archiveFile = `rollout-2026-01-15T10-00-00-${archiveID}.jsonl`;
     const bridge = await startE2EBridge({
       repoRoot,
-      distDir,
       setupSandbox(home) {
         // Codex linked worktrees are scanned on macOS, Linux, and Windows.
         const seed = path.join(home, 'worktree-seed');
@@ -88,7 +86,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
     try {
       await page.setViewportSize({ width: 1020, height: 660 });
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await page.goto(`${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`);
+      await page.goto(bridge.baseUrl);
       await page.getByTestId('start-scan-button').click();
       await page.getByTestId('nav-client-codex').click();
       await page.getByTestId('cat-filter-sessions').click();
@@ -166,12 +164,12 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
     }
   });
 
-  test('complete lifecycle: scan, filter, full title, exclude/restore, project protection, custom dir, real recycle, history & theme', async ({
+  test('complete lifecycle: scan, filter, full title, exclude/restore, project protection, real recycle, history & theme', async ({
     page,
   }) => {
-    const bridge = await startE2EBridge({ repoRoot, distDir });
+    const bridge = await startE2EBridge({ repoRoot });
     try {
-      const appUrl = `${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`;
+      const appUrl = bridge.baseUrl;
       await page.goto(appUrl);
 
       // 1. Landing hero + real startup disk capacity footer
@@ -297,32 +295,63 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
   });
 
   test('the AI client sidebar scrolls when its navigation exceeds the window', async ({ page }) => {
-    const bridge = await startE2EBridge({ repoRoot, distDir });
-    try {
-      const { sandboxHome } = bridge.fixtureInfo;
-      const createdAt = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
-      const directories = Array.from({ length: 40 }, (_, index) => {
-        const displayName = `Sidebar fixture ${String(index + 1).padStart(2, '0')}`;
-        const directory = path.join(sandboxHome, displayName);
-        fs.mkdirSync(directory);
-        return { id: randomUUID(), displayName, path: directory, category: 'cache', mode: 'children', createdAt };
-      });
-      const dataDir = path.join(sandboxHome, '.aicleaner-data');
-      fs.mkdirSync(dataDir, { recursive: true });
-      fs.writeFileSync(path.join(dataDir, 'custom-directories.json'), JSON.stringify(directories));
+    const fixtureCount = 40;
+    const bridge = await startE2EBridge({
+      repoRoot,
+      setupSandbox(home) {
+        const pluginRoot = path.join(home, '.aicleaner-data', 'plugins', 'installed');
+        for (let index = 1; index <= fixtureCount; index++) {
+          const number = String(index).padStart(2, '0');
+          const id = `sidebar-fixture-${number}`;
+          const relativeCachePath = `sidebar-fixtures/${id}`;
+          const cacheDir = path.join(home, relativeCachePath);
+          fs.mkdirSync(cacheDir, { recursive: true });
+          fs.writeFileSync(path.join(cacheDir, 'fixture.bin'), Buffer.alloc(4096));
 
+          const platform = {
+            rules: [{
+              id: `${id}-cache`,
+              displayName: 'Fixture cache',
+              path: `{home}/${relativeCachePath}`,
+              category: 'cache',
+              mode: 'directory',
+              recommendation: 'recommended',
+              explanation: 'Rebuildable sidebar test cache.',
+            }],
+          };
+          const manifest = {
+            schemaVersion: '1.0',
+            id,
+            kind: 'client',
+            version: '1.0.0',
+            minCoreVersion: '2.0.0',
+            name: `Sidebar fixture ${number}`,
+            description: 'Local client pack for the sidebar scrolling test.',
+            protectedSummary: 'Fixture contains only rebuildable cache data.',
+            platforms: { macos: platform, windows: platform, linux: platform },
+          };
+          const packDir = path.join(pluginRoot, id);
+          fs.mkdirSync(packDir, { recursive: true });
+          fs.writeFileSync(path.join(packDir, 'manifest.json'), JSON.stringify(manifest));
+        }
+      },
+    });
+    try {
       await page.setViewportSize({ width: 1180, height: 660 });
-      await page.goto(`${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`);
+      await page.goto(bridge.baseUrl);
+      await page.getByTestId('start-scan-button').click();
+
       const sidebar = page.locator('aside[aria-label="主导航侧栏"]');
-      const lastDirectory = sidebar.getByText('Sidebar fixture 40', { exact: true });
+      const fixtureClients = sidebar.getByTestId(/^nav-client-sidebar-fixture-/);
+      const lastClient = fixtureClients.last();
       const footer = page.getByTestId('disk-usage-footer');
-      await expect(lastDirectory).toBeAttached();
-      await expect(lastDirectory).not.toBeInViewport();
+      await expect(fixtureClients).toHaveCount(fixtureCount);
+      await expect(lastClient).not.toBeInViewport();
       const footerTop = await footer.evaluate((element) => element.getBoundingClientRect().top);
 
       await sidebar.getByText('AI 客户端', { exact: true }).hover();
       await page.mouse.wheel(0, 1800);
-      await expect(lastDirectory).toBeInViewport();
+      await expect(lastClient).toBeInViewport();
       await expect(footer).toBeInViewport({ ratio: 1 });
       expect(await footer.evaluate((element) => element.getBoundingClientRect().top)).toBe(footerTop);
     } finally {
@@ -331,7 +360,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
   });
 
   test('cleanup history scrolls from the fixed page heading', async ({ page }) => {
-    const bridge = await startE2EBridge({ repoRoot, distDir });
+    const bridge = await startE2EBridge({ repoRoot });
     try {
       const records = Array.from({ length: 6 }, (_, index) => ({
         id: randomUUID(),
@@ -347,7 +376,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       fs.writeFileSync(path.join(dataDir, 'cleanup-history.json'), JSON.stringify(records));
 
       await page.setViewportSize({ width: 1180, height: 660 });
-      await page.goto(`${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`);
+      await page.goto(bridge.baseUrl);
       await page.getByTestId('nav-history').click();
       const heading = page.getByRole('heading', { name: '清理记录', exact: true });
       const lastRecord = page.getByTestId('history-recent-list').getByText('history-scroll-4.log');
@@ -367,7 +396,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
   });
 
   test('keeps deep scan rows visible while refreshing selection', async ({ page }) => {
-    const bridge = await startE2EBridge({ repoRoot, distDir, stressFileCount: 2200 });
+    const bridge = await startE2EBridge({ repoRoot, stressFileCount: 2200 });
     let releaseRefresh!: () => void;
     let releasePrefetch!: () => void;
     const refreshGate = new Promise<void>((resolve) => { releaseRefresh = resolve; });
@@ -377,7 +406,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
     const refreshedQueries: Array<{ offset: number; limit: number }> = [];
     try {
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await page.goto(`${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`);
+      await page.goto(bridge.baseUrl);
       await page.getByTestId('start-scan-button').click();
       const viewport = page.getByTestId('virtual-item-list');
       await expect(page.getByTestId('section-header-recommended')).toContainText('2202 项');
@@ -445,9 +474,9 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
 
   test('virtual scrolling stays smooth with 5,200+ real scanned items', async ({ page }) => {
     test.setTimeout(90_000);
-    const bridge = await startE2EBridge({ repoRoot, distDir, stressFileCount: 5200 });
+    const bridge = await startE2EBridge({ repoRoot, stressFileCount: 5200 });
     try {
-      const appUrl = `${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`;
+      const appUrl = bridge.baseUrl;
       await page.goto(appUrl);
 
       await page.getByTestId('start-scan-button').click();
@@ -566,10 +595,10 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
     page,
   }) => {
     test.setTimeout(90_000);
-    const bridge = await startE2EBridge({ repoRoot, distDir, stressFileCount: 5200 });
+    const bridge = await startE2EBridge({ repoRoot, stressFileCount: 5200 });
     try {
       await page.setViewportSize({ width: 1020, height: 660 });
-      await page.goto(`${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`);
+      await page.goto(bridge.baseUrl);
       await page.getByTestId('start-scan-button').click();
       await expect(page.getByTestId('item-list-view')).toBeVisible({ timeout: 60_000 });
       // Codex view also shows the “项目会话” button, so every Control_Bar control is present.
@@ -679,10 +708,10 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
   test('reduced motion switches themes instantly and theme + appearance survive reload via the real sidecar', async ({
     page,
   }) => {
-    const bridge = await startE2EBridge({ repoRoot, distDir });
+    const bridge = await startE2EBridge({ repoRoot });
     try {
       await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' });
-      await page.goto(`${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`);
+      await page.goto(bridge.baseUrl);
       await expect(page.getByTestId('scan-ready-hero')).toBeVisible();
       const html = page.locator('html');
       const appearance = page.getByTestId('toolbar-appearance');
@@ -770,9 +799,9 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
   test('language switching updates UI live without rescan and persists via the real sidecar', async ({
     page,
   }) => {
-    const bridge = await startE2EBridge({ repoRoot, distDir });
+    const bridge = await startE2EBridge({ repoRoot });
     try {
-      await page.goto(`${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`);
+      await page.goto(bridge.baseUrl);
       await expect(page.getByTestId('scan-ready-hero')).toBeVisible();
       const html = page.locator('html');
       await expect(html).toHaveAttribute('lang', 'zh-CN');
@@ -811,7 +840,6 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
     let subDirPath = '';
     const bridge = await startE2EBridge({
       repoRoot,
-      distDir,
       setupSandbox(home) {
         const realHome = fs.realpathSync(home);
         const makeRepo = (rel: string) => {
@@ -881,7 +909,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
     try {
       await page.setViewportSize({ width: 1020, height: 660 });
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await page.goto(`${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`);
+      await page.goto(bridge.baseUrl);
 
       // Start scan from Space Overview
       await page.getByTestId('start-scan-button').click();
@@ -963,11 +991,11 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
   test('Skills & MCP Inventory lists duplicate copies and dangling symlinks, reveals path, switches to English with zero CJK, and fits 1020×660', async ({
     page,
   }) => {
-    const bridge = await startE2EBridge({ repoRoot, distDir });
+    const bridge = await startE2EBridge({ repoRoot });
     try {
       await page.setViewportSize({ width: 1020, height: 660 });
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await page.goto(`${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`);
+      await page.goto(bridge.baseUrl);
 
       // Navigate to Skills & MCP Inventory directly from sidebar
       await page.getByTestId('nav-inventory').click();
@@ -1085,11 +1113,11 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
   });
 
   test('inventory cleanup: select, preview, confirm, and trash a duplicate copy', async ({ page }) => {
-    const bridge = await startE2EBridge({ repoRoot, distDir });
+    const bridge = await startE2EBridge({ repoRoot });
     try {
       await page.setViewportSize({ width: 1020, height: 660 });
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await page.goto(`${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`);
+      await page.goto(bridge.baseUrl);
 
       await page.getByTestId('nav-inventory').click();
       await expect(page.getByTestId('inventory-cleanup-bar')).toBeVisible();

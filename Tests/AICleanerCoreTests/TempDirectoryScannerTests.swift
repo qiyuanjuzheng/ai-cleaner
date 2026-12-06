@@ -416,7 +416,6 @@ final class TempDirectoryScannerTests: XCTestCase {
             fileCount: 1,
             modifiedAt: oldDate,
             isDirectory: true,
-            isCustom: false,
             sourceBadge: "临时文件（/tmp）"
         )
         let secretItem = CleanableItem(
@@ -433,7 +432,6 @@ final class TempDirectoryScannerTests: XCTestCase {
             fileCount: 1,
             modifiedAt: oldDate,
             isDirectory: true,
-            isCustom: false,
             sourceBadge: "临时文件（/tmp）"
         )
 
@@ -508,7 +506,6 @@ final class TempDirectoryScannerTests: XCTestCase {
             fileCount: 1,
             modifiedAt: oldDate,
             isDirectory: false,
-            isCustom: false
         )
         let directFifoItem = CleanableItem(
             clientID: "codex",
@@ -524,7 +521,6 @@ final class TempDirectoryScannerTests: XCTestCase {
             fileCount: 1,
             modifiedAt: oldDate,
             isDirectory: false,
-            isCustom: false
         )
 
         let result = cleaner.trash(items: [scannedDirItem, directSocketItem, directFifoItem], allowNotRecommendedOverride: true)

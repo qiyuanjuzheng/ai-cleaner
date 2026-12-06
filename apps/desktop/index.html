@@ -7,7 +7,8 @@
     <link rel="icon" type="image/png" href="/app-icon.png" />
     <!-- 首帧前按 UA 预判 data-platform；CSP 为 script-src 'self'，因此用同源外部脚本而不是内联脚本。 -->
     <script src="/boot-platform.js"></script>
-    <!-- 启动样式（需求 5.14）：bootTheme 应用首个主题并渲染后由 revealBootRoot() 整块移除。 -->
+    <!-- Tauri 会为打包产物中的启动样式自动添加 CSP nonce。
+         bootTheme 应用首个主题并渲染后，revealBootRoot() 整块移除此样式。 -->
     <style id="boot-style">
       /* :root 的优先级高于 app.css 的 html { background: transparent }。 */
       :root { background: #f2f4f9; }

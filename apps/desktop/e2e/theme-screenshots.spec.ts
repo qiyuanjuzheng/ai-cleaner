@@ -12,9 +12,9 @@
  *
  * Not part of `npm run test:e2e`: the default Playwright config ignores this file. Run it with
  *
- *   npm run build && npm run screenshots:themes
+ *   npm run screenshots:themes
  *
- * (the bridge serves `dist/`). Motion is emulated as reduced, entrance animations are awaited
+ * The bridge serves `dist-e2e/`. Motion is emulated as reduced, entrance animations are awaited
  * and screenshots use `animations: 'disabled'`, so decorations are frozen and output is stable.
  */
 import { expect, test } from '@playwright/test';
@@ -29,7 +29,6 @@ import type { E2EBridgeHandle } from './sidecar-bridge.mjs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const desktopRoot = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(desktopRoot, '../..');
-const distDir = path.join(desktopRoot, 'dist');
 const screenshotDir = path.join(desktopRoot, 'screenshots', 'themes');
 
 const THEMES = ['light', 'dark', 'kiroween'] as const;
@@ -63,8 +62,8 @@ let bridge: E2EBridgeHandle;
 let appUrl: string;
 
 test.beforeAll(async ({ browser }) => {
-  bridge = await startE2EBridge({ repoRoot, distDir });
-  appUrl = `${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`;
+  bridge = await startE2EBridge({ repoRoot });
+  appUrl = bridge.baseUrl;
   fs.rmSync(screenshotDir, { recursive: true, force: true });
 
   // Seed a few cleanup history records so the history page has a trend chart and ranking.

@@ -12,16 +12,27 @@ private final class RecordingLauncher: ProcessLaunching, @unchecked Sendable {
     private(set) var calls: [Call] = []
     var results: [String: ProcessRunResult] = [:]      // key = arguments.last
     var nilCommands: Set<String> = []                   // 模拟 process.run() 抛错 → 返回 nil
-    var delay: TimeInterval = 0                         // 模拟慢命令
 
     func run(executable: URL, arguments: [String], environment: [String: String], timeout: TimeInterval, outputLimit: Int) -> ProcessRunResult? {
         lock.lock()
         calls.append(Call(executable: executable.path, arguments: arguments, environment: environment))
         lock.unlock()
         let command = arguments.last ?? ""
-        if delay > 0 { Thread.sleep(forTimeInterval: delay) }
         if nilCommands.contains(command) { return nil }
         return results[command] ?? ProcessRunResult(exitCode: 1)
+    }
+}
+
+final class BudgetBlockingLauncher: ProcessLaunching {
+    private let gate = DispatchGroup()
+
+    init() { gate.enter() }
+
+    func unblock() { gate.leave() }
+
+    func run(executable: URL, arguments: [String], environment: [String: String], timeout: TimeInterval, outputLimit: Int) -> ProcessRunResult? {
+        _ = gate.wait(timeout: .now() + 5)
+        return ProcessRunResult(exitCode: 0, standardOutput: "/bin/tool")
     }
 }
 
@@ -35,8 +46,6 @@ final class CommandProbeTests: XCTestCase {
     }
 
     override func tearDown() {
-        // testProbeAllDropsCommandsExceedingBudget 的 worker 可能仍在 Thread.sleep，等它们结束再清理沙箱。
-        Thread.sleep(forTimeInterval: 1.6)
         sandbox.cleanup()
         sandbox = nil
         platform = nil
@@ -145,12 +154,12 @@ final class CommandProbeTests: XCTestCase {
     }
 
     func testProbeAllDropsCommandsExceedingBudget() {
-        let launcher = RecordingLauncher()
-        launcher.delay = 1.5
-        launcher.results["s1"] = ProcessRunResult(exitCode: 0, standardOutput: "/bin/s1")
-        launcher.results["s2"] = ProcessRunResult(exitCode: 0, standardOutput: "/bin/s2")
-        let out = CommandProbe.probeAll(commands: ["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9"], platform: platform, launcher: launcher, budget: 0.5)
-        XCTAssertTrue(out.isEmpty, "预算 0.5 秒内所有 1.5 秒的探测都应超时")
+        let launcher = BudgetBlockingLauncher()
+        defer { launcher.unblock() }
+
+        let commands = Set((1...9).map { "slow-cmd-\($0)" })
+        let out = CommandProbe.probeAll(commands: commands, platform: platform, launcher: launcher, budget: 0.1)
+        XCTAssertTrue(out.isEmpty)
     }
 
     func testCandidateDirectoriesAreHardcodedAndHomeExpanded() {

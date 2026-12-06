@@ -217,7 +217,6 @@ final class CleanupHistoryTests: XCTestCase {
             fileCount: 1,
             modifiedAt: Date(),
             isDirectory: false,
-            isCustom: false
         )
     }
 }

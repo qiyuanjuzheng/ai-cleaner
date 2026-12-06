@@ -9,6 +9,8 @@
 extern "C" {
 #endif
 
+const char *aicl_core_build_version(void);
+
 enum {
     AICL_FILE_KIND_REGULAR = 0,
     AICL_FILE_KIND_DIRECTORY = 1,

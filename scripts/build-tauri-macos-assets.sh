@@ -86,7 +86,8 @@ else
 fi
 
 cd "$ROOT_DIR"
-swift build -c release --product aicleaner-core --arch arm64 --arch x86_64
+swift build -c release --product aicleaner-core --arch arm64 --arch x86_64 \
+  -Xcc "-DAI_CLEANER_CORE_VERSION=$VERSION"
 SWIFT_BIN="$(swift build -c release --show-bin-path --arch arm64 --arch x86_64)/aicleaner-core"
 lipo "$SWIFT_BIN" -verify_arch arm64 x86_64
 BINARIES="$DESKTOP_DIR/src-tauri/binaries"
@@ -96,6 +97,7 @@ lipo "$SWIFT_BIN" -thin arm64 -output "$BINARIES/aicleaner-core-aarch64-apple-da
 lipo "$SWIFT_BIN" -thin x86_64 -output "$BINARIES/aicleaner-core-x86_64-apple-darwin"
 chmod +x "$BINARIES/aicleaner-core-aarch64-apple-darwin" "$BINARIES/aicleaner-core-x86_64-apple-darwin"
 
+export AI_CLEANER_UI_VERSION="$VERSION"
 export CARGO_TARGET_DIR="$DESKTOP_DIR/src-tauri/target"
 cd "$DESKTOP_DIR"
 npm run tauri build -- --ci --target universal-apple-darwin --bundles app,dmg \
@@ -116,6 +118,8 @@ test "$(plist_value LSMinimumSystemVersion)" = "14.0"
 lipo "$APP/Contents/MacOS/$(plist_value CFBundleExecutable)" -verify_arch arm64 x86_64
 lipo "$APP/Contents/MacOS/aicleaner-core" -verify_arch arm64 x86_64
 codesign --verify --deep --strict "$APP"
+python3 "$ROOT_DIR/scripts/smoke-packaged-sidecar.py" \
+  "$APP/Contents/MacOS/aicleaner-core" --expected-version "$VERSION"
 if [[ -n "${APPLE_CERTIFICATE:-}" ]]; then
   codesign -dv "$APP" 2>&1 | grep -q "Authority=Developer ID Application" || {
     echo "错误: 应用未使用 Developer ID 证书签名" >&2

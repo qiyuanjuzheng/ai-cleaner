@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { AlertTriangle, X } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { AppExtensions, AppSelection } from './appExtensions';
 import { AuroraBackdrop } from './components/AuroraBackdrop';
 import { BottomActionBar } from './components/BottomActionBar';
@@ -12,8 +12,7 @@ import { SeasonalInvitationDialog } from './components/SeasonalInvitationDialog'
 import { Sidebar } from './components/Sidebar';
 import { Toolbar } from './components/Toolbar';
 import { TrashConfirmationModal } from './components/TrashConfirmationModal';
-import { UninstallDialog } from './components/UninstallDialog';
-import { UpdateModal, type UpdateAvailableResult, type UpdateCheckStatus } from './components/UpdateModal';
+import type { UpdateAvailableResult, UpdateCheckStatus } from './components/UpdateModal';
 import {
   DEFAULT_LANGUAGE_PREFERENCE,
   LocaleProvider,
@@ -47,6 +46,7 @@ import {
 } from './lib/themeController';
 import { DEFAULT_THEME_ID, type ThemeState } from './lib/themeState';
 import { themeDefinitionForKey, themeOptionLabel, type ThemeChoice } from './lib/themes';
+import { useInventory } from './lib/useInventory';
 import { useWindowVisibility } from './lib/useWindowVisibility';
 import {
   applyItemToggle,
@@ -66,12 +66,10 @@ import type {
   ExcludedItemRecordDTO,
   FilterDTO,
   InstalledPluginDTO,
-  InventoryListResponse,
   ItemGroupBy,
   ItemGroupDTO,
   ItemSortOrder,
   LanguagePreference,
-  MCPServerDTO,
   MenuActionId,
   PlatformKind,
   ProjectItemGroupDTO,
@@ -81,17 +79,19 @@ import type {
   ScanProgressNotification,
   ScopeDTO,
   SelectionSummaryDTO,
-  SkillEntityDTO,
   TrashPreviewResponse,
 } from './rpc/types';
-import { CleanupHistoryView } from './views/CleanupHistoryView';
-import { ExcludedItemsView } from './views/ExcludedItemsView';
-import { InventoryView } from './views/InventoryView';
 import { ItemListView } from './views/ItemListView';
-import { PluginsView } from './views/PluginsView';
-import { ProjectSessionsView } from './views/ProjectSessionsView';
-import { ProjectSpaceView } from './views/ProjectSpaceView';
-import { WorktreesView } from './views/WorktreesView';
+
+const CleanupHistoryView = lazy(() => import('./views/CleanupHistoryView').then((module) => ({ default: module.CleanupHistoryView })));
+const ExcludedItemsView = lazy(() => import('./views/ExcludedItemsView').then((module) => ({ default: module.ExcludedItemsView })));
+const InventoryView = lazy(() => import('./views/InventoryView').then((module) => ({ default: module.InventoryView })));
+const PluginsView = lazy(() => import('./views/PluginsView').then((module) => ({ default: module.PluginsView })));
+const ProjectSessionsView = lazy(() => import('./views/ProjectSessionsView').then((module) => ({ default: module.ProjectSessionsView })));
+const ProjectSpaceView = lazy(() => import('./views/ProjectSpaceView').then((module) => ({ default: module.ProjectSpaceView })));
+const WorktreesView = lazy(() => import('./views/WorktreesView').then((module) => ({ default: module.WorktreesView })));
+const UninstallDialog = lazy(() => import('./components/UninstallDialog').then((module) => ({ default: module.UninstallDialog })));
+const UpdateModal = lazy(() => import('./components/UpdateModal').then((module) => ({ default: module.UpdateModal })));
 
 const OVERVIEW_SELECTION = { kind: 'allClients' } as const;
 
@@ -280,42 +280,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   const [busyPluginId, setBusyPluginId] = useState<string | null>(null);
   const registryFetchedOnceRef = useRef(false);
 
-  // Skills & MCP inventory state (hydrate last cached snapshot for instant reopen; live-refresh in background)
-  const [inventoryData, setInventoryData] = useState<InventoryListResponse | null>(() => {
-    try {
-      const raw = window.localStorage.getItem('aicleaner.inventory.lastSnapshot.v1');
-      if (!raw) return null;
-      const parsed = JSON.parse(raw) as Partial<InventoryListResponse> | null;
-      if (
-        parsed &&
-        typeof parsed.revision === 'number' &&
-        Array.isArray(parsed.skillEntities) &&
-        Array.isArray(parsed.unlinkedMounts) &&
-        Array.isArray(parsed.groups) &&
-        Array.isArray(parsed.sources) &&
-        Array.isArray(parsed.rejectedSources) &&
-        Array.isArray(parsed.mcpServers) &&
-        parsed.skillEntities.every(
-          (e) => e !== null && typeof e === 'object' && Array.isArray((e as Partial<SkillEntityDTO>).depsUnknown),
-        ) &&
-        parsed.mcpServers.every(
-          (s) =>
-            s !== null &&
-            typeof s === 'object' &&
-            typeof (s as Partial<MCPServerDTO>).commandOutsidePath === 'boolean',
-        )
-      ) {
-        return parsed as InventoryListResponse;
-      }
-      window.localStorage.removeItem('aicleaner.inventory.lastSnapshot.v1');
-    } catch {
-      // Ignore storage / parse failures
-    }
-    return null;
-  });
-  const [inventoryIsCached, setInventoryIsCached] = useState<boolean>(() => inventoryData !== null);
-  const [loadingInventory, setLoadingInventory] = useState(false);
-  const inventoryLoadedRef = useRef(false);
   const projectSpacesCacheRef = useRef<{
     scanKey: string;
     projects: ProjectSpaceSummaryDTO[];
@@ -490,25 +454,15 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     [applyPluginCatalogs, core, handleCoreError]
   );
 
-  const refreshInventory = useCallback(async () => {
-    if (typeof core.listInventory !== 'function') return;
-    setLoadingInventory(true);
-    try {
-      const res = await core.listInventory();
-      setInventoryData(res);
-      setInventoryIsCached(false);
-      inventoryLoadedRef.current = true;
-      try {
-        window.localStorage.setItem('aicleaner.inventory.lastSnapshot.v1', JSON.stringify(res));
-      } catch {
-        // Ignore quota / private-mode storage errors
-      }
-    } catch (err) {
-      handleCoreError(err);
-    } finally {
-      setLoadingInventory(false);
-    }
-  }, [core, handleCoreError]);
+  const {
+    data: inventoryData,
+    isCached: inventoryIsCached,
+    isLoading: loadingInventory,
+    issueCount: inventoryIssueCount,
+    loadInventory,
+    refreshInventory,
+    invalidateInventory,
+  } = useInventory(core, handleCoreError);
 
   const handleRevealInventoryItem = useCallback(
     async (entryId: string) => {
@@ -556,13 +510,13 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
       if (res && Array.isArray(res.builtInClients)) {
         setBuiltInClients(res.builtInClients);
       }
-      inventoryLoadedRef.current = false;
+      invalidateInventory();
     } catch (err) {
       handleCoreError(err);
     } finally {
       setLoadingPlugins(false);
     }
-  }, [applyPluginCatalogs, clearSidebarIfPluginInactive, core, handleCoreError]);
+  }, [applyPluginCatalogs, clearSidebarIfPluginInactive, core, handleCoreError, invalidateInventory]);
 
   const handleTogglePluginEnabled = useCallback(
     async (id: string, enabled: boolean) => {
@@ -604,7 +558,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
           const updatedBuiltIn = res.builtInClient;
           setBuiltInClients((prev) => prev.map((c) => (c.id === id ? updatedBuiltIn : c)));
         }
-        inventoryLoadedRef.current = false;
+        invalidateInventory();
       } catch (err) {
         handleCoreError(err);
         throw err;
@@ -612,7 +566,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         setBusyPluginId(null);
       }
     },
-    [applyPluginCatalogs, clearSidebarIfPluginInactive, core, handleCoreError]
+    [applyPluginCatalogs, clearSidebarIfPluginInactive, core, handleCoreError, invalidateInventory]
   );
 
   const handleInstallFromRegistry = useCallback(
@@ -632,7 +586,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
             applyPluginCatalogs(res.plugins);
           }
         }
-        inventoryLoadedRef.current = false;
+        invalidateInventory();
       } catch (err) {
         handleCoreError(err);
         throw err;
@@ -640,7 +594,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         setBusyPluginId(null);
       }
     },
-    [applyPluginCatalogs, core, handleCoreError]
+    [applyPluginCatalogs, core, handleCoreError, invalidateInventory]
   );
 
   const handleImportLocalPlugin = useCallback(
@@ -666,7 +620,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
             applyPluginCatalogs(res.plugins);
           }
         }
-        inventoryLoadedRef.current = false;
+        invalidateInventory();
         return true;
       } catch (err) {
         handleCoreError(err);
@@ -675,7 +629,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         setLoadingPlugins(false);
       }
     },
-    [applyPluginCatalogs, core, handleCoreError, t]
+    [applyPluginCatalogs, core, handleCoreError, invalidateInventory, t]
   );
 
   const handleRemovePlugin = useCallback(
@@ -697,7 +651,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         } else {
           clearSidebarIfPluginInactive([], id);
         }
-        inventoryLoadedRef.current = false;
+        invalidateInventory();
       } catch (err) {
         handleCoreError(err);
         throw err;
@@ -705,7 +659,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         setBusyPluginId(null);
       }
     },
-    [applyPluginCatalogs, clearSidebarIfPluginInactive, core, handleCoreError]
+    [applyPluginCatalogs, clearSidebarIfPluginInactive, core, handleCoreError, invalidateInventory]
   );
 
   const refreshReportSnapshot = useCallback(
@@ -1621,13 +1575,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     [historyRecords]
   );
 
-  const inventoryIssueCount = useMemo(() => {
-    if (!inventoryData) return 0;
-    const dupGroups = inventoryData.groups.filter((g) => g.kind === 'duplicateCopies').length;
-    const dangling = inventoryData.unlinkedMounts.filter((m) => m.kind === 'dangling').length;
-    return dupGroups + dangling;
-  }, [inventoryData]);
-
   const activeAccent = useMemo(() => {
     if (sidebarSelection.kind === 'projectSpace' || sidebarSelection.kind === 'worktrees') return 'var(--cat-sessions)';
     if (sidebarSelection.kind === 'inventory') return 'var(--chart-4)';
@@ -1669,9 +1616,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
           if (next.kind === 'worktrees') void refreshRepoRoots(true);
           if (next.kind === 'excluded') void refreshExcluded();
           if (next.kind === 'history') void refreshHistory();
-          if (next.kind === 'inventory' && !inventoryLoadedRef.current) {
-            void refreshInventory();
-          }
+          if (next.kind === 'inventory') loadInventory();
           if (next.kind === 'plugins') {
             void refreshPlugins();
             void handleRefreshRegistry(false);
@@ -1746,229 +1691,250 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
             </div>
           )}
 
-          <div key={viewKey} className="detail-view motion-view-enter" data-view={sidebarSelection.kind} data-testid="detail-view">
-          {ExtensionPage && <ExtensionPage core={core} platform={platform} />}
-          <ItemListView
-            visible={isListPage}
-            selection={sidebarSelection.kind === 'extension' ? OVERVIEW_SELECTION : sidebarSelection}
-            reportSummary={reportSummary}
-            activeClient={activeClient}
-            scopeStats={scopeStats}
-            isScanning={isScanning}
-            isCleaning={isCleaning}
-            scanProgress={scanProgress}
-            excludedCount={excludedRecords.length}
-            filter={filter}
-            searchInput={searchInput}
-            sortOrder={sortOrder}
-            groupsSessionsByProject={groupsSessionsByProject}
-            groups={groups}
-            projectGroups={projectGroups}
-            total={totalItems}
-            pageItems={pageItems}
-            selectionRevision={selectionRevision}
-            platform={platform}
-            effectiveTheme={effectiveTheme}
-            themeKey={theme.resolved.key}
-            viewportKey={viewportKey}
-            onStartScan={() => void handleStartScan()}
-            onCancelScan={() => void handleCancelScan()}
-            onOpenExcluded={() => {
-              setSidebarSelection({ kind: 'excluded' });
-              void refreshExcluded();
-            }}
-            onOpenClientProjects={(clientId) => setSidebarSelection({ kind: 'clientProjects', clientId })}
-            onRequestUninstall={(client) => setUninstallTargetClient(client)}
-            onSelectRecommendedInScope={() => void handleApplySelectionOp('selectRecommendedInScope')}
-            onSelectAllVisible={() => void handleApplySelectionOp('selectAllVisible')}
-            onInvertVisible={() => void handleApplySelectionOp('invertVisible')}
-            onChangeFilter={(patch) => setFilter((prev) => ({ ...prev, ...patch }))}
-            onChangeSearchInput={setSearchInput}
-            onChangeSortOrder={setSortOrder}
-            onChangeGroupsSessionsByProject={setGroupsSessionsByProject}
-            onResetFilters={() => {
-              setSearchInput('');
-              setFilter({ age: 'all' });
-              setSortOrder('sizeDesc');
-              setGroupsSessionsByProject(true);
-            }}
-            onRequestPage={handleRequestPage}
-            onToggleItem={handleToggleItem}
-            onToggleSection={(rec) => void handleApplySelectionOp('toggleSection', rec)}
-            onToggleProjectGroup={(projectId) => void handleToggleProjectGroup(projectId)}
-            onExcludeProjectGroup={sidebarSelection.kind === 'client' ? handleExcludeProjectGroup : undefined}
-            onExcludeItem={handleExcludeItem}
-            onRevealItem={handleRevealItem}
-            onCopyPath={handleCopyText}
-            onInspectFullTitle={handleInspectFullTitle}
-          />
+          <Suspense
+            key={viewKey}
+            fallback={
+              <div className="detail-view">
+                <div className="hero-center-stage" role="status">{t('common.loading')}</div>
+              </div>
+            }
+          >
+            <div className="detail-view motion-view-enter" data-view={sidebarSelection.kind} data-testid="detail-view">
+              {ExtensionPage && <ExtensionPage core={core} platform={platform} />}
+              <ItemListView
+                visible={isListPage}
+                selection={sidebarSelection.kind === 'extension' ? OVERVIEW_SELECTION : sidebarSelection}
+                reportSummary={reportSummary}
+                activeClient={activeClient}
+                scopeStats={scopeStats}
+                isScanning={isScanning}
+                isCleaning={isCleaning}
+                scanProgress={scanProgress}
+                excludedCount={excludedRecords.length}
+                filter={filter}
+                searchInput={searchInput}
+                sortOrder={sortOrder}
+                groupsSessionsByProject={groupsSessionsByProject}
+                groups={groups}
+                projectGroups={projectGroups}
+                total={totalItems}
+                pageItems={pageItems}
+                selectionRevision={selectionRevision}
+                platform={platform}
+                effectiveTheme={effectiveTheme}
+                themeKey={theme.resolved.key}
+                viewportKey={viewportKey}
+                onStartScan={() => void handleStartScan()}
+                onCancelScan={() => void handleCancelScan()}
+                onOpenExcluded={() => {
+                  setSidebarSelection({ kind: 'excluded' });
+                  void refreshExcluded();
+                }}
+                onOpenClientProjects={(clientId) => setSidebarSelection({ kind: 'clientProjects', clientId })}
+                onRequestUninstall={(client) => setUninstallTargetClient(client)}
+                onSelectRecommendedInScope={() => void handleApplySelectionOp('selectRecommendedInScope')}
+                onSelectAllVisible={() => void handleApplySelectionOp('selectAllVisible')}
+                onInvertVisible={() => void handleApplySelectionOp('invertVisible')}
+                onChangeFilter={(patch) => setFilter((prev) => ({ ...prev, ...patch }))}
+                onChangeSearchInput={setSearchInput}
+                onChangeSortOrder={setSortOrder}
+                onChangeGroupsSessionsByProject={setGroupsSessionsByProject}
+                onResetFilters={() => {
+                  setSearchInput('');
+                  setFilter({ age: 'all' });
+                  setSortOrder('sizeDesc');
+                  setGroupsSessionsByProject(true);
+                }}
+                onRequestPage={handleRequestPage}
+                onToggleItem={handleToggleItem}
+                onToggleSection={(rec) => void handleApplySelectionOp('toggleSection', rec)}
+                onToggleProjectGroup={(projectId) => void handleToggleProjectGroup(projectId)}
+                onExcludeProjectGroup={sidebarSelection.kind === 'client' ? handleExcludeProjectGroup : undefined}
+                onExcludeItem={handleExcludeItem}
+                onRevealItem={handleRevealItem}
+                onCopyPath={handleCopyText}
+                onInspectFullTitle={handleInspectFullTitle}
+              />
 
-          {sidebarSelection.kind === 'clientProjects' && (
-            <ProjectSessionsView
-              core={core}
-              scanId={scanId}
-              client={activeClient}
-              reportRevision={reportRevision}
-              selectionRevision={selectionSummary.selectionRevision}
-              isBusy={isCleaning || isScanning}
-              platform={platform}
-              onBackToClient={() => setSidebarSelection({ kind: 'client', clientId: sidebarSelection.clientId })}
-              onToggleSessionItem={handleToggleProjectSession}
-              onSelectAllSessions={handleSelectAllProjectSessions}
-              onToggleProtection={handleToggleProjectProtection}
-              onInspectFullTitle={handleInspectFullTitle}
-              onRevealItem={handleRevealItem}
-              onScanNotFound={handleCoreError}
-              onStartScan={() => void handleStartScan()}
-            />
-          )}
+              {sidebarSelection.kind === 'clientProjects' && (
+                <ProjectSessionsView
+                  core={core}
+                  scanId={scanId}
+                  client={activeClient}
+                  reportRevision={reportRevision}
+                  selectionRevision={selectionSummary.selectionRevision}
+                  isBusy={isCleaning || isScanning}
+                  platform={platform}
+                  onBackToClient={() => setSidebarSelection({ kind: 'client', clientId: sidebarSelection.clientId })}
+                  onToggleSessionItem={handleToggleProjectSession}
+                  onSelectAllSessions={handleSelectAllProjectSessions}
+                  onToggleProtection={handleToggleProjectProtection}
+                  onInspectFullTitle={handleInspectFullTitle}
+                  onRevealItem={handleRevealItem}
+                  onScanNotFound={handleCoreError}
+                  onStartScan={() => void handleStartScan()}
+                />
+              )}
 
-          <ProjectSpaceView
-            visible={sidebarSelection.kind === 'projectSpace'}
-            core={core}
-            scanId={scanId}
-            reportRevision={reportRevision}
-            selectionRevision={selectionSummary.selectionRevision}
-            isScanning={isScanning}
-            isCleaning={isCleaning}
-            platform={platform}
-            effectiveTheme={effectiveTheme}
-            cacheRef={projectSpacesCacheRef}
-            onOpenAllWorktrees={() => {
-              setSidebarSelection({ kind: 'worktrees' });
-              void refreshRepoRoots(true);
-            }}
-            onStartScan={() => void handleStartScan()}
-            onToggleItem={handleToggleProjectSpaceItem}
-            onToggleSessionBatch={handleToggleProjectSpaceSessions}
-            onToggleProtection={handleToggleProjectSpaceProtection}
-            onInspectFullTitle={(item) => void handleInspectFullTitle(item)}
-            onRevealItem={handleRevealItem}
-            onScanNotFound={handleCoreError}
-          />
+              {sidebarSelection.kind === 'projectSpace' && (
+                <ProjectSpaceView
+                  visible
+                  core={core}
+                  scanId={scanId}
+                  reportRevision={reportRevision}
+                  selectionRevision={selectionSummary.selectionRevision}
+                  isScanning={isScanning}
+                  isCleaning={isCleaning}
+                  platform={platform}
+                  effectiveTheme={effectiveTheme}
+                  cacheRef={projectSpacesCacheRef}
+                  onOpenAllWorktrees={() => {
+                    setSidebarSelection({ kind: 'worktrees' });
+                    void refreshRepoRoots(true);
+                  }}
+                  onStartScan={() => void handleStartScan()}
+                  onToggleItem={handleToggleProjectSpaceItem}
+                  onToggleSessionBatch={handleToggleProjectSpaceSessions}
+                  onToggleProtection={handleToggleProjectSpaceProtection}
+                  onInspectFullTitle={(item) => void handleInspectFullTitle(item)}
+                  onRevealItem={handleRevealItem}
+                  onScanNotFound={handleCoreError}
+                />
+              )}
 
-          <WorktreesView
-            visible={sidebarSelection.kind === 'worktrees'}
-            core={core}
-            scanId={scanId}
-            reportRevision={reportRevision}
-            selectionRevision={selectionSummary.selectionRevision}
-            isScanning={isScanning}
-            isCleaning={isCleaning}
-            platform={platform}
-            effectiveTheme={effectiveTheme}
-            cacheRef={worktreesCacheRef}
-            repoRoots={repoRoots}
-            repoRootStatuses={repoRootStatuses}
-            onAddRepoRoot={handleAddRepoRoot}
-            onRemoveRepoRoot={handleRemoveRepoRoot}
-            onPickDirectory={(title) => core.transport.pickDirectory(title)}
-            onToggleItem={(item) => void handleToggleWorktreeItem(item)}
-            onRevealItem={handleRevealItem}
-            onStartScan={() => void handleStartScan()}
-            onBackToProjectSpace={() => setSidebarSelection({ kind: 'projectSpace' })}
-            onScanNotFound={handleCoreError}
-          />
+              {sidebarSelection.kind === 'worktrees' && (
+                <WorktreesView
+                  visible
+                  core={core}
+                  scanId={scanId}
+                  reportRevision={reportRevision}
+                  selectionRevision={selectionSummary.selectionRevision}
+                  isScanning={isScanning}
+                  isCleaning={isCleaning}
+                  platform={platform}
+                  effectiveTheme={effectiveTheme}
+                  cacheRef={worktreesCacheRef}
+                  repoRoots={repoRoots}
+                  repoRootStatuses={repoRootStatuses}
+                  onAddRepoRoot={handleAddRepoRoot}
+                  onRemoveRepoRoot={handleRemoveRepoRoot}
+                  onPickDirectory={(title) => core.transport.pickDirectory(title)}
+                  onToggleItem={(item) => void handleToggleWorktreeItem(item)}
+                  onRevealItem={handleRevealItem}
+                  onStartScan={() => void handleStartScan()}
+                  onBackToProjectSpace={() => setSidebarSelection({ kind: 'projectSpace' })}
+                  onScanNotFound={handleCoreError}
+                />
+              )}
 
-          <CleanupHistoryView
-            visible={sidebarSelection.kind === 'history'}
-            records={historyRecords}
-            platform={platform}
-            effectiveTheme={effectiveTheme}
-            onDeleteRecord={async (id) => {
-              try {
-                await core.deleteHistory(id);
-                await refreshHistory();
-              } catch (err) {
-                handleCoreError(err);
-              }
-            }}
-            onClearAll={async () => {
-              try {
-                await core.clearHistory();
-                await refreshHistory();
-              } catch (err) {
-                handleCoreError(err);
-              }
-            }}
-          />
+              {sidebarSelection.kind === 'history' && (
+                <CleanupHistoryView
+                  visible
+                  records={historyRecords}
+                  platform={platform}
+                  effectiveTheme={effectiveTheme}
+                  onDeleteRecord={async (id) => {
+                    try {
+                      await core.deleteHistory(id);
+                      await refreshHistory();
+                    } catch (err) {
+                      handleCoreError(err);
+                    }
+                  }}
+                  onClearAll={async () => {
+                    try {
+                      await core.clearHistory();
+                      await refreshHistory();
+                    } catch (err) {
+                      handleCoreError(err);
+                    }
+                  }}
+                />
+              )}
 
-          <ExcludedItemsView
-            visible={sidebarSelection.kind === 'excluded'}
-            records={excludedRecords}
-            statuses={excludedStatuses}
-            platform={platform}
-            effectiveTheme={effectiveTheme}
-            onRestore={handleRestoreExcluded}
-            onRestoreAll={handleRestoreAllExcluded}
-            onReveal={handleRevealExcluded}
-            onCopyPath={handleCopyText}
-          />
+              {sidebarSelection.kind === 'excluded' && (
+                <ExcludedItemsView
+                  visible
+                  records={excludedRecords}
+                  statuses={excludedStatuses}
+                  platform={platform}
+                  effectiveTheme={effectiveTheme}
+                  onRestore={handleRestoreExcluded}
+                  onRestoreAll={handleRestoreAllExcluded}
+                  onReveal={handleRevealExcluded}
+                  onCopyPath={handleCopyText}
+                />
+              )}
 
-          <InventoryView
-            visible={sidebarSelection.kind === 'inventory'}
-            data={inventoryData}
-            loading={loadingInventory}
-            isCached={inventoryIsCached}
-            platform={platform}
-            effectiveTheme={effectiveTheme}
-            clientDisplayNames={inventoryClientDisplayNames}
-            onRefresh={() => void refreshInventory()}
-            onReveal={(entryId) => void handleRevealInventoryItem(entryId)}
-            onCopyPath={handleCopyText}
-            onNotify={(message) => showToast(message, 4500)}
-            onPreviewCleanup={async (entryIds) => {
-              try {
-                return await core.previewInventoryCleanup(entryIds);
-              } catch (err) {
-                if (err instanceof CoreRpcError && (err.code === -32602 || err.code === -32006)) {
-                  return null;
-                }
-                handleCoreError(err);
-                throw err;
-              }
-            }}
-            onExecuteCleanup={async (token) => {
-              try {
-                const res = await core.executeInventoryCleanup(token);
-                if (res.historyError) {
-                  handleCoreError(new CoreRpcError(res.historyError));
-                }
-                if (res.result.trashedItems.length > 0 || res.historyRecord) {
-                  void refreshHistory();
-                  void refreshDiskCapacity();
-                }
-                return res;
-              } catch (err) {
-                if (err instanceof CoreRpcError && (err.code === -32602 || err.code === -32006)) {
-                  return null;
-                }
-                handleCoreError(err);
-                throw err;
-              }
-            }}
-          />
+              {sidebarSelection.kind === 'inventory' && (
+                <InventoryView
+                  visible
+                  data={inventoryData}
+                  loading={loadingInventory}
+                  isCached={inventoryIsCached}
+                  platform={platform}
+                  effectiveTheme={effectiveTheme}
+                  clientDisplayNames={inventoryClientDisplayNames}
+                  onRefresh={() => void refreshInventory()}
+                  onReveal={(entryId) => void handleRevealInventoryItem(entryId)}
+                  onCopyPath={handleCopyText}
+                  onNotify={(message) => showToast(message, 4500)}
+                  onPreviewCleanup={async (entryIds) => {
+                    try {
+                      return await core.previewInventoryCleanup(entryIds);
+                    } catch (err) {
+                      if (err instanceof CoreRpcError && (err.code === -32602 || err.code === -32006)) {
+                        return null;
+                      }
+                      handleCoreError(err);
+                      throw err;
+                    }
+                  }}
+                  onExecuteCleanup={async (token) => {
+                    try {
+                      const res = await core.executeInventoryCleanup(token);
+                      if (res.historyError) {
+                        handleCoreError(new CoreRpcError(res.historyError));
+                      }
+                      if (res.result.trashedItems.length > 0 || res.historyRecord) {
+                        void refreshHistory();
+                        void refreshDiskCapacity();
+                      }
+                      return res;
+                    } catch (err) {
+                      if (err instanceof CoreRpcError && (err.code === -32602 || err.code === -32006)) {
+                        return null;
+                      }
+                      handleCoreError(err);
+                      throw err;
+                    }
+                  }}
+                />
+              )}
 
-          <PluginsView
-            visible={sidebarSelection.kind === 'plugins'}
-            effectiveTheme={effectiveTheme}
-            hostPlatform={platform}
-            plugins={plugins}
-            builtInClients={builtInClients}
-            loadingPlugins={loadingPlugins}
-            registryResponse={registryResponse}
-            loadingRegistry={loadingRegistry}
-            registryError={registryError}
-            busyPluginId={busyPluginId}
-            onToggleEnabled={handleTogglePluginEnabled}
-            onReloadPlugins={handleReloadPlugins}
-            onRefreshRegistry={handleRefreshRegistry}
-            onInstallFromRegistry={handleInstallFromRegistry}
-            onImportLocal={handleImportLocalPlugin}
-            onRemovePlugin={handleRemovePlugin}
-            onRequestRescan={() => void handleStartScan()}
-          />
-          </div>
+              {sidebarSelection.kind === 'plugins' && (
+                <PluginsView
+                  visible
+                  effectiveTheme={effectiveTheme}
+                  hostPlatform={platform}
+                  plugins={plugins}
+                  builtInClients={builtInClients}
+                  loadingPlugins={loadingPlugins}
+                  registryResponse={registryResponse}
+                  loadingRegistry={loadingRegistry}
+                  registryError={registryError}
+                  busyPluginId={busyPluginId}
+                  onToggleEnabled={handleTogglePluginEnabled}
+                  onReloadPlugins={handleReloadPlugins}
+                  onRefreshRegistry={handleRefreshRegistry}
+                  onInstallFromRegistry={handleInstallFromRegistry}
+                  onImportLocal={handleImportLocalPlugin}
+                  onRemovePlugin={handleRemovePlugin}
+                  onRequestRescan={() => void handleStartScan()}
+                />
+              )}
+            </div>
+          </Suspense>
         </div>
 
         <BottomActionBar
@@ -2033,45 +1999,49 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         )}
       </Presence>
 
-      <Presence present={uninstallTargetClient !== null}>
-        {retainedUninstallClient && (
-          <UninstallDialog
-            client={retainedUninstallClient}
-            platform={platform}
-            onPreview={(params) => core.previewUninstall(params)}
-            onExecute={async (params) => {
-              const res = await core.executeUninstall(params);
-              if (typeof res.reportRevision === 'number') {
-                setReportRevision(res.reportRevision);
-              }
-              if (res.historyError) {
-                handleCoreError(new CoreRpcError(res.historyError));
-              }
-              if (scanId) {
-                void refreshReportSnapshot(scanId);
-              }
-              void refreshHistory();
-              void refreshDiskCapacity();
-              return res;
-            }}
-            onCopyText={handleCopyText}
-            onClose={() => {
-              setUninstallTargetClient(null);
-            }}
-          />
-        )}
-      </Presence>
+      <Suspense fallback={null}>
+        <Presence present={uninstallTargetClient !== null}>
+          {retainedUninstallClient && (
+            <UninstallDialog
+              client={retainedUninstallClient}
+              platform={platform}
+              onPreview={(params) => core.previewUninstall(params)}
+              onExecute={async (params) => {
+                const res = await core.executeUninstall(params);
+                if (typeof res.reportRevision === 'number') {
+                  setReportRevision(res.reportRevision);
+                }
+                if (res.historyError) {
+                  handleCoreError(new CoreRpcError(res.historyError));
+                }
+                if (scanId) {
+                  void refreshReportSnapshot(scanId);
+                }
+                void refreshHistory();
+                void refreshDiskCapacity();
+                return res;
+              }}
+              onCopyText={handleCopyText}
+              onClose={() => {
+                setUninstallTargetClient(null);
+              }}
+            />
+          )}
+        </Presence>
+      </Suspense>
 
-      <Presence present={updatesEnabled && updateInfo !== null}>
-        {updateInfo && (
-          <UpdateModal
-            info={updateInfo}
-            isInstalling={isInstallingUpdate}
-            onInstall={() => void handleInstallUpdate()}
-            onClose={() => setUpdateInfo(null)}
-          />
-        )}
-      </Presence>
+      <Suspense fallback={null}>
+        <Presence present={updatesEnabled && updateInfo !== null}>
+          {updateInfo && (
+            <UpdateModal
+              info={updateInfo}
+              isInstalling={isInstallingUpdate}
+              onInstall={() => void handleInstallUpdate()}
+              onClose={() => setUpdateInfo(null)}
+            />
+          )}
+        </Presence>
+      </Suspense>
 
       {/* Kiroween 季节邀请：状态机在 ThemeController 中，扫描/清理期间推迟（需求 7.10、7.14）。 */}
       <Presence present={theme.invitation === 'shown'}>

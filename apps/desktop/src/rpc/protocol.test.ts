@@ -10,6 +10,8 @@ const inventorySchemaPath = path.join(repoRoot, 'protocol/inventory-v1.schema.js
 const inventoryCleanupSchemaPath = path.join(repoRoot, 'protocol/inventory-cleanup-v1.schema.json');
 const fixturesPath = path.join(repoRoot, 'protocol/fixtures/rpc-v1-samples.json');
 const rustSidecarPath = path.join(repoRoot, 'apps/desktop/src-tauri/src/sidecar.rs');
+const swiftSidecarPath = path.join(repoRoot, 'Sources/AICleanerSidecar/SidecarServer.swift');
+const frontendClientPath = path.join(repoRoot, 'apps/desktop/src/rpc/client.ts');
 
 describe('RPC v1 schema and cross-language contract conformance', () => {
   const schema = JSON.parse(fs.readFileSync(schemaPath, 'utf8'));
@@ -52,6 +54,24 @@ describe('RPC v1 schema and cross-language contract conformance', () => {
     expect(validate({ ...selection, params: { scanId, scope, op: 'toggle', itemIds: ['one'] } })).toBe(true);
     expect(validate({ ...selection, params: { scanId, scope, op: 'selectAllVisible' } })).toBe(false);
     expect(validate({ ...selection, params: { scanId, scope, op: 'toggle', itemIds: ['one', 'two'] } })).toBe(false);
+  });
+
+  it('rejects unknown fields in handshake, query, and selection parameters', () => {
+    const request = { jsonrpc: '2.0', id: 1 };
+    const cases: Array<[string, Record<string, unknown>, Record<string, unknown>]> = [
+      ['core.handshake', { protocolVersion: '1.0' }, { clientVerison: 'typo' }],
+      ['items.query', { scanId: 'scan' }, { itemId: 'typo-should-be-ignored' }],
+      ['items.query', { scanId: 'scan', scope: { kind: 'all' } }, { scope: { kind: 'all', extra: 1 } }],
+      ['items.query', { scanId: 'scan', filter: { search: 'x' } }, { filter: { serach: 'typo' } }],
+      ['selection.apply', { scanId: 'scan', op: 'toggle', itemIds: ['one'] }, { selectAll: true }],
+    ];
+    for (const [method, params, unknown] of cases) {
+      expect(validate({ ...request, method, params }), `${method} baseline`).toBe(true);
+      expect(
+        validate({ ...request, method, params: { ...params, ...unknown } }),
+        `${method} must reject ${JSON.stringify(unknown)}`
+      ).toBe(false);
+    }
   });
 
   it('validates all shared notification fixtures against rpc-v1.schema.json', () => {
@@ -187,6 +207,22 @@ describe('RPC v1 schema and cross-language contract conformance', () => {
     expect(rustMethods).toContain('inventory.resolvePath');
     expect(rustMethods).toContain('inventory.preview');
     expect(rustMethods).toContain('inventory.execute');
+  });
+
+  it('keeps public Swift dispatch and frontend method names aligned with the schema', () => {
+    const schemaMethods: string[] = [...schema.$defs.method.enum].sort();
+    const swift = fs.readFileSync(swiftSidecarPath, 'utf8');
+    const route = swift.slice(swift.indexOf('private func route('), swift.indexOf('private func setSettings('));
+    const swiftMethods = Array.from(route.matchAll(/(?:case|if method ==) "([a-zA-Z]+\.[a-zA-Z]+)"/g), (m) => m[1]);
+    expect(swiftMethods.sort()).toEqual(schemaMethods);
+
+    const frontend = fs.readFileSync(frontendClientPath, 'utf8');
+    const frontendMethods = Array.from(
+      frontend.matchAll(/(?:transport\.request|this\.requestForScan)(?:<[^>]+>)?\('([a-zA-Z]+\.[a-zA-Z]+)'/g),
+      (m) => m[1],
+    );
+    expect(frontendMethods.length).toBeGreaterThan(0);
+    expect(schemaMethods).toEqual(expect.arrayContaining(frontendMethods));
   });
 
   it('validates repoRoots.* requests and worktrees query/selection scopes', () => {

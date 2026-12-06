@@ -153,16 +153,13 @@ final class MCPHealthEvaluatorTests: XCTestCase {
     }
 
     func testOverBudgetCommandsBecomeProbeTimeout() {
-        final class SlowLauncher: ProcessLaunching, @unchecked Sendable {
-            func run(executable: URL, arguments: [String], environment: [String: String], timeout: TimeInterval, outputLimit: Int) -> ProcessRunResult? {
-                Thread.sleep(forTimeInterval: 1.5)
-                return ProcessRunResult(exitCode: 0, standardOutput: "/x")
-            }
-        }
+        let launcher = BudgetBlockingLauncher()
+        defer { launcher.unblock() }
+
         let entries = (1...9).map { entry("s\($0)", command: "slow-cmd-\($0)") }
-        let out = MCPHealthEvaluator.evaluate(entries: entries, platform: platform, launcher: SlowLauncher(), budget: 0.5)
+        let out = MCPHealthEvaluator.evaluate(entries: entries, platform: platform, launcher: launcher, budget: 0.1)
+        XCTAssertEqual(out.count, entries.count)
         XCTAssertTrue(out.allSatisfy { $0.status == .unknown && $0.statusReason == "probeTimeout" })
-        Thread.sleep(forTimeInterval: 1.6)   // 等 worker 结束再清理沙箱
     }
 
     func testNpxCacheHitAndMiss() throws {

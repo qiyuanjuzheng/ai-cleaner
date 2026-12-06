@@ -190,9 +190,13 @@ export function seedSandbox(sandboxHome, options = {}) {
 
 /**
  * Starts a real HTTP + SSE bridge backed by the compiled Swift `aicleaner-core` binary
- * and serves the built production frontend from `apps/desktop/dist`.
+ * and serves the E2E frontend from `apps/desktop/dist-e2e`.
  */
-export async function startE2EBridge({ repoRoot, distDir, stressFileCount = 0, setupSandbox }) {
+export async function startE2EBridge({ repoRoot, stressFileCount = 0, setupSandbox }) {
+  const distDir = path.join(repoRoot, 'apps', 'desktop', 'dist-e2e');
+  if (!fs.existsSync(path.join(distDir, 'index.html'))) {
+    throw new Error('E2E frontend is missing. Run npm run build:e2e in apps/desktop.');
+  }
   const binary = resolveSidecarBinary(repoRoot);
   const sandboxHome = fs.mkdtempSync(path.join(os.tmpdir(), 'aicleaner-e2e-'));
   const fixtureInfo = seedSandbox(sandboxHome, { stressFileCount });
@@ -365,11 +369,11 @@ export async function startE2EBridge({ repoRoot, distDir, stressFileCount = 0, s
       }
     }
 
-    // Serve static files from Vite dist
+    // Serve static files from the E2E build.
     let relPath = decodeURIComponent(url.pathname);
     if (relPath === '/') relPath = '/index.html';
     const filePath = path.join(distDir, relPath);
-    if (!filePath.startsWith(distDir) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+    if (!filePath.startsWith(`${distDir}${path.sep}`) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
       res.writeHead(404);
       res.end('Not Found');
       return;

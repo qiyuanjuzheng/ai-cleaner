@@ -440,7 +440,6 @@ public struct InventoryCleaner: Sendable {
             fileCount: 0,
             modifiedAt: Date(),
             isDirectory: entry.kind == .duplicateCopy,
-            isCustom: true,
             cleanupSnapshot: entry.capturedSnapshot,
             displayNameMessage: LocalizedMessage(key: "inventory.cleanup.displayName", params: ["name": .string(entry.url.lastPathComponent)]),
             safetyProfile: entry.kind == .danglingMount ? .skillMount : .skillCopy

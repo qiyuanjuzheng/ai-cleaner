@@ -533,11 +533,25 @@ public struct SafetyGuard: Sendable {
         isCancelled: @Sendable () -> Bool = { false },
         tempLockPolicy: TempLockPolicy? = nil
     ) -> SafetyDecision {
+        validateTargetRecursively(
+            url, allowUserOverride: allowUserOverride, safetyProfile: safetyProfile,
+            isCancelled: isCancelled, tempLockPolicy: tempLockPolicy, observeEntry: nil
+        )
+    }
+
+    func validateTargetRecursively(
+        _ url: URL,
+        allowUserOverride: Bool,
+        safetyProfile: RuleSafetyProfile,
+        isCancelled: @Sendable () -> Bool = { false },
+        tempLockPolicy: TempLockPolicy?,
+        observeEntry: ((FileIdentity, Bool) -> Void)?
+    ) -> SafetyDecision {
         if isCancelled() { return .allowed }
         let baseDecision = validateTarget(url, allowUserOverride: allowUserOverride, safetyProfile: safetyProfile)
         guard baseDecision.isAllowed else { return baseDecision }
-
         guard let rootIdentity = try? platform.identity(at: url) else { return .allowed }
+        observeEntry?(rootIdentity, true)
 
         let lockCutoff = tempLockPolicy.map { Date().addingTimeInterval(-Double($0.cooldownHours) * 3600) }
         func isActiveTempLock(_ candidate: URL, identity: FileIdentity) -> Bool {
@@ -572,61 +586,80 @@ public struct SafetyGuard: Sendable {
                 }
 
                 if isActiveTempLock(childURL, identity: childIdentity) { return activeLock }
+                observeEntry?(childIdentity, false)
 
-                let descendantCheck = validateDescendant(at: childURL, identity: childIdentity,
-                                                         allowUserOverride: allowUserOverride,
-                                                         safetyProfile: safetyProfile, worktreeRoot: url)
-                if let reason = descendantCheck.blockReason {
-                    return .blocked(
-                        "目录内包含受保护内容：\(reason)",
-                        key: "safety.dirContainsProtected",
-                        params: ["reason": descendantCheck.nestedParam(fallback: reason)]
-                    )
-                }
-
-                if childIdentity.kind.isLinkOrReparsePoint {
-                    if safetyProfile == .repoWorktree { continue }
-                    let resolved = platform.resolveSymlinks(at: childURL)
-                    let resolvedNormalized = PlatformPath.normalize(resolved)
-                    let hardLinkCheck = validateHardProtection(
-                        path: resolvedNormalized,
-                        allowUserOverride: allowUserOverride || safetyProfile == .ephemeralWorkspace
-                    )
-                    if let reason = hardLinkCheck.blockReason {
-                        return .blocked(
-                            "目录内的符号链接指向受保护内容：\(reason)",
-                            key: "safety.dirSymlinkToProtected",
-                            params: ["reason": hardLinkCheck.nestedParam(fallback: reason)]
-                        )
-                    }
-                    if let resolvedIdentity = try? platform.identity(at: resolved) {
-                        let specialCheck = Self.validateSpecialNode(identity: resolvedIdentity, url: resolved)
-                        if let reason = specialCheck.blockReason {
-                            return .blocked(
-                                "目录内的符号链接指向特殊系统节点：\(reason)",
-                                key: "safety.dirSymlinkToSpecial",
-                                params: ["reason": specialCheck.nestedParam(fallback: reason)]
-                            )
-                        }
-                    }
-                    // 绝不递归进入符号链接或 Windows 重解析点/目录联接
-                    continue
-                }
-
+                let decision = validateRecursiveDescendant(
+                    childURL, identity: childIdentity, rootURL: url, rootIdentity: rootIdentity,
+                    allowUserOverride: allowUserOverride, safetyProfile: safetyProfile
+                )
+                guard decision.isAllowed else { return decision }
                 if childIdentity.kind == .directory {
-                    if (platform.platform == .linux || safetyProfile == .repoWorktree)
-                        && childIdentity.volumeID != rootIdentity.volumeID {
-                        return .blocked(
-                            "目录内包含其他挂载卷：\(childURL.lastPathComponent)",
-                            key: "safety.dirContainsMount",
-                            params: ["name": .string(childURL.lastPathComponent)]
-                        )
-                    }
                     directoryStack.append(childURL)
                 }
             }
         }
 
+        return .allowed
+    }
+
+    func isNestedMount(_ identity: FileIdentity, in root: FileIdentity, safetyProfile: RuleSafetyProfile) -> Bool {
+        identity.kind == .directory && (platform.platform == .linux || safetyProfile == .repoWorktree)
+            && identity.volumeID != root.volumeID
+    }
+
+    /// Shared by scan-time inspection and live cleanup using the identity from the current walk.
+    func validateRecursiveDescendant(
+        _ childURL: URL,
+        identity childIdentity: FileIdentity,
+        rootURL: URL,
+        rootIdentity: FileIdentity,
+        allowUserOverride: Bool,
+        safetyProfile: RuleSafetyProfile
+    ) -> SafetyDecision {
+        let descendantCheck = validateDescendant(at: childURL, identity: childIdentity,
+                                                 allowUserOverride: allowUserOverride,
+                                                 safetyProfile: safetyProfile, worktreeRoot: rootURL)
+        if let reason = descendantCheck.blockReason {
+            return .blocked(
+                "目录内包含受保护内容：\(reason)",
+                key: "safety.dirContainsProtected",
+                params: ["reason": descendantCheck.nestedParam(fallback: reason)]
+            )
+        }
+
+        if childIdentity.kind.isLinkOrReparsePoint && safetyProfile != .repoWorktree {
+            let resolved = platform.resolveSymlinks(at: childURL)
+            let resolvedNormalized = PlatformPath.normalize(resolved)
+            let hardLinkCheck = validateHardProtection(
+                path: resolvedNormalized,
+                allowUserOverride: allowUserOverride || safetyProfile == .ephemeralWorkspace
+            )
+            if let reason = hardLinkCheck.blockReason {
+                return .blocked(
+                    "目录内的符号链接指向受保护内容：\(reason)",
+                    key: "safety.dirSymlinkToProtected",
+                    params: ["reason": hardLinkCheck.nestedParam(fallback: reason)]
+                )
+            }
+            if let resolvedIdentity = try? platform.identity(at: resolved) {
+                let specialCheck = Self.validateSpecialNode(identity: resolvedIdentity, url: resolved)
+                if let reason = specialCheck.blockReason {
+                    return .blocked(
+                        "目录内的符号链接指向特殊系统节点：\(reason)",
+                        key: "safety.dirSymlinkToSpecial",
+                        params: ["reason": specialCheck.nestedParam(fallback: reason)]
+                    )
+                }
+            }
+        }
+
+        if isNestedMount(childIdentity, in: rootIdentity, safetyProfile: safetyProfile) {
+            return .blocked(
+                "目录内包含其他挂载卷：\(childURL.lastPathComponent)",
+                key: "safety.dirContainsMount",
+                params: ["name": .string(childURL.lastPathComponent)]
+            )
+        }
         return .allowed
     }
 

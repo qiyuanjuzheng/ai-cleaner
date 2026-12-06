@@ -22,7 +22,8 @@ enum RPCWire {
             "bulkSelectable": .bool(item.isBulkSelectable), "selected": .bool(selected.contains(item.id)),
             "isRecentlyModified": .bool(item.isRecentlyModified), "isSessionArtifact": .bool(item.isSessionArtifact),
             "isWorktree": .bool(item.worktreeSubpath != nil),
-            "isDirectory": .bool(item.isDirectory), "isCustom": .bool(item.isCustom),
+            "isDirectory": .bool(item.isDirectory),
+            "isCustom": .bool(item.clientID == InventoryCleaner.clientID && item.ruleID == InventoryCleaner.ruleID),
             "sizeBytes": .integer(item.sizeBytes), "fileCount": .count(item.fileCount),
             "modifiedAt": timestamp(item.modifiedAt)
         ]

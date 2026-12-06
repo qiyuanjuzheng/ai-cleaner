@@ -39,7 +39,6 @@ public struct CleanableItem: Identifiable, Hashable, Sendable {
     public let fileCount: Int
     public let modifiedAt: Date
     public let isDirectory: Bool
-    public let isCustom: Bool
     /// 扫描与清理复核使用的安全策略档位（仅通过 marker 校验的内置任务沙箱为 `.ephemeralWorkspace`）
     public let safetyProfile: RuleSafetyProfile
     /// 移入废纸篓前须用 OS 级锁探测复核的锁文件名（如 `[".task_lock"]`）
@@ -107,7 +106,6 @@ public struct CleanableItem: Identifiable, Hashable, Sendable {
         fileCount: Int,
         modifiedAt: Date,
         isDirectory: Bool,
-        isCustom: Bool,
         hardProtectionReason: String? = nil,
         requiresIndividualSelection: Bool = false,
         sessionTitle: String? = nil,
@@ -171,7 +169,6 @@ public struct CleanableItem: Identifiable, Hashable, Sendable {
         self.fileCount = fileCount
         self.modifiedAt = modifiedAt
         self.isDirectory = isDirectory
-        self.isCustom = isCustom
         self.safetyProfile = safetyProfile
         self.activeLockFileNames = activeLockFileNames
         self.worktreeSubpath = worktreeSubpath
@@ -187,7 +184,7 @@ public struct CleanableItem: Identifiable, Hashable, Sendable {
             clientID: clientID, clientName: clientName, ruleID: ruleID, displayName: displayName,
             fileName: fileName, url: url, category: category, recommendation: recommendation, safetyNote: reason,
             sizeBytes: sizeBytes, fileCount: fileCount, modifiedAt: modifiedAt, isDirectory: isDirectory,
-            isCustom: isCustom, hardProtectionReason: reason, requiresIndividualSelection: requiresIndividualSelection,
+            hardProtectionReason: reason, requiresIndividualSelection: requiresIndividualSelection,
             sessionTitle: sessionTitle, sessionProjectName: sessionProjectName, sourceBadge: sourceBadge,
             sourceBadgeKey: sourceBadgeKey, isRecentlyModified: isRecentlyModified, exactSessionID: exactSessionID,
             projectEvidence: projectEvidence, isSessionArtifact: isSessionArtifact, cleanupSnapshot: cleanupSnapshot,

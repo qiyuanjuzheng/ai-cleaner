@@ -12,7 +12,6 @@ import {
   type PluginLocaleRuleCopyDTO,
   type RejectedInventorySourceDTO,
   type ResolvedLocale,
-  type ScanCategory,
   type UninstallBlockerDTO,
   type UninstallEntryDTO,
   type UninstallFailureDTO,
@@ -96,15 +95,6 @@ export function setPluginLocaleCatalog(plugins: readonly InstalledPluginDTO[]): 
   pluginLocaleCatalog = next;
 }
 
-const CATEGORY_SAFETY_KEY: Record<ScanCategory, MessageKey> = {
-  sessions: 'category.safety.sessions',
-  cache: 'category.safety.cache',
-  temporary: 'category.safety.temporary',
-  logs: 'category.safety.logs',
-  custom: 'category.safety.custom',
-  protectedData: 'category.safety.protectedData',
-};
-
 export function localizeClientName(
   clientId: string,
   fallbackName: string,
@@ -179,7 +169,6 @@ export function localizeItem(
     if (
       !item.displayNameMessage &&
       pluginRuleCopy?.displayName &&
-      !item.isCustom &&
       item.category !== 'sessions' &&
       item.displayName !== item.fileName
     ) {
@@ -216,7 +205,6 @@ export function localizeItem(
     displayName = resolveLocalizedMessage(item.displayNameMessage, item.displayName);
   } else if (
     ruleCopy?.displayName &&
-    !item.isCustom &&
     item.category !== 'sessions' &&
     item.displayName !== item.fileName
   ) {
@@ -236,7 +224,7 @@ export function localizeItem(
     ? resolveLocalizedMessage(item.hardProtectionMessage, item.hardProtectionReason)
     : undefined;
 
-  // Safety note: hardProtection > structured safetyNoteMessage > built-in/plugin rule explanation > custom category default > raw
+  // Safety note: hardProtection > structured safetyNoteMessage > built-in/plugin rule explanation > raw
   let safetyNote: string;
   if (hardProtectionReason) {
     safetyNote = hardProtectionReason;
@@ -244,8 +232,6 @@ export function localizeItem(
     safetyNote = resolveLocalizedMessage(item.safetyNoteMessage, item.safetyNote);
   } else if (ruleCopy?.explanation) {
     safetyNote = ruleCopy.explanation;
-  } else if (item.isCustom) {
-    safetyNote = t(CATEGORY_SAFETY_KEY[item.category]);
   } else {
     safetyNote = item.safetyNote;
   }

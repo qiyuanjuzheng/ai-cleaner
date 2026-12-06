@@ -229,6 +229,7 @@
       "else": { "properties": { "params": { "$ref": "#/$defs/scanCompleted" } } }
     },
     "handshakeParams": {
+      "additionalProperties": false,
       "type": "object",
       "required": ["protocolVersion"],
       "properties": {
@@ -262,6 +263,7 @@
     "category": { "enum": ["sessions", "cache", "temporary", "logs", "custom", "protectedData"] },
     "recommendation": { "enum": ["recommended", "reviewSuggested", "notRecommended"] },
     "scope": {
+      "additionalProperties": false,
       "type": "object",
       "required": ["kind"],
       "properties": {
@@ -275,6 +277,7 @@
       ]
     },
     "filter": {
+      "additionalProperties": false,
       "type": "object",
       "properties": {
         "search": { "type": ["string", "null"] },
@@ -289,6 +292,7 @@
       }
     },
     "queryParams": {
+      "additionalProperties": false,
       "type": "object",
       "required": ["scanId"],
       "properties": {
@@ -328,6 +332,7 @@
       "additionalProperties": false
     },
     "selectionParams": {
+      "additionalProperties": false,
       "type": "object",
       "required": ["scanId", "op"],
       "properties": {

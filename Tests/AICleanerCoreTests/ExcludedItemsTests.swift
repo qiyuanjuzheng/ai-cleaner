@@ -29,7 +29,6 @@ final class ExcludedItemsTests: XCTestCase {
             fileCount: 1,
             modifiedAt: t1,
             isDirectory: false,
-            isCustom: false
         )
 
         let afterFirst = try storeA.exclude(item: item, at: t1)
@@ -89,7 +88,6 @@ final class ExcludedItemsTests: XCTestCase {
             fileCount: 1,
             modifiedAt: t1,
             isDirectory: false,
-            isCustom: false,
             sessionTitle: "发布前回归排查会话",
             sessionProjectName: "app"
         )
@@ -278,7 +276,6 @@ final class ExcludedItemsTests: XCTestCase {
             fileCount: 1,
             modifiedAt: Date(),
             isDirectory: false,
-            isCustom: false,
             hardProtectionReason: "凭据文件受硬保护"
         )
 

@@ -9,6 +9,9 @@ on:
       - Sources/AICleanerCore/**
       - Sources/AICleanerSidecar/**
       - Sources/CPlatformSupport/**
+      - Sources/CSQLite/**
+      - Package.swift
+      - clients/**
       - .github/workflows/desktop-tests.yml
   pull_request:
     branches: [main, dev]
@@ -18,6 +21,9 @@ on:
       - Sources/AICleanerCore/**
       - Sources/AICleanerSidecar/**
       - Sources/CPlatformSupport/**
+      - Sources/CSQLite/**
+      - Package.swift
+      - clients/**
       - .github/workflows/desktop-tests.yml
   workflow_dispatch:
 
@@ -44,7 +50,19 @@ jobs:
           cache: npm
           cache-dependency-path: apps/desktop/package-lock.json
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Select pinned Rust toolchain
+        shell: bash
+        working-directory: apps/desktop/src-tauri
+        run: |
+          rustc --version
+          toolchain=$(rustup show active-toolchain | cut -d ' ' -f 1)
+          echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/desktop/src-tauri
+          key: desktop-tests
+          cache-bin: false
 
       - name: Install frontend dependencies, build & run unit/protocol tests
         working-directory: apps/desktop
@@ -60,7 +78,7 @@ jobs:
 
       - name: Build & test Tauri 2 Rust host (with real Swift sidecar)
         working-directory: apps/desktop/src-tauri
-        run: cargo test -- --nocapture
+        run: cargo test --locked -- --nocapture
 
       - name: Check macOS host without native updater
         working-directory: apps/desktop/src-tauri
@@ -104,10 +122,22 @@ jobs:
           cache: npm
           cache-dependency-path: apps/desktop/package-lock.json
 
-      - name: Install Rust stable toolchain
+      - name: Install rustup and select pinned Rust toolchain
+        shell: bash
+        working-directory: apps/desktop/src-tauri
         run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal
+          curl --proto '=https' --tlsv1.2 -fsS https://sh.rustup.rs | sh -s -- -y --default-toolchain none
+          export PATH="$HOME/.cargo/bin:$PATH"
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          rustc --version
+          toolchain=$(rustup show active-toolchain | cut -d ' ' -f 1)
+          echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/desktop/src-tauri
+          key: desktop-tests
+          cache-bin: false
 
       - name: Install frontend dependencies, build & run unit/protocol tests
         working-directory: apps/desktop
@@ -123,7 +153,7 @@ jobs:
 
       - name: Build & test Tauri 2 Rust host (with real Swift sidecar)
         working-directory: apps/desktop/src-tauri
-        run: cargo test -- --nocapture
+        run: cargo test --locked -- --nocapture
 
       - name: Install Playwright Chromium & run real-sidecar E2E
         working-directory: apps/desktop
@@ -155,7 +185,19 @@ jobs:
           cache: npm
           cache-dependency-path: apps/desktop/package-lock.json
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Select pinned Rust toolchain
+        shell: bash
+        working-directory: apps/desktop/src-tauri
+        run: |
+          rustc --version
+          toolchain=$(rustup show active-toolchain | cut -d ' ' -f 1)
+          echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/desktop/src-tauri
+          key: desktop-tests
+          cache-bin: false
 
       - uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f # v0.5.1
         with:
@@ -177,7 +219,7 @@ jobs:
 
       - name: Build & test Tauri 2 Rust host (with real Swift sidecar)
         working-directory: apps/desktop/src-tauri
-        run: cargo test -- --nocapture
+        run: cargo test --locked -- --nocapture
 
       - name: Install Playwright Chromium & run real-sidecar E2E
         working-directory: apps/desktop

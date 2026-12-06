@@ -1,3 +1,5 @@
+import { version as packageVersion } from '../../package.json';
+
 export type PlatformKind = 'macos' | 'windows' | 'linux';
 export type AppearanceMode = 'light' | 'dark' | 'system';
 export type LanguagePreference = 'system' | 'zh-CN' | 'en';
@@ -233,6 +235,7 @@ export interface CleanableItemDTO {
   isSessionArtifact: boolean;
   isWorktree?: boolean;
   isDirectory: boolean;
+  /** Legacy RPC v1 marker for inventory cleanup items. */
   isCustom: boolean;
   sizeBytes: number;
   fileCount: number;
@@ -785,7 +788,10 @@ export type MenuActionId =
   | 'selection.clear';
 
 export const PROTOCOL_VERSION = '1.0';
-export const CLIENT_VERSION = '2.0.0';
+declare const __AI_CLEANER_UI_VERSION__: string;
+export const CLIENT_VERSION = typeof __AI_CLEANER_UI_VERSION__ === 'string'
+  ? __AI_CLEANER_UI_VERSION__
+  : packageVersion;
 export const GENERIC_WORKTREES_CLIENT_ID = '_generic-worktrees';
 export const OTHER_AI_TEMP_CLIENT_ID = 'other-ai-temp';
 export const UNATTRIBUTED_TEMP_CLIENT_ID = 'system-tmp-unattributed';

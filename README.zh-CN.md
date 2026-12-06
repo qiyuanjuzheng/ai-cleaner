@@ -4,7 +4,7 @@
 
 **面向 macOS、Windows 与 Linux 的跨平台 AI 客户端空间清理与安全卸载工具** —— 基于 Tauri 2、Swift 6 与 React 19 构建。
 
-只读扫描 **数十款内置 AI 客户端**（并支持声明式社区插件扩展）的缓存、日志、聊天会话、动态代理任务工作区、`/tmp` 临时残留及自定义目录。所有文件清理与基于文件的卸载操作均统一移入系统废纸篓 / 回收站，绝不执行永久删除。
+只读扫描 **数十款内置 AI 客户端**（并支持声明式社区插件扩展）的缓存、日志、聊天会话、动态代理任务工作区、`/tmp` 临时残留。所有文件清理与基于文件的卸载操作均统一移入系统废纸篓 / 回收站，绝不执行永久删除。
 
 [下载最新版](https://github.com/qiyuanjuzheng/ai-cleaner/releases/latest) · [官方网站](https://qiyuanjuzheng.github.io/ai-cleaner/) · [支持的客户端](#支持的客户端) · [客户端插件](#5-客户端插件与扩展) · [源码构建与开发](#源码构建与开发)
 
@@ -83,13 +83,12 @@
   - **总览**：**空间总览**、**清理记录**（`⌘2` / `Ctrl+2`）、**已排除**（`⌘3` / `Ctrl+3`）、**客户端插件**。
   - **AI 客户端**：扫描检测到的内置与插件客户端，实时展示可清理大小与适配明暗主题的官方图标。
   - **系统临时目录**：扫描命中时展示「其他 AI 临时文件（`/tmp`）」与「`/tmp` 未归属临时项」。
-  - **自定义目录**：点击 **添加目录…**（`⇧⌘A` / `Ctrl+Shift+A`）纳入其他缓存、导出文件或日志文件夹。
   - **底部磁盘栏**：常驻显示当前系统磁盘可用空间进度条与上次扫描时间。
 
 ### 使用步骤
 
 1. **开始扫描**：打开应用，点击首页 **开始扫描**（或按 `⌘R` / `Ctrl+R`）。扫描期间，轨道扫描动画会按 Core 真实量出顺序实时播报已发现的客户端与体积。
-2. **筛选与核对**：在 **空间总览** 或单个客户端视图中，按类别（`会话`、`缓存`、`临时`、`日志`、`自定义`、`受保护`）、时间范围（`7 / 30 / 90 天以上`）、清理等级、排序方式筛选，或按名称、会话标题、摘要、项目名、路径实时搜索（中英文标签均支持匹配）。可展开截断的完整会话标题、在 Finder / 文件资源管理器 / 文件管理器中定位、复制路径，或将条目加入「已排除」。
+2. **筛选与核对**：在 **空间总览** 或单个客户端视图中，按类别（`会话`、`缓存`、`临时`、`日志`、`受保护`）、时间范围（`7 / 30 / 90 天以上`）、清理等级、排序方式筛选，或按名称、会话标题、摘要、项目名、路径实时搜索（中英文标签均支持匹配）。可展开截断的完整会话标题、在 Finder / 文件资源管理器 / 文件管理器中定位、复制路径，或将条目加入「已排除」。
 3. **勾选并移入废纸篓**：点击 **勾选建议清理项** 一键勾选安全项，或在 **按需清理** 中按组勾选（与当前搜索/时间筛选联动），也可逐条勾选。点击 **移入废纸篓 / 回收站** 核对确认清单后执行。清理完成后原位扣减体积并实时刷新列表，无需等待全量重扫。
 4. **查看记录或卸载客户端**：在 **清理记录** 中追踪释放趋势，或在已安装客户端详情头部点击 **卸载…** 打开分级卸载向导。
 
@@ -98,7 +97,6 @@
 | 功能 | macOS | Windows / Linux |
 | --- | --- | --- |
 | 开始 / 重新扫描 | `⌘R` | `Ctrl+R` |
-| 添加自定义目录 | `⇧⌘A` | `Ctrl+Shift+A` |
 | 全选当前可见项（可批量项） | `⌥⌘A` | `Ctrl+Alt+A` |
 | 打开清理记录 | `⌘2` | `Ctrl+2` |
 | 打开已排除列表 | `⌘3` | `Ctrl+3` |
@@ -111,7 +109,7 @@
 
 | 等级 | 常见条目 | 选择规则 |
 | --- | --- | --- |
-| **建议清理** | 缓存、日志、超过 24 小时未修改的 AI 临时文件、更新包缓存 | **勾选建议清理项** 作用于当前客户端/目录；在空间总览中覆盖全部客户端、系统临时目录与自定义目录。 |
+| **建议清理** | 缓存、日志、超过 24 小时未修改的 AI 临时文件、更新包缓存 | **勾选建议清理项** 作用于当前客户端或系统临时目录视图。在空间总览中覆盖全部客户端与系统临时目录。 |
 | **按需清理** | 聊天会话（含超过 14 天的旧会话与归档）、任务产出、快照、可重建索引、动态任务工作区与 Git Worktree、24 小时内修改的临时项、`/tmp` 未归属临时项 | 支持分组头一键 **全选本组 / 取消本组** 及批量全选/反选（与搜索和时间筛选联动）；24 小时内近期修改临时项、`/tmp` 未归属临时项以及动态任务工作区 / Git Worktree 均强制**仅手选**，所有批量操作均会自动跳过。 |
 | **不建议清理** | 凭据、登录态、主数据库、编辑器扩展/插件、模型权重 | 行内直接显示保护原因。凭据与主数据库硬锁定；插件、模型权重等可覆盖项须经过两次明确风险确认。 |
 
@@ -262,7 +260,7 @@ ai-cleaner/
 
 - **macOS**：macOS 14.0（Sonoma）+，Xcode 16+（Swift 6+）
 - **Node.js**：22（`apps/desktop/`）
-- **Rust**：>= 1.90（构建 macOS Universal 包需安装 `aarch64-apple-darwin` 与 `x86_64-apple-darwin` 目标）
+- **Rust**：安装 [rustup](https://rustup.rs/)。桌面端宿主与 CI 使用 [`rust-toolchain.toml`](apps/desktop/src-tauri/rust-toolchain.toml) 锁定的工具链。
 - **Python 3**：需安装 `jsonschema==4.23.0` 用于规则 Schema 校验与代码生成
 
 ### 常用开发与验证命令
@@ -282,8 +280,8 @@ npm run typecheck
 npm test
 npm run build
 
-# 4. Tauri Rust 宿主单元测试（在 apps/desktop/src-tauri 目录运行）
-cargo test
+# 4. Tauri Rust 宿主单元测试
+(cd src-tauri && cargo test --locked)
 
 # 5. 基于真实 sidecar 的 Playwright E2E 测试（在 apps/desktop 目录运行）
 npm run test:e2e
@@ -295,9 +293,11 @@ npm run tauri dev
 ### 本地 macOS 打包与沙箱隔离运行
 
 ```bash
-# 构建本地 macOS Universal DMG、ZIP、签名更新包与校验和
-./scripts/build-tauri-macos-assets.sh --tag v1.0.0 --local
-open "dist/tauri-local/v1.0.0/AI-Cleaner-v1.0.0-macOS.dmg"
+# 为锁定的工具链安装两个 macOS 目标，然后构建通用安装包
+(cd apps/desktop/src-tauri && rustc --version && rustup target add aarch64-apple-darwin x86_64-apple-darwin)
+tag="v$(node -p 'require("./apps/desktop/src-tauri/tauri.conf.json").version')"
+./scripts/build-tauri-macos-assets.sh --tag "$tag" --local
+open "dist/tauri-local/$tag/AI-Cleaner-$tag-macOS.dmg"
 ```
 
 如需在不触碰真实用户数据的隔离环境中测试，将 `AI_CLEANER_HOME` 与 `AI_CLEANER_SYSTEM_TMP` 指向空临时目录：
@@ -305,7 +305,8 @@ open "dist/tauri-local/v1.0.0/AI-Cleaner-v1.0.0-macOS.dmg"
 ```bash
 sandbox="$(mktemp -d)"
 mkdir "$sandbox/home" "$sandbox/tmp"
-ditto -x -k "dist/tauri-local/v1.0.0/AI-Cleaner-v1.0.0-macOS.zip" "$sandbox"
+tag="v$(node -p 'require("./apps/desktop/src-tauri/tauri.conf.json").version')"
+ditto -x -k "dist/tauri-local/$tag/AI-Cleaner-$tag-macOS.zip" "$sandbox"
 open -n "$sandbox/AI Cleaner.app" \
   --env "AI_CLEANER_HOME=$sandbox/home" \
   --env "AI_CLEANER_SYSTEM_TMP=$sandbox/tmp"

@@ -38,6 +38,41 @@ final class TrashCleanerTests: XCTestCase {
         sandbox = nil
     }
 
+    /// 清理前对同一目录的「实时体积」与「递归安全复核」必须合并成一次遍历。TOCTOU 快照复核
+    /// 仍独立重读文件系统（安全不变量），所以每个后代最多被读取 2 次身份，而不是 3 次。
+    func testCleanupSizesAndValidatesATargetInASinglePass() throws {
+        let fileCount = 30
+        for index in 0..<fileCount {
+            try sandbox.createFile(relativeToHome: "Library/Caches/AcmeAI/ShaderCache/chunk-\(index).bin", byteCount: 32)
+        }
+        let cacheDir = sandbox.homeURL.appendingPathComponent("Library/Caches/AcmeAI/ShaderCache", isDirectory: true)
+        let counter = IdentityReadCounter()
+        let platform = counter.platform(homeDirectory: sandbox.homeURL)
+        let safetyGuard = SafetyGuard(platform: platform, homeDirectory: sandbox.homeURL)
+        let performer = try SandboxTrashPerformer(
+            mockTrashDir: sandbox.rootURL.appendingPathComponent("MockTrash", isDirectory: true)
+        )
+        let cleaner = TrashCleaner(safetyGuard: safetyGuard, performer: performer)
+        let base = makeItem(clientID: "acme", url: cacheDir, sizeBytes: Int64(fileCount * 32),
+                            isDirectory: true, category: .cache)
+        let items = [CleanableItem(
+            clientID: base.clientID, clientName: base.clientName, ruleID: base.ruleID, displayName: base.displayName,
+            fileName: base.fileName, url: base.url, category: base.category, recommendation: base.recommendation,
+            safetyNote: base.safetyNote, sizeBytes: base.sizeBytes, fileCount: base.fileCount,
+            modifiedAt: base.modifiedAt, isDirectory: base.isDirectory,
+            // 用未计数的宿主适配器预捕获扫描期快照，避免把测试准备阶段的 stat 算进清理开销。
+            cleanupSnapshot: FileCleanupSnapshot.capture(at: base.url, platform: HostPlatformAdapter.shared)
+        )]
+        let result = cleaner.trash(items: items, scannedSnapshots: [:])
+
+        XCTAssertEqual(result.trashedCount, 1, "failures: \(result.failedItems.map { "\($0.item.fileName): \($0.reason)" }) skipped: \(result.skippedProtectedItems.map { "\($0.item.fileName): \($0.reason)" })")
+        XCTAssertEqual(result.freedBytes, Int64(fileCount * 32))
+        // One live safety walk plus one independent snapshot check.
+        let reads = counter.descendantReads(under: cacheDir)
+        XCTAssertEqual(reads.count, fileCount)
+        XCTAssertTrue(reads.values.allSatisfy { $0 == 2 }, "Unexpected descendant identity read counts: \(reads)")
+    }
+
     func testTrashCleanerMovesSafeItemsAndCalculatesActualFreedBytes() throws {
         let logA = try sandbox.createFile(relativeToHome: ".claude/debug/a.log", byteCount: 1_500)
         let logB = try sandbox.createFile(relativeToHome: ".claude/debug/b.log", byteCount: 2_500)
@@ -573,7 +608,7 @@ final class TrashCleanerTests: XCTestCase {
         isDirectory: Bool,
         recommendation: CleanupRecommendation = .recommended,
         modifiedAt: Date = Date(),
-        isCustom: Bool = false
+        category: ScanCategory = .temporary
     ) -> CleanableItem {
         CleanableItem(
             clientID: clientID,
@@ -582,14 +617,13 @@ final class TrashCleanerTests: XCTestCase {
             displayName: url.lastPathComponent,
             fileName: url.lastPathComponent,
             url: url,
-            category: isCustom ? .custom : .temporary,
+            category: category,
             recommendation: recommendation,
             safetyNote: "测试用临时条目",
             sizeBytes: sizeBytes,
             fileCount: 1,
             modifiedAt: modifiedAt,
-            isDirectory: isDirectory,
-            isCustom: isCustom
+            isDirectory: isDirectory
         )
     }
 }

@@ -703,4 +703,74 @@ describe('InventoryView', () => {
     expect(afterRow1?.querySelector('[data-testid="inventory-row-unlinked-unresolved"]')).not.toBeNull();
     expect(afterRow1?.style.transform).toBe('translateY(140px)');
   });
+
+  it('disables cleanup checkboxes and submit while loading or showing cached data', () => {
+    const data = dataWithRemovableDuplicate();
+    const { rerender, props } = renderView({ data, loading: true, isCached: false });
+
+    expect((screen.getByTestId('inventory-check-ent-rem-b') as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByTestId('inventory-cleanup-submit') as HTMLButtonElement).disabled).toBe(true);
+
+    rerender(
+      <LocaleProvider initialPreference="zh-CN" systemLanguages={() => ['zh-CN']}>
+        <InventoryView {...props} loading={false} isCached={true} />
+      </LocaleProvider>,
+    );
+
+    expect((screen.getByTestId('inventory-check-ent-rem-b') as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByTestId('inventory-cleanup-submit') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('resets checkedIds when transitioning from cached to live data even if revision is unchanged', () => {
+    const data = dataWithRemovableDuplicate();
+    const { rerender, props } = renderView({ data, loading: false, isCached: false });
+
+    const checkbox = screen.getByTestId('inventory-check-ent-rem-b') as HTMLInputElement;
+    fireEvent.click(checkbox);
+    expect(checkbox.checked).toBe(true);
+
+    rerender(
+      <LocaleProvider initialPreference="zh-CN" systemLanguages={() => ['zh-CN']}>
+        <InventoryView {...props} data={{ ...data, revision: 1 }} isCached={true} />
+      </LocaleProvider>,
+    );
+    expect((screen.getByTestId('inventory-check-ent-rem-b') as HTMLInputElement).checked).toBe(false);
+
+    rerender(
+      <LocaleProvider initialPreference="zh-CN" systemLanguages={() => ['zh-CN']}>
+        <InventoryView {...props} data={{ ...data, revision: 1 }} isCached={false} />
+      </LocaleProvider>,
+    );
+    expect((screen.getByTestId('inventory-check-ent-rem-b') as HTMLInputElement).checked).toBe(false);
+  });
+
+  it('closes InventoryCleanupModal when pressing Escape', async () => {
+    const data = dataWithRemovableDuplicate();
+    const onPreviewCleanup = vi.fn().mockResolvedValue({
+      token: 'tok-esc',
+      revision: data.revision,
+      plan: {
+        groups: [],
+        removals: [
+          {
+            entryId: 'ent-rem-b',
+            groupId: 'dup:cleanup',
+            path: '/Users/demo/.cursor/skills/cleanup-dupe',
+            kind: 'duplicateCopy',
+            bytes: 1024,
+          },
+        ],
+        skipped: [],
+      },
+      totalBytes: 1024,
+    });
+    renderView({ data, onPreviewCleanup });
+
+    fireEvent.click(screen.getByTestId('inventory-check-ent-rem-b'));
+    fireEvent.click(screen.getByTestId('inventory-cleanup-submit'));
+    await screen.findByTestId('inventory-cleanup-modal');
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('inventory-cleanup-modal')).toBeNull());
+  });
 });

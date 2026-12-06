@@ -40,6 +40,8 @@ import './InventoryView.css';
 type InventoryTab = 'skills' | 'mcp';
 type SkillStatusFilter = 'all' | 'duplicates' | 'dangling';
 
+const MAX_CLEANUP_BATCH = 200;
+
 type InventoryRow =
   | { kind: 'entity'; entryId: string; entity: SkillEntityDTO; group?: SkillDedupeGroupDTO }
   | { kind: 'unlinked'; entryId: string; mount: UnlinkedSkillMountDTO };
@@ -118,19 +120,37 @@ export function InventoryView({
     setCheckedIds(new Set());
     setCleanupPreview(null);
     setCleanupStale(false);
-  }, [data?.revision]);
+  }, [data?.revision, data?.generatedAt, isCached]);
+
+  const cleanupControlsDisabled = loading || isCached || cleanupBusy;
 
   const toggleChecked = (id: string) => {
+    if (cleanupControlsDisabled) return;
+    if (!checkedIds.has(id) && checkedIds.size >= MAX_CLEANUP_BATCH) {
+      onNotify?.(t('inventory.cleanup.batchLimitHint', { limit: MAX_CLEANUP_BATCH }));
+      return;
+    }
     setCheckedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
-      else next.add(id);
+      else if (next.size < MAX_CLEANUP_BATCH) next.add(id);
       return next;
     });
   };
 
-  const toggleSelectAll = () =>
-    setCheckedIds(checkedIds.size === removableIds.size ? new Set() : new Set(removableIds));
+  const toggleSelectAll = () => {
+    if (cleanupControlsDisabled) return;
+    const maxSelectable = Math.min(removableIds.size, MAX_CLEANUP_BATCH);
+    if (checkedIds.size >= maxSelectable) {
+      setCheckedIds(new Set());
+      return;
+    }
+    const allRemovable = Array.from(removableIds);
+    if (allRemovable.length > MAX_CLEANUP_BATCH) {
+      onNotify?.(t('inventory.cleanup.batchLimitHint', { limit: MAX_CLEANUP_BATCH }));
+    }
+    setCheckedIds(new Set(allRemovable.slice(0, MAX_CLEANUP_BATCH)));
+  };
 
   const handleSubmitCleanup = async () => {
     setCleanupBusy(true);
@@ -153,6 +173,7 @@ export function InventoryView({
       const res = await onExecuteCleanup(cleanupPreview.token);
       setCleanupPreview(null);
       if (res) {
+        setCheckedIds(new Set());
         const skipped = res.result.skippedProtectedItems;
         const failed = res.result.failedItems;
         if (skipped.length > 0 || failed.length > 0) {
@@ -464,10 +485,7 @@ export function InventoryView({
           .map((id) => entityById.get(id))
           .filter((item): item is SkillEntityDTO => item !== undefined)
       : [];
-    const totalSharedInFocus =
-      entity.sharedBytes > 0
-        ? entity.sharedBytes
-        : groupMembers.reduce((sum, m) => sum + Math.max(0, m.sharedBytes), 0);
+    const totalSharedInFocus = Math.max(0, entity.sharedBytes);
 
     return (
       <aside className="inventory-detail-pane" data-testid="inventory-detail-panel">
@@ -640,6 +658,7 @@ export function InventoryView({
                             data-testid={`inventory-detail-check-${member.entryId}`}
                             aria-label={member.name}
                             checked={checkedIds.has(member.entryId)}
+                            disabled={cleanupControlsDisabled}
                             onClick={(e) => e.stopPropagation()}
                             onChange={() => toggleChecked(member.entryId)}
                           />
@@ -713,7 +732,6 @@ export function InventoryView({
           <div className="inventory-title-group">
             <div className="inventory-title-row">
               <h1 className="inventory-title">{t('inventory.title')}</h1>
-              <span className="inventory-badge">{t('inventory.badge.readOnly')}</span>
             </div>
             <p className="inventory-subtitle">{t('inventory.subtitle')}</p>
           </div>
@@ -978,6 +996,7 @@ export function InventoryView({
                                   data-testid={`inventory-check-${mount.entryId}`}
                                   aria-label={mount.name}
                                   checked={checkedIds.has(mount.entryId)}
+                                  disabled={cleanupControlsDisabled}
                                   onClick={(e) => e.stopPropagation()}
                                   onKeyDown={(e) => e.stopPropagation()}
                                   onChange={() => toggleChecked(mount.entryId)}
@@ -1040,6 +1059,7 @@ export function InventoryView({
                                 data-testid={`inventory-check-${entity.entryId}`}
                                 aria-label={entity.name}
                                 checked={checkedIds.has(entity.entryId)}
+                                disabled={cleanupControlsDisabled}
                                 onClick={(e) => e.stopPropagation()}
                                 onKeyDown={(e) => e.stopPropagation()}
                                 onChange={() => toggleChecked(entity.entryId)}
@@ -1084,9 +1104,10 @@ export function InventoryView({
             type="button"
             className="btn-subtle-pill inventory-cleanup-select"
             data-testid="inventory-select-all"
+            disabled={cleanupControlsDisabled}
             onClick={toggleSelectAll}
           >
-            {checkedIds.size === removableIds.size
+            {checkedIds.size >= Math.min(removableIds.size, MAX_CLEANUP_BATCH)
               ? t('inventory.cleanup.selectNone')
               : t('inventory.cleanup.selectAll')}
           </button>
@@ -1097,7 +1118,7 @@ export function InventoryView({
             type="button"
             className="inventory-cleanup-submit"
             data-testid="inventory-cleanup-submit"
-            disabled={checkedIds.size === 0 || cleanupBusy || isCached}
+            disabled={checkedIds.size === 0 || cleanupControlsDisabled}
             onClick={() => void handleSubmitCleanup()}
           >
             {t('inventory.cleanup.action', {
@@ -1132,6 +1153,16 @@ function InventoryCleanupModal({
   onConfirm: () => void;
 }) {
   const { t, translator } = useI18n();
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !busy) {
+        event.preventDefault();
+        onCancel();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [busy, onCancel]);
   return (
     <div
       className="inventory-cleanup-overlay"

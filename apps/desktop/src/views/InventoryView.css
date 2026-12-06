@@ -87,12 +87,51 @@
 .inventory-stat-card {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 2px;
   padding: 8px 12px;
   border-radius: 10px;
   border: 1px solid var(--border-subtle);
   background: var(--surface-1);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  appearance: none;
   min-width: 0;
+  transition: transform var(--dur-hover) var(--ease-standard);
+}
+
+.inventory-stat-card:hover {
+  border-color: var(--border-rim);
+  background: var(--surface-2);
+  transform: translateY(-1px);
+}
+
+.inventory-stat-card:active {
+  transform: translateY(0);
+}
+
+.inventory-stat-card.is-active {
+  border-color: color-mix(in srgb, var(--fill-link) 55%, var(--border-rim));
+  background: color-mix(in srgb, var(--fill-link) 8%, var(--surface-1));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fill-link) 20%, transparent);
+}
+
+.inventory-stat-card:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inventory-stat-card {
+    transition: none;
+  }
+
+  .inventory-stat-card:hover,
+  .inventory-stat-card:active {
+    transform: none;
+  }
 }
 
 .inventory-stat-label {

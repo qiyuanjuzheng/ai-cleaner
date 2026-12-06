@@ -54,7 +54,7 @@ import {
 import './InventoryView.css';
 
 type InventoryTab = 'skills' | 'mcp';
-type SkillStatusFilter = 'all' | 'duplicates' | 'dangling';
+type SkillStatusFilter = 'all' | 'mounted' | 'duplicates' | 'dangling' | 'depsMissing';
 type McpStatusFilter = 'all' | 'suspect' | 'unknown';
 
 const MAX_CLEANUP_BATCH = 200;
@@ -333,12 +333,20 @@ export function InventoryView({
   const filteredRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return allRows.filter((row) => {
-      if (statusFilter === 'duplicates') {
+      if (statusFilter === 'mounted') {
+        if (row.kind !== 'entity' || row.entity.mounts.length === 0) {
+          return false;
+        }
+      } else if (statusFilter === 'duplicates') {
         if (row.kind !== 'entity' || row.group?.kind !== 'duplicateCopies') {
           return false;
         }
       } else if (statusFilter === 'dangling') {
         if (row.kind !== 'unlinked') {
+          return false;
+        }
+      } else if (statusFilter === 'depsMissing') {
+        if (row.kind !== 'entity' || row.entity.depsMissing.length === 0) {
           return false;
         }
       }
@@ -1050,52 +1058,146 @@ export function InventoryView({
         {data ? (
           <>
             <div className="inventory-summary-bar" data-testid="inventory-summary-bar">
-              <div className="inventory-stat-card">
+              <button
+                type="button"
+                className={`inventory-stat-card ${activeTab === 'skills' && statusFilter === 'all' ? 'is-active' : ''}`}
+                aria-pressed={activeTab === 'skills' && statusFilter === 'all'}
+                data-testid="inventory-stat-skills"
+                onClick={() => {
+                  setActiveTab('skills');
+                  setStatusFilter('all');
+                  setSelectedMcpId(null);
+                }}
+              >
                 <span className="inventory-stat-label">{t('inventory.summary.skills')}</span>
                 <span className="inventory-stat-value mono-num">{summaryStats.skillsCount}</span>
-              </div>
-              <div className="inventory-stat-card">
+              </button>
+              <button
+                type="button"
+                className={`inventory-stat-card ${activeTab === 'skills' && statusFilter === 'mounted' ? 'is-active' : ''}`}
+                aria-pressed={activeTab === 'skills' && statusFilter === 'mounted'}
+                data-testid="inventory-stat-mounts"
+                onClick={() => {
+                  if (activeTab === 'skills' && statusFilter === 'mounted') {
+                    setStatusFilter('all');
+                  } else {
+                    setActiveTab('skills');
+                    setStatusFilter('mounted');
+                    setSelectedMcpId(null);
+                  }
+                }}
+              >
                 <span className="inventory-stat-label">{t('inventory.summary.mounts')}</span>
                 <span className="inventory-stat-value mono-num">{summaryStats.mountsCount}</span>
-              </div>
-              <div className="inventory-stat-card">
+              </button>
+              <button
+                type="button"
+                className={`inventory-stat-card ${activeTab === 'skills' && statusFilter === 'duplicates' ? 'is-active' : ''}`}
+                aria-pressed={activeTab === 'skills' && statusFilter === 'duplicates'}
+                data-testid="inventory-stat-duplicates"
+                onClick={() => {
+                  if (activeTab === 'skills' && statusFilter === 'duplicates') {
+                    setStatusFilter('all');
+                  } else {
+                    setActiveTab('skills');
+                    setStatusFilter('duplicates');
+                    setSelectedMcpId(null);
+                  }
+                }}
+              >
                 <span className="inventory-stat-label">{t('inventory.summary.duplicateCopies')}</span>
                 <span
                   className={`inventory-stat-value mono-num ${summaryStats.duplicateGroups > 0 ? 'is-warn' : ''}`}
                 >
                   {summaryStats.duplicateGroups}
                 </span>
-              </div>
-              <div className="inventory-stat-card">
+              </button>
+              <button
+                type="button"
+                className={`inventory-stat-card ${activeTab === 'skills' && statusFilter === 'dangling' ? 'is-active' : ''}`}
+                aria-pressed={activeTab === 'skills' && statusFilter === 'dangling'}
+                data-testid="inventory-stat-dangling"
+                onClick={() => {
+                  if (activeTab === 'skills' && statusFilter === 'dangling') {
+                    setStatusFilter('all');
+                  } else {
+                    setActiveTab('skills');
+                    setStatusFilter('dangling');
+                    setSelectedMcpId(null);
+                  }
+                }}
+              >
                 <span className="inventory-stat-label">{t('inventory.summary.dangling')}</span>
                 <span
                   className={`inventory-stat-value mono-num ${summaryStats.unlinkedCount > 0 ? 'is-warn' : ''}`}
                 >
                   {summaryStats.unlinkedCount}
                 </span>
-              </div>
-              <div className="inventory-stat-card">
+              </button>
+              <button
+                type="button"
+                className={`inventory-stat-card ${activeTab === 'skills' && statusFilter === 'depsMissing' ? 'is-active' : ''}`}
+                aria-pressed={activeTab === 'skills' && statusFilter === 'depsMissing'}
+                data-testid="inventory-stat-deps-missing"
+                onClick={() => {
+                  if (activeTab === 'skills' && statusFilter === 'depsMissing') {
+                    setStatusFilter('all');
+                  } else {
+                    setActiveTab('skills');
+                    setStatusFilter('depsMissing');
+                    setSelectedMcpId(null);
+                  }
+                }}
+              >
                 <span className="inventory-stat-label">{t('inventory.summary.depsMissing')}</span>
                 <span
                   className={`inventory-stat-value mono-num ${summaryStats.depsMissingCount > 0 ? 'is-warn' : ''}`}
                 >
                   {summaryStats.depsMissingCount}
                 </span>
-              </div>
-              <div className="inventory-stat-card">
+              </button>
+              <button
+                type="button"
+                className={`inventory-stat-card ${activeTab === 'mcp' && mcpStatusFilter === 'suspect' ? 'is-active' : ''}`}
+                aria-pressed={activeTab === 'mcp' && mcpStatusFilter === 'suspect'}
+                data-testid="inventory-stat-mcp-suspect"
+                onClick={() => {
+                  if (activeTab === 'mcp' && mcpStatusFilter === 'suspect') {
+                    setMcpStatusFilter('all');
+                  } else {
+                    setActiveTab('mcp');
+                    setMcpStatusFilter('suspect');
+                    setSelectedMcpId(null);
+                  }
+                }}
+              >
                 <span className="inventory-stat-label">{t('inventory.summary.mcpSuspect')}</span>
                 <span
                   className={`inventory-stat-value mono-num ${summaryStats.mcpSuspectCount > 0 ? 'is-warn' : ''}`}
                 >
                   {summaryStats.mcpSuspectCount}
                 </span>
-              </div>
-              <div className="inventory-stat-card">
+              </button>
+              <button
+                type="button"
+                className={`inventory-stat-card ${activeTab === 'skills' && statusFilter === 'duplicates' ? 'is-active' : ''}`}
+                aria-pressed={activeTab === 'skills' && statusFilter === 'duplicates'}
+                data-testid="inventory-stat-reclaimable"
+                onClick={() => {
+                  if (activeTab === 'skills' && statusFilter === 'duplicates') {
+                    setStatusFilter('all');
+                  } else {
+                    setActiveTab('skills');
+                    setStatusFilter('duplicates');
+                    setSelectedMcpId(null);
+                  }
+                }}
+              >
                 <span className="inventory-stat-label">{t('inventory.summary.reclaimable')}</span>
                 <span className="inventory-stat-value mono-num is-accent">
                   {formatBytes(summaryStats.reclaimableBytes)}
                 </span>
-              </div>
+              </button>
             </div>
 
             {rejectedSources.length > 0 ? (

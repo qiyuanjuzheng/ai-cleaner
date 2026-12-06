@@ -968,4 +968,68 @@ describe('InventoryView', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByTestId('inventory-cleanup-modal')).toBeNull());
   });
+
+  it('filters and switches tabs when clicking summary stat cards, and toggles back to all on second click', () => {
+    const base = makeInventoryData();
+    const missingEntity = makeEntity({
+      entryId: 'ent-deps-missing',
+      name: 'needs-cli',
+      mounts: [],
+      depsMissing: ['some-cli'],
+    });
+    const mcpSuspect = makeMCPServer({
+      entryId: 'mcp-suspect-1',
+      name: 'broken-mcp',
+      status: 'broken',
+      statusReason: 'commandNotFound',
+    });
+    const mcpOk = makeMCPServer({
+      entryId: 'mcp-ok-1',
+      name: 'healthy-mcp',
+      status: 'ok',
+      statusReason: undefined,
+    });
+
+    renderView({
+      data: {
+        ...base,
+        skillEntities: [...base.skillEntities, missingEntity],
+        mcpServers: [mcpSuspect, mcpOk],
+      },
+    });
+
+    // Click mounts card -> only entities with mounts.length > 0
+    fireEvent.click(screen.getByTestId('inventory-stat-mounts'));
+    expect(screen.getByTestId('inventory-stat-mounts')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('inventory-row-ent-dup-kept')).toBeInTheDocument();
+    expect(screen.queryByTestId('inventory-row-ent-standalone')).not.toBeInTheDocument();
+
+    // Second click resets to all
+    fireEvent.click(screen.getByTestId('inventory-stat-mounts'));
+    expect(screen.getByTestId('inventory-stat-skills')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('inventory-row-ent-standalone')).toBeInTheDocument();
+
+    // Click depsMissing card -> only ent-deps-missing
+    fireEvent.click(screen.getByTestId('inventory-stat-deps-missing'));
+    expect(screen.getByTestId('inventory-row-ent-deps-missing')).toBeInTheDocument();
+    expect(screen.queryByTestId('inventory-row-ent-dup-kept')).not.toBeInTheDocument();
+
+    // Click dangling card -> only unlinked mounts
+    fireEvent.click(screen.getByTestId('inventory-stat-dangling'));
+    expect(screen.getByTestId('inventory-row-unlinked-dangling')).toBeInTheDocument();
+    expect(screen.queryByTestId('inventory-row-ent-deps-missing')).not.toBeInTheDocument();
+
+    // Click mcpSuspect card -> switches to MCP tab & filters to suspect
+    fireEvent.click(screen.getByTestId('inventory-stat-mcp-suspect'));
+    expect(screen.getByTestId('inventory-tab-mcp')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('inventory-mcp-row-mcp-suspect-1')).toBeInTheDocument();
+    expect(screen.queryByTestId('inventory-mcp-row-mcp-ok-1')).not.toBeInTheDocument();
+
+    // Click reclaimable card from MCP tab -> switches back to Skills tab & filters to duplicates
+    fireEvent.click(screen.getByTestId('inventory-stat-reclaimable'));
+    expect(screen.getByTestId('inventory-tab-skills')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('inventory-stat-duplicates')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('inventory-row-ent-dup-kept')).toBeInTheDocument();
+    expect(screen.queryByTestId('inventory-row-ent-standalone')).not.toBeInTheDocument();
+  });
 });

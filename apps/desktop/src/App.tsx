@@ -1689,6 +1689,19 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
 
   const viewportKey = `${sidebarSelection.kind}-${'clientId' in sidebarSelection ? sidebarSelection.clientId : ''}-${filter.category ?? ''}-${filter.recommendation ?? ''}-${filter.age ?? ''}-${filter.search ?? ''}-${sortOrder}-${activeGroupBy}`;
 
+  const inventoryClientDisplayNames = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const client of builtInClients) {
+      map[client.id] = client.name;
+    }
+    for (const plugin of plugins) {
+      if (plugin.kind === 'client' && plugin.name) {
+        map[plugin.id] = plugin.name;
+      }
+    }
+    return map;
+  }, [builtInClients, plugins]);
+
   const ThemeDecoration = themeDefinitionForKey(theme.resolved.key)?.decoration;
   return (
     <div className="app-shell">
@@ -1947,6 +1960,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
             isCached={inventoryIsCached}
             platform={platform}
             effectiveTheme={effectiveTheme}
+            clientDisplayNames={inventoryClientDisplayNames}
             onRefresh={() => void refreshInventory()}
             onReveal={(entryId) => void handleRevealInventoryItem(entryId)}
             onCopyPath={handleCopyText}

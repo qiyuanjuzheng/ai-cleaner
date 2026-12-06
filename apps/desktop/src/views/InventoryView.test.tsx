@@ -306,13 +306,15 @@ describe('InventoryView', () => {
 
     // Back to all + filter by client
     fireEvent.click(screen.getByTestId('inventory-filter-all'));
-    fireEvent.change(screen.getByTestId('inventory-filter-client'), { target: { value: 'cursor' } });
+    fireEvent.click(screen.getByTestId('inventory-filter-client'));
+    fireEvent.click(screen.getByTestId('inventory-filter-client-option-cursor'));
     expect(screen.getByTestId('inventory-row-ent-dup-removable')).toBeInTheDocument();
     expect(screen.getByTestId('inventory-row-unlinked-unresolved')).toBeInTheDocument();
     expect(screen.queryByTestId('inventory-row-ent-standalone')).not.toBeInTheDocument();
 
     // Reset client + search
-    fireEvent.change(screen.getByTestId('inventory-filter-client'), { target: { value: '' } });
+    fireEvent.click(screen.getByTestId('inventory-filter-client'));
+    fireEvent.click(screen.getByTestId('inventory-filter-client-option-all'));
     fireEvent.change(screen.getByTestId('inventory-search-input'), { target: { value: 'sql-tuning' } });
     expect(screen.getByTestId('inventory-row-ent-standalone')).toBeInTheDocument();
     expect(screen.queryByTestId('inventory-row-ent-dup-kept')).not.toBeInTheDocument();
@@ -718,7 +720,8 @@ describe('InventoryView', () => {
     expect(beforeRow1?.style.transform).toBe('translateY(84px)');
 
     // Filter to cursor: ent-dup-removable (140px) moves to index 0, unlinked-unresolved moves to index 1
-    fireEvent.change(screen.getByTestId('inventory-filter-client'), { target: { value: 'cursor' } });
+    fireEvent.click(screen.getByTestId('inventory-filter-client'));
+    fireEvent.click(screen.getByTestId('inventory-filter-client-option-cursor'));
 
     const afterRow0 = container.querySelector('.inventory-virtual-row[data-index="0"]') as HTMLElement | null;
     const afterRow1 = container.querySelector('.inventory-virtual-row[data-index="1"]') as HTMLElement | null;

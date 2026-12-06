@@ -2,11 +2,13 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   AlertTriangle,
   Blocks,
+  Check,
   ChevronDown,
   ChevronUp,
   Copy,
   FolderOpen,
   Info,
+  Layers,
   Link2Off,
   Lock,
   RefreshCw,
@@ -14,9 +16,18 @@ import {
   Server,
   ShieldCheck,
 } from 'lucide-react';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { ClientLogo } from '../components/ClientLogo';
 import { MiddleEllipsisPath } from '../components/MiddleEllipsisPath';
+import { Presence } from '../components/Presence';
 import { useI18n } from '../i18n';
 import {
   localizeMCPStatus,
@@ -57,6 +68,7 @@ export interface InventoryViewProps {
   isCached?: boolean;
   platform: PlatformKind;
   effectiveTheme: 'light' | 'dark';
+  clientDisplayNames?: Readonly<Record<string, string>>;
   onRefresh: () => void;
   onReveal: (entryId: string) => void;
   onCopyPath: (path: string) => void;
@@ -72,6 +84,7 @@ export function InventoryView({
   isCached = false,
   platform,
   effectiveTheme,
+  clientDisplayNames,
   onRefresh,
   onReveal,
   onCopyPath,
@@ -80,10 +93,15 @@ export function InventoryView({
   onExecuteCleanup,
 }: InventoryViewProps) {
   const { locale, t, translator, localizeClientName } = useI18n();
+  const displayClientName = useCallback(
+    (clientId: string) => localizeClientName(clientId, clientDisplayNames?.[clientId] ?? clientId),
+    [localizeClientName, clientDisplayNames]
+  );
   const [activeTab, setActiveTab] = useState<InventoryTab>('skills');
   const [statusFilter, setStatusFilter] = useState<SkillStatusFilter>('all');
   const [mcpStatusFilter, setMcpStatusFilter] = useState<McpStatusFilter>('all');
   const [clientFilter, setClientFilter] = useState<string>('');
+  const [clientMenuOpen, setClientMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [rejectedExpanded, setRejectedExpanded] = useState(false);
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
@@ -93,6 +111,9 @@ export function InventoryView({
   const [cleanupBusy, setCleanupBusy] = useState(false);
   const [cleanupStale, setCleanupStale] = useState(false);
   const listScrollRef = useRef<HTMLDivElement | null>(null);
+  const clientFilterWrapRef = useRef<HTMLDivElement | null>(null);
+  const clientTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const clientOptionRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const entities = data?.skillEntities ?? [];
   const unlinkedMounts = data?.unlinkedMounts ?? [];
@@ -256,7 +277,7 @@ export function InventoryView({
         return false;
       }
       if (query) {
-        const localizedOwner = localizeClientName(server.clientId, server.clientId);
+        const localizedOwner = displayClientName(server.clientId);
         const haystack = [
           server.name,
           server.command ?? '',
@@ -271,7 +292,7 @@ export function InventoryView({
       }
       return true;
     });
-  }, [mcpServers, mcpStatusFilter, clientFilter, searchQuery, localizeClientName]);
+  }, [mcpServers, mcpStatusFilter, clientFilter, searchQuery, displayClientName]);
 
   const allRows = useMemo<InventoryRow[]>(() => {
     const entityRows: InventoryRow[] = entities.map((entity) => ({
@@ -315,7 +336,7 @@ export function InventoryView({
       if (q) {
         if (row.kind === 'entity') {
           const { entity } = row;
-          const localizedOwner = localizeClientName(entity.clientId, entity.clientId);
+          const localizedOwner = displayClientName(entity.clientId);
           const haystack = [
             entity.name,
             entity.description ?? '',
@@ -326,7 +347,7 @@ export function InventoryView({
               m.name,
               m.path,
               m.clientId,
-              localizeClientName(m.clientId, m.clientId),
+              displayClientName(m.clientId),
             ]),
           ]
             .join(' ')
@@ -334,7 +355,7 @@ export function InventoryView({
           if (!haystack.includes(q)) return false;
         } else {
           const { mount } = row;
-          const localizedOwner = localizeClientName(mount.clientId, mount.clientId);
+          const localizedOwner = displayClientName(mount.clientId);
           const haystack = [
             mount.name,
             mount.path,
@@ -350,7 +371,7 @@ export function InventoryView({
 
       return true;
     });
-  }, [allRows, statusFilter, clientFilter, searchQuery, localizeClientName]);
+  }, [allRows, statusFilter, clientFilter, searchQuery, displayClientName]);
 
   const getItemKey = useCallback(
     (index: number) => filteredRows[index]?.entryId ?? index,
@@ -385,6 +406,21 @@ export function InventoryView({
       return () => observer.disconnect();
     },
   });
+
+  useEffect(() => {
+    if (!clientMenuOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target || clientFilterWrapRef.current?.contains(target)) return;
+      setClientMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
+  }, [clientMenuOpen]);
+
+  useEffect(() => {
+    if (!visible) setClientMenuOpen(false);
+  }, [visible]);
 
   if (!visible) return null;
 
@@ -421,10 +457,53 @@ export function InventoryView({
 
   const renderClientChip = (clientId: string) => (
     <span key={clientId} className="inventory-client-chip">
-      <ClientLogo clientId={clientId} effectiveTheme={effectiveTheme} size={14} />
-      <span className="inventory-client-chip-label">{localizeClientName(clientId, clientId)}</span>
+      {clientId === SHARED_SKILLS_LIBRARY_CLIENT_ID ? (
+        <Blocks size={13} style={{ color: 'var(--chart-4)', flexShrink: 0 }} />
+      ) : (
+        <ClientLogo clientId={clientId} effectiveTheme={effectiveTheme} size={14} />
+      )}
+      <span className="inventory-client-chip-label">{displayClientName(clientId)}</span>
     </span>
   );
+
+  const renderClientFilterIcon = (clientId: string, size = 15) => {
+    if (!clientId) {
+      return <Layers size={size - 1} className="inventory-client-option-fallback-icon" />;
+    }
+    if (clientId === SHARED_SKILLS_LIBRARY_CLIENT_ID) {
+      return <Blocks size={size - 1} style={{ color: 'var(--chart-4)', flexShrink: 0 }} />;
+    }
+    return <ClientLogo clientId={clientId} effectiveTheme={effectiveTheme} size={size} />;
+  };
+
+  const clientFilterOptions = ['', ...availableClients];
+
+  const handleClientMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      setClientMenuOpen(false);
+      clientTriggerRef.current?.focus();
+      return;
+    }
+    if (
+      event.key === 'ArrowDown' ||
+      event.key === 'ArrowUp' ||
+      event.key === 'Home' ||
+      event.key === 'End'
+    ) {
+      event.preventDefault();
+      const count = clientFilterOptions.length;
+      const activeIdx = clientOptionRefs.current.findIndex((el) => el === document.activeElement);
+      const current = activeIdx >= 0 ? activeIdx : Math.max(0, clientFilterOptions.indexOf(clientFilter));
+      let next = current;
+      if (event.key === 'ArrowDown') next = (current + 1) % count;
+      else if (event.key === 'ArrowUp') next = (current - 1 + count) % count;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = count - 1;
+      clientOptionRefs.current[next]?.focus();
+    }
+  };
 
   const renderMcpStatusBadge = (server: MCPServerDTO) => {
     const tone =
@@ -1022,7 +1101,7 @@ export function InventoryView({
                     {rejectedSources.map((src, idx) => (
                       <div key={`${src.clientId}-${src.rawPath}-${idx}`} className="inventory-rejected-item">
                         <span className="inventory-rejected-path mono-path">
-                          {localizeClientName(src.clientId, src.clientId)} · {src.rawPath}
+                          {displayClientName(src.clientId)} · {src.rawPath}
                         </span>
                         <span className="inventory-rejected-reason">
                           {localizeRejectedInventorySourceReason(src, translator)}
@@ -1093,20 +1172,70 @@ export function InventoryView({
                 )}
               </div>
 
-              <select
-                className="inventory-client-select"
-                value={clientFilter}
-                onChange={(e) => setClientFilter(e.target.value)}
-                aria-label={t('inventory.filter.clientAll')}
-                data-testid="inventory-filter-client"
-              >
-                <option value="">{t('inventory.filter.clientAll')}</option>
-                {availableClients.map((cid) => (
-                  <option key={cid} value={cid}>
-                    {localizeClientName(cid, cid)}
-                  </option>
-                ))}
-              </select>
+              <div className="inventory-client-dropdown" ref={clientFilterWrapRef}>
+                <button
+                  ref={clientTriggerRef}
+                  type="button"
+                  className={`inventory-client-trigger ${clientMenuOpen ? 'is-open' : ''} ${clientFilter ? 'is-filtered' : ''}`}
+                  aria-haspopup="listbox"
+                  aria-expanded={clientMenuOpen}
+                  aria-label={t('inventory.filter.clientAll')}
+                  data-testid="inventory-filter-client"
+                  onClick={() => setClientMenuOpen((open) => !open)}
+                >
+                  <span className="inventory-client-trigger-main">
+                    {renderClientFilterIcon(clientFilter, 14)}
+                    <span className="inventory-client-trigger-label">
+                      {clientFilter ? displayClientName(clientFilter) : t('inventory.filter.clientAll')}
+                    </span>
+                  </span>
+                  <ChevronDown
+                    size={13}
+                    className={`inventory-client-trigger-chevron ${clientMenuOpen ? 'is-open' : ''}`}
+                  />
+                </button>
+
+                <Presence present={clientMenuOpen}>
+                  <div
+                    role="listbox"
+                    aria-label={t('inventory.filter.clientAll')}
+                    className="inventory-client-menu motion-popover"
+                    data-testid="inventory-filter-client-menu"
+                    onKeyDown={handleClientMenuKeyDown}
+                  >
+                    {clientFilterOptions.map((cid, index) => {
+                      const selected = clientFilter === cid;
+                      const label = cid ? displayClientName(cid) : t('inventory.filter.clientAll');
+                      return (
+                        <button
+                          key={cid || '__all__'}
+                          ref={(el) => {
+                            clientOptionRefs.current[index] = el;
+                          }}
+                          type="button"
+                          role="option"
+                          aria-selected={selected}
+                          className={`inventory-client-option ${selected ? 'is-selected' : ''}`}
+                          data-testid={`inventory-filter-client-option-${cid || 'all'}`}
+                          onClick={() => {
+                            setClientFilter(cid);
+                            setClientMenuOpen(false);
+                            clientTriggerRef.current?.focus();
+                          }}
+                        >
+                          <span className="inventory-client-option-main">
+                            {renderClientFilterIcon(cid, 16)}
+                            <span className="inventory-client-option-label">{label}</span>
+                          </span>
+                          <span className="inventory-client-option-check" aria-hidden="true">
+                            {selected ? <Check size={13} /> : null}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </Presence>
+              </div>
 
               <div className="inventory-search-box">
                 <Search size={13} style={{ flexShrink: 0 }} />

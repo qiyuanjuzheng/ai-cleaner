@@ -7,9 +7,12 @@ import Foundation
 import CommonCrypto
 #endif
 
-/// Pure-Swift FIPS 180-4 SHA-256 implementation with zero platform crypto or Foundation dependencies.
+/// Pure-Swift FIPS 180-4 SHA-256 implementation with CommonCrypto acceleration on Apple platforms.
 /// Compiles identically on macOS, Linux, and Windows (`FoundationEssentials`).
 public enum CoreSHA256 {
+    private static let hexDigits: [UInt8] = Array("0123456789abcdef".utf8)
+
+    #if !canImport(CommonCrypto)
     private static let initialHash: [UInt32] = [
         0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
         0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
@@ -26,45 +29,146 @@ public enum CoreSHA256 {
         0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
     ]
 
-    private static let hexDigits: [UInt8] = Array("0123456789abcdef".utf8)
+    @inline(__always)
+    private static func rotateRight(_ value: UInt32, by bits: UInt32) -> UInt32 {
+        (value >> bits) | (value << (32 - bits))
+    }
+    #endif
 
-    /// Returns the 64-character lowercase hexadecimal SHA-256 digest of `data`.
-    public static func hexDigest(of data: Data) -> String {
+    /// Streaming incremental SHA-256 hasher.
+    public struct Hasher: Sendable {
         #if canImport(CommonCrypto)
-        var ctx = CC_SHA256_CTX()
-        CC_SHA256_Init(&ctx)
-        data.withUnsafeBytes { rawBuffer in
-            guard let base = rawBuffer.baseAddress, rawBuffer.count > 0 else { return }
-            var offset = 0
-            let chunkSize = Int(UInt32.max / 2)
-            while offset < rawBuffer.count {
-                let len = min(chunkSize, rawBuffer.count - offset)
-                CC_SHA256_Update(&ctx, base.advanced(by: offset), CC_LONG(len))
-                offset += len
-            }
-        }
-        var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        CC_SHA256_Final(&digest, &ctx)
-        var hex = [UInt8]()
-        hex.reserveCapacity(64)
-        for byte in digest {
-            hex.append(hexDigits[Int(byte >> 4)])
-            hex.append(hexDigits[Int(byte & 0x0F)])
-        }
-        return String(decoding: hex, as: UTF8.self)
+        private var ctx: CC_SHA256_CTX
         #else
-        var h0 = initialHash[0]
-        var h1 = initialHash[1]
-        var h2 = initialHash[2]
-        var h3 = initialHash[3]
-        var h4 = initialHash[4]
-        var h5 = initialHash[5]
-        var h6 = initialHash[6]
-        var h7 = initialHash[7]
+        private var h0: UInt32
+        private var h1: UInt32
+        private var h2: UInt32
+        private var h3: UInt32
+        private var h4: UInt32
+        private var h5: UInt32
+        private var h6: UInt32
+        private var h7: UInt32
+        private var buffer: [UInt8]
+        private var totalBytes: UInt64
+        #endif
 
-        var w = [UInt32](repeating: 0, count: 64)
+        public init() {
+            #if canImport(CommonCrypto)
+            self.ctx = CC_SHA256_CTX()
+            CC_SHA256_Init(&self.ctx)
+            #else
+            self.h0 = CoreSHA256.initialHash[0]
+            self.h1 = CoreSHA256.initialHash[1]
+            self.h2 = CoreSHA256.initialHash[2]
+            self.h3 = CoreSHA256.initialHash[3]
+            self.h4 = CoreSHA256.initialHash[4]
+            self.h5 = CoreSHA256.initialHash[5]
+            self.h6 = CoreSHA256.initialHash[6]
+            self.h7 = CoreSHA256.initialHash[7]
+            self.buffer = []
+            self.buffer.reserveCapacity(64)
+            self.totalBytes = 0
+            #endif
+        }
 
-        func processBlock(_ block: UnsafeBufferPointer<UInt8>, offset: Int) {
+        public mutating func update(_ data: Data) {
+            #if canImport(CommonCrypto)
+            data.withUnsafeBytes { rawBuffer in
+                guard let base = rawBuffer.baseAddress, rawBuffer.count > 0 else { return }
+                var offset = 0
+                let chunkSize = Int(UInt32.max / 2)
+                while offset < rawBuffer.count {
+                    let len = min(chunkSize, rawBuffer.count - offset)
+                    CC_SHA256_Update(&ctx, base.advanced(by: offset), CC_LONG(len))
+                    offset += len
+                }
+            }
+            #else
+            guard !data.isEmpty else { return }
+            totalBytes &+= UInt64(data.count)
+            data.withUnsafeBytes { rawBuffer in
+                let bytes = rawBuffer.bindMemory(to: UInt8.self)
+                let count = bytes.count
+                var offset = 0
+
+                if !buffer.isEmpty {
+                    let needed = 64 - buffer.count
+                    let take = min(needed, count)
+                    for i in 0..<take {
+                        buffer.append(bytes[i])
+                    }
+                    offset += take
+                    if buffer.count == 64 {
+                        buffer.withUnsafeBufferPointer { buf in
+                            processBlock(buf, offset: 0)
+                        }
+                        buffer.removeAll(keepingCapacity: true)
+                    }
+                }
+
+                while offset + 64 <= count {
+                    processBlock(bytes, offset: offset)
+                    offset += 64
+                }
+
+                if offset < count {
+                    for i in offset..<count {
+                        buffer.append(bytes[i])
+                    }
+                }
+            }
+            #endif
+        }
+
+        public mutating func finalizeHex() -> String {
+            #if canImport(CommonCrypto)
+            var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
+            CC_SHA256_Final(&digest, &ctx)
+            var hex = [UInt8]()
+            hex.reserveCapacity(64)
+            for byte in digest {
+                hex.append(CoreSHA256.hexDigits[Int(byte >> 4)])
+                hex.append(CoreSHA256.hexDigits[Int(byte & 0x0F)])
+            }
+            return String(decoding: hex, as: UTF8.self)
+            #else
+            let remaining = buffer.count
+            let paddedLength = remaining < 56 ? 64 : 128
+            var tail = [UInt8](repeating: 0, count: paddedLength)
+            for i in 0..<remaining {
+                tail[i] = buffer[i]
+            }
+            tail[remaining] = 0x80
+
+            let bitLength = totalBytes &* 8
+            for i in 0..<8 {
+                tail[paddedLength - 8 + i] = UInt8(truncatingIfNeeded: bitLength >> (56 - i * 8))
+            }
+
+            tail.withUnsafeBufferPointer { tailBuf in
+                processBlock(tailBuf, offset: 0)
+                if paddedLength == 128 {
+                    processBlock(tailBuf, offset: 64)
+                }
+            }
+            buffer.removeAll(keepingCapacity: false)
+
+            let words = [h0, h1, h2, h3, h4, h5, h6, h7]
+            var hex = [UInt8]()
+            hex.reserveCapacity(64)
+            for word in words {
+                for shift in stride(from: 28, through: 0, by: -4) {
+                    let nibble = Int((word >> shift) & 0x0F)
+                    hex.append(CoreSHA256.hexDigits[nibble])
+                }
+            }
+            return String(decoding: hex, as: UTF8.self)
+            #endif
+        }
+
+        #if !canImport(CommonCrypto)
+        private mutating func processBlock(_ block: UnsafeBufferPointer<UInt8>, offset: Int) {
+            var w = [UInt32](repeating: 0, count: 64)
             for i in 0..<16 {
                 let idx = offset + i * 4
                 w[i] = (UInt32(block[idx]) << 24)
@@ -74,9 +178,9 @@ public enum CoreSHA256 {
             }
             for i in 16..<64 {
                 let w15 = w[i - 15]
-                let s0 = rotateRight(w15, by: 7) ^ rotateRight(w15, by: 18) ^ (w15 >> 3)
+                let s0 = CoreSHA256.rotateRight(w15, by: 7) ^ CoreSHA256.rotateRight(w15, by: 18) ^ (w15 >> 3)
                 let w2 = w[i - 2]
-                let s1 = rotateRight(w2, by: 17) ^ rotateRight(w2, by: 19) ^ (w2 >> 10)
+                let s1 = CoreSHA256.rotateRight(w2, by: 17) ^ CoreSHA256.rotateRight(w2, by: 19) ^ (w2 >> 10)
                 w[i] = w[i - 16] &+ s0 &+ w[i - 7] &+ s1
             }
 
@@ -90,10 +194,10 @@ public enum CoreSHA256 {
             var h = h7
 
             for i in 0..<64 {
-                let s1 = rotateRight(e, by: 6) ^ rotateRight(e, by: 11) ^ rotateRight(e, by: 25)
+                let s1 = CoreSHA256.rotateRight(e, by: 6) ^ CoreSHA256.rotateRight(e, by: 11) ^ CoreSHA256.rotateRight(e, by: 25)
                 let ch = (e & f) ^ ((~e) & g)
-                let temp1 = h &+ s1 &+ ch &+ roundConstants[i] &+ w[i]
-                let s0 = rotateRight(a, by: 2) ^ rotateRight(a, by: 13) ^ rotateRight(a, by: 22)
+                let temp1 = h &+ s1 &+ ch &+ CoreSHA256.roundConstants[i] &+ w[i]
+                let s0 = CoreSHA256.rotateRight(a, by: 2) ^ CoreSHA256.rotateRight(a, by: 13) ^ CoreSHA256.rotateRight(a, by: 22)
                 let maj = (a & b) ^ (a & c) ^ (b & c)
                 let temp2 = s0 &+ maj
 
@@ -116,54 +220,13 @@ public enum CoreSHA256 {
             h6 = h6 &+ g
             h7 = h7 &+ h
         }
-
-        data.withUnsafeBytes { rawBuffer in
-            let bytes = rawBuffer.bindMemory(to: UInt8.self)
-            let totalBytes = bytes.count
-            let fullBlockBytes = (totalBytes / 64) * 64
-
-            var offset = 0
-            while offset < fullBlockBytes {
-                processBlock(bytes, offset: offset)
-                offset += 64
-            }
-
-            let remaining = totalBytes - fullBlockBytes
-            let paddedLength = remaining < 56 ? 64 : 128
-            var tail = [UInt8](repeating: 0, count: paddedLength)
-            for i in 0..<remaining {
-                tail[i] = bytes[fullBlockBytes + i]
-            }
-            tail[remaining] = 0x80
-
-            let bitLength = UInt64(totalBytes) &* 8
-            for i in 0..<8 {
-                tail[paddedLength - 8 + i] = UInt8(truncatingIfNeeded: bitLength >> (56 - i * 8))
-            }
-
-            tail.withUnsafeBufferPointer { tailBuf in
-                processBlock(tailBuf, offset: 0)
-                if paddedLength == 128 {
-                    processBlock(tailBuf, offset: 64)
-                }
-            }
-        }
-
-        let words = [h0, h1, h2, h3, h4, h5, h6, h7]
-        var hex = [UInt8]()
-        hex.reserveCapacity(64)
-        for word in words {
-            for shift in stride(from: 28, through: 0, by: -4) {
-                let nibble = Int((word >> shift) & 0x0F)
-                hex.append(hexDigits[nibble])
-            }
-        }
-        return String(decoding: hex, as: UTF8.self)
         #endif
     }
 
-    @inline(__always)
-    private static func rotateRight(_ value: UInt32, by bits: UInt32) -> UInt32 {
-        (value >> bits) | (value << (32 - bits))
+    /// Returns the 64-character lowercase hexadecimal SHA-256 digest of `data`.
+    public static func hexDigest(of data: Data) -> String {
+        var hasher = Hasher()
+        hasher.update(data)
+        return hasher.finalizeHex()
     }
 }

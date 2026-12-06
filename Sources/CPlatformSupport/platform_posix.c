@@ -207,7 +207,7 @@ int32_t aicl_resolve_real_path(const char *utf8_path, char *out_buf, size_t out_
 
 int32_t aicl_read_link(const char *utf8_path, char *out_buf, size_t out_cap) {
     if (!utf8_path || !out_buf || out_cap == 0) return -1;
-    ssize_t n = readlink(utf8_path, out_buf, out_cap - 1);
+    ssize_t n = readlink(utf8_path, out_buf, out_cap);
     if (n < 0 || (size_t)n >= out_cap) return -1;
     out_buf[n] = '\0';
     return (int32_t)n;
@@ -258,8 +258,8 @@ int32_t aicl_get_known_path(int32_t kind, char *out_buf, size_t out_cap) {
             }
             return -1;
 #else
-            ssize_t n = readlink("/proc/self/exe", out_buf, out_cap - 1);
-            if (n > 0) {
+            ssize_t n = readlink("/proc/self/exe", out_buf, out_cap);
+            if (n > 0 && (size_t)n < out_cap) {
                 out_buf[n] = '\0';
                 return (int32_t)n;
             }

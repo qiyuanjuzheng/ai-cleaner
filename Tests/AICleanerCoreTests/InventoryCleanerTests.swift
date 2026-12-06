@@ -367,4 +367,59 @@ final class InventoryCleanerTests: XCTestCase {
         XCTAssertEqual((try? platform.identity(at: linkURL))?.kind, .symlink)
         #endif
     }
+
+    // MARK: - execute: hard-linked reclaimableBytes accounting
+
+    func testExecuteAccountsHardLinkedBytesAsZeroReclaimable() throws {
+        let keptDir = try writeSkill(at: ".claude/skills/hl-dupe", name: "hl-dupe")
+        let copyDir = sandbox.homeURL.appendingPathComponent(".cursor/skills/hl-dupe", isDirectory: true)
+        try FileManager.default.createDirectory(at: copyDir, withIntermediateDirectories: true)
+
+        // Hard-link SKILL.md so every file in copyDir has linkCount > 1 (sizeBytes > 0, reclaimableBytes == 0).
+        let keptSkillMD = keptDir.appendingPathComponent("SKILL.md")
+        let copySkillMD = copyDir.appendingPathComponent("SKILL.md")
+        try sandbox.createHardLink(at: copySkillMD, to: keptSkillMD)
+
+        let sources = dupeSources()
+        let snapshot = plan(sources)
+        let group = try dupeGroup(snapshot, name: "hl-dupe")
+        let removableID = try XCTUnwrap(group.removableEntityIDs.first)
+        let removableEntity = try XCTUnwrap(snapshot.skillEntities.first { $0.entryID == removableID })
+        XCTAssertGreaterThan(removableEntity.sizeBytes, 0)
+        XCTAssertEqual(removableEntity.reclaimableBytes, 0)
+
+        let cleaner = makeCleaner(sources: sources)
+        let prepared = try cleaner.preview(entryIDs: [removableID], snapshot: snapshot, sources: sources)
+        XCTAssertEqual(prepared.plan.totalBytes, 0)
+
+        let result = try cleaner.execute(prepared, snapshot: snapshot, sources: sources)
+        XCTAssertEqual(result.trashedItems.count, 1)
+        XCTAssertEqual(result.trashedItems[0].trashedBytes, 0)
+        XCTAssertEqual(result.freedBytes, 0, "hard-linked duplicate copy must report 0 freedBytes")
+    }
+
+    // MARK: - preview: nested localized message in precheckSoftProtection
+
+    func testPrecheckSoftProtectionEmitsNestedLocalizedMessageParam() throws {
+        let dirA = try writeSkill(at: ".claude/skills/with-cred", name: "with-cred")
+        let dirB = try writeSkill(at: ".cursor/skills/with-cred", name: "with-cred")
+        try Data("{\"token\":\"secret\"}".utf8).write(to: dirA.appendingPathComponent("auth.json"))
+        try Data("{\"token\":\"secret\"}".utf8).write(to: dirB.appendingPathComponent("auth.json"))
+
+        let sources = dupeSources()
+        let snapshot = plan(sources)
+        let group = try dupeGroup(snapshot, name: "with-cred")
+        let removableID = try XCTUnwrap(group.removableEntityIDs.first)
+
+        let cleaner = makeCleaner(sources: sources)
+        let prepared = try cleaner.preview(entryIDs: [removableID], snapshot: snapshot, sources: sources)
+        XCTAssertTrue(prepared.plan.removals.isEmpty)
+        XCTAssertEqual(prepared.plan.skipped.count, 1)
+        let skipped = try XCTUnwrap(prepared.plan.skipped.first)
+        XCTAssertEqual(skipped.reasonMessage.key, "inventory.cleanup.softProtectedChild")
+        guard case .message(let nested)? = skipped.reasonMessage.params?["reason"] else {
+            return XCTFail("expected nested LocalizedMessage for 'reason' param, got \(String(describing: skipped.reasonMessage.params))")
+        }
+        XCTAssertEqual(nested.key, "safety.lockedCredentialFile")
+    }
 }

@@ -380,4 +380,37 @@ final class SafetyGuardTests: XCTestCase {
         let blockedCred = guardWithRoots.validateTargetRecursively(skillDir, safetyProfile: .skillCopy)
         XCTAssertFalse(blockedCred.isAllowed, ".skillCopy must still block auth.json")
     }
+
+    func testSkillCopyBlocksRegularFileSymlinkAndMissingPathInsideVerifiedRoot() throws {
+        let sandbox = try makeSkillMountFixture()
+        defer { sandbox.cleanup() }
+        let platform = HostPlatformAdapter.shared
+        let guardWithRoots = SafetyGuard(platform: platform, homeDirectory: sandbox.homeURL)
+            .withSkillMountRoots(traeRootKey(sandbox, platform))
+
+        let skillsRoot = sandbox.homeURL.appendingPathComponent(".trae/skills", isDirectory: true)
+
+        // 1. Regular file inside verified skillsRoot must be blocked fail-closed.
+        let regularFile = skillsRoot.appendingPathComponent("notes.txt", isDirectory: false)
+        try Data("plain file".utf8).write(to: regularFile)
+        let fileDecision = guardWithRoots.validateTarget(regularFile, safetyProfile: .skillCopy)
+        XCTAssertFalse(fileDecision.isAllowed)
+        XCTAssertEqual(fileDecision.localizedReason?.key, "safety.skillCopy.notDirectory")
+
+        // 2. Missing path inside verified skillsRoot must be blocked fail-closed.
+        let missingPath = skillsRoot.appendingPathComponent("does-not-exist", isDirectory: true)
+        let missingDecision = guardWithRoots.validateTarget(missingPath, safetyProfile: .skillCopy)
+        XCTAssertFalse(missingDecision.isAllowed)
+        XCTAssertEqual(missingDecision.localizedReason?.key, "safety.skillCopy.notDirectory")
+
+        // 3. Same-root POSIX symlink inside verified skillsRoot must be blocked fail-closed.
+        #if !os(Windows)
+        let realTarget = skillsRoot.appendingPathComponent("real-dir", isDirectory: true)
+        let sameRootLink = skillsRoot.appendingPathComponent("link-to-real")
+        try FileManager.default.createSymbolicLink(atPath: sameRootLink.path, withDestinationPath: realTarget.lastPathComponent)
+        let linkDecision = guardWithRoots.validateTarget(sameRootLink, safetyProfile: .skillCopy)
+        XCTAssertFalse(linkDecision.isAllowed)
+        XCTAssertEqual(linkDecision.localizedReason?.key, "safety.skillCopy.symlinkBlocked")
+        #endif
+    }
 }

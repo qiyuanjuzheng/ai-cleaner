@@ -401,12 +401,18 @@ public struct SafetyGuard: Sendable {
             return .blocked("目录不在已校验的 skills 根内", key: "safety.skillCopy.outsideRoot")
         }
         guard let identity = try? platform.identity(at: url) else {
-            return validateHardProtection(path: PlatformPath.normalize(url))
+            return .blocked("无法验证技能目录状态", key: "safety.skillCopy.notDirectory")
+        }
+        if identity.kind.isLinkOrReparsePoint {
+            if platform.platform == .windows {
+                return .blocked("Windows 符号链接或重解析点受保护", key: "safety.windows.reparseProtected")
+            }
+            return .blocked("不允许将符号链接作为技能目录副本清理", key: "safety.skillCopy.symlinkBlocked")
         }
         let inspection = validateNode(at: url, identity: identity, safetyProfile: .skillCopy)
         guard inspection.isAllowed else { return inspection }
         guard identity.kind == .directory else {
-            return validateTarget(url, allowUserOverride: false, safetyProfile: .standard)
+            return .blocked("仅允许清理真实技能目录副本", key: "safety.skillCopy.notDirectory")
         }
         return validateHardProtection(path: PlatformPath.normalize(url))
     }

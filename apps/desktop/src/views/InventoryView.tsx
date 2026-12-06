@@ -717,11 +717,11 @@ export function InventoryView({
           </div>
         ) : null}
 
-        {entity.depsMissing.length > 0 ? (
+        {(entity.depsMissing ?? []).length > 0 ? (
           <section className="inventory-section">
             <h4 className="inventory-section-title">{t('inventory.detail.depsMissingTitle')}</h4>
             <div className="inventory-row-chips">
-              {entity.depsMissing.map((dep) => (
+              {(entity.depsMissing ?? []).map((dep) => (
                 <span key={dep} className="inventory-badge is-warn">
                   {dep}
                 </span>
@@ -730,12 +730,12 @@ export function InventoryView({
           </section>
         ) : null}
 
-        {entity.depsUnknown.length > 0 ? (
+        {(entity.depsUnknown ?? []).length > 0 ? (
           <section className="inventory-section" data-testid="inventory-deps-unknown">
             <h4 className="inventory-section-title">{t('inventory.detail.depsUnknownTitle')}</h4>
             <p className="inventory-empty-hint">{t('inventory.detail.depsUnknownHint')}</p>
             <div className="inventory-row-chips">
-              {entity.depsUnknown.map((dep) => (
+              {(entity.depsUnknown ?? []).map((dep) => (
                 <span key={dep} className="inventory-badge">
                   {dep}
                 </span>
@@ -1125,7 +1125,12 @@ export function InventoryView({
         ) : null}
       </div>
 
-      {activeTab === 'mcp' ? (
+      {loading && !data ? (
+        <div className="inventory-empty-stage" data-testid="inventory-loading">
+          <RefreshCw size={24} className="inventory-spin" style={{ color: 'var(--chart-4)' }} />
+          <p className="inventory-empty-hint">{t('inventory.loading')}</p>
+        </div>
+      ) : activeTab === 'mcp' ? (
         mcpServers.length === 0 ? (
           <div className="inventory-empty-stage" data-testid="inventory-mcp-empty">
             <Server size={30} style={{ color: 'var(--chart-4)' }} />
@@ -1146,11 +1151,6 @@ export function InventoryView({
             {renderMcpDetail()}
           </div>
         )
-      ) : loading && !data ? (
-        <div className="inventory-empty-stage" data-testid="inventory-loading">
-          <RefreshCw size={24} className="inventory-spin" style={{ color: 'var(--chart-4)' }} />
-          <p className="inventory-empty-hint">{t('inventory.loading')}</p>
-        </div>
       ) : allRows.length === 0 ? (
         <div className="inventory-empty-stage" data-testid="inventory-empty-skills">
           <Blocks size={28} style={{ color: 'var(--text-tertiary)' }} />

@@ -2120,7 +2120,7 @@ extension SidecarFlowTests {
         name: lark-thing
         metadata:
           requires:
-            bins: ["definitely-missing-lark-zz"]
+            bins: ["definitely-missing-lark-zz", "slow-timeout-lark-zz"]
         ---
         """.utf8).write(to: skillDir.appendingPathComponent("SKILL.md"))
 
@@ -2135,7 +2135,10 @@ extension SidecarFlowTests {
         try fm.createDirectory(at: cursorDir, withIntermediateDirectories: true)
         try Data("{not json".utf8).write(to: cursorDir.appendingPathComponent("mcp.json"))
 
-        let launcher = InventoryStubLauncher(outcomes: ["npx": ProcessRunResult(exitCode: 0, standardOutput: "/usr/local/bin/npx")])
+        let launcher = InventoryStubLauncher(outcomes: [
+            "npx": ProcessRunResult(exitCode: 0, standardOutput: "/usr/local/bin/npx"),
+            "slow-timeout-lark-zz": ProcessRunResult(exitCode: -1, timedOut: true),
+        ])
         let client = TestClient(platform: fixture.platform, launcher: launcher)
         try await client.handshake()
 
@@ -2161,12 +2164,12 @@ extension SidecarFlowTests {
         let entities = try XCTUnwrap(list["skillEntities"]?.array)
         let lark = try XCTUnwrap(entities.first { $0["name"]?.string == "lark-thing" })
         XCTAssertEqual(lark["depsMissing"]?.array?.compactMap(\.string), ["definitely-missing-lark-zz"])
-        XCTAssertEqual(lark["depsUnknown"]?.array?.compactMap(\.string), [])
+        XCTAssertEqual(lark["depsUnknown"]?.array?.compactMap(\.string), ["slow-timeout-lark-zz"])
 
         #if os(Windows)
-        let expectedProbes: Set<String> = ["definitely-missing-lark-zz", "npx"]
+        let expectedProbes: Set<String> = ["definitely-missing-lark-zz", "slow-timeout-lark-zz", "npx"]
         #else
-        let expectedProbes: Set<String> = ["which definitely-missing-lark-zz", "which npx"]
+        let expectedProbes: Set<String> = ["which definitely-missing-lark-zz", "which slow-timeout-lark-zz", "which npx"]
         #endif
         XCTAssertEqual(
             Set(launcher.spawnedArguments.map { $0.joined(separator: " ") }),

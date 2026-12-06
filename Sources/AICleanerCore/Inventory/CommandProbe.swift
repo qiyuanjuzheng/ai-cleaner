@@ -20,8 +20,28 @@ public enum CommandProbe {
     public static let maxConcurrency = 8
     public static let defaultBudget: TimeInterval = 10
 
-    private static let probeEnvironment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8"]
+    private static let defaultPOSIXPath = "/usr/bin:/bin:/usr/sbin:/sbin"
+    private static let defaultWindowsPathext = ".COM;.EXE;.BAT;.CMD"
     private static let windowsPathtext = [".COM", ".EXE", ".BAT", ".CMD"]
+
+    static func probeEnvironment(for platform: any PlatformAdapter) -> [String: String] {
+        switch platform.platform {
+        case .macos, .linux:
+            let path = platform.environmentVariable("PATH").flatMap { $0.isEmpty ? nil : $0 } ?? defaultPOSIXPath
+            return ["PATH": path, "LANG": "en_US.UTF-8"]
+        case .windows:
+            var env: [String: String] = [
+                "SystemRoot": platform.environmentVariable("SystemRoot").flatMap { $0.isEmpty ? nil : $0 } ?? "C:\\Windows",
+                "PATHEXT": platform.environmentVariable("PATHEXT").flatMap { $0.isEmpty ? nil : $0 } ?? defaultWindowsPathext,
+            ]
+            for key in ["COMSPEC", "PATH", "TEMP", "TMP", "USERPROFILE"] {
+                if let value = platform.environmentVariable(key), !value.isEmpty {
+                    env[key] = value
+                }
+            }
+            return env
+        }
+    }
 
     public static func probe(command: String, platform: any PlatformAdapter, launcher: any ProcessLaunching) -> CommandProbeOutcome {
         guard !command.isEmpty, !command.contains("/"), !command.contains("\\"), !command.contains("\0") else {
@@ -40,7 +60,13 @@ public enum CommandProbe {
             arguments = ["which", command]
         }
 
-        guard let result = launcher.run(executable: executable, arguments: arguments, environment: probeEnvironment, timeout: probeTimeout, outputLimit: outputLimit) else {
+        guard let result = launcher.run(
+            executable: executable,
+            arguments: arguments,
+            environment: probeEnvironment(for: platform),
+            timeout: probeTimeout,
+            outputLimit: outputLimit
+        ) else {
             return .unavailable
         }
         if result.timedOut { return .unavailable }

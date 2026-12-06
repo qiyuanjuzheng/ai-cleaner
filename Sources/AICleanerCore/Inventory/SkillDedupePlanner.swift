@@ -193,6 +193,7 @@ public enum SkillDedupePlanner {
                 mounts: normalizedMounts,
                 dependentMountCount: normalizedMounts.count,
                 depsMissing: entity.depsMissing,
+                depsUnknown: entity.depsUnknown,
                 removable: removableByEntryID[entity.entryID] ?? false
             )
         }

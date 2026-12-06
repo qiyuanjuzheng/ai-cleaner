@@ -63,7 +63,7 @@ final class MCPHealthEvaluatorTests: XCTestCase {
         XCTAssertNil(out[0].statusReasonMessage)
         XCTAssertEqual(out[1].status, .broken)
         XCTAssertEqual(out[1].statusReason, "commandPathMissing")
-        XCTAssertEqual(out[1].statusReasonMessage?.key, "inventory.mcp.reason.commandPathMissing")
+        XCTAssertEqual(out[1].statusReasonMessage?.key, "inventory.reason.commandPathMissing")
         XCTAssertTrue(launcher.spawned.isEmpty, "绝对路径不 spawn")
     }
 
@@ -160,13 +160,17 @@ final class MCPHealthEvaluatorTests: XCTestCase {
         let empty = MCPHealthEvaluator.evaluate(entries: entries, platform: platform, launcher: launcher)
         XCTAssertEqual(empty[0].status, .warn)
         XCTAssertEqual(empty[0].statusReason, "launcherCacheOnly")
+        XCTAssertEqual(empty[0].statusReasonMessage, LocalizedMessage(key: "inventory.reason.launcherCacheOnly", params: ["launcher": .string("uvx")]))
         XCTAssertEqual(empty[1].statusReason, "launcherCacheOnly")
+        XCTAssertEqual(empty[1].statusReasonMessage, LocalizedMessage(key: "inventory.reason.launcherCacheOnly", params: ["launcher": .string("bunx")]))
         _ = try sandbox.createFile(relativeToHome: ".cache/uv/archive-v0/abc", byteCount: 1)
         _ = try sandbox.createFile(relativeToHome: ".bun/install/cache/xyz.npm", byteCount: 1)
         let ready = MCPHealthEvaluator.evaluate(entries: entries, platform: platform, launcher: launcher)
         XCTAssertEqual(ready[0].status, .ok)
         XCTAssertEqual(ready[0].statusReason, "launcherCacheReady")
+        XCTAssertEqual(ready[0].statusReasonMessage, LocalizedMessage(key: "inventory.reason.launcherCacheReady", params: ["launcher": .string("uvx")]))
         XCTAssertEqual(ready[1].statusReason, "launcherCacheReady")
+        XCTAssertEqual(ready[1].statusReasonMessage, LocalizedMessage(key: "inventory.reason.launcherCacheReady", params: ["launcher": .string("bunx")]))
     }
 
     func testRuntimeAndNoPackageArgsAreOk() {

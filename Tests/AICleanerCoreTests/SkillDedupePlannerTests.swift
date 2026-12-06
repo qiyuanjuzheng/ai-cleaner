@@ -63,7 +63,9 @@ final class SkillDedupePlannerTests: XCTestCase {
         trust: InventoryTrustTier = .builtIn,
         allowsCleanup: Bool = true,
         managedByLock: Bool = false,
-        mounts: [SkillMount] = []
+        mounts: [SkillMount] = [],
+        depsMissing: [String] = [],
+        depsUnknown: [String] = []
     ) -> SkillEntity {
         SkillEntity(
             entryID: entryID,
@@ -83,6 +85,8 @@ final class SkillDedupePlannerTests: XCTestCase {
             managedByLock: managedByLock,
             mounts: mounts,
             dependentMountCount: 0, // intentionally stale to verify planner recomputes from mounts.count
+            depsMissing: depsMissing,
+            depsUnknown: depsUnknown,
             removable: false
         )
     }
@@ -867,5 +871,30 @@ final class SkillDedupePlannerTests: XCTestCase {
         XCTAssertEqual(snapshot.sources[0].status, .ok)
         XCTAssertEqual(snapshot.sources[1].status, .empty)
         XCTAssertEqual(snapshot.rejectedSources, [rejected])
+    }
+
+    func testPlanPreservesDepsMissingAndDepsUnknown() throws {
+        let source = makeSource(sourceID: "src-1", clientID: "agents", path: "/Users/test/.agents/skills")
+        let entity = makeEntity(
+            entryID: "e-deps",
+            sourceID: "src-1",
+            clientID: "agents",
+            fileID: 901,
+            name: "lark-approval",
+            path: "/Users/test/.agents/skills/lark-approval",
+            depsMissing: ["missing-cli"],
+            depsUnknown: ["timed-out-cli"]
+        )
+
+        let snapshot = SkillDedupePlanner.plan(
+            scan: SkillScanOutput(entities: [entity], unlinkedMounts: [], sourceStatuses: ["src-1": .ok]),
+            sources: [source],
+            platform: .macos,
+            keepRule: .keepAgents
+        )
+
+        let planned = try XCTUnwrap(snapshot.skillEntities.first)
+        XCTAssertEqual(planned.depsMissing, ["missing-cli"])
+        XCTAssertEqual(planned.depsUnknown, ["timed-out-cli"])
     }
 }

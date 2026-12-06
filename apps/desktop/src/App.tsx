@@ -73,6 +73,7 @@ import type {
   ItemGroupDTO,
   ItemSortOrder,
   LanguagePreference,
+  MCPServerDTO,
   MenuActionId,
   PlatformKind,
   ProjectItemGroupDTO,
@@ -84,6 +85,7 @@ import type {
   ScanTargetMode,
   ScopeDTO,
   SelectionSummaryDTO,
+  SkillEntityDTO,
   TrashPreviewResponse,
 } from './rpc/types';
 import { CleanupHistoryView } from './views/CleanupHistoryView';
@@ -301,7 +303,16 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         Array.isArray(parsed.groups) &&
         Array.isArray(parsed.sources) &&
         Array.isArray(parsed.rejectedSources) &&
-        Array.isArray(parsed.mcpServers)
+        Array.isArray(parsed.mcpServers) &&
+        parsed.skillEntities.every(
+          (e) => e !== null && typeof e === 'object' && Array.isArray((e as Partial<SkillEntityDTO>).depsUnknown),
+        ) &&
+        parsed.mcpServers.every(
+          (s) =>
+            s !== null &&
+            typeof s === 'object' &&
+            typeof (s as Partial<MCPServerDTO>).commandOutsidePath === 'boolean',
+        )
       ) {
         return parsed as InventoryListResponse;
       }

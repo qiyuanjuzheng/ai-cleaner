@@ -104,7 +104,7 @@ public enum MCPHealthEvaluator {
                 reason = outsidePath ? "commandFoundOutsidePath" : nil
             }
         case .uvx, .bunx:
-            if weakCacheNonEmpty(kind, home: home) {
+            if weakCacheNonEmpty(kind, home: home, platform: platform) {
                 status = .ok
                 reason = "launcherCacheReady"
             } else {
@@ -116,7 +116,14 @@ public enum MCPHealthEvaluator {
     }
 
     private static func replacing(_ e: MCPServerEntry, status: MCPHealthStatus, reason: String?, outsidePath: Bool = false) -> MCPServerEntry {
-        MCPServerEntry(
+        let statusReasonMessage: LocalizedMessage? = reason.map { key in
+            let params: [String: LocalizedParam]? =
+                (key == "launcherCacheOnly" || key == "launcherCacheReady")
+                ? ["launcher": .string(e.command ?? "")]
+                : nil
+            return LocalizedMessage(key: "inventory.reason.\(key)", params: params)
+        }
+        return MCPServerEntry(
             entryID: e.entryID,
             sourceID: e.sourceID,
             clientID: e.clientID,
@@ -132,7 +139,7 @@ public enum MCPHealthEvaluator {
             configPath: e.configPath,
             status: status,
             statusReason: reason,
-            statusReasonMessage: reason.map { LocalizedMessage(key: "inventory.mcp.reason.\($0)") },
+            statusReasonMessage: statusReasonMessage,
             commandOutsidePath: outsidePath
         )
     }
@@ -204,7 +211,7 @@ public enum MCPHealthEvaluator {
 
     static func npxCacheContains(_ packageName: String, home: URL, platform: any PlatformAdapter) -> Bool {
         let npxRoot = home.appendingPathComponent(".npm/_npx", isDirectory: true)
-        guard let hashes = try? FileManager.default.contentsOfDirectory(at: npxRoot, includingPropertiesForKeys: nil) else { return false }
+        guard let hashes = try? platform.contentsOfDirectory(at: npxRoot) else { return false }
         for hash in hashes {
             let candidate = hash
                 .appendingPathComponent("node_modules", isDirectory: true)
@@ -216,14 +223,14 @@ public enum MCPHealthEvaluator {
         return false
     }
 
-    static func weakCacheNonEmpty(_ kind: LauncherKind, home: URL) -> Bool {
+    static func weakCacheNonEmpty(_ kind: LauncherKind, home: URL, platform: any PlatformAdapter) -> Bool {
         let directory: URL
         switch kind {
         case .uvx: directory = home.appendingPathComponent(".cache/uv/archive-v0", isDirectory: true)
         case .bunx: directory = home.appendingPathComponent(".bun/install/cache", isDirectory: true)
         case .npx, .runtime, .other: return false
         }
-        guard let entries = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return false }
+        guard let entries = try? platform.contentsOfDirectory(at: directory) else { return false }
         return !entries.isEmpty
     }
 }

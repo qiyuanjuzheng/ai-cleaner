@@ -636,14 +636,14 @@ public enum SkillInventoryScanner {
 
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
         guard let firstLine = lines.first,
-              firstLine.trimmingCharacters(in: .whitespaces) == "---" else {
+              String(firstLine).trimmedHorizontalWhitespace() == "---" else {
             return FrontmatterMetadata(name: nil, description: nil, version: nil, requiresBins: [])
         }
 
         var frontmatterLines: [Substring] = []
         var foundClosingDelimiter = false
         for line in lines.dropFirst() {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            let trimmed = String(line).trimmedHorizontalWhitespace()
             if trimmed == "---" || trimmed == "..." {
                 foundClosingDelimiter = true
                 break
@@ -666,8 +666,8 @@ public enum SkillInventoryScanner {
             guard let colonIndex = line.firstIndex(of: ":") else {
                 continue
             }
-            let key = line[..<colonIndex].trimmingCharacters(in: .whitespaces).lowercased()
-            let rawValue = line[line.index(after: colonIndex)...].trimmingCharacters(in: .whitespaces)
+            let key = String(line[..<colonIndex]).trimmedHorizontalWhitespace().lowercased()
+            let rawValue = String(line[line.index(after: colonIndex)...]).trimmedHorizontalWhitespace()
             let cleanedValue = stripMatchingQuotes(rawValue)
             guard !cleanedValue.isEmpty else {
                 continue
@@ -736,10 +736,30 @@ public enum SkillInventoryScanner {
     }
 
     private static func parseInlineStringArray(_ raw: String) -> [String] {
-        var body = raw
-        if body.hasPrefix("["), body.hasSuffix("]") {
-            body = String(body.dropFirst().dropLast())
+        guard raw.hasPrefix("[") else { return [] }
+        let afterOpen = raw.index(after: raw.startIndex)
+        var quote: Character?
+        var previous: Character = " "
+        var closingIndex: String.Index?
+        var idx = afterOpen
+        while idx < raw.endIndex {
+            let ch = raw[idx]
+            if let open = quote {
+                if ch == open && !(open == "\"" && previous == "\\") {
+                    quote = nil
+                }
+            } else if ch == "\"" || ch == "'" {
+                quote = ch
+            } else if ch == "]" {
+                closingIndex = idx
+                break
+            }
+            previous = ch
+            idx = raw.index(after: idx)
         }
+        guard let end = closingIndex else { return [] }
+        let body = String(raw[afterOpen..<end])
+        if body.trimmedWhitespaceAndNewlines().isEmpty { return [] }
         return body
             .split(separator: ",")
             .map { stripSurroundingQuotes(String($0).trimmedWhitespaceAndNewlines()).trimmedWhitespaceAndNewlines() }
@@ -766,7 +786,7 @@ public enum SkillInventoryScanner {
         guard value.count >= 2 else { return value }
         if (value.hasPrefix("\"") && value.hasSuffix("\""))
             || (value.hasPrefix("'") && value.hasSuffix("'")) {
-            return String(value.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces)
+            return String(value.dropFirst().dropLast()).trimmedHorizontalWhitespace()
         }
         return value
     }

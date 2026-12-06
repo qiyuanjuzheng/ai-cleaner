@@ -43,12 +43,34 @@ final class CommandProbeTests: XCTestCase {
     }
 
     func testUsesEnvWhichWithFixedArgvAndNoShell() {
+        let posixPlatform = SandboxPlatformAdapter(
+            wrapping: HostPlatformAdapter.shared,
+            platform: .macos,
+            homeDirectory: sandbox.homeURL,
+            environmentOverrides: ["PATH": "/custom/bin:/usr/bin"]
+        )
         let launcher = RecordingLauncher()
-        launcher.results["npx"] = ProcessRunResult(exitCode: 0, standardOutput: "/usr/local/bin/npx\n")
-        XCTAssertEqual(CommandProbe.probe(command: "npx", platform: platform, launcher: launcher), .found)
+        launcher.results["npx"] = ProcessRunResult(exitCode: 0, standardOutput: "/custom/bin/npx\n")
+        XCTAssertEqual(CommandProbe.probe(command: "npx", platform: posixPlatform, launcher: launcher), .found)
         XCTAssertEqual(
             launcher.calls,
-            [RecordingLauncher.Call(executable: "/usr/bin/env", arguments: ["which", "npx"], environment: ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8"])]
+            [RecordingLauncher.Call(executable: "/usr/bin/env", arguments: ["which", "npx"], environment: ["PATH": "/custom/bin:/usr/bin", "LANG": "en_US.UTF-8"])]
+        )
+    }
+
+    func testEmptyPOSIXPathFallsBackToStandardSystemPath() {
+        let emptyPathPlatform = SandboxPlatformAdapter(
+            wrapping: HostPlatformAdapter.shared,
+            platform: .linux,
+            homeDirectory: sandbox.homeURL,
+            environmentOverrides: ["PATH": ""]
+        )
+        let launcher = RecordingLauncher()
+        launcher.results["npx"] = ProcessRunResult(exitCode: 0, standardOutput: "/usr/bin/npx\n")
+        XCTAssertEqual(CommandProbe.probe(command: "npx", platform: emptyPathPlatform, launcher: launcher), .found)
+        XCTAssertEqual(
+            launcher.calls[0].environment,
+            ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8"]
         )
     }
 
@@ -128,7 +150,11 @@ final class CommandProbeTests: XCTestCase {
             wrapping: HostPlatformAdapter.shared,
             platform: .windows,
             homeDirectory: sandbox.homeURL,
-            environmentOverrides: ["SystemRoot": "C:\\Windows"]
+            environmentOverrides: [
+                "SystemRoot": "C:\\Windows",
+                "PATHEXT": ".COM;.EXE;.BAT;.CMD;.PS1",
+                "PATH": "C:\\Program Files\\nodejs;C:\\Windows\\System32",
+            ]
         )
         let launcher = RecordingLauncher()
         launcher.results["npx"] = ProcessRunResult(exitCode: 0, standardOutput: "C:\\Program Files\\nodejs\\npx.cmd\n")
@@ -139,7 +165,9 @@ final class CommandProbeTests: XCTestCase {
         XCTAssertEqual(launcher.calls[0].executable, URL(fileURLWithPath: "C:\\Windows\\System32\\where.exe").path)
         XCTAssertTrue(launcher.calls[0].executable.replacingOccurrences(of: "\\", with: "/").hasSuffix("System32/where.exe"))
         XCTAssertEqual(launcher.calls[0].arguments, ["npx"])
-        XCTAssertEqual(launcher.calls[0].environment, ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8"])
+        XCTAssertEqual(launcher.calls[0].environment["SystemRoot"], "C:\\Windows")
+        XCTAssertEqual(launcher.calls[0].environment["PATHEXT"], ".COM;.EXE;.BAT;.CMD;.PS1")
+        XCTAssertEqual(launcher.calls[0].environment["PATH"], "C:\\Program Files\\nodejs;C:\\Windows\\System32")
     }
 
     func testCommandWithPathSeparatorsIsNeverProbed() {

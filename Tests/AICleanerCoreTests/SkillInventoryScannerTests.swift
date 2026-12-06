@@ -424,6 +424,9 @@ final class SkillInventoryScannerTests: XCTestCase {
         XCTAssertEqual(SkillInventoryScanner.parseRequiresBins(frontmatterLines: ["metadata:", "  requires:", "    bins:", "      - a"]), [])
         XCTAssertEqual(SkillInventoryScanner.parseRequiresBins(frontmatterLines: ["metadata:", "  requires:", "    bins: []"]), [])
         XCTAssertEqual(SkillInventoryScanner.parseRequiresBins(frontmatterLines: ["metadata:", "  requires:", "    bins: [\"/usr/bin/x\", \"a\\\\b\", \"ok\"]"]), ["ok"])
+        XCTAssertEqual(SkillInventoryScanner.parseRequiresBins(frontmatterLines: ["metadata:", "  requires:", "    bins: # comment"]), [])
+        XCTAssertEqual(SkillInventoryScanner.parseRequiresBins(frontmatterLines: ["metadata:", "  requires:", "    bins: [\"lark-cli\"] # optional"]), ["lark-cli"])
+        XCTAssertEqual(SkillInventoryScanner.parseRequiresBins(frontmatterLines: ["metadata:", "  requires:", "    bins: lark-cli"]), [])
         XCTAssertEqual(SkillInventoryScanner.parseRequiresBins(frontmatterLines: []), [])
     }
 

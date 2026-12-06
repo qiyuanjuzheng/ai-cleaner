@@ -870,4 +870,29 @@ describe('InventoryView', () => {
     expect(summaryBar).toHaveTextContent('依赖缺失');
     expect(summaryBar).toHaveTextContent('1');
   });
+
+  it('handles stale M1.5 entity payloads missing depsUnknown without crashing and shows loading spinner on MCP tab', () => {
+    const base = makeInventoryData();
+    const staleEntity = { ...makeEntity({ entryId: 'ent-stale', name: 'legacy-skill' }) } as Record<string, unknown>;
+    delete staleEntity.depsUnknown;
+    renderView({
+      data: {
+        ...base,
+        skillEntities: [staleEntity as unknown as SkillEntityDTO],
+        groups: [],
+        unlinkedMounts: [],
+      },
+    });
+    const row = screen.getByTestId('inventory-row-ent-stale');
+    fireEvent.click(row);
+    expect(screen.getByTestId('inventory-detail-panel')).toHaveTextContent('legacy-skill');
+    expect(screen.queryByTestId('inventory-deps-unknown')).toBeNull();
+  });
+
+  it('shows loading spinner instead of MCP empty state while uncached initial load is in progress', () => {
+    renderView({ data: null, loading: true });
+    fireEvent.click(screen.getByTestId('inventory-tab-mcp'));
+    expect(screen.getByTestId('inventory-loading')).toBeInTheDocument();
+    expect(screen.queryByTestId('inventory-mcp-empty')).toBeNull();
+  });
 });

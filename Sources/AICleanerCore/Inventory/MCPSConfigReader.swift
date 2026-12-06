@@ -47,7 +47,7 @@ public enum MCPSConfigReader {
 
     static func readJSON(text: String, jsonc: Bool, source: ResolvedInventorySource) -> Output {
         let body = jsonc ? stripJSONC(text) : text
-        guard let root = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any] else {
+        guard let root = CoreJSONValue.decodeObject(from: Data(body.utf8)) else {
             return Output(servers: [], status: .parseError)
         }
         var tables: [ServerTable] = []
@@ -319,17 +319,70 @@ public enum MCPSConfigReader {
 
     private static func maskBareSecret(_ s: String) -> String? {
         if s.hasPrefix("Bearer "), s.count > 7 { return "Bearer <redacted>" }
-        let patterns = [
-            #"^sk-[A-Za-z0-9_-]{20,}$"#,
-            #"^(ghp_|gho_|github_pat_)[A-Za-z0-9_]+$"#,
-            #"^xox[baprs]-[A-Za-z0-9-]+$"#,
-            #"^AKIA[0-9A-Z]{16}$"#,
-            #"^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$"#,
-        ]
-        for pattern in patterns where s.range(of: pattern, options: .regularExpression) != nil {
+        if matchesBareSecretPattern(s) {
             return "<redacted>"
         }
         return nil
+    }
+
+    /// 纯 Swift ASCII 校验（不依赖 `Foundation` 正则/ICU，保证 macOS/Linux/Windows `FoundationEssentials` 编译与行为一致）。
+    private static func matchesBareSecretPattern(_ s: String) -> Bool {
+        let bytes = Array(s.utf8)
+
+        // 1. ^sk-[A-Za-z0-9_-]{20,}$
+        if s.hasPrefix("sk-"), bytes.count >= 23, bytes.dropFirst(3).allSatisfy(isASCIIWordOrHyphen) {
+            return true
+        }
+        // 2. ^(ghp_|gho_|github_pat_)[A-Za-z0-9_]+$
+        for prefix in ["ghp_", "gho_", "github_pat_"] where s.hasPrefix(prefix) {
+            let rest = bytes.dropFirst(prefix.utf8.count)
+            if !rest.isEmpty, rest.allSatisfy(isASCIIWord) {
+                return true
+            }
+        }
+        // 3. ^xox[baprs]-[A-Za-z0-9-]+$
+        for prefix in ["xoxb-", "xoxa-", "xoxp-", "xoxr-", "xoxs-"] where s.hasPrefix(prefix) {
+            let rest = bytes.dropFirst(prefix.utf8.count)
+            if !rest.isEmpty, rest.allSatisfy(isASCIIAlnumOrHyphen) {
+                return true
+            }
+        }
+        // 4. ^AKIA[0-9A-Z]{16}$
+        if s.hasPrefix("AKIA"), bytes.count == 20, bytes.dropFirst(4).allSatisfy(isASCIIUpperOrDigit) {
+            return true
+        }
+        // 5. ^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$
+        if s.hasPrefix("eyJ") {
+            let segments = bytes.split(separator: UInt8(ascii: "."), omittingEmptySubsequences: false)
+            if segments.count == 3,
+               segments[0].count > 3,
+               !segments[1].isEmpty,
+               !segments[2].isEmpty,
+               segments.allSatisfy({ $0.allSatisfy(isASCIIWordOrHyphen) }) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func isASCIIUpperOrDigit(_ b: UInt8) -> Bool {
+        (b >= 48 && b <= 57) || (b >= 65 && b <= 90)
+    }
+
+    private static func isASCIIAlnum(_ b: UInt8) -> Bool {
+        isASCIIUpperOrDigit(b) || (b >= 97 && b <= 122)
+    }
+
+    private static func isASCIIWord(_ b: UInt8) -> Bool {
+        isASCIIAlnum(b) || b == UInt8(ascii: "_")
+    }
+
+    private static func isASCIIAlnumOrHyphen(_ b: UInt8) -> Bool {
+        isASCIIAlnum(b) || b == UInt8(ascii: "-")
+    }
+
+    private static func isASCIIWordOrHyphen(_ b: UInt8) -> Bool {
+        isASCIIWord(b) || b == UInt8(ascii: "-")
     }
 
     // MARK: - 读取
@@ -371,8 +424,8 @@ public enum MCPSConfigReader {
         // 按行切分必须用 `isNewline`：Swift 把 `\r\n` 当作单个 Character（不等于 "\n"），
         // 用 `separator: "\n"` 会让整份 CRLF 文件变成"一行"，表头/值全部失效（Windows 上的 config.toml 就是 CRLF）。
         for rawLine in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
-            // `.whitespacesAndNewlines`：吃掉 CRLF 文件行尾的 `\r`，否则 `[...]\r` 不满足 hasSuffix("]")，整份 Windows 配置会被静默判为 .empty。
-            let line = stripTOMLComment(String(rawLine)).trimmingCharacters(in: .whitespacesAndNewlines)
+            // `.trimmedWhitespaceAndNewlines()`：吃掉 CRLF 文件行尾的 `\r`，否则 `[...]\r` 不满足 hasSuffix("]")，整份 Windows 配置会被静默判为 .empty。
+            let line = stripTOMLComment(String(rawLine)).trimmedWhitespaceAndNewlines()
             if line.isEmpty { continue }
 
             // 表头
@@ -401,8 +454,8 @@ public enum MCPSConfigReader {
                     pendingArray = nil
                     continue
                 }
-                let item = line.trimmingCharacters(in: CharacterSet(charactersIn: ","))
-                    .trimmingCharacters(in: .whitespaces)
+                let item = line.trimmed(character: ",")
+                    .trimmedHorizontalWhitespace()
                 if !item.isEmpty {
                     if let parsed = parseTOMLString(item) {
                         pending.items.append(parsed)
@@ -418,8 +471,8 @@ public enum MCPSConfigReader {
 
             // 键值
             guard let server = currentName, let eq = line.firstIndex(of: "=") else { continue }
-            let key = String(line[..<eq]).trimmingCharacters(in: .whitespaces)
-            let rawValue = String(line[line.index(after: eq)...]).trimmingCharacters(in: .whitespaces)
+            let key = String(line[..<eq]).trimmedHorizontalWhitespace()
+            let rawValue = String(line[line.index(after: eq)...]).trimmedHorizontalWhitespace()
             guard !key.isEmpty else { continue }
 
             if let subtable = currentSubtable {
@@ -498,13 +551,13 @@ public enum MCPSConfigReader {
                 continue
             }
             if ch == "." && !inQuotes {
-                segments.append(current.trimmingCharacters(in: .whitespaces))
+                segments.append(current.trimmedHorizontalWhitespace())
                 current = ""
                 continue
             }
             current.append(ch)
         }
-        segments.append(current.trimmingCharacters(in: .whitespaces))
+        segments.append(current.trimmedHorizontalWhitespace())
         guard segments.first == prefix, segments.count >= 2 else { return nil }
 
         let rest = segments.dropFirst().map { $0.replacingOccurrences(of: "\"", with: "") }
@@ -539,7 +592,7 @@ public enum MCPSConfigReader {
     }
 
     private static func parseTOMLString(_ raw: String) -> String? {
-        let t = raw.trimmingCharacters(in: .whitespaces)
+        let t = raw.trimmedHorizontalWhitespace()
         if t.hasPrefix("\""), t.hasSuffix("\""), t.count >= 2 {
             let inner = String(t.dropFirst().dropLast())
             return inner.replacingOccurrences(of: "\\\"", with: "\"").replacingOccurrences(of: "\\\\", with: "\\")
@@ -552,10 +605,10 @@ public enum MCPSConfigReader {
 
     /// 行内数组只接受字符串元素；遇到非字符串元素返回 nil（调用方标 malformed）。
     private static func parseTOMLInlineArray(_ raw: String) -> [String]? {
-        var t = raw.trimmingCharacters(in: .whitespaces)
+        var t = raw.trimmedHorizontalWhitespace()
         guard t.hasPrefix("["), t.hasSuffix("]") else { return nil }
         t = String(t.dropFirst().dropLast())
-        if t.trimmingCharacters(in: .whitespaces).isEmpty { return [] }
+        if t.trimmedHorizontalWhitespace().isEmpty { return [] }
         var items: [String] = []
         var current = ""
         var inString = false
@@ -566,7 +619,7 @@ public enum MCPSConfigReader {
                 continue
             }
             if ch == "," && !inString {
-                let piece = current.trimmingCharacters(in: .whitespaces)
+                let piece = current.trimmedHorizontalWhitespace()
                 if !piece.isEmpty {
                     guard let parsed = parseTOMLString(piece) else { return nil }
                     items.append(parsed)
@@ -576,7 +629,7 @@ public enum MCPSConfigReader {
             }
             current.append(ch)
         }
-        let piece = current.trimmingCharacters(in: .whitespaces)
+        let piece = current.trimmedHorizontalWhitespace()
         if !piece.isEmpty {
             guard let parsed = parseTOMLString(piece) else { return nil }
             items.append(parsed)

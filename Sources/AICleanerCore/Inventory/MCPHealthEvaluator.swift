@@ -1,0 +1,229 @@
+#if canImport(FoundationEssentials)
+import FoundationEssentials
+#else
+import Foundation
+#endif
+
+/// 按 §4.1 给 MCP server 条目填只读健康判定。绝不 spawn MCP server 进程；唯一的子进程由 `CommandProbe` 负责。
+public enum MCPHealthEvaluator {
+    public static let totalBudget: TimeInterval = 10
+
+    enum LauncherKind: Equatable {
+        case npx, uvx, bunx, runtime, other
+    }
+
+    public static func evaluate(
+        entries: [MCPServerEntry],
+        platform: any PlatformAdapter,
+        launcher: any ProcessLaunching,
+        budget: TimeInterval = totalBudget
+    ) -> [MCPServerEntry] {
+        var commandsToProbe: Set<String> = []
+        for entry in entries where needsProbe(entry) {
+            if let command = entry.command { commandsToProbe.insert(command) }
+        }
+        let probeResults = CommandProbe.probeAll(commands: commandsToProbe, platform: platform, launcher: launcher, budget: budget)
+        let home = platform.homeDirectory
+        return entries.map { reify($0, probeResults: probeResults, home: home, platform: platform) }
+    }
+
+    private static func needsProbe(_ entry: MCPServerEntry) -> Bool {
+        guard entry.statusReason != "disabled", entry.transport == .stdio, let command = entry.command else { return false }
+        if command.hasPrefix("/") || command.hasPrefix("~") || command.hasPrefix("./") || command.hasPrefix("../") { return false }
+        if command.contains("$") || isWindowsAbsolute(command) { return false }
+        return true
+    }
+
+    private static func reify(_ e: MCPServerEntry, probeResults: [String: CommandProbeOutcome], home: URL, platform: any PlatformAdapter) -> MCPServerEntry {
+        if e.statusReason == "disabled" { return e }
+
+        switch e.transport {
+        case .http, .sse:
+            return replacing(e, status: .unknown, reason: "remoteTransport")
+        case .unknown:
+            return e
+        case .stdio:
+            break
+        }
+
+        guard let command = e.command else {
+            return replacing(e, status: .unknown, reason: "probeUnavailable")
+        }
+
+        var effectiveCommand = command
+        if command.hasPrefix("~") {
+            guard let expanded = resolveTilde(command, home: home) else {
+                return replacing(e, status: .unknown, reason: "relativeCommand")
+            }
+            effectiveCommand = expanded
+        }
+
+        if effectiveCommand.hasPrefix("/") || isWindowsAbsolute(effectiveCommand) {
+            if isRegularFile(effectiveCommand, platform: platform) {
+                return replacing(e, status: .ok, reason: nil)
+            }
+            return replacing(e, status: .broken, reason: "commandPathMissing")
+        }
+
+        if effectiveCommand.hasPrefix("./") || effectiveCommand.hasPrefix("../") || effectiveCommand.contains("$") {
+            return replacing(e, status: .unknown, reason: "relativeCommand")
+        }
+
+        var outsidePath = false
+        switch probeResults[command] {
+        case .found:
+            break
+        case .foundOutsidePath:
+            outsidePath = true
+        case .notFound:
+            return replacing(e, status: .broken, reason: "commandNotFound")
+        case .unavailable:
+            return replacing(e, status: .unknown, reason: "probeUnavailable")
+        case nil:
+            return replacing(e, status: .unknown, reason: "probeTimeout")
+        }
+
+        let kind = launcherKind(for: effectiveCommand)
+        let status: MCPHealthStatus
+        let reason: String?
+        switch kind {
+        case .runtime, .other:
+            status = .ok
+            reason = outsidePath ? "commandFoundOutsidePath" : nil
+        case .npx:
+            if let package = packageName(fromArgs: e.args) {
+                if npxCacheContains(package, home: home, platform: platform) {
+                    status = .ok
+                    reason = "packageCached"
+                } else {
+                    status = .warn
+                    reason = "packageNotCached"
+                }
+            } else {
+                status = .ok
+                reason = outsidePath ? "commandFoundOutsidePath" : nil
+            }
+        case .uvx, .bunx:
+            if weakCacheNonEmpty(kind, home: home) {
+                status = .ok
+                reason = "launcherCacheReady"
+            } else {
+                status = .warn
+                reason = "launcherCacheOnly"
+            }
+        }
+        return replacing(e, status: status, reason: reason, outsidePath: outsidePath)
+    }
+
+    private static func replacing(_ e: MCPServerEntry, status: MCPHealthStatus, reason: String?, outsidePath: Bool = false) -> MCPServerEntry {
+        MCPServerEntry(
+            entryID: e.entryID,
+            sourceID: e.sourceID,
+            clientID: e.clientID,
+            name: e.name,
+            transport: e.transport,
+            command: e.command,
+            args: e.args,
+            url: e.url,
+            envKeys: e.envKeys,
+            headerKeys: e.headerKeys,
+            scope: e.scope,
+            projectPath: e.projectPath,
+            configPath: e.configPath,
+            status: status,
+            statusReason: reason,
+            statusReasonMessage: reason.map { LocalizedMessage(key: "inventory.mcp.reason.\($0)") },
+            commandOutsidePath: outsidePath
+        )
+    }
+
+    private static func isRegularFile(_ path: String, platform: any PlatformAdapter) -> Bool {
+        guard let identity = try? platform.identity(at: URL(fileURLWithPath: path)) else { return false }
+        return identity.kind == .regular
+    }
+
+    static func resolveTilde(_ command: String, home: URL) -> String? {
+        if command == "~" { return PlatformPath.fileSystemPath(for: home) }
+        guard command.hasPrefix("~/") else { return nil }
+        return PlatformPath.fileSystemPath(for: home.appendingPathComponent(String(command.dropFirst(2))))
+    }
+
+    /// `C:\...` 或 `D:/...`；`C:tool`（驱动器相对路径）不算。
+    static func isWindowsAbsolute(_ s: String) -> Bool {
+        guard s.count >= 3, let first = s.first, first.isLetter else { return false }
+        let index = s.index(after: s.startIndex)
+        guard s[index] == ":" else { return false }
+        let separator = s[s.index(after: index)]
+        return separator == "\\" || separator == "/"
+    }
+
+    static func launcherKind(for command: String?) -> LauncherKind {
+        guard let command else { return .other }
+        let name = PlatformPath.lastPathComponent(command).lowercased()
+        switch name {
+        case "npx": return .npx
+        case "uvx": return .uvx
+        case "bunx": return .bunx
+        case "node", "python", "python3", "uv", "deno", "bun": return .runtime
+        default: return .other
+        }
+    }
+
+    /// 跳过无值开关与带值开关（及其值），取首个非开关参数；剥 `@version`，保留 `@scope/`。
+    static func packageName(fromArgs args: [String]) -> String? {
+        let flagsWithValue: Set<String> = ["-p", "--package", "--packages", "-c", "--call", "--from"]
+        var skipNext = false
+        for arg in args {
+            if skipNext {
+                skipNext = false
+                continue
+            }
+            if arg == "--" { continue }
+            if arg.hasPrefix("-") {
+                if flagsWithValue.contains(arg) { skipNext = true }
+                continue
+            }
+            return stripVersion(arg)
+        }
+        return nil
+    }
+
+    private static func stripVersion(_ spec: String) -> String {
+        if let slash = spec.lastIndex(of: "/") {
+            // scoped：只剥离 `/` 之后、非起始位置的 `@`
+            if let at = spec[slash...].dropFirst().firstIndex(of: "@") {
+                return String(spec[..<at])
+            }
+            return spec
+        }
+        if let at = spec.firstIndex(of: "@"), at != spec.startIndex {
+            return String(spec[..<at])
+        }
+        return spec
+    }
+
+    static func npxCacheContains(_ packageName: String, home: URL, platform: any PlatformAdapter) -> Bool {
+        let npxRoot = home.appendingPathComponent(".npm/_npx", isDirectory: true)
+        guard let hashes = try? FileManager.default.contentsOfDirectory(at: npxRoot, includingPropertiesForKeys: nil) else { return false }
+        for hash in hashes {
+            let candidate = hash
+                .appendingPathComponent("node_modules", isDirectory: true)
+                .appendingPathComponent(packageName, isDirectory: true)
+            if let identity = try? platform.identity(at: candidate), identity.kind == .directory {
+                return true
+            }
+        }
+        return false
+    }
+
+    static func weakCacheNonEmpty(_ kind: LauncherKind, home: URL) -> Bool {
+        let directory: URL
+        switch kind {
+        case .uvx: directory = home.appendingPathComponent(".cache/uv/archive-v0", isDirectory: true)
+        case .bunx: directory = home.appendingPathComponent(".bun/install/cache", isDirectory: true)
+        case .npx, .runtime, .other: return false
+        }
+        guard let entries = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return false }
+        return !entries.isEmpty
+    }
+}

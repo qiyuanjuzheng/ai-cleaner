@@ -188,21 +188,6 @@ final class SafetyGuardTests: XCTestCase {
         )]
     }
 
-    /// 目标的严格祖先（不含自身）里是否有符号链接/重解析点。Windows CI 沙箱路径里可能含重解析点，
-    /// 此时 `validateBasePath` 会先于 `.skillMount` 档位判定拦截，拦截键与档位无关。
-    private func pathAncestorsContainReparsePoint(_ url: URL, platform: any PlatformAdapter) -> Bool {
-        var current = url.deletingLastPathComponent()
-        while !PlatformPath.isRoot(PlatformPath.normalize(current)) {
-            if let identity = try? platform.identity(at: current), identity.kind.isLinkOrReparsePoint {
-                return true
-            }
-            let parent = current.deletingLastPathComponent()
-            if parent == current { break }
-            current = parent
-        }
-        return false
-    }
-
     func testSkillMountAllowsDanglingLinkInsideRootOnPosix() throws {
         #if os(Windows)
         throw XCTSkip("dangling-link cleanup is macOS/Linux only")
@@ -283,13 +268,16 @@ final class SafetyGuardTests: XCTestCase {
         let decision = SafetyGuard(platform: platform)
             .withSkillMountRoots(traeRootKey(sandbox, platform))
             .validateTarget(junction, safetyProfile: .skillMount)
-        // 不变量：Windows 上 `.skillMount` 绝不放行重解析点。拦截键取决于沙箱路径：
-        // 若路径祖先本身含重解析点（如 CI 的 D:\a\...），`validateBasePath` 会先于档位判定返回
-        // `pathContainsReparse`；否则由 `.skillMount` 自身返回 `reparseProtected`。
+        // 不变量：Windows 上 `.skillMount` 绝不放行重解析点。
+        // `validateBasePath` 中的 `windowsReparseBoundary` 会连同目标节点自身一并检查，因此会先于
+        // `.skillMount` 分支返回 `safety.windows.pathContainsReparse`；若走入 `.skillMount` 分支则返回
+        // `safety.windows.reparseProtected`。两者都代表 Windows 重解析点保护生效。
         XCTAssertFalse(decision.isAllowed, "Windows 上 .skillMount 不得放行重解析点")
-        if !pathAncestorsContainReparsePoint(junction, platform: platform) {
-            XCTAssertEqual(decision.localizedReason?.key, "safety.windows.reparseProtected")
-        }
+        XCTAssertTrue(
+            ["safety.windows.reparseProtected", "safety.windows.pathContainsReparse"]
+                .contains(decision.localizedReason?.key ?? ""),
+            "Unexpected Windows block key: \(String(describing: decision.localizedReason?.key))"
+        )
         #else
         throw XCTSkip("Windows-only reparse-point protection")
         #endif

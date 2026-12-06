@@ -214,8 +214,12 @@ jobs:
       - name: Build Swift aicleaner-core sidecar
         run: |
           swift build --product aicleaner-core
-          $binDir = (swift build --show-bin-path).Trim()
-          "AI_CLEANER_SIDECAR_PATH=$binDir\aicleaner-core.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $binDir = swift build --show-bin-path
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $sidecar = Join-Path $binDir.Trim() 'aicleaner-core.exe'
+          if (!(Test-Path -LiteralPath $sidecar -PathType Leaf)) { throw "Missing Swift sidecar: $sidecar" }
+          "AI_CLEANER_SIDECAR_PATH=$sidecar" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Build & test Tauri 2 Rust host (with real Swift sidecar)
         working-directory: apps/desktop/src-tauri

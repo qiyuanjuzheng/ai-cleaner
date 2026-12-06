@@ -610,8 +610,7 @@ actor SidecarServer {
                         }
                     }
                     if missingSnapshots > 0 && !isCancelled() {
-                        let note = "aicleaner-core: SCAN_SNAPSHOT_MISSING \(missingSnapshots) item(s)\n"
-                        try? FileHandle.standardError.write(contentsOf: Data(note.utf8))
+                        SidecarRuntime.writeDiagnostic("aicleaner-core: SCAN_SNAPSHOT_MISSING \(missingSnapshots) item(s)")
                     }
                     continuation.resume(returning: (report, snapshots))
                 }

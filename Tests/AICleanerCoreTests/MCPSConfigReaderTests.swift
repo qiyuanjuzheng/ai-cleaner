@@ -264,4 +264,55 @@ final class MCPSConfigReaderTests: XCTestCase {
         XCTAssertEqual(out.status, .empty)
         XCTAssertTrue(out.servers.isEmpty)
     }
+
+    // 回归：重复的 env/headers 键（TOML 本身禁止，但用户文件可能写坏）绝不能让 `Dictionary(uniqueKeysWithValues:)` 触发运行时 trap。
+    func testTOMLDuplicateSubTableKeysDoNotCrash() throws {
+        try write("c.toml", """
+        [mcp_servers.dup]
+        command = "npx"
+        [mcp_servers.dup.env]
+        API_KEY = "a"
+        API_KEY = "b"
+        [mcp_servers.dup.headers]
+        X = "1"
+        X = "2"
+        """)
+        let out = MCPSConfigReader.read(source: try makeSource("c.toml", format: .toml, servers: ["mcp_servers"]), platform: platform)
+        XCTAssertEqual(out.servers.map(\.name), ["dup"])
+        XCTAssertEqual(out.servers.first?.envKeys, ["API_KEY"])
+        XCTAssertEqual(out.servers.first?.headerKeys, ["X"])
+    }
+
+    // 回归：Swift 把 `\r\n` 当作单个 Character，`split(separator: "\n")` 会让整份 CRLF 文件变成"一行"而静默判为 .empty。
+    func testTOMLCRLFLineEndingsParseLikeLF() throws {
+        let lf = "[mcp_servers.a]\ncommand = \"npx\"\nargs = [\n  \"x\",\n]\n\n[mcp_servers.b]\ncommand = \"node\"\n"
+        let crlf = lf.replacingOccurrences(of: "\n", with: "\r\n")
+        try write("lf.toml", lf)
+        try write("crlf.toml", crlf)
+        let a = MCPSConfigReader.read(source: try makeSource("lf.toml", format: .toml, servers: ["mcp_servers"]), platform: platform)
+        let b = MCPSConfigReader.read(source: try makeSource("crlf.toml", format: .toml, servers: ["mcp_servers"]), platform: platform)
+        XCTAssertEqual(b.status, .ok)
+        XCTAssertEqual(b.servers.map(\.name), ["a", "b"])
+        XCTAssertEqual(b.servers.first?.args, ["x"])
+        XCTAssertEqual(a.status, .ok, "前置条件：LF 版本本身必须解析成功，否则 CRLF 对比无意义")
+        XCTAssertEqual(b.servers.map(\.entryID), a.servers.map(\.entryID), "CRLF and LF must yield identical entries")
+    }
+
+    // 回归：`#` 在 `'literal'` 字符串内是内容不是注释；双引号字符串里的撇号不得扰乱引号状态；值后的行尾注释仍要剥掉。
+    func testTOMLHashInsideLiteralStringIsNotAComment() throws {
+        try write("c.toml", """
+        [mcp_servers.a]
+        command = 'tool#notcomment'
+        args = ["it's fine", 'x #y']
+        """)
+        let out = MCPSConfigReader.read(source: try makeSource("c.toml", format: .toml, servers: ["mcp_servers"]), platform: platform)
+        XCTAssertEqual(out.servers.map(\.name), ["a"])
+        XCTAssertEqual(out.servers.first?.command, "tool#notcomment")
+        XCTAssertEqual(out.servers.first?.args, ["it's fine", "x #y"])
+
+        try write("d.toml", "[mcp_servers.a]\ncommand = \"npx\" # trailing\n")
+        let d = MCPSConfigReader.read(source: try makeSource("d.toml", format: .toml, servers: ["mcp_servers"]), platform: platform)
+        XCTAssertEqual(d.servers.map(\.name), ["a"])
+        XCTAssertEqual(d.servers.first?.command, "npx")
+    }
 }

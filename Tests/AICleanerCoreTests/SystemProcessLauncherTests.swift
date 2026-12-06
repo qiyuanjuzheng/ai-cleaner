@@ -23,7 +23,32 @@ final class SystemProcessLauncherTests: XCTestCase {
 
     func testInheritedWritersDoNotBlockAnExitedProcess() throws {
         let start = ContinuousClock.now
-        let result = try runShell("/bin/sleep 3 & printf 'stdout'; printf 'stderr' >&2")
+        // On Linux, swift-corelibs-foundation detects child exit via an inherited socketpair fd (> 2).
+        // Close extra fds in the background grandchild so Process.terminationHandler fires when the
+        // shell exits while stdout (1) and stderr (2) remain held open by sleep.
+        let script = """
+            (
+              if [ -d /proc/self/fd ]; then
+                for p in /proc/self/fd/*; do
+                  fd=${p##*/}
+                  case "$fd" in
+                    ''|*[!0-9]*|0|1|2) ;;
+                    *) [ -L "$p" ] && eval "exec ${fd}>&-" ;;
+                  esac
+                done
+              fi
+              exec /bin/sleep 3
+            ) &
+            printf 'stdout'
+            printf 'stderr' >&2
+            """
+        let result = try XCTUnwrap(SystemProcessLauncher().run(
+            executable: URL(fileURLWithPath: "/bin/bash"),
+            arguments: ["-c", script],
+            environment: [:],
+            timeout: 5,
+            outputLimit: 1_024
+        ))
         XCTAssertLessThan(start.duration(to: .now), .seconds(2))
         XCTAssertTrue(result.succeeded)
         XCTAssertEqual(result.standardOutput, "stdout")

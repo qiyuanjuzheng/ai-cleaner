@@ -14,11 +14,15 @@ import {
   Server,
   ShieldCheck,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ClientLogo } from '../components/ClientLogo';
 import { MiddleEllipsisPath } from '../components/MiddleEllipsisPath';
 import { useI18n } from '../i18n';
-import { localizeRejectedInventorySourceReason } from '../i18n/dtoLocalizers';
+import {
+  localizeMCPStatus,
+  localizeMCPStatusReason,
+  localizeRejectedInventorySourceReason,
+} from '../i18n/dtoLocalizers';
 import {
   abbreviatePath,
   formatBytes,
@@ -30,6 +34,7 @@ import {
   type InventoryExecuteResponse,
   type InventoryListResponse,
   type InventoryPreviewResponse,
+  type MCPServerDTO,
   type PlatformKind,
   type SkillDedupeGroupDTO,
   type SkillEntityDTO,
@@ -39,6 +44,7 @@ import './InventoryView.css';
 
 type InventoryTab = 'skills' | 'mcp';
 type SkillStatusFilter = 'all' | 'duplicates' | 'dangling';
+type McpStatusFilter = 'all' | 'suspect' | 'unknown';
 
 type InventoryRow =
   | { kind: 'entity'; entryId: string; entity: SkillEntityDTO; group?: SkillDedupeGroupDTO }
@@ -76,10 +82,12 @@ export function InventoryView({
   const { locale, t, translator, localizeClientName } = useI18n();
   const [activeTab, setActiveTab] = useState<InventoryTab>('skills');
   const [statusFilter, setStatusFilter] = useState<SkillStatusFilter>('all');
+  const [mcpStatusFilter, setMcpStatusFilter] = useState<McpStatusFilter>('all');
   const [clientFilter, setClientFilter] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [rejectedExpanded, setRejectedExpanded] = useState(false);
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
+  const [selectedMcpId, setSelectedMcpId] = useState<string | null>(null);
   const [checkedIds, setCheckedIds] = useState<Set<string>>(() => new Set());
   const [cleanupPreview, setCleanupPreview] = useState<InventoryPreviewResponse | null>(null);
   const [cleanupBusy, setCleanupBusy] = useState(false);
@@ -208,25 +216,62 @@ export function InventoryView({
     for (const mount of unlinkedMounts) {
       ids.add(mount.clientId);
     }
+    for (const server of mcpServers) {
+      ids.add(server.clientId);
+    }
     return Array.from(ids).sort((a, b) => {
       if (a === SHARED_SKILLS_LIBRARY_CLIENT_ID) return -1;
       if (b === SHARED_SKILLS_LIBRARY_CLIENT_ID) return 1;
       return a.localeCompare(b);
     });
-  }, [entities, unlinkedMounts]);
+  }, [entities, unlinkedMounts, mcpServers]);
 
   const summaryStats = useMemo(() => {
     const totalMounts = entities.reduce((sum, e) => sum + e.mounts.length, 0);
     const duplicateGroups = groups.filter((g) => g.kind === 'duplicateCopies').length;
     const reclaimableBytes = groups.reduce((sum, g) => sum + Math.max(0, g.reclaimableBytes), 0);
+    const depsMissingCount = entities.filter((e) => e.depsMissing.length > 0).length;
+    const mcpSuspectCount = mcpServers.filter((s) => s.status === 'broken' || s.status === 'warn').length;
     return {
       skillsCount: entities.length,
       mountsCount: totalMounts,
       duplicateGroups,
       unlinkedCount: unlinkedMounts.length,
+      depsMissingCount,
+      mcpSuspectCount,
       reclaimableBytes,
     };
-  }, [entities, groups, unlinkedMounts.length]);
+  }, [entities, groups, unlinkedMounts.length, mcpServers]);
+
+  const filteredMcpServers = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return mcpServers.filter((server) => {
+      if (mcpStatusFilter === 'suspect' && server.status !== 'broken' && server.status !== 'warn') {
+        return false;
+      }
+      if (mcpStatusFilter === 'unknown' && server.status !== 'unknown') {
+        return false;
+      }
+      if (clientFilter && server.clientId !== clientFilter) {
+        return false;
+      }
+      if (query) {
+        const localizedOwner = localizeClientName(server.clientId, server.clientId);
+        const haystack = [
+          server.name,
+          server.command ?? '',
+          server.url ?? '',
+          server.args.join(' '),
+          server.clientId,
+          localizedOwner,
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(query)) return false;
+      }
+      return true;
+    });
+  }, [mcpServers, mcpStatusFilter, clientFilter, searchQuery, localizeClientName]);
 
   const allRows = useMemo<InventoryRow[]>(() => {
     const entityRows: InventoryRow[] = entities.map((entity) => ({
@@ -343,7 +388,11 @@ export function InventoryView({
 
   if (!visible) return null;
 
-  const hasActiveFilters = statusFilter !== 'all' || clientFilter !== '' || searchQuery.trim() !== '';
+  const hasActiveFilters =
+    statusFilter !== 'all' ||
+    mcpStatusFilter !== 'all' ||
+    clientFilter !== '' ||
+    searchQuery.trim() !== '';
   const revealLabel = revealActionTitle(platform, locale);
 
   const selectedRow =
@@ -351,6 +400,7 @@ export function InventoryView({
 
   const resetFilters = () => {
     setStatusFilter('all');
+    setMcpStatusFilter('all');
     setClientFilter('');
     setSearchQuery('');
   };
@@ -375,6 +425,120 @@ export function InventoryView({
       <span className="inventory-client-chip-label">{localizeClientName(clientId, clientId)}</span>
     </span>
   );
+
+  const renderMcpStatusBadge = (server: MCPServerDTO) => {
+    const tone =
+      server.status === 'ok'
+        ? 'is-good'
+        : server.status === 'warn'
+          ? 'is-warn'
+          : server.status === 'broken'
+            ? 'is-risk'
+            : 'is-muted';
+    return (
+      <span className={`inventory-badge ${tone}`}>{localizeMCPStatus(server.status, translator)}</span>
+    );
+  };
+
+  const renderMcpRow = (server: MCPServerDTO) => {
+    const reason = localizeMCPStatusReason(server, translator);
+    const weakCache =
+      server.statusReason === 'launcherCacheReady' || server.statusReason === 'launcherCacheOnly';
+    return (
+      <button
+        type="button"
+        key={server.entryId}
+        className={`inventory-row-btn ${selectedMcpId === server.entryId ? 'is-selected' : ''}`}
+        onClick={() => setSelectedMcpId(server.entryId)}
+        data-testid={`inventory-mcp-row-${server.entryId}`}
+      >
+        <span className="inventory-row-main">
+          <span className="inventory-row-name">{server.name}</span>
+          <span className="inventory-row-chips">
+            {renderMcpStatusBadge(server)}
+            <span className="inventory-badge is-accent">
+              {t(`inventory.mcp.transport.${server.transport}`)}
+            </span>
+            {server.scope === 'project' ? (
+              <span className="inventory-badge">{t('inventory.mcp.scope.project')}</span>
+            ) : null}
+            {renderClientChip(server.clientId)}
+          </span>
+          {reason ? (
+            <span className="inventory-row-desc" data-testid={`inventory-mcp-reason-${server.entryId}`}>
+              {reason}
+              {weakCache ? t('inventory.mcp.weakCacheHint') : ''}
+              {server.commandOutsidePath ? ` ${t('inventory.mcp.outsidePathHint')}` : ''}
+            </span>
+          ) : null}
+        </span>
+      </button>
+    );
+  };
+
+  const renderMcpDetail = () => {
+    const server = mcpServers.find((s) => s.entryId === selectedMcpId);
+    if (!server) return null;
+    const reason = localizeMCPStatusReason(server, translator);
+    const scopeLabel =
+      server.scope === 'project'
+        ? server.projectPath
+          ? `${t('inventory.mcp.scope.project')} · ${server.projectPath}`
+          : t('inventory.mcp.scope.project')
+        : server.scope === 'user'
+          ? t('inventory.mcp.scope.user')
+          : server.scope;
+    const row = (label: string, value: ReactNode, testId?: string) => (
+      <div className="inventory-kv-row" key={label}>
+        <span className="inventory-kv-label">{label}</span>
+        <span className="inventory-kv-value" data-testid={testId}>
+          {value}
+        </span>
+      </div>
+    );
+    return (
+      <aside className="inventory-detail-pane" data-testid="inventory-mcp-detail">
+        <div className="inventory-detail-header">
+          <h3 className="inventory-detail-title">{server.name}</h3>
+          <div className="inventory-row-chips">
+            {renderMcpStatusBadge(server)}
+            {renderClientChip(server.clientId)}
+          </div>
+        </div>
+
+        <div className="inventory-detail-actions">
+          <button
+            type="button"
+            className="btn-subtle-pill"
+            onClick={() => onReveal(server.entryId)}
+            data-testid="inventory-mcp-detail-reveal"
+          >
+            <FolderOpen size={13} />
+            <span>{revealLabel}</span>
+          </button>
+          <button
+            type="button"
+            className="btn-subtle-pill"
+            onClick={() => onCopyPath(server.configPath)}
+            data-testid="inventory-mcp-detail-copy"
+          >
+            <Copy size={13} />
+            <span>{t('inventory.action.copyPath')}</span>
+          </button>
+        </div>
+
+        {reason ? <p className="inventory-detail-reason">{reason}</p> : null}
+        {server.command ? row(t('inventory.mcp.command'), <code>{server.command}</code>) : null}
+        {server.args.length > 0 ? row(t('inventory.mcp.args'), <code>{server.args.join(' ')}</code>) : null}
+        {server.url ? row(t('inventory.mcp.url'), <code>{server.url}</code>) : null}
+        {server.envKeys.length > 0 ? row(t('inventory.mcp.envKeys'), server.envKeys.join(', ')) : null}
+        {server.headerKeys.length > 0 ? row(t('inventory.mcp.headerKeys'), server.headerKeys.join(', ')) : null}
+        {row(t('inventory.mcp.configFile'), <MiddleEllipsisPath path={server.configPath} />)}
+        {row(t('inventory.mcp.scope'), scopeLabel)}
+        <p className="inventory-detail-footnote">{t('inventory.mcp.redactedHint')}</p>
+      </aside>
+    );
+  };
 
   const renderDetailPanel = () => {
     if (!selectedRow) {
@@ -566,6 +730,20 @@ export function InventoryView({
           </section>
         ) : null}
 
+        {entity.depsUnknown.length > 0 ? (
+          <section className="inventory-section" data-testid="inventory-deps-unknown">
+            <h4 className="inventory-section-title">{t('inventory.detail.depsUnknownTitle')}</h4>
+            <p className="inventory-empty-hint">{t('inventory.detail.depsUnknownHint')}</p>
+            <div className="inventory-row-chips">
+              {entity.depsUnknown.map((dep) => (
+                <span key={dep} className="inventory-badge">
+                  {dep}
+                </span>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
         <section className="inventory-section">
           <h4 className="inventory-section-title">
             {t('inventory.detail.mountsTitle', { count: entity.mounts.length })}
@@ -738,7 +916,10 @@ export function InventoryView({
               role="tab"
               aria-selected={activeTab === 'skills'}
               className={`segmented-btn ${activeTab === 'skills' ? 'active' : ''}`}
-              onClick={() => setActiveTab('skills')}
+              onClick={() => {
+                setActiveTab('skills');
+                setSelectedMcpId(null);
+              }}
               data-testid="inventory-tab-skills"
             >
               <span>{t('inventory.tab.skills')}</span>
@@ -751,7 +932,10 @@ export function InventoryView({
               role="tab"
               aria-selected={activeTab === 'mcp'}
               className={`segmented-btn ${activeTab === 'mcp' ? 'active' : ''}`}
-              onClick={() => setActiveTab('mcp')}
+              onClick={() => {
+                setActiveTab('mcp');
+                setSelectedMcpId(null);
+              }}
               data-testid="inventory-tab-mcp"
             >
               <span>{t('inventory.tab.mcp')}</span>
@@ -760,7 +944,7 @@ export function InventoryView({
           </div>
         </div>
 
-        {activeTab === 'skills' && data ? (
+        {data ? (
           <>
             <div className="inventory-summary-bar" data-testid="inventory-summary-bar">
               <div className="inventory-stat-card">
@@ -785,6 +969,22 @@ export function InventoryView({
                   className={`inventory-stat-value mono-num ${summaryStats.unlinkedCount > 0 ? 'is-warn' : ''}`}
                 >
                   {summaryStats.unlinkedCount}
+                </span>
+              </div>
+              <div className="inventory-stat-card">
+                <span className="inventory-stat-label">{t('inventory.summary.depsMissing')}</span>
+                <span
+                  className={`inventory-stat-value mono-num ${summaryStats.depsMissingCount > 0 ? 'is-warn' : ''}`}
+                >
+                  {summaryStats.depsMissingCount}
+                </span>
+              </div>
+              <div className="inventory-stat-card">
+                <span className="inventory-stat-label">{t('inventory.summary.mcpSuspect')}</span>
+                <span
+                  className={`inventory-stat-value mono-num ${summaryStats.mcpSuspectCount > 0 ? 'is-warn' : ''}`}
+                >
+                  {summaryStats.mcpSuspectCount}
                 </span>
               </div>
               <div className="inventory-stat-card">
@@ -836,30 +1036,61 @@ export function InventoryView({
 
             <div className="inventory-controls-row">
               <div className="segmented-track">
-                <button
-                  type="button"
-                  className={`segmented-btn ${statusFilter === 'all' ? 'active' : ''}`}
-                  onClick={() => setStatusFilter('all')}
-                  data-testid="inventory-filter-all"
-                >
-                  {t('inventory.filter.all')}
-                </button>
-                <button
-                  type="button"
-                  className={`segmented-btn ${statusFilter === 'duplicates' ? 'active' : ''}`}
-                  onClick={() => setStatusFilter('duplicates')}
-                  data-testid="inventory-filter-duplicates"
-                >
-                  {t('inventory.filter.duplicateCopies')}
-                </button>
-                <button
-                  type="button"
-                  className={`segmented-btn ${statusFilter === 'dangling' ? 'active' : ''}`}
-                  onClick={() => setStatusFilter('dangling')}
-                  data-testid="inventory-filter-dangling"
-                >
-                  {t('inventory.filter.unlinked')}
-                </button>
+                {activeTab === 'mcp' ? (
+                  <>
+                    <button
+                      type="button"
+                      className={`segmented-btn ${mcpStatusFilter === 'all' ? 'active' : ''}`}
+                      onClick={() => setMcpStatusFilter('all')}
+                      data-testid="inventory-filter-mcp-all"
+                    >
+                      {t('inventory.filter.all')}
+                    </button>
+                    <button
+                      type="button"
+                      className={`segmented-btn ${mcpStatusFilter === 'suspect' ? 'active' : ''}`}
+                      onClick={() => setMcpStatusFilter('suspect')}
+                      data-testid="inventory-filter-mcp-suspect"
+                    >
+                      {t('inventory.mcp.filter.suspect')}
+                    </button>
+                    <button
+                      type="button"
+                      className={`segmented-btn ${mcpStatusFilter === 'unknown' ? 'active' : ''}`}
+                      onClick={() => setMcpStatusFilter('unknown')}
+                      data-testid="inventory-filter-mcp-unknown"
+                    >
+                      {t('inventory.mcp.filter.unknown')}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className={`segmented-btn ${statusFilter === 'all' ? 'active' : ''}`}
+                      onClick={() => setStatusFilter('all')}
+                      data-testid="inventory-filter-all"
+                    >
+                      {t('inventory.filter.all')}
+                    </button>
+                    <button
+                      type="button"
+                      className={`segmented-btn ${statusFilter === 'duplicates' ? 'active' : ''}`}
+                      onClick={() => setStatusFilter('duplicates')}
+                      data-testid="inventory-filter-duplicates"
+                    >
+                      {t('inventory.filter.duplicateCopies')}
+                    </button>
+                    <button
+                      type="button"
+                      className={`segmented-btn ${statusFilter === 'dangling' ? 'active' : ''}`}
+                      onClick={() => setStatusFilter('dangling')}
+                      data-testid="inventory-filter-dangling"
+                    >
+                      {t('inventory.filter.unlinked')}
+                    </button>
+                  </>
+                )}
               </div>
 
               <select
@@ -895,11 +1126,26 @@ export function InventoryView({
       </div>
 
       {activeTab === 'mcp' ? (
-        <div className="inventory-empty-stage" data-testid="inventory-mcp-placeholder">
-          <Server size={30} style={{ color: 'var(--chart-4)' }} />
-          <h2 className="inventory-empty-title">{t('inventory.mcp.comingSoonTitle')}</h2>
-          <p className="inventory-empty-hint">{t('inventory.mcp.comingSoonHint')}</p>
-        </div>
+        mcpServers.length === 0 ? (
+          <div className="inventory-empty-stage" data-testid="inventory-mcp-empty">
+            <Server size={30} style={{ color: 'var(--chart-4)' }} />
+            <h2 className="inventory-empty-title">{t('inventory.mcp.emptyTitle')}</h2>
+            <p className="inventory-empty-hint">{t('inventory.mcp.emptyHint')}</p>
+          </div>
+        ) : (
+          <div className="inventory-mcp-layout">
+            <div className="inventory-list-pane">
+              <div className="inventory-list-viewport" data-testid="inventory-list-viewport">
+                {filteredMcpServers.length === 0 ? (
+                  <p className="inventory-empty-hint">{t('inventory.mcp.emptyFilteredTitle')}</p>
+                ) : (
+                  filteredMcpServers.map(renderMcpRow)
+                )}
+              </div>
+            </div>
+            {renderMcpDetail()}
+          </div>
+        )
       ) : loading && !data ? (
         <div className="inventory-empty-stage" data-testid="inventory-loading">
           <RefreshCw size={24} className="inventory-spin" style={{ color: 'var(--chart-4)' }} />
@@ -1047,6 +1293,14 @@ export function InventoryView({
                             )}
                             <span className="inventory-row-name">{entity.name}</span>
                             {renderGroupBadge(group)}
+                            {entity.depsMissing.length > 0 ? (
+                              <span
+                                className="inventory-badge is-warn"
+                                data-testid={`inventory-deps-badge-${entity.entryId}`}
+                              >
+                                {t('inventory.row.depsMissing')}: {entity.depsMissing.join(', ')}
+                              </span>
+                            ) : null}
                             {entity.managedByLock ? (
                               <span className="inventory-badge is-accent">
                                 <Lock size={10} />

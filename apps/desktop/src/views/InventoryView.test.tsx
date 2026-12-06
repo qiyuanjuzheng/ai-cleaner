@@ -5,6 +5,7 @@ import type {
   InventoryExecuteResponse,
   InventoryListResponse,
   InventoryPreviewResponse,
+  MCPServerDTO,
   SkillEntityDTO,
   UnlinkedSkillMountDTO,
 } from '../rpc/types';
@@ -62,6 +63,27 @@ function makeUnlinked(overrides: Partial<UnlinkedSkillMountDTO> = {}): UnlinkedS
     trust: 'builtIn',
     allowsCleanup: true,
     removable: true,
+    ...overrides,
+  };
+}
+
+function makeMCPServer(overrides: Partial<MCPServerDTO> = {}): MCPServerDTO {
+  return {
+    entryId: 'mcp-1',
+    sourceId: 'src-1',
+    clientId: 'claude-code',
+    name: 'chrome',
+    transport: 'stdio',
+    command: 'npx',
+    args: ['chrome-devtools-mcp@latest'],
+    envKeys: ['TOKEN'],
+    headerKeys: [],
+    scope: 'user',
+    configPath: '/Users/demo/.claude.json',
+    status: 'warn',
+    statusReason: 'packageNotCached',
+    statusReasonMessage: { key: 'inventory.reason.packageNotCached' },
+    commandOutsidePath: false,
     ...overrides,
   };
 }
@@ -637,7 +659,7 @@ describe('InventoryView', () => {
     expect(container.querySelectorAll('img[src="x"]').length).toBe(0);
 
     fireEvent.click(screen.getByTestId('inventory-tab-mcp'));
-    expect(screen.getByTestId('inventory-mcp-placeholder')).toBeInTheDocument();
+    expect(screen.getByTestId('inventory-mcp-empty')).toBeInTheDocument();
   });
 
   it('dynamically measures wrapped virtual rows so taller rows do not overlap the next row', ({ onTestFinished }) => {
@@ -703,5 +725,149 @@ describe('InventoryView', () => {
     expect(afterRow0?.querySelector('[data-testid="inventory-row-ent-dup-removable"]')).not.toBeNull();
     expect(afterRow1?.querySelector('[data-testid="inventory-row-unlinked-unresolved"]')).not.toBeNull();
     expect(afterRow1?.style.transform).toBe('translateY(140px)');
+  });
+
+  it('renders the MCP tab with status badges, reasons, and transport', () => {
+    const servers = [
+      makeMCPServer(),
+      makeMCPServer({
+        entryId: 'mcp-2',
+        name: 'remote',
+        transport: 'http',
+        command: undefined,
+        args: [],
+        url: 'https://h.example.com/mcp',
+        status: 'unknown',
+        statusReason: 'remoteTransport',
+        envKeys: [],
+      }),
+      makeMCPServer({
+        entryId: 'mcp-3',
+        name: 'gone',
+        command: 'definitely-missing-zz',
+        args: [],
+        status: 'broken',
+        statusReason: 'commandNotFound',
+        envKeys: [],
+      }),
+      makeMCPServer({
+        entryId: 'mcp-4',
+        name: 'uv',
+        command: 'uvx',
+        args: ['pkg'],
+        status: 'ok',
+        statusReason: 'launcherCacheReady',
+        envKeys: [],
+        commandOutsidePath: true,
+      }),
+    ];
+    renderView({ data: { ...makeInventoryData(), mcpServers: servers } });
+    fireEvent.click(screen.getByTestId('inventory-tab-mcp'));
+    expect(screen.queryByTestId('inventory-mcp-placeholder')).not.toBeInTheDocument();
+    expect(screen.getByTestId('inventory-mcp-row-mcp-1')).toHaveTextContent('警告');
+    expect(screen.getByTestId('inventory-mcp-row-mcp-1')).toHaveTextContent('npx 缓存中没有此包');
+    expect(screen.getByTestId('inventory-mcp-row-mcp-2')).toHaveTextContent('未检测');
+    expect(screen.getByTestId('inventory-mcp-row-mcp-2')).toHaveTextContent('HTTP');
+    expect(screen.getByTestId('inventory-mcp-row-mcp-3')).toHaveTextContent('可能失效');
+    expect(screen.getByTestId('inventory-mcp-row-mcp-3')).toHaveTextContent('未在 PATH 或常见目录中找到');
+    expect(screen.getByTestId('inventory-mcp-row-mcp-4')).toHaveTextContent('正常');
+    expect(screen.getByTestId('inventory-mcp-row-mcp-4')).toHaveTextContent('（缓存信号，无法精确到包）');
+    expect(screen.getByTestId('inventory-mcp-row-mcp-4')).toHaveTextContent('在非 PATH 目录找到');
+    expect(screen.queryByTestId('inventory-cleanup-bar')).not.toBeInTheDocument();
+  });
+
+  it('expands an MCP row to show redacted command, args, keys, config path, and reveal/copy actions', () => {
+    const onReveal = vi.fn();
+    const onCopyPath = vi.fn();
+    const servers = [
+      makeMCPServer({
+        args: ['--token=<redacted>', '--app', 'desktop'],
+        url: 'https://mcp.example.invalid/v1',
+        headerKeys: ['Authorization'],
+        scope: 'project',
+        projectPath: '/Users/demo/proj',
+      }),
+    ];
+    const { container } = renderView({
+      data: { ...makeInventoryData(), mcpServers: servers },
+      onReveal,
+      onCopyPath,
+    });
+    fireEvent.click(screen.getByTestId('inventory-tab-mcp'));
+    fireEvent.click(screen.getByTestId('inventory-mcp-row-mcp-1'));
+    const detail = screen.getByTestId('inventory-mcp-detail');
+    expect(detail).toHaveTextContent('npx');
+    expect(detail).toHaveTextContent('--token=<redacted>');
+    expect(detail).toHaveTextContent('--app');
+    expect(detail).toHaveTextContent('TOKEN');
+    expect(detail).toHaveTextContent('Authorization');
+    expect(detail).toHaveTextContent('/Users/demo/.claude.json');
+    expect(detail).toHaveTextContent('/Users/demo/proj');
+    expect(detail).toHaveTextContent('项目');
+    expect(detail).toHaveTextContent('https://mcp.example.invalid/v1');
+    expect(container.querySelectorAll('a').length).toBe(0);
+
+    fireEvent.click(within(detail).getByTestId('inventory-mcp-detail-reveal'));
+    expect(onReveal).toHaveBeenCalledTimes(1);
+    expect(onReveal).toHaveBeenCalledWith('mcp-1');
+
+    fireEvent.click(within(detail).getByTestId('inventory-mcp-detail-copy'));
+    expect(onCopyPath).toHaveBeenCalledTimes(1);
+    expect(onCopyPath).toHaveBeenCalledWith('/Users/demo/.claude.json');
+  });
+
+  it('filters MCP rows by suspect and unknown status', () => {
+    const servers = [
+      makeMCPServer(),
+      makeMCPServer({
+        entryId: 'mcp-2',
+        name: 'remote',
+        transport: 'http',
+        command: undefined,
+        args: [],
+        url: 'https://h/mcp',
+        status: 'unknown',
+        statusReason: 'remoteTransport',
+        envKeys: [],
+      }),
+      makeMCPServer({
+        entryId: 'mcp-3',
+        name: 'fine',
+        args: ['-y'],
+        status: 'ok',
+        statusReason: undefined,
+        statusReasonMessage: undefined,
+        envKeys: [],
+      }),
+    ];
+    renderView({ data: { ...makeInventoryData(), mcpServers: servers } });
+    fireEvent.click(screen.getByTestId('inventory-tab-mcp'));
+    fireEvent.click(screen.getByTestId('inventory-filter-mcp-suspect'));
+    expect(screen.getByTestId('inventory-mcp-row-mcp-1')).toBeInTheDocument();
+    expect(screen.queryByTestId('inventory-mcp-row-mcp-2')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('inventory-mcp-row-mcp-3')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('inventory-filter-mcp-unknown'));
+    expect(screen.queryByTestId('inventory-mcp-row-mcp-1')).not.toBeInTheDocument();
+    expect(screen.getByTestId('inventory-mcp-row-mcp-2')).toBeInTheDocument();
+  });
+
+  it('shows a deps-missing badge on skill rows but not for depsUnknown-only rows', () => {
+    const base = makeInventoryData();
+    const entities = [
+      makeEntity({ entryId: 'ent-missing', name: 'lark-a', depsMissing: ['lark-cli'] }),
+      makeEntity({ entryId: 'ent-unknown', name: 'lark-b', depsUnknown: ['slow-cli'] }),
+    ];
+    renderView({ data: { ...base, skillEntities: entities, groups: [], unlinkedMounts: [] } });
+    const missingRow = screen.getByTestId('inventory-row-ent-missing');
+    expect(missingRow).toHaveTextContent('依赖缺失');
+    expect(missingRow).toHaveTextContent('lark-cli');
+    const unknownRow = screen.getByTestId('inventory-row-ent-unknown');
+    expect(unknownRow).not.toHaveTextContent('依赖缺失');
+    fireEvent.click(unknownRow);
+    expect(screen.getByTestId('inventory-detail-panel')).toHaveTextContent('未能检测的依赖');
+    expect(screen.getByTestId('inventory-detail-panel')).toHaveTextContent('slow-cli');
+    const summaryBar = screen.getByTestId('inventory-summary-bar');
+    expect(summaryBar).toHaveTextContent('依赖缺失');
+    expect(summaryBar).toHaveTextContent('1');
   });
 });

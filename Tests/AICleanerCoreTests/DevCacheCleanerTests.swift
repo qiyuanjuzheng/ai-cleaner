@@ -107,6 +107,7 @@ final class DevCacheCleanerTests: XCTestCase {
 
     private func makeEnvironment(
         home: URL,
+        platformKind: PlatformKind = .macos,
         envOverrides: [String: String] = [:],
         processLister: MutableProcessLister = MutableProcessLister(),
         launcher: any ProcessLaunching = SpyProcessLauncher { _ in nil },
@@ -122,7 +123,7 @@ final class DevCacheCleanerTests: XCTestCase {
     ) {
         let platform = SandboxPlatformAdapter(
             wrapping: HostPlatformAdapter.shared,
-            platform: .macos,
+            platform: platformKind,
             homeDirectory: home,
             environmentOverrides: envOverrides
         )
@@ -433,5 +434,120 @@ final class DevCacheCleanerTests: XCTestCase {
         let refreshedTarget = try XCTUnwrap(refreshed.snapshot.items.first(where: { $0.id == targetItem.id }))
         XCTAssertEqual(refreshedTarget.status, .protected)
         XCTAssertEqual(refreshedTarget.statusReason, "projectProtected")
+    }
+
+    func testExecuteCliPruneWindowsBuildsWhitelistedEnvironment() throws {
+        let home = try makeTempRoot("cli-prune-windows-env")
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        let binDir = home.appendingPathComponent("win-bin", isDirectory: true)
+        let uvExec = try makeFakeExecutable(named: "uv.exe", in: binDir)
+        let uvCacheDir = home.appendingPathComponent("AppData/Local/uv/cache", isDirectory: true)
+        try writeBytes(1600, to: uvCacheDir.appendingPathComponent("wheel.whl"))
+
+        let launcher = SpyProcessLauncher { _ in
+            ProcessRunResult(exitCode: 0, standardOutput: "Pruned")
+        }
+
+        let env = makeEnvironment(
+            home: home,
+            platformKind: .windows,
+            envOverrides: [
+                "UV_CACHE_DIR": uvCacheDir.path,
+                "USERPROFILE": home.path,
+                "LOCALAPPDATA": home.appendingPathComponent("AppData/Local").path,
+                "APPDATA": home.appendingPathComponent("AppData/Roaming").path,
+                "SystemRoot": "C:\\Windows",
+                "PATHEXT": ".COM;.EXE;.BAT;.CMD",
+                "TEMP": home.appendingPathComponent("Temp").path,
+                "TMP": home.appendingPathComponent("Temp").path,
+                "COMSPEC": "C:\\Windows\\System32\\cmd.exe",
+                "AWS_SECRET_ACCESS_KEY": "must-not-leak-on-windows",
+            ],
+            launcher: launcher,
+            executableSearchDirectories: [binDir]
+        )
+
+        let scanned = env.scanner.scan()
+        let uvItem = try XCTUnwrap(scanned.snapshot.items.first(where: { $0.id == "devcache:uv:cache" }))
+        XCTAssertEqual(uvItem.status, .ready)
+
+        let (result, _) = try env.cleaner.execute(snapshot: scanned, itemIDs: ["devcache:uv:cache"])
+        XCTAssertEqual(result.succeededCount, 1)
+
+        let call = try XCTUnwrap(launcher.invocations.first)
+        XCTAssertEqual(call.executable.path, uvExec.path)
+        XCTAssertEqual(call.arguments, ["cache", "prune"])
+
+        let pathValue = try XCTUnwrap(call.environment["PATH"])
+        XCTAssertTrue(pathValue.contains(";"), "Windows PATH should be joined with ';'")
+        XCTAssertTrue(pathValue.contains("C:\\Windows\\System32"))
+        XCTAssertTrue(pathValue.contains("C:\\Windows"))
+        XCTAssertFalse(pathValue.contains("/usr/bin"))
+
+        XCTAssertEqual(call.environment["SystemRoot"], "C:\\Windows")
+        XCTAssertEqual(call.environment["USERPROFILE"], home.path)
+        XCTAssertEqual(call.environment["LOCALAPPDATA"], home.appendingPathComponent("AppData/Local").path)
+        XCTAssertEqual(call.environment["APPDATA"], home.appendingPathComponent("AppData/Roaming").path)
+        XCTAssertEqual(call.environment["PATHEXT"], ".COM;.EXE;.BAT;.CMD")
+        XCTAssertEqual(call.environment["TEMP"], home.appendingPathComponent("Temp").path)
+        XCTAssertEqual(call.environment["TMP"], home.appendingPathComponent("Temp").path)
+        XCTAssertEqual(call.environment["COMSPEC"], "C:\\Windows\\System32\\cmd.exe")
+        XCTAssertEqual(call.environment["LANG"], "en_US.UTF-8")
+        XCTAssertEqual(call.environment["UV_CACHE_DIR"], uvCacheDir.path)
+        XCTAssertNil(call.environment["AWS_SECRET_ACCESS_KEY"])
+    }
+
+    func testExecuteCliPruneNonZeroExitAndMissingDirBeforePrune() throws {
+        let home = try makeTempRoot("cli-prune-nonzero-missing")
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        let binDir = home.appendingPathComponent("trusted-bin", isDirectory: true)
+        _ = try makeFakeExecutable(named: "uv", in: binDir)
+        let uvCacheDir = home.appendingPathComponent("Library/Caches/uv", isDirectory: true)
+        try writeBytes(2048, to: uvCacheDir.appendingPathComponent("pkg.whl"))
+
+        // 1. Non-zero exit code -> .failed with statusReason == "commandFailed"
+        let failLauncher = SpyProcessLauncher { _ in
+            ProcessRunResult(exitCode: 2, standardError: "cache locked")
+        }
+        let failEnv = makeEnvironment(
+            home: home,
+            launcher: failLauncher,
+            executableSearchDirectories: [binDir]
+        )
+        let scannedFail = failEnv.scanner.scan()
+        let (failResult, _) = try failEnv.cleaner.execute(snapshot: scannedFail, itemIDs: ["devcache:uv:cache"])
+
+        XCTAssertEqual(failResult.succeededCount, 0)
+        XCTAssertEqual(failResult.failedCount, 1)
+        XCTAssertEqual(failResult.totalFreedBytes, 0)
+        let failedItem = try XCTUnwrap(failResult.results.first)
+        XCTAssertEqual(failedItem.status, .failed)
+        XCTAssertEqual(failedItem.statusReason, "commandFailed")
+        XCTAssertEqual(failedItem.freedBytes, 0)
+        XCTAssertEqual(failedItem.commandOutputSummary, "cache locked")
+        XCTAssertTrue(failEnv.historyStore.load().isEmpty)
+
+        // 2. Cache dir removed externally before execute -> beforeBytes == 0, freedBytes == 0
+        let okLauncher = SpyProcessLauncher { _ in
+            ProcessRunResult(exitCode: 0, standardOutput: "Nothing to prune")
+        }
+        let missingEnv = makeEnvironment(
+            home: home,
+            launcher: okLauncher,
+            executableSearchDirectories: [binDir]
+        )
+        let scannedMissing = missingEnv.scanner.scan()
+        try FileManager.default.removeItem(at: uvCacheDir)
+
+        let (missingResult, _) = try missingEnv.cleaner.execute(snapshot: scannedMissing, itemIDs: ["devcache:uv:cache"])
+        XCTAssertEqual(missingResult.succeededCount, 1)
+        XCTAssertEqual(missingResult.totalFreedBytes, 0)
+        let missingItem = try XCTUnwrap(missingResult.results.first)
+        XCTAssertEqual(missingItem.status, .succeeded)
+        XCTAssertEqual(missingItem.beforeBytes, 0)
+        XCTAssertEqual(missingItem.afterBytes, 0)
+        XCTAssertEqual(missingItem.freedBytes, 0)
     }
 }

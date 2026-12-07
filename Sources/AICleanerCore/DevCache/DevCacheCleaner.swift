@@ -485,7 +485,12 @@ public struct DevCacheCleaner: Sendable {
             )
         }
 
-        let beforeBytes = measureDirectorySize(at: candidate.cacheURL) ?? item.sizeBytes
+        let beforeBytes: Int64
+        if (try? platform.identity(at: candidate.cacheURL))?.kind == .directory {
+            beforeBytes = sizer.inspect(url: candidate.cacheURL)?.sizeBytes ?? item.sizeBytes
+        } else {
+            beforeBytes = 0
+        }
         let env = buildPruneEnvironment(
             for: executable,
             candidate: candidate,
@@ -563,19 +568,74 @@ public struct DevCacheCleaner: Sendable {
         candidate: DevCacheCandidateSpec,
         searchDirectories: [URL]
     ) -> [String: String] {
-        var env = PackageManagerRunner(
-            platform: platform,
-            launcher: launcher,
-            searchDirectories: searchDirectories
-        ).environment(for: executable)
+        var env: [String: String]
+        if platform.platform == .windows {
+            let systemRoot = nonEmptyEnv("SystemRoot") ?? "C:\\Windows"
+            let trimmedSystemRoot = systemRoot.hasSuffix("\\") ? String(systemRoot.dropLast()) : systemRoot
+            var pathEntries: [String] = []
+            func appendUniquePath(_ raw: String) {
+                guard !raw.isEmpty else { return }
+                let key = raw.lowercased()
+                if !pathEntries.contains(where: { $0.lowercased() == key }) {
+                    pathEntries.append(raw)
+                }
+            }
+            appendUniquePath(PlatformPath.fileSystemPath(for: executable.deletingLastPathComponent()))
+            for directory in searchDirectories {
+                appendUniquePath(PlatformPath.fileSystemPath(for: directory))
+            }
+            appendUniquePath("\(trimmedSystemRoot)\\System32")
+            appendUniquePath(trimmedSystemRoot)
+
+            env = [
+                "PATH": pathEntries.joined(separator: ";"),
+                "USERPROFILE": nonEmptyEnv("USERPROFILE") ?? PlatformPath.fileSystemPath(for: platform.homeDirectory),
+                "SystemRoot": trimmedSystemRoot,
+                "PATHEXT": nonEmptyEnv("PATHEXT") ?? ".COM;.EXE;.BAT;.CMD",
+                "COMSPEC": nonEmptyEnv("COMSPEC") ?? "\(trimmedSystemRoot)\\System32\\cmd.exe",
+                "LANG": "en_US.UTF-8",
+                "CI": "1",
+                "NONINTERACTIVE": "1",
+                "NPM_CONFIG_UPDATE_NOTIFIER": "false",
+                "NPM_CONFIG_FUND": "false",
+                "NPM_CONFIG_AUDIT": "false",
+            ]
+            if let localAppData = nonEmptyEnv("LOCALAPPDATA")
+                ?? platform.resolve(.localAppData).map({ PlatformPath.fileSystemPath(for: $0) }) {
+                env["LOCALAPPDATA"] = localAppData
+            }
+            if let appData = nonEmptyEnv("APPDATA")
+                ?? platform.resolve(.appData).map({ PlatformPath.fileSystemPath(for: $0) }) {
+                env["APPDATA"] = appData
+            }
+            if let temp = nonEmptyEnv("TEMP") {
+                env["TEMP"] = temp
+            }
+            if let tmp = nonEmptyEnv("TMP") {
+                env["TMP"] = tmp
+            }
+        } else {
+            env = PackageManagerRunner(
+                platform: platform,
+                launcher: launcher,
+                searchDirectories: searchDirectories
+            ).environment(for: executable)
+        }
 
         for key in candidate.preservedEnvKeys {
-            if let value = platform.environmentVariable(key)?.trimmingCharacters(in: .whitespacesAndNewlines),
-               !value.isEmpty {
+            if let value = nonEmptyEnv(key) {
                 env[key] = value
             }
         }
         return env
+    }
+
+    private func nonEmptyEnv(_ key: String) -> String? {
+        guard let value = platform.environmentVariable(key)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !value.isEmpty else {
+            return nil
+        }
+        return value
     }
 
     private func makeResult(

@@ -16,6 +16,8 @@ export {
 } from './localeController';
 export {
   localizeClientName,
+  localizeDevCacheStatusReason,
+  localizeDevCacheSubLabel,
   localizeError,
   localizeFailureReason,
   localizeItem,

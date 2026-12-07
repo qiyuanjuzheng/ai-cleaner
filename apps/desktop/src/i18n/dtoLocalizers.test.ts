@@ -3,6 +3,8 @@ import { CoreRpcError } from '../rpc/client';
 import type { CleanableItemDTO, InstalledPluginDTO } from '../rpc/types';
 import {
   localizeClientName,
+  localizeDevCacheStatusReason,
+  localizeDevCacheSubLabel,
   localizeError,
   localizeFailureReason,
   localizeItem,
@@ -459,5 +461,58 @@ describe('plugin locale catalog injection', () => {
     expect(localizeMCPStatus('broken', tEn)).toBe('Possibly Broken');
     expect(localizeMCPStatus('warn', tZh)).toBe('警告');
     expect(localizeMCPStatus('warn', tEn)).toBe('Warning');
+  });
+
+  it('localizes all devCache status reasons and sub-labels in zh-CN and en without CJK leakage', () => {
+    const tZh = createTranslator('zh-CN', zhCN);
+
+    const reasons = [
+      'cliNotFound',
+      'processRunning',
+      'envPathProtected',
+      'projectProtected',
+      'snapshotStale',
+      'commandTimedOut',
+      'commandFailed',
+      'trashFailed',
+    ] as const;
+
+    for (const reason of reasons) {
+      const zhText = localizeDevCacheStatusReason(reason, 'fallback', tZh.t);
+      const enText = localizeDevCacheStatusReason(reason, 'fallback', tEn.t);
+      expect(zhText).toBeTruthy();
+      expect(zhText).not.toBe('fallback');
+      expect(enText).toBeTruthy();
+      expect(enText).not.toBe('fallback');
+      expect(enText).not.toMatch(/[\u4e00-\u9fff]/);
+    }
+
+    expect(localizeDevCacheStatusReason('unknownReason', 'custom fallback', tEn.t)).toBe('custom fallback');
+    expect(localizeDevCacheStatusReason('unknownReason', undefined, tEn.t)).toBe('unknownReason');
+    expect(localizeDevCacheStatusReason(undefined, 'fallback only', tEn.t)).toBe('fallback only');
+    expect(localizeDevCacheStatusReason(undefined, undefined, tEn.t)).toBeUndefined();
+
+    const subLabels = [
+      '_cacache',
+      '_npx',
+      '_logs',
+      'registry-cache',
+      'registry-src',
+      'git-db',
+      'git-checkouts',
+    ] as const;
+
+    for (const subLabel of subLabels) {
+      const zhLabel = localizeDevCacheSubLabel(subLabel, tZh.t);
+      const enLabel = localizeDevCacheSubLabel(subLabel, tEn.t);
+      expect(zhLabel).toBeTruthy();
+      expect(zhLabel).not.toBe(subLabel);
+      expect(enLabel).toBeTruthy();
+      expect(enLabel).not.toBe(subLabel);
+      expect(enLabel).not.toMatch(/[\u4e00-\u9fff]/);
+    }
+
+    expect(localizeDevCacheSubLabel('custom-sub', tEn.t)).toBe('custom-sub');
+    expect(localizeDevCacheSubLabel(undefined, tEn.t)).toBeUndefined();
   });
 });

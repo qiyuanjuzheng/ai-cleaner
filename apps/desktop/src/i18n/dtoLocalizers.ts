@@ -379,6 +379,50 @@ export function localizeMCPStatus(
   return translator.t(`inventory.mcp.status.${status}` as MessageKey);
 }
 
+const DEV_CACHE_REASON_KEYS: Readonly<Record<string, MessageKey>> = {
+  cliNotFound: 'devCache.reason.cliNotFound',
+  processRunning: 'devCache.reason.processRunning',
+  envPathProtected: 'devCache.reason.envPathProtected',
+  projectProtected: 'devCache.reason.projectProtected',
+  snapshotStale: 'devCache.reason.snapshotStale',
+  commandTimedOut: 'devCache.reason.commandTimedOut',
+  commandFailed: 'devCache.reason.commandFailed',
+  trashFailed: 'devCache.reason.trashFailed',
+};
+
+const DEV_CACHE_SUB_LABEL_KEYS: Readonly<Record<string, MessageKey>> = {
+  _cacache: 'devCache.subLabel._cacache',
+  _npx: 'devCache.subLabel._npx',
+  _logs: 'devCache.subLabel._logs',
+  'registry-cache': 'devCache.subLabel.registry-cache',
+  'registry-src': 'devCache.subLabel.registry-src',
+  'git-db': 'devCache.subLabel.git-db',
+  'git-checkouts': 'devCache.subLabel.git-checkouts',
+};
+
+export function localizeDevCacheStatusReason(
+  reason: string | undefined | null,
+  fallbackMessage: string | undefined | null,
+  t: Translator<MessageKey>['t']
+): string | undefined {
+  if (reason && hasOwn(DEV_CACHE_REASON_KEYS, reason)) {
+    return t(DEV_CACHE_REASON_KEYS[reason]);
+  }
+  if (fallbackMessage) return fallbackMessage;
+  return reason ?? undefined;
+}
+
+export function localizeDevCacheSubLabel(
+  subLabelKey: string | undefined | null,
+  t: Translator<MessageKey>['t']
+): string | undefined {
+  if (!subLabelKey) return undefined;
+  if (hasOwn(DEV_CACHE_SUB_LABEL_KEYS, subLabelKey)) {
+    return t(DEV_CACHE_SUB_LABEL_KEYS[subLabelKey]);
+  }
+  return subLabelKey;
+}
+
 export function localizeError(
   error: unknown,
   translator: Translator<MessageKey>

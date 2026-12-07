@@ -585,6 +585,21 @@ export function CleanupHistoryView({
                               {t('history.uninstallBadge')}
                             </span>
                           )}
+                          {rec.kind === 'devCache' && (
+                            <span
+                              style={{
+                                fontSize: 10.5,
+                                fontWeight: 600,
+                                padding: '1px 6px',
+                                borderRadius: 999,
+                                background: 'color-mix(in srgb, var(--fill-link) 14%, transparent)',
+                                color: 'var(--text-link)',
+                              }}
+                              data-testid="history-devcache-badge"
+                            >
+                              {t('history.kind.devCache')}
+                            </span>
+                          )}
                           <span className="mono-num" style={{ fontSize: 11.5, color: 'var(--text-tertiary)' }}>
                             {formatDateTime(rec.timestamp, locale)}
                           </span>

@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { MiddleEllipsisPath } from '../components/MiddleEllipsisPath';
+import { useToast, type ToastTone } from '../components/ToastNotice';
 import {
   localizeDevCacheStatusReason,
   localizeDevCacheSubLabel,
@@ -66,6 +67,7 @@ export function DevCacheView({
   onNotify,
 }: DevCacheViewProps) {
   const { locale, t, translator } = useI18n();
+  const toast = useToast();
   const [ecosystemFilter, setEcosystemFilter] = useState<EcosystemFilter>('all');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -210,7 +212,15 @@ export function DevCacheView({
             parts.push(`${formatItemTitle(firstIssue)}: ${reason}`);
           }
         }
-        onNotify?.(parts.join(' · '));
+        const message = parts.join(' · ');
+        const tone: ToastTone =
+          result.failedCount > 0 && result.succeededCount === 0
+            ? 'error'
+            : result.failedCount > 0 || result.blockedCount > 0
+              ? 'warning'
+              : 'success';
+        toast.show(message, { tone, durationMs: 4500 });
+        onNotify?.(message);
       }
     } catch {
       setPreviewOpen(false);

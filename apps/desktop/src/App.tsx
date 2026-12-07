@@ -12,6 +12,7 @@ import { SeasonalInvitationDialog } from './components/SeasonalInvitationDialog'
 import { Sidebar } from './components/Sidebar';
 import { Toolbar } from './components/Toolbar';
 import { TrashConfirmationModal } from './components/TrashConfirmationModal';
+import { ToastProvider, useToast } from './components/ToastNotice';
 import type { UpdateAvailableResult, UpdateCheckStatus } from './components/UpdateModal';
 import {
   DEFAULT_LANGUAGE_PREFERENCE,
@@ -189,7 +190,9 @@ export function App({ client, boot, extensions }: AppProps) {
         lateSettings={bootSettings.lateSettings}
         seasonalPromptYear={bootSettings.seasonalPromptYear}
       >
-        <AppContent core={core} initialPlatform={boot?.platform ?? null} extensions={extensions} />
+        <ToastProvider>
+          <AppContent core={core} initialPlatform={boot?.platform ?? null} extensions={extensions} />
+        </ToastProvider>
       </ThemeProvider>
     </LocaleProvider>
   );
@@ -204,6 +207,7 @@ interface AppContentProps {
 function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   const { locale, t, localizeItem, localizeError } = useI18n();
   const theme = useThemeController();
+  const toast = useToast();
   // 窗口隐藏时在根元素设置 data-window-hidden，暂停循环与装饰动画（需求 6.14、9.16）。
   useWindowVisibility();
   const { selectTheme } = theme;
@@ -226,7 +230,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   const [isUpdating, setIsUpdating] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateAvailableResult | null>(null);
   const [isInstallingUpdate, setIsInstallingUpdate] = useState(false);
-  const [toastNotice, setToastNotice] = useState<string | null>(null);
 
   // Scan state
   const [scanId, setScanId] = useState<string | null>(null);
@@ -315,12 +318,12 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     document.documentElement.dataset.platform = platform;
   }, [platform]);
 
-  const showToast = useCallback((message: string, durationMs = 2200) => {
-    setToastNotice(message);
-    window.setTimeout(() => {
-      setToastNotice((prev) => (prev === message ? null : prev));
-    }, durationMs);
-  }, []);
+  const showToast = useCallback(
+    (message: string, durationMs = 2200) => {
+      toast.info(message, durationMs);
+    },
+    [toast],
+  );
 
   const clearScanResults = useCallback(() => {
     scanIdRef.current = null;
@@ -1753,28 +1756,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
             </div>
           )}
 
-          {toastNotice && (
-            <div
-              style={{
-                position: 'fixed',
-                top: 56,
-                right: 22,
-                zIndex: 90,
-                padding: '7px 14px',
-                borderRadius: 12,
-                maxWidth: 460,
-                background: 'var(--elevated-bg)',
-                border: '1px solid var(--border-rim)',
-                boxShadow: 'var(--shadow-card)',
-                fontSize: 12,
-                fontWeight: 500,
-              }}
-              role="status"
-            >
-              {toastNotice}
-            </div>
-          )}
-
           <Suspense
             key={viewKey}
             fallback={
@@ -2007,7 +1988,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
                   onExecute={handleExecuteDevCache}
                   onRevealPath={handleRevealDevCachePath}
                   onAddRepoRoot={handleAddDevCacheRepoRoot}
-                  onNotify={(message) => showToast(message, 4500)}
                 />
               )}
 

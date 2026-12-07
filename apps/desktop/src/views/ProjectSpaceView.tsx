@@ -722,20 +722,23 @@ export function ProjectSpaceView({
 
             <div className="project-space-toolbar-right">
               {availableClients.length > 0 && (
-                <select
-                  className="project-space-client-select"
-                  value={clientFilter}
-                  onChange={(e) => applyClientFilter(e.target.value)}
-                  aria-label={t('projectSpace.filter.clientAria')}
-                  data-testid="project-space-client-select"
-                >
-                  <option value="">{t('projectSpace.filter.allClients')}</option>
-                  {availableClients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
+                <div className="project-space-client-select-wrap">
+                  <select
+                    className="project-space-client-select"
+                    value={clientFilter}
+                    onChange={(e) => applyClientFilter(e.target.value)}
+                    aria-label={t('projectSpace.filter.clientAria')}
+                    data-testid="project-space-client-select"
+                  >
+                    <option value="">{t('projectSpace.filter.allClients')}</option>
+                    {availableClients.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown size={13} className="project-space-client-select-chevron" aria-hidden="true" />
+                </div>
               )}
 
               <div className="search-box project-space-search">

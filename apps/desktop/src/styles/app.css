@@ -2614,24 +2614,47 @@ button:disabled {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.project-space-client-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
 }
 
 .project-space-client-select {
+  appearance: none;
+  -webkit-appearance: none;
   height: 30px;
-  max-width: 180px;
-  padding: 0 10px;
+  max-width: 168px;
+  padding: 0 26px 0 11px;
   border-radius: 9px;
-  border: 1px solid var(--border-rim);
-  background: color-mix(in srgb, var(--card-bg) 88%, transparent);
+  border: 1px solid var(--border-subtle);
+  background: var(--card-bg);
   color: var(--text-primary);
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background-color var(--dur-hover) var(--ease-standard), border-color var(--dur-hover) var(--ease-standard);
 }
 
 .project-space-client-select:hover {
   background: var(--elevated-bg);
+  border-color: var(--border-rim);
+}
+
+.project-space-client-select-chevron {
+  position: absolute;
+  right: 8px;
+  color: var(--text-tertiary);
+  pointer-events: none;
 }
 
 .project-space-active-client {

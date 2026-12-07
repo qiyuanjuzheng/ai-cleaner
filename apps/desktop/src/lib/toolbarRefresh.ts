@@ -51,7 +51,6 @@ export function resolveToolbarRefresh(
   switch (selection.kind) {
     case 'allClients':
     case 'client':
-    case 'clientProjects':
     case 'projectSpace':
     case 'worktrees': {
       if (!hasScanResults) return null;

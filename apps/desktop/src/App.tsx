@@ -93,7 +93,6 @@ const DevCacheView = lazy(() => import('./views/DevCacheView').then((module) => 
 const ExcludedItemsView = lazy(() => import('./views/ExcludedItemsView').then((module) => ({ default: module.ExcludedItemsView })));
 const InventoryView = lazy(() => import('./views/InventoryView').then((module) => ({ default: module.InventoryView })));
 const PluginsView = lazy(() => import('./views/PluginsView').then((module) => ({ default: module.PluginsView })));
-const ProjectSessionsView = lazy(() => import('./views/ProjectSessionsView').then((module) => ({ default: module.ProjectSessionsView })));
 const ProjectSpaceView = lazy(() => import('./views/ProjectSpaceView').then((module) => ({ default: module.ProjectSpaceView })));
 const WorktreesView = lazy(() => import('./views/WorktreesView').then((module) => ({ default: module.WorktreesView })));
 const UninstallDialog = lazy(() => import('./components/UninstallDialog').then((module) => ({ default: module.UninstallDialog })));
@@ -352,7 +351,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
       if (scanIdRef.current !== err.scanId) return;
       clearScanResults();
       setSidebarSelection((current) =>
-        current.kind === 'client' || current.kind === 'clientProjects' ? { kind: 'allClients' } : current
+        current.kind === 'client' ? { kind: 'allClients' } : current
       );
       setErrorBanner(t('app.scanExpired'));
       return;
@@ -432,7 +431,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         nextPlugins.filter((plugin) => !plugin.enabled || plugin.status !== 'active').map((plugin) => plugin.id)
       );
       setSidebarSelection((current) => {
-        if (current.kind !== 'client' && current.kind !== 'clientProjects') return current;
+        if (current.kind !== 'client') return current;
         if (removedOrDisabledId && current.clientId === removedOrDisabledId) {
           return { kind: 'allClients' };
         }
@@ -1424,84 +1423,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     [showToast]
   );
 
-  const handleToggleProjectSession = useCallback(
-    async (item: CleanableItemDTO, projectId: string, showsAllClients: boolean) => {
-      if (!scanId || item.hardProtectionReason) return;
-      if (!item.selected && item.recommendation === 'notRecommended') {
-        setPendingRiskItem(item);
-        return;
-      }
-      try {
-        const scope: ScopeDTO = showsAllClients
-          ? { kind: 'all' }
-          : { kind: 'clientProjects', clientId: item.clientId, projectId };
-        const nextSel = await core.applySelection({
-          scanId,
-          op: 'toggle',
-          scope,
-          itemIds: [item.id],
-        });
-        if (scanIdRef.current === scanId) setSelectionSummary(nextSel);
-      } catch (err) {
-        if (err instanceof CoreRpcError && err.code === -32005) {
-          if (scanIdRef.current === scanId) setPendingRiskItem(item);
-        } else {
-          handleCoreError(err);
-        }
-      }
-    },
-    [core, handleCoreError, scanId]
-  );
-
-  const handleSelectAllProjectSessions = useCallback(
-    async (sessions: CleanableItemDTO[], projectId: string, showsAllClients: boolean) => {
-      if (!scanId) return;
-      try {
-        if (!showsAllClients && sidebarSelection.kind === 'clientProjects') {
-          const nextSel = await core.applySelection({
-            scanId,
-            op: 'selectAllVisible',
-            scope: { kind: 'clientProjects', clientId: sidebarSelection.clientId, projectId },
-          });
-          if (scanIdRef.current === scanId) setSelectionSummary(nextSel);
-          return;
-        }
-        const unchecked = sessions
-          .filter((s) => s.bulkSelectable && !s.hardProtectionReason && !s.selected)
-          .map((s) => s.id);
-        if (unchecked.length === 0) return;
-        let latest = selectionSummary;
-        for (let i = 0; i < unchecked.length; i += 500) {
-          if (scanIdRef.current !== scanId) return;
-          latest = await core.applySelection({
-            scanId,
-            op: 'toggle',
-            scope: { kind: 'all' },
-            itemIds: unchecked.slice(i, i + 500),
-          });
-        }
-        if (scanIdRef.current === scanId) setSelectionSummary(latest);
-      } catch (err) {
-        handleCoreError(err);
-      }
-    },
-    [core, handleCoreError, scanId, selectionSummary, sidebarSelection]
-  );
-
-  const handleToggleProjectProtection = useCallback(
-    async (projectId: string, nextProtected: boolean) => {
-      if (!scanId) return;
-      try {
-        await core.setProjectProtection(projectId, nextProtected);
-        setReportRevision((r) => r + 1);
-        await refreshReportSnapshot(scanId);
-      } catch (err) {
-        handleCoreError(err);
-      }
-    },
-    [core, handleCoreError, refreshReportSnapshot, scanId]
-  );
-
   const handleToggleProjectSpaceItem = useCallback(
     async (item: CleanableItemDTO, projectId: string) => {
       if (!scanId || item.hardProtectionReason) return;
@@ -1672,7 +1593,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
 
   // Derived display values
   const activeClient = useMemo(() => {
-    if (sidebarSelection.kind === 'client' || sidebarSelection.kind === 'clientProjects') {
+    if (sidebarSelection.kind === 'client') {
       return clients.find((c) => c.id === sidebarSelection.clientId) ?? null;
     }
     return null;
@@ -1838,7 +1759,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
                   setSidebarSelection({ kind: 'excluded' });
                   void refreshExcluded();
                 }}
-                onOpenClientProjects={(clientId) => setSidebarSelection({ kind: 'clientProjects', clientId })}
+                onOpenClientProjects={(clientId) => setSidebarSelection({ kind: 'projectSpace', clientId })}
                 onRequestUninstall={(client) => setUninstallTargetClient(client)}
                 onSelectRecommendedInScope={() => void handleApplySelectionOp('selectRecommendedInScope')}
                 onSelectAllVisible={() => void handleApplySelectionOp('selectAllVisible')}
@@ -1864,26 +1785,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
                 onInspectFullTitle={handleInspectFullTitle}
               />
 
-              {sidebarSelection.kind === 'clientProjects' && (
-                <ProjectSessionsView
-                  core={core}
-                  scanId={scanId}
-                  client={activeClient}
-                  reportRevision={reportRevision}
-                  selectionRevision={selectionSummary.selectionRevision}
-                  isBusy={isCleaning || isScanning}
-                  platform={platform}
-                  onBackToClient={() => setSidebarSelection({ kind: 'client', clientId: sidebarSelection.clientId })}
-                  onToggleSessionItem={handleToggleProjectSession}
-                  onSelectAllSessions={handleSelectAllProjectSessions}
-                  onToggleProtection={handleToggleProjectProtection}
-                  onInspectFullTitle={handleInspectFullTitle}
-                  onRevealItem={handleRevealItem}
-                  onScanNotFound={handleCoreError}
-                  onStartScan={() => void handleStartScan()}
-                />
-              )}
-
               {sidebarSelection.kind === 'projectSpace' && (
                 <ProjectSpaceView
                   visible
@@ -1895,6 +1796,16 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
                   isCleaning={isCleaning}
                   platform={platform}
                   effectiveTheme={effectiveTheme}
+                  initialClientId={sidebarSelection.clientId ?? null}
+                  clientDisplayNames={{
+                    ...inventoryClientDisplayNames,
+                    ...Object.fromEntries(clients.map((c) => [c.id, c.name])),
+                  }}
+                  onClientFilterChange={(nextClientId) => {
+                    if (!nextClientId && sidebarSelection.clientId) {
+                      setSidebarSelection({ kind: 'projectSpace' });
+                    }
+                  }}
                   cacheRef={projectSpacesCacheRef}
                   onOpenAllWorktrees={() => {
                     setSidebarSelection({ kind: 'worktrees' });
@@ -2062,7 +1973,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         <BottomActionBar
           visible={
             isListPage
-            || sidebarSelection.kind === 'clientProjects'
             || sidebarSelection.kind === 'projectSpace'
             || sidebarSelection.kind === 'worktrees'
           }

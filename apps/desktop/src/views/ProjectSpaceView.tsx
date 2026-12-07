@@ -40,6 +40,7 @@ export interface ProjectSpaceCache {
   projects: ProjectSpaceSummaryDTO[];
   filter: string;
   search: string;
+  clientFilter?: string;
 }
 
 interface ProjectSpaceViewProps {
@@ -52,6 +53,9 @@ interface ProjectSpaceViewProps {
   isCleaning: boolean;
   platform: PlatformKind;
   effectiveTheme?: 'light' | 'dark';
+  initialClientId?: string | null;
+  clientDisplayNames?: Readonly<Record<string, string>>;
+  onClientFilterChange?: (clientId: string) => void;
   cacheRef?: { current: ProjectSpaceCache | null };
   onOpenAllWorktrees: () => void;
   onStartScan: () => void;
@@ -118,6 +122,9 @@ export function ProjectSpaceView({
   isCleaning,
   platform,
   effectiveTheme = 'light',
+  initialClientId = null,
+  clientDisplayNames,
+  onClientFilterChange,
   cacheRef,
   onOpenAllWorktrees,
   onStartScan,
@@ -144,6 +151,9 @@ export function ProjectSpaceView({
   const [spaceFilter, setSpaceFilter] = useState<SpaceFilter>(
     () => (cachedForCurrentScan?.filter as SpaceFilter | undefined) ?? 'all'
   );
+  const [clientFilter, setClientFilter] = useState<string>(
+    () => initialClientId ?? cachedForCurrentScan?.clientFilter ?? ''
+  );
   const [searchQuery, setSearchQuery] = useState(() => cachedForCurrentScan?.search ?? '');
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_PROJECTS);
   const [detailKindFilter, setDetailKindFilter] = useState<DetailKindFilter>('all');
@@ -161,10 +171,17 @@ export function ProjectSpaceView({
   const isBusy = isScanning || isCleaning;
 
   useEffect(() => {
+    if (initialClientId !== null && initialClientId !== undefined) {
+      setClientFilter(initialClientId);
+    }
+  }, [initialClientId]);
+
+  useEffect(() => {
     if (!cacheRef?.current || !currentScanKey || cacheRef.current.scanKey !== currentScanKey) return;
     cacheRef.current.filter = spaceFilter;
     cacheRef.current.search = searchQuery;
-  }, [cacheRef, currentScanKey, searchQuery, spaceFilter]);
+    cacheRef.current.clientFilter = clientFilter;
+  }, [cacheRef, clientFilter, currentScanKey, searchQuery, spaceFilter]);
 
   useEffect(() => {
     if (!visible) return;
@@ -192,17 +209,19 @@ export function ProjectSpaceView({
       try {
         const res = await core.listProjectSpaces(scanId);
         if (cancelled || listRequestSeq.current !== seq) return;
+        const nextProjects = res.projects ?? [];
         if (cacheRef) {
           cacheRef.current = {
             scanKey: currentScanKey,
-            projects: res.projects,
+            projects: nextProjects,
             filter: spaceFilter,
             search: searchQuery,
+            clientFilter,
           };
         }
-        setProjects(res.projects);
+        setProjects(nextProjects);
         setSelectedProjectId((prev) =>
-          prev && res.projects.some((p) => p.projectId === prev) ? prev : null
+          prev && nextProjects.some((p) => p.projectId === prev) ? prev : null
         );
       } catch (err) {
         if (!cancelled && listRequestSeq.current === seq && err instanceof ScanNotFoundError) {
@@ -225,7 +244,7 @@ export function ProjectSpaceView({
 
   useEffect(() => {
     setVisibleCount(INITIAL_VISIBLE_PROJECTS);
-  }, [spaceFilter, searchQuery, scanId]);
+  }, [clientFilter, spaceFilter, searchQuery, scanId]);
 
   useEffect(() => {
     if (!visible || !scanId || !selectedProjectId) {
@@ -407,9 +426,35 @@ export function ProjectSpaceView({
     return segments;
   }, [globalStats.identifiedBytes, localizeProjectName, projects, t]);
 
+  const resolveClientLabel = useCallback(
+    (clientId: string) =>
+      localizeClientNameWithT(clientId, clientDisplayNames?.[clientId] ?? clientId, t),
+    [clientDisplayNames, t]
+  );
+
+  const availableClients = useMemo(() => {
+    const ids = new Set<string>();
+    for (const p of projects) {
+      for (const cid of p.clientIds ?? []) ids.add(cid);
+    }
+    if (clientFilter) ids.add(clientFilter);
+    return Array.from(ids)
+      .map((id) => ({ id, label: resolveClientLabel(id) }))
+      .sort((a, b) => a.label.localeCompare(b.label, locale));
+  }, [clientFilter, locale, projects, resolveClientLabel]);
+
+  const applyClientFilter = useCallback(
+    (next: string) => {
+      setClientFilter(next);
+      onClientFilterChange?.(next);
+    },
+    [onClientFilterChange]
+  );
+
   const filteredProjects = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return projects.filter((project) => {
+      if (clientFilter && !(project.clientIds ?? []).includes(clientFilter)) return false;
       const kind = inferSpaceKind(project);
       if (spaceFilter === 'gitRepo' && kind !== 'gitRepo') return false;
       if (spaceFilter === 'workspace' && kind !== 'workspace') return false;
@@ -421,7 +466,7 @@ export function ProjectSpaceView({
       const clients = (project.clientIds ?? []).join(' ').toLowerCase();
       return name.includes(q) || path.includes(q) || clients.includes(q);
     });
-  }, [localizeProjectName, projects, searchQuery, spaceFilter]);
+  }, [clientFilter, localizeProjectName, projects, searchQuery, spaceFilter]);
 
   const maxVisibleBytes = useMemo(
     () => Math.max(1, ...filteredProjects.map((p) => p.identifiedBytes)),
@@ -437,6 +482,7 @@ export function ProjectSpaceView({
     const groups = new Map<ProjectSpaceItemKind, CleanableItemDTO[]>();
     for (const kind of KIND_ORDER) groups.set(kind, []);
     for (const item of items) {
+      if (clientFilter && item.clientId !== clientFilter) continue;
       const kind = inferItemKind(item);
       groups.get(kind)?.push(item);
     }
@@ -444,7 +490,7 @@ export function ProjectSpaceView({
       kind,
       items: groups.get(kind) ?? [],
     })).filter((section) => section.items.length > 0);
-  }, [items]);
+  }, [clientFilter, items]);
 
   const visibleGroupedItems = useMemo(
     () =>
@@ -674,28 +720,61 @@ export function ProjectSpaceView({
               ))}
             </div>
 
-            <div className="search-box project-space-search">
-              <Search size={13} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} aria-hidden="true" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('projectSpace.searchPlaceholder')}
-                aria-label={t('projectSpace.searchPlaceholder')}
-                data-testid="project-space-search-input"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  className="project-space-search-clear"
-                  onClick={() => setSearchQuery('')}
-                  aria-label={t('items.clearSearchAria')}
+            <div className="project-space-toolbar-right">
+              {availableClients.length > 0 && (
+                <select
+                  className="project-space-client-select"
+                  value={clientFilter}
+                  onChange={(e) => applyClientFilter(e.target.value)}
+                  aria-label={t('projectSpace.filter.clientAria')}
+                  data-testid="project-space-client-select"
                 >
-                  <X size={13} />
-                </button>
+                  <option value="">{t('projectSpace.filter.allClients')}</option>
+                  {availableClients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
               )}
+
+              <div className="search-box project-space-search">
+                <Search size={13} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} aria-hidden="true" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={t('projectSpace.searchPlaceholder')}
+                  aria-label={t('projectSpace.searchPlaceholder')}
+                  data-testid="project-space-search-input"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    className="project-space-search-clear"
+                    onClick={() => setSearchQuery('')}
+                    aria-label={t('items.clearSearchAria')}
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
+
+          {clientFilter && (
+            <div className="project-space-active-client">
+              <button
+                type="button"
+                className="active-filter-chip"
+                onClick={() => applyClientFilter('')}
+                data-testid="project-space-client-filter-chip"
+              >
+                <span>{t('projectSpace.filter.clientChip', { client: resolveClientLabel(clientFilter) })}</span>
+                <X size={11} aria-hidden="true" />
+              </button>
+            </div>
+          )}
 
           {/* Ranked Full-Width Project Accordion List */}
           {filteredProjects.length === 0 ? (

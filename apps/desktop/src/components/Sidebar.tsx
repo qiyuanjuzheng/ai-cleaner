@@ -166,8 +166,7 @@ export function Sidebar({
         ) : (
           builtInClients.map((client) => {
             const isSelected =
-              (selection.kind === 'client' || selection.kind === 'clientProjects') &&
-              selection.clientId === client.id;
+              selection.kind === 'client' && selection.clientId === client.id;
             const tint = clientAccentById(client.id) || accentColorForToken(client.accentToken);
             const protectedOnly = client.totalSizeBytes === 0 && client.protectedSizeBytes > 0;
             return (

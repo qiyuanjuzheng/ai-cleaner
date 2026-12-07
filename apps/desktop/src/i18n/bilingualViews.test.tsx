@@ -27,7 +27,6 @@ import { ExcludedItemsView } from '../views/ExcludedItemsView';
 import { InventoryView } from '../views/InventoryView';
 import { ItemListView } from '../views/ItemListView';
 import { PluginsView } from '../views/PluginsView';
-import { ProjectSessionsView } from '../views/ProjectSessionsView';
 import { ProjectSpaceView } from '../views/ProjectSpaceView';
 import { WorktreesView } from '../views/WorktreesView';
 import { LocaleProvider } from './localeController';
@@ -369,26 +368,10 @@ describe('English views and modals', () => {
             onCopyPath={vi.fn()}
           />
 
-          <ProjectSessionsView
-            core={null as unknown as CoreClient}
-            scanId={null}
-            client={client}
-            reportRevision={0}
-            selectionRevision={0}
-            isBusy={false}
-            platform="macos"
-            onBackToClient={vi.fn()}
-            onToggleSessionItem={vi.fn().mockResolvedValue(undefined)}
-            onSelectAllSessions={vi.fn().mockResolvedValue(undefined)}
-            onToggleProtection={vi.fn().mockResolvedValue(undefined)}
-            onInspectFullTitle={vi.fn()}
-            onRevealItem={vi.fn()}
-            onScanNotFound={vi.fn()}
-            onStartScan={vi.fn()}
-          />
-
           <ProjectSpaceView
             visible
+            initialClientId="codex"
+            clientDisplayNames={{ codex: 'Codex' }}
             core={
               new CoreClient({
                 request: vi.fn(async (method: string) => {

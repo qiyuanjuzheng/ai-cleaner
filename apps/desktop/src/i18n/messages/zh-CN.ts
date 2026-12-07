@@ -933,6 +933,8 @@ export const zhCN = {
   'sidebar.utility.pluginsShort': '插件',
   'sidebar.utility.historyShort': '记录',
   'sidebar.utility.excludedShort': '已排除',
+  'sidebar.utility.updateShort': '更新',
+  'sidebar.utility.updateTitle': '检查更新',
   'sidebar.clients.showMore': '展开其余 {count} 款',
   'sidebar.clients.showLess': '收起客户端列表',
   'toolbar.refreshDevCache': '重新扫描开发工具缓存',

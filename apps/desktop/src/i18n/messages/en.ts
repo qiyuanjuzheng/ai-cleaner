@@ -1000,6 +1000,8 @@ export const en = {
   'sidebar.utility.pluginsShort': 'Plugins',
   'sidebar.utility.historyShort': 'History',
   'sidebar.utility.excludedShort': 'Excluded',
+  'sidebar.utility.updateShort': 'Update',
+  'sidebar.utility.updateTitle': 'Check for Updates',
   'sidebar.clients.showMore': 'Show {count} more',
   'sidebar.clients.showLess': 'Show fewer',
   'toolbar.refreshDevCache': 'Rescan dev caches',

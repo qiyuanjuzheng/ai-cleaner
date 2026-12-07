@@ -1690,6 +1690,9 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         lastScanTime={formatTimeShort(reportSummary?.scannedAt, locale)}
         platform={platform}
         effectiveTheme={effectiveTheme}
+        onCheckUpdates={updatesEnabled ? () => void handleCheckUpdates() : undefined}
+        isCheckingUpdates={isUpdating || isInstallingUpdate}
+        checkUpdatesDisabled={isScanning || isCleaning || isUpdating || isInstallingUpdate}
       />
 
       <main className="detail-pane">

@@ -163,4 +163,14 @@ describe('Sidebar AI 客户端 empty state (11.11)', () => {
     expect(screen.getByTestId('nav-client-client-8')).toBeInTheDocument();
     expect(toggle).toHaveTextContent('收起客户端列表');
   });
+
+  it('renders a check-for-updates button in the utility dock when onCheckUpdates is provided', () => {
+    const onCheckUpdates = vi.fn();
+    renderSidebar({ onCheckUpdates });
+
+    const btn = screen.getByTestId('nav-check-updates');
+    expect(btn).toHaveTextContent('更新');
+    fireEvent.click(btn);
+    expect(onCheckUpdates).toHaveBeenCalledOnce();
+  });
 });

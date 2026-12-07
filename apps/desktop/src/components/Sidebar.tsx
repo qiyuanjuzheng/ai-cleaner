@@ -1,4 +1,4 @@
-import { Blocks, ChevronDown, ChevronUp, EyeOff, FolderGit2, Puzzle, Shield, Sparkles, TrendingUp, Wrench } from 'lucide-react';
+import { ArrowUpCircle, Blocks, ChevronDown, ChevronUp, EyeOff, FolderGit2, Loader2, Puzzle, Shield, Sparkles, TrendingUp, Wrench } from 'lucide-react';
 import { useState, type CSSProperties } from 'react';
 import type { AppExtensionPage, AppSelection } from '../appExtensions';
 import { useI18n } from '../i18n';
@@ -36,6 +36,9 @@ interface SidebarProps {
   lastScanTime: string;
   platform: PlatformKind;
   effectiveTheme: 'light' | 'dark';
+  onCheckUpdates?: () => void;
+  isCheckingUpdates?: boolean;
+  checkUpdatesDisabled?: boolean;
 }
 
 function formatOverviewBytes(reportSummary: ReportSummaryDTO | null): string {
@@ -63,6 +66,9 @@ export function Sidebar({
   lastScanTime,
   platform,
   effectiveTheme,
+  onCheckUpdates,
+  isCheckingUpdates = false,
+  checkUpdatesDisabled = false,
 }: SidebarProps) {
   const { locale, t, localizeClientName } = useI18n();
   const [clientsExpanded, setClientsExpanded] = useState(false);
@@ -342,6 +348,27 @@ export function Sidebar({
           </span>
           <span className="sidebar-utility-label">{t('sidebar.utility.excludedShort')}</span>
         </button>
+
+        {onCheckUpdates && (
+          <button
+            type="button"
+            className="sidebar-utility-btn"
+            style={{ '--tile-tint': 'var(--fill-link)' } as CSSProperties}
+            onClick={onCheckUpdates}
+            disabled={checkUpdatesDisabled}
+            data-testid="nav-check-updates"
+            title={t('sidebar.utility.updateTitle')}
+          >
+            <span className="sidebar-utility-icon-wrap">
+              {isCheckingUpdates ? (
+                <Loader2 size={14} className="spin-icon" style={{ color: 'var(--fill-link)' }} aria-hidden="true" />
+              ) : (
+                <ArrowUpCircle size={14} style={{ color: 'var(--fill-link)' }} aria-hidden="true" />
+              )}
+            </span>
+            <span className="sidebar-utility-label">{t('sidebar.utility.updateShort')}</span>
+          </button>
+        )}
       </div>
 
       <DiskUsageFooter

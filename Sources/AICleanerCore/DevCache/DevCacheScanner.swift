@@ -249,6 +249,20 @@ public struct DevCacheScanner: Sendable {
             )
         }
 
+        guard DevCacheCatalog.hasVerifiedCustomTrashLayout(candidate, platform: platform) else {
+            let item = makeItem(
+                from: candidate,
+                cachePath: PlatformPath.normalize(candidate.cacheURL),
+                sizeBytes: 0,
+                sizeIsEstimate: false,
+                status: .protected,
+                statusReason: "unverifiedCacheLayout",
+                statusMessage: LocalizedMessage(key: "devCache.reason.unverifiedCacheLayout"),
+                fileSnapshot: nil
+            )
+            return DevCacheResolvedEntry(item: item, candidate: candidate)
+        }
+
         // 5. Inspect directory size (and capture FileCleanupSnapshot for trashDirectory targets).
         let isTrashTarget = candidate.actionKind == .trashDirectory
         let inspection = sizer.inspect(

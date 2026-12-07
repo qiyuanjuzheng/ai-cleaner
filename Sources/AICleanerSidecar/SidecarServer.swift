@@ -967,7 +967,8 @@ actor SidecarServer {
         let result = cleaner.trash(items: preview.summary.items, allowNotRecommendedOverride: acknowledged,
                                    projectCatalog: scan.catalog, projectSpaceIndex: scan.rawReport.projectSpaceIndex,
                                    projectProtectionStore: projectProtection,
-                                   verifyProjectSelection: true, scannedSnapshots: scan.snapshots)
+                                   verifyProjectSelection: true, scannedSnapshots: scan.snapshots,
+                                   excludedItemStore: exclusions)
         if !result.trashedItems.isEmpty {
             let report = scan.rawReport.removing(trashedRecords: result.trashedItems)
             refreshSession(scan, report: report, protectedPaths: protectedPaths,

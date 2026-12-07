@@ -367,7 +367,7 @@ public struct ScanReport: Sendable {
     /// 与 `ScanEngine` 约定保持一致：内置客户端与系统临时目录分组若已无任何展示条目则从列表移除。
     public func filtering(excluding matcher: ExcludedItemMatcher) -> ScanReport {
         guard !matcher.isEmpty else { return self }
-        return rebuilding { !matcher.isExcluded($0.url) }
+        return rebuilding { !matcher.blocksCleanup(at: $0.url, isDirectory: $0.isDirectory) }
     }
 
     public func filtering(
@@ -392,7 +392,7 @@ public struct ScanReport: Sendable {
         // A directory candidate must not remove a session excluded by its project.
         let locations = ProjectLocationMatcher(urls: sessions.map(\.url), platform: platform)
         return rebuilding { item in
-            !excludedIDs.contains(item.id) && !paths.isExcluded(item.url)
+            !excludedIDs.contains(item.id) && !paths.blocksCleanup(at: item.url, isDirectory: item.isDirectory)
                 && !(item.isDirectory && locations.contains(atOrBelow: item.url, platform: platform))
         }
     }

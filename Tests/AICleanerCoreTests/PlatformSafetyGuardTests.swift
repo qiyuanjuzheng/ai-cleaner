@@ -31,24 +31,16 @@ final class PlatformSafetyGuardTests: XCTestCase {
             home.appendingPathComponent("OneDrive/notes.txt"),
             home.appendingPathComponent("OneDrive - Contoso/deck.pptx"),
             home.appendingPathComponent("NTUSER.DAT"),
-            redirected.appendingPathComponent("Project/report.txt")
-        ]
-        for item in alwaysProtected {
-            XCTAssertFalse(guardrail.validateTarget(item).isAllowed, item.path)
-            XCTAssertFalse(guardrail.validateUserOverrideTarget(item).isAllowed, item.path)
-        }
-
-        // AI 客户端自身的敏感子目录/凭据在常规清理中被拦截，但允许用户双重确认后显式覆盖移入回收站。
-        let overridableClientData = [
+            redirected.appendingPathComponent("Project/report.txt"),
             home.appendingPathComponent("AppData/Roaming/Cursor/User/snippets/swift.json"),
             home.appendingPathComponent("AppData/Roaming/WorkDaddy/accounts/active.json"),
             home.appendingPathComponent("AppData/Roaming/anythingllm-desktop/storage/vector.bin"),
             home.appendingPathComponent("AppData/Local/Zed/db/threads.bin"),
             home.appendingPathComponent(".ollama/id_ed25519")
         ]
-        for item in overridableClientData {
+        for item in alwaysProtected {
             XCTAssertFalse(guardrail.validateTarget(item).isAllowed, item.path)
-            XCTAssertTrue(guardrail.validateUserOverrideTarget(item).isAllowed, item.path)
+            XCTAssertFalse(guardrail.validateUserOverrideTarget(item).isAllowed, item.path)
         }
 
         // Container-only root is allowed for built-in expansion (e.g., scanning .log files inside Ollama),
@@ -188,14 +180,7 @@ final class PlatformSafetyGuardTests: XCTestCase {
             fixture.homeURL.appendingPathComponent(".var/app/dev.zed.Zed/data"),
             fixture.homeURL.appendingPathComponent("snap/zed"),
             fixture.homeURL.appendingPathComponent("snap/zed/current/.config"),
-            fixture.homeURL.appendingPathComponent("snap/firefox/common/.cache/mozilla")
-        ]
-        for item in alwaysProtected {
-            XCTAssertFalse(guardrail.validateTarget(item).isAllowed, item.path)
-            XCTAssertFalse(guardrail.validateUserOverrideTarget(item).isAllowed, item.path)
-        }
-
-        let overridableClientData = [
+            fixture.homeURL.appendingPathComponent("snap/firefox/common/.cache/mozilla"),
             sandboxData.appendingPathComponent("zed/db/threads.bin"),
             sandboxConfig.appendingPathComponent("zed/settings.json"),
             sandboxConfig.appendingPathComponent("Cursor/User/snippets/main.json"),
@@ -203,9 +188,9 @@ final class PlatformSafetyGuardTests: XCTestCase {
             fixture.homeURL.appendingPathComponent(".var/app/dev.zed.Zed/config/zed/settings.json"),
             fixture.homeURL.appendingPathComponent(".ollama/id_ed25519")
         ]
-        for item in overridableClientData {
+        for item in alwaysProtected {
             XCTAssertFalse(guardrail.validateTarget(item).isAllowed, item.path)
-            XCTAssertTrue(guardrail.validateUserOverrideTarget(item).isAllowed, item.path)
+            XCTAssertFalse(guardrail.validateUserOverrideTarget(item).isAllowed, item.path)
         }
 
         let allowed = [

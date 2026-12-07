@@ -167,6 +167,27 @@ final class DevCacheCleanerTests: XCTestCase {
         return (platform, scanner, cleaner, trashSpy, historyStore, repoRootStore, protectionStore)
     }
 
+    func testCustomCacheLayoutIsRecheckedBeforeCleanup() throws {
+        let home = try makeTempRoot("custom-cache-layout")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let cache = home.appendingPathComponent("custom-pip", isDirectory: true)
+        try writeBytes(128, to: cache.appendingPathComponent("http-v2/response.body"))
+        let env = makeEnvironment(home: home, envOverrides: ["PIP_CACHE_DIR": cache.path])
+        let scanned = env.scanner.scan()
+        let itemID = "devcache:pip:cache"
+        XCTAssertEqual(scanned.entriesByID[itemID]?.item.status, .ready)
+
+        let notes = cache.appendingPathComponent("notes.txt")
+        try writeBytes(32, to: notes)
+        let preview = try env.cleaner.preview(snapshot: scanned, itemIDs: [itemID])
+        XCTAssertEqual(preview.blockedItems.first?.statusReason, "unverifiedCacheLayout")
+        let (result, _) = try env.cleaner.execute(snapshot: scanned, itemIDs: [itemID])
+        XCTAssertEqual(result.results.first?.statusReason, "unverifiedCacheLayout")
+        XCTAssertEqual(result.blockedCount, 1)
+        XCTAssertTrue(env.trashSpy.trashedURLs.isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: notes.path))
+    }
+
     func testPreviewRejectsEmptyOrUnknownItemIDs() throws {
         let home = try makeTempRoot("invalid-ids")
         defer { try? FileManager.default.removeItem(at: home) }

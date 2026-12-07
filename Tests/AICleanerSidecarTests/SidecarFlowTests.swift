@@ -2372,6 +2372,118 @@ extension SidecarFlowTests {
             "premise failure must not move the removable copy"
         )
     }
+
+    func testDevCacheScanPreviewExecuteAndResolvePathFlow() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let fm = FileManager.default
+
+        let bunCacheDir = fixture.root.appendingPathComponent(".bun/install/cache", isDirectory: true)
+        try fm.createDirectory(at: bunCacheDir, withIntermediateDirectories: true)
+        let payload = Data(repeating: 0x42, count: 128)
+        try payload.write(to: bunCacheDir.appendingPathComponent("pkg.tgz"))
+
+        let client = fixture.client
+        let handshake = try await client.call("core.handshake", ["protocolVersion": .string("1.0")])
+        XCTAssertTrue(handshake["capabilities"]?.array?.contains(.string("devCache")) == true)
+
+        // Reject unknown params on devCache.scan
+        try await client.expectError(-32602, from: "devCache.scan", ["extra": .bool(true)])
+
+        // 1. Scan finds the seeded bun cache directory
+        let scan1 = try await client.call("devCache.scan")
+        let snapshotID1 = try XCTUnwrap(scan1["snapshotID"]?.string)
+        let items1 = try XCTUnwrap(scan1["items"]?.array)
+        let bunItem = try XCTUnwrap(items1.first { $0["id"] == .string("devcache:bun:cache") })
+        XCTAssertEqual(bunItem["toolID"], .string("bun"))
+        XCTAssertEqual(bunItem["actionKind"], .string("trashDirectory"))
+        XCTAssertEqual(bunItem["status"], .string("ready"))
+        XCTAssertEqual(bunItem["sizeBytes"], .integer(128))
+        XCTAssertEqual(bunItem["sizeIsEstimate"], .bool(false))
+
+        // Cached snapshot is reused when forceRefresh is omitted or false
+        let scanCached = try await client.call("devCache.scan")
+        XCTAssertEqual(scanCached["snapshotID"], .string(snapshotID1))
+
+        // forceRefresh: true triggers a fresh scan with a new snapshotID
+        let scanRefreshed = try await client.call("devCache.scan", ["forceRefresh": .bool(true)])
+        let snapshotID2 = try XCTUnwrap(scanRefreshed["snapshotID"]?.string)
+        XCTAssertNotEqual(snapshotID2, snapshotID1)
+
+        // 2. Resolve path validates snapshotID and itemID
+        let resolved = try await client.call("devCache.resolvePath", [
+            "snapshotID": .string(snapshotID2),
+            "itemID": .string("devcache:bun:cache"),
+        ])
+        XCTAssertEqual(
+            PlatformPath.normalize(try XCTUnwrap(resolved["path"]?.string)),
+            PlatformPath.normalize(bunCacheDir)
+        )
+        try await client.expectError(-32602, from: "devCache.resolvePath", [
+            "snapshotID": .string(snapshotID1),
+            "itemID": .string("devcache:bun:cache"),
+        ])
+        try await client.expectError(-32602, from: "devCache.resolvePath", [
+            "snapshotID": .string(snapshotID2),
+            "itemID": .string("devcache:unknown:item"),
+        ])
+
+        // 3. Preview validates snapshotID and returns executable item
+        let preview = try await client.call("devCache.preview", [
+            "snapshotID": .string(snapshotID2),
+            "itemIDs": .array([.string("devcache:bun:cache")]),
+        ])
+        XCTAssertEqual(preview["snapshotID"], .string(snapshotID2))
+        XCTAssertEqual(preview["executableItems"]?.array?.count, 1)
+        XCTAssertEqual(preview["blockedItems"]?.array?.count, 0)
+        XCTAssertEqual(preview["trashBytes"], .integer(128))
+
+        // Reject invalid snapshotID and unknown itemIDs on preview
+        try await client.expectError(-32602, from: "devCache.preview", [
+            "snapshotID": .string("invalid-snapshot-id"),
+            "itemIDs": .array([.string("devcache:bun:cache")]),
+        ])
+        try await client.expectError(-32602, from: "devCache.preview", [
+            "snapshotID": .string(snapshotID2),
+            "itemIDs": .array([.string("devcache:unknown:item")]),
+        ])
+
+        // 4. Execute moves bun cache to trash and refreshes latestDevCacheSnapshot
+        let executed = try await client.call("devCache.execute", [
+            "snapshotID": .string(snapshotID2),
+            "itemIDs": .array([.string("devcache:bun:cache")]),
+        ])
+        XCTAssertEqual(executed["snapshotID"], .string(snapshotID2))
+        XCTAssertEqual(executed["succeededCount"], .integer(1))
+        XCTAssertEqual(executed["blockedCount"], .integer(0))
+        XCTAssertEqual(executed["failedCount"], .integer(0))
+        XCTAssertEqual(executed["totalFreedBytes"], .integer(128))
+        let postExecuteSnapshotID = try XCTUnwrap(executed["snapshot"]?["snapshotID"]?.string)
+        XCTAssertNotEqual(postExecuteSnapshotID, snapshotID2)
+        XCTAssertFalse(fm.fileExists(atPath: bunCacheDir.path))
+        let trashedEntries = try fm.contentsOfDirectory(atPath: fixture.trash.path)
+        XCTAssertEqual(trashedEntries.count, 1)
+
+        // 5. Stale snapshotID is rejected after execute
+        try await client.expectError(-32602, from: "devCache.preview", [
+            "snapshotID": .string(snapshotID2),
+            "itemIDs": .array([.string("devcache:bun:cache")]),
+        ])
+        try await client.expectError(-32602, from: "devCache.execute", [
+            "snapshotID": .string(snapshotID2),
+            "itemIDs": .array([.string("devcache:bun:cache")]),
+        ])
+        try await client.expectError(-32602, from: "devCache.resolvePath", [
+            "snapshotID": .string(snapshotID2),
+            "itemID": .string("devcache:bun:cache"),
+        ])
+
+        // 6. History records a .devCache entry
+        let history = try await client.call("history.list")
+        let latestRecord = try XCTUnwrap(history["records"]?.array?.first)
+        XCTAssertEqual(latestRecord["kind"], .string("devCache"))
+        XCTAssertEqual(latestRecord["freedBytes"], .integer(128))
+    }
 }
 
 private final class InventoryStubLauncher: ProcessLaunching, @unchecked Sendable {

@@ -207,6 +207,10 @@ describe('RPC v1 schema and cross-language contract conformance', () => {
     expect(rustMethods).toContain('inventory.resolvePath');
     expect(rustMethods).toContain('inventory.preview');
     expect(rustMethods).toContain('inventory.execute');
+    expect(rustMethods).toContain('devCache.scan');
+    expect(rustMethods).toContain('devCache.preview');
+    expect(rustMethods).toContain('devCache.execute');
+    expect(rustMethods).toContain('devCache.resolvePath');
   });
 
   it('keeps public Swift dispatch and frontend method names aligned with the schema', () => {
@@ -436,5 +440,39 @@ describe('RPC v1 schema and cross-language contract conformance', () => {
       }),
       JSON.stringify(validateCleanup.errors),
     ).toBe(true);
+  });
+
+  it('validates devCache.scan, devCache.preview, devCache.execute, and devCache.resolvePath requests', () => {
+    const valid = [
+      { jsonrpc: '2.0', id: 400, method: 'devCache.scan' },
+      { jsonrpc: '2.0', id: 401, method: 'devCache.scan', params: {} },
+      { jsonrpc: '2.0', id: 402, method: 'devCache.scan', params: { forceRefresh: true } },
+      { jsonrpc: '2.0', id: 403, method: 'devCache.scan', params: { forceRefresh: false } },
+      { jsonrpc: '2.0', id: 404, method: 'devCache.preview', params: { snapshotID: 'snap-1', itemIDs: ['devcache:bun:cache'] } },
+      { jsonrpc: '2.0', id: 405, method: 'devCache.execute', params: { snapshotID: 'snap-1', itemIDs: ['devcache:bun:cache'] } },
+      { jsonrpc: '2.0', id: 406, method: 'devCache.resolvePath', params: { snapshotID: 'snap-1', itemID: 'devcache:bun:cache' } },
+    ];
+    for (const request of valid) {
+      expect(validate(request), `${request.method}: ${JSON.stringify(validate.errors)}`).toBe(true);
+    }
+
+    const invalid = [
+      { jsonrpc: '2.0', id: 410, method: 'devCache.scan', params: { forceRefresh: 'yes' } },
+      { jsonrpc: '2.0', id: 411, method: 'devCache.scan', params: { extra: true } },
+      { jsonrpc: '2.0', id: 412, method: 'devCache.preview' },
+      { jsonrpc: '2.0', id: 413, method: 'devCache.preview', params: { snapshotID: 'snap-1', itemIDs: [] } },
+      { jsonrpc: '2.0', id: 414, method: 'devCache.preview', params: { snapshotID: '', itemIDs: ['devcache:bun:cache'] } },
+      { jsonrpc: '2.0', id: 415, method: 'devCache.preview', params: { snapshotID: 'snap-1', itemIDs: ['devcache:bun:cache'], extra: 1 } },
+      { jsonrpc: '2.0', id: 416, method: 'devCache.execute' },
+      { jsonrpc: '2.0', id: 417, method: 'devCache.execute', params: { snapshotID: 'snap-1', itemIDs: [] } },
+      { jsonrpc: '2.0', id: 418, method: 'devCache.execute', params: { snapshotID: 'snap-1', itemIDs: ['devcache:bun:cache'], extra: 1 } },
+      { jsonrpc: '2.0', id: 419, method: 'devCache.resolvePath' },
+      { jsonrpc: '2.0', id: 420, method: 'devCache.resolvePath', params: { snapshotID: 'snap-1' } },
+      { jsonrpc: '2.0', id: 421, method: 'devCache.resolvePath', params: { snapshotID: 'snap-1', itemID: '' } },
+      { jsonrpc: '2.0', id: 422, method: 'devCache.resolvePath', params: { snapshotID: 'snap-1', itemID: 'devcache:bun:cache', extra: true } },
+    ];
+    for (const request of invalid) {
+      expect(validate(request), JSON.stringify(request)).toBe(false);
+    }
   });
 });

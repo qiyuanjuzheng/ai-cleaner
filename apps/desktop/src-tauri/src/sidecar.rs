@@ -56,6 +56,10 @@ pub const ALLOWED_METHODS: &[&str] = &[
     "inventory.resolvePath",
     "inventory.preview",
     "inventory.execute",
+    "devCache.scan",
+    "devCache.preview",
+    "devCache.execute",
+    "devCache.resolvePath",
 ];
 
 pub fn is_allowed_method(method: &str) -> bool {
@@ -450,10 +454,10 @@ impl SidecarManager {
             });
         }
 
-        // Long operations like `trash.execute` / `uninstall.execute` / `inventory.execute` get a generous timeout.
+        // Long operations like `trash.execute` / `uninstall.execute` / `inventory.execute` / `devCache.execute` get a generous timeout.
         let timeout = match method {
-            "trash.execute" | "uninstall.execute" | "inventory.execute" => Duration::from_secs(180),
-            "uninstall.preview" => Duration::from_secs(60),
+            "trash.execute" | "uninstall.execute" | "inventory.execute" | "devCache.execute" => Duration::from_secs(180),
+            "uninstall.preview" | "devCache.scan" | "devCache.preview" => Duration::from_secs(60),
             _ => Duration::from_secs(45),
         };
 
@@ -564,7 +568,7 @@ mod tests {
 
     #[test]
     fn whitelist_enforces_exact_rpc_v1_methods() {
-        assert_eq!(ALLOWED_METHODS.len(), 43);
+        assert_eq!(ALLOWED_METHODS.len(), 47);
         assert!(!is_allowed_method("customDirs.list"));
         assert!(is_allowed_method("core.handshake"));
         assert!(is_allowed_method("items.resolvePath"));
@@ -579,6 +583,10 @@ mod tests {
         assert!(is_allowed_method("inventory.resolvePath"));
         assert!(is_allowed_method("inventory.preview"));
         assert!(is_allowed_method("inventory.execute"));
+        assert!(is_allowed_method("devCache.scan"));
+        assert!(is_allowed_method("devCache.preview"));
+        assert!(is_allowed_method("devCache.execute"));
+        assert!(is_allowed_method("devCache.resolvePath"));
         assert!(is_allowed_method("repoRoots.list"));
         assert!(is_allowed_method("repoRoots.validate"));
         assert!(is_allowed_method("projectSpace.list"));

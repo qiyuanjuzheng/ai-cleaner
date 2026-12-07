@@ -4,6 +4,9 @@ import type {
   ClientSummaryDTO,
   CleanupHistoryRecordDTO,
   CoreNotification,
+  DevCacheExecuteResultDTO,
+  DevCachePreviewResultDTO,
+  DevCacheSnapshotDTO,
   DiskCapacityDTO,
   ExcludedItemRecordDTO,
   ExcludedListResponse,
@@ -484,6 +487,23 @@ export class CoreClient {
 
   revealInventoryItem(entryId: string): Promise<void> {
     return this.transport.revealInventoryItem(entryId);
+  }
+
+  scanDevCaches(forceRefresh?: boolean): Promise<DevCacheSnapshotDTO> {
+    const params = forceRefresh === undefined ? {} : { forceRefresh };
+    return this.transport.request<DevCacheSnapshotDTO>('devCache.scan', params);
+  }
+
+  previewDevCacheCleanup(snapshotID: string, itemIDs: string[]): Promise<DevCachePreviewResultDTO> {
+    return this.transport.request<DevCachePreviewResultDTO>('devCache.preview', { snapshotID, itemIDs });
+  }
+
+  executeDevCacheCleanup(snapshotID: string, itemIDs: string[]): Promise<DevCacheExecuteResultDTO> {
+    return this.transport.request<DevCacheExecuteResultDTO>('devCache.execute', { snapshotID, itemIDs });
+  }
+
+  resolveDevCachePath(snapshotID: string, itemID: string): Promise<{ path: string }> {
+    return this.transport.request<{ path: string }>('devCache.resolvePath', { snapshotID, itemID });
   }
 }
 

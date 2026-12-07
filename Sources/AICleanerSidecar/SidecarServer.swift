@@ -145,6 +145,7 @@ actor SidecarServer {
     private var inventorySources: [ResolvedInventorySource] = []
     private var inventoryCleaner: InventoryCleaner?
     private var inventoryPreview: InventoryPreview?
+    private var latestDevCacheSnapshot: DevCacheScannedSnapshot?
 
     private struct InventoryPreview {
         let token: String
@@ -247,8 +248,8 @@ actor SidecarServer {
     }
 
     func isIdle(now: ContinuousClock.Instant = .now) -> Bool {
-        // The desktop still needs the completed report, selection, cleanup preview, and inventory snapshot.
-        scanTask == nil && session == nil && inventorySnapshot == nil && inventoryPreview == nil && lastRequestAt.duration(to: now) >= Self.idleTimeout
+        // The desktop still needs the completed report, selection, cleanup preview, inventory snapshot, and dev cache snapshot.
+        scanTask == nil && session == nil && inventorySnapshot == nil && inventoryPreview == nil && latestDevCacheSnapshot == nil && lastRequestAt.duration(to: now) >= Self.idleTimeout
     }
 
     func stop() {
@@ -295,7 +296,7 @@ actor SidecarServer {
                 "protocolVersion": .string(Self.protocolVersion), "coreVersion": .string(Self.coreVersion),
                 "platform": .string(platform.platform.rawValue),
                 "capabilities": .array([
-                    "scan", "scan.progress", "items", "selection", "trash", "uninstall", "repoRoots", "worktrees", "history", "excluded", "projects", "settings", "plugins", "inventory"
+                    "scan", "scan.progress", "items", "selection", "trash", "uninstall", "repoRoots", "worktrees", "history", "excluded", "projects", "settings", "plugins", "inventory", "devCache"
                 ].map(RPCValue.string))
             ])
         }
@@ -393,6 +394,14 @@ actor SidecarServer {
             return try previewInventoryCleanup(params)
         case "inventory.execute":
             return try executeInventoryCleanup(params)
+        case "devCache.scan":
+            return try await scanDevCaches(params)
+        case "devCache.preview":
+            return try await previewDevCacheCleanup(params)
+        case "devCache.execute":
+            return try await executeDevCacheCleanup(params)
+        case "devCache.resolvePath":
+            return try resolveDevCachePath(params)
         case "repoRoots.list":
             guard params.isEmpty else { throw RPCError.invalidParams }
             return try listRepoRoots()
@@ -1462,6 +1471,119 @@ actor SidecarServer {
         var reply: [String: RPCValue] = ["result": RPCWire.cleanup(result)]
         appendHistory(result: result, to: &reply)
         return .object(reply)
+    }
+
+    private func makeDevCacheScanner() -> DevCacheScanner {
+        DevCacheScanner(
+            platform: platform,
+            safetyGuard: scanner.safetyGuard,
+            repoRootStore: repoRoots,
+            projectProtectionStore: projectProtection,
+            launcher: commandLauncher
+        )
+    }
+
+    private func makeDevCacheCleaner() -> DevCacheCleaner {
+        let devCacheScanner = makeDevCacheScanner()
+        return DevCacheCleaner(
+            platform: platform,
+            scanner: devCacheScanner,
+            safetyGuard: scanner.safetyGuard,
+            launcher: commandLauncher,
+            projectProtectionStore: projectProtection,
+            historyStore: history
+        )
+    }
+
+    private func requiredDevCacheItemIDs(in params: [String: RPCValue]) throws -> [String] {
+        guard case .array(let rawIDs) = params["itemIDs"],
+              (1...200).contains(rawIDs.count) else {
+            throw RPCError.invalidParams
+        }
+        var itemIDs: [String] = []
+        itemIDs.reserveCapacity(rawIDs.count)
+        for value in rawIDs {
+            guard let id = value.string, !id.isEmpty else {
+                throw RPCError.invalidParams
+            }
+            itemIDs.append(id)
+        }
+        return itemIDs
+    }
+
+    private func scanDevCaches(_ params: [String: RPCValue]) async throws -> RPCValue {
+        try rejectUnknownFields(in: params, allowing: ["forceRefresh"])
+        let forceRefresh: Bool
+        if let value = params["forceRefresh"] {
+            guard let flag = value.bool else { throw RPCError.invalidParams }
+            forceRefresh = flag
+        } else {
+            forceRefresh = false
+        }
+
+        if !forceRefresh, let cached = latestDevCacheSnapshot {
+            return try .model(cached.snapshot)
+        }
+
+        let devCacheScanner = makeDevCacheScanner()
+        let scanned = await Task.detached(priority: .userInitiated) {
+            devCacheScanner.scan()
+        }.value
+        latestDevCacheSnapshot = scanned
+        return try .model(scanned.snapshot)
+    }
+
+    private func previewDevCacheCleanup(_ params: [String: RPCValue]) async throws -> RPCValue {
+        guard Set(params.keys) == ["snapshotID", "itemIDs"] else { throw RPCError.invalidParams }
+        let snapshotID = try requiredString("snapshotID", in: params)
+        let itemIDs = try requiredDevCacheItemIDs(in: params)
+        guard let snapshot = latestDevCacheSnapshot, snapshot.snapshot.snapshotID == snapshotID else {
+            throw RPCError.invalidParams
+        }
+
+        let devCacheCleaner = makeDevCacheCleaner()
+        let previewResult: DevCachePreviewResult
+        do {
+            previewResult = try await Task.detached(priority: .userInitiated) {
+                try devCacheCleaner.preview(snapshot: snapshot, itemIDs: itemIDs)
+            }.value
+        } catch DevCacheCleanerError.unknownSnapshot, DevCacheCleanerError.invalidItemIDs {
+            throw RPCError.invalidParams
+        }
+        return try .model(previewResult)
+    }
+
+    private func executeDevCacheCleanup(_ params: [String: RPCValue]) async throws -> RPCValue {
+        guard Set(params.keys) == ["snapshotID", "itemIDs"] else { throw RPCError.invalidParams }
+        let snapshotID = try requiredString("snapshotID", in: params)
+        let itemIDs = try requiredDevCacheItemIDs(in: params)
+        guard let snapshot = latestDevCacheSnapshot, snapshot.snapshot.snapshotID == snapshotID else {
+            throw RPCError.invalidParams
+        }
+
+        let devCacheCleaner = makeDevCacheCleaner()
+        let outcome: (result: DevCacheExecuteResult, refreshed: DevCacheScannedSnapshot)
+        do {
+            outcome = try await Task.detached(priority: .userInitiated) {
+                try devCacheCleaner.execute(snapshot: snapshot, itemIDs: itemIDs)
+            }.value
+        } catch DevCacheCleanerError.unknownSnapshot, DevCacheCleanerError.invalidItemIDs {
+            throw RPCError.invalidParams
+        }
+        latestDevCacheSnapshot = outcome.refreshed
+        return try .model(outcome.result)
+    }
+
+    private func resolveDevCachePath(_ params: [String: RPCValue]) throws -> RPCValue {
+        guard Set(params.keys) == ["snapshotID", "itemID"] else { throw RPCError.invalidParams }
+        let snapshotID = try requiredString("snapshotID", in: params)
+        let itemID = try requiredString("itemID", in: params)
+        guard let snapshot = latestDevCacheSnapshot,
+              snapshot.snapshot.snapshotID == snapshotID,
+              let entry = snapshot.entriesByID[itemID] else {
+            throw RPCError.invalidParams
+        }
+        return .object(["path": .string(PlatformPath.fileSystemPath(for: entry.candidate.cacheURL))])
     }
 
     private func directoryURL(_ params: [String: RPCValue]) throws -> URL {

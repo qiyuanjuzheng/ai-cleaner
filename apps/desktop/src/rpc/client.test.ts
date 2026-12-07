@@ -98,3 +98,46 @@ describe('CoreClient inventory', () => {
     expect(revealInventoryItem).toHaveBeenCalledWith('ent-1');
   });
 });
+
+describe('CoreClient devCache', () => {
+  it('calls devCache.scan with empty params or forceRefresh flag', async () => {
+    const snapshot = {
+      snapshotID: 'snap-1',
+      scannedAt: '2026-12-07T05:00:00Z',
+      items: [],
+      totalBytes: 0,
+      readyTrashBytes: 0,
+      readyPruneTotalBytes: 0,
+      configuredRepoRootCount: 0,
+    };
+    const { client, request } = makeClient(snapshot);
+    await expect(client.scanDevCaches()).resolves.toEqual(snapshot);
+    expect(request).toHaveBeenLastCalledWith('devCache.scan', {});
+
+    await expect(client.scanDevCaches(true)).resolves.toEqual(snapshot);
+    expect(request).toHaveBeenLastCalledWith('devCache.scan', { forceRefresh: true });
+  });
+
+  it('calls devCache.preview, devCache.execute, and devCache.resolvePath', async () => {
+    const { client, request } = makeClient({ path: '/tmp/cache' });
+    await client.previewDevCacheCleanup('snap-1', ['devcache:bun:cache']);
+    expect(request).toHaveBeenLastCalledWith('devCache.preview', {
+      snapshotID: 'snap-1',
+      itemIDs: ['devcache:bun:cache'],
+    });
+
+    await client.executeDevCacheCleanup('snap-1', ['devcache:bun:cache']);
+    expect(request).toHaveBeenLastCalledWith('devCache.execute', {
+      snapshotID: 'snap-1',
+      itemIDs: ['devcache:bun:cache'],
+    });
+
+    await expect(client.resolveDevCachePath('snap-1', 'devcache:bun:cache')).resolves.toEqual({
+      path: '/tmp/cache',
+    });
+    expect(request).toHaveBeenLastCalledWith('devCache.resolvePath', {
+      snapshotID: 'snap-1',
+      itemID: 'devcache:bun:cache',
+    });
+  });
+});

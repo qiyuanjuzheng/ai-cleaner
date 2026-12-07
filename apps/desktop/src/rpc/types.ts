@@ -321,7 +321,7 @@ export interface CategoryCleanupDeltaDTO {
   itemCount: number;
 }
 
-export type CleanupOperationKind = 'cleanup' | 'uninstall';
+export type CleanupOperationKind = 'cleanup' | 'uninstall' | 'devCache';
 
 export interface CleanupHistoryRecordDTO {
   id: string;
@@ -764,6 +764,112 @@ export interface InventoryExecuteResponse {
   result: CleanupResultDTO;
   historyRecord?: CleanupHistoryRecordDTO;
   historyError?: RpcErrorPayload;
+}
+
+export type DevCacheToolID =
+  | 'uv'
+  | 'pnpm'
+  | 'homebrew'
+  | 'pip'
+  | 'npm'
+  | 'yarn'
+  | 'bun'
+  | 'cargo'
+  | 'cargoTarget';
+
+export type DevCacheEcosystem = 'python' | 'javascript' | 'rust' | 'system';
+
+export type DevCacheScope = 'globalCache' | 'projectBuild';
+
+export type DevCacheActionKind = 'cliPrune' | 'trashDirectory';
+
+export type DevCacheItemStatus =
+  | 'ready'
+  | 'cliUnavailable'
+  | 'runningBlocked'
+  | 'empty'
+  | 'protected';
+
+export type DevCacheExecuteStatus = 'succeeded' | 'blocked' | 'failed';
+
+export interface DevCacheScanItemDTO {
+  id: string;
+  toolID: DevCacheToolID;
+  toolName: string;
+  subLabelKey?: string;
+  projectName?: string;
+  ecosystem: DevCacheEcosystem;
+  scope: DevCacheScope;
+  cachePath: string;
+  sizeBytes: number;
+  sizeIsEstimate: boolean;
+  actionKind: DevCacheActionKind;
+  commandPreview?: string;
+  status: DevCacheItemStatus;
+  statusReason?: string;
+  statusMessage?: LocalizedMessageDTO;
+}
+
+export interface DevCacheSnapshotDTO {
+  snapshotID: string;
+  scannedAt: string;
+  items: DevCacheScanItemDTO[];
+  totalBytes: number;
+  readyTrashBytes: number;
+  readyPruneTotalBytes: number;
+  configuredRepoRootCount: number;
+}
+
+export interface DevCachePreviewItemDTO {
+  id: string;
+  toolID: DevCacheToolID;
+  toolName: string;
+  subLabelKey?: string;
+  projectName?: string;
+  ecosystem: DevCacheEcosystem;
+  scope: DevCacheScope;
+  cachePath: string;
+  sizeBytes: number;
+  sizeIsEstimate: boolean;
+  actionKind: DevCacheActionKind;
+  commandPreview?: string;
+  blocked: boolean;
+  statusReason?: string;
+  statusMessage?: LocalizedMessageDTO;
+}
+
+export interface DevCachePreviewResultDTO {
+  snapshotID: string;
+  executableItems: DevCachePreviewItemDTO[];
+  blockedItems: DevCachePreviewItemDTO[];
+  trashBytes: number;
+  pruneTotalBytes: number;
+}
+
+export interface DevCacheExecuteItemResultDTO {
+  id: string;
+  toolID: DevCacheToolID;
+  toolName: string;
+  subLabelKey?: string;
+  projectName?: string;
+  actionKind: DevCacheActionKind;
+  status: DevCacheExecuteStatus;
+  beforeBytes: number;
+  afterBytes: number;
+  freedBytes: number;
+  statusReason?: string;
+  commandOutputSummary?: string;
+  messageDetail?: LocalizedMessageDTO;
+}
+
+export interface DevCacheExecuteResultDTO {
+  snapshotID: string;
+  results: DevCacheExecuteItemResultDTO[];
+  totalFreedBytes: number;
+  succeededCount: number;
+  blockedCount: number;
+  failedCount: number;
+  snapshot: DevCacheSnapshotDTO;
 }
 
 export type SidebarSelection =

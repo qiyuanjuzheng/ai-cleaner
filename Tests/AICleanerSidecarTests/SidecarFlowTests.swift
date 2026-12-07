@@ -281,6 +281,39 @@ final class SidecarFlowTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: fixture.file), Data("payload".utf8))
     }
 
+    func testExcludingChildAlsoDisablesWholeDirectoryCleanup() async throws {
+        let fixture = try Fixture(includeParentDirectory: true)
+        defer { fixture.remove() }
+        let client = fixture.client
+        let scanID = try await client.scan()
+        let query = try await client.call("items.query", ["scanId": scanID])
+        let items = try XCTUnwrap(query["items"]?.array)
+        XCTAssertEqual(items.count, 2)
+        let childID = try XCTUnwrap(items.first { $0["fileName"]?.string == fixture.file.lastPathComponent }?["id"])
+        let parentID = try XCTUnwrap(items.first { $0["isDirectory"]?.bool == true }?["id"])
+        _ = try await client.call("selection.apply", [
+            "scanId": scanID, "op": .string("toggle"), "itemIds": .array([parentID])
+        ])
+        let preview = try await client.call("trash.preview", ["scanId": scanID])
+
+        let store = ExcludedItemStore(platform: fixture.platform)
+        _ = try store.add(ExcludedItemRecord(
+            path: fixture.file.path, displayName: "Sample", clientID: "test-fixture",
+            clientName: "Test Fixture", category: .cache, isDirectory: false
+        ))
+        try await client.expectError(-32006, from: "trash.execute", [
+            "scanId": scanID, "confirmationToken": try XCTUnwrap(preview["confirmationToken"])
+        ])
+        let filtered = try await client.call("items.query", ["scanId": scanID])
+        XCTAssertEqual(filtered["total"], .integer(0))
+        let record = try XCTUnwrap(store.loadChecked().first)
+        _ = try await client.call("excluded.restore", ["id": .string(record.id.uuidString)])
+        let restored = try await client.call("items.query", ["scanId": scanID])
+        XCTAssertEqual(Set(restored["items"]?.array?.compactMap { $0["id"]?.string } ?? []),
+                       Set([childID.string, parentID.string].compactMap { $0 }))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.file.path))
+    }
+
     func testProjectProtectionPersistsAndInvalidatesPendingTrash() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
@@ -1536,6 +1569,7 @@ private struct Fixture {
 
     init(
         nativeTrash: Bool = false,
+        includeParentDirectory: Bool = false,
         identityOverride: (@Sendable (URL) throws -> FileIdentity?)? = nil
     ) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("AICleanerSidecar-\(UUID())")
@@ -1581,7 +1615,16 @@ private struct Fixture {
                     mode: .children,
                     explanation: "Test cache"
                 )
-            ]
+            ] + (includeParentDirectory ? [
+                ScanRule(
+                    id: "test-fixture-whole-cache",
+                    displayName: "Whole Cache",
+                    path: directory.path,
+                    category: .cache,
+                    mode: .directory,
+                    explanation: "Test whole directory"
+                )
+            ] : [])
         )
         let scanner = ScanEngine(builtInProfiles: [testProfile], systemTempRoot: nil, platform: platform)
         self.root = root

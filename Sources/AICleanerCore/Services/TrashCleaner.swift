@@ -68,7 +68,8 @@ public struct TrashCleaner: Sendable {
         projectSpaceIndex: ProjectSpaceIndex = .empty,
         projectProtectionStore: ProjectProtectionStore? = nil,
         verifyProjectSelection: Bool = false,
-        scannedSnapshots: [String: FileCleanupSnapshot]? = nil
+        scannedSnapshots: [String: FileCleanupSnapshot]? = nil,
+        excludedItemStore: ExcludedItemStore? = nil
     ) -> CleanupResult {
         let platform = safetyGuard.platform
         let fileManager = FileManager.default
@@ -257,6 +258,29 @@ public struct TrashCleaner: Sendable {
                     item: item,
                     reason: "此条目是项目工作区，或包含项目工作区",
                     reasonMessage: LocalizedMessage(key: "core.cleanup.containsWorkspace")
+                ))
+                continue
+            }
+
+            do {
+                if let excludedItemStore {
+                    let records = try excludedItemStore.loadChecked()
+                    let matcher = ExcludedItemMatcher(records: records, caseInsensitive: platform.pathsAreCaseInsensitive)
+                    let isDirectory = (try? platform.identity(at: url))?.kind == .directory
+                    if matcher.blocksCleanup(at: url, isDirectory: isDirectory) {
+                        skippedProtected.append(CleanupFailure(
+                            item: item,
+                            reason: "此条目已排除，或包含已排除的条目",
+                            reasonMessage: LocalizedMessage(key: "core.cleanup.excluded")
+                        ))
+                        continue
+                    }
+                }
+            } catch {
+                failed.append(CleanupFailure(
+                    item: item,
+                    reason: "无法读取清理排除列表，请检查设置后重试",
+                    reasonMessage: LocalizedMessage(key: "core.cleanup.exclusionsUnreadable")
                 ))
                 continue
             }

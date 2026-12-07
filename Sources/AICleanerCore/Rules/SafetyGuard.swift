@@ -302,7 +302,7 @@ public struct SafetyGuard: Sendable {
         allowUserOverride: Bool,
         safetyProfile: RuleSafetyProfile = .standard
     ) -> SafetyDecision {
-        let pathCheck = validateBasePath(url, allowHomeSubdirectoryRoots: false, allowUserOverride: allowUserOverride)
+        let pathCheck = validateBasePath(url, allowHomeSubdirectoryRoots: false)
         guard pathCheck.isAllowed else { return pathCheck }
 
         if safetyProfile == .skillMount {
@@ -495,20 +495,23 @@ public struct SafetyGuard: Sendable {
         }
         let inspection = validateNode(at: url, identity: identity, safetyProfile: safetyProfile)
         guard inspection.isAllowed else { return inspection }
+        if safetyProfile == .skillCopy {
+            return validateSkillCopyEntry(url: url, isDirectory: identity.kind == .directory)
+        }
+        if allowUserOverride {
+            return validateHardProtection(path: PlatformPath.normalize(url))
+        }
         if safetyProfile == .repoWorktree {
             let inBuildArtifact = worktreeRoot.map {
                 isInsideRebuildableBuildArtifact(url, relativeTo: $0)
             } ?? false
             return validateHardProtection(
                 path: PlatformPath.normalize(url),
-                allowUserOverride: inBuildArtifact
+                allowClientDataOverride: inBuildArtifact
             )
         }
-        if safetyProfile == .skillCopy {
-            return validateSkillCopyEntry(url: url, isDirectory: identity.kind == .directory)
-        }
-        if allowUserOverride || safetyProfile == .ephemeralWorkspace || safetyProfile == .devCache {
-            return validateHardProtection(path: PlatformPath.normalize(url), allowUserOverride: true)
+        if safetyProfile == .ephemeralWorkspace || safetyProfile == .devCache {
+            return validateHardProtection(path: PlatformPath.normalize(url), allowClientDataOverride: true)
         }
         return validateEntry(url: url, isDirectory: identity.kind == .directory)
     }
@@ -691,7 +694,7 @@ public struct SafetyGuard: Sendable {
             let resolvedNormalized = PlatformPath.normalize(resolved)
             let hardLinkCheck = validateHardProtection(
                 path: resolvedNormalized,
-                allowUserOverride: allowUserOverride || safetyProfile == .ephemeralWorkspace || safetyProfile == .devCache
+                allowClientDataOverride: !allowUserOverride && (safetyProfile == .ephemeralWorkspace || safetyProfile == .devCache)
             )
             if let reason = hardLinkCheck.blockReason {
                 return .blocked(
@@ -727,14 +730,14 @@ public struct SafetyGuard: Sendable {
     private func validateHardProtection(
         path: String,
         allowContainerRoots: Bool = false,
-        allowUserOverride: Bool = false,
+        allowClientDataOverride: Bool = false,
         allowUninstallClientRoots: Bool = false
     ) -> SafetyDecision {
         let normalizedPath = PlatformPath.normalize(path)
         if let detail = platformPolicy.violationDetail(
             for: normalizedPath,
             allowContainerRoots: allowContainerRoots,
-            allowClientDataOverride: allowUserOverride,
+            allowClientDataOverride: allowClientDataOverride,
             allowUninstallClientRoots: allowUninstallClientRoots
         ) {
             return .blocked(reason: detail.reason, localized: detail.localized)
@@ -752,9 +755,9 @@ public struct SafetyGuard: Sendable {
             return .blocked("Unix Domain Socket 文件不允许清理：\(fileName)", key: "safety.unixSocket", params: ["name": .string(fileName)])
         }
 
-        // 客户端自身的登录态、主数据库与凭据文件在常规扫描/批量清理中严格拦截；
-        // 若用户针对「不建议清理」条目完成双重风险确认（allowUserOverride = true），则允许移入废纸篓。
-        if !allowUserOverride {
+        // 普通清理及其风险确认均保留客户端登录态、主库与凭据保护。
+        // 只有专用校验档位和白名单卸载可以放宽这组检查。
+        if !allowClientDataOverride {
             if let component = components.first(where: { Self.hardProtectedStorageNames.contains(String($0)) }) {
                 return .blocked("已锁定登录态或客户端数据：\(component)", key: "safety.lockedLoginOrData", params: ["name": .string(String(component))])
             }
@@ -766,7 +769,10 @@ public struct SafetyGuard: Sendable {
             }) {
                 return .blocked("已锁定凭据或客户端存储：~/\(subtree)", key: "safety.lockedCredOrStorage", params: ["path": .string("~/\(subtree)")])
             }
-            if Self.mainDatabaseNames.contains(baseName) || Self.protectedClientDatabaseNames.contains(baseName) {
+            let isCodexStateDatabase = baseName.hasPrefix("state") && components.contains(".codex")
+                && baseName.range(of: #"^state(?:_[0-9]+)?\.sqlite$"#, options: .regularExpression) != nil
+            if Self.mainDatabaseNames.contains(baseName) || Self.protectedClientDatabaseNames.contains(baseName)
+                || isCodexStateDatabase {
                 return .blocked("已锁定客户端主数据库及附属文件：\(fileName)", key: "safety.lockedMainDatabase", params: ["name": .string(fileName)])
             }
             if Self.credentialFileNames.contains(baseName)
@@ -853,8 +859,7 @@ public struct SafetyGuard: Sendable {
 
     private func validateBasePath(
         _ url: URL,
-        allowHomeSubdirectoryRoots: Bool,
-        allowUserOverride: Bool = false
+        allowHomeSubdirectoryRoots: Bool
     ) -> SafetyDecision {
         guard url.isFileURL else {
             return .blocked("仅支持本地文件路径", key: "safety.localFileOnly")
@@ -863,8 +868,7 @@ public struct SafetyGuard: Sendable {
         let raw = PlatformPath.normalize(url)
         if let detail = platformPolicy.violationDetail(
             for: raw,
-            allowContainerRoots: allowHomeSubdirectoryRoots,
-            allowClientDataOverride: allowUserOverride
+            allowContainerRoots: allowHomeSubdirectoryRoots
         ) {
             return .blocked(reason: detail.reason, localized: detail.localized)
         }
@@ -876,8 +880,7 @@ public struct SafetyGuard: Sendable {
         for path in candidates {
             let hardCheck = validateHardProtection(
                 path: path,
-                allowContainerRoots: allowHomeSubdirectoryRoots,
-                allowUserOverride: allowUserOverride
+                allowContainerRoots: allowHomeSubdirectoryRoots
             )
             guard hardCheck.isAllowed else { return hardCheck }
 
@@ -1293,7 +1296,7 @@ extension SafetyGuard {
             let hard = validateHardProtection(
                 path: path,
                 allowContainerRoots: true,
-                allowUserOverride: true,
+                allowClientDataOverride: true,
                 allowUninstallClientRoots: true
             )
             guard hard.isAllowed else { return hard }

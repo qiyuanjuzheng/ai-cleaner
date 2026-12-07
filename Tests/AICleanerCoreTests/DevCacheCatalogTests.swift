@@ -262,7 +262,7 @@ final class DevCacheCatalogTests: XCTestCase {
         XCTAssertNil(npxCandidates.first(where: { $0.id == "devcache:npm:cache" }))
         XCTAssertEqual(Set(npxCandidates.map(\.id)), ["devcache:npm:_cacache", "devcache:npm:_npx", "devcache:npm:_logs"])
 
-        // 3. Existing pure custom cache dir (not ~/.npm, no .npmrc, no standard subdirs) allows single entry.
+        // 3. A custom npm cache root is never a whole-directory target.
         let pureCustom = root.appendingPathComponent("pure-custom-cache", isDirectory: true)
         try FileManager.default.createDirectory(at: pureCustom, withIntermediateDirectories: true)
         let platformPure = SandboxPlatformAdapter(
@@ -273,8 +273,10 @@ final class DevCacheCatalogTests: XCTestCase {
         )
         let pureCandidates = DevCacheCatalog.resolveGlobalCandidates(platform: platformPure, launcher: StubLauncher())
             .filter { $0.toolID == .npm }
-        XCTAssertEqual(pureCandidates.map(\.id), ["devcache:npm:cache"])
-        XCTAssertEqual(pureCandidates.first?.cacheURL.standardizedFileURL.path, pureCustom.standardizedFileURL.path)
+        XCTAssertEqual(Set(pureCandidates.map(\.id)), ["devcache:npm:_cacache", "devcache:npm:_npx", "devcache:npm:_logs"])
+        XCTAssertTrue(pureCandidates.allSatisfy {
+            $0.cacheURL.deletingLastPathComponent().standardizedFileURL == pureCustom.standardizedFileURL
+        })
     }
 
     func testPnpmStorePathProbePassesTrustedPathAndArguments() {

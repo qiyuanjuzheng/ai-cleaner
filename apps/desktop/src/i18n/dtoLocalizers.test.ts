@@ -470,6 +470,7 @@ describe('plugin locale catalog injection', () => {
       'cliNotFound',
       'processRunning',
       'envPathProtected',
+      'unverifiedCacheLayout',
       'projectProtected',
       'snapshotStale',
       'commandTimedOut',

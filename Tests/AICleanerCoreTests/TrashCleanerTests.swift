@@ -164,9 +164,14 @@ final class TrashCleanerTests: XCTestCase {
                 ? nestedFile.deletingLastPathComponent()
                 : nestedFile.deletingLastPathComponent().deletingLastPathComponent()
             for (target, isDirectory) in [(file, false), (directory, true)] {
-                let item = makeItem(url: target, sizeBytes: 64, isDirectory: isDirectory, recommendation: .recommended)
-                let result = cleaner.trash(items: [item], allowNotRecommendedOverride: false)
-                XCTAssertEqual(result.skippedProtectedItems.count, 1, "\(path), directory=\(isDirectory)")
+                for override in [false, true] {
+                    let item = makeItem(
+                        url: target, sizeBytes: 64, isDirectory: isDirectory,
+                        recommendation: override ? .notRecommended : .recommended
+                    )
+                    let result = cleaner.trash(items: [item], allowNotRecommendedOverride: override)
+                    XCTAssertEqual(result.skippedProtectedItems.count, 1, "\(path), directory=\(isDirectory), override=\(override)")
+                }
             }
             XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), path)
         }
@@ -192,13 +197,6 @@ final class TrashCleanerTests: XCTestCase {
             XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), path)
         }
         XCTAssertTrue(performer.trashedInputPaths.isEmpty)
-
-        // 3. 客户端「不建议清理」条目在用户显式双重确认覆盖后允许移入回收站
-        let overrideTarget = sandbox.homeURL.appendingPathComponent(".codex/auth.json")
-        let overrideItem = makeItem(url: overrideTarget, sizeBytes: 64, isDirectory: false, recommendation: .notRecommended)
-        let overrideResult = cleaner.trash(items: [overrideItem], allowNotRecommendedOverride: true)
-        XCTAssertEqual(overrideResult.trashedCount, 1)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: overrideTarget.path))
     }
 
     func testLateCredentialsBlockBothOrdinaryAndOverrideScansAtTrashTime() throws {

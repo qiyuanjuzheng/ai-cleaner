@@ -80,6 +80,47 @@ final class DevCacheScannerTests: XCTestCase {
         )
     }
 
+    func testCustomPipCacheRequiresRecognizedLayout() throws {
+        let home = try makeTempRoot("custom-pip-layout")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let cache = home.appendingPathComponent("custom-cache", isDirectory: true)
+        try writeBytes(32, to: cache.appendingPathComponent("http-v2/response.body"))
+        let scanner = makeScanner(home: home, environment: ["PIP_CACHE_DIR": cache.path])
+        let id = "devcache:pip:cache"
+        XCTAssertEqual(scanner.scan().entriesByID[id]?.item.status, .ready)
+
+        try writeBytes(64, to: cache.appendingPathComponent("notes.txt"))
+        let mixed = try XCTUnwrap(scanner.scan().entriesByID[id])
+        XCTAssertEqual(mixed.item.status, .protected)
+        XCTAssertNil(mixed.fileSnapshot)
+    }
+
+    func testCustomCachePathsWithKnownToolLayoutsRemainSelectable() throws {
+        let home = try makeTempRoot("known-custom-layouts")
+        defer { try? FileManager.default.removeItem(at: home) }
+        try writeBytes(32, to: home.appendingPathComponent("npm/_cacache/content-v2/sha512/archive"))
+        try writeBytes(32, to: home.appendingPathComponent("yarn/v6/npm-example-1.0.0-integrity/node_modules/example/index.js"))
+        try FileManager.default.createDirectory(
+            at: home.appendingPathComponent("yarn/v6/.tmp"), withIntermediateDirectories: true
+        )
+        try writeBytes(32, to: home.appendingPathComponent("bun/example@1.0.0/package.json"))
+        try writeBytes(32, to: home.appendingPathComponent("cargo/registry/cache/registry/example-1.0.0.crate"))
+        try Data("Signature: 8a477f597d28d172789f06886806bc55\n".utf8)
+            .write(to: home.appendingPathComponent("cargo/registry/CACHEDIR.TAG"))
+
+        let scanner = makeScanner(home: home, environment: [
+            "NPM_CONFIG_CACHE": home.appendingPathComponent("npm").path,
+            "YARN_CACHE_FOLDER": home.appendingPathComponent("yarn").path,
+            "BUN_INSTALL_CACHE_DIR": home.appendingPathComponent("bun").path,
+            "CARGO_HOME": home.appendingPathComponent("cargo").path
+        ])
+        let scanned = scanner.scan()
+        for id in ["devcache:npm:_cacache", "devcache:yarn:cache", "devcache:bun:cache", "devcache:cargo:registry-cache"] {
+            XCTAssertEqual(scanned.entriesByID[id]?.item.status, .ready, id)
+            XCTAssertNotNil(scanned.entriesByID[id]?.fileSnapshot, id)
+        }
+    }
+
     func testEnvPathPointingToHomeOrEtcIsMarkedProtected() throws {
         let home = try makeTempRoot("env-protected")
         defer { try? FileManager.default.removeItem(at: home) }

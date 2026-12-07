@@ -410,6 +410,13 @@ final class SafetyGuardTests: XCTestCase {
         #endif
     }
 
+    func testRiskOverrideProtectsVersionedCodexStateDatabaseAndSidecars() throws {
+        for suffix in ["", "-wal", "-shm", "-journal"] {
+            let file = try sandbox.createFile(relativeToHome: ".codex/state_5.sqlite\(suffix)", byteCount: 16)
+            XCTAssertFalse(safetyGuard.validateUserOverrideTarget(file).isAllowed)
+        }
+    }
+
     // MARK: - .devCache
 
     func testDevCacheProfileExemptsDescendantHeuristicsWhileKeepingHardInvariants() throws {

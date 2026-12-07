@@ -383,6 +383,7 @@ const DEV_CACHE_REASON_KEYS: Readonly<Record<string, MessageKey>> = {
   cliNotFound: 'devCache.reason.cliNotFound',
   processRunning: 'devCache.reason.processRunning',
   envPathProtected: 'devCache.reason.envPathProtected',
+  unverifiedCacheLayout: 'devCache.reason.unverifiedCacheLayout',
   projectProtected: 'devCache.reason.projectProtected',
   snapshotStale: 'devCache.reason.snapshotStale',
   commandTimedOut: 'devCache.reason.commandTimedOut',

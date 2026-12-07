@@ -125,15 +125,19 @@ final class RecommendationAndDomesticClientsTests: XCTestCase {
         let report = ScanEngine(homeDirectory: sandbox.homeURL, builtInProfiles: BuiltInClientRules.allProfiles).scan()
         let items = Dictionary(uniqueKeysWithValues: report.allProtectedItems.map { ($0.ruleID, $0) })
 
-        let ruleIDs = [
+        let lockedRuleIDs = [
             "codex-protected-auth",
             "opencode-protected-db",
             "workbuddy-protected-security",
-            "workbuddy-ai-protected-plugins",
+            "workbuddy-ai-protected-plugins"
+        ]
+        let locked = try lockedRuleIDs.map { try XCTUnwrap(items[$0], $0) }
+        XCTAssertTrue(locked.allSatisfy { $0.hardProtectionReason != nil && $0.cleanupSnapshot == nil })
+        let overridableRuleIDs = [
             "workbuddy-protected-plugins",
             "ollama-protected-models"
         ]
-        let overridable = try ruleIDs.map { try XCTUnwrap(items[$0], $0) }
+        let overridable = try overridableRuleIDs.map { try XCTUnwrap(items[$0], $0) }
         XCTAssertTrue(overridable.allSatisfy { $0.hardProtectionReason == nil && !$0.isCleanable && $0.recommendation == .notRecommended })
 
         let spy = GuardedPerformerSpy()
@@ -142,8 +146,9 @@ final class RecommendationAndDomesticClientsTests: XCTestCase {
         XCTAssertEqual(normal.skippedProtectedItems.count, overridable.count)
         XCTAssertTrue(spy.calledPaths.isEmpty)
 
-        let override = cleaner.trash(items: overridable, allowNotRecommendedOverride: true)
+        let override = cleaner.trash(items: locked + overridable, allowNotRecommendedOverride: true)
         XCTAssertEqual(override.trashedCount, overridable.count)
+        XCTAssertEqual(override.skippedProtectedItems.count, locked.count)
         XCTAssertEqual(Set(spy.calledPaths), Set(overridable.map { $0.url.path }))
     }
 

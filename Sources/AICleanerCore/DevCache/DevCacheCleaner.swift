@@ -338,6 +338,9 @@ public struct DevCacheCleaner: Sendable {
         }
 
         if candidate.actionKind == .trashDirectory {
+            guard DevCacheCatalog.hasVerifiedCustomTrashLayout(candidate, platform: platform) else {
+                return ("unverifiedCacheLayout", LocalizedMessage(key: "devCache.reason.unverifiedCacheLayout"))
+            }
             let recursiveDecision = safetyGuard.validateTargetRecursively(
                 candidate.cacheURL,
                 safetyProfile: .devCache

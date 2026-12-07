@@ -371,6 +371,25 @@ public enum DevCacheCatalog {
             ?? platform.homeDirectory.appendingPathComponent("Library/Caches", isDirectory: true)
     }
 
+    private static func sharedCacheRootOverride(platform: any PlatformAdapter) -> String? {
+        switch platform.platform {
+        case .macos:
+            return nil
+        case .linux:
+            guard let raw = nonEmptyEnv("XDG_CACHE_HOME", platform: platform), PlatformPath.isAbsolute(raw),
+                  PlatformPath.normalize(raw) != PlatformPath.normalize(platform.homeDirectory.appendingPathComponent(".cache")) else {
+                return nil
+            }
+            return raw
+        case .windows:
+            guard let raw = nonEmptyEnv("LOCALAPPDATA", platform: platform),
+                  PlatformPath.normalize(raw).lowercased() != PlatformPath.normalize(
+                    platform.homeDirectory.appendingPathComponent("AppData/Local")
+                  ).lowercased() else { return nil }
+            return raw
+        }
+    }
+
     private static func resolveUvCacheURL(platform: any PlatformAdapter) -> (url: URL, rawEnvPath: String?) {
         if let override = nonEmptyEnv("UV_CACHE_DIR", platform: platform) {
             return (URL(fileURLWithPath: override, isDirectory: true), override)
@@ -472,7 +491,7 @@ public enum DevCacheCatalog {
         case .windows:
             url = localAppDataURL(platform: platform).appendingPathComponent("pip/Cache", isDirectory: true)
         }
-        return (url, nil)
+        return (url, sharedCacheRootOverride(platform: platform))
     }
 
     private static func resolveNpmCandidates(platform: any PlatformAdapter) -> [DevCacheCandidateSpec] {
@@ -482,37 +501,6 @@ public enum DevCacheCatalog {
         let rootURL: URL
         if let customOverride {
             rootURL = URL(fileURLWithPath: customOverride, isDirectory: true)
-            let hasStandardSubdir = subdirs.contains { sub in
-                (try? platform.identity(at: rootURL.appendingPathComponent(sub, isDirectory: true)))?.kind == .directory
-            }
-            let rootExists = (try? platform.identity(at: rootURL))?.kind == .directory
-            let defaultNpmKey = PlatformPath.comparisonKey(
-                PlatformPath.normalize(platform.homeDirectory.appendingPathComponent(".npm", isDirectory: true)),
-                caseInsensitive: platform.pathsAreCaseInsensitive
-            )
-            let rootKey = PlatformPath.comparisonKey(
-                PlatformPath.normalize(rootURL),
-                caseInsensitive: platform.pathsAreCaseInsensitive
-            )
-            let isDefaultNpmDir = rootKey == defaultNpmKey
-            let containsNpmrc = [".npmrc", "npmrc"].contains { name in
-                (try? platform.identity(at: rootURL.appendingPathComponent(name, isDirectory: false))) != nil
-            }
-            if !hasStandardSubdir && rootExists && !isDefaultNpmDir && !containsNpmrc {
-                return [
-                    DevCacheCandidateSpec(
-                        id: "devcache:npm:cache",
-                        toolID: .npm,
-                        toolName: "npm",
-                        ecosystem: .javascript,
-                        scope: .globalCache,
-                        cacheURL: rootURL,
-                        actionKind: .trashDirectory,
-                        processNames: ["npm"],
-                        rawEnvPath: customOverride
-                    )
-                ]
-            }
         } else {
             switch platform.platform {
             case .macos, .linux:
@@ -522,6 +510,7 @@ public enum DevCacheCatalog {
             }
         }
 
+        let rawEnvPath = customOverride ?? (platform.platform == .windows ? sharedCacheRootOverride(platform: platform) : nil)
         return subdirs.map { sub in
             DevCacheCandidateSpec(
                 id: "devcache:npm:\(sub)",
@@ -533,7 +522,7 @@ public enum DevCacheCatalog {
                 cacheURL: rootURL.appendingPathComponent(sub, isDirectory: true),
                 actionKind: .trashDirectory,
                 processNames: ["npm"],
-                rawEnvPath: customOverride
+                rawEnvPath: rawEnvPath
             )
         }
     }
@@ -551,7 +540,7 @@ public enum DevCacheCatalog {
         case .windows:
             url = localAppDataURL(platform: platform).appendingPathComponent("Yarn/Cache", isDirectory: true)
         }
-        return (url, nil)
+        return (url, sharedCacheRootOverride(platform: platform))
     }
 
     private static func resolveBunCacheURL(platform: any PlatformAdapter) -> (url: URL, rawEnvPath: String?) {
@@ -590,6 +579,89 @@ public enum DevCacheCatalog {
                 processNames: ["cargo", "rustc", "rust-analyzer"],
                 rawEnvPath: customOverride
             )
+        }
+    }
+
+    /// A path override identifies a location, so verify the disposable layout before moving anything there to Trash.
+    static func hasVerifiedCustomTrashLayout(_ candidate: DevCacheCandidateSpec, platform: any PlatformAdapter) -> Bool {
+        guard candidate.actionKind == .trashDirectory, candidate.rawEnvPath != nil else { return true }
+        let root = candidate.cacheURL
+        guard (try? platform.identity(at: root))?.kind == .directory,
+              let entries = try? platform.contentsOfDirectory(at: root) else { return false }
+        if entries.isEmpty { return true }
+
+        switch candidate.toolID {
+        case .pip:
+            let cacheDirectories: Set<String> = ["http", "http-v2", "wheels", "selfcheck"]
+            return entries.contains { cacheDirectories.contains($0.lastPathComponent) } && entries.allSatisfy { entry in
+                let name = entry.lastPathComponent
+                let kind = (try? platform.identity(at: entry))?.kind
+                return cacheDirectories.contains(name) ? kind == .directory : name == "CACHEDIR.TAG" && kind == .regular
+            }
+        case .npm:
+            return entries.allSatisfy { entry in
+                let name = entry.lastPathComponent
+                let kind = (try? platform.identity(at: entry))?.kind
+                switch root.lastPathComponent {
+                case "_cacache":
+                    return kind == .directory && ["content-v2", "index-v5", "tmp"].contains(name)
+                case "_npx":
+                    return kind == .directory
+                        && name.range(of: #"^[a-f0-9]{16}$"#, options: .regularExpression) != nil
+                        && (try? platform.identity(at: entry.appendingPathComponent("package.json")))?.kind == .regular
+                case "_logs":
+                    return kind == .regular && name.range(of: #"-debug-[0-9]+\.log$"#, options: .regularExpression) != nil
+                default:
+                    return false
+                }
+            }
+        case .yarn:
+            // Yarn Classic stores npm package copies under v6/npm-…/node_modules.
+            let versionedCache = root.appendingPathComponent("v6", isDirectory: true)
+            if entries.count == 1, entries[0].lastPathComponent == "v6",
+               (try? platform.identity(at: versionedCache))?.kind == .directory,
+               let packages = try? platform.contentsOfDirectory(at: versionedCache) {
+                return isYarnClassicCache(packages, platform: platform)
+            }
+            return isYarnClassicCache(entries, platform: platform) || entries.allSatisfy { entry in
+                let name = entry.lastPathComponent
+                return name.range(of: #"-npm-[0-9].*-[a-f0-9]{10}(?:-[a-z0-9]+)?\.zip$"#, options: .regularExpression) != nil
+                    && (try? platform.identity(at: entry))?.kind == .regular
+            }
+        case .bun:
+            // A Bun package copy is versioned and includes its package manifest.
+            var hasPackage = false
+            for entry in entries {
+                let kind = (try? platform.identity(at: entry))?.kind
+                if kind == .regular, entry.pathExtension == "npm" { continue }
+                guard kind == .directory,
+                      entry.lastPathComponent.range(of: #"^\S+@[0-9]+\.[0-9]+\.[0-9]+[a-zA-Z0-9@.+_-]*$"#,
+                                                    options: .regularExpression) != nil,
+                      (try? platform.identity(at: entry.appendingPathComponent("package.json")))?.kind == .regular else {
+                    return false
+                }
+                hasPackage = true
+            }
+            return hasPackage
+        case .cargo:
+            let parent = root.deletingLastPathComponent()
+            guard (try? platform.identity(at: parent))?.kind == .directory else { return false }
+            let tag = parent.appendingPathComponent("CACHEDIR.TAG")
+            guard let reader = platform.openReadOnlyRegularFile(at: tag) else { return false }
+            defer { reader.close() }
+            let signature = Data("Signature: 8a477f597d28d172789f06886806bc55".utf8)
+            return reader.read(upToCount: signature.count) == signature
+        case .uv, .pnpm, .homebrew, .cargoTarget:
+            return false
+        }
+    }
+
+    private static func isYarnClassicCache(_ entries: [URL], platform: any PlatformAdapter) -> Bool {
+        entries.contains { $0.lastPathComponent.hasPrefix("npm-") } && entries.allSatisfy { entry in
+            guard (try? platform.identity(at: entry))?.kind == .directory else { return false }
+            if entry.lastPathComponent == ".tmp" { return true }
+            return entry.lastPathComponent.hasPrefix("npm-")
+                && (try? platform.identity(at: entry.appendingPathComponent("node_modules")))?.kind == .directory
         }
     }
 }

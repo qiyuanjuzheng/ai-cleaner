@@ -22,6 +22,7 @@ import type {
   UninstallPreviewResponse,
 } from '../rpc/types';
 import { CleanupHistoryView } from '../views/CleanupHistoryView';
+import { DevCacheView } from '../views/DevCacheView';
 import { ExcludedItemsView } from '../views/ExcludedItemsView';
 import { InventoryView } from '../views/InventoryView';
 import { ItemListView } from '../views/ItemListView';
@@ -523,6 +524,7 @@ describe('English views and modals', () => {
 
     // Core English UI copy present
     expect(screen.getByTestId('dashboard-title')).toHaveTextContent('Overview');
+    expect(screen.getByTestId('nav-dev-cache')).toHaveTextContent('Dev Caches');
     expect(screen.getAllByText('Cleanup History').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Excluded').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Move to Trash').length).toBeGreaterThan(0);
@@ -958,6 +960,162 @@ describe('English views and modals', () => {
     expect(screen.getByTestId('inventory-mcp-row-mcp-en-2')).toHaveTextContent('Possibly Broken');
     fireEvent.click(screen.getByTestId('inventory-mcp-row-mcp-en-1'));
     expect(screen.getByTestId('inventory-mcp-detail')).toHaveTextContent('chrome-devtools');
+    expect(container.textContent ?? '').not.toMatch(CJK_RE);
+  });
+
+  it('renders DevCacheView in English across global caches, Cargo target, runningBlocked, preview modal, and result banner with zero CJK characters', async () => {
+    const uvItem = {
+      id: 'devcache:uv:cache',
+      toolID: 'uv' as const,
+      toolName: 'uv',
+      ecosystem: 'python' as const,
+      scope: 'globalCache' as const,
+      cachePath: '/Users/demo/Library/Caches/uv',
+      sizeBytes: 1_500_000_000,
+      sizeIsEstimate: true,
+      actionKind: 'cliPrune' as const,
+      commandPreview: 'uv cache prune',
+      status: 'ready' as const,
+    };
+    const npmItem = {
+      id: 'devcache:npm:_cacache',
+      toolID: 'npm' as const,
+      toolName: 'npm',
+      subLabelKey: '_cacache',
+      ecosystem: 'javascript' as const,
+      scope: 'globalCache' as const,
+      cachePath: '/Users/demo/.npm/_cacache',
+      sizeBytes: 600_000_000,
+      sizeIsEstimate: false,
+      actionKind: 'trashDirectory' as const,
+      status: 'ready' as const,
+    };
+    const runningItem = {
+      id: 'devcache:pnpm:store',
+      toolID: 'pnpm' as const,
+      toolName: 'pnpm',
+      ecosystem: 'javascript' as const,
+      scope: 'globalCache' as const,
+      cachePath: '/Users/demo/Library/pnpm/store',
+      sizeBytes: 400_000_000,
+      sizeIsEstimate: true,
+      actionKind: 'cliPrune' as const,
+      commandPreview: 'pnpm store prune',
+      status: 'runningBlocked' as const,
+      statusReason: 'processRunning',
+      statusMessage: { key: 'devCache.reason.processRunning' },
+    };
+    const cargoTargetItem = {
+      id: 'devcache:cargo-target:demo',
+      toolID: 'cargoTarget' as const,
+      toolName: 'Cargo',
+      projectName: 'sample-crate',
+      ecosystem: 'rust' as const,
+      scope: 'projectBuild' as const,
+      cachePath: '/Users/demo/workspace/sample-crate/target',
+      sizeBytes: 900_000_000,
+      sizeIsEstimate: false,
+      actionKind: 'trashDirectory' as const,
+      status: 'ready' as const,
+    };
+
+    const snapshot = {
+      snapshotID: 'snap-en-1',
+      scannedAt: '2026-12-07T08:00:00Z',
+      items: [uvItem, npmItem, runningItem, cargoTargetItem],
+      totalBytes: 3_400_000_000,
+      readyTrashBytes: 1_500_000_000,
+      readyPruneTotalBytes: 1_500_000_000,
+      configuredRepoRootCount: 1,
+    };
+
+    const onPreview = vi.fn().mockResolvedValue({
+      snapshotID: 'snap-en-1',
+      executableItems: [
+        { ...uvItem, blocked: false },
+        { ...cargoTargetItem, blocked: false },
+      ],
+      blockedItems: [
+        {
+          ...runningItem,
+          blocked: true,
+          statusReason: 'processRunning',
+          statusMessage: { key: 'devCache.reason.processRunning' },
+        },
+      ],
+      trashBytes: 900_000_000,
+      pruneTotalBytes: 1_500_000_000,
+    });
+
+    const onExecute = vi.fn().mockResolvedValue({
+      snapshotID: 'snap-en-1',
+      results: [
+        {
+          id: uvItem.id,
+          toolID: 'uv' as const,
+          toolName: 'uv',
+          actionKind: 'cliPrune' as const,
+          status: 'succeeded' as const,
+          beforeBytes: 1_500_000_000,
+          afterBytes: 1_000_000_000,
+          freedBytes: 500_000_000,
+        },
+        {
+          id: cargoTargetItem.id,
+          toolID: 'cargoTarget' as const,
+          toolName: 'Cargo',
+          projectName: 'sample-crate',
+          actionKind: 'trashDirectory' as const,
+          status: 'succeeded' as const,
+          beforeBytes: 900_000_000,
+          afterBytes: 0,
+          freedBytes: 900_000_000,
+        },
+      ],
+      totalFreedBytes: 1_400_000_000,
+      succeededCount: 2,
+      blockedCount: 0,
+      failedCount: 0,
+      snapshot,
+    });
+
+    const { container } = render(
+      <LocaleProvider initialPreference="en" systemLanguages={() => ['en-US']}>
+        <DevCacheView
+          snapshot={snapshot}
+          loading={false}
+          error={null}
+          platform="macos"
+          onRescan={vi.fn()}
+          onPreview={onPreview}
+          onExecute={onExecute}
+          onRevealPath={vi.fn()}
+          onAddRepoRoot={vi.fn()}
+        />
+      </LocaleProvider>,
+    );
+
+    expect(screen.getByTestId('devcache-view')).toHaveTextContent('Dev Caches');
+    expect(screen.getByTestId('devcache-global-section')).toHaveTextContent('Global Tool Caches');
+    expect(screen.getByTestId('devcache-project-section')).toHaveTextContent('sample-crate');
+    expect(screen.getByTestId(`devcache-reason-${runningItem.id}`)).toHaveTextContent(
+      'Tool is currently running; cleanup blocked',
+    );
+    expect(container.textContent ?? '').not.toMatch(CJK_RE);
+
+    // Select all ready items and open preview modal
+    fireEvent.click(screen.getByTestId('devcache-select-all'));
+    fireEvent.click(screen.getByTestId('devcache-clean-selected'));
+
+    await screen.findByTestId('devcache-preview-modal');
+    expect(screen.getByTestId('devcache-preview-prune-section')).toBeInTheDocument();
+    expect(screen.getByTestId('devcache-preview-trash-section')).toBeInTheDocument();
+    expect(screen.getByTestId('devcache-preview-blocked-section')).toBeInTheDocument();
+    expect(container.textContent ?? '').not.toMatch(CJK_RE);
+
+    // Execute and verify result banner has zero CJK
+    fireEvent.click(screen.getByTestId('devcache-preview-confirm'));
+    await screen.findByTestId('devcache-result-banner');
     expect(container.textContent ?? '').not.toMatch(CJK_RE);
   });
 });

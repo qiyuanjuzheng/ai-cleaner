@@ -103,6 +103,20 @@ async fn reveal_inventory_item(
 }
 
 #[tauri::command]
+async fn reveal_dev_cache_item(
+    state: tauri::State<'_, HostState>,
+    snapshot_id: String,
+    item_id: String,
+) -> Result<(), InvokeError> {
+    reveal_resolved_path(
+        &state.sidecar,
+        "devCache.resolvePath",
+        json!({ "snapshotID": snapshot_id, "itemID": item_id }),
+    )
+    .await
+}
+
+#[tauri::command]
 async fn reveal_excluded_item(
     state: tauri::State<'_, HostState>,
     record_id: String,
@@ -266,6 +280,7 @@ pub fn run_with_extensions(
             core_request,
             reveal_scan_item,
             reveal_inventory_item,
+            reveal_dev_cache_item,
             reveal_excluded_item,
             host_platform,
             set_window_scheme,

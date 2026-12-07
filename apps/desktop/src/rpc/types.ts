@@ -877,6 +877,7 @@ export type SidebarSelection =
   | { kind: 'projectSpace' }
   | { kind: 'worktrees' }
   | { kind: 'inventory' }
+  | { kind: 'devCache' }
   | { kind: 'history' }
   | { kind: 'excluded' }
   | { kind: 'plugins' }

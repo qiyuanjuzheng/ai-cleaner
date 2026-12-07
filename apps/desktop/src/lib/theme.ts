@@ -1,3 +1,4 @@
+import { devCacheToolAccent, parseDevCacheClientId } from '../components/DevToolIcon';
 import type { CleanupRecommendation, InstalledPluginDTO, ScanCategory } from '../rpc/types';
 import { ACCENT_TOKENS, CLIENT_ACCENT_TOKEN_BY_ID, CLIENT_LOGOS } from './client-branding.generated';
 
@@ -97,6 +98,8 @@ export function accentColorForToken(token: string): string {
 }
 
 export function clientAccentById(clientId: string, fallbackAccentColor?: string): string {
+  const devCacheTool = parseDevCacheClientId(clientId);
+  if (devCacheTool) return devCacheToolAccent(devCacheTool);
   if (clientId === 'other-ai-temp') return accentColorForToken('tempAI');
   if (clientId === 'system-tmp-unattributed') return accentColorForToken('tempUnattributed');
   if (Object.prototype.hasOwnProperty.call(CLIENT_ACCENT_TOKEN_BY_ID, clientId)) {

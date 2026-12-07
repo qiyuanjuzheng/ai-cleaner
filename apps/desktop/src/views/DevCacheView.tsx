@@ -7,6 +7,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { DevToolIcon } from '../components/DevToolIcon';
 import { MiddleEllipsisPath } from '../components/MiddleEllipsisPath';
 import { useToast, type ToastTone } from '../components/ToastNotice';
 import {
@@ -296,6 +297,7 @@ export function DevCacheView({
         <div className="devcache-row-content">
           <div className="devcache-row-top">
             <div className="devcache-row-heading">
+              <DevToolIcon toolID={item.toolID} size={22} />
               <span className="devcache-row-name">{displayName}</span>
               {subLabel ? <span className="devcache-row-sublabel">{subLabel}</span> : null}
               <span className="devcache-badge">

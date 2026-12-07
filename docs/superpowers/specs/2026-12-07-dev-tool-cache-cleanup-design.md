@@ -2,23 +2,25 @@
 
 ## 1. 背景与目标
 
-AI 开发者日常使用的包管理器和构建工具（如 `uv`、`pip`、`npm`、`pnpm`、`yarn`、`bun`、`Homebrew`）会在本机累积大量下载与解压缓存，往往占用数 GB 至数十 GB 空间。
+AI 开发者日常使用的包管理器和构建工具（如 `uv`、`pip`、`npm`、`pnpm`、`yarn`、`bun`、`Homebrew`、`Cargo`）会在本机累积大量下载、解压与编译产物缓存，往往占用数 GB 至数十 GB 空间。
 
 本设计在 AI Cleaner 中新增独立的 **开发工具缓存（Dev Caches）** 子系统，实现：
-- **跨平台扫描**首期 7 个高频开发工具的缓存目录与磁盘占用；
-- **混合清理策略**：对具备“仅清理未引用/过期对象”语义的工具调用受控官方剪枝命令（`cliPrune`），对纯可重建下载缓存目录走系统废纸篓/回收站（`trashDirectory`）；
-- **安全不变量零妥协**：固定可执行文件与 `argv` 白名单（不经 shell、不用 `sudo`）、运行中进程阻断、`SafetyGuard` 路径校验、`FileCleanupSnapshot` TOCTOU 复核，绝不接受前端传入任意路径或命令；
-- **独立侧边栏视图与双语体验**：与 AI 客户端主列表解耦，清晰区分“精确可释放体积”与“CLI 剪枝总缓存体积”。
+- **跨平台扫描**首期 8 个高频开发工具的全局缓存目录，以及基于已有代码扫描目录（`repoRoots`）的项目级 Cargo 构建产物（`target/`）；
+- **混合清理策略**：对具备“仅清理未引用/过期对象”语义的工具调用受控官方剪枝命令（`cliPrune`），对纯可重建下载缓存目录与 Cargo `target/` 构建产物走系统废纸篓/回收站（`trashDirectory`）；
+- **安全不变量零妥协**：固定可执行文件与 `argv` 白名单（不经 shell、不用 `sudo`）、运行中进程阻断、`SafetyGuard` 路径校验、`ProjectProtectionStore` 受保护项目复核、`FileCleanupSnapshot` TOCTOU 复核，绝不接受前端传入任意路径或命令；
+- **独立侧边栏视图与双语体验**：与 AI 客户端主列表解耦，同页分块展示「全局工具缓存」与「项目构建产物」，并清晰区分“精确可释放体积”与“CLI 剪枝总缓存体积”。
 
 ### 范围边界（YAGNI）
-- **首期包含**：7 个内置工具（`uv`、`pnpm`、`Homebrew`、`pip`、`npm`、`yarn`、`bun`）、手动扫描、单条与批量清理、二次确认预览、历史记录留痕、Finder / 资源管理器定位、完整中英文支持。
-- **首期不包含**：系统级定时自动清理（`launchd` / Task Scheduler / `systemd` timer，留待二期）、社区 JSON 插件动态注入开发工具 CLI 命令、Docker / Xcode / Cargo / Go 等扩展工具。
+- **首期包含**：8 个内置工具的全局缓存（`uv`、`pnpm`、`Homebrew`、`pip`、`npm`、`yarn`、`bun`、`Cargo`）、基于 `repoRoots` 的项目级 Cargo `target/` 构建产物（等价 `cargo clean` 且可恢复）、手动扫描、单条与批量清理、二次确认预览、历史记录留痕、Finder / 资源管理器定位、完整中英文支持。
+- **首期不包含**：系统级定时自动清理（`launchd` / Task Scheduler / `systemd` timer，留待二期）、社区 JSON 插件动态注入开发工具 CLI 命令、Docker / Xcode / Go / `node_modules` 等其他扩展工具。
 
 ---
 
 ## 2. 工具目录与清理语义
 
-首期通过强类型目录 `DevCacheCatalog` 维护 7 个工具，每项明确声明生态、路径解析优先级、默认清理方式、运行中检测进程名与安全边界。
+首期通过强类型目录 `DevCacheCatalog` 维护两类扫描目标：**全局工具缓存（`globalCache`，8 个工具）** 与 **项目级构建产物（`projectBuild`，Cargo `target/`）**。每项明确声明生态、路径解析优先级、默认清理方式、运行中检测进程名与安全边界。
+
+### 2.1 全局工具缓存（`scope = .globalCache`）
 
 | 工具 (`toolID`) | 生态 (`ecosystem`) | 缓存路径解析顺序（环境变量 → 只读探测 → 平台默认） | 清理方式 (`actionKind`) | 固定命令 (`argv`) | 检测进程名 |
 | --- | --- | --- | --- | --- | --- |
@@ -29,11 +31,20 @@ AI 开发者日常使用的包管理器和构建工具（如 `uv`、`pip`、`npm
 | `npm` | `javascript` | `npm_config_cache` → `NPM_CONFIG_CACHE` → POSIX `~/.npm` 下 `_cacache` / `_npx` / `_logs` 三个独立条目；Win `%LOCALAPPDATA%\npm-cache` 下对应子目录（若自定义缓存目录直接含 `_cacache` 则按子目录拆分，否则仅当目录存在且非配置目录时作为单条目） | `trashDirectory` | — | `npm` |
 | `yarn` | `javascript` | `YARN_CACHE_FOLDER` → macOS `~/Library/Caches/Yarn` / Linux `${XDG_CACHE_HOME:-~/.cache}/yarn` / Win `%LOCALAPPDATA%\Yarn\Cache` | `trashDirectory` | — | `yarn` |
 | `bun` | `javascript` | `BUN_INSTALL_CACHE_DIR` → `~/.bun/install/cache`（三平台一致） | `trashDirectory` | — | `bun` |
+| `cargo` | `rust` | `CARGO_HOME` → 默认 `~/.cargo` 下 `registry/cache`、`registry/src`、`git/db`、`git/checkouts` 四个独立缓存条目 | `trashDirectory` | — | `cargo`, `rustc`, `rust-analyzer` |
+
+### 2.2 项目级构建产物（`scope = .projectBuild`）
+
+| 工具 (`toolID`) | 生态 (`ecosystem`) | 发现范围与识别条件 | 清理方式 (`actionKind`) | 检测进程名 |
+| --- | --- | --- | --- | --- |
+| `cargoTarget` | `rust` | 在用户已配置的 `RepoRootStore`（`repoRoots`）内进行有界深度遍历（最大深度 4 层，跳过 `.git`、`node_modules`、`.venv`、符号链接及 `target` 内部）。仅当目录**同时存在 `Cargo.toml` 文件与真实目录 `target/`**，且 `target/` 内存在 Cargo 产物标记（`CACHEDIR.TAG`、`.rustc_info.json`、`debug/` 或 `release/`）时收录 | `trashDirectory`（效果等价 `cargo clean` 且可从废纸篓恢复） | `cargo`, `rustc`, `rust-analyzer` |
 
 ### 关键语义规则
-1. **绝不触碰用户配置与已安装二进制**：
+1. **绝不触碰用户配置、凭据与已安装二进制**：
    - `npm` 仅扫描 `_cacache`、`_npx`、`_logs`，不触碰 `~/.npmrc` 或全局安装目录；
    - `bun` 仅扫描 `~/.bun/install/cache`，不触碰 `~/.bun/bin`；
+   - `cargo` 全局缓存仅扫描 `registry/{cache,src}` 与 `git/{db,checkouts}`，绝不触碰 `~/.cargo/bin`、`credentials.toml`、`credentials`、`config.toml`、`.crates*.json/.toml`；
+   - `cargoTarget` 仅移入经 Cargo 标记验证的 `target/` 目录，且受 `ProjectProtectionStore` 受保护项目规则约束；
    - `pip` / `yarn` 仅扫描缓存目录，不触碰 `pip.conf`、虚拟环境、`~/.yarnrc`、`.yarnrc.yml`；
    - `pnpm` / `uv` / `homebrew` 仅调用官方安全剪枝命令，不整目录删除缓存。
 2. **CLI 缺失时的保守行为**：
@@ -51,28 +62,29 @@ AI 开发者日常使用的包管理器和构建工具（如 `uv`、`pip`、`npm
 参考现有 `Sources/AICleanerCore/Inventory/`，拆分为 4 个边界清晰的文件：
 
 1. **`DevCacheModels.swift`**
-   - `DevCacheToolID: String, Codable, Hashable, Sendable, CaseIterable`（`uv`, `pnpm`, `homebrew`, `pip`, `npm`, `yarn`, `bun`）
-   - `DevCacheEcosystem: String, Codable, Hashable, Sendable`（`python`, `javascript`, `system`）
+   - `DevCacheToolID: String, Codable, Hashable, Sendable, CaseIterable`（`uv`, `pnpm`, `homebrew`, `pip`, `npm`, `yarn`, `bun`, `cargo`, `cargoTarget`）
+   - `DevCacheEcosystem: String, Codable, Hashable, Sendable`（`python`, `javascript`, `rust`, `system`）
+   - `DevCacheScope: String, Codable, Hashable, Sendable`（`globalCache`, `projectBuild`）
    - `DevCacheActionKind: String, Codable, Hashable, Sendable`（`cliPrune`, `trashDirectory`）
    - `DevCacheItemStatus: String, Codable, Hashable, Sendable`（`ready`, `cliUnavailable`, `runningBlocked`, `empty`, `protected`）
    - `DevCacheScanItem`：
-     - `id: String`（确定性 ID，如 `devcache:uv:cache`、`devcache:npm:_cacache`）
-     - `toolID: DevCacheToolID`、`toolName: String`、`subLabelKey: String?`（用于 `npm` 的 `_cacache`/`_npx`/`_logs` 本地化子标签）
-     - `ecosystem: DevCacheEcosystem`
+     - `id: String`（确定性 ID，如 `devcache:uv:cache`、`devcache:npm:_cacache`、`devcache:cargo:registry-cache`、`devcache:cargo-target:<sha256-prefix>`）
+     - `toolID: DevCacheToolID`、`toolName: String`、`subLabelKey: String?`（用于 `npm` / `cargo` 子目录本地化子标签）、`projectName: String?`（仅 `projectBuild` 项显示所属项目名）
+     - `ecosystem: DevCacheEcosystem`、`scope: DevCacheScope`
      - `cachePath: String`、`sizeBytes: Int64`、`sizeIsEstimate: Bool`
      - `actionKind: DevCacheActionKind`、`commandPreview: String?`（仅展示用，绝不直接执行）
      - `status: DevCacheItemStatus`、`statusReason: String?`（稳定机器可读键）、`statusMessage: LocalizedMessage?`
      - 内部保留 `fileSnapshot: FileCleanupSnapshot?`（不直接信任客户端回传，仅存 Sidecar 内存快照用于 TOCTOU 复核）
-   - `DevCacheSnapshot`：`snapshotID: String`、`scannedAt: Date`、`items: [DevCacheScanItem]`、`totalBytes: Int64`、`readyTrashBytes: Int64`、`readyPruneTotalBytes: Int64`
+   - `DevCacheSnapshot`：`snapshotID: String`、`scannedAt: Date`、`items: [DevCacheScanItem]`、`totalBytes: Int64`、`readyTrashBytes: Int64`、`readyPruneTotalBytes: Int64`、`configuredRepoRootCount: Int`
    - `DevCachePreviewItem` / `DevCachePreviewResult`：实时复核后的待执行列表、阻断项列表、按模式汇总的字节数与命令行预览。
    - `DevCacheExecuteItemResult` / `DevCacheExecuteResult`：逐项状态（`succeeded` / `blocked` / `failed`）、`beforeBytes`、`afterBytes`、`freedBytes`、`commandOutputSummary: String?`（截断至安全长度）、`messageDetail: LocalizedMessage?`、汇总 `totalFreedBytes` 与刷新后的 `snapshot`。
 
 2. **`DevCacheCatalog.swift`**
-   - 声明 7 个工具的静态规格（平台路径解析器、环境变量名、进程名、可执行文件名、`cliPrune` 固定 `argv`）。
+   - 声明 8 个全局工具的静态规格（平台路径解析器、环境变量名、进程名、可执行文件名、`cliPrune` 固定 `argv`）以及 `cargoTarget` 的有界目录发现规则（最大深度 4 层、Cargo 产物标记校验、忽略目录列表）。
    - 提供可注入 `PlatformAdapter` 与 `ProcessLaunching` 的路径解析方法，便于跨平台单测（无需真实本机环境）。
 
 3. **`DevCacheScanner.swift`**
-   - 按目录规格解析所有适用当前平台的条目。
+   - 按目录规格解析所有适用当前平台的全局条目，并从 `RepoRootStore` 读取用户已配置的代码根目录扫描 Cargo `target/` 构建产物（并核对 `ProjectProtectionStore`，命中受保护项目时标为 `status = .protected`、`statusReason = "projectProtected"`）。
    - **安全路径闸门**：所有解析出的路径（尤其是环境变量与 `pnpm store path` 输出）必须满足：
      - 非空、绝对路径、无 `..` 逃逸；
      - 经过 `SafetyGuard` 检查，拒绝用户主目录根、系统敏感目录、隐私目录、符号链接逃逸；
@@ -85,7 +97,7 @@ AI 开发者日常使用的包管理器和构建工具（如 `uv`、`pip`、`npm
    - **快照绑定**：`preview(snapshot:itemIDs:)` 与 `execute(snapshot:itemIDs:)` 仅查服务端内存中的 `DevCacheSnapshot`，未知 `snapshotID` 或非法 `itemID` 直接返回 RPC 错误。
    - **执行前实时复核**：
      - 每次 `preview` 和 `execute` 均重新拉取 `RunningProcessListing`，正在运行则阻断并返回 `statusReason = "processRunning"`。
-     - `trashDirectory`：核对 `FileCleanupSnapshot`（防 TOCTOU，文件变更或被替换则阻断并提示重新扫描）→ `SafetyGuard` 复核 → 调用 `TrashCleaner` 移入系统废纸篓/回收站。
+     - `trashDirectory`：核对 `FileCleanupSnapshot`（防 TOCTOU，文件变更或被替换则阻断并提示重新扫描）→ 对 `projectBuild` 项复核 `ProjectProtectionStore` → `SafetyGuard` 复核 → 调用 `TrashCleaner` 移入系统废纸篓/回收站。
      - `cliPrune`：重新验证可执行文件归属 → 统计 `beforeBytes` → 通过 `ProcessLaunching` 以固定 `argv`、空 `stdin`、白名单环境变量（透传对应工具必需的缓存环境变量如 `UV_CACHE_DIR` / `PNPM_STORE_DIR` / `HOMEBREW_CACHE` 与基础 `HOME`/`PATH`/`LANG`，绝不透传无关凭据变量）、超时 120s、输出上限 64KB 执行 → 成功后重算 `afterBytes`，计算 `freedBytes = max(0, beforeBytes - afterBytes)`。
    - **历史记录集成**：扩展 `CleanupOperationKind` 新增 `case devCache`，单次执行存在成功清理条目时写入 `CleanupHistoryStore`（记录 `totalFreedBytes`、成功条目数、按工具名聚合的 `clientBreakdown` 及样本名）。旧版 `history.json` 无此枚举值，完全向后兼容。
 
@@ -95,6 +107,7 @@ AI 开发者日常使用的包管理器和构建工具（如 `uv`、`pip`、`npm
 - `cliNotFound`：未在受信任路径找到工具可执行文件
 - `processRunning`：检测到工具正在运行，已阻断清理
 - `envPathProtected`：缓存路径位于受保护目录或包含不安全符号链接
+- `projectProtected`：所属项目已开启项目保护，已跳过构建产物清理
 - `snapshotStale`：缓存目录在扫描后发生变化，请重新扫描
 - `commandTimedOut`：剪枝命令执行超时（120 秒）
 - `commandFailed`：剪枝命令返回非零退出码
@@ -121,8 +134,10 @@ AI 开发者日常使用的包管理器和构建工具（如 `uv`、`pip`、`npm
   - **顶部摘要卡片**：分两列清晰呈现：
     1. **可移入废纸篓（精确体积）**：显示 `readyTrashBytes`；
     2. **CLI 剪枝目标（总缓存）**：显示 `readyPruneTotalBytes`，附短说明“仅清理未引用/过期部分”。
-  - **筛选与批量操作栏**：生态筛选（全部 / Python / JS & TS / 系统）、全选可清理项、批量「清理所选」按钮。
-  - **条目列表**：每行展示工具名、子项标签（如 npm `_cacache`）、生态徽章、清理方式徽章（`CLI 剪枝` / `移入废纸篓`）、规范化路径（带「在 Finder / 资源管理器中显示」按钮，调用 `devCache.resolvePath` + Tauri `reveal`）、体积与固定命令预览（如 `uv cache prune`）。
+  - **筛选与批量操作栏**：生态筛选（全部 / Python / JS & TS / Rust / 系统）、全选可清理项、批量「清理所选」按钮。
+  - **分块列表**：
+    - **全局工具缓存**：每行展示工具名、子项标签（如 npm `_cacache`、Cargo `registry/cache`）、生态徽章、清理方式徽章（`CLI 剪枝` / `移入废纸篓`）、规范化路径（带「在 Finder / 资源管理器中显示」按钮，调用 `devCache.resolvePath` + Tauri `reveal`）、体积与固定命令预览（如 `uv cache prune`）。
+    - **项目构建产物（Cargo `target/`）**：展示所属项目名、精确可释放体积与 `target/` 路径；当 `configuredRepoRootCount === 0` 时展示引导提示与快捷入口（复用现有 `repoRoots.add` 添加代码目录并自动重扫）。
   - **状态处理**：`ready` 项可勾选且支持单行快捷清理；`cliUnavailable` / `runningBlocked` / `protected` / `empty` 项禁用勾选并显示本地化原因。
 
 ### 4.2 确认弹窗与结果反馈
@@ -140,7 +155,8 @@ AI 开发者日常使用的包管理器和构建工具（如 `uv`、`pip`、`npm
 ## 5. 测试与验证计划
 
 1. **Swift Core 单元测试（`Tests/AICleanerCoreTests/DevCacheTests.swift`）**：
-   - 7 个工具在 macOS / Linux / Windows 下的默认路径解析与环境变量覆盖优先级；
+   - 8 个全局工具在 macOS / Linux / Windows 下的默认路径解析与环境变量覆盖优先级（含 `CARGO_HOME` 仅覆盖缓存子目录、绝不碰 `bin/` 与 `credentials.toml`）；
+   - `cargoTarget` 在 `RepoRootStore` 下的有界深度发现、Cargo 特征标记校验（避免误扫无标记的普通 `target/` 目录）、跳过符号链接，以及 `ProjectProtectionStore` 受保护项目拦截（`projectProtected`）；
    - 非法环境变量（如指向 `$HOME`、`/etc`、含 `..` 或指向外部的符号链接）被 `SafetyGuard` 拦截并标记 `protected`；
    - `RunningProcessListing` 替身验证运行中工具在 `scan` / `preview` / `execute` 三阶段均被阻断；
    - `ProcessLaunching` 替身验证 `uv` / `pnpm` / `brew` 传入的精确 `argv`、白名单环境变量、超时（`commandTimedOut`）与非零退出（`commandFailed`）；

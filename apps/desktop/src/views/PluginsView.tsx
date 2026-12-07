@@ -133,7 +133,7 @@ export interface PluginsViewProps {
   registryError: unknown;
   busyPluginId: string | null;
   onToggleEnabled: (id: string, enabled: boolean) => Promise<void>;
-  onReloadPlugins: () => Promise<void>;
+  onReloadPlugins?: () => Promise<void>;
   onRefreshRegistry: (forceRefresh: boolean) => Promise<void>;
   onInstallFromRegistry: (entry: PluginRegistryEntry) => Promise<void>;
   onImportLocal: (mode: 'directory' | 'file') => Promise<boolean | void>;
@@ -226,7 +226,6 @@ export function PluginsView({
   registryError,
   busyPluginId,
   onToggleEnabled,
-  onReloadPlugins,
   onRefreshRegistry,
   onInstallFromRegistry,
   onImportLocal,
@@ -481,17 +480,6 @@ export function PluginsView({
             >
               <FileJson size={13} />
               <span>{t('plugins.importFile')}</span>
-            </button>
-            <span className="plugins-controls-spacer" />
-            <button
-              type="button"
-              className="toolbar-btn"
-              disabled={loadingPlugins || busyPluginId !== null}
-              onClick={() => void onReloadPlugins()}
-              data-testid="plugins-reload-btn"
-            >
-              <RefreshCw size={13} className={loadingPlugins ? 'spin-icon' : undefined} />
-              <span>{t('plugins.reload')}</span>
             </button>
           </div>
         ) : activeTab === 'builtin' ? (

@@ -392,18 +392,6 @@ export function DevCacheView({
               {t('devCache.subtitle', { trash: trashLabel })}
             </p>
           </div>
-          <div className="devcache-header-actions">
-            <button
-              type="button"
-              className="btn-subtle-pill"
-              data-testid="devcache-rescan"
-              disabled={loading || executing}
-              onClick={() => void onRescan()}
-            >
-              <RefreshCw size={13} className={loading ? 'devcache-spin' : undefined} />
-              <span>{loading ? t('devCache.rescanning') : t('devCache.rescan')}</span>
-            </button>
-          </div>
         </div>
 
         {snapshot ? (

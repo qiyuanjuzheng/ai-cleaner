@@ -220,12 +220,13 @@ describe('English views and modals', () => {
             themeChoice="system"
             themeLabel="Follow System"
             onSelectTheme={vi.fn()}
-            onStartScan={vi.fn()}
-            hasScanResults
-            isScanning={false}
-            isCleaning={false}
-            isUpdating={false}
-            platform="macos"
+            refreshAction={{
+              label: 'Rescan',
+              title: 'Rescan (⌘R)',
+              isRefreshing: false,
+              disabled: false,
+              onRefresh: vi.fn(),
+            }}
           />
 
           <Sidebar

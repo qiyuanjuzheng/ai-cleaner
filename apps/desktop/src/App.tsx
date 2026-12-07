@@ -32,6 +32,7 @@ import {
   type RegistryFetchResponse,
 } from './lib/pluginHost';
 import { matchShortcutEvent } from './lib/shortcuts';
+import { resolveToolbarRefresh } from './lib/toolbarRefresh';
 import {
   accentColorForToken,
   clientAccentById,
@@ -1575,6 +1576,42 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     [core, handleCoreError, refreshReportSnapshot, scanId]
   );
 
+  const toolbarRefreshAction = useMemo(
+    () =>
+      resolveToolbarRefresh({
+        selection: sidebarSelection,
+        hasScanResults: reportSummary !== null,
+        isScanning,
+        isCleaning,
+        isUpdating,
+        loadingDevCache,
+        loadingInventory,
+        loadingPlugins,
+        platform,
+        t,
+        onStartScan: () => void handleStartScan(),
+        onRefreshDevCache: () => void loadDevCaches(true),
+        onRefreshInventory: () => void refreshInventory(),
+        onReloadPlugins: () => void handleReloadPlugins(),
+      }),
+    [
+      handleReloadPlugins,
+      handleStartScan,
+      isCleaning,
+      isScanning,
+      isUpdating,
+      loadDevCaches,
+      loadingDevCache,
+      loadingInventory,
+      loadingPlugins,
+      platform,
+      refreshInventory,
+      reportSummary,
+      sidebarSelection,
+      t,
+    ],
+  );
+
   // Unified menu & keyboard shortcut dispatch
   const handleMenuAction = useCallback(
     (action: MenuActionId) => {
@@ -1583,7 +1620,11 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
           void handleCheckUpdates();
           break;
         case 'scan.start':
-          void handleStartScan();
+          if (toolbarRefreshAction) {
+            if (!toolbarRefreshAction.disabled) toolbarRefreshAction.onRefresh();
+          } else {
+            void handleStartScan();
+          }
           break;
         case 'nav.history':
           setSidebarSelection({ kind: 'history' });
@@ -1605,7 +1646,14 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
           break;
       }
     },
-    [handleApplySelectionOp, handleCheckUpdates, handleStartScan, isListPage]
+    [
+      handleApplySelectionOp,
+      handleCheckUpdates,
+      handleStartScan,
+      isListPage,
+      sidebarSelection.kind,
+      toolbarRefreshAction,
+    ]
   );
 
   useEffect(() => core.transport.onMenuAction(handleMenuAction), [core, handleMenuAction]);
@@ -1732,12 +1780,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
             themeLabel={themeOptionLabel(themeChoice, undefined, locale)}
             effectiveScheme={effectiveTheme}
             onSelectTheme={handleSelectThemeFromPanel}
-            onStartScan={() => void handleStartScan()}
-            hasScanResults={reportSummary !== null}
-            isScanning={isScanning}
-            isCleaning={isCleaning}
-            isUpdating={isUpdating}
-            platform={platform}
+            refreshAction={toolbarRefreshAction}
             extensionAction={ExtensionToolbarAction && <ExtensionToolbarAction core={core} platform={platform} />}
           />
 

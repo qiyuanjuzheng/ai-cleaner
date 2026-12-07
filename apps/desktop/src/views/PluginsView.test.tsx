@@ -412,7 +412,7 @@ describe('PluginsView', () => {
     });
   });
 
-  it('wires local import (directory and file) and reload actions', async () => {
+  it('wires local import (directory and file) actions', async () => {
     const { props } = renderPluginsView();
 
     fireEvent.click(screen.getByTestId('plugins-import-dir-btn'));
@@ -420,9 +420,6 @@ describe('PluginsView', () => {
 
     fireEvent.click(screen.getByTestId('plugins-import-file-btn'));
     await waitFor(() => expect(props.onImportLocal).toHaveBeenCalledWith('file'));
-
-    fireEvent.click(screen.getByTestId('plugins-reload-btn'));
-    await waitFor(() => expect(props.onReloadPlugins).toHaveBeenCalledTimes(1));
   });
 
   it('filters Community Registry entries by search query and shows OS compatibility and offline cache banner', async () => {

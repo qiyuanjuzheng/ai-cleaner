@@ -1006,18 +1006,6 @@ export function InventoryView({
             </div>
             <p className="inventory-subtitle">{t('inventory.subtitle')}</p>
           </div>
-          <div className="inventory-header-actions">
-            <button
-              type="button"
-              className="btn-subtle-pill"
-              onClick={onRefresh}
-              disabled={loading}
-              data-testid="inventory-refresh-btn"
-            >
-              <RefreshCw size={13} className={loading ? 'inventory-spin' : undefined} />
-              <span>{loading ? t('inventory.refreshing') : t('inventory.refresh')}</span>
-            </button>
-          </div>
         </div>
 
         <div className="inventory-controls-row">

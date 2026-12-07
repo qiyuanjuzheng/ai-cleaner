@@ -288,7 +288,7 @@ public struct SafetyGuard: Sendable {
                 let resolvedSpecialCheck = Self.validateSpecialNode(identity: resolvedIdentity, url: resolved)
                 guard resolvedSpecialCheck.isAllowed else { return resolvedSpecialCheck }
 
-                if !allowUserOverride && safetyProfile == .standard {
+                if !allowUserOverride && (safetyProfile == .standard || safetyProfile == .devCache) {
                     let check = validateEntry(url: resolved, isDirectory: resolvedIdentity.kind == .directory)
                     if let reason = check.blockReason {
                         return .blocked(
@@ -455,7 +455,7 @@ public struct SafetyGuard: Sendable {
         if safetyProfile == .skillCopy {
             return validateSkillCopyEntry(url: url, isDirectory: identity.kind == .directory)
         }
-        if allowUserOverride || safetyProfile == .ephemeralWorkspace {
+        if allowUserOverride || safetyProfile == .ephemeralWorkspace || safetyProfile == .devCache {
             return validateHardProtection(path: PlatformPath.normalize(url), allowUserOverride: true)
         }
         return validateEntry(url: url, isDirectory: identity.kind == .directory)
@@ -603,7 +603,8 @@ public struct SafetyGuard: Sendable {
     }
 
     func isNestedMount(_ identity: FileIdentity, in root: FileIdentity, safetyProfile: RuleSafetyProfile) -> Bool {
-        identity.kind == .directory && (platform.platform == .linux || safetyProfile == .repoWorktree)
+        identity.kind == .directory
+            && (platform.platform == .linux || safetyProfile == .repoWorktree || safetyProfile == .devCache)
             && identity.volumeID != root.volumeID
     }
 
@@ -632,7 +633,7 @@ public struct SafetyGuard: Sendable {
             let resolvedNormalized = PlatformPath.normalize(resolved)
             let hardLinkCheck = validateHardProtection(
                 path: resolvedNormalized,
-                allowUserOverride: allowUserOverride || safetyProfile == .ephemeralWorkspace
+                allowUserOverride: allowUserOverride || safetyProfile == .ephemeralWorkspace || safetyProfile == .devCache
             )
             if let reason = hardLinkCheck.blockReason {
                 return .blocked(

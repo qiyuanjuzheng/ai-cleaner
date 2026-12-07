@@ -92,7 +92,7 @@ describe('Sidebar AI 客户端 empty state (11.11)', () => {
     expect(img).toHaveAttribute('draggable', 'false');
   });
 
-  it('places Project Space second, Skills & MCP third, Dev Caches fourth, and Client Plugins fifth below Space Overview', () => {
+  it('groups navigation into Cleanup, AI Clients, and Tools & Records in task order', () => {
     const { container } = renderSidebar({
       inventoryIssueCount: 3,
       devCacheTotalBytes: 12_000_000,
@@ -103,22 +103,31 @@ describe('Sidebar AI 客户端 empty state (11.11)', () => {
         projectSpaceCount: 4,
         projectSpaceSizeBytes: 25_000_000,
       },
+      clients: [client],
     });
+    const headers = Array.from(container.querySelectorAll('.sidebar-section-header')).map(
+      (el) => el.querySelector('span')?.textContent?.trim() ?? '',
+    );
+    expect(headers).toEqual(['空间清理', 'AI 客户端', '工具与记录']);
+
     const navButtons = Array.from(container.querySelectorAll('nav.sidebar-scroll > button.sidebar-tile'));
-    expect(navButtons[0]).toHaveAttribute('data-testid', 'nav-all-clients');
-    expect(navButtons[1]).toHaveAttribute('data-testid', 'nav-project-space');
+    expect(navButtons.map((btn) => btn.getAttribute('data-testid'))).toEqual([
+      'nav-all-clients',
+      'nav-project-space',
+      'nav-dev-cache',
+      'nav-client-claude',
+      'nav-inventory',
+      'nav-plugins',
+      'nav-history',
+      'nav-excluded',
+    ]);
     expect(navButtons[1]).toHaveTextContent('项目空间');
     expect(screen.getByTestId('nav-project-space-meta')).toHaveTextContent('25 MB');
-    expect(navButtons[2]).toHaveAttribute('data-testid', 'nav-inventory');
-    expect(navButtons[2]).toHaveTextContent('Skills & MCP');
-    expect(screen.getByTestId('nav-inventory-badge')).toHaveTextContent('3');
-    expect(navButtons[3]).toHaveAttribute('data-testid', 'nav-dev-cache');
-    expect(navButtons[3]).toHaveTextContent('开发工具缓存');
+    expect(navButtons[2]).toHaveTextContent('开发工具缓存');
     expect(screen.getByTestId('nav-dev-cache-meta')).toHaveTextContent('12 MB');
-    expect(navButtons[4]).toHaveAttribute('data-testid', 'nav-plugins');
-    expect(navButtons[4]).toHaveTextContent('客户端插件');
-    expect(navButtons[5]).toHaveAttribute('data-testid', 'nav-history');
-    expect(navButtons[6]).toHaveAttribute('data-testid', 'nav-excluded');
+    expect(navButtons[4]).toHaveTextContent('Skills & MCP');
+    expect(screen.getByTestId('nav-inventory-badge')).toHaveTextContent('3');
+    expect(navButtons[5]).toHaveTextContent('客户端插件');
     expect(screen.queryByRole('button', { name: /Worktrees/ })).not.toBeInTheDocument();
   });
 });

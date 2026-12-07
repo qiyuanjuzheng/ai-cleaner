@@ -925,6 +925,25 @@ export const zhCN = {
   'devCache.reason.commandTimedOut': '剪枝命令执行超时（120 秒）',
   'devCache.reason.commandFailed': '剪枝命令返回非零退出码',
   'devCache.reason.trashFailed': '移入系统废纸篓失败',
+
+  // UI layout & cognitive load reduction
+  'sidebar.section.cleanup': '空间清理',
+  'sidebar.section.toolsAndRecords': '工具与记录',
+  'toolbar.refreshDevCache': '重新扫描开发工具缓存',
+  'toolbar.refreshInventory': '刷新 Skills & MCP',
+  'toolbar.reloadPlugins': '重新加载插件',
+  'projectSpace.filter.allClients': '全部客户端',
+  'projectSpace.filter.clientAria': '按客户端筛选项目',
+  'projectSpace.filter.clientChip': '客户端：{client}',
+  'items.tier.filterTitle': '点击按「{tier}」筛选',
+  'items.tier.clearFilterTitle': '点击取消「{tier}」筛选',
+  'items.filter.moreCategories': '更多分类',
+  'items.activeFilters.aria': '当前生效的筛选条件',
+  'items.activeFilters.risk': '风险：{value}',
+  'items.activeFilters.category': '分类：{value}',
+  'items.activeFilters.age': '时间：{value}',
+  'items.activeFilters.search': '搜索：{value}',
+  'items.activeFilters.sort': '排序：{value}',
 } as const satisfies Record<string, MessageValue>;
 
 export type MessageKey = keyof typeof zhCN;

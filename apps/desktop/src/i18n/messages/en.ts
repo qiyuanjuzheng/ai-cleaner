@@ -992,4 +992,23 @@ export const en = {
   'devCache.reason.commandTimedOut': 'Prune command timed out (120s)',
   'devCache.reason.commandFailed': 'Prune command exited with a non-zero status',
   'devCache.reason.trashFailed': 'Failed to move cache directory to Trash',
+
+  // UI layout & cognitive load reduction
+  'sidebar.section.cleanup': 'Cleanup',
+  'sidebar.section.toolsAndRecords': 'Tools & Records',
+  'toolbar.refreshDevCache': 'Rescan dev caches',
+  'toolbar.refreshInventory': 'Refresh Skills & MCP',
+  'toolbar.reloadPlugins': 'Reload plugins',
+  'projectSpace.filter.allClients': 'All Clients',
+  'projectSpace.filter.clientAria': 'Filter projects by client',
+  'projectSpace.filter.clientChip': 'Client: {client}',
+  'items.tier.filterTitle': 'Filter by {tier}',
+  'items.tier.clearFilterTitle': 'Clear {tier} filter',
+  'items.filter.moreCategories': 'More categories',
+  'items.activeFilters.aria': 'Active filters',
+  'items.activeFilters.risk': 'Risk: {value}',
+  'items.activeFilters.category': 'Category: {value}',
+  'items.activeFilters.age': 'Age: {value}',
+  'items.activeFilters.search': 'Search: {value}',
+  'items.activeFilters.sort': 'Sort: {value}',
 } as const satisfies Record<MessageKey, MessageValue>;

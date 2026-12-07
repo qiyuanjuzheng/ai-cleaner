@@ -2440,28 +2440,17 @@ button:disabled {
 }
 
 .history-chart-series {
-  animation: history-series-rise 320ms var(--ease-spring) both;
+  animation: history-series-rise var(--dur-enter) var(--ease-spring) both;
 }
 
 .history-chart-bar {
-  animation: history-bar-rise 300ms var(--ease-spring) both;
+  animation: history-bar-rise var(--dur-enter) var(--ease-spring) both;
   transition: opacity var(--dur-hover) var(--ease-standard);
 }
 
 .history-rank-bar-fill {
   transform-origin: left center;
-  transition: transform 320ms var(--ease-spring);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .history-chart-series,
-  .history-chart-bar {
-    animation: none;
-  }
-
-  .history-rank-bar-fill {
-    transition: none;
-  }
+  transition: transform var(--dur-enter) var(--ease-spring);
 }
 
 .projects-split {
@@ -2678,7 +2667,7 @@ button:disabled {
   border-radius: 9px;
   border: 1px solid var(--border-subtle);
   background: var(--card-bg);
-  transition: background-color var(--dur-hover) var(--ease-standard), border-color var(--dur-hover) var(--ease-standard);
+  transition: background-color var(--dur-hover) var(--ease-standard);
 }
 
 .project-space-client-trigger-group:hover {

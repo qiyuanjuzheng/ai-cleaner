@@ -1008,8 +1008,9 @@ describe('App integration with CoreClient', () => {
     fireEvent.click(await screen.findByTestId('open-project-sessions-btn'));
 
     await screen.findByTestId('project-space-view');
-    const clientChip = await screen.findByTestId('project-space-client-filter-chip');
-    expect(clientChip).toHaveTextContent('Codex');
+    const clientSelect = await screen.findByTestId('project-space-client-select');
+    expect(clientSelect).toHaveTextContent('Codex');
+    expect(screen.getByTestId('project-space-client-filter-chip')).toBeInTheDocument();
   });
 
   it('offers a 分类 group in the options menu that shares the category filter with the segmented control (11.3)', async () => {

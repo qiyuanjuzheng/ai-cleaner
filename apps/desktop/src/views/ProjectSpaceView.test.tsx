@@ -128,20 +128,21 @@ describe('ProjectSpaceView client filter', () => {
     expect(within(rankedList).getByText('alpha-repo')).toBeInTheDocument();
     expect(within(rankedList).queryByText('beta-repo')).not.toBeInTheDocument();
 
-    const chip = screen.getByTestId('project-space-client-filter-chip');
-    expect(chip).toHaveTextContent('Claude Code');
+    const trigger = screen.getByTestId('project-space-client-select');
+    expect(trigger).toHaveTextContent('Claude Code');
+    const clearBtn = screen.getByTestId('project-space-client-filter-chip');
 
     fireEvent.click(within(rankedList).getByText('alpha-repo'));
     await waitFor(() => expect(screen.getByText('Claude Session A')).toBeInTheDocument());
     expect(screen.queryByText('Cursor Session B')).not.toBeInTheDocument();
 
-    fireEvent.click(chip);
+    fireEvent.click(clearBtn);
     expect(onClientFilterChange).toHaveBeenCalledWith('');
     await waitFor(() => expect(within(rankedList).getByText('beta-repo')).toBeInTheDocument());
     expect(screen.getByText('Cursor Session B')).toBeInTheDocument();
   });
 
-  it('filters projects interactively via the client select dropdown', async () => {
+  it('filters projects interactively via the custom client popover menu', async () => {
     const core = createStubCore();
 
     const { container } = render(
@@ -168,11 +169,12 @@ describe('ProjectSpaceView client filter', () => {
     await waitFor(() => expect(container.querySelector('.project-space-ranked-list')).not.toBeNull());
     const rankedList = container.querySelector('.project-space-ranked-list') as HTMLElement;
     expect(within(rankedList).getByText('beta-repo')).toBeInTheDocument();
-    const select = screen.getByTestId('project-space-client-select');
-    fireEvent.change(select, { target: { value: 'claude-code' } });
+
+    fireEvent.click(screen.getByTestId('project-space-client-select'));
+    fireEvent.click(screen.getByTestId('project-space-client-option-claude-code'));
 
     expect(within(rankedList).getByText('alpha-repo')).toBeInTheDocument();
     expect(within(rankedList).queryByText('beta-repo')).not.toBeInTheDocument();
-    expect(screen.getByTestId('project-space-client-filter-chip')).toHaveTextContent('Claude Code');
+    expect(screen.getByTestId('project-space-client-select')).toHaveTextContent('Claude Code');
   });
 });

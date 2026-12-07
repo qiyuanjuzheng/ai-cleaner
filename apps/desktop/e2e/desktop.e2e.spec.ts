@@ -205,7 +205,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await page.getByTestId('nav-client-codex').click();
       await page.getByTestId('open-project-sessions-btn').click();
       await expect(page.getByTestId('project-space-view')).toBeVisible();
-      await expect(page.getByTestId('project-space-client-filter-chip')).toContainText('Codex');
+      await expect(page.getByTestId('project-space-client-select')).toContainText('Codex');
       const projectRow = page.locator('.project-space-row-header', { hasText: bridge.fixtureInfo.projectName }).first();
       await expect(projectRow).toBeVisible();
       await projectRow.click();

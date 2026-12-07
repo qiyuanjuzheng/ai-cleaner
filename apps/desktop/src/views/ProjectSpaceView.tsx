@@ -1,5 +1,6 @@
 import {
   Box,
+  Check,
   ChevronDown,
   ChevronRight,
   Folder,
@@ -154,6 +155,8 @@ export function ProjectSpaceView({
   const [clientFilter, setClientFilter] = useState<string>(
     () => initialClientId ?? cachedForCurrentScan?.clientFilter ?? ''
   );
+  const [clientMenuOpen, setClientMenuOpen] = useState(false);
+  const clientMenuWrapRef = useRef<HTMLDivElement | null>(null);
   const [searchQuery, setSearchQuery] = useState(() => cachedForCurrentScan?.search ?? '');
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_PROJECTS);
   const [detailKindFilter, setDetailKindFilter] = useState<DetailKindFilter>('all');
@@ -169,6 +172,24 @@ export function ProjectSpaceView({
   const loadedScanIdRef = useRef<string | null>(null);
 
   const isBusy = isScanning || isCleaning;
+
+  useEffect(() => {
+    if (!clientMenuOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target || clientMenuWrapRef.current?.contains(target)) return;
+      setClientMenuOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setClientMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [clientMenuOpen]);
 
   useEffect(() => {
     if (initialClientId !== null && initialClientId !== undefined) {
@@ -433,14 +454,16 @@ export function ProjectSpaceView({
   );
 
   const availableClients = useMemo(() => {
-    const ids = new Set<string>();
+    const counts = new Map<string, number>();
     for (const p of projects) {
-      for (const cid of p.clientIds ?? []) ids.add(cid);
+      for (const cid of p.clientIds ?? []) {
+        counts.set(cid, (counts.get(cid) ?? 0) + 1);
+      }
     }
-    if (clientFilter) ids.add(clientFilter);
-    return Array.from(ids)
-      .map((id) => ({ id, label: resolveClientLabel(id) }))
-      .sort((a, b) => a.label.localeCompare(b.label, locale));
+    if (clientFilter && !counts.has(clientFilter)) counts.set(clientFilter, 0);
+    return Array.from(counts.entries())
+      .map(([id, count]) => ({ id, label: resolveClientLabel(id), count }))
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, locale));
   }, [clientFilter, locale, projects, resolveClientLabel]);
 
   const applyClientFilter = useCallback(
@@ -722,22 +745,100 @@ export function ProjectSpaceView({
 
             <div className="project-space-toolbar-right">
               {availableClients.length > 0 && (
-                <div className="project-space-client-select-wrap">
-                  <select
-                    className="project-space-client-select"
-                    value={clientFilter}
-                    onChange={(e) => applyClientFilter(e.target.value)}
-                    aria-label={t('projectSpace.filter.clientAria')}
-                    data-testid="project-space-client-select"
-                  >
-                    <option value="">{t('projectSpace.filter.allClients')}</option>
-                    {availableClients.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown size={13} className="project-space-client-select-chevron" aria-hidden="true" />
+                <div className="project-space-client-dropdown" ref={clientMenuWrapRef}>
+                  <div className={`project-space-client-trigger-group ${clientFilter ? 'is-active' : ''}`}>
+                    <button
+                      type="button"
+                      className="project-space-client-trigger"
+                      aria-haspopup="listbox"
+                      aria-expanded={clientMenuOpen}
+                      aria-label={t('projectSpace.filter.clientAria')}
+                      onClick={() => setClientMenuOpen((open) => !open)}
+                      data-testid="project-space-client-select"
+                    >
+                      {clientFilter && (
+                        <ClientLogo clientId={clientFilter} effectiveTheme={effectiveTheme} size={15} />
+                      )}
+                      <span className="project-space-client-trigger-label">
+                        {clientFilter ? resolveClientLabel(clientFilter) : t('projectSpace.filter.allClients')}
+                      </span>
+                      <ChevronDown
+                        size={13}
+                        className={`project-space-client-chevron ${clientMenuOpen ? 'is-open' : ''}`}
+                        aria-hidden="true"
+                      />
+                    </button>
+                    {clientFilter && (
+                      <button
+                        type="button"
+                        className="project-space-client-clear"
+                        onClick={() => {
+                          applyClientFilter('');
+                          setClientMenuOpen(false);
+                        }}
+                        aria-label={t('projectSpace.filter.allClients')}
+                        data-testid="project-space-client-filter-chip"
+                      >
+                        <X size={12} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+
+                  {clientMenuOpen && (
+                    <div
+                      className="project-space-client-menu"
+                      role="listbox"
+                      aria-label={t('projectSpace.filter.clientAria')}
+                      data-testid="project-space-client-menu"
+                    >
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={clientFilter === ''}
+                        className={`project-space-client-option ${clientFilter === '' ? 'is-selected' : ''}`}
+                        onClick={() => {
+                          applyClientFilter('');
+                          setClientMenuOpen(false);
+                        }}
+                        data-testid="project-space-client-option-all"
+                      >
+                        <span className="project-space-client-option-main">
+                          <span className="project-space-client-option-label">{t('projectSpace.filter.allClients')}</span>
+                        </span>
+                        <span className="project-space-client-option-meta mono-num">{projects.length}</span>
+                        <span className="project-space-client-option-check" aria-hidden="true">
+                          {clientFilter === '' ? <Check size={13} /> : null}
+                        </span>
+                      </button>
+                      <div className="project-space-client-menu-sep" />
+                      {availableClients.map((c) => {
+                        const selected = clientFilter === c.id;
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            role="option"
+                            aria-selected={selected}
+                            className={`project-space-client-option ${selected ? 'is-selected' : ''}`}
+                            onClick={() => {
+                              applyClientFilter(c.id);
+                              setClientMenuOpen(false);
+                            }}
+                            data-testid={`project-space-client-option-${c.id}`}
+                          >
+                            <span className="project-space-client-option-main">
+                              <ClientLogo clientId={c.id} effectiveTheme={effectiveTheme} size={16} />
+                              <span className="project-space-client-option-label">{c.label}</span>
+                            </span>
+                            <span className="project-space-client-option-meta mono-num">{c.count}</span>
+                            <span className="project-space-client-option-check" aria-hidden="true">
+                              {selected ? <Check size={13} /> : null}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -764,20 +865,6 @@ export function ProjectSpaceView({
               </div>
             </div>
           </div>
-
-          {clientFilter && (
-            <div className="project-space-active-client">
-              <button
-                type="button"
-                className="active-filter-chip"
-                onClick={() => applyClientFilter('')}
-                data-testid="project-space-client-filter-chip"
-              >
-                <span>{t('projectSpace.filter.clientChip', { client: resolveClientLabel(clientFilter) })}</span>
-                <X size={11} aria-hidden="true" />
-              </button>
-            </div>
-          )}
 
           {/* Ranked Full-Width Project Accordion List */}
           {filteredProjects.length === 0 ? (

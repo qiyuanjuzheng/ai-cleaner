@@ -179,6 +179,7 @@ The desktop app supports **`system` (default)**, **`zh-CN`**, and **`en`** with 
 
 ## 7. Git, CI & Release Conventions
 
+- **Branch & PR workflow**: Never commit or push directly to `dev` (or `main`). Always branch off `dev` (e.g., `feat/...`, `fix/...`, `docs/...`), push the topic branch, and open a Pull Request into `dev` so CI and review run before merging.
 - **Release PR Automation** (`.github/workflows/release-pr.yml`) determines the next SemVer version from commits merged into `main`:
   - `feat!:` / `fix!:` / `BREAKING CHANGE:` / `[release:major]` → Major
   - `feat:` / `[release:minor]` → Minor

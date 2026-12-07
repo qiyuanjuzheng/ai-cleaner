@@ -19,6 +19,8 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { ClientLogo } from '../components/ClientLogo';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { EmptyState } from '../components/EmptyState';
 import { Presence, useRetainedValue } from '../components/Presence';
 import { SearchField } from '../components/SearchField';
 import { SegmentedControl } from '../components/SegmentedControl';
@@ -555,18 +557,25 @@ export function PluginsView({
 
         {activeTab === 'installed' ? (
           loadingPlugins && plugins.length === 0 ? (
-            <div className="plugins-empty-stage">
-              <RefreshCw size={20} className="spin-icon" />
-              <span>{t('common.loading')}</span>
-            </div>
+            <EmptyState
+              className="plugins-empty-stage"
+              icon={<RefreshCw size={20} className="spin-icon" />}
+              titleAs="div"
+              title={t('common.loading')}
+            />
           ) : filteredInstalledPlugins.length === 0 ? (
-            <div className="plugins-empty-stage" data-testid="plugins-empty-installed">
-              <div className="plugins-empty-icon">
-                <Puzzle size={22} />
-              </div>
-              <strong>{t(plugins.length === 0 ? 'plugins.emptyInstalled' : 'plugins.filter.empty')}</strong>
-              {clearFiltersButton}
-            </div>
+            <EmptyState
+              className="plugins-empty-stage"
+              testId="plugins-empty-installed"
+              icon={
+                <div className="plugins-empty-icon">
+                  <Puzzle size={22} />
+                </div>
+              }
+              titleAs="strong"
+              title={t(plugins.length === 0 ? 'plugins.emptyInstalled' : 'plugins.filter.empty')}
+              actions={clearFiltersButton}
+            />
           ) : (
             <div className="plugins-list" data-testid="plugins-installed-list">
               {filteredInstalledPlugins.map((plugin) => {
@@ -790,18 +799,25 @@ export function PluginsView({
           )
         ) : activeTab === 'builtin' ? (
           loadingPlugins && builtInClients.length === 0 ? (
-            <div className="plugins-empty-stage">
-              <RefreshCw size={20} className="spin-icon" />
-              <span>{t('common.loading')}</span>
-            </div>
+            <EmptyState
+              className="plugins-empty-stage"
+              icon={<RefreshCw size={20} className="spin-icon" />}
+              titleAs="div"
+              title={t('common.loading')}
+            />
           ) : filteredBuiltInClients.length === 0 ? (
-            <div className="plugins-empty-stage" data-testid="plugins-empty-builtin">
-              <div className="plugins-empty-icon">
-                <Search size={20} />
-              </div>
-              <strong>{t(categoryFilter === 'all' ? 'plugins.emptyBuiltInSearch' : 'plugins.filter.empty')}</strong>
-              {clearFiltersButton}
-            </div>
+            <EmptyState
+              className="plugins-empty-stage"
+              testId="plugins-empty-builtin"
+              icon={
+                <div className="plugins-empty-icon">
+                  <Search size={20} />
+                </div>
+              }
+              titleAs="strong"
+              title={t(categoryFilter === 'all' ? 'plugins.emptyBuiltInSearch' : 'plugins.filter.empty')}
+              actions={clearFiltersButton}
+            />
           ) : (
             <div className="plugins-list" data-testid="plugins-builtin-list">
               {filteredBuiltInClients.map((client) => {
@@ -999,23 +1015,33 @@ export function PluginsView({
             )}
 
             {loadingRegistry && !registryResponse ? (
-              <div className="plugins-empty-stage">
-                <RefreshCw size={20} className="spin-icon" />
-                <span>{t('common.loading')}</span>
-              </div>
+              <EmptyState
+                className="plugins-empty-stage"
+                icon={<RefreshCw size={20} className="spin-icon" />}
+                titleAs="div"
+                title={t('common.loading')}
+              />
             ) : registryResponse && registryResponse.registry.plugins.length === 0 ? (
-              <div className="plugins-empty-stage" data-testid="plugins-empty-community">
-                <div className="plugins-empty-icon">
-                  <Puzzle size={22} />
-                </div>
-                <strong>{t('plugins.emptyCommunity')}</strong>
-                {clearFiltersButton}
-              </div>
+              <EmptyState
+                className="plugins-empty-stage"
+                testId="plugins-empty-community"
+                icon={
+                  <div className="plugins-empty-icon">
+                    <Puzzle size={22} />
+                  </div>
+                }
+                titleAs="strong"
+                title={t('plugins.emptyCommunity')}
+                actions={clearFiltersButton}
+              />
             ) : filteredRegistryEntries.length === 0 && registryResponse ? (
-              <div className="plugins-empty-stage" data-testid="plugins-empty-search">
-                <strong>{t(categoryFilter === 'all' ? 'plugins.emptySearch' : 'plugins.filter.empty')}</strong>
-                {clearFiltersButton}
-              </div>
+              <EmptyState
+                className="plugins-empty-stage"
+                testId="plugins-empty-search"
+                titleAs="strong"
+                title={t(categoryFilter === 'all' ? 'plugins.emptySearch' : 'plugins.filter.empty')}
+                actions={clearFiltersButton}
+              />
             ) : (
               <div className="plugins-list" data-testid="plugins-community-list">
                 {filteredRegistryEntries.map((entry) => {
@@ -1133,123 +1159,78 @@ export function PluginsView({
       {/* Permission confirmation modal before Install / Update */}
       <Presence present={pendingInstall !== null}>
         {retainedInstall && (
-          <div
-            className="modal-backdrop motion-modal-backdrop"
-            onClick={() => setPendingInstall(null)}
+          <ConfirmDialog
+            panelTestId="plugin-install-modal"
+            role="dialog"
+            ariaModal
+            title={t('plugins.modal.installTitle')}
+            icon={<ShieldCheck size={18} style={{ color: 'var(--text-recommended)', flexShrink: 0 }} />}
+            description={t('plugins.modal.installDescription')}
+            confirmLabel={
+              retainedInstall.isUpdate
+                ? t('plugins.modal.confirmUpdate')
+                : t('plugins.modal.confirmInstall')
+            }
+            tone="primary"
+            cancelLabel={t('plugins.modal.cancel')}
+            cancelTestId="plugin-install-cancel-btn"
+            confirmTestId="plugin-install-confirm-btn"
+            onCancel={() => setPendingInstall(null)}
+            onConfirm={() => void handleConfirmInstall()}
           >
-            <div
-              className="modal-panel motion-modal-panel"
-              role="dialog"
-              aria-modal="true"
-              onClick={(e) => e.stopPropagation()}
-              data-testid="plugin-install-modal"
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <ShieldCheck size={18} style={{ color: 'var(--text-recommended)', flexShrink: 0 }} />
-                <h3 style={{ margin: 0, fontSize: 16 }}>{t('plugins.modal.installTitle')}</h3>
+            <div className="plugins-modal-meta-grid">
+              <div className="plugins-modal-meta-item">
+                <span className="plugins-modal-meta-label">
+                  {localizedPluginKind(retainedInstall.entry.id, retainedInstall.entry.kind)}
+                </span>
+                <span className="plugins-modal-meta-value">
+                  {retainedInstall.entry.name}{' '}
+                  <span className="mono-num">v{retainedInstall.entry.version}</span>
+                </span>
               </div>
-
-              <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-                {t('plugins.modal.installDescription')}
-              </p>
-
-              <div className="plugins-modal-meta-grid">
-                <div className="plugins-modal-meta-item">
-                  <span className="plugins-modal-meta-label">
-                    {localizedPluginKind(retainedInstall.entry.id, retainedInstall.entry.kind)}
-                  </span>
-                  <span className="plugins-modal-meta-value">
-                    {retainedInstall.entry.name}{' '}
-                    <span className="mono-num">v{retainedInstall.entry.version}</span>
-                  </span>
-                </div>
-                <div className="plugins-modal-meta-item">
-                  <span className="plugins-modal-meta-label">{t('plugins.modal.trustTierLabel')}</span>
-                  <span className="plugins-modal-meta-value">{t('plugins.trust.official')}</span>
-                </div>
-                <div className="plugins-modal-meta-item">
-                  <span className="plugins-modal-meta-label">{t('plugins.modal.platformsLabel')}</span>
-                  <span className="plugins-modal-meta-value mono-path">
-                    {retainedInstall.entry.platforms.join(', ')}
-                  </span>
-                </div>
+              <div className="plugins-modal-meta-item">
+                <span className="plugins-modal-meta-label">{t('plugins.modal.trustTierLabel')}</span>
+                <span className="plugins-modal-meta-value">{t('plugins.trust.official')}</span>
               </div>
-
-              {retainedInstall.entry.hasUninstall && (
-                <div
-                  className="plugins-notice-banner is-warn"
-                  role="alert"
-                  data-testid="plugin-install-uninstall-warning"
-                >
-                  <ShieldAlert size={16} style={{ color: 'var(--text-review)', flexShrink: 0 }} />
-                  <span>{t('plugins.modal.uninstallWarning')}</span>
-                </div>
-              )}
-
-              <div className="plugins-modal-actions">
-                <button
-                  type="button"
-                  className="btn-subtle-pill"
-                  onClick={() => setPendingInstall(null)}
-                  data-testid="plugin-install-cancel-btn"
-                >
-                  {t('plugins.modal.cancel')}
-                </button>
-                <button
-                  type="button"
-                  className="btn-glow-primary"
-                  onClick={() => void handleConfirmInstall()}
-                  data-testid="plugin-install-confirm-btn"
-                >
-                  {retainedInstall.isUpdate
-                    ? t('plugins.modal.confirmUpdate')
-                    : t('plugins.modal.confirmInstall')}
-                </button>
+              <div className="plugins-modal-meta-item">
+                <span className="plugins-modal-meta-label">{t('plugins.modal.platformsLabel')}</span>
+                <span className="plugins-modal-meta-value mono-path">
+                  {retainedInstall.entry.platforms.join(', ')}
+                </span>
               </div>
             </div>
-          </div>
+
+            {retainedInstall.entry.hasUninstall && (
+              <div
+                className="plugins-notice-banner is-warn"
+                role="alert"
+                data-testid="plugin-install-uninstall-warning"
+              >
+                <ShieldAlert size={16} style={{ color: 'var(--text-review)', flexShrink: 0 }} />
+                <span>{t('plugins.modal.uninstallWarning')}</span>
+              </div>
+            )}
+          </ConfirmDialog>
         )}
       </Presence>
 
       {/* Remove confirmation modal */}
       <Presence present={pendingRemove !== null}>
         {retainedRemove && (
-          <div
-            className="modal-backdrop motion-modal-backdrop"
-            onClick={() => setPendingRemove(null)}
-          >
-            <div
-              className="modal-panel motion-modal-panel"
-              style={{ maxWidth: 420 }}
-              role="dialog"
-              aria-modal="true"
-              onClick={(e) => e.stopPropagation()}
-              data-testid="plugin-remove-modal"
-            >
-              <h3 style={{ margin: 0, fontSize: 16 }}>{t('plugins.modal.removeTitle')}</h3>
-              <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 13 }}>
-                {t('plugins.modal.removeConfirm', { name: localizedPluginName(retainedRemove) })}
-              </p>
-              <div className="plugins-modal-actions">
-                <button
-                  type="button"
-                  className="btn-subtle-pill"
-                  onClick={() => setPendingRemove(null)}
-                  data-testid="plugin-remove-cancel-btn"
-                >
-                  {t('plugins.modal.cancel')}
-                </button>
-                <button
-                  type="button"
-                  className="btn-glow-danger"
-                  onClick={() => void handleConfirmRemove()}
-                  data-testid="plugin-remove-confirm-btn"
-                >
-                  {t('plugins.action.remove')}
-                </button>
-              </div>
-            </div>
-          </div>
+          <ConfirmDialog
+            panelTestId="plugin-remove-modal"
+            role="dialog"
+            ariaModal
+            maxWidth={420}
+            title={t('plugins.modal.removeTitle')}
+            description={t('plugins.modal.removeConfirm', { name: localizedPluginName(retainedRemove) })}
+            confirmLabel={t('plugins.action.remove')}
+            cancelLabel={t('plugins.modal.cancel')}
+            cancelTestId="plugin-remove-cancel-btn"
+            confirmTestId="plugin-remove-confirm-btn"
+            onCancel={() => setPendingRemove(null)}
+            onConfirm={() => void handleConfirmRemove()}
+          />
         )}
       </Presence>
     </div>

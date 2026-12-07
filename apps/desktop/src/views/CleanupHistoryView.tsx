@@ -20,6 +20,7 @@ import { clientAccentById, RECOMMENDATION_FILL, RECOMMENDATION_TEXT } from '../l
 import type { CleanupHistoryRecordDTO, PlatformKind } from '../rpc/types';
 import { BadgePill } from '../components/BadgePill';
 import { ClientLogo } from '../components/ClientLogo';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Presence } from '../components/Presence';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { useRowExitAnimation } from '../lib/useRowExitAnimation';
@@ -619,31 +620,19 @@ export function CleanupHistoryView({
       </div>
 
       <Presence present={confirmClearOpen}>
-        <div className="modal-backdrop motion-modal-backdrop" onClick={() => setConfirmClearOpen(false)}>
-          <div className="modal-panel motion-modal-panel" style={{ maxWidth: 400 }} onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ margin: 0, fontSize: 16 }}>{t('history.clearDialogTitle')}</h3>
-            <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 13 }}>
-              {t('history.clearDialogBody', { trash })}
-            </p>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <button type="button" className="btn-subtle-pill" onClick={() => setConfirmClearOpen(false)}>
-                {t('common.cancel')}
-              </button>
-              <button
-                type="button"
-                className="btn-glow-danger"
-                onClick={() => {
-                  resetExits();
-                  setConfirmClearOpen(false);
-                  void onClearAll();
-                }}
-                data-testid="confirm-clear-history-btn"
-              >
-                {t('history.clearDialogConfirm')}
-              </button>
-            </div>
-          </div>
-        </div>
+        <ConfirmDialog
+          title={t('history.clearDialogTitle')}
+          description={t('history.clearDialogBody', { trash })}
+          maxWidth={400}
+          confirmLabel={t('history.clearDialogConfirm')}
+          confirmTestId="confirm-clear-history-btn"
+          onCancel={() => setConfirmClearOpen(false)}
+          onConfirm={() => {
+            resetExits();
+            setConfirmClearOpen(false);
+            void onClearAll();
+          }}
+        />
       </Presence>
     </div>
   );

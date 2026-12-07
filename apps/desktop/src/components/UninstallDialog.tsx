@@ -36,6 +36,7 @@ import type {
   UninstallPreviewResponse,
   UninstallTier,
 } from '../rpc/types';
+import { ModalFrame } from './ModalFrame';
 import type { PresenceInjectedProps } from './Presence';
 
 interface UninstallDialogProps extends PresenceInjectedProps {
@@ -199,20 +200,15 @@ export function UninstallDialog({
   const localizedWarnings = plan ? localizeUninstallWarnings(plan, translator) : [];
 
   return (
-    <div
-      className="modal-backdrop motion-modal-backdrop"
-      onClick={() => !isExecuting && onClose(didUninstall)}
-      data-testid="uninstall-dialog"
+    <ModalFrame
+      backdropTestId="uninstall-dialog"
+      onBackdropClick={() => !isExecuting && onClose(didUninstall)}
+      maxWidth={560}
       data-state={dataState}
       onAnimationEnd={onAnimationEnd}
     >
-      <div
-        className="modal-panel motion-modal-panel"
-        style={{ maxWidth: 560 }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+      {/* Header */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <div
             style={{
               width: 46,
@@ -830,7 +826,6 @@ export function UninstallDialog({
             </div>
           </>
         )}
-      </div>
-    </div>
+    </ModalFrame>
   );
 }

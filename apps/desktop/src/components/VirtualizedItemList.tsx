@@ -15,6 +15,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import type { CSSProperties, ReactNode } from 'react';
 import { BadgePill } from './BadgePill';
 import { CheckControl } from './CheckControl';
+import { EmptyState } from './EmptyState';
 import { MiddleEllipsisPath } from './MiddleEllipsisPath';
 import { Presence, useRetainedValue } from './Presence';
 import { localizeItem, useI18n } from '../i18n';
@@ -464,23 +465,26 @@ export function VirtualizedItemList({
     return (
       <div ref={scrollRef} className="page-scroll virtual-list-viewport">
         {stickyHeader}
-        <div className="hero-center-stage" data-testid="empty-items-state">
-          {hasActiveFilters ? (
-            <>
-              <h3 style={{ margin: 0, fontSize: 16 }}>{t('items.empty.noMatchesTitle')}</h3>
-              <p style={{ margin: 0, color: 'var(--text-secondary)' }}>{t('items.empty.noMatchesHint')}</p>
+        <EmptyState
+          testId="empty-items-state"
+          titleStyle={{ margin: 0, fontSize: 16 }}
+          title={
+            hasActiveFilters ? t('items.empty.noMatchesTitle') : t('items.empty.noItemsTitle')
+          }
+          description={
+            hasActiveFilters
+              ? t('items.empty.noMatchesHint')
+              : excludedCount > 0
+                ? t('items.empty.excludedSkipped', { count: excludedCount })
+                : undefined
+          }
+          descriptionStyle={{ color: 'var(--text-secondary)' }}
+          actions={
+            hasActiveFilters ? (
               <button type="button" className="btn-glow-primary" onClick={onResetFilters}>
                 {t('items.resetFilters')}
               </button>
-            </>
-          ) : (
-            <>
-              <h3 style={{ margin: 0, fontSize: 16 }}>{t('items.empty.noItemsTitle')}</h3>
-              {excludedCount > 0 && (
-                <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
-                  {t('items.empty.excludedSkipped', { count: excludedCount })}
-                </p>
-              )}
+            ) : (
               <div style={{ display: 'flex', gap: 10 }}>
                 <button type="button" className="btn-subtle-pill" onClick={onRescan}>
                   {t('toolbar.rescan')}
@@ -491,9 +495,9 @@ export function VirtualizedItemList({
                   </button>
                 )}
               </div>
-            </>
-          )}
-        </div>
+            )
+          }
+        />
       </div>
     );
   }

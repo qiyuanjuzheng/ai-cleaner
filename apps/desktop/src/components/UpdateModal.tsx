@@ -1,5 +1,6 @@
 import { Download, ExternalLink, Loader2, RefreshCw } from 'lucide-react';
 import { useI18n } from '../i18n';
+import { ModalFrame } from './ModalFrame';
 import type { PresenceInjectedProps } from './Presence';
 
 export interface ReleaseNoteDTO {
@@ -83,19 +84,14 @@ export function UpdateModal({
   const { t } = useI18n();
   const busy = isInstalling;
   return (
-    <div
-      className="modal-backdrop motion-modal-backdrop"
-      onClick={() => !busy && onClose()}
-      data-testid="update-modal"
+    <ModalFrame
+      backdropTestId="update-modal"
+      onBackdropClick={() => !busy && onClose()}
+      panelStyle={{ overflow: 'hidden' }}
       data-state={dataState}
       onAnimationEnd={onAnimationEnd}
     >
-      <div
-        className="modal-panel motion-modal-panel"
-        onClick={(e) => e.stopPropagation()}
-        style={{ overflow: 'hidden' }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 13, flexShrink: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 13, flexShrink: 0 }}>
           <div
             style={{
               width: 42,
@@ -200,7 +196,6 @@ export function UpdateModal({
             {busy ? t('updateModal.installing') : info.manualDownload ? t('updateModal.openDownload') : t('updateModal.downloadAndInstall')}
           </button>
         </div>
-      </div>
-    </div>
+    </ModalFrame>
   );
 }

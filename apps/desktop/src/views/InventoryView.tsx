@@ -26,6 +26,7 @@ import {
   useState,
 } from 'react';
 import { ClientLogo } from '../components/ClientLogo';
+import { EmptyState } from '../components/EmptyState';
 import { MiddleEllipsisPath } from '../components/MiddleEllipsisPath';
 import { Presence } from '../components/Presence';
 import { SegmentedControl } from '../components/SegmentedControl';
@@ -1371,17 +1372,25 @@ export function InventoryView({
       </div>
 
       {loading && !data ? (
-        <div className="inventory-empty-stage" data-testid="inventory-loading">
-          <RefreshCw size={24} className="inventory-spin" style={{ color: 'var(--chart-4)' }} />
-          <p className="inventory-empty-hint">{t('inventory.loading')}</p>
-        </div>
+        <EmptyState
+          className="inventory-empty-stage"
+          testId="inventory-loading"
+          icon={<RefreshCw size={24} className="inventory-spin" style={{ color: 'var(--chart-4)' }} />}
+          description={t('inventory.loading')}
+          descriptionClassName="inventory-empty-hint"
+        />
       ) : activeTab === 'mcp' ? (
         mcpServers.length === 0 ? (
-          <div className="inventory-empty-stage" data-testid="inventory-mcp-empty">
-            <Server size={30} style={{ color: 'var(--chart-4)' }} />
-            <h2 className="inventory-empty-title">{t('inventory.mcp.emptyTitle')}</h2>
-            <p className="inventory-empty-hint">{t('inventory.mcp.emptyHint')}</p>
-          </div>
+          <EmptyState
+            className="inventory-empty-stage"
+            testId="inventory-mcp-empty"
+            icon={<Server size={30} style={{ color: 'var(--chart-4)' }} />}
+            titleAs="h2"
+            titleClassName="inventory-empty-title"
+            title={t('inventory.mcp.emptyTitle')}
+            description={t('inventory.mcp.emptyHint')}
+            descriptionClassName="inventory-empty-hint"
+          />
         ) : (
           <div className="inventory-mcp-layout">
             <div className="inventory-list-pane">
@@ -1397,27 +1406,39 @@ export function InventoryView({
           </div>
         )
       ) : allRows.length === 0 ? (
-        <div className="inventory-empty-stage" data-testid="inventory-empty-skills">
-          <Blocks size={28} style={{ color: 'var(--text-tertiary)' }} />
-          <h2 className="inventory-empty-title">{t('inventory.empty.skillsTitle')}</h2>
-          <p className="inventory-empty-hint">{t('inventory.empty.skillsHint')}</p>
-        </div>
+        <EmptyState
+          className="inventory-empty-stage"
+          testId="inventory-empty-skills"
+          icon={<Blocks size={28} style={{ color: 'var(--text-tertiary)' }} />}
+          titleAs="h2"
+          titleClassName="inventory-empty-title"
+          title={t('inventory.empty.skillsTitle')}
+          description={t('inventory.empty.skillsHint')}
+          descriptionClassName="inventory-empty-hint"
+        />
       ) : filteredRows.length === 0 ? (
-        <div className="inventory-empty-stage" data-testid="inventory-empty-matches">
-          <Search size={26} style={{ color: 'var(--text-tertiary)' }} />
-          <h2 className="inventory-empty-title">{t('inventory.empty.noMatchesTitle')}</h2>
-          <p className="inventory-empty-hint">{t('inventory.empty.noMatchesHint')}</p>
-          {hasActiveFilters ? (
-            <button
-              type="button"
-              className="btn-subtle-pill"
-              onClick={resetFilters}
-              data-testid="inventory-reset-filters"
-            >
-              {t('inventory.resetFilters')}
-            </button>
-          ) : null}
-        </div>
+        <EmptyState
+          className="inventory-empty-stage"
+          testId="inventory-empty-matches"
+          icon={<Search size={26} style={{ color: 'var(--text-tertiary)' }} />}
+          titleAs="h2"
+          titleClassName="inventory-empty-title"
+          title={t('inventory.empty.noMatchesTitle')}
+          description={t('inventory.empty.noMatchesHint')}
+          descriptionClassName="inventory-empty-hint"
+          actions={
+            hasActiveFilters ? (
+              <button
+                type="button"
+                className="btn-subtle-pill"
+                onClick={resetFilters}
+                data-testid="inventory-reset-filters"
+              >
+                {t('inventory.resetFilters')}
+              </button>
+            ) : undefined
+          }
+        />
       ) : (
         <div className="inventory-body">
           <div className="inventory-list-pane">

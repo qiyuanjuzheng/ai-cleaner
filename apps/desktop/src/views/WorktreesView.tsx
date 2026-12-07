@@ -14,6 +14,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckControl } from '../components/CheckControl';
 import { ClientLogo } from '../components/ClientLogo';
+import { EmptyState } from '../components/EmptyState';
 import { SearchField } from '../components/SearchField';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { useI18n } from '../i18n';
@@ -552,51 +553,73 @@ export function WorktreesView({
 
       <div className="worktrees-body">
         {showPreScan ? (
-          <div className="worktrees-empty-card" data-testid="worktrees-empty-prescan">
-            <GitBranch size={28} style={{ color: 'var(--cat-sessions)' }} />
-            <div className="worktrees-empty-title">{t('worktrees.empty.preScan')}</div>
-            <button type="button" className="btn-glow-primary" onClick={onStartScan}>
-              <Sparkles size={14} />
-              <span>{t('worktrees.action.startScan')}</span>
-            </button>
-          </div>
+          <EmptyState
+            className="worktrees-empty-card"
+            testId="worktrees-empty-prescan"
+            icon={<GitBranch size={28} style={{ color: 'var(--cat-sessions)' }} />}
+            titleAs="div"
+            titleClassName="worktrees-empty-title"
+            title={t('worktrees.empty.preScan')}
+            actions={
+              <button type="button" className="btn-glow-primary" onClick={onStartScan}>
+                <Sparkles size={14} />
+                <span>{t('worktrees.action.startScan')}</span>
+              </button>
+            }
+          />
         ) : showScanning ? (
-          <div className="worktrees-empty-card" data-testid="worktrees-scanning">
-            <GitBranch size={26} style={{ color: 'var(--cat-sessions)' }} />
-            <div className="worktrees-empty-title">{t('worktrees.empty.scanning')}</div>
-          </div>
+          <EmptyState
+            className="worktrees-empty-card"
+            testId="worktrees-scanning"
+            icon={<GitBranch size={26} style={{ color: 'var(--cat-sessions)' }} />}
+            titleAs="div"
+            titleClassName="worktrees-empty-title"
+            title={t('worktrees.empty.scanning')}
+          />
         ) : showEmptyFound ? (
-          <div className="worktrees-empty-card" data-testid="worktrees-empty-none">
-            <GitBranch size={28} style={{ color: 'var(--text-tertiary)' }} />
-            <div className="worktrees-empty-title">{t('worktrees.empty.noneFound')}</div>
-            <button
-              type="button"
-              className="toolbar-btn"
-              onClick={() => setFoldersOpen(true)}
-              data-testid="worktrees-empty-add-folder"
-            >
-              <FolderPlus size={14} />
-              <span>{t('worktrees.action.addFolder')}</span>
-            </button>
-          </div>
-        ) : showNoMatches ? (
-          <div className="worktrees-empty-card" data-testid="worktrees-empty-nomatch">
-            <Search size={24} style={{ color: 'var(--text-tertiary)' }} />
-            <div className="worktrees-empty-title">{t('worktrees.empty.noMatches')}</div>
-            {hasActiveFilters && (
+          <EmptyState
+            className="worktrees-empty-card"
+            testId="worktrees-empty-none"
+            icon={<GitBranch size={28} style={{ color: 'var(--text-tertiary)' }} />}
+            titleAs="div"
+            titleClassName="worktrees-empty-title"
+            title={t('worktrees.empty.noneFound')}
+            actions={
               <button
                 type="button"
                 className="toolbar-btn"
-                onClick={() => {
-                  setClientFilter(null);
-                  setStatusFilter('all');
-                  setSearch('');
-                }}
+                onClick={() => setFoldersOpen(true)}
+                data-testid="worktrees-empty-add-folder"
               >
-                {t('worktrees.empty.resetFilters')}
+                <FolderPlus size={14} />
+                <span>{t('worktrees.action.addFolder')}</span>
               </button>
-            )}
-          </div>
+            }
+          />
+        ) : showNoMatches ? (
+          <EmptyState
+            className="worktrees-empty-card"
+            testId="worktrees-empty-nomatch"
+            icon={<Search size={24} style={{ color: 'var(--text-tertiary)' }} />}
+            titleAs="div"
+            titleClassName="worktrees-empty-title"
+            title={t('worktrees.empty.noMatches')}
+            actions={
+              hasActiveFilters ? (
+                <button
+                  type="button"
+                  className="toolbar-btn"
+                  onClick={() => {
+                    setClientFilter(null);
+                    setStatusFilter('all');
+                    setSearch('');
+                  }}
+                >
+                  {t('worktrees.empty.resetFilters')}
+                </button>
+              ) : undefined
+            }
+          />
         ) : (
           <div ref={listScrollRef} className="worktrees-list-scroll" data-testid="worktrees-list">
             <div

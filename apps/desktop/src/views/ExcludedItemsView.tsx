@@ -12,6 +12,7 @@ import { useRowExitAnimation } from '../lib/useRowExitAnimation';
 import type { ExcludedItemRecordDTO, PlatformKind } from '../rpc/types';
 import { BadgePill } from '../components/BadgePill';
 import { ClientLogo } from '../components/ClientLogo';
+import { EmptyState } from '../components/EmptyState';
 import { SearchField } from '../components/SearchField';
 
 interface ExcludedItemsViewProps {
@@ -126,33 +127,37 @@ export function ExcludedItemsView({
       </div>
 
       {records.length === 0 ? (
-        <div className="hero-center-stage" data-testid="excluded-empty-state">
-          <div
-            style={{
-              width: 54,
-              height: 54,
-              borderRadius: '50%',
-              background: 'color-mix(in srgb, var(--fill-excluded) 14%, transparent)',
-              color: EXCLUDED_ACCENT_TEXT,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <EyeOff size={22} />
-          </div>
-          <h3 style={{ margin: 0 }}>{t('excluded.empty')}</h3>
-          <p style={{ margin: 0, maxWidth: 400, textAlign: 'center', color: 'var(--text-secondary)' }}>
-            {t('excluded.emptyHint')}
-          </p>
-        </div>
+        <EmptyState
+          testId="excluded-empty-state"
+          icon={
+            <div
+              style={{
+                width: 54,
+                height: 54,
+                borderRadius: '50%',
+                background: 'color-mix(in srgb, var(--fill-excluded) 14%, transparent)',
+                color: EXCLUDED_ACCENT_TEXT,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <EyeOff size={22} />
+            </div>
+          }
+          title={t('excluded.empty')}
+          description={t('excluded.emptyHint')}
+          descriptionStyle={{ maxWidth: 400, textAlign: 'center', color: 'var(--text-secondary)' }}
+        />
       ) : filtered.length === 0 ? (
-        <div className="hero-center-stage">
-          <h3 style={{ margin: 0 }}>{t('excluded.noMatches')}</h3>
-          <button type="button" className="btn-glow-primary" onClick={() => setSearch('')}>
-            {t('items.clearSearchAria')}
-          </button>
-        </div>
+        <EmptyState
+          title={t('excluded.noMatches')}
+          actions={
+            <button type="button" className="btn-glow-primary" onClick={() => setSearch('')}>
+              {t('items.clearSearchAria')}
+            </button>
+          }
+        />
       ) : (
         <div style={{ padding: '0 20px 24px' }}>
           <div className="glass-card" style={{ overflow: 'hidden' }}>

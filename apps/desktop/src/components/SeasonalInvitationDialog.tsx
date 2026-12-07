@@ -3,6 +3,7 @@ import type { CSSProperties, KeyboardEvent } from 'react';
 import { useI18n } from '../i18n';
 import { KIROWEEN_THEME } from '../lib/themes';
 import { KIRO_MARK_BODY_PATH, KIRO_MARK_EYES, KIRO_MARK_VIEWBOX_ATTR } from './decorations/ghost';
+import { ModalFrame } from './ModalFrame';
 import type { PresenceInjectedProps } from './Presence';
 
 interface SeasonalInvitationDialogProps extends PresenceInjectedProps {
@@ -83,31 +84,27 @@ export function SeasonalInvitationDialog({
   const { accent, canvas } = KIROWEEN_THEME.preview;
 
   return (
-    <div
-      className="modal-backdrop motion-modal-backdrop"
-      onClick={() => {
+    <ModalFrame
+      backdropTestId="seasonal-invitation-dialog"
+      onBackdropClick={() => {
         if (!closing) onDismiss();
       }}
-      onKeyDown={handleKeyDown}
-      data-testid="seasonal-invitation-dialog"
+      onBackdropKeyDown={handleKeyDown}
+      panelRef={panelRef}
+      role="dialog"
+      ariaModal
+      ariaLabelledBy={titleId}
+      ariaDescribedBy={descId}
+      maxWidth={400}
+      panelStyle={{ alignItems: 'center', textAlign: 'center' }}
       data-state={dataState}
       onAnimationEnd={onAnimationEnd}
     >
       <div
-        ref={panelRef}
-        className="modal-panel motion-modal-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={descId}
-        style={{ maxWidth: 400, alignItems: 'center', textAlign: 'center' }}
-        onClick={(e) => e.stopPropagation()}
+        className="seasonal-emblem-stage"
+        aria-hidden="true"
+        style={{ '--seasonal-accent': accent } as CSSProperties}
       >
-        <div
-          className="seasonal-emblem-stage"
-          aria-hidden="true"
-          style={{ '--seasonal-accent': accent } as CSSProperties}
-        >
           <span className="seasonal-emblem-aura" />
           <span className="seasonal-sparkle sp-a" />
           <span className="seasonal-sparkle sp-b" />
@@ -151,7 +148,6 @@ export function SeasonalInvitationDialog({
             {t('theme.invitation.try')}
           </button>
         </div>
-      </div>
-    </div>
+    </ModalFrame>
   );
 }

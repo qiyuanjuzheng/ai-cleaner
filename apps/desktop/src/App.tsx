@@ -5,6 +5,7 @@ import type { AppExtensions, AppSelection } from './appExtensions';
 import { AuroraBackdrop } from './components/AuroraBackdrop';
 import { BottomActionBar } from './components/BottomActionBar';
 import { resolveCelebration } from './components/CelebrationBurst';
+import { EmptyState } from './components/EmptyState';
 import { FullTitleModal } from './components/FullTitleModal';
 import { Presence, useRetainedValue } from './components/Presence';
 import { RiskConfirmDialog } from './components/RiskConfirmDialog';
@@ -1727,7 +1728,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
             key={viewKey}
             fallback={
               <div className="detail-view">
-                <div className="hero-center-stage" role="status">{t('common.loading')}</div>
+                <EmptyState role="status" titleAs="div" title={t('common.loading')} />
               </div>
             }
           >

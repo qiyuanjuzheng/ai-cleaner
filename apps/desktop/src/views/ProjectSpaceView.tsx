@@ -14,6 +14,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { ClientLogo } from '../components/ClientLogo';
+import { EmptyState } from '../components/EmptyState';
 import { SearchField } from '../components/SearchField';
 import { useI18n } from '../i18n';
 import { localizeClientName as localizeClientNameWithT, localizeItem } from '../i18n/dtoLocalizers';
@@ -551,41 +552,57 @@ export function ProjectSpaceView({
       </header>
 
       {showPreScan ? (
-        <div className="project-space-empty" data-testid="project-space-pre-scan">
-          <FolderGit2 size={32} style={{ color: 'var(--cat-sessions)' }} aria-hidden="true" />
-          <h2>{t('projectSpace.empty.preScanTitle')}</h2>
-          <p>{t('projectSpace.empty.preScanHint')}</p>
-          <div className="project-space-empty-actions">
-            <button
-              type="button"
-              className="btn-glow-primary"
-              onClick={onStartScan}
-              data-testid="project-space-start-scan-btn"
-            >
-              {t('worktrees.action.startScan')}
-            </button>
-          </div>
-        </div>
+        <EmptyState
+          className="project-space-empty"
+          testId="project-space-pre-scan"
+          icon={<FolderGit2 size={32} style={{ color: 'var(--cat-sessions)' }} aria-hidden="true" />}
+          titleAs="h2"
+          title={t('projectSpace.empty.preScanTitle')}
+          description={t('projectSpace.empty.preScanHint')}
+          actions={
+            <div className="project-space-empty-actions">
+              <button
+                type="button"
+                className="btn-glow-primary"
+                onClick={onStartScan}
+                data-testid="project-space-start-scan-btn"
+              >
+                {t('worktrees.action.startScan')}
+              </button>
+            </div>
+          }
+        />
       ) : showScanning ? (
-        <div className="project-space-empty" data-testid="project-space-scanning">
-          <p>{t('projectSpace.empty.scanning')}</p>
-        </div>
+        <EmptyState
+          className="project-space-empty"
+          testId="project-space-scanning"
+          titleAs="p"
+          title={t('projectSpace.empty.scanning')}
+        />
       ) : showLoadingProjects ? (
-        <div className="project-space-empty" data-testid="project-space-loading">
-          <p>{t('projectSpace.loadingItems')}</p>
-        </div>
+        <EmptyState
+          className="project-space-empty"
+          testId="project-space-loading"
+          titleAs="p"
+          title={t('projectSpace.loadingItems')}
+        />
       ) : showEmptyFound ? (
-        <div className="project-space-empty" data-testid="project-space-empty">
-          <FolderGit2 size={30} style={{ color: 'var(--text-tertiary)' }} aria-hidden="true" />
-          <h2>{t('projectSpace.empty.noneFoundTitle')}</h2>
-          <p>{t('projectSpace.empty.noneFoundHint')}</p>
-          <div className="project-space-empty-actions">
-            <button type="button" className="toolbar-btn" onClick={onOpenAllWorktrees}>
-              <GitBranch size={14} />
-              <span>{t('projectSpace.allWorktrees')}</span>
-            </button>
-          </div>
-        </div>
+        <EmptyState
+          className="project-space-empty"
+          testId="project-space-empty"
+          icon={<FolderGit2 size={30} style={{ color: 'var(--text-tertiary)' }} aria-hidden="true" />}
+          titleAs="h2"
+          title={t('projectSpace.empty.noneFoundTitle')}
+          description={t('projectSpace.empty.noneFoundHint')}
+          actions={
+            <div className="project-space-empty-actions">
+              <button type="button" className="toolbar-btn" onClick={onOpenAllWorktrees}>
+                <GitBranch size={14} />
+                <span>{t('projectSpace.allWorktrees')}</span>
+              </button>
+            </div>
+          }
+        />
       ) : (
         <div className="page-scroll project-space-body" data-testid="project-space-list">
           {/* Global Space Capacity Strip */}
@@ -686,10 +703,13 @@ export function ProjectSpaceView({
 
           {/* Ranked Full-Width Project Accordion List */}
           {filteredProjects.length === 0 ? (
-            <div className="project-space-empty" data-testid="project-space-no-matches">
-              <h2>{t('projectSpace.empty.noMatchesTitle')}</h2>
-              <p>{t('projectSpace.empty.noMatchesHint')}</p>
-            </div>
+            <EmptyState
+              className="project-space-empty"
+              testId="project-space-no-matches"
+              titleAs="h2"
+              title={t('projectSpace.empty.noMatchesTitle')}
+              description={t('projectSpace.empty.noMatchesHint')}
+            />
           ) : (
             <div className="project-space-ranked-list">
               {visibleProjects.map((project) => {

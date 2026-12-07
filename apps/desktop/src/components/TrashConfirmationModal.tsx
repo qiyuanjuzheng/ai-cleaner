@@ -6,6 +6,7 @@ import { RECOMMENDATION_FILL, RECOMMENDATION_TEXT } from '../lib/theme';
 import type { CleanableItemDTO, PlatformKind, TrashPreviewResponse } from '../rpc/types';
 import { BadgePill } from './BadgePill';
 import { CheckControl } from './CheckControl';
+import { ModalFrame } from './ModalFrame';
 import type { PresenceInjectedProps } from './Presence';
 
 interface TrashConfirmationModalProps extends PresenceInjectedProps {
@@ -60,15 +61,13 @@ export function TrashConfirmationModal({
   const canConfirm = !isExecuting && preview.items.length > 0 && (!preview.hasNotRecommended || acknowledgedRisk);
 
   return (
-    <div
-      className="modal-backdrop motion-modal-backdrop"
-      onClick={() => !isExecuting && onCancel()}
-      data-testid="trash-confirm-modal"
+    <ModalFrame
+      backdropTestId="trash-confirm-modal"
+      onBackdropClick={() => !isExecuting && onCancel()}
       data-state={dataState}
       onAnimationEnd={onAnimationEnd}
     >
-      <div className="modal-panel motion-modal-panel" onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <div
             style={{
               width: 46,
@@ -291,7 +290,6 @@ export function TrashConfirmationModal({
             <span>{isExecuting ? t('trashModal.executing', { trash }) : t('trashModal.confirm', { trash })}</span>
           </button>
         </div>
-      </div>
-    </div>
+    </ModalFrame>
   );
 }

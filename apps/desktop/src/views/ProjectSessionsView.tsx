@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckControl } from '../components/CheckControl';
+import { EmptyState } from '../components/EmptyState';
 import { Presence } from '../components/Presence';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { localizeClientName, localizeItem, useI18n } from '../i18n';
@@ -158,24 +159,31 @@ export function ProjectSessionsView({
 
   if (!scanId) {
     return (
-      <div className="hero-center-stage" data-testid="projects-empty-noscan">
-        <h3 style={{ margin: 0 }}>{t('projects.heading')}</h3>
-        <p style={{ margin: 0, color: 'var(--text-secondary)' }}>{t('projects.preScanHint')}</p>
-        <button type="button" className="btn-glow-primary" onClick={onStartScan}>
-          {t('hero.ready.cta')}
-        </button>
-      </div>
+      <EmptyState
+        testId="projects-empty-noscan"
+        title={t('projects.heading')}
+        description={t('projects.preScanHint')}
+        descriptionStyle={{ color: 'var(--text-secondary)' }}
+        actions={
+          <button type="button" className="btn-glow-primary" onClick={onStartScan}>
+            {t('hero.ready.cta')}
+          </button>
+        }
+      />
     );
   }
 
   if (projects.length === 0) {
     return (
-      <div className="hero-center-stage" data-testid="projects-empty">
-        <h3 style={{ margin: 0 }}>{t('projects.emptyClient')}</h3>
-        <button type="button" className="btn-subtle-pill" onClick={onBackToClient}>
-          {t('projects.backToItems')}
-        </button>
-      </div>
+      <EmptyState
+        testId="projects-empty"
+        title={t('projects.emptyClient')}
+        actions={
+          <button type="button" className="btn-subtle-pill" onClick={onBackToClient}>
+            {t('projects.backToItems')}
+          </button>
+        }
+      />
     );
   }
 
@@ -377,11 +385,12 @@ export function ProjectSessionsView({
 
             <div style={{ padding: '6px 14px 110px' }}>
               {loading && sessions.length === 0 ? (
-                <div className="hero-center-stage">{t('projects.loadingSessions')}</div>
+                <EmptyState titleAs="div" title={t('projects.loadingSessions')} />
               ) : sessions.length === 0 ? (
-                <div className="hero-center-stage">
-                  {ageFilter === 'all' ? t('projects.noSessions') : t('projects.noSessions90d')}
-                </div>
+                <EmptyState
+                  titleAs="div"
+                  title={ageFilter === 'all' ? t('projects.noSessions') : t('projects.noSessions90d')}
+                />
               ) : (
                 <div style={{ position: 'relative', width: '100%', height: sessionsVirtualizer.getTotalSize() }}>
                   {sessionsVirtualizer.getVirtualItems().map((vRow) => {

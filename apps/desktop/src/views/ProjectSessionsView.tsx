@@ -197,7 +197,7 @@ export function ProjectSessionsView({
   }
 
   const bulkSelectableSessions = sessions.filter((s) => s.bulkSelectable && !s.hardProtectionReason);
-  const localizedClientLabel = client ? localizeClientName(client.id, client.name, t) : '';
+  const localizedClientLabel = client ? localizeClientName(client.id, client.name, t, locale) : '';
 
   return (
     <div className="projects-split" data-testid="project-sessions-view">

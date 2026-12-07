@@ -102,7 +102,7 @@ export function ExcludedItemsView({
     const q = search.trim().toLowerCase();
     if (!q) return records;
     return records.filter((rec) => {
-      const clientLabel = localizeClientName(rec.clientID, rec.clientName, t);
+      const clientLabel = localizeClientName(rec.clientID, rec.clientName, t, locale);
       return (
         rec.displayName.toLowerCase().includes(q) ||
         rec.clientName.toLowerCase().includes(q) ||
@@ -217,7 +217,7 @@ export function ExcludedItemsView({
             {filtered.map((rec, idx) => {
               const exists = statuses[rec.id] !== false;
               const catColor = CATEGORY_COLORS[rec.category];
-              const clientLabel = localizeClientName(rec.clientID, rec.clientName, t);
+              const clientLabel = localizeClientName(rec.clientID, rec.clientName, t, locale);
               return (
                 <div
                   key={rec.id}

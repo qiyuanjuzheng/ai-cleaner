@@ -47,6 +47,7 @@ public struct CategoryCleanupDelta: Identifiable, Codable, Hashable, Sendable {
 public enum CleanupOperationKind: String, Codable, Hashable, Sendable {
     case cleanup
     case uninstall
+    case devCache
 }
 
 /// 单次成功移入系统废纸篓的历史清理记录

@@ -20,6 +20,9 @@ public struct DevCacheCandidateSpec: Identifiable, Hashable, Sendable {
     public let pruneArguments: [String]
     public let processNames: [String]
     public let preservedEnvKeys: [String]
+    /// Raw environment override or probed path string before URL normalization, preserved so
+    /// `DevCacheScanner` can reject relative paths or `..` traversal segments.
+    public let rawEnvPath: String?
 
     public var commandPreview: String? {
         guard actionKind == .cliPrune, let executableName, !pruneArguments.isEmpty else {
@@ -42,7 +45,8 @@ public struct DevCacheCandidateSpec: Identifiable, Hashable, Sendable {
         executableName: String? = nil,
         pruneArguments: [String] = [],
         processNames: [String] = [],
-        preservedEnvKeys: [String] = []
+        preservedEnvKeys: [String] = [],
+        rawEnvPath: String? = nil
     ) {
         self.id = id
         self.toolID = toolID
@@ -58,6 +62,7 @@ public struct DevCacheCandidateSpec: Identifiable, Hashable, Sendable {
         self.pruneArguments = pruneArguments
         self.processNames = processNames
         self.preservedEnvKeys = preservedEnvKeys
+        self.rawEnvPath = rawEnvPath
     }
 }
 
@@ -86,6 +91,7 @@ public enum DevCacheCatalog {
         var specs: [DevCacheCandidateSpec] = []
 
         // 1. uv (cliPrune)
+        let uvResolved = resolveUvCacheURL(platform: platform)
         specs.append(
             DevCacheCandidateSpec(
                 id: "devcache:uv:cache",
@@ -93,16 +99,18 @@ public enum DevCacheCatalog {
                 toolName: "uv",
                 ecosystem: .python,
                 scope: .globalCache,
-                cacheURL: resolveUvCacheURL(platform: platform),
+                cacheURL: uvResolved.url,
                 actionKind: .cliPrune,
                 executableName: "uv",
                 pruneArguments: ["cache", "prune"],
                 processNames: ["uv"],
-                preservedEnvKeys: ["UV_CACHE_DIR", "XDG_CACHE_HOME", "LOCALAPPDATA"]
+                preservedEnvKeys: ["UV_CACHE_DIR", "XDG_CACHE_HOME", "LOCALAPPDATA"],
+                rawEnvPath: uvResolved.rawEnvPath
             )
         )
 
         // 2. pnpm (cliPrune)
+        let pnpmResolved = resolvePnpmStoreURL(platform: platform, launcher: launcher)
         specs.append(
             DevCacheCandidateSpec(
                 id: "devcache:pnpm:store",
@@ -110,17 +118,19 @@ public enum DevCacheCatalog {
                 toolName: "pnpm",
                 ecosystem: .javascript,
                 scope: .globalCache,
-                cacheURL: resolvePnpmStoreURL(platform: platform, launcher: launcher),
+                cacheURL: pnpmResolved.url,
                 actionKind: .cliPrune,
                 executableName: "pnpm",
                 pruneArguments: ["store", "prune"],
                 processNames: ["pnpm"],
-                preservedEnvKeys: ["PNPM_STORE_DIR", "PNPM_HOME", "XDG_DATA_HOME", "LOCALAPPDATA"]
+                preservedEnvKeys: ["PNPM_STORE_DIR", "PNPM_HOME", "XDG_DATA_HOME", "LOCALAPPDATA"],
+                rawEnvPath: pnpmResolved.rawEnvPath
             )
         )
 
         // 3. Homebrew (cliPrune, POSIX only)
         if platform.platform != .windows {
+            let brewResolved = resolveHomebrewCacheURL(platform: platform)
             specs.append(
                 DevCacheCandidateSpec(
                     id: "devcache:homebrew:cache",
@@ -128,17 +138,19 @@ public enum DevCacheCatalog {
                     toolName: "Homebrew",
                     ecosystem: .system,
                     scope: .globalCache,
-                    cacheURL: resolveHomebrewCacheURL(platform: platform),
+                    cacheURL: brewResolved.url,
                     actionKind: .cliPrune,
                     executableName: "brew",
                     pruneArguments: ["cleanup", "--prune=7"],
                     processNames: ["brew"],
-                    preservedEnvKeys: ["HOMEBREW_CACHE", "XDG_CACHE_HOME"]
+                    preservedEnvKeys: ["HOMEBREW_CACHE", "XDG_CACHE_HOME"],
+                    rawEnvPath: brewResolved.rawEnvPath
                 )
             )
         }
 
         // 4. pip (trashDirectory)
+        let pipResolved = resolvePipCacheURL(platform: platform)
         specs.append(
             DevCacheCandidateSpec(
                 id: "devcache:pip:cache",
@@ -146,9 +158,10 @@ public enum DevCacheCatalog {
                 toolName: "pip",
                 ecosystem: .python,
                 scope: .globalCache,
-                cacheURL: resolvePipCacheURL(platform: platform),
+                cacheURL: pipResolved.url,
                 actionKind: .trashDirectory,
-                processNames: ["pip", "pip3"]
+                processNames: ["pip", "pip3"],
+                rawEnvPath: pipResolved.rawEnvPath
             )
         )
 
@@ -156,6 +169,7 @@ public enum DevCacheCatalog {
         specs.append(contentsOf: resolveNpmCandidates(platform: platform))
 
         // 6. Yarn (trashDirectory)
+        let yarnResolved = resolveYarnCacheURL(platform: platform)
         specs.append(
             DevCacheCandidateSpec(
                 id: "devcache:yarn:cache",
@@ -163,13 +177,15 @@ public enum DevCacheCatalog {
                 toolName: "Yarn",
                 ecosystem: .javascript,
                 scope: .globalCache,
-                cacheURL: resolveYarnCacheURL(platform: platform),
+                cacheURL: yarnResolved.url,
                 actionKind: .trashDirectory,
-                processNames: ["yarn"]
+                processNames: ["yarn"],
+                rawEnvPath: yarnResolved.rawEnvPath
             )
         )
 
         // 7. Bun (trashDirectory — never ~/.bun/bin)
+        let bunResolved = resolveBunCacheURL(platform: platform)
         specs.append(
             DevCacheCandidateSpec(
                 id: "devcache:bun:cache",
@@ -177,9 +193,10 @@ public enum DevCacheCatalog {
                 toolName: "Bun",
                 ecosystem: .javascript,
                 scope: .globalCache,
-                cacheURL: resolveBunCacheURL(platform: platform),
+                cacheURL: bunResolved.url,
                 actionKind: .trashDirectory,
-                processNames: ["bun"]
+                processNames: ["bun"],
+                rawEnvPath: bunResolved.rawEnvPath
             )
         )
 
@@ -354,54 +371,53 @@ public enum DevCacheCatalog {
             ?? platform.homeDirectory.appendingPathComponent("Library/Caches", isDirectory: true)
     }
 
-    private static func resolveUvCacheURL(platform: any PlatformAdapter) -> URL {
+    private static func resolveUvCacheURL(platform: any PlatformAdapter) -> (url: URL, rawEnvPath: String?) {
         if let override = nonEmptyEnv("UV_CACHE_DIR", platform: platform) {
-            return URL(fileURLWithPath: override, isDirectory: true)
+            return (URL(fileURLWithPath: override, isDirectory: true), override)
         }
+        let url: URL
         switch platform.platform {
         case .macos:
-            return macOSCachesURL(platform: platform).appendingPathComponent("uv", isDirectory: true)
+            url = macOSCachesURL(platform: platform).appendingPathComponent("uv", isDirectory: true)
         case .linux:
-            return xdgCacheURL(platform: platform).appendingPathComponent("uv", isDirectory: true)
+            url = xdgCacheURL(platform: platform).appendingPathComponent("uv", isDirectory: true)
         case .windows:
-            return localAppDataURL(platform: platform).appendingPathComponent("uv/cache", isDirectory: true)
+            url = localAppDataURL(platform: platform).appendingPathComponent("uv/cache", isDirectory: true)
         }
+        return (url, nil)
     }
 
     private static func resolvePnpmStoreURL(
         platform: any PlatformAdapter,
         launcher: any ProcessLaunching
-    ) -> URL {
+    ) -> (url: URL, rawEnvPath: String?) {
         if let override = nonEmptyEnv("PNPM_STORE_DIR", platform: platform) {
-            return URL(fileURLWithPath: override, isDirectory: true)
+            return (URL(fileURLWithPath: override, isDirectory: true), override)
         }
         if let probed = probePnpmStorePath(platform: platform, launcher: launcher) {
             return probed
         }
+        let url: URL
         switch platform.platform {
         case .macos:
-            return platform.homeDirectory.appendingPathComponent("Library/pnpm/store", isDirectory: true)
+            url = platform.homeDirectory.appendingPathComponent("Library/pnpm/store", isDirectory: true)
         case .linux:
-            return xdgDataURL(platform: platform).appendingPathComponent("pnpm/store", isDirectory: true)
+            url = xdgDataURL(platform: platform).appendingPathComponent("pnpm/store", isDirectory: true)
         case .windows:
-            return localAppDataURL(platform: platform).appendingPathComponent("pnpm/store", isDirectory: true)
+            url = localAppDataURL(platform: platform).appendingPathComponent("pnpm/store", isDirectory: true)
         }
+        return (url, nil)
     }
 
     private static func probePnpmStorePath(
         platform: any PlatformAdapter,
         launcher: any ProcessLaunching
-    ) -> URL? {
+    ) -> (url: URL, rawEnvPath: String)? {
         let runner = PackageManagerRunner(platform: platform, launcher: launcher)
         guard let executable = runner.resolveExecutable(.pnpm) else {
             return nil
         }
-        var env = [
-            "HOME": PlatformPath.normalize(platform.homeDirectory),
-            "LANG": "en_US.UTF-8",
-            "CI": "1",
-            "NONINTERACTIVE": "1",
-        ]
+        var env = runner.environment(for: executable)
         if let pnpmHome = nonEmptyEnv("PNPM_HOME", platform: platform) {
             env["PNPM_HOME"] = pnpmHome
         }
@@ -424,47 +440,65 @@ public enum DevCacheCatalog {
         guard let line, PlatformPath.isAbsolute(line) else {
             return nil
         }
-        return URL(fileURLWithPath: line, isDirectory: true)
+        return (URL(fileURLWithPath: line, isDirectory: true), line)
     }
 
-    private static func resolveHomebrewCacheURL(platform: any PlatformAdapter) -> URL {
+    private static func resolveHomebrewCacheURL(platform: any PlatformAdapter) -> (url: URL, rawEnvPath: String?) {
         if let override = nonEmptyEnv("HOMEBREW_CACHE", platform: platform) {
-            return URL(fileURLWithPath: override, isDirectory: true)
+            return (URL(fileURLWithPath: override, isDirectory: true), override)
         }
+        let url: URL
         switch platform.platform {
         case .macos:
-            return macOSCachesURL(platform: platform).appendingPathComponent("Homebrew", isDirectory: true)
+            url = macOSCachesURL(platform: platform).appendingPathComponent("Homebrew", isDirectory: true)
         case .linux:
-            return xdgCacheURL(platform: platform).appendingPathComponent("Homebrew", isDirectory: true)
+            url = xdgCacheURL(platform: platform).appendingPathComponent("Homebrew", isDirectory: true)
         case .windows:
-            return localAppDataURL(platform: platform).appendingPathComponent("Homebrew", isDirectory: true)
+            url = localAppDataURL(platform: platform).appendingPathComponent("Homebrew", isDirectory: true)
         }
+        return (url, nil)
     }
 
-    private static func resolvePipCacheURL(platform: any PlatformAdapter) -> URL {
+    private static func resolvePipCacheURL(platform: any PlatformAdapter) -> (url: URL, rawEnvPath: String?) {
         if let override = nonEmptyEnv("PIP_CACHE_DIR", platform: platform) {
-            return URL(fileURLWithPath: override, isDirectory: true)
+            return (URL(fileURLWithPath: override, isDirectory: true), override)
         }
+        let url: URL
         switch platform.platform {
         case .macos:
-            return macOSCachesURL(platform: platform).appendingPathComponent("pip", isDirectory: true)
+            url = macOSCachesURL(platform: platform).appendingPathComponent("pip", isDirectory: true)
         case .linux:
-            return xdgCacheURL(platform: platform).appendingPathComponent("pip", isDirectory: true)
+            url = xdgCacheURL(platform: platform).appendingPathComponent("pip", isDirectory: true)
         case .windows:
-            return localAppDataURL(platform: platform).appendingPathComponent("pip/Cache", isDirectory: true)
+            url = localAppDataURL(platform: platform).appendingPathComponent("pip/Cache", isDirectory: true)
         }
+        return (url, nil)
     }
 
     private static func resolveNpmCandidates(platform: any PlatformAdapter) -> [DevCacheCandidateSpec] {
         let customOverride = nonEmptyEnv("npm_config_cache", platform: platform)
             ?? nonEmptyEnv("NPM_CONFIG_CACHE", platform: platform)
+        let subdirs = ["_cacache", "_npx", "_logs"]
         let rootURL: URL
         if let customOverride {
             rootURL = URL(fileURLWithPath: customOverride, isDirectory: true)
-            let cacacheURL = rootURL.appendingPathComponent("_cacache", isDirectory: true)
-            let hasCacache = (try? platform.identity(at: cacacheURL))?.kind == .directory
+            let hasStandardSubdir = subdirs.contains { sub in
+                (try? platform.identity(at: rootURL.appendingPathComponent(sub, isDirectory: true)))?.kind == .directory
+            }
             let rootExists = (try? platform.identity(at: rootURL))?.kind == .directory
-            if !hasCacache && rootExists {
+            let defaultNpmKey = PlatformPath.comparisonKey(
+                PlatformPath.normalize(platform.homeDirectory.appendingPathComponent(".npm", isDirectory: true)),
+                caseInsensitive: platform.pathsAreCaseInsensitive
+            )
+            let rootKey = PlatformPath.comparisonKey(
+                PlatformPath.normalize(rootURL),
+                caseInsensitive: platform.pathsAreCaseInsensitive
+            )
+            let isDefaultNpmDir = rootKey == defaultNpmKey
+            let containsNpmrc = [".npmrc", "npmrc"].contains { name in
+                (try? platform.identity(at: rootURL.appendingPathComponent(name, isDirectory: false))) != nil
+            }
+            if !hasStandardSubdir && rootExists && !isDefaultNpmDir && !containsNpmrc {
                 return [
                     DevCacheCandidateSpec(
                         id: "devcache:npm:cache",
@@ -474,7 +508,8 @@ public enum DevCacheCatalog {
                         scope: .globalCache,
                         cacheURL: rootURL,
                         actionKind: .trashDirectory,
-                        processNames: ["npm"]
+                        processNames: ["npm"],
+                        rawEnvPath: customOverride
                     )
                 ]
             }
@@ -487,7 +522,6 @@ public enum DevCacheCatalog {
             }
         }
 
-        let subdirs = ["_cacache", "_npx", "_logs"]
         return subdirs.map { sub in
             DevCacheCandidateSpec(
                 id: "devcache:npm:\(sub)",
@@ -498,36 +532,40 @@ public enum DevCacheCatalog {
                 scope: .globalCache,
                 cacheURL: rootURL.appendingPathComponent(sub, isDirectory: true),
                 actionKind: .trashDirectory,
-                processNames: ["npm"]
+                processNames: ["npm"],
+                rawEnvPath: customOverride
             )
         }
     }
 
-    private static func resolveYarnCacheURL(platform: any PlatformAdapter) -> URL {
+    private static func resolveYarnCacheURL(platform: any PlatformAdapter) -> (url: URL, rawEnvPath: String?) {
         if let override = nonEmptyEnv("YARN_CACHE_FOLDER", platform: platform) {
-            return URL(fileURLWithPath: override, isDirectory: true)
+            return (URL(fileURLWithPath: override, isDirectory: true), override)
         }
+        let url: URL
         switch platform.platform {
         case .macos:
-            return macOSCachesURL(platform: platform).appendingPathComponent("Yarn", isDirectory: true)
+            url = macOSCachesURL(platform: platform).appendingPathComponent("Yarn", isDirectory: true)
         case .linux:
-            return xdgCacheURL(platform: platform).appendingPathComponent("yarn", isDirectory: true)
+            url = xdgCacheURL(platform: platform).appendingPathComponent("yarn", isDirectory: true)
         case .windows:
-            return localAppDataURL(platform: platform).appendingPathComponent("Yarn/Cache", isDirectory: true)
+            url = localAppDataURL(platform: platform).appendingPathComponent("Yarn/Cache", isDirectory: true)
         }
+        return (url, nil)
     }
 
-    private static func resolveBunCacheURL(platform: any PlatformAdapter) -> URL {
+    private static func resolveBunCacheURL(platform: any PlatformAdapter) -> (url: URL, rawEnvPath: String?) {
         if let override = nonEmptyEnv("BUN_INSTALL_CACHE_DIR", platform: platform) {
-            return URL(fileURLWithPath: override, isDirectory: true)
+            return (URL(fileURLWithPath: override, isDirectory: true), override)
         }
-        return platform.homeDirectory.appendingPathComponent(".bun/install/cache", isDirectory: true)
+        return (platform.homeDirectory.appendingPathComponent(".bun/install/cache", isDirectory: true), nil)
     }
 
     private static func resolveCargoGlobalCandidates(platform: any PlatformAdapter) -> [DevCacheCandidateSpec] {
+        let customOverride = nonEmptyEnv("CARGO_HOME", platform: platform)
         let cargoHome: URL
-        if let override = nonEmptyEnv("CARGO_HOME", platform: platform) {
-            cargoHome = URL(fileURLWithPath: override, isDirectory: true)
+        if let customOverride {
+            cargoHome = URL(fileURLWithPath: customOverride, isDirectory: true)
         } else {
             cargoHome = platform.homeDirectory.appendingPathComponent(".cargo", isDirectory: true)
         }
@@ -549,7 +587,8 @@ public enum DevCacheCatalog {
                 scope: .globalCache,
                 cacheURL: cargoHome.appendingPathComponent(entry.relPath, isDirectory: true),
                 actionKind: .trashDirectory,
-                processNames: ["cargo", "rustc", "rust-analyzer"]
+                processNames: ["cargo", "rustc", "rust-analyzer"],
+                rawEnvPath: customOverride
             )
         }
     }

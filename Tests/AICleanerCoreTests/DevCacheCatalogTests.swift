@@ -7,7 +7,20 @@ private struct StubPlatformAdapter: PlatformAdapter {
     let environment: [String: String]
     let currentPrincipal: Principal = .uid(501)
     let selfIdentifiers: [String] = []
+    let identityOverride: (@Sendable (URL) -> FileIdentity?)?
     var pathsAreCaseInsensitive: Bool { platform != .linux }
+
+    init(
+        platform: PlatformKind,
+        homeDirectory: URL,
+        environment: [String: String],
+        identityOverride: (@Sendable (URL) -> FileIdentity?)? = nil
+    ) {
+        self.platform = platform
+        self.homeDirectory = homeDirectory
+        self.environment = environment
+        self.identityOverride = identityOverride
+    }
 
     func resolve(_ placeholder: PathPlaceholder) -> URL? {
         switch (platform, placeholder) {
@@ -62,6 +75,9 @@ private struct StubPlatformAdapter: PlatformAdapter {
     }
 
     func identity(at url: URL) throws -> FileIdentity {
+        if let custom = identityOverride?(url) {
+            return custom
+        }
         throw PlatformFileError.notFound(url.path)
     }
 
@@ -185,13 +201,119 @@ final class DevCacheCatalogTests: XCTestCase {
         let candidates = DevCacheCatalog.resolveGlobalCandidates(platform: platform, launcher: StubLauncher())
         let byID = Dictionary(uniqueKeysWithValues: candidates.map { ($0.id, $0) })
         XCTAssertEqual(byID["devcache:uv:cache"]?.cacheURL.path, "/custom/uv-cache")
+        XCTAssertEqual(byID["devcache:uv:cache"]?.rawEnvPath, "/custom/uv-cache")
         XCTAssertEqual(byID["devcache:pnpm:store"]?.cacheURL.path, "/custom/pnpm-store")
         XCTAssertEqual(byID["devcache:homebrew:cache"]?.cacheURL.path, "/custom/brew-cache")
         XCTAssertEqual(byID["devcache:pip:cache"]?.cacheURL.path, "/custom/pip-cache")
+        XCTAssertEqual(byID["devcache:npm:_cacache"]?.cacheURL.path, "/custom/npm-cache/_cacache")
+        XCTAssertEqual(byID["devcache:npm:_cacache"]?.rawEnvPath, "/custom/npm-cache")
         XCTAssertEqual(byID["devcache:yarn:cache"]?.cacheURL.path, "/custom/yarn-cache")
         XCTAssertEqual(byID["devcache:bun:cache"]?.cacheURL.path, "/custom/bun-cache")
         XCTAssertEqual(byID["devcache:cargo:registry-cache"]?.cacheURL.path, "/custom/cargo/registry/cache")
         XCTAssertEqual(byID["devcache:cargo:git-checkouts"]?.cacheURL.path, "/custom/cargo/git/checkouts")
+    }
+
+    func testRawEnvPathPreservesRelativeAndTraversalOverrides() {
+        let home = URL(fileURLWithPath: "/Users/tester", isDirectory: true)
+        let platform = StubPlatformAdapter(
+            platform: .macos,
+            homeDirectory: home,
+            environment: ["UV_CACHE_DIR": "../unsafe-relative"]
+        )
+        let candidates = DevCacheCatalog.resolveGlobalCandidates(platform: platform, launcher: StubLauncher())
+        let uv = candidates.first(where: { $0.id == "devcache:uv:cache" })
+        XCTAssertEqual(uv?.rawEnvPath, "../unsafe-relative")
+    }
+
+    func testNpmCustomCacheDirRejectsConfigDirAndSplitsSubdirs() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("devcache-npm-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        // 1. Existing dir containing .npmrc must NOT become a single-entry trash target.
+        let withNpmrc = root.appendingPathComponent("with-npmrc", isDirectory: true)
+        try FileManager.default.createDirectory(at: withNpmrc, withIntermediateDirectories: true)
+        try "registry=https://registry.npmjs.org/\n".write(
+            to: withNpmrc.appendingPathComponent(".npmrc"),
+            atomically: true,
+            encoding: .utf8
+        )
+        let platformWithNpmrc = SandboxPlatformAdapter(
+            wrapping: HostPlatformAdapter.shared,
+            platform: .macos,
+            homeDirectory: root,
+            environmentOverrides: ["NPM_CONFIG_CACHE": withNpmrc.path]
+        )
+        let npmrcCandidates = DevCacheCatalog.resolveGlobalCandidates(platform: platformWithNpmrc, launcher: StubLauncher())
+            .filter { $0.toolID == .npm }
+        XCTAssertNil(npmrcCandidates.first(where: { $0.id == "devcache:npm:cache" }))
+        XCTAssertEqual(Set(npmrcCandidates.map(\.id)), ["devcache:npm:_cacache", "devcache:npm:_npx", "devcache:npm:_logs"])
+
+        // 2. Existing dir containing _npx splits into standard subdirs.
+        let withNpx = root.appendingPathComponent("with-npx", isDirectory: true)
+        try FileManager.default.createDirectory(at: withNpx.appendingPathComponent("_npx"), withIntermediateDirectories: true)
+        let platformWithNpx = SandboxPlatformAdapter(
+            wrapping: HostPlatformAdapter.shared,
+            platform: .macos,
+            homeDirectory: root,
+            environmentOverrides: ["NPM_CONFIG_CACHE": withNpx.path]
+        )
+        let npxCandidates = DevCacheCatalog.resolveGlobalCandidates(platform: platformWithNpx, launcher: StubLauncher())
+            .filter { $0.toolID == .npm }
+        XCTAssertNil(npxCandidates.first(where: { $0.id == "devcache:npm:cache" }))
+        XCTAssertEqual(Set(npxCandidates.map(\.id)), ["devcache:npm:_cacache", "devcache:npm:_npx", "devcache:npm:_logs"])
+
+        // 3. Existing pure custom cache dir (not ~/.npm, no .npmrc, no standard subdirs) allows single entry.
+        let pureCustom = root.appendingPathComponent("pure-custom-cache", isDirectory: true)
+        try FileManager.default.createDirectory(at: pureCustom, withIntermediateDirectories: true)
+        let platformPure = SandboxPlatformAdapter(
+            wrapping: HostPlatformAdapter.shared,
+            platform: .macos,
+            homeDirectory: root,
+            environmentOverrides: ["NPM_CONFIG_CACHE": pureCustom.path]
+        )
+        let pureCandidates = DevCacheCatalog.resolveGlobalCandidates(platform: platformPure, launcher: StubLauncher())
+            .filter { $0.toolID == .npm }
+        XCTAssertEqual(pureCandidates.map(\.id), ["devcache:npm:cache"])
+        XCTAssertEqual(pureCandidates.first?.cacheURL.standardizedFileURL.path, pureCustom.standardizedFileURL.path)
+    }
+
+    func testPnpmStorePathProbePassesTrustedPathAndArguments() {
+        let home = URL(fileURLWithPath: "/Users/tester", isDirectory: true)
+        let fakePnpmPath = "/opt/homebrew/bin/pnpm"
+        let platform = StubPlatformAdapter(
+            platform: .macos,
+            homeDirectory: home,
+            environment: [:],
+            identityOverride: { url in
+                guard url.path == fakePnpmPath else { return nil }
+                return FileIdentity(
+                    kind: .regular,
+                    owner: .uid(501),
+                    volumeID: 1,
+                    fileID: 42,
+                    size: 128,
+                    modifiedAt: Date(timeIntervalSince1970: 1_700_000_000)
+                )
+            }
+        )
+
+        let captured = CoreLock<(URL, [String], [String: String])?>(initialState: nil)
+        let launcher = StubLauncher { executable, arguments, environment in
+            captured.withLock { $0 = (executable, arguments, environment) }
+            return ProcessRunResult(exitCode: 0, standardOutput: "/probed/pnpm-store\n")
+        }
+
+        let candidates = DevCacheCatalog.resolveGlobalCandidates(platform: platform, launcher: launcher)
+        let pnpm = candidates.first(where: { $0.id == "devcache:pnpm:store" })
+        XCTAssertEqual(pnpm?.cacheURL.path, "/probed/pnpm-store")
+        XCTAssertEqual(pnpm?.rawEnvPath, "/probed/pnpm-store")
+
+        let invocation = captured.withLock { $0 }
+        XCTAssertEqual(invocation?.0.path, fakePnpmPath)
+        XCTAssertEqual(invocation?.1, ["store", "path"])
+        let pathEnv = invocation?.2["PATH"] ?? ""
+        XCTAssertFalse(pathEnv.isEmpty)
+        XCTAssertTrue(pathEnv.split(separator: ":").contains("/opt/homebrew/bin"))
     }
 
     func testDiscoverCargoTargetsRequiresCargoTomlAndMarkerAndRespectsDepth() throws {

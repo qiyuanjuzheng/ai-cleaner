@@ -389,8 +389,9 @@ describe('DevCacheView', () => {
 
     const onPreview = vi.fn().mockResolvedValue(previewResult);
     const onExecute = vi.fn().mockResolvedValue(executeResult);
+    const onNotify = vi.fn();
 
-    renderView({ onPreview, onExecute });
+    renderView({ onPreview, onExecute, onNotify });
 
     // Select all ready items and click Clean Selected
     fireEvent.click(screen.getByTestId('devcache-select-all'));
@@ -440,14 +441,16 @@ describe('DevCacheView', () => {
       ]);
     });
 
-    // Modal closes and result banner appears with totalFreedBytes (1.4 GB)
+    // Modal closes and lightweight toast notification fires with totalFreedBytes (1.4 GB)
     await waitFor(() => {
       expect(screen.queryByTestId('devcache-preview-modal')).not.toBeInTheDocument();
     });
 
-    const banner = await screen.findByTestId('devcache-result-banner');
-    expect(within(banner).getByText(/1\.4 GB/)).toBeInTheDocument();
-    expect(within(banner).getByText(/2 succeeded/)).toBeInTheDocument();
+    expect(screen.queryByTestId('devcache-result-banner')).not.toBeInTheDocument();
+    expect(onNotify).toHaveBeenCalledTimes(1);
+    const toastMessage = onNotify.mock.calls[0]?.[0] as string;
+    expect(toastMessage).toContain('1.4 GB');
+    expect(toastMessage).toContain('2 succeeded');
   });
 
   it('closes preview modal on Escape key and supports reveal path action', async () => {

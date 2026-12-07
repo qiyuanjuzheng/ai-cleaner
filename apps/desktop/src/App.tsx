@@ -2007,6 +2007,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
                   onExecute={handleExecuteDevCache}
                   onRevealPath={handleRevealDevCachePath}
                   onAddRepoRoot={handleAddDevCacheRepoRoot}
+                  onNotify={(message) => showToast(message, 4500)}
                 />
               )}
 

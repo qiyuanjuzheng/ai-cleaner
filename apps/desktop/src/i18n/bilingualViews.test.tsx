@@ -1079,6 +1079,7 @@ describe('English views and modals', () => {
       snapshot,
     });
 
+    const onNotify = vi.fn();
     const { container } = render(
       <LocaleProvider initialPreference="en" systemLanguages={() => ['en-US']}>
         <DevCacheView
@@ -1091,6 +1092,7 @@ describe('English views and modals', () => {
           onExecute={onExecute}
           onRevealPath={vi.fn()}
           onAddRepoRoot={vi.fn()}
+          onNotify={onNotify}
         />
       </LocaleProvider>,
     );
@@ -1113,9 +1115,13 @@ describe('English views and modals', () => {
     expect(screen.getByTestId('devcache-preview-blocked-section')).toBeInTheDocument();
     expect(container.textContent ?? '').not.toMatch(CJK_RE);
 
-    // Execute and verify result banner has zero CJK
+    // Execute and verify toast notification has zero CJK and no inline result banner is inserted
     fireEvent.click(screen.getByTestId('devcache-preview-confirm'));
-    await screen.findByTestId('devcache-result-banner');
+    await waitFor(() => {
+      expect(onNotify).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.queryByTestId('devcache-result-banner')).not.toBeInTheDocument();
+    expect(onNotify.mock.calls[0]?.[0] as string).not.toMatch(CJK_RE);
     expect(container.textContent ?? '').not.toMatch(CJK_RE);
   });
 });

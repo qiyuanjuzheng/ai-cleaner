@@ -1,12 +1,10 @@
 import {
   AlertTriangle,
-  CheckCircle2,
   FolderOpen,
   FolderPlus,
   RefreshCw,
   Terminal,
   Trash2,
-  X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { MiddleEllipsisPath } from '../components/MiddleEllipsisPath';
@@ -52,6 +50,7 @@ export interface DevCacheViewProps {
   onExecute: (snapshotID: string, itemIDs: string[]) => Promise<DevCacheExecuteResultDTO | null>;
   onRevealPath: (snapshotID: string, itemID: string) => void | Promise<void>;
   onAddRepoRoot: () => void | Promise<void>;
+  onNotify?: (message: string) => void;
 }
 
 export function DevCacheView({
@@ -64,6 +63,7 @@ export function DevCacheView({
   onExecute,
   onRevealPath,
   onAddRepoRoot,
+  onNotify,
 }: DevCacheViewProps) {
   const { locale, t, translator } = useI18n();
   const [ecosystemFilter, setEcosystemFilter] = useState<EcosystemFilter>('all');
@@ -72,7 +72,6 @@ export function DevCacheView({
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewData, setPreviewData] = useState<DevCachePreviewResultDTO | null>(null);
   const [executing, setExecuting] = useState(false);
-  const [lastResult, setLastResult] = useState<DevCacheExecuteResultDTO | null>(null);
 
   const trashLabel = trashName(platform, locale);
   const revealTitle = revealActionTitle(platform, locale);
@@ -195,8 +194,23 @@ export function DevCacheView({
       setPreviewOpen(false);
       setPreviewData(null);
       if (result) {
-        setLastResult(result);
         setSelectedIds(new Set());
+        const parts: string[] = [
+          t('devCache.result.title', { size: formatBytes(result.totalFreedBytes) }),
+          t('devCache.result.summary', {
+            succeeded: result.succeededCount,
+            blocked: result.blockedCount,
+            failed: result.failedCount,
+          }),
+        ];
+        const firstIssue = result.results.find((item) => item.status !== 'succeeded');
+        if (firstIssue) {
+          const reason = resolveReason(firstIssue.statusReason, firstIssue.messageDetail);
+          if (reason) {
+            parts.push(`${formatItemTitle(firstIssue)}: ${reason}`);
+          }
+        }
+        onNotify?.(parts.join(' · '));
       }
     } catch {
       setPreviewOpen(false);
@@ -498,76 +512,6 @@ export function DevCacheView({
               </button>
             </div>
             <p className="devcache-banner-summary">{error}</p>
-          </div>
-        ) : null}
-
-        {lastResult ? (
-          <div className="devcache-banner is-result" data-testid="devcache-result-banner">
-            <div className="devcache-banner-head">
-              <div className="devcache-banner-title-wrap">
-                <CheckCircle2 size={15} />
-                <h2 className="devcache-banner-title">
-                  {t('devCache.result.title', {
-                    size: formatBytes(lastResult.totalFreedBytes),
-                  })}
-                </h2>
-              </div>
-              <button
-                type="button"
-                className="btn-subtle-pill"
-                data-testid="devcache-result-dismiss"
-                onClick={() => setLastResult(null)}
-              >
-                <X size={12} />
-                <span>{t('devCache.result.dismiss')}</span>
-              </button>
-            </div>
-            <p className="devcache-banner-summary">
-              {t('devCache.result.summary', {
-                succeeded: lastResult.succeededCount,
-                blocked: lastResult.blockedCount,
-                failed: lastResult.failedCount,
-              })}
-            </p>
-            {lastResult.results.length > 0 ? (
-              <ul className="devcache-result-list">
-                {lastResult.results.map((item) => {
-                  const reason =
-                    item.status !== 'succeeded'
-                      ? resolveReason(item.statusReason, item.messageDetail)
-                      : undefined;
-                  return (
-                    <li key={item.id} className="devcache-result-item">
-                      <div className="devcache-result-item-main">
-                        <span className="devcache-result-item-name">
-                          {formatItemTitle(item)}
-                        </span>
-                        {reason ? (
-                          <span className="devcache-result-item-reason">{reason}</span>
-                        ) : null}
-                      </div>
-                      <span
-                        className={`devcache-badge ${
-                          item.status === 'succeeded'
-                            ? 'is-trash'
-                            : item.status === 'blocked'
-                              ? 'is-warn'
-                              : 'is-risk'
-                        }`}
-                      >
-                        {item.status === 'succeeded'
-                          ? t('devCache.result.statusSucceeded', {
-                              size: formatBytes(item.freedBytes),
-                            })
-                          : item.status === 'blocked'
-                            ? t('devCache.result.statusBlocked')
-                            : t('devCache.result.statusFailed')}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : null}
           </div>
         ) : null}
 

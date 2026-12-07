@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { localizeClientName, useI18n } from '../i18n';
 import type { MessageKey } from '../i18n';
 import {
@@ -18,9 +18,11 @@ import {
 import type { CleanupTrendMetricMode, CleanupTrendPoint, CleanupTrendRange } from '../lib/historyAnalytics';
 import { clientAccentById, RECOMMENDATION_FILL, RECOMMENDATION_TEXT } from '../lib/theme';
 import type { CleanupHistoryRecordDTO, PlatformKind } from '../rpc/types';
+import { BadgePill } from '../components/BadgePill';
 import { ClientLogo } from '../components/ClientLogo';
 import { Presence } from '../components/Presence';
-import { motionDuration } from '../lib/motion';
+import { SegmentedControl } from '../components/SegmentedControl';
+import { useRowExitAnimation } from '../lib/useRowExitAnimation';
 
 interface CleanupHistoryViewProps {
   visible: boolean;
@@ -45,24 +47,7 @@ export function CleanupHistoryView({
   const [recentPageNumber, setRecentPageNumber] = useState(1);
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
-  const [leavingIds, setLeavingIds] = useState<Set<string>>(new Set());
-  const exitTimersRef = useRef<Map<string, number>>(new Map());
-  const mountedRef = useRef(true);
-
-  const clearPendingExitTimers = useCallback(() => {
-    for (const timer of exitTimersRef.current.values()) {
-      window.clearTimeout(timer);
-    }
-    exitTimersRef.current.clear();
-  }, []);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      clearPendingExitTimers();
-    };
-  }, [clearPendingExitTimers]);
+  const { leavingIds, beginExit, pruneLeaving, resetExits } = useRowExitAnimation();
 
   const summary = useMemo(() => summarizeCleanupHistory(records, range), [records, range]);
   const pagedRecent = useMemo(
@@ -77,40 +62,11 @@ export function CleanupHistoryView({
 
   // 删除后不再出现在 records 里的记录，清理掉本地残留的退出标记。
   useEffect(() => {
-    setLeavingIds((prev) => {
-      if (prev.size === 0) return prev;
-      const stillPresent = new Set(records.map((rec) => rec.id));
-      const next = new Set([...prev].filter((id) => stillPresent.has(id)));
-      return next.size === prev.size ? prev : next;
-    });
-  }, [records]);
+    pruneLeaving(records.map((rec) => rec.id));
+  }, [pruneLeaving, records]);
 
   // 先播放 motion-row-out 退场，再真正调用 onDeleteRecord。
-  const handleDeleteRecord = useCallback(
-    (id: string) => {
-      if (exitTimersRef.current.has(id)) return;
-      setLeavingIds((prev) => {
-        if (prev.has(id)) return prev;
-        const next = new Set(prev);
-        next.add(id);
-        return next;
-      });
-      const timer = window.setTimeout(() => {
-        exitTimersRef.current.delete(id);
-        void Promise.resolve(onDeleteRecord(id)).catch(() => {
-          if (!mountedRef.current) return;
-          setLeavingIds((prev) => {
-            if (!prev.has(id)) return prev;
-            const next = new Set(prev);
-            next.delete(id);
-            return next;
-          });
-        });
-      }, motionDuration('exit'));
-      exitTimersRef.current.set(id, timer);
-    },
-    [onDeleteRecord]
-  );
+  const handleDeleteRecord = (id: string) => beginExit(id, () => onDeleteRecord(id));
 
   const tickIndices = useMemo(() => {
     const pts = summary.points;
@@ -188,19 +144,17 @@ export function CleanupHistoryView({
         <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>{t('history.title')}</h1>
         <span style={{ flex: 1 }} />
 
-        <div className="segmented-track" role="tablist" aria-label={t('history.rangeAria')}>
-          {TREND_RANGE_OPTIONS.map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              className={`segmented-btn ${range === opt.id ? 'active' : ''}`}
-              onClick={() => setRange(opt.id)}
-              data-testid={`history-range-${opt.id}`}
-            >
-              {t(`history.range.${opt.id}` as MessageKey)}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl<CleanupTrendRange>
+          role="tablist"
+          ariaLabel={t('history.rangeAria')}
+          value={range}
+          onChange={setRange}
+          options={TREND_RANGE_OPTIONS.map((opt) => ({
+            value: opt.id,
+            label: t(`history.range.${opt.id}` as MessageKey),
+            testId: `history-range-${opt.id}`,
+          }))}
+        />
 
         {!summary.isEmpty && (
           <button
@@ -280,33 +234,29 @@ export function CleanupHistoryView({
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
             <strong style={{ fontSize: 14 }}>{t('history.trendTitle')}</strong>
             {summary.usesWeeklyBuckets && (
-              <span
-                className="badge-pill"
-                style={{ background: 'color-mix(in srgb, var(--fill-link) 14%, transparent)', color: 'var(--text-link)' }}
-                data-testid="weekly-bucket-badge"
-              >
+              <BadgePill tone="link" testId="weekly-bucket-badge">
                 {t('history.weeklyHint')}
-              </span>
+              </BadgePill>
             )}
             <span style={{ flex: 1 }} />
-            <div className="segmented-track" role="tablist" aria-label={t('history.metricAria')}>
-              <button
-                type="button"
-                className={`segmented-btn ${metricMode === 'cumulative' ? 'active' : ''}`}
-                onClick={() => setMetricMode('cumulative')}
-                data-testid="history-metric-cumulative"
-              >
-                {t('history.metricCumulative')}
-              </button>
-              <button
-                type="button"
-                className={`segmented-btn ${metricMode === 'daily' ? 'active' : ''}`}
-                onClick={() => setMetricMode('daily')}
-                data-testid="history-metric-daily"
-              >
-                {summary.usesWeeklyBuckets ? t('history.metricWeekly') : t('history.metricDaily')}
-              </button>
-            </div>
+            <SegmentedControl<CleanupTrendMetricMode>
+              role="tablist"
+              ariaLabel={t('history.metricAria')}
+              value={metricMode}
+              onChange={setMetricMode}
+              options={[
+                {
+                  value: 'cumulative',
+                  label: t('history.metricCumulative'),
+                  testId: 'history-metric-cumulative',
+                },
+                {
+                  value: 'daily',
+                  label: summary.usesWeeklyBuckets ? t('history.metricWeekly') : t('history.metricDaily'),
+                  testId: 'history-metric-daily',
+                },
+              ]}
+            />
           </div>
 
           <div style={{ position: 'relative' }}>
@@ -683,8 +633,7 @@ export function CleanupHistoryView({
                 type="button"
                 className="btn-glow-danger"
                 onClick={() => {
-                  clearPendingExitTimers();
-                  setLeavingIds(new Set());
+                  resetExits();
                   setConfirmClearOpen(false);
                   void onClearAll();
                 }}

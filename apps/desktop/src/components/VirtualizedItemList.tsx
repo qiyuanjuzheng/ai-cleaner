@@ -1,6 +1,5 @@
 import { useVirtualizer, type VirtualItem } from '@tanstack/react-virtual';
 import {
-  Check,
   ChevronDown,
   ChevronRight,
   Copy,
@@ -8,14 +7,14 @@ import {
   FileText,
   Folder,
   FolderOpen,
-  Lock,
   MessageSquareText,
-  Minus,
   MoreHorizontal,
   ShieldAlert,
 } from 'lucide-react';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
+import { BadgePill } from './BadgePill';
+import { CheckControl } from './CheckControl';
 import { MiddleEllipsisPath } from './MiddleEllipsisPath';
 import { Presence, useRetainedValue } from './Presence';
 import { localizeItem, useI18n } from '../i18n';
@@ -532,10 +531,9 @@ export function VirtualizedItemList({
                 <div className="section-header-row" data-testid={`section-header-${rec}`}>
                   <div className="section-header-left">
                     {canBulk ? (
-                      <button
-                        type="button"
-                        className={`check-btn ${desc.allBulkSelected ? 'checked' : ''}`}
-                        style={{ '--check-color': tint } as React.CSSProperties}
+                      <CheckControl
+                        checked={desc.allBulkSelected}
+                        color={tint}
                         disabled={isBusy}
                         aria-label={
                           desc.allBulkSelected
@@ -543,10 +541,8 @@ export function VirtualizedItemList({
                             : t('items.section.toggleSelectAria', { name: recommendationDisplayName(rec, locale) })
                         }
                         onClick={() => onToggleSection(rec)}
-                        data-testid={`section-toggle-${rec}`}
-                      >
-                        {desc.allBulkSelected && <Check size={12} strokeWidth={3} />}
-                      </button>
+                        testId={`section-toggle-${rec}`}
+                      />
                     ) : (
                       <ShieldAlert size={15} style={{ color: textTint }} />
                     )}
@@ -607,30 +603,25 @@ export function VirtualizedItemList({
                       {desc.isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
                     </button>
                     {!desc.isProtected || canBulk || canClear ? (
-                      <button
-                        type="button"
-                        className={`check-btn ${desc.selectedCount > 0 ? 'checked' : ''}`}
-                        style={{ '--check-color': 'var(--fill-link)' } as React.CSSProperties}
+                      <CheckControl
+                        checked={desc.selectedCount > 0}
+                        indeterminate={partiallySelected}
+                        color="var(--fill-link)"
                         disabled={isBusy || (!canBulk && !canClear)}
                         title={selectTooltip}
                         aria-label={selectTooltip}
                         aria-checked={partiallySelected ? 'mixed' : allSelected}
                         role="checkbox"
                         onClick={() => onToggleProjectGroup?.(desc.projectId)}
-                        data-testid="project-group-toggle"
-                      >
-                        {allSelected && <Check size={12} strokeWidth={3} />}
-                        {partiallySelected && <Minus size={12} strokeWidth={3} />}
-                      </button>
+                        testId="project-group-toggle"
+                      />
                     ) : (
-                      <span
-                        className="check-btn locked"
-                        title={t('items.project.protectedTooltip')}
+                      <CheckControl
+                        locked
+                        lockedTitle={t('items.project.protectedTooltip')}
                         aria-label={t('items.project.protectedAria')}
-                        data-testid="project-group-locked"
-                      >
-                        <Lock size={11} />
-                      </span>
+                        testId="project-group-locked"
+                      />
                     )}
                     <Folder
                       size={14}
@@ -648,15 +639,7 @@ export function VirtualizedItemList({
                       </span>
                     )}
                     {desc.isProtected && (
-                      <span
-                        className="badge-pill"
-                        style={{
-                          background: 'color-mix(in srgb, var(--fill-risk) 16%, transparent)',
-                          color: 'var(--text-risk)',
-                        }}
-                      >
-                        {t('items.project.protectedBadge')}
-                      </span>
+                      <BadgePill tone="risk">{t('items.project.protectedBadge')}</BadgePill>
                     )}
                     <span className="mono-num" style={{ fontSize: 11.5, color: 'var(--text-tertiary)', flexShrink: 0 }}>
                       {t('common.itemsCount', { count: desc.itemCount })}
@@ -849,19 +832,16 @@ const ScanItemRow = memo(function ScanItemRow({
       }}
     >
       {isLocked ? (
-        <span
-          className="check-btn locked"
-          title={localized.hardProtectionReason}
+        <CheckControl
+          locked
+          lockedTitle={localized.hardProtectionReason}
           aria-label={t('items.row.lockedAria')}
-          data-testid="item-locked-badge"
-        >
-          <Lock size={11} />
-        </span>
+          testId="item-locked-badge"
+        />
       ) : (
-        <button
-          type="button"
-          className={`check-btn ${item.selected ? 'checked' : ''}`}
-          style={{ '--check-color': recColor } as React.CSSProperties}
+        <CheckControl
+          checked={item.selected}
+          color={recColor}
           aria-disabled={selectionPending || undefined}
           disabled={isBusy}
           aria-label={
@@ -874,10 +854,8 @@ const ScanItemRow = memo(function ScanItemRow({
           onClick={() => {
             if (!selectionPending) onToggleItem(item);
           }}
-          data-testid="item-checkbox"
-        >
-          {item.selected && <Check size={12} strokeWidth={3} />}
-        </button>
+          testId="item-checkbox"
+        />
       )}
 
       <span style={{ color: 'var(--text-tertiary)', display: 'inline-flex', flexShrink: 0 }}>
@@ -890,69 +868,32 @@ const ScanItemRow = memo(function ScanItemRow({
             {localized.preferredTitle}
           </span>
 
-          <span
-            className="badge-pill"
-            style={{
-              background: `color-mix(in srgb, ${catColor} 14%, transparent)`,
-              color: catColor,
-            }}
-          >
+          <BadgePill color={catColor} tintPercent={14}>
             {categoryDisplayName(item.category, locale)}
-          </span>
+          </BadgePill>
 
           {item.sessionProjectName && (!projectId || projectId === 'unidentified') && (
-            <span
-              className="badge-pill badge-shrink"
-              style={{ background: 'var(--surface-muted)', color: 'var(--text-secondary)' }}
-            >
+            <BadgePill tone="neutral" shrink>
               {item.sessionProjectName}
-            </span>
+            </BadgePill>
           )}
 
           {localized.sourceBadge && (
-            <span
-              className="badge-pill badge-shrink"
-              style={{ background: 'var(--surface-muted)', color: 'var(--text-secondary)' }}
-            >
+            <BadgePill tone="neutral" shrink>
               {localized.sourceBadge}
-            </span>
+            </BadgePill>
           )}
 
           {item.isRecentlyModified && (
-            <span
-              className="badge-pill"
-              style={{
-                background: 'color-mix(in srgb, var(--fill-review) 16%, transparent)',
-                color: 'var(--text-review)',
-              }}
-            >
-              {t('items.row.recentActive')}
-            </span>
+            <BadgePill tone="review">{t('items.row.recentActive')}</BadgePill>
           )}
 
-          {isLocked && (
-            <span
-              className="badge-pill"
-              style={{
-                background: 'color-mix(in srgb, var(--fill-risk) 16%, transparent)',
-                color: 'var(--text-risk)',
-              }}
-            >
-              {t('items.row.lockedBadge')}
-            </span>
-          )}
+          {isLocked && <BadgePill tone="risk">{t('items.row.lockedBadge')}</BadgePill>}
 
           {item.isGuardedActiveSession && (
-            <span
-              className="badge-pill"
-              title={safetyText}
-              style={{
-                background: 'color-mix(in srgb, var(--fill-review) 16%, transparent)',
-                color: 'var(--text-review)',
-              }}
-            >
+            <BadgePill tone="review" title={safetyText}>
               {t('items.row.guardedActiveBadge')}
-            </span>
+            </BadgePill>
           )}
         </div>
 

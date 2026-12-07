@@ -1357,8 +1357,12 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     [core, handleStartScan, isCleaning, isScanning, refreshRepoRoots]
   );
 
-  const handleToggleWorktreeItem = useCallback(
-    async (item: CleanableItemDTO) => {
+  /**
+   * 统一切换单个条目的选择状态：受保护条目直接忽略，未选中的「不建议清理」项先弹风险确认，
+   * 其余调用 applySelection(op:'toggle')。各入口只负责把自己的视图解析成 scope。
+   */
+  const toggleItemSelection = useCallback(
+    async (item: CleanableItemDTO, scope: ScopeDTO) => {
       if (!scanId || item.hardProtectionReason) return;
       if (!item.selected && item.recommendation === 'notRecommended') {
         setPendingRiskItem(item);
@@ -1368,7 +1372,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         const nextSel = await core.applySelection({
           scanId,
           op: 'toggle',
-          scope: { kind: 'worktrees' },
+          scope,
           itemIds: [item.id],
         });
         if (scanIdRef.current === scanId) setSelectionSummary(nextSel);
@@ -1381,6 +1385,34 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
       }
     },
     [core, handleCoreError, scanId]
+  );
+
+  /** 批量切换：按 500 条分片发送，避免单次 RPC 过大。 */
+  const toggleItemIdsInBatches = useCallback(
+    async (itemIds: string[], scope: ScopeDTO) => {
+      if (!scanId || itemIds.length === 0) return;
+      try {
+        let latest = selectionSummary;
+        for (let i = 0; i < itemIds.length; i += 500) {
+          if (scanIdRef.current !== scanId) return;
+          latest = await core.applySelection({
+            scanId,
+            op: 'toggle',
+            scope,
+            itemIds: itemIds.slice(i, i + 500),
+          });
+        }
+        if (scanIdRef.current === scanId) setSelectionSummary(latest);
+      } catch (err) {
+        handleCoreError(err);
+      }
+    },
+    [core, handleCoreError, scanId, selectionSummary]
+  );
+
+  const handleToggleWorktreeItem = useCallback(
+    (item: CleanableItemDTO) => toggleItemSelection(item, { kind: 'worktrees' }),
+    [toggleItemSelection]
   );
 
   const handleInspectFullTitle = useCallback(
@@ -1424,32 +1456,14 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   );
 
   const handleToggleProjectSession = useCallback(
-    async (item: CleanableItemDTO, projectId: string, showsAllClients: boolean) => {
-      if (!scanId || item.hardProtectionReason) return;
-      if (!item.selected && item.recommendation === 'notRecommended') {
-        setPendingRiskItem(item);
-        return;
-      }
-      try {
-        const scope: ScopeDTO = showsAllClients
+    (item: CleanableItemDTO, projectId: string, showsAllClients: boolean) =>
+      toggleItemSelection(
+        item,
+        showsAllClients
           ? { kind: 'all' }
-          : { kind: 'clientProjects', clientId: item.clientId, projectId };
-        const nextSel = await core.applySelection({
-          scanId,
-          op: 'toggle',
-          scope,
-          itemIds: [item.id],
-        });
-        if (scanIdRef.current === scanId) setSelectionSummary(nextSel);
-      } catch (err) {
-        if (err instanceof CoreRpcError && err.code === -32005) {
-          if (scanIdRef.current === scanId) setPendingRiskItem(item);
-        } else {
-          handleCoreError(err);
-        }
-      }
-    },
-    [core, handleCoreError, scanId]
+          : { kind: 'clientProjects', clientId: item.clientId, projectId }
+      ),
+    [toggleItemSelection]
   );
 
   const handleSelectAllProjectSessions = useCallback(
@@ -1468,23 +1482,12 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         const unchecked = sessions
           .filter((s) => s.bulkSelectable && !s.hardProtectionReason && !s.selected)
           .map((s) => s.id);
-        if (unchecked.length === 0) return;
-        let latest = selectionSummary;
-        for (let i = 0; i < unchecked.length; i += 500) {
-          if (scanIdRef.current !== scanId) return;
-          latest = await core.applySelection({
-            scanId,
-            op: 'toggle',
-            scope: { kind: 'all' },
-            itemIds: unchecked.slice(i, i + 500),
-          });
-        }
-        if (scanIdRef.current === scanId) setSelectionSummary(latest);
+        await toggleItemIdsInBatches(unchecked, { kind: 'all' });
       } catch (err) {
         handleCoreError(err);
       }
     },
-    [core, handleCoreError, scanId, selectionSummary, sidebarSelection]
+    [core, handleCoreError, scanId, sidebarSelection, toggleItemIdsInBatches]
   );
 
   const handleToggleProjectProtection = useCallback(
@@ -1502,34 +1505,13 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   );
 
   const handleToggleProjectSpaceItem = useCallback(
-    async (item: CleanableItemDTO, projectId: string) => {
-      if (!scanId || item.hardProtectionReason) return;
-      if (!item.selected && item.recommendation === 'notRecommended') {
-        setPendingRiskItem(item);
-        return;
-      }
-      try {
-        const nextSel = await core.applySelection({
-          scanId,
-          op: 'toggle',
-          scope: { kind: 'projectSpace', projectId },
-          itemIds: [item.id],
-        });
-        if (scanIdRef.current === scanId) setSelectionSummary(nextSel);
-      } catch (err) {
-        if (err instanceof CoreRpcError && err.code === -32005) {
-          if (scanIdRef.current === scanId) setPendingRiskItem(item);
-        } else {
-          handleCoreError(err);
-        }
-      }
-    },
-    [core, handleCoreError, scanId]
+    (item: CleanableItemDTO, projectId: string) =>
+      toggleItemSelection(item, { kind: 'projectSpace', projectId }),
+    [toggleItemSelection]
   );
 
   const handleToggleProjectSpaceSessions = useCallback(
     async (sessions: CleanableItemDTO[], selectAll: boolean) => {
-      if (!scanId) return;
       const targetIds = sessions
         .filter(
           (s) =>
@@ -1539,24 +1521,9 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
             (selectAll ? !s.selected : s.selected)
         )
         .map((s) => s.id);
-      if (targetIds.length === 0) return;
-      try {
-        let latest = selectionSummary;
-        for (let i = 0; i < targetIds.length; i += 500) {
-          if (scanIdRef.current !== scanId) return;
-          latest = await core.applySelection({
-            scanId,
-            op: 'toggle',
-            scope: { kind: 'all' },
-            itemIds: targetIds.slice(i, i + 500),
-          });
-        }
-        if (scanIdRef.current === scanId) setSelectionSummary(latest);
-      } catch (err) {
-        handleCoreError(err);
-      }
+      await toggleItemIdsInBatches(targetIds, { kind: 'all' });
     },
-    [core, handleCoreError, scanId, selectionSummary]
+    [toggleItemIdsInBatches]
   );
 
   const handleToggleProjectSpaceProtection = useCallback(

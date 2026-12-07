@@ -5,6 +5,7 @@ import { useI18n } from '../i18n';
 import { formatBytes, trashName } from '../lib/format';
 import { RECOMMENDATION_FILL, RECOMMENDATION_TEXT } from '../lib/theme';
 import type { CleanupResultDTO, PlatformKind, SelectionSummaryDTO } from '../rpc/types';
+import { BadgePill } from './BadgePill';
 import { ParticleBurst } from './CelebrationBurst';
 import type { CelebrationComponent } from './CelebrationBurst';
 import { CountUp, formatCount } from './CountUp';
@@ -242,15 +243,9 @@ export function BottomActionBar({
             </span>
 
             {shownSelection.hasNotRecommended && (
-              <span
-                className="badge-pill"
-                style={{
-                  background: 'color-mix(in srgb, var(--fill-risk) 18%, transparent)',
-                  color: RECOMMENDATION_TEXT.notRecommended,
-                }}
-              >
+              <BadgePill tone="risk" tintPercent={18}>
                 {t('bottomBar.hasRiskBadge')}
-              </span>
+              </BadgePill>
             )}
 
             <span style={{ color: 'var(--text-tertiary)' }}>·</span>

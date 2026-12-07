@@ -20,6 +20,8 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { ClientLogo } from '../components/ClientLogo';
 import { Presence, useRetainedValue } from '../components/Presence';
+import { SearchField } from '../components/SearchField';
+import { SegmentedControl } from '../components/SegmentedControl';
 import { useI18n } from '../i18n';
 import { EN_PROFILE_COPY, EN_RULE_COPY } from '../i18n/rules.en.generated';
 import {
@@ -385,19 +387,17 @@ export function PluginsView({
 
   const anyMutationBusy = busyPluginId !== null || loadingPlugins;
   const categorySelector = (
-    <div className="segmented-track" role="group" aria-label={t('plugins.filter.label')}>
-      {PLUGIN_CATEGORY_OPTIONS.map((category) => (
-        <button
-          key={category}
-          type="button"
-          aria-pressed={categoryFilter === category}
-          className={`segmented-btn ${categoryFilter === category ? 'active' : ''}`}
-          onClick={() => setCategoryFilter(category)}
-        >
-          {t(`plugins.filter.${category}`)}
-        </button>
-      ))}
-    </div>
+    <SegmentedControl<PluginCategoryFilter>
+      role="group"
+      ariaLabel={t('plugins.filter.label')}
+      value={categoryFilter}
+      onChange={setCategoryFilter}
+      pressed
+      options={PLUGIN_CATEGORY_OPTIONS.map((category) => ({
+        value: category,
+        label: t(`plugins.filter.${category}`),
+      }))}
+    />
   );
   const hasActiveSearch = (activeTab === 'builtin' && builtInSearch !== '')
     || (activeTab === 'community' && search !== '');
@@ -424,39 +424,27 @@ export function PluginsView({
             <p className="plugins-subtitle">{t('plugins.subtitle')}</p>
           </div>
 
-          <div className="segmented-track" role="tablist" aria-label={t('plugins.tabsAria')}>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'installed'}
-              className={`segmented-btn ${activeTab === 'installed' ? 'active' : ''}`}
-              onClick={() => setActiveTab('installed')}
-              data-testid="plugins-tab-installed"
-            >
-              <span>{t('plugins.tab.installed')}</span>
-              <span className="plugins-tab-count mono-num">{plugins.length}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'builtin'}
-              className={`segmented-btn ${activeTab === 'builtin' ? 'active' : ''}`}
-              onClick={() => setActiveTab('builtin')}
-              data-testid="plugins-tab-builtin"
-            >
-              <span>{t('plugins.tab.builtin')}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'community'}
-              className={`segmented-btn ${activeTab === 'community' ? 'active' : ''}`}
-              onClick={() => setActiveTab('community')}
-              data-testid="plugins-tab-community"
-            >
-              <span>{t('plugins.tab.community')}</span>
-            </button>
-          </div>
+          <SegmentedControl<PluginsTab>
+            role="tablist"
+            itemRole="tab"
+            ariaLabel={t('plugins.tabsAria')}
+            value={activeTab}
+            onChange={setActiveTab}
+            options={[
+              {
+                value: 'installed',
+                testId: 'plugins-tab-installed',
+                label: (
+                  <>
+                    <span>{t('plugins.tab.installed')}</span>
+                    <span className="plugins-tab-count mono-num">{plugins.length}</span>
+                  </>
+                ),
+              },
+              { value: 'builtin', testId: 'plugins-tab-builtin', label: t('plugins.tab.builtin') },
+              { value: 'community', testId: 'plugins-tab-community', label: t('plugins.tab.community') },
+            ]}
+          />
         </div>
 
         {activeTab === 'installed' ? (
@@ -497,27 +485,13 @@ export function PluginsView({
         ) : activeTab === 'builtin' ? (
           <div className="plugins-controls-row">
             {categorySelector}
-            <div className="search-box">
-              <Search size={13} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
-              <input
-                type="text"
-                value={builtInSearch}
-                onChange={(e) => setBuiltInSearch(e.target.value)}
-                placeholder={t('plugins.builtinSearchPlaceholder')}
-                aria-label={t('plugins.builtinSearchPlaceholder')}
-                data-testid="plugins-builtin-search-input"
-              />
-              {builtInSearch && (
-                <button
-                  type="button"
-                  style={{ border: 'none', background: 'transparent', padding: 0, color: 'var(--text-tertiary)' }}
-                  onClick={() => setBuiltInSearch('')}
-                  aria-label={t('items.clearSearchAria')}
-                >
-                  <X size={13} />
-                </button>
-              )}
-            </div>
+            <SearchField
+              value={builtInSearch}
+              onChange={setBuiltInSearch}
+              placeholder={t('plugins.builtinSearchPlaceholder')}
+              clearLabel={t('items.clearSearchAria')}
+              testId="plugins-builtin-search-input"
+            />
             <span className="plugins-controls-spacer" />
             <span className="plugin-builtin-summary" data-testid="plugins-builtin-summary">
               {disabledBuiltInCount > 0
@@ -528,27 +502,13 @@ export function PluginsView({
         ) : (
           <div className="plugins-controls-row">
             {categorySelector}
-            <div className="search-box">
-              <Search size={13} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={t('plugins.searchPlaceholder')}
-                aria-label={t('plugins.searchPlaceholder')}
-                data-testid="plugins-search-input"
-              />
-              {search && (
-                <button
-                  type="button"
-                  style={{ border: 'none', background: 'transparent', padding: 0, color: 'var(--text-tertiary)' }}
-                  onClick={() => setSearch('')}
-                  aria-label={t('items.clearSearchAria')}
-                >
-                  <X size={13} />
-                </button>
-              )}
-            </div>
+            <SearchField
+              value={search}
+              onChange={setSearch}
+              placeholder={t('plugins.searchPlaceholder')}
+              clearLabel={t('items.clearSearchAria')}
+              testId="plugins-search-input"
+            />
             <span className="plugins-controls-spacer" />
             <button
               type="button"

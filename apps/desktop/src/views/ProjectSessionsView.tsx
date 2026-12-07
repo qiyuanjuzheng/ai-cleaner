@@ -1,6 +1,5 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
-  Check,
   ChevronDown,
   ChevronRight,
   Folder,
@@ -10,7 +9,9 @@ import {
   MessageSquareText,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { CheckControl } from '../components/CheckControl';
 import { Presence } from '../components/Presence';
+import { SegmentedControl } from '../components/SegmentedControl';
 import { localizeClientName, localizeItem, useI18n } from '../i18n';
 import { abbreviatePath, formatBytes, formatDateTime, revealActionTitle } from '../lib/format';
 import { RECOMMENDATION_FILL } from '../lib/theme';
@@ -341,40 +342,24 @@ export function ProjectSessionsView({
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 {activeProject.workspacePath && client && (
-                  <div className="segmented-track">
-                    <button
-                      type="button"
-                      className={`segmented-btn ${!showsAllClients ? 'active' : ''}`}
-                      onClick={() => setShowsAllClients(false)}
-                    >
-                      {localizedClientLabel}
-                    </button>
-                    <button
-                      type="button"
-                      className={`segmented-btn ${showsAllClients ? 'active' : ''}`}
-                      onClick={() => setShowsAllClients(true)}
-                    >
-                      {t('projects.allClients')}
-                    </button>
-                  </div>
+                  <SegmentedControl<'client' | 'all'>
+                    value={showsAllClients ? 'all' : 'client'}
+                    onChange={(next) => setShowsAllClients(next === 'all')}
+                    options={[
+                      { value: 'client', label: localizedClientLabel },
+                      { value: 'all', label: t('projects.allClients') },
+                    ]}
+                  />
                 )}
 
-                <div className="segmented-track">
-                  <button
-                    type="button"
-                    className={`segmented-btn ${ageFilter === 'all' ? 'active' : ''}`}
-                    onClick={() => setAgeFilter('all')}
-                  >
-                    {t('common.all')}
-                  </button>
-                  <button
-                    type="button"
-                    className={`segmented-btn ${ageFilter === 'olderThan90Days' ? 'active' : ''}`}
-                    onClick={() => setAgeFilter('olderThan90Days')}
-                  >
-                    {t('projects.age90d')}
-                  </button>
-                </div>
+                <SegmentedControl<ItemAgeFilter>
+                  value={ageFilter}
+                  onChange={setAgeFilter}
+                  options={[
+                    { value: 'all', label: t('common.all') },
+                    { value: 'olderThan90Days', label: t('projects.age90d') },
+                  ]}
+                />
 
                 <span style={{ flex: 1 }} />
 
@@ -424,20 +409,15 @@ export function ProjectSessionsView({
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
                           {isLocked ? (
-                            <span className="check-btn locked" title={localized.hardProtectionReason}>
-                              <Lock size={11} />
-                            </span>
+                            <CheckControl locked lockedTitle={localized.hardProtectionReason} />
                           ) : (
-                            <button
-                              type="button"
-                              className={`check-btn ${session.selected ? 'checked' : ''}`}
-                              style={{ '--check-color': recColor } as React.CSSProperties}
+                            <CheckControl
+                              checked={session.selected}
+                              color={recColor}
                               disabled={isBusy}
                               onClick={() => void onToggleSessionItem(session, activeProject.projectId, showsAllClients)}
                               aria-label={t('projects.selectSessionAria', { title: localized.preferredTitle })}
-                            >
-                              {session.selected && <Check size={12} strokeWidth={3} />}
-                            </button>
+                            />
                           )}
 
                           <button
@@ -529,19 +509,15 @@ export function ProjectSessionsView({
                                   return (
                                     <div key={art.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                                       {artLocked ? (
-                                        <span className="check-btn locked">
-                                          <Lock size={10} />
-                                        </span>
+                                        <CheckControl locked lockedIconSize={10} />
                                       ) : (
-                                        <button
-                                          type="button"
-                                          className={`check-btn ${art.selected ? 'checked' : ''}`}
-                                          style={{ '--check-color': RECOMMENDATION_FILL[art.recommendation] } as React.CSSProperties}
+                                        <CheckControl
+                                          checked={art.selected}
+                                          color={RECOMMENDATION_FILL[art.recommendation]}
+                                          iconSize={11}
                                           disabled={isBusy}
                                           onClick={() => void onToggleSessionItem(art, activeProject.projectId, showsAllClients)}
-                                        >
-                                          {art.selected && <Check size={11} strokeWidth={3} />}
-                                        </button>
+                                        />
                                       )}
                                       <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                         {localizedArt.preferredTitle}

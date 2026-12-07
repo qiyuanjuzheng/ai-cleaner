@@ -8,6 +8,7 @@ import type {
   PointerEvent as ReactPointerEvent,
 } from 'react';
 import { useI18n } from '../i18n';
+import { useAnchorPosition, useDismissOnOutside } from '../lib/usePopover';
 import { prefersReducedMotion } from '../lib/motion';
 import {
   THEME_OPTIONS,
@@ -46,8 +47,6 @@ export interface ThemePanelProps {
   onClose: () => void;
 }
 
-/** 锚点与面板之间的间距（px）。 */
-const ANCHOR_GAP = 8;
 /** 卡片悬停时最大 3D 倾角（deg）。 */
 const MAX_TILT_X = 5.5;
 const MAX_TILT_Y = 6.5;
@@ -157,31 +156,6 @@ function OptionPreview({ option }: { option: ThemeOption }) {
       {second && <span className="theme-split-glint" />}
     </span>
   );
-}
-
-function useAnchorPosition(open: boolean, anchor: HTMLElement | null | undefined): CSSProperties | undefined {
-  const [position, setPosition] = useState<CSSProperties>();
-
-  useLayoutEffect(() => {
-    if (!anchor) {
-      setPosition(undefined);
-      return;
-    }
-    // 关闭后保留最后的位置：退出动画期间面板留在原处。
-    if (!open) return;
-    const update = () => {
-      const rect = anchor.getBoundingClientRect();
-      setPosition({
-        top: rect.bottom + ANCHOR_GAP,
-        right: Math.max(ANCHOR_GAP, window.innerWidth - rect.right),
-      });
-    };
-    update();
-    window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
-  }, [open, anchor]);
-
-  return position;
 }
 
 /** 选中项所在下标；没有选中项时为第一张卡片。 */
@@ -350,17 +324,7 @@ export function ThemePanel({
   };
 
   // 点击面板与锚点以外的区域时关闭。
-  useEffect(() => {
-    if (!open) return;
-    const handlePointerDown = (event: PointerEvent) => {
-      const target = event.target as Node | null;
-      if (!target) return;
-      if (panelRef.current?.contains(target) || anchor?.contains(target)) return;
-      onClose();
-    };
-    document.addEventListener('pointerdown', handlePointerDown);
-    return () => document.removeEventListener('pointerdown', handlePointerDown);
-  }, [open, anchor, onClose]);
+  useDismissOnOutside(open, panelRef, anchor, onClose);
 
   const headerBadge =
     selectedChoice === 'system' && effectiveScheme

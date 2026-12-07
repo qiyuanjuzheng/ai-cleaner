@@ -1,9 +1,11 @@
-import { AlertTriangle, Check, FileText, Folder, Loader2, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
+import { AlertTriangle, FileText, Folder, Loader2, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useI18n } from '../i18n';
 import { abbreviatePath, formatBytes, recommendationDisplayName, trashName, trashRestoreHint } from '../lib/format';
 import { RECOMMENDATION_FILL, RECOMMENDATION_TEXT } from '../lib/theme';
 import type { CleanableItemDTO, PlatformKind, TrashPreviewResponse } from '../rpc/types';
+import { BadgePill } from './BadgePill';
+import { CheckControl } from './CheckControl';
 import type { PresenceInjectedProps } from './Presence';
 
 interface TrashConfirmationModalProps extends PresenceInjectedProps {
@@ -210,15 +212,9 @@ export function TrashConfirmationModal({
                             {localized.preferredTitle}
                           </span>
                           {isRisk && (
-                            <span
-                              className="badge-pill"
-                              style={{
-                                background: 'color-mix(in srgb, var(--fill-risk) 18%, transparent)',
-                                color: RECOMMENDATION_TEXT.notRecommended,
-                              }}
-                            >
+                            <BadgePill tone="risk" tintPercent={18}>
                               {recommendationDisplayName('notRecommended', locale)}
-                            </span>
+                            </BadgePill>
                           )}
                         </div>
                         {isRisk && (
@@ -269,12 +265,11 @@ export function TrashConfirmationModal({
             }}
             data-testid="risk-ack-checkbox"
           >
-            <span
-              className={`check-btn ${acknowledgedRisk ? 'checked' : ''}`}
-              style={{ '--check-color': RECOMMENDATION_FILL.notRecommended } as React.CSSProperties}
-            >
-              {acknowledgedRisk && <Check size={12} strokeWidth={3} />}
-            </span>
+            <CheckControl
+              as="span"
+              checked={acknowledgedRisk}
+              color={RECOMMENDATION_FILL.notRecommended}
+            />
             <span style={{ fontSize: 12.5, fontWeight: 500 }}>
               {t('trashModal.riskCheckbox', { trash })}
             </span>

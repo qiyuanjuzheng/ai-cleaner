@@ -1,13 +1,12 @@
 import { Check, Globe } from 'lucide-react';
 import {
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
-  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import { SUPPORTED_LOCALES, localeMetaFor, useI18n } from '../i18n';
+import { useAnchorPosition, useDismissOnOutside } from '../lib/usePopover';
 import type { LanguagePreference, ResolvedLocale } from '../rpc/types';
 import { Presence } from './Presence';
 
@@ -20,8 +19,6 @@ export interface LanguageMenuProps {
   onSelect: (preference: LanguagePreference) => void;
   onClose: () => void;
 }
-
-const ANCHOR_GAP = 8;
 
 interface MenuOption {
   readonly value: LanguagePreference;
@@ -61,22 +58,7 @@ export function LanguageMenu({
     options.findIndex((o) => o.value === preference)
   );
   const [focusIndex, setFocusIndex] = useState(selectedIndex);
-  const [position, setPosition] = useState<CSSProperties | undefined>(undefined);
-
-  useLayoutEffect(() => {
-    if (!open || !anchor) return;
-    const updatePosition = () => {
-      const rect = anchor.getBoundingClientRect();
-      const right = Math.max(8, window.innerWidth - rect.right);
-      setPosition({
-        top: Math.round(rect.bottom + ANCHOR_GAP),
-        right: Math.round(right),
-      });
-    };
-    updatePosition();
-    window.addEventListener('resize', updatePosition);
-    return () => window.removeEventListener('resize', updatePosition);
-  }, [open, anchor]);
+  const position = useAnchorPosition(open, anchor);
 
   useEffect(() => {
     if (!open) return;
@@ -86,17 +68,7 @@ export function LanguageMenu({
     }
   }, [open, selectedIndex]);
 
-  useEffect(() => {
-    if (!open) return;
-    const handlePointerDown = (event: PointerEvent) => {
-      const target = event.target as Node | null;
-      if (!target) return;
-      if (panelRef.current?.contains(target) || anchor?.contains(target)) return;
-      onClose();
-    };
-    document.addEventListener('pointerdown', handlePointerDown);
-    return () => document.removeEventListener('pointerdown', handlePointerDown);
-  }, [open, anchor, onClose]);
+  useDismissOnOutside(open, panelRef, anchor, onClose);
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Escape') {

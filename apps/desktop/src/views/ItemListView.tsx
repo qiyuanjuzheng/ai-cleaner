@@ -1,11 +1,9 @@
 import {
   FolderKanban,
-  Search,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Trash2,
-  X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
@@ -40,6 +38,8 @@ import { OrbitalScannerHero } from '../components/OrbitalScannerHero';
 import { CountUp } from '../components/CountUp';
 import { Presence, useRetainedValue } from '../components/Presence';
 import { ScanReadyHero } from '../components/ScanReadyHero';
+import { SearchField } from '../components/SearchField';
+import { SegmentedControl } from '../components/SegmentedControl';
 import { StorageRingGauge } from '../components/StorageRingGauge';
 import { VirtualizedItemList } from '../components/VirtualizedItemList';
 
@@ -409,27 +409,20 @@ export function ItemListView({
       </div>
 
       <div className="control-bar">
-        <div className="segmented-track" role="tablist" aria-label={t('items.filterByCategoryAria')}>
-          <button
-            type="button"
-            className={`segmented-btn ${!filter.category ? 'active' : ''}`}
-            onClick={() => onChangeFilter({ category: null })}
-            data-testid="cat-filter-all"
-          >
-            {t('common.all')}
-          </button>
-          {ALL_CATEGORIES.map((category) => (
-            <button
-              key={category}
-              type="button"
-              className={`segmented-btn ${filter.category === category ? 'active' : ''}`}
-              onClick={() => onChangeFilter({ category })}
-              data-testid={`cat-filter-${category}`}
-            >
-              {categoryShortTitle(category, locale)}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl<ScanCategory | 'all'>
+          role="tablist"
+          ariaLabel={t('items.filterByCategoryAria')}
+          value={filter.category ?? 'all'}
+          onChange={(next) => onChangeFilter({ category: next === 'all' ? null : next })}
+          options={[
+            { value: 'all', label: t('common.all'), testId: 'cat-filter-all' },
+            ...ALL_CATEGORIES.map((category) => ({
+              value: category,
+              label: categoryShortTitle(category, locale),
+              testId: `cat-filter-${category}`,
+            })),
+          ]}
+        />
 
         <span className="control-bar-spacer" />
 
@@ -458,27 +451,14 @@ export function ItemListView({
           </button>
         )}
 
-        <div className="search-box">
-          <Search size={13} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
-          <input
-            type="text"
-            value={searchInput}
-            onChange={(e) => onChangeSearchInput(e.target.value)}
-            placeholder={t('items.searchPlaceholder')}
-            aria-label={t('items.searchAria')}
-            data-testid="items-search-input"
-          />
-          {searchInput && (
-            <button
-              type="button"
-              style={{ border: 'none', background: 'transparent', padding: 0, color: 'var(--text-tertiary)' }}
-              onClick={() => onChangeSearchInput('')}
-              aria-label={t('items.clearSearchAria')}
-            >
-              <X size={13} />
-            </button>
-          )}
-        </div>
+        <SearchField
+          value={searchInput}
+          onChange={onChangeSearchInput}
+          placeholder={t('items.searchPlaceholder')}
+          ariaLabel={t('items.searchAria')}
+          clearLabel={t('items.clearSearchAria')}
+          testId="items-search-input"
+        />
 
         <button
           ref={menuAnchorRef}

@@ -9,13 +9,12 @@ import {
   HelpCircle,
   Lock,
   LockOpen,
-  Search,
   ShieldAlert,
-  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { ClientLogo } from '../components/ClientLogo';
+import { SearchField } from '../components/SearchField';
 import { useI18n } from '../i18n';
 import { localizeClientName as localizeClientNameWithT, localizeItem } from '../i18n/dtoLocalizers';
 import {
@@ -674,27 +673,15 @@ export function ProjectSpaceView({
               ))}
             </div>
 
-            <div className="search-box project-space-search">
-              <Search size={13} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} aria-hidden="true" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('projectSpace.searchPlaceholder')}
-                aria-label={t('projectSpace.searchPlaceholder')}
-                data-testid="project-space-search-input"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  className="project-space-search-clear"
-                  onClick={() => setSearchQuery('')}
-                  aria-label={t('items.clearSearchAria')}
-                >
-                  <X size={13} />
-                </button>
-              )}
-            </div>
+            <SearchField
+              value={searchQuery}
+              onChange={setSearchQuery}
+              placeholder={t('projectSpace.searchPlaceholder')}
+              clearLabel={t('items.clearSearchAria')}
+              testId="project-space-search-input"
+              containerClassName="search-box project-space-search"
+              clearButtonClassName="project-space-search-clear"
+            />
           </div>
 
           {/* Ranked Full-Width Project Accordion List */}

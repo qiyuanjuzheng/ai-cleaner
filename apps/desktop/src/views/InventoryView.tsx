@@ -28,6 +28,7 @@ import {
 import { ClientLogo } from '../components/ClientLogo';
 import { MiddleEllipsisPath } from '../components/MiddleEllipsisPath';
 import { Presence } from '../components/Presence';
+import { SegmentedControl } from '../components/SegmentedControl';
 import { useI18n } from '../i18n';
 import {
   localizeMCPStatus,
@@ -1021,38 +1022,40 @@ export function InventoryView({
         </div>
 
         <div className="inventory-controls-row">
-          <div className="segmented-track" role="tablist" aria-label={t('inventory.title')}>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'skills'}
-              className={`segmented-btn ${activeTab === 'skills' ? 'active' : ''}`}
-              onClick={() => {
-                setActiveTab('skills');
-                setSelectedMcpId(null);
-              }}
-              data-testid="inventory-tab-skills"
-            >
-              <span>{t('inventory.tab.skills')}</span>
-              <span className="inventory-tab-count mono-num">
-                {entities.length + unlinkedMounts.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'mcp'}
-              className={`segmented-btn ${activeTab === 'mcp' ? 'active' : ''}`}
-              onClick={() => {
-                setActiveTab('mcp');
-                setSelectedMcpId(null);
-              }}
-              data-testid="inventory-tab-mcp"
-            >
-              <span>{t('inventory.tab.mcp')}</span>
-              <span className="inventory-tab-count mono-num">{mcpServers.length}</span>
-            </button>
-          </div>
+          <SegmentedControl<InventoryTab>
+            role="tablist"
+            itemRole="tab"
+            ariaLabel={t('inventory.title')}
+            value={activeTab}
+            onChange={(next) => {
+              setActiveTab(next);
+              setSelectedMcpId(null);
+            }}
+            options={[
+              {
+                value: 'skills',
+                testId: 'inventory-tab-skills',
+                label: (
+                  <>
+                    <span>{t('inventory.tab.skills')}</span>
+                    <span className="inventory-tab-count mono-num">
+                      {entities.length + unlinkedMounts.length}
+                    </span>
+                  </>
+                ),
+              },
+              {
+                value: 'mcp',
+                testId: 'inventory-tab-mcp',
+                label: (
+                  <>
+                    <span>{t('inventory.tab.mcp')}</span>
+                    <span className="inventory-tab-count mono-num">{mcpServers.length}</span>
+                  </>
+                ),
+              },
+            ]}
+          />
         </div>
 
         {data ? (

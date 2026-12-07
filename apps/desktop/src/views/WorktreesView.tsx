@@ -2,19 +2,20 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   AlertTriangle,
   ArrowLeft,
-  Check,
   Folder,
   FolderOpen,
   FolderPlus,
   GitBranch,
-  Lock,
   Plus,
   Search,
   Sparkles,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { CheckControl } from '../components/CheckControl';
 import { ClientLogo } from '../components/ClientLogo';
+import { SearchField } from '../components/SearchField';
+import { SegmentedControl } from '../components/SegmentedControl';
 import { useI18n } from '../i18n';
 import { abbreviatePath, formatBytes, formatShortDateTime, revealActionTitle } from '../lib/format';
 import { observeNonEmptyRect } from '../lib/virtualRows';
@@ -506,63 +507,45 @@ export function WorktreesView({
           </div>
 
           <div className="worktrees-filter-row">
-            <label className="worktrees-search-box">
-              <Search size={13} className="worktrees-search-icon" aria-hidden="true" />
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={t('worktrees.searchPlaceholder')}
-                aria-label={t('worktrees.searchPlaceholder')}
-                data-testid="worktrees-search-input"
-              />
-            </label>
+            <SearchField
+              as="label"
+              value={search}
+              onChange={setSearch}
+              placeholder={t('worktrees.searchPlaceholder')}
+              testId="worktrees-search-input"
+              containerClassName="worktrees-search-box"
+              inputType="search"
+              iconClassName="worktrees-search-icon"
+              iconStyle={null}
+              clearable={false}
+            />
 
-            <div className="worktrees-segmented" role="group" aria-label={t('worktrees.groupBy.client')}>
-              <button
-                type="button"
-                className={`worktrees-seg-btn ${groupMode === 'client' ? 'active' : ''}`}
-                onClick={() => setGroupMode('client')}
-                data-testid="worktrees-group-client"
-              >
-                {t('worktrees.groupBy.client')}
-              </button>
-              <button
-                type="button"
-                className={`worktrees-seg-btn ${groupMode === 'repo' ? 'active' : ''}`}
-                onClick={() => setGroupMode('repo')}
-                data-testid="worktrees-group-repo"
-              >
-                {t('worktrees.groupBy.repo')}
-              </button>
-            </div>
+            <SegmentedControl<WorktreeGroupMode>
+              role="group"
+              ariaLabel={t('worktrees.groupBy.client')}
+              value={groupMode}
+              onChange={setGroupMode}
+              trackClassName="worktrees-segmented"
+              buttonClassName="worktrees-seg-btn"
+              options={[
+                { value: 'client', label: t('worktrees.groupBy.client'), testId: 'worktrees-group-client' },
+                { value: 'repo', label: t('worktrees.groupBy.repo'), testId: 'worktrees-group-repo' },
+              ]}
+            />
 
-            <div className="worktrees-segmented" role="group" aria-label={t('worktrees.filter.all')}>
-              <button
-                type="button"
-                className={`worktrees-seg-btn ${statusFilter === 'all' ? 'active' : ''}`}
-                onClick={() => setStatusFilter('all')}
-                data-testid="worktrees-status-all"
-              >
-                {t('worktrees.filter.all')}
-              </button>
-              <button
-                type="button"
-                className={`worktrees-seg-btn ${statusFilter === 'clean' ? 'active' : ''}`}
-                onClick={() => setStatusFilter('clean')}
-                data-testid="worktrees-status-clean"
-              >
-                {t('worktrees.filter.clean')}
-              </button>
-              <button
-                type="button"
-                className={`worktrees-seg-btn ${statusFilter === 'attention' ? 'active' : ''}`}
-                onClick={() => setStatusFilter('attention')}
-                data-testid="worktrees-status-attention"
-              >
-                {t('worktrees.filter.attention')}
-              </button>
-            </div>
+            <SegmentedControl<WorktreeStatusFilter>
+              role="group"
+              ariaLabel={t('worktrees.filter.all')}
+              value={statusFilter}
+              onChange={setStatusFilter}
+              trackClassName="worktrees-segmented"
+              buttonClassName="worktrees-seg-btn"
+              options={[
+                { value: 'all', label: t('worktrees.filter.all'), testId: 'worktrees-status-all' },
+                { value: 'clean', label: t('worktrees.filter.clean'), testId: 'worktrees-status-clean' },
+                { value: 'attention', label: t('worktrees.filter.attention'), testId: 'worktrees-status-attention' },
+              ]}
+            />
           </div>
         </div>
       )}
@@ -657,21 +640,15 @@ export function WorktreesView({
                         className={`worktrees-row ${row.item.selected ? 'selected' : ''} ${row.status === 'protected' ? 'protected' : ''}`}
                         data-testid={`worktree-row-${row.item.id}`}
                       >
-                        <button
-                          type="button"
-                          className={`check-btn ${row.item.selected ? 'checked' : ''}`}
+                        <CheckControl
+                          checked={row.item.selected}
                           disabled={Boolean(row.item.hardProtectionReason) || isCleaning || isScanning}
                           onClick={() => onToggleItem(row.item)}
                           aria-pressed={row.item.selected}
                           aria-label={row.item.fileName}
-                          data-testid={`worktree-check-${row.item.id}`}
-                        >
-                          {row.item.hardProtectionReason ? (
-                            <Lock size={11} />
-                          ) : row.item.selected ? (
-                            <Check size={12} strokeWidth={3} />
-                          ) : null}
-                        </button>
+                          testId={`worktree-check-${row.item.id}`}
+                          icon={row.item.hardProtectionReason ? 'lock' : undefined}
+                        />
 
                         <div className="worktrees-row-main">
                           <div className="worktrees-row-top">

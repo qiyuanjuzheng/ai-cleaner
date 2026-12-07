@@ -1,5 +1,5 @@
-import { Copy, EyeOff, FolderOpen, RotateCcw, Search, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Copy, EyeOff, FolderOpen, RotateCcw } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { localizeClientName, useI18n } from '../i18n';
 import {
   abbreviatePath,
@@ -7,10 +7,12 @@ import {
   formatDateTime,
   revealActionTitle,
 } from '../lib/format';
-import { motionDuration } from '../lib/motion';
 import { CATEGORY_COLORS, EXCLUDED_ACCENT_TEXT } from '../lib/theme';
+import { useRowExitAnimation } from '../lib/useRowExitAnimation';
 import type { ExcludedItemRecordDTO, PlatformKind } from '../rpc/types';
+import { BadgePill } from '../components/BadgePill';
 import { ClientLogo } from '../components/ClientLogo';
+import { SearchField } from '../components/SearchField';
 
 interface ExcludedItemsViewProps {
   visible: boolean;
@@ -37,61 +39,15 @@ export function ExcludedItemsView({
 }: ExcludedItemsViewProps) {
   const { t, locale } = useI18n();
   const [search, setSearch] = useState('');
-  const [leavingIds, setLeavingIds] = useState<Set<string>>(new Set());
-  const exitTimersRef = useRef<Map<string, number>>(new Map());
-  const mountedRef = useRef(true);
-
-  const clearPendingExitTimers = useCallback(() => {
-    for (const timer of exitTimersRef.current.values()) {
-      window.clearTimeout(timer);
-    }
-    exitTimersRef.current.clear();
-  }, []);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      clearPendingExitTimers();
-    };
-  }, [clearPendingExitTimers]);
+  const { leavingIds, beginExit, pruneLeaving, resetExits } = useRowExitAnimation();
 
   // 恢复后不再出现在 records 里的条目，清理掉本地残留的退出标记（需求 9.6）。
   useEffect(() => {
-    setLeavingIds((prev) => {
-      if (prev.size === 0) return prev;
-      const stillPresent = new Set(records.map((rec) => rec.id));
-      const next = new Set([...prev].filter((id) => stillPresent.has(id)));
-      return next.size === prev.size ? prev : next;
-    });
-  }, [records]);
+    pruneLeaving(records.map((rec) => rec.id));
+  }, [pruneLeaving, records]);
 
   // 先播放 motion-row-out 退场，再真正调用 onRestore（需求 9.8）。
-  const handleRestore = useCallback(
-    (id: string) => {
-      if (exitTimersRef.current.has(id)) return;
-      setLeavingIds((prev) => {
-        if (prev.has(id)) return prev;
-        const next = new Set(prev);
-        next.add(id);
-        return next;
-      });
-      const timer = window.setTimeout(() => {
-        exitTimersRef.current.delete(id);
-        void Promise.resolve(onRestore(id)).catch(() => {
-          if (!mountedRef.current) return;
-          setLeavingIds((prev) => {
-            if (!prev.has(id)) return prev;
-            const next = new Set(prev);
-            next.delete(id);
-            return next;
-          });
-        });
-      }, motionDuration('exit'));
-      exitTimersRef.current.set(id, timer);
-    },
-    [onRestore]
-  );
+  const handleRestore = (id: string) => beginExit(id, () => onRestore(id));
 
   const missingCount = useMemo(
     () => records.filter((rec) => statuses[rec.id] === false).length,
@@ -138,26 +94,13 @@ export function ExcludedItemsView({
         <span style={{ flex: 1 }} />
 
         {records.length > 0 && (
-          <div className="search-box">
-            <Search size={13} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t('excluded.searchPlaceholder')}
-              aria-label={t('excluded.searchAria')}
-            />
-            {search && (
-              <button
-                type="button"
-                style={{ border: 'none', background: 'transparent', padding: 0, color: 'var(--text-tertiary)' }}
-                onClick={() => setSearch('')}
-                aria-label={t('items.clearSearchAria')}
-              >
-                <X size={13} />
-              </button>
-            )}
-          </div>
+          <SearchField
+            value={search}
+            onChange={setSearch}
+            placeholder={t('excluded.searchPlaceholder')}
+            ariaLabel={t('excluded.searchAria')}
+            clearLabel={t('items.clearSearchAria')}
+          />
         )}
 
         {records.length > 1 && (
@@ -170,8 +113,7 @@ export function ExcludedItemsView({
               background: 'color-mix(in srgb, var(--fill-excluded) 12%, transparent)',
             }}
             onClick={() => {
-              clearPendingExitTimers();
-              setLeavingIds(new Set());
+              resetExits();
               setSearch('');
               void onRestoreAll();
             }}
@@ -237,26 +179,11 @@ export function ExcludedItemsView({
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                       <span style={{ fontWeight: 600 }}>{rec.displayName}</span>
-                      <span
-                        className="badge-pill"
-                        style={{
-                          background: `color-mix(in srgb, ${catColor} 14%, transparent)`,
-                          color: catColor,
-                        }}
-                      >
+                      <BadgePill color={catColor} tintPercent={14}>
                         {rec.isProject ? t('excluded.projectBadge') : categoryDisplayName(rec.category, locale)}
-                      </span>
-                      <span className="badge-pill" style={{ background: 'var(--surface-muted)', color: 'var(--text-secondary)' }}>
-                        {clientLabel}
-                      </span>
-                      {!exists && (
-                        <span
-                          className="badge-pill"
-                          style={{ background: 'color-mix(in srgb, var(--fill-review) 16%, transparent)', color: 'var(--text-review)' }}
-                        >
-                          {t('excluded.missingBadge')}
-                        </span>
-                      )}
+                      </BadgePill>
+                      <BadgePill tone="neutral">{clientLabel}</BadgePill>
+                      {!exists && <BadgePill tone="review">{t('excluded.missingBadge')}</BadgePill>}
                     </div>
                     <div
                       className="mono-path"

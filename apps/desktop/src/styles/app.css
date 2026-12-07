@@ -1355,6 +1355,37 @@ button:disabled {
   flex-shrink: 0;
 }
 
+/* 徽标语义色：与插件卡片徽标（PluginsView.css）保持同一套深浅比例。 */
+.badge-tone-neutral {
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+}
+
+.badge-tone-recommended {
+  background: color-mix(in srgb, var(--fill-recommended) 16%, transparent);
+  color: var(--text-recommended);
+}
+
+.badge-tone-review {
+  background: color-mix(in srgb, var(--fill-review) 16%, transparent);
+  color: var(--text-review);
+}
+
+.badge-tone-risk {
+  background: color-mix(in srgb, var(--fill-risk) 16%, transparent);
+  color: var(--text-risk);
+}
+
+.badge-tone-link {
+  background: color-mix(in srgb, var(--fill-link) 14%, transparent);
+  color: var(--text-link);
+}
+
+.badge-tone-excluded {
+  background: color-mix(in srgb, var(--fill-excluded) 16%, transparent);
+  color: var(--text-excluded);
+}
+
 .row-action-btn {
   width: 26px;
   height: 26px;

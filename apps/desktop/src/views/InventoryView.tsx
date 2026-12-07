@@ -1231,63 +1231,43 @@ export function InventoryView({
             ) : null}
 
             <div className="inventory-controls-row">
-              <div className="segmented-track">
-                {activeTab === 'mcp' ? (
-                  <>
-                    <button
-                      type="button"
-                      className={`segmented-btn ${mcpStatusFilter === 'all' ? 'active' : ''}`}
-                      onClick={() => setMcpStatusFilter('all')}
-                      data-testid="inventory-filter-mcp-all"
-                    >
-                      {t('inventory.filter.all')}
-                    </button>
-                    <button
-                      type="button"
-                      className={`segmented-btn ${mcpStatusFilter === 'suspect' ? 'active' : ''}`}
-                      onClick={() => setMcpStatusFilter('suspect')}
-                      data-testid="inventory-filter-mcp-suspect"
-                    >
-                      {t('inventory.mcp.filter.suspect')}
-                    </button>
-                    <button
-                      type="button"
-                      className={`segmented-btn ${mcpStatusFilter === 'unknown' ? 'active' : ''}`}
-                      onClick={() => setMcpStatusFilter('unknown')}
-                      data-testid="inventory-filter-mcp-unknown"
-                    >
-                      {t('inventory.mcp.filter.unknown')}
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      className={`segmented-btn ${statusFilter === 'all' ? 'active' : ''}`}
-                      onClick={() => setStatusFilter('all')}
-                      data-testid="inventory-filter-all"
-                    >
-                      {t('inventory.filter.all')}
-                    </button>
-                    <button
-                      type="button"
-                      className={`segmented-btn ${statusFilter === 'duplicates' ? 'active' : ''}`}
-                      onClick={() => setStatusFilter('duplicates')}
-                      data-testid="inventory-filter-duplicates"
-                    >
-                      {t('inventory.filter.duplicateCopies')}
-                    </button>
-                    <button
-                      type="button"
-                      className={`segmented-btn ${statusFilter === 'dangling' ? 'active' : ''}`}
-                      onClick={() => setStatusFilter('dangling')}
-                      data-testid="inventory-filter-dangling"
-                    >
-                      {t('inventory.filter.unlinked')}
-                    </button>
-                  </>
-                )}
-              </div>
+              {activeTab === 'mcp' ? (
+                <SegmentedControl<McpStatusFilter>
+                  value={mcpStatusFilter}
+                  onChange={setMcpStatusFilter}
+                  options={[
+                    { value: 'all', label: t('inventory.filter.all'), testId: 'inventory-filter-mcp-all' },
+                    {
+                      value: 'suspect',
+                      label: t('inventory.mcp.filter.suspect'),
+                      testId: 'inventory-filter-mcp-suspect',
+                    },
+                    {
+                      value: 'unknown',
+                      label: t('inventory.mcp.filter.unknown'),
+                      testId: 'inventory-filter-mcp-unknown',
+                    },
+                  ]}
+                />
+              ) : (
+                <SegmentedControl<SkillStatusFilter>
+                  value={statusFilter}
+                  onChange={setStatusFilter}
+                  options={[
+                    { value: 'all', label: t('inventory.filter.all'), testId: 'inventory-filter-all' },
+                    {
+                      value: 'duplicates',
+                      label: t('inventory.filter.duplicateCopies'),
+                      testId: 'inventory-filter-duplicates',
+                    },
+                    {
+                      value: 'dangling',
+                      label: t('inventory.filter.unlinked'),
+                      testId: 'inventory-filter-dangling',
+                    },
+                  ]}
+                />
+              )}
 
               <div className="inventory-client-dropdown" ref={clientFilterWrapRef}>
                 <button

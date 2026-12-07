@@ -1329,7 +1329,8 @@ actor SidecarServer {
             )
             let scan = SkillInventoryScanner.scan(
                 sources: resolved.accepted,
-                platform: platform
+                platform: platform,
+                safetyGuard: safetyGuard
             )
 
             // M2: MCP 配置解析 → 健康判定；Skill 依赖检查。两者共用同一个 launcher 与 10 秒总预算。

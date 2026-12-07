@@ -43,13 +43,33 @@ public enum CommandProbe {
         }
     }
 
+    public static func isValidCommandName(_ command: String) -> Bool {
+        let bytes = Array(command.utf8)
+        guard !bytes.isEmpty, bytes.count <= 128 else { return false }
+        guard command != ".", command != "..", bytes[0] != UInt8(ascii: "-") else { return false }
+        for byte in bytes {
+            let isAlphaNum = (byte >= UInt8(ascii: "A") && byte <= UInt8(ascii: "Z"))
+                || (byte >= UInt8(ascii: "a") && byte <= UInt8(ascii: "z"))
+                || (byte >= UInt8(ascii: "0") && byte <= UInt8(ascii: "9"))
+            let isAllowedPunct = byte == UInt8(ascii: ".")
+                || byte == UInt8(ascii: "_")
+                || byte == UInt8(ascii: "+")
+                || byte == UInt8(ascii: "@")
+                || byte == UInt8(ascii: "-")
+            if !isAlphaNum && !isAllowedPunct {
+                return false
+            }
+        }
+        return true
+    }
+
     public static func probe(
         command: String,
         platform: any PlatformAdapter,
         launcher: any ProcessLaunching,
         timeout: TimeInterval = probeTimeout
     ) -> CommandProbeOutcome {
-        guard !command.isEmpty, !command.contains("/"), !command.contains("\\"), !command.contains("\0") else {
+        guard Self.isValidCommandName(command) else {
             return .notFound
         }
 
@@ -62,7 +82,7 @@ public enum CommandProbe {
             arguments = [command]
         case .macos, .linux:
             executable = URL(fileURLWithPath: "/usr/bin/env")
-            arguments = ["which", command]
+            arguments = ["which", "--", command]
         }
 
         guard let result = launcher.run(

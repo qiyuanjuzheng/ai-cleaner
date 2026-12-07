@@ -315,4 +315,20 @@ final class MCPSConfigReaderTests: XCTestCase {
         XCTAssertEqual(d.servers.map(\.name), ["a"])
         XCTAssertEqual(d.servers.first?.command, "npx")
     }
+
+    // 回归：含敏感词的布尔标志（如 `--use-auth`）后紧跟 `--api-key=secret` 或 `--api-key secret` 时，不得跳过后续凭据脱敏。
+    func testRedactArgsDoesNotBypassRedactionAfterAdjacentBooleanSensitiveFlag() {
+        XCTAssertEqual(
+            MCPSConfigReader.redactArgs(["--use-auth", "--api-key=my-raw-secret", "--verbose"]),
+            ["--use-auth", "--api-key=<redacted>", "--verbose"]
+        )
+        XCTAssertEqual(
+            MCPSConfigReader.redactArgs(["--oauth", "--token", "my-raw-token", "--mode", "fast"]),
+            ["--oauth", "--token", "<redacted>", "--mode", "fast"]
+        )
+        XCTAssertEqual(
+            MCPSConfigReader.redactArgs(["--use-auth", "--verbose"]),
+            ["--use-auth", "--verbose"]
+        )
+    }
 }

@@ -629,4 +629,36 @@ final class UninstallTests: XCTestCase {
         let planWithCLI = try plannerWithCLI.plan(clientID: "claude-code", includeUserData: false, includeCredentials: false)
         XCTAssertEqual(planWithCLI.blockers, [.running(process: cliExec)])
     }
+
+    func testUninstallExecutorStopsWithoutTrashingWhenCancelledDuringRecursiveCheck() throws {
+        let residueDir = try sandbox.createDirectory(relativeToHome: "Library/Caches/com.anthropic.claudefordesktop")
+        _ = try sandbox.createFile(relativeToHome: "Library/Caches/com.anthropic.claudefordesktop/nested/blob.bin", byteCount: 64)
+
+        let planner = try makePlanner()
+        let plan = try planner.plan(clientID: "claude-desktop", includeUserData: false, includeCredentials: false)
+        XCTAssertFalse(plan.entries.isEmpty)
+
+        // First call (loop entry) returns false; subsequent calls (inside validateUninstallTargetRecursively) return true.
+        final class CancelAfterFirstCheck: @unchecked Sendable {
+            private let lock = NSLock()
+            private var calls = 0
+            func check() -> Bool {
+                lock.lock()
+                defer { lock.unlock() }
+                calls += 1
+                return calls > 1
+            }
+        }
+        let cancelState = CancelAfterFirstCheck()
+        let performer = try MockTrashPerformer(trashDirectory: sandbox.rootURL.appendingPathComponent("MockTrash"))
+        let executor = UninstallExecutor(
+            platform: platform,
+            processLister: FakeProcessLister(),
+            performer: performer
+        )
+
+        let summary = executor.execute(plan: plan, isCancelled: { cancelState.check() })
+        XCTAssertTrue(summary.trashed.isEmpty, "Cancelled recursive check must never trash the target")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: residueDir.path))
+    }
 }

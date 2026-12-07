@@ -35,6 +35,9 @@ public enum SkillInventoryScanner {
     private static let maxFrontmatterBytes = 4 * 1024
     private static let maxLockFileBytes = 2 * 1024 * 1024
     private static let readChunkSize = 64 * 1024
+    private static let maxDirectoryDepth = 32
+    private static let maxDirectoryFileCount = 20_000
+    private static let maxDirectoryHashedBytes: Int64 = 256 * 1024 * 1024
 
     private struct DirMetricsCacheKey: Hashable {
         let volumeID: UInt64
@@ -88,8 +91,10 @@ public enum SkillInventoryScanner {
     public static func scan(
         sources: [ResolvedInventorySource],
         platform: any PlatformAdapter,
+        safetyGuard: SafetyGuard? = nil,
         isCancelled: () -> Bool = { false }
     ) -> SkillScanOutput {
+        let guardPolicy = safetyGuard ?? SafetyGuard(platform: platform, homeDirectory: platform.homeDirectory)
         let lockSkillNames = readSkillLockNames(platform: platform)
         let rawAgentsSkillsURL = platform.homeDirectory
             .appendingPathComponent(".agents", isDirectory: true)
@@ -315,6 +320,24 @@ public enum SkillInventoryScanner {
                 records[existingIndex].mounts.append(pending.mount)
             } else {
                 // Target is a valid real directory outside any declared skillsRoot.
+                // Enforce SafetyGuard before traversing or hashing external symlink targets so a
+                // symlink inside a skillsRoot cannot escape into system, home, personal, or cloud dirs.
+                guard guardPolicy.validateRepoScanRoot(pending.targetURL).isAllowed else {
+                    unlinkedMounts.append(
+                        UnlinkedSkillMount(
+                            entryID: pending.mount.entryID,
+                            sourceID: pending.mount.sourceID,
+                            clientID: pending.mount.clientID,
+                            name: pending.mount.name,
+                            path: pending.mount.path,
+                            targetPath: pending.mount.targetPath,
+                            kind: .unresolved,
+                            trust: pending.mount.trust,
+                            allowsCleanup: pending.mount.allowsCleanup
+                        )
+                    )
+                    continue
+                }
                 // Surface it as an entity with allowsCleanup: false so the mount is preserved safely.
                 let built = buildSkillEntity(
                     dirURL: pending.targetURL,
@@ -525,15 +548,16 @@ public enum SkillInventoryScanner {
         platform: any PlatformAdapter,
         isCancelled: () -> Bool
     ) -> DirMetrics {
-        var stack: [(url: URL, relPrefix: String)] = [(rootURL, "")]
+        var stack: [(url: URL, relPrefix: String, depth: Int)] = [(rootURL, "", 0)]
         var entries: [HashEntry] = []
         var sizeBytes: Int64 = 0
         var reclaimableBytes: Int64 = 0
         var sharedBytes: Int64 = 0
         var fileCount = 0
+        var hashedBytes: Int64 = 0
 
-        while let (currentURL, relPrefix) = stack.popLast() {
-            if isCancelled() {
+        while let (currentURL, relPrefix, depth) = stack.popLast() {
+            if isCancelled() || fileCount >= maxDirectoryFileCount {
                 break
             }
             guard let children = try? platform.contentsOfDirectory(at: currentURL) else {
@@ -541,7 +565,7 @@ public enum SkillInventoryScanner {
             }
 
             for childURL in children {
-                if isCancelled() {
+                if isCancelled() || fileCount >= maxDirectoryFileCount {
                     break
                 }
                 guard let identity = try? platform.identity(at: childURL) else {
@@ -553,15 +577,29 @@ public enum SkillInventoryScanner {
 
                 switch identity.kind {
                 case .directory:
-                    stack.append((childURL, relPath))
+                    if depth < maxDirectoryDepth {
+                        stack.append((childURL, relPath, depth + 1))
+                    }
 
                 case .regular:
                     let fileDigest: String
-                    if let reader = platform.openReadOnlyRegularFile(at: childURL) {
+                    if hashedBytes < maxDirectoryHashedBytes,
+                       let reader = platform.openReadOnlyRegularFile(at: childURL) {
                         defer { reader.close() }
                         var hasher = CoreSHA256.Hasher()
-                        while !isCancelled(), let chunk = reader.read(upToCount: readChunkSize), !chunk.isEmpty {
-                            hasher.update(chunk)
+                        while !isCancelled(),
+                              hashedBytes < maxDirectoryHashedBytes,
+                              let chunk = reader.read(upToCount: readChunkSize),
+                              !chunk.isEmpty {
+                            let remaining = maxDirectoryHashedBytes - hashedBytes
+                            if Int64(chunk.count) <= remaining {
+                                hasher.update(chunk)
+                                hashedBytes += Int64(chunk.count)
+                            } else {
+                                hasher.update(chunk.prefix(Int(remaining)))
+                                hashedBytes = maxDirectoryHashedBytes
+                                break
+                            }
                         }
                         fileDigest = hasher.finalizeHex()
                     } else {

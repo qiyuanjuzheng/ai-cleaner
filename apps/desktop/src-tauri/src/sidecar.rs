@@ -146,6 +146,7 @@ impl SidecarManager {
                 return Ok(custom.clone());
             }
         }
+        #[cfg(any(debug_assertions, test))]
         if let Ok(env_path) = std::env::var("AI_CLEANER_SIDECAR_PATH") {
             let candidate = PathBuf::from(env_path);
             if candidate.exists() {
@@ -170,20 +171,24 @@ impl SidecarManager {
         }
 
         // Development fallback: locate repo root `.build/{debug,release}/aicleaner-core`.
-        let search_roots: Vec<PathBuf> = [
-            std::env::current_dir().ok(),
-            option_env!("CARGO_MANIFEST_DIR").map(PathBuf::from),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
+        // Disabled in signed release builds so untrusted working directories cannot hijack sidecar execution.
+        #[cfg(any(debug_assertions, test))]
+        {
+            let search_roots: Vec<PathBuf> = [
+                std::env::current_dir().ok(),
+                option_env!("CARGO_MANIFEST_DIR").map(PathBuf::from),
+            ]
+            .into_iter()
+            .flatten()
+            .collect();
 
-        for root in search_roots {
-            for ancestor in root.ancestors().take(5) {
-                for config in ["debug", "release"] {
-                    let candidate = ancestor.join(".build").join(config).join(exe_name);
-                    if candidate.exists() {
-                        return Ok(candidate);
+            for root in search_roots {
+                for ancestor in root.ancestors().take(5) {
+                    for config in ["debug", "release"] {
+                        let candidate = ancestor.join(".build").join(config).join(exe_name);
+                        if candidate.exists() {
+                            return Ok(candidate);
+                        }
                     }
                 }
             }

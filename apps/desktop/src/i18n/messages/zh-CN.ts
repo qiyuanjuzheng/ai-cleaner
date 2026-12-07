@@ -417,6 +417,7 @@ export const zhCN = {
   'safety.protectedConfigFile': '受保护的核心配置文件：{name}',
   'safety.protectedDatabaseFile': '受保护的数据库文件：{name}',
   'safety.cannotInspectDir': '无法检查目录内容',
+  'safety.cancelled': '操作已取消，未完成安全检查',
   'safety.cannotInspectDirEntry': '无法检查目录内的条目：{name}',
   'safety.dirContainsProtected': '目录内包含受保护内容：{reason}',
   'safety.dirSymlinkToProtected': '目录内的符号链接指向受保护内容：{reason}',

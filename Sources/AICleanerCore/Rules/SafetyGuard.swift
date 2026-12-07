@@ -45,7 +45,7 @@ public struct SafetyGuard: Sendable {
     private let platformPolicy: PlatformSafetyPolicy
     private let homePathVariants: Set<String>
     private let lowerHomePathVariants: Set<String>
-    private let clientHomeRoots: [String]
+    private let builtInClientHomeRoots: [String]
     private let clientHomeSubtrees: [String]
     private let cachesPathPrefixes: [String]
     private let lowerCachesPathPrefixes: [String]
@@ -64,7 +64,7 @@ public struct SafetyGuard: Sendable {
         self.platformPolicy = PlatformSafetyPolicy(platform: platform, home: resolvedInput)
         self.skillMountRoots = skillMountRoots
 
-        self.clientHomeRoots = Self.blockedExactUserRoots + BuiltInDataProtection.paths(kind: .homeCleanupRoot)
+        self.builtInClientHomeRoots = BuiltInDataProtection.paths(kind: .homeCleanupRoot)
         self.clientHomeSubtrees = BuiltInDataProtection.paths(kind: .homeProtectedSubtree).map { $0.lowercased() }
 
         let rawHome = PlatformPath.normalize(resolvedInput)
@@ -105,6 +105,58 @@ public struct SafetyGuard: Sendable {
     /// 而这些根容器本身依然被禁止整体删除或添加为整体清理项）。
     public func validateBuiltInContainer(_ url: URL) -> SafetyDecision {
         validateBasePath(url, allowHomeSubdirectoryRoots: true)
+    }
+
+    /// 校验社区/本地 ClientPack 插件规则的目标路径：
+    /// 1. 必须通过基础 `SafetyGuard` 校验（含通用顶层用户/应用容器拦截）；
+    /// 2. 禁止插件规则深入个人文件夹子树（`~/Desktop`、`~/Documents`、`~/Downloads` 等）；
+    /// 3. 容器模式禁止直接将内置客户端根目录（如 `~/.claude`）作为扫描根。
+    public func validatePluginRuleTarget(
+        _ url: URL,
+        mode: ScanTargetMode,
+        safetyProfile: RuleSafetyProfile
+    ) -> SafetyDecision {
+        let baseDecision: SafetyDecision
+        switch mode {
+        case .directory:
+            baseDecision = validateTarget(url, safetyProfile: safetyProfile)
+        case .children, .projectSessions, .recursiveFiles, .taskWorkspaces:
+            baseDecision = validateBuiltInContainer(url)
+        }
+        guard baseDecision.isAllowed else { return baseDecision }
+
+        let caseInsensitive = platform.pathsAreCaseInsensitive
+        let homesToCheck = caseInsensitive ? lowerHomePathVariants : homePathVariants
+        for path in pathCandidates(for: url) {
+            let comparablePath = caseInsensitive ? path.lowercased() : path
+            for home in homesToCheck {
+                for personal in Self.blockedPersonalUserSubtrees {
+                    let rel = caseInsensitive ? personal.lowercased() : personal
+                    let full = "\(home)/\(rel)"
+                    if comparablePath == full || comparablePath.hasPrefix(full + "/") {
+                        return .blocked(
+                            "系统或隐私敏感目录受保护，禁止扫描与清理：~/\(personal)",
+                            key: "safety.sensitiveUserDir",
+                            params: ["path": .string("~/\(personal)")]
+                        )
+                    }
+                }
+                if mode != .directory {
+                    for relativeRoot in builtInClientHomeRoots {
+                        let rel = caseInsensitive ? relativeRoot.lowercased() : relativeRoot
+                        let full = "\(home)/\(rel)"
+                        if comparablePath == full {
+                            return .blocked(
+                                "不能直接清理整个目录，请仅选择其缓存或日志子目录：~/\(relativeRoot)",
+                                key: "safety.wholeUserRootBlocked",
+                                params: ["path": .string("~/\(relativeRoot)")]
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        return .allowed
     }
 
     /// 校验用户显式添加的「只读代码扫描根目录」是否安全：
@@ -547,7 +599,9 @@ public struct SafetyGuard: Sendable {
         tempLockPolicy: TempLockPolicy?,
         observeEntry: ((FileIdentity, Bool) -> Void)?
     ) -> SafetyDecision {
-        if isCancelled() { return .allowed }
+        if isCancelled() {
+            return .blocked("操作已取消，未完成安全检查", key: "safety.cancelled")
+        }
         let baseDecision = validateTarget(url, allowUserOverride: allowUserOverride, safetyProfile: safetyProfile)
         guard baseDecision.isAllowed else { return baseDecision }
         guard let rootIdentity = try? platform.identity(at: url) else { return .allowed }
@@ -570,13 +624,17 @@ public struct SafetyGuard: Sendable {
 
         var directoryStack: [URL] = [url]
         while let currentDir = directoryStack.popLast() {
-            if isCancelled() { return .allowed }
+            if isCancelled() {
+                return .blocked("操作已取消，未完成安全检查", key: "safety.cancelled")
+            }
             guard let children = try? platform.contentsOfDirectory(at: currentDir) else {
                 return .blocked("无法检查目录内容", key: "safety.cannotInspectDir")
             }
 
             for childURL in children {
-                if isCancelled() { return .allowed }
+                if isCancelled() {
+                    return .blocked("操作已取消，未完成安全检查", key: "safety.cancelled")
+                }
                 guard let childIdentity = try? platform.identity(at: childURL) else {
                     return .blocked(
                         "无法检查目录内的条目：\(childURL.lastPathComponent)",
@@ -823,13 +881,8 @@ public struct SafetyGuard: Sendable {
             )
             guard hardCheck.isAllowed else { return hardCheck }
 
-            if path.isEmpty || PlatformPath.isRoot(path) || Self.blockedExactSystemPaths.contains(path) {
-                return .blocked("系统根目录或核心路径不允许操作：\(path)", key: "safety.systemRootBlocked", params: ["path": .string(path)])
-            }
-
-            for prefix in Self.blockedSystemPrefixes where path.hasPrefix(prefix) {
-                return .blocked("系统受保护目录不允许操作：\(path)", key: "safety.systemProtectedDir", params: ["path": .string(path)])
-            }
+            let systemCheck = Self.validateSystemPath(path, caseInsensitive: caseInsensitive)
+            guard systemCheck.isAllowed else { return systemCheck }
 
             if caseInsensitive {
                 if lowerHomePathVariants.contains(path.lowercased()) {
@@ -855,8 +908,20 @@ public struct SafetyGuard: Sendable {
                     }
                 }
 
+                for relativeRoot in Self.blockedExactUserRoots {
+                    let rel = caseInsensitive ? relativeRoot.lowercased() : relativeRoot
+                    let full = "\(home)/\(rel)"
+                    if comparablePath == full {
+                        return .blocked(
+                            "不能直接清理整个目录，请仅选择其缓存或日志子目录：~/\(relativeRoot)",
+                            key: "safety.wholeUserRootBlocked",
+                            params: ["path": .string("~/\(relativeRoot)")]
+                        )
+                    }
+                }
+
                 if !allowHomeSubdirectoryRoots {
-                    for relativeRoot in clientHomeRoots {
+                    for relativeRoot in builtInClientHomeRoots {
                         let rel = caseInsensitive ? relativeRoot.lowercased() : relativeRoot
                         let full = "\(home)/\(rel)"
                         if comparablePath == full {
@@ -950,6 +1015,21 @@ public struct SafetyGuard: Sendable {
         return cachesPathPrefixes.contains { resolvedPath.hasPrefix($0) }
     }
 
+    private static func validateSystemPath(_ path: String, caseInsensitive: Bool) -> SafetyDecision {
+        let comparablePath = caseInsensitive ? path.lowercased() : path
+        let exactSet = caseInsensitive ? lowerBlockedExactSystemPaths : blockedExactSystemPaths
+        if path.isEmpty || PlatformPath.isRoot(path) || exactSet.contains(comparablePath) {
+            return .blocked("系统根目录或核心路径不允许操作：\(path)", key: "safety.systemRootBlocked", params: ["path": .string(path)])
+        }
+
+        let protectedRoots = caseInsensitive ? lowerBlockedSystemRoots : blockedSystemRoots
+        for root in protectedRoots where comparablePath == root || comparablePath.hasPrefix(root + "/") {
+            return .blocked("系统受保护目录不允许操作：\(path)", key: "safety.systemProtectedDir", params: ["path": .string(path)])
+        }
+
+        return .allowed
+    }
+
     // MARK: - Policy Constants
 
     private static let blockedExactSystemPaths: Set<String> = [
@@ -976,21 +1056,37 @@ public struct SafetyGuard: Sendable {
         "/private/var/folders"
     ]
 
-    private static let blockedSystemPrefixes: [String] = [
-        "/System/",
-        "/usr/",
-        "/bin/",
-        "/sbin/",
-        "/etc/",
-        "/private/etc/",
-        "/dev/",
-        "/cores/",
-        "/Library/Keychains/",
-        "/Library/Preferences/",
-        "/private/var/db/",
-        "/var/db/",
-        "/private/var/root/",
-        "/var/root/"
+    private static let lowerBlockedExactSystemPaths: Set<String> = Set(
+        blockedExactSystemPaths.map { $0.lowercased() }
+    )
+
+    private static let blockedSystemRoots: [String] = [
+        "/System",
+        "/usr",
+        "/bin",
+        "/sbin",
+        "/etc",
+        "/private/etc",
+        "/dev",
+        "/cores",
+        "/Library/Keychains",
+        "/Library/Preferences",
+        "/private/var/db",
+        "/var/db",
+        "/private/var/root",
+        "/var/root"
+    ]
+
+    private static let lowerBlockedSystemRoots: [String] = blockedSystemRoots.map { $0.lowercased() }
+
+    private static let blockedPersonalUserSubtrees: [String] = [
+        "Desktop",
+        "Documents",
+        "Downloads",
+        "Pictures",
+        "Movies",
+        "Music",
+        "Public"
     ]
 
     /// 这些敏感目录及其下所有子项永不允许扫描或清理
@@ -1202,12 +1298,8 @@ extension SafetyGuard {
             )
             guard hard.isAllowed else { return hard }
 
-            if path.isEmpty || PlatformPath.isRoot(path) || Self.blockedExactSystemPaths.contains(path) {
-                return .blocked("系统根目录或核心路径不允许操作：\(path)", key: "safety.systemRootBlocked", params: ["path": .string(path)])
-            }
-            for prefix in Self.blockedSystemPrefixes where path.hasPrefix(prefix) {
-                return .blocked("系统受保护目录不允许操作：\(path)", key: "safety.systemProtectedDir", params: ["path": .string(path)])
-            }
+            let systemCheck = Self.validateSystemPath(path, caseInsensitive: caseInsensitive)
+            guard systemCheck.isAllowed else { return systemCheck }
 
             let comparablePath = caseInsensitive ? path.lowercased() : path
             let homes = caseInsensitive ? lowerHomePathVariants : homePathVariants
@@ -1259,11 +1351,16 @@ extension SafetyGuard {
         }
         var stack: [URL] = [url]
         while let directory = stack.popLast() {
-            if isCancelled() { return .allowed }
+            if isCancelled() {
+                return .blocked("操作已取消，未完成安全检查", key: "safety.cancelled")
+            }
             guard let children = try? platform.contentsOfDirectory(at: directory) else {
                 return .blocked("无法检查目录内容", key: "safety.cannotInspectDir")
             }
             for child in children {
+                if isCancelled() {
+                    return .blocked("操作已取消，未完成安全检查", key: "safety.cancelled")
+                }
                 let name = PlatformPath.lastPathComponent(PlatformPath.normalize(child)).lowercased()
                 if Self.systemProtectedStorageNames.contains(name) {
                     return .blocked("目录内包含系统凭据目录：\(name)", key: "safety.dirContainsSystemCred", params: ["name": .string(name)])

@@ -971,6 +971,19 @@ button:disabled {
   display: none;
 }
 
+/* 宽容器中将低频分类（其他/受保护数据）收纳在“更多分类”分组中。 */
+.control-menu-more-categories {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tier-clear-icon {
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+  margin-left: 2px;
+}
+
 /* < 760 px：“项目会话”收起为仅图标，标签保留在 aria-label 与 title 中。 */
 @container detail (max-width: 759.98px) {
   .control-bar .control-bar-collapsible {
@@ -994,6 +1007,10 @@ button:disabled {
     display: flex;
     flex-direction: column;
     gap: 2px;
+  }
+
+  .control-menu-more-categories {
+    display: none;
   }
 }
 

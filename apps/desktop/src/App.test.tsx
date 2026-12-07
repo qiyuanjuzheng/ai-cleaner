@@ -1047,15 +1047,16 @@ describe('App integration with CoreClient', () => {
     expect(screen.getByTestId('menu-cat-filter-all')).not.toHaveTextContent('✓');
   });
 
-  it('offers the Other filter for rules that use the custom category', async () => {
+  it('offers the Other filter for rules that use the custom category inside the options menu', async () => {
     const { transport } = createMockTransport({ platform: 'macos' });
     render(<App client={new CoreClient(transport)} />);
 
     fireEvent.click(await screen.findByTestId('start-scan-button'));
     await screen.findByTestId('item-list-view');
 
-    expect(screen.getByTestId('cat-filter-custom')).toHaveTextContent('其他');
+    expect(screen.queryByTestId('cat-filter-custom')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('control-options-btn'));
+    expect(screen.getByTestId('menu-more-cat-filter-custom')).toHaveTextContent('其他');
     expect(screen.getByTestId('menu-cat-filter-custom')).toHaveTextContent('其他');
   });
 

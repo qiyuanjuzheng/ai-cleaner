@@ -401,4 +401,25 @@ final class DevCacheCatalogTests: XCTestCase {
         let decoded = try JSONDecoder().decode(CleanupOperationKind.self, from: data)
         XCTAssertEqual(decoded, .devCache)
     }
+
+    func testCleanupHistoryRecordDecodesUnknownFutureKindLeniently() throws {
+        let id = UUID()
+        let json = """
+        {
+          "id": "\(id.uuidString)",
+          "timestamp": 1700000000,
+          "freedBytes": 4096,
+          "trashedCount": 2,
+          "clientBreakdown": [],
+          "categoryBreakdown": [],
+          "sampleItemNames": ["demo"],
+          "kind": "futureUnknownOperationKind"
+        }
+        """
+        let record = try JSONDecoder().decode(CleanupHistoryRecord.self, from: Data(json.utf8))
+        XCTAssertEqual(record.id, id)
+        XCTAssertEqual(record.freedBytes, 4096)
+        XCTAssertEqual(record.trashedCount, 2)
+        XCTAssertNil(record.kind)
+    }
 }

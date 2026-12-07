@@ -85,6 +85,23 @@ public struct CleanupHistoryRecord: Identifiable, Codable, Hashable, Sendable {
         self.sessionGuard = sessionGuard
     }
 
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(UUID.self, forKey: .id)
+        self.timestamp = try container.decode(Date.self, forKey: .timestamp)
+        self.freedBytes = max(0, try container.decode(Int64.self, forKey: .freedBytes))
+        self.trashedCount = max(0, try container.decode(Int.self, forKey: .trashedCount))
+        self.clientBreakdown = try container.decode([ClientCleanupDelta].self, forKey: .clientBreakdown)
+        self.categoryBreakdown = try container.decode([CategoryCleanupDelta].self, forKey: .categoryBreakdown)
+        self.sampleItemNames = try container.decode([String].self, forKey: .sampleItemNames)
+        if let rawKind = try container.decodeIfPresent(String.self, forKey: .kind) {
+            self.kind = CleanupOperationKind(rawValue: rawKind)
+        } else {
+            self.kind = nil
+        }
+        self.sessionGuard = try container.decodeIfPresent(SessionGuardSummary.self, forKey: .sessionGuard)
+    }
+
     /// 从单次 `CleanupResult` 构造可持久化记录；若本次未成功移入任何条目则返回 `nil`
     public static func from(
         result: CleanupResult,

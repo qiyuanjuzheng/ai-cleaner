@@ -63,7 +63,7 @@ final class CommandProbeTests: XCTestCase {
         XCTAssertEqual(CommandProbe.probe(command: "npx", platform: posixPlatform, launcher: launcher), .found)
         XCTAssertEqual(
             launcher.calls,
-            [RecordingLauncher.Call(executable: "/usr/bin/env", arguments: ["which", "npx"], environment: ["PATH": "/custom/bin:/usr/bin", "LANG": "en_US.UTF-8"])]
+            [RecordingLauncher.Call(executable: "/usr/bin/env", arguments: ["which", "--", "npx"], environment: ["PATH": "/custom/bin:/usr/bin", "LANG": "en_US.UTF-8"])]
         )
     }
 
@@ -83,15 +83,35 @@ final class CommandProbeTests: XCTestCase {
         )
     }
 
-    func testNeverSpawnsAnythingOtherThanEnvWhich() {
+    func testRejectsShellMetaLeadingHyphenAndWindowsWildcardsWithoutSpawning() {
         let launcher = RecordingLauncher()
-        // 注意：命令名不能含 `/`（含斜杠的输入按契约直接 `.notFound`、不 spawn），
-        // 所以这里用不带斜杠的 shell 元字符串来验证「argv 原样透传、绝不经 shell」。
-        launcher.results["evil;rm -rf ~"] = ProcessRunResult(exitCode: 0, standardOutput: "/x")
-        _ = CommandProbe.probe(command: "evil;rm -rf ~", platform: platform, launcher: launcher)
+        let maliciousInputs = [
+            "evil;rm -rf ~",
+            "--version",
+            "-a",
+            "*",
+            "foo?bar",
+            "$USERPROFILE:*",
+            "C:cmd",
+            ".",
+            ".."
+        ]
+        for input in maliciousInputs {
+            launcher.results[input] = ProcessRunResult(exitCode: 0, standardOutput: "/x")
+            XCTAssertEqual(
+                CommandProbe.probe(command: input, platform: platform, launcher: launcher),
+                .notFound,
+                "Expected \(input) to be rejected before spawning"
+            )
+        }
+        XCTAssertTrue(launcher.calls.isEmpty)
+
+        // Valid bare executable name still invokes /usr/bin/env with `--` separator (never a shell).
+        launcher.results["my_tool-1.0"] = ProcessRunResult(exitCode: 0, standardOutput: "/usr/local/bin/my_tool-1.0\n")
+        XCTAssertEqual(CommandProbe.probe(command: "my_tool-1.0", platform: platform, launcher: launcher), .found)
         XCTAssertEqual(launcher.calls.count, 1)
         XCTAssertEqual(launcher.calls[0].executable, "/usr/bin/env")
-        XCTAssertEqual(launcher.calls[0].arguments, ["which", "evil;rm -rf ~"])
+        XCTAssertEqual(launcher.calls[0].arguments, ["which", "--", "my_tool-1.0"])
     }
 
     func testWhichFailureFallsBackToCandidateDirectories() throws {

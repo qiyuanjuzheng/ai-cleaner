@@ -2302,7 +2302,7 @@ extension SidecarFlowTests {
         #if os(Windows)
         let expectedProbes: Set<String> = ["definitely-missing-lark-zz", "slow-timeout-lark-zz", "npx"]
         #else
-        let expectedProbes: Set<String> = ["which definitely-missing-lark-zz", "which slow-timeout-lark-zz", "which npx"]
+        let expectedProbes: Set<String> = ["which -- definitely-missing-lark-zz", "which -- slow-timeout-lark-zz", "which -- npx"]
         #endif
         XCTAssertEqual(
             Set(launcher.spawnedArguments.map { $0.joined(separator: " ") }),

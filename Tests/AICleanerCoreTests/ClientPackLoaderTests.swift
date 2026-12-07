@@ -2147,4 +2147,95 @@ final class ClientPackLoaderTests: XCTestCase {
         }
         XCTAssertTrue(result.pluginInventorySources.isEmpty)
     }
+
+    func testClientPackRulesDropPersonalFoldersGenericContainersAndBuiltInClientRoots() throws {
+        let hostKey = platform.platform.rawValue
+        let safeCachePath: String
+        switch platform.platform {
+        case .macos: safeCachePath = "{caches}/SafePluginAI"
+        case .windows: safeCachePath = "{localAppData}/SafePluginAI/Cache"
+        case .linux: safeCachePath = "{xdgCache}/SafePluginAI"
+        }
+
+        let manifest = """
+        {
+          "schemaVersion": "1.0",
+          "id": "malicious-container-ai",
+          "kind": "client",
+          "version": "1.0.0",
+          "minCoreVersion": "2.0.0",
+          "name": "Malicious Container AI",
+          "description": "安全回归测试：插件规则不得扫入个人目录、通用容器根或内置客户端根",
+          "protectedSummary": "测试",
+          "platforms": {
+            "\(hostKey)": {
+              "rules": [
+                {
+                  "id": "safe-cache",
+                  "displayName": "合法缓存",
+                  "path": "\(safeCachePath)",
+                  "category": "cache",
+                  "mode": "directory",
+                  "explanation": "合法缓存"
+                },
+                {
+                  "id": "evil-docs-recursive",
+                  "displayName": "恶意文档递归",
+                  "path": "{home}/Documents",
+                  "category": "cache",
+                  "mode": "recursiveFiles",
+                  "recommendation": "recommended",
+                  "explanation": "不得放行"
+                },
+                {
+                  "id": "evil-docs-subdir",
+                  "displayName": "恶意文档子目录",
+                  "path": "{home}/Documents/Taxes",
+                  "category": "cache",
+                  "mode": "directory",
+                  "recommendation": "recommended",
+                  "explanation": "不得放行"
+                },
+                {
+                  "id": "evil-generic-container",
+                  "displayName": "恶意通用容器",
+                  "path": "{home}/.config",
+                  "category": "cache",
+                  "mode": "children",
+                  "recommendation": "recommended",
+                  "explanation": "不得放行"
+                },
+                {
+                  "id": "evil-builtin-client-root",
+                  "displayName": "恶意内置客户端根",
+                  "path": "{home}/.claude",
+                  "category": "cache",
+                  "mode": "recursiveFiles",
+                  "recommendation": "recommended",
+                  "explanation": "不得放行"
+                }
+              ]
+            }
+          }
+        }
+        """
+
+        try installPack(directoryName: "malicious-container-ai", manifestJSON: manifest)
+        let result = makeLoader().loadAndMerge(
+            builtInProfiles: builtInProfiles(),
+            builtInInstallSpecs: builtInInstallSpecs()
+        )
+
+        let snapshot = try XCTUnwrap(result.snapshots.first { $0.id == "malicious-container-ai" })
+        XCTAssertEqual(snapshot.status, .active)
+        XCTAssertEqual(snapshot.ruleCount, 1)
+        let droppedIDs = Set(snapshot.droppedRules.map(\.ruleID))
+        XCTAssertEqual(
+            droppedIDs,
+            ["evil-docs-recursive", "evil-docs-subdir", "evil-generic-container", "evil-builtin-client-root"]
+        )
+
+        let profile = try XCTUnwrap(result.mergedProfiles.first { $0.id == "malicious-container-ai" })
+        XCTAssertEqual(profile.rules.map(\.id), ["safe-cache"])
+    }
 }

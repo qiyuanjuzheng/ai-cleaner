@@ -946,13 +946,11 @@ public struct ClientPackLoader: Sendable {
                 let isProtectedRule = (candidate.category == .protectedData && candidate.recommendation == .notRecommended)
                 if !isProtectedRule {
                     let resolvedURL = candidate.resolveURL(homeDirectory: safetyGuard.homeDirectory)
-                    let decision: SafetyDecision
-                    switch candidate.mode {
-                    case .directory:
-                        decision = safetyGuard.validateTarget(resolvedURL, safetyProfile: candidate.safetyProfile)
-                    case .children, .projectSessions, .recursiveFiles, .taskWorkspaces:
-                        decision = safetyGuard.validateBuiltInContainer(resolvedURL)
-                    }
+                    let decision = safetyGuard.validatePluginRuleTarget(
+                        resolvedURL,
+                        mode: candidate.mode,
+                        safetyProfile: candidate.safetyProfile
+                    )
 
                     if case let .blocked(reason, localized) = decision {
                         droppedRules.append(

@@ -460,6 +460,7 @@ export const en = {
   'safety.protectedConfigFile': 'Protected core configuration file: {name}',
   'safety.protectedDatabaseFile': 'Protected database file: {name}',
   'safety.cannotInspectDir': 'Unable to inspect directory contents',
+  'safety.cancelled': 'Operation cancelled before safety check completed',
   'safety.cannotInspectDirEntry': 'Unable to inspect directory entry: {name}',
   'safety.dirContainsProtected': 'Directory contains protected content: {reason}',
   'safety.dirSymlinkToProtected': 'Symlink inside directory points to protected content: {reason}',

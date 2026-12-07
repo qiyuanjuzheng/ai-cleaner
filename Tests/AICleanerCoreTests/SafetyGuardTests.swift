@@ -459,4 +459,71 @@ final class SafetyGuardTests: XCTestCase {
         _ = try sandbox.createFile(relativeToHome: "dev-cache/target/nested/.gnupg/pubring.kbx", byteCount: 16)
         XCTAssertFalse(safetyGuard.validateTargetRecursively(cacheRoot, safetyProfile: .devCache).isAllowed)
     }
+
+    // MARK: - Security Audit Regressions
+
+    func testBlockedSystemExactRootsAndCaseInsensitiveMatching() {
+        #if !os(Windows)
+        let macPlatform = SandboxPlatformAdapter(
+            wrapping: HostPlatformAdapter.shared,
+            platform: .macos,
+            homeDirectory: sandbox.homeURL
+        )
+        let macGuard = SafetyGuard(platform: macPlatform, homeDirectory: sandbox.homeURL)
+
+        for exactRoot in [
+            "/Library/Preferences",
+            "/Library/Keychains",
+            "/private/var/db",
+            "/var/db",
+            "/private/var/root",
+            "/var/root",
+            "/LIBRARY/PREFERENCES",
+            "/SYSTEM/nonexistent-security-probe",
+            "/PRIVATE/VAR/ROOT/sub"
+        ] {
+            let url = URL(fileURLWithPath: exactRoot)
+            XCTAssertFalse(macGuard.validateTarget(url).isAllowed, "validateTarget must block \(exactRoot)")
+            XCTAssertFalse(macGuard.validateBuiltInContainer(url).isAllowed, "validateBuiltInContainer must block \(exactRoot)")
+            XCTAssertFalse(macGuard.validateRepoScanRoot(url).isAllowed, "validateRepoScanRoot must block \(exactRoot)")
+            XCTAssertFalse(macGuard.validateUninstallTarget(url).isAllowed, "validateUninstallTarget must block \(exactRoot)")
+        }
+        #endif
+    }
+
+    func testValidateBuiltInContainerBlocksGenericUserAndAppRoots() throws {
+        for genericRoot in [
+            "Desktop",
+            "Documents",
+            "Downloads",
+            "Library",
+            "Library/Application Support",
+            ".config",
+            ".local/share"
+        ] {
+            let dir = try sandbox.createDirectory(relativeToHome: genericRoot)
+            XCTAssertFalse(
+                safetyGuard.validateBuiltInContainer(dir).isAllowed,
+                "validateBuiltInContainer must block generic container root ~/\(genericRoot)"
+            )
+        }
+
+        // Built-in client-specific roots remain allowed for validateBuiltInContainer (whole-root deletion still blocked by validateTarget)
+        let claudeRoot = try sandbox.createDirectory(relativeToHome: ".claude")
+        XCTAssertTrue(safetyGuard.validateBuiltInContainer(claudeRoot).isAllowed)
+        XCTAssertFalse(safetyGuard.validateTarget(claudeRoot).isAllowed)
+    }
+
+    func testRecursiveValidationFailsClosedOnCancellation() throws {
+        let dir = try sandbox.createDirectory(relativeToHome: "Library/Caches/TestApp/nested")
+        _ = try sandbox.createFile(relativeToHome: "Library/Caches/TestApp/nested/blob.bin", byteCount: 32)
+
+        let targetDecision = safetyGuard.validateTargetRecursively(dir, isCancelled: { true })
+        XCTAssertFalse(targetDecision.isAllowed)
+        XCTAssertEqual(targetDecision.localizedReason?.key, "safety.cancelled")
+
+        let uninstallDecision = safetyGuard.validateUninstallTargetRecursively(dir, isCancelled: { true })
+        XCTAssertFalse(uninstallDecision.isAllowed)
+        XCTAssertEqual(uninstallDecision.localizedReason?.key, "safety.cancelled")
+    }
 }

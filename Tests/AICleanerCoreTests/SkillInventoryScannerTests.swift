@@ -502,4 +502,33 @@ final class SkillInventoryScannerTests: XCTestCase {
         }
         XCTAssertEqual(hasher.finalizeHex(), expected)
     }
+
+    // MARK: - 12. External Symlinks to Protected Directories Are Blocked
+
+    func testExternalSymlinkToProtectedDirectoryIsBlockedAndNotScanned() throws {
+        #if os(Windows)
+        throw XCTSkip("POSIX symlink escape test")
+        #else
+        let skillsRoot = try sandbox.createDirectory(relativeToHome: ".claude/skills")
+        let sshDir = try sandbox.createDirectory(relativeToHome: ".ssh")
+        _ = try sandbox.createFile(relativeToHome: ".ssh/id_ed25519", byteCount: 64)
+
+        let sshEscapeLink = skillsRoot.appendingPathComponent("escape-ssh", isDirectory: false)
+        try FileManager.default.createSymbolicLink(atPath: sshEscapeLink.path, withDestinationPath: sshDir.path)
+
+        let homeEscapeLink = skillsRoot.appendingPathComponent("escape-home", isDirectory: false)
+        try FileManager.default.createSymbolicLink(atPath: homeEscapeLink.path, withDestinationPath: sandbox.homeURL.path)
+
+        let source = makeSource(sourceID: "src-claude", clientID: "claude-code", relativePath: ".claude/skills")
+        let output = SkillInventoryScanner.scan(
+            sources: [source],
+            platform: platform,
+            safetyGuard: SafetyGuard(platform: platform, homeDirectory: sandbox.homeURL)
+        )
+
+        XCTAssertTrue(output.entities.isEmpty, "External symlinks to ~/.ssh or ~ must never be scanned as entities")
+        XCTAssertEqual(Set(output.unlinkedMounts.map(\.name)), ["escape-ssh", "escape-home"])
+        XCTAssertTrue(output.unlinkedMounts.allSatisfy { $0.kind == .unresolved })
+        #endif
+    }
 }

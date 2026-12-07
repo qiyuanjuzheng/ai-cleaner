@@ -258,13 +258,11 @@ public enum MCPSConfigReader {
         var redactNext = false
         for arg in args {
             if redactNext {
-                if arg.hasPrefix("-") {
-                    out.append(arg)
-                } else {
-                    out.append("<redacted>")
-                }
                 redactNext = false
-                continue
+                if !arg.hasPrefix("-") {
+                    out.append("<redacted>")
+                    continue
+                }
             }
 
             if let eq = arg.firstIndex(of: "=") {

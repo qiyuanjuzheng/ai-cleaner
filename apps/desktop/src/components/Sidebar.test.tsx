@@ -92,9 +92,10 @@ describe('Sidebar AI 客户端 empty state (11.11)', () => {
     expect(img).toHaveAttribute('draggable', 'false');
   });
 
-  it('places Project Space second, Skills & MCP third, and Client Plugins fourth below Space Overview', () => {
+  it('places Project Space second, Skills & MCP third, Dev Caches fourth, and Client Plugins fifth below Space Overview', () => {
     const { container } = renderSidebar({
       inventoryIssueCount: 3,
+      devCacheTotalBytes: 12_000_000,
       reportSummary: {
         ...summary,
         worktreeCount: 3,
@@ -111,10 +112,13 @@ describe('Sidebar AI 客户端 empty state (11.11)', () => {
     expect(navButtons[2]).toHaveAttribute('data-testid', 'nav-inventory');
     expect(navButtons[2]).toHaveTextContent('Skills & MCP');
     expect(screen.getByTestId('nav-inventory-badge')).toHaveTextContent('3');
-    expect(navButtons[3]).toHaveAttribute('data-testid', 'nav-plugins');
-    expect(navButtons[3]).toHaveTextContent('客户端插件');
-    expect(navButtons[4]).toHaveAttribute('data-testid', 'nav-history');
-    expect(navButtons[5]).toHaveAttribute('data-testid', 'nav-excluded');
+    expect(navButtons[3]).toHaveAttribute('data-testid', 'nav-dev-cache');
+    expect(navButtons[3]).toHaveTextContent('开发工具缓存');
+    expect(screen.getByTestId('nav-dev-cache-meta')).toHaveTextContent('12 MB');
+    expect(navButtons[4]).toHaveAttribute('data-testid', 'nav-plugins');
+    expect(navButtons[4]).toHaveTextContent('客户端插件');
+    expect(navButtons[5]).toHaveAttribute('data-testid', 'nav-history');
+    expect(navButtons[6]).toHaveAttribute('data-testid', 'nav-excluded');
     expect(screen.queryByRole('button', { name: /Worktrees/ })).not.toBeInTheDocument();
   });
 });

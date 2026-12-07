@@ -154,7 +154,7 @@ public struct DirectorySizer: Sendable {
             } catch {
                 snapshotBuilder?.invalidate()
                 overrideChecks?.record(.blocked("无法检查目录内容", key: "safety.cannotInspectDir"))
-                if safetyGuard != nil && (platform.platform != .macos || safetyProfile == .repoWorktree) {
+                if safetyGuard != nil && (platform.platform != .macos || safetyProfile == .repoWorktree || safetyProfile == .devCache) {
                     if protectedReason == nil {
                         protectedReason = "无法检查目录：\(currentDir.lastPathComponent)"
                     }
@@ -174,7 +174,7 @@ public struct DirectorySizer: Sendable {
                         key: "safety.cannotInspectDirEntry",
                         params: ["name": .string(childURL.lastPathComponent)]
                     ))
-                    if safetyGuard != nil && (platform.platform != .macos || safetyProfile == .repoWorktree) {
+                    if safetyGuard != nil && (platform.platform != .macos || safetyProfile == .repoWorktree || safetyProfile == .devCache) {
                         if protectedReason == nil {
                             protectedReason = "无法检查目录内的条目：\(childURL.lastPathComponent)"
                         }
@@ -201,7 +201,7 @@ public struct DirectorySizer: Sendable {
                 let childIsDir = identity.kind == .directory
 
                 if let safetyGuard {
-                    if (platform.platform == .linux || safetyProfile == .repoWorktree)
+                    if (platform.platform == .linux || safetyProfile == .repoWorktree || safetyProfile == .devCache)
                         && childIsDir && identity.volumeID != rootIdentity.volumeID {
                         snapshotBuilder?.invalidate()
                         if protectedReason == nil {

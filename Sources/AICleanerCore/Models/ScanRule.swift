@@ -33,6 +33,12 @@ public enum RuleSafetyProfile: String, Codable, Hashable, Sendable {
     /// 保留全部硬保护（凭据、`.env`、私钥、主数据库、锁、越界符号链接、Windows 重解析点/隐藏文件），
     /// 仅跳过面向普通缓存扫描的软保护文件名（如 `.github/ISSUE_TEMPLATE/config.yml`、`references/memory.md`）。
     case skillCopy
+    /// 仅用于开发者工具缓存与已校验 Cargo `target/` 目录清理：
+    /// 保留目标根 `validateTarget` 校验、不可穿透符号链接/Windows 重解析点/隐藏系统文件、特殊系统节点、跨挂载卷、
+    /// 系统凭据目录（`.ssh`/`.gnupg`/`keychains`）、`.sock` 与活跃文件锁等硬安全护栏；
+    /// 仅在遍历后代时豁免面向 AI 客户端用户数据的启发式拦截（`.git`、`commands`/`hooks`/`plugins`、
+    /// `config.toml`/`settings.json`、`*.db`、`password`/`secret` 关键词、`.pem`/`.key`、`.env` 等）。
+    case devCache
 }
 
 /// 声明式会话提示词与工具结果标题抽取配置（由 `rules/*.json` 驱动，避免在核心代码中硬编码客户端提示词模板）

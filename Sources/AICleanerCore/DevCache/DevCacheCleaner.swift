@@ -329,7 +329,7 @@ public struct DevCacheCleaner: Sendable {
             return ("envPathProtected", LocalizedMessage(key: "devCache.reason.envPathProtected"))
         }
 
-        let targetDecision = safetyGuard.validateTarget(candidate.cacheURL)
+        let targetDecision = safetyGuard.validateTarget(candidate.cacheURL, safetyProfile: .devCache)
         if !targetDecision.isAllowed {
             return (
                 "envPathProtected",
@@ -338,7 +338,10 @@ public struct DevCacheCleaner: Sendable {
         }
 
         if candidate.actionKind == .trashDirectory {
-            let recursiveDecision = safetyGuard.validateTargetRecursively(candidate.cacheURL)
+            let recursiveDecision = safetyGuard.validateTargetRecursively(
+                candidate.cacheURL,
+                safetyProfile: .devCache
+            )
             if !recursiveDecision.isAllowed {
                 return (
                     "envPathProtected",

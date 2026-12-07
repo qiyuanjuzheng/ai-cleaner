@@ -196,7 +196,7 @@ public struct DevCacheScanner: Sendable {
         }
 
         // 2. Validate candidate cacheURL against SafetyGuard (home root, system/privacy roots, symlink escapes).
-        let safetyDecision = safetyGuard.validateTarget(candidate.cacheURL)
+        let safetyDecision = safetyGuard.validateTarget(candidate.cacheURL, safetyProfile: .devCache)
         if !safetyDecision.isAllowed {
             let item = makeItem(
                 from: candidate,
@@ -254,6 +254,7 @@ public struct DevCacheScanner: Sendable {
         let inspection = sizer.inspect(
             url: candidate.cacheURL,
             safetyGuard: isTrashTarget ? safetyGuard : nil,
+            safetyProfile: .devCache,
             captureSnapshot: isTrashTarget,
             isCancelled: isCancelled
         )
@@ -468,8 +469,10 @@ public struct DevCacheScanner: Sendable {
             return nil
         }
         let dirs = trustedSearchDirectories(platform: platform, override: searchDirectories)
+        // SystemProcessLauncher executes directly via CreateProcessW without `cmd.exe /c`,
+        // so Windows only accepts `.exe` binaries (never `.cmd` / `.bat` shims).
         let candidateNames: [String] = platform.platform == .windows
-            ? ["\(name).exe", "\(name).cmd", name]
+            ? ["\(name).exe"]
             : [name]
 
         for directory in dirs {

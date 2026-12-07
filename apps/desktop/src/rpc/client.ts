@@ -78,6 +78,7 @@ export interface CoreTransport {
   revealScanItem(scanId: string, itemId: string): Promise<void>;
   revealExcludedItem(recordId: string): Promise<void>;
   revealInventoryItem(entryId: string): Promise<void>;
+  revealDevCacheItem?(snapshotID: string, itemID: string): Promise<void>;
   pickDirectory(title?: string): Promise<string | null>;
   getHostPlatform(): Promise<PlatformKind>;
   /** 固定原生窗口明暗，使 macOS 毛玻璃材质与应用主题一致。 */
@@ -194,6 +195,14 @@ class TauriCoreTransport implements CoreTransport {
   async revealInventoryItem(entryId: string): Promise<void> {
     try {
       await invoke('reveal_inventory_item', { entryId });
+    } catch (err) {
+      throw normalizeRpcError(err);
+    }
+  }
+
+  async revealDevCacheItem(snapshotID: string, itemID: string): Promise<void> {
+    try {
+      await invoke('reveal_dev_cache_item', { snapshotId: snapshotID, itemId: itemID });
     } catch (err) {
       throw normalizeRpcError(err);
     }
@@ -504,6 +513,14 @@ export class CoreClient {
 
   resolveDevCachePath(snapshotID: string, itemID: string): Promise<{ path: string }> {
     return this.transport.request<{ path: string }>('devCache.resolvePath', { snapshotID, itemID });
+  }
+
+  async revealDevCacheItem(snapshotID: string, itemID: string): Promise<void> {
+    if (this.transport.revealDevCacheItem) {
+      await this.transport.revealDevCacheItem(snapshotID, itemID);
+      return;
+    }
+    await this.resolveDevCachePath(snapshotID, itemID);
   }
 }
 

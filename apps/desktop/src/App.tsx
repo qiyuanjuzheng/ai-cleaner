@@ -12,6 +12,7 @@ import { SeasonalInvitationDialog } from './components/SeasonalInvitationDialog'
 import { Sidebar } from './components/Sidebar';
 import { Toolbar } from './components/Toolbar';
 import { TrashConfirmationModal } from './components/TrashConfirmationModal';
+import { ToastProvider, useToast } from './components/ToastNotice';
 import type { UpdateAvailableResult, UpdateCheckStatus } from './components/UpdateModal';
 import {
   DEFAULT_LANGUAGE_PREFERENCE,
@@ -62,6 +63,9 @@ import type {
   CleanupHistoryRecordDTO,
   CleanupResultDTO,
   ClientSummaryDTO,
+  DevCacheExecuteResultDTO,
+  DevCachePreviewResultDTO,
+  DevCacheSnapshotDTO,
   DiskCapacityDTO,
   ExcludedItemRecordDTO,
   FilterDTO,
@@ -84,6 +88,7 @@ import type {
 import { ItemListView } from './views/ItemListView';
 
 const CleanupHistoryView = lazy(() => import('./views/CleanupHistoryView').then((module) => ({ default: module.CleanupHistoryView })));
+const DevCacheView = lazy(() => import('./views/DevCacheView').then((module) => ({ default: module.DevCacheView })));
 const ExcludedItemsView = lazy(() => import('./views/ExcludedItemsView').then((module) => ({ default: module.ExcludedItemsView })));
 const InventoryView = lazy(() => import('./views/InventoryView').then((module) => ({ default: module.InventoryView })));
 const PluginsView = lazy(() => import('./views/PluginsView').then((module) => ({ default: module.PluginsView })));
@@ -185,7 +190,9 @@ export function App({ client, boot, extensions }: AppProps) {
         lateSettings={bootSettings.lateSettings}
         seasonalPromptYear={bootSettings.seasonalPromptYear}
       >
-        <AppContent core={core} initialPlatform={boot?.platform ?? null} extensions={extensions} />
+        <ToastProvider>
+          <AppContent core={core} initialPlatform={boot?.platform ?? null} extensions={extensions} />
+        </ToastProvider>
       </ThemeProvider>
     </LocaleProvider>
   );
@@ -200,6 +207,7 @@ interface AppContentProps {
 function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   const { locale, t, localizeItem, localizeError } = useI18n();
   const theme = useThemeController();
+  const toast = useToast();
   // 窗口隐藏时在根元素设置 data-window-hidden，暂停循环与装饰动画（需求 6.14、9.16）。
   useWindowVisibility();
   const { selectTheme } = theme;
@@ -222,7 +230,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   const [isUpdating, setIsUpdating] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateAvailableResult | null>(null);
   const [isInstallingUpdate, setIsInstallingUpdate] = useState(false);
-  const [toastNotice, setToastNotice] = useState<string | null>(null);
 
   // Scan state
   const [scanId, setScanId] = useState<string | null>(null);
@@ -280,6 +287,12 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   const [busyPluginId, setBusyPluginId] = useState<string | null>(null);
   const registryFetchedOnceRef = useRef(false);
 
+  // Dev Caches state
+  const [devCacheSnapshot, setDevCacheSnapshot] = useState<DevCacheSnapshotDTO | null>(null);
+  const [loadingDevCache, setLoadingDevCache] = useState(false);
+  const [devCacheError, setDevCacheError] = useState<string | null>(null);
+  const devCacheLoadedRef = useRef(false);
+
   const projectSpacesCacheRef = useRef<{
     scanKey: string;
     projects: ProjectSpaceSummaryDTO[];
@@ -305,12 +318,12 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     document.documentElement.dataset.platform = platform;
   }, [platform]);
 
-  const showToast = useCallback((message: string, durationMs = 2200) => {
-    setToastNotice(message);
-    window.setTimeout(() => {
-      setToastNotice((prev) => (prev === message ? null : prev));
-    }, durationMs);
-  }, []);
+  const showToast = useCallback(
+    (message: string, durationMs = 2200) => {
+      toast.info(message, durationMs);
+    },
+    [toast],
+  );
 
   const clearScanResults = useCallback(() => {
     scanIdRef.current = null;
@@ -475,6 +488,77 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     },
     [core, handleCoreError]
   );
+
+  const loadDevCaches = useCallback(
+    async (forceRefresh: boolean) => {
+      if (typeof core.scanDevCaches !== 'function') return;
+      if (!forceRefresh && devCacheLoadedRef.current) return;
+      setLoadingDevCache(true);
+      setDevCacheError(null);
+      try {
+        const snap = await core.scanDevCaches(forceRefresh);
+        setDevCacheSnapshot(snap);
+        devCacheLoadedRef.current = true;
+      } catch (err) {
+        setDevCacheError(localizeError(err));
+      } finally {
+        setLoadingDevCache(false);
+      }
+    },
+    [core, localizeError]
+  );
+
+  const handlePreviewDevCache = useCallback(
+    async (snapshotID: string, itemIDs: string[]): Promise<DevCachePreviewResultDTO | null> => {
+      try {
+        return await core.previewDevCacheCleanup(snapshotID, itemIDs);
+      } catch (err) {
+        handleCoreError(err);
+        return null;
+      }
+    },
+    [core, handleCoreError]
+  );
+
+  const handleExecuteDevCache = useCallback(
+    async (snapshotID: string, itemIDs: string[]): Promise<DevCacheExecuteResultDTO | null> => {
+      try {
+        const res = await core.executeDevCacheCleanup(snapshotID, itemIDs);
+        setDevCacheSnapshot(res.snapshot);
+        devCacheLoadedRef.current = true;
+        void refreshHistory();
+        void refreshDiskCapacity();
+        return res;
+      } catch (err) {
+        handleCoreError(err);
+        return null;
+      }
+    },
+    [core, handleCoreError, refreshDiskCapacity, refreshHistory]
+  );
+
+  const handleRevealDevCachePath = useCallback(
+    async (snapshotID: string, itemID: string) => {
+      try {
+        await core.revealDevCacheItem(snapshotID, itemID);
+      } catch (err) {
+        handleCoreError(err);
+      }
+    },
+    [core, handleCoreError]
+  );
+
+  const handleAddDevCacheRepoRoot = useCallback(async () => {
+    try {
+      const picked = await core.transport.pickDirectory(t('worktrees.scanFolders.pickTitle'));
+      if (!picked) return;
+      await core.addRepoRoot({ path: picked });
+      await refreshRepoRoots(true);
+      await loadDevCaches(true);
+    } catch (err) {
+      handleCoreError(err);
+    }
+  }, [core, handleCoreError, loadDevCaches, refreshRepoRoots, t]);
 
   const handleRefreshRegistry = useCallback(async (forceRefresh: boolean) => {
     if (!forceRefresh && registryFetchedOnceRef.current) return;
@@ -1578,6 +1662,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   const activeAccent = useMemo(() => {
     if (sidebarSelection.kind === 'projectSpace' || sidebarSelection.kind === 'worktrees') return 'var(--cat-sessions)';
     if (sidebarSelection.kind === 'inventory') return 'var(--chart-4)';
+    if (sidebarSelection.kind === 'devCache') return 'var(--chart-1)';
     if (sidebarSelection.kind === 'excluded') return EXCLUDED_ACCENT_FILL;
     if (sidebarSelection.kind === 'history') return 'var(--chart-2)';
     if (sidebarSelection.kind === 'plugins') return 'var(--chart-3)';
@@ -1617,6 +1702,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
           if (next.kind === 'excluded') void refreshExcluded();
           if (next.kind === 'history') void refreshHistory();
           if (next.kind === 'inventory') loadInventory();
+          if (next.kind === 'devCache') void loadDevCaches(false);
           if (next.kind === 'plugins') {
             void refreshPlugins();
             void handleRefreshRegistry(false);
@@ -1628,6 +1714,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         historicalFreedBytes={historicalFreedBytes}
         excludedCount={excludedRecords.length}
         inventoryIssueCount={inventoryIssueCount}
+        devCacheTotalBytes={devCacheSnapshot?.totalBytes ?? 0}
         pluginCount={plugins.length}
         diskCapacity={diskCapacity}
         diskUnavailable={diskUnavailable}
@@ -1666,28 +1753,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
               >
                 <X size={13} />
               </button>
-            </div>
-          )}
-
-          {toastNotice && (
-            <div
-              style={{
-                position: 'fixed',
-                top: 56,
-                right: 22,
-                zIndex: 90,
-                padding: '7px 14px',
-                borderRadius: 12,
-                maxWidth: 460,
-                background: 'var(--elevated-bg)',
-                border: '1px solid var(--border-rim)',
-                boxShadow: 'var(--shadow-card)',
-                fontSize: 12,
-                fontWeight: 500,
-              }}
-              role="status"
-            >
-              {toastNotice}
             </div>
           )}
 
@@ -1909,6 +1974,20 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
                       throw err;
                     }
                   }}
+                />
+              )}
+
+              {sidebarSelection.kind === 'devCache' && (
+                <DevCacheView
+                  snapshot={devCacheSnapshot}
+                  loading={loadingDevCache}
+                  error={devCacheError}
+                  platform={platform}
+                  onRescan={() => void loadDevCaches(true)}
+                  onPreview={handlePreviewDevCache}
+                  onExecute={handleExecuteDevCache}
+                  onRevealPath={handleRevealDevCachePath}
+                  onAddRepoRoot={handleAddDevCacheRepoRoot}
                 />
               )}
 

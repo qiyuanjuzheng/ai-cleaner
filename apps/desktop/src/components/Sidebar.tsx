@@ -1,4 +1,4 @@
-import { Blocks, EyeOff, FolderGit2, Puzzle, Shield, Sparkles, TrendingUp } from 'lucide-react';
+import { Blocks, EyeOff, FolderGit2, Puzzle, Shield, Sparkles, TrendingUp, Wrench } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import type { AppExtensionPage, AppSelection } from '../appExtensions';
 import { useI18n } from '../i18n';
@@ -29,6 +29,7 @@ interface SidebarProps {
   historicalFreedBytes: number;
   excludedCount: number;
   inventoryIssueCount?: number;
+  devCacheTotalBytes?: number;
   pluginCount?: number;
   diskCapacity: DiskCapacityDTO | null;
   diskUnavailable: boolean;
@@ -53,6 +54,7 @@ export function Sidebar({
   historicalFreedBytes,
   excludedCount,
   inventoryIssueCount = 0,
+  devCacheTotalBytes = 0,
   pluginCount = 0,
   diskCapacity,
   diskUnavailable,
@@ -141,6 +143,23 @@ export function Sidebar({
           {inventoryIssueCount > 0 ? (
             <span className="sidebar-tile-meta mono-num" data-testid="nav-inventory-badge">
               {inventoryIssueCount}
+            </span>
+          ) : null}
+        </button>
+
+        <button
+          type="button"
+          className={`sidebar-tile ${selection.kind === 'devCache' ? 'selected' : ''}`}
+          style={{ '--tile-tint': 'var(--chart-1)' } as CSSProperties}
+          onClick={() => onSelect({ kind: 'devCache' })}
+          data-testid="nav-dev-cache"
+          title={t('sidebar.nav.devCacheTitle')}
+        >
+          <Wrench size={16} style={{ color: 'var(--chart-1)', flexShrink: 0 }} />
+          <span className="sidebar-tile-title">{t('sidebar.nav.devCache')}</span>
+          {devCacheTotalBytes > 0 ? (
+            <span className="sidebar-tile-meta mono-num" data-testid="nav-dev-cache-meta">
+              {formatBytes(devCacheTotalBytes)}
             </span>
           ) : null}
         </button>

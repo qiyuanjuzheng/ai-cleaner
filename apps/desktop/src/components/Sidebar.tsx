@@ -1,5 +1,5 @@
-import { Blocks, EyeOff, FolderGit2, Puzzle, Shield, Sparkles, TrendingUp, Wrench } from 'lucide-react';
-import type { CSSProperties } from 'react';
+import { Blocks, ChevronDown, ChevronUp, EyeOff, FolderGit2, Puzzle, Shield, Sparkles, TrendingUp, Wrench } from 'lucide-react';
+import { useState, type CSSProperties } from 'react';
 import type { AppExtensionPage, AppSelection } from '../appExtensions';
 import { useI18n } from '../i18n';
 import { formatBytes } from '../lib/format';
@@ -44,6 +44,8 @@ function formatOverviewBytes(reportSummary: ReportSummaryDTO | null): string {
   return reportSummary.protectedSizeBytes > 0 ? '' : '0 B';
 }
 
+const DEFAULT_VISIBLE_CLIENTS = 6;
+
 export function Sidebar({
   selection,
   onSelect,
@@ -63,8 +65,20 @@ export function Sidebar({
   effectiveTheme,
 }: SidebarProps) {
   const { locale, t, localizeClientName } = useI18n();
+  const [clientsExpanded, setClientsExpanded] = useState(false);
   const builtInClients = clients.filter((c) => c.kind === 'builtInClient');
   const tempClients = clients.filter((c) => c.kind === 'otherAITemp' || c.kind === 'unattributedTemp');
+
+  const selectedClientIndex =
+    selection.kind === 'client'
+      ? builtInClients.findIndex((c) => c.id === selection.clientId)
+      : -1;
+  const shouldShowAllClients =
+    clientsExpanded || builtInClients.length <= DEFAULT_VISIBLE_CLIENTS || selectedClientIndex >= DEFAULT_VISIBLE_CLIENTS;
+  const visibleBuiltInClients = shouldShowAllClients
+    ? builtInClients
+    : builtInClients.slice(0, DEFAULT_VISIBLE_CLIENTS);
+  const hiddenClientCount = Math.max(0, builtInClients.length - visibleBuiltInClients.length);
 
   const overviewBytesText = formatOverviewBytes(reportSummary);
 
@@ -147,81 +161,6 @@ export function Sidebar({
           ) : null}
         </button>
 
-        <div className="sidebar-section-header">
-          <span>{t('sidebar.section.clients')}</span>
-          {isScanning ? (
-            <span className="mono-num">{t('hero.scanning.detecting')}</span>
-          ) : reportSummary ? (
-            <span className="mono-num">{reportSummary.detectedBuiltInClientsCount}</span>
-          ) : null}
-        </div>
-
-        {/* 首次扫描前的引导提示（需求 11.11）。扫描进行中不显示：分组标题已显示“扫描中”。 */}
-        {!reportSummary && !isScanning && builtInClients.length === 0 ? (
-          <div className="sidebar-empty-hint" data-testid="sidebar-clients-pre-scan-hint">
-            {t('sidebar.clients.preScanHint')}
-          </div>
-        ) : reportSummary && !isScanning && builtInClients.length === 0 ? (
-          <div className="sidebar-empty-hint">{t('sidebar.clients.noneDetected')}</div>
-        ) : (
-          builtInClients.map((client) => {
-            const isSelected =
-              selection.kind === 'client' && selection.clientId === client.id;
-            const tint = clientAccentById(client.id) || accentColorForToken(client.accentToken);
-            const protectedOnly = client.totalSizeBytes === 0 && client.protectedSizeBytes > 0;
-            return (
-              <button
-                key={client.id}
-                type="button"
-                className={`sidebar-tile ${isSelected ? 'selected' : ''}`}
-                style={{ '--tile-tint': tint } as CSSProperties}
-                onClick={() => onSelect({ kind: 'client', clientId: client.id })}
-                data-testid={`nav-client-${client.id}`}
-              >
-                <ClientLogo clientId={client.id} effectiveTheme={effectiveTheme} size={18} />
-                <span className="sidebar-tile-title">{localizeClientName(client.id, client.name)}</span>
-                {protectedOnly ? (
-                  <Shield size={13} style={{ color: 'var(--fill-risk)' }} aria-label={t('sidebar.nav.protectedOnlyAria')} />
-                ) : (
-                  <span className="sidebar-tile-meta mono-num">
-                    {formatBytes(client.totalSizeBytes)}
-                  </span>
-                )}
-              </button>
-            );
-          })
-        )}
-
-        {tempClients.length > 0 && (
-          <>
-            <div className="sidebar-section-header">
-              <span>{t('sidebar.section.temp')}</span>
-            </div>
-            {tempClients.map((client) => {
-              const isSelected = selection.kind === 'client' && selection.clientId === client.id;
-              const tint = accentColorForToken(client.accentToken);
-              return (
-                <button
-                  key={client.id}
-                  type="button"
-                  className={`sidebar-tile ${isSelected ? 'selected' : ''}`}
-                  style={{ '--tile-tint': tint } as CSSProperties}
-                  onClick={() => onSelect({ kind: 'client', clientId: client.id })}
-                  data-testid={`nav-client-${client.id}`}
-                >
-                  <ClientLogo clientId={client.id} effectiveTheme={effectiveTheme} size={18} />
-                  <span className="sidebar-tile-title">{localizeClientName(client.id, client.name)}</span>
-                  <span className="sidebar-tile-meta mono-num">{formatBytes(client.totalSizeBytes)}</span>
-                </button>
-              );
-            })}
-          </>
-        )}
-
-        <div className="sidebar-section-header">
-          <span>{t('sidebar.section.toolsAndRecords')}</span>
-        </div>
-
         <button
           type="button"
           className={`sidebar-tile ${selection.kind === 'inventory' ? 'selected' : ''}`}
@@ -239,59 +178,93 @@ export function Sidebar({
           ) : null}
         </button>
 
-        <button
-          type="button"
-          className={`sidebar-tile ${selection.kind === 'plugins' ? 'selected' : ''}`}
-          style={{ '--tile-tint': 'var(--chart-3)' } as CSSProperties}
-          onClick={() => onSelect({ kind: 'plugins' })}
-          data-testid="nav-plugins"
-        >
-          <Puzzle size={16} style={{ color: 'var(--chart-3)', flexShrink: 0 }} />
-          <span className="sidebar-tile-title">{t('nav.plugins')}</span>
-          {pluginCount > 0 ? (
-            <span className="sidebar-tile-meta mono-num">{pluginCount}</span>
+        <div className="sidebar-section-header">
+          <span>{t('sidebar.section.clients')}</span>
+          {isScanning ? (
+            <span className="mono-num">{t('hero.scanning.detecting')}</span>
+          ) : reportSummary ? (
+            <span className="mono-num">{reportSummary.detectedBuiltInClientsCount}</span>
           ) : null}
-        </button>
+        </div>
 
-        <button
-          type="button"
-          className={`sidebar-tile ${selection.kind === 'history' ? 'selected' : ''}`}
-          style={{ '--tile-tint': 'var(--chart-2)' } as CSSProperties}
-          onClick={() => onSelect({ kind: 'history' })}
-          data-testid="nav-history"
-          title={t('sidebar.nav.historyTitle', { size: formatBytes(historicalFreedBytes) })}
-        >
-          <TrendingUp size={16} style={{ color: 'var(--chart-2)', flexShrink: 0 }} />
-          <span className="sidebar-tile-title">{t('sidebar.nav.history')}</span>
-          <span
-            className="sidebar-tile-meta mono-num"
-            style={historicalFreedBytes > 0 ? { color: RECOMMENDATION_TEXT.recommended, fontWeight: 600 } : undefined}
-          >
-            {historicalFreedBytes > 0 ? formatBytes(historicalFreedBytes) : t('sidebar.nav.noneYet')}
-          </span>
-        </button>
+        {/* 首次扫描前的引导提示（需求 11.11）。扫描进行中不显示：分组标题已显示“扫描中”。 */}
+        {!reportSummary && !isScanning && builtInClients.length === 0 ? (
+          <div className="sidebar-empty-hint" data-testid="sidebar-clients-pre-scan-hint">
+            {t('sidebar.clients.preScanHint')}
+          </div>
+        ) : reportSummary && !isScanning && builtInClients.length === 0 ? (
+          <div className="sidebar-empty-hint">{t('sidebar.clients.noneDetected')}</div>
+        ) : (
+          <>
+            {visibleBuiltInClients.map((client) => {
+              const isSelected =
+                selection.kind === 'client' && selection.clientId === client.id;
+              const tint = clientAccentById(client.id) || accentColorForToken(client.accentToken);
+              const protectedOnly = client.totalSizeBytes === 0 && client.protectedSizeBytes > 0;
+              return (
+                <button
+                  key={client.id}
+                  type="button"
+                  className={`sidebar-tile sidebar-tile-compact ${isSelected ? 'selected' : ''}`}
+                  style={{ '--tile-tint': tint } as CSSProperties}
+                  onClick={() => onSelect({ kind: 'client', clientId: client.id })}
+                  data-testid={`nav-client-${client.id}`}
+                >
+                  <ClientLogo clientId={client.id} effectiveTheme={effectiveTheme} size={16} />
+                  <span className="sidebar-tile-title">{localizeClientName(client.id, client.name)}</span>
+                  {protectedOnly ? (
+                    <Shield size={13} style={{ color: 'var(--fill-risk)' }} aria-label={t('sidebar.nav.protectedOnlyAria')} />
+                  ) : (
+                    <span className="sidebar-tile-meta mono-num">
+                      {formatBytes(client.totalSizeBytes)}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+            {builtInClients.length > DEFAULT_VISIBLE_CLIENTS && (
+              <button
+                type="button"
+                className="sidebar-clients-toggle"
+                onClick={() => setClientsExpanded((prev) => !prev)}
+                data-testid="sidebar-clients-toggle"
+              >
+                {shouldShowAllClients ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
+                <span>
+                  {shouldShowAllClients
+                    ? t('sidebar.clients.showLess')
+                    : t('sidebar.clients.showMore', { count: hiddenClientCount })}
+                </span>
+              </button>
+            )}
+          </>
+        )}
 
-        <button
-          type="button"
-          className={`sidebar-tile ${selection.kind === 'excluded' ? 'selected' : ''}`}
-          style={{ '--tile-tint': EXCLUDED_ACCENT_FILL } as CSSProperties}
-          onClick={() => onSelect({ kind: 'excluded' })}
-          data-testid="nav-excluded"
-          title={
-            excludedCount > 0
-              ? t('sidebar.nav.excludedTitleSome', { count: excludedCount })
-              : t('sidebar.nav.excludedTitleNone')
-          }
-        >
-          <EyeOff size={16} style={{ color: EXCLUDED_ACCENT_TEXT, flexShrink: 0 }} />
-          <span className="sidebar-tile-title">{t('sidebar.nav.excluded')}</span>
-          <span
-            className="sidebar-tile-meta mono-num"
-            style={excludedCount > 0 ? { color: EXCLUDED_ACCENT_TEXT, fontWeight: 600 } : undefined}
-          >
-            {excludedCount > 0 ? t('sidebar.nav.excludedCount', { count: excludedCount }) : '0'}
-          </span>
-        </button>
+        {tempClients.length > 0 && (
+          <>
+            <div className="sidebar-section-header">
+              <span>{t('sidebar.section.temp')}</span>
+            </div>
+            {tempClients.map((client) => {
+              const isSelected = selection.kind === 'client' && selection.clientId === client.id;
+              const tint = accentColorForToken(client.accentToken);
+              return (
+                <button
+                  key={client.id}
+                  type="button"
+                  className={`sidebar-tile sidebar-tile-compact ${isSelected ? 'selected' : ''}`}
+                  style={{ '--tile-tint': tint } as CSSProperties}
+                  onClick={() => onSelect({ kind: 'client', clientId: client.id })}
+                  data-testid={`nav-client-${client.id}`}
+                >
+                  <ClientLogo clientId={client.id} effectiveTheme={effectiveTheme} size={16} />
+                  <span className="sidebar-tile-title">{localizeClientName(client.id, client.name)}</span>
+                  <span className="sidebar-tile-meta mono-num">{formatBytes(client.totalSizeBytes)}</span>
+                </button>
+              );
+            })}
+          </>
+        )}
 
         {extensionPages?.map((page) => {
           const active = selection.kind === 'extension' && selection.pageId === page.id;
@@ -309,6 +282,67 @@ export function Sidebar({
           );
         })}
       </nav>
+
+      <div className="sidebar-utility-dock" role="navigation" aria-label={t('sidebar.utility.ariaLabel')} data-testid="sidebar-utility-dock">
+        <button
+          type="button"
+          className={`sidebar-utility-btn ${selection.kind === 'plugins' ? 'selected' : ''}`}
+          style={{ '--tile-tint': 'var(--chart-3)' } as CSSProperties}
+          onClick={() => onSelect({ kind: 'plugins' })}
+          data-testid="nav-plugins"
+          title={t('nav.plugins')}
+        >
+          <span className="sidebar-utility-icon-wrap">
+            <Puzzle size={14} style={{ color: 'var(--chart-3)' }} aria-hidden="true" />
+            {pluginCount > 0 && (
+              <span className="sidebar-utility-badge mono-num">{pluginCount}</span>
+            )}
+          </span>
+          <span className="sidebar-utility-label">{t('sidebar.utility.pluginsShort')}</span>
+        </button>
+
+        <button
+          type="button"
+          className={`sidebar-utility-btn ${selection.kind === 'history' ? 'selected' : ''}`}
+          style={{ '--tile-tint': 'var(--chart-2)' } as CSSProperties}
+          onClick={() => onSelect({ kind: 'history' })}
+          data-testid="nav-history"
+          title={t('sidebar.nav.historyTitle', { size: formatBytes(historicalFreedBytes) })}
+        >
+          <span className="sidebar-utility-icon-wrap">
+            <TrendingUp size={14} style={{ color: 'var(--chart-2)' }} aria-hidden="true" />
+            {historicalFreedBytes > 0 && (
+              <span
+                className="sidebar-utility-dot"
+                style={{ background: RECOMMENDATION_TEXT.recommended }}
+                aria-hidden="true"
+              />
+            )}
+          </span>
+          <span className="sidebar-utility-label">{t('sidebar.utility.historyShort')}</span>
+        </button>
+
+        <button
+          type="button"
+          className={`sidebar-utility-btn ${selection.kind === 'excluded' ? 'selected' : ''}`}
+          style={{ '--tile-tint': EXCLUDED_ACCENT_FILL } as CSSProperties}
+          onClick={() => onSelect({ kind: 'excluded' })}
+          data-testid="nav-excluded"
+          title={
+            excludedCount > 0
+              ? t('sidebar.nav.excludedTitleSome', { count: excludedCount })
+              : t('sidebar.nav.excludedTitleNone')
+          }
+        >
+          <span className="sidebar-utility-icon-wrap">
+            <EyeOff size={14} style={{ color: EXCLUDED_ACCENT_TEXT }} aria-hidden="true" />
+            {excludedCount > 0 && (
+              <span className="sidebar-utility-badge mono-num">{excludedCount}</span>
+            )}
+          </span>
+          <span className="sidebar-utility-label">{t('sidebar.utility.excludedShort')}</span>
+        </button>
+      </div>
 
       <DiskUsageFooter
         capacity={diskCapacity}

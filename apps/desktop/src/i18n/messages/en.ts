@@ -996,6 +996,12 @@ export const en = {
   // UI layout & cognitive load reduction
   'sidebar.section.cleanup': 'Cleanup',
   'sidebar.section.toolsAndRecords': 'Tools & Records',
+  'sidebar.utility.ariaLabel': 'Extensions and records',
+  'sidebar.utility.pluginsShort': 'Plugins',
+  'sidebar.utility.historyShort': 'History',
+  'sidebar.utility.excludedShort': 'Excluded',
+  'sidebar.clients.showMore': 'Show {count} more',
+  'sidebar.clients.showLess': 'Show fewer',
   'toolbar.refreshDevCache': 'Rescan dev caches',
   'toolbar.refreshInventory': 'Refresh Skills & MCP',
   'toolbar.reloadPlugins': 'Reload plugins',

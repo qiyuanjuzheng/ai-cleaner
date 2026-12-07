@@ -929,6 +929,12 @@ export const zhCN = {
   // UI layout & cognitive load reduction
   'sidebar.section.cleanup': '空间清理',
   'sidebar.section.toolsAndRecords': '工具与记录',
+  'sidebar.utility.ariaLabel': '扩展与记录快捷区',
+  'sidebar.utility.pluginsShort': '插件',
+  'sidebar.utility.historyShort': '记录',
+  'sidebar.utility.excludedShort': '已排除',
+  'sidebar.clients.showMore': '展开其余 {count} 款',
+  'sidebar.clients.showLess': '收起客户端列表',
   'toolbar.refreshDevCache': '重新扫描开发工具缓存',
   'toolbar.refreshInventory': '刷新 Skills & MCP',
   'toolbar.reloadPlugins': '重新加载插件',

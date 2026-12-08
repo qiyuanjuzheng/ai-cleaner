@@ -96,8 +96,8 @@ describe('TrashConfirmationModal dual-mode rendering', () => {
     expect(modal).toHaveTextContent('确认安全清理');
     expect(modal).toHaveTextContent('应用缓存');
     expect(modal).toHaveTextContent('运行日志');
-    expect(modal).toHaveTextContent('涉及客户端：Cursor、Claude Code、Codex 等 1 款');
-    expect(modal).toHaveTextContent('不含任何聊天会话、登录态、配置或插件');
+    expect(modal).toHaveTextContent('客户端：Cursor、Claude Code、Codex 等 1 款');
+    expect(modal).toHaveTextContent('不含会话、登录态、配置与插件');
 
     // Concrete file paths are collapsed and not rendered in DOM initially
     expect(screen.queryByText('~/Library/Application Support/Cursor/Cache')).not.toBeInTheDocument();
@@ -112,11 +112,11 @@ describe('TrashConfirmationModal dual-mode rendering', () => {
 
     // Expanding details reveals grouped file paths
     const toggleBtn = screen.getByTestId('trash-modal-toggle-details');
-    expect(toggleBtn).toHaveTextContent('查看全部 4 项文件路径');
+    expect(toggleBtn).toHaveTextContent('查看 4 项路径');
     fireEvent.click(toggleBtn);
     expect(screen.getByText('~/Library/Application Support/Cursor/Cache')).toBeInTheDocument();
     expect(screen.getByText('~/.claude/logs/debug.log')).toBeInTheDocument();
-    expect(toggleBtn).toHaveTextContent('收起文件路径');
+    expect(toggleBtn).toHaveTextContent('收起路径');
 
     // Collapsing details hides paths again
     fireEvent.click(toggleBtn);

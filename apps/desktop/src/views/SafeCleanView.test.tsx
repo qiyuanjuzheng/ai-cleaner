@@ -154,7 +154,7 @@ describe('SafeCleanView', () => {
 
     const cacheCard = screen.getByTestId('safe-bucket-card-cache');
     const inspectBtn = within(cacheCard).getByTestId('safe-bucket-inspect-cache');
-    expect(inspectBtn).toHaveTextContent('查看明细');
+    expect(inspectBtn).toHaveTextContent('明细');
     fireEvent.click(inspectBtn);
     expect(onInspectBucket).toHaveBeenCalledWith('cache');
   });
@@ -165,15 +165,16 @@ describe('SafeCleanView', () => {
     );
 
     const promiseStrip = screen.getByTestId('safe-promise-strip');
-    expect(promiseStrip).toHaveTextContent('绝对不会动');
-    expect(promiseStrip).toHaveTextContent('保留 14 条聊天会话');
-    expect(promiseStrip).toHaveTextContent('登录态、API Key、主数据库与项目配置：系统已自动锁定跳过');
-    expect(promiseStrip).toHaveTextContent('已安装插件、扩展与本地模型：不在安全清理范围内');
+    expect(promiseStrip).toHaveTextContent('不会清理');
+    expect(promiseStrip).toHaveTextContent('聊天会话（保留 14 条）');
+    expect(promiseStrip).toHaveTextContent('登录态、凭据、配置与主数据库');
+    expect(promiseStrip).toHaveTextContent('已安装插件、扩展与本地模型');
 
     rerender(
       <SafeCleanView {...makeProps({ reportSummary: makeReportSummary({ preservedSessionCount: 0 }) })} />
     );
-    expect(screen.getByTestId('safe-promise-strip')).toHaveTextContent('不触碰聊天会话');
+    expect(screen.getByTestId('safe-promise-strip')).toHaveTextContent('聊天会话');
+    expect(screen.getByTestId('safe-promise-strip')).not.toHaveTextContent('保留');
   });
 
   it('renders review-suggested callout when totalReviewSuggestedCount > 0 and triggers onInspectReviewSuggested', () => {
@@ -191,12 +192,12 @@ describe('SafeCleanView', () => {
     );
 
     const callout = screen.getByTestId('safe-review-callout');
-    expect(callout).toHaveTextContent('需要你亲自决定');
+    expect(callout).toHaveTextContent('按需清理');
     expect(callout).toHaveTextContent('500 MB');
     expect(callout).toHaveTextContent('5 项');
 
     const ctaBtn = screen.getByTestId('safe-review-callout-btn');
-    expect(ctaBtn).toHaveTextContent('逐项查看');
+    expect(ctaBtn).toHaveTextContent('查看');
     fireEvent.click(ctaBtn);
     expect(onInspectReviewSuggested).toHaveBeenCalledTimes(1);
 
@@ -230,8 +231,8 @@ describe('SafeCleanView', () => {
     );
 
     expect(screen.getByTestId('safe-clean-empty-hero')).toBeInTheDocument();
-    expect(screen.getByText('当前已很干净')).toBeInTheDocument();
-    expect(screen.getByText('没有发现需要清理的缓存、日志或过期临时文件')).toBeInTheDocument();
+    expect(screen.getByText('已很干净')).toBeInTheDocument();
+    expect(screen.getByText('暂无可清理的缓存、日志或临时文件')).toBeInTheDocument();
     expect(screen.queryByTestId('safe-clean-primary-btn')).not.toBeInTheDocument();
 
     const rescanBtn = screen.getByTestId('safe-clean-rescan-btn');
@@ -240,7 +241,7 @@ describe('SafeCleanView', () => {
     expect(onRescan).toHaveBeenCalledTimes(1);
 
     const detailsBtn = screen.getByTestId('safe-clean-empty-details-btn');
-    expect(detailsBtn).toHaveTextContent('查看全部明细');
+    expect(detailsBtn).toHaveTextContent('查看明细');
     fireEvent.click(detailsBtn);
     expect(onSwitchToDetails).toHaveBeenCalledTimes(1);
   });

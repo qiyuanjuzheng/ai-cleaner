@@ -1,0 +1,26 @@
+{
+  "description": "ローカルナレッジベースデスクトップアプリ AnythingLLM のレンダーキャッシュとログ",
+  "protectedSummary": "保護対象：storage ベクトルナレッジベース、データベース、Local Storage、Cookies",
+  "rules": {
+    "anythingllm-dawn-cache": {
+      "displayName": "Dawn グラフィックスキャッシュ",
+      "explanation": "グラフィックスレンダリングキャッシュ。クリーンアップ推奨。"
+    },
+    "anythingllm-sys-logs": {
+      "displayName": "実行ログ",
+      "explanation": "デスクトップアプリの診断ログ。クリーンアップ推奨。"
+    },
+    "anythingllm-protected-storage": {
+      "displayName": "ナレッジベースとベクトルストア (storage)",
+      "explanation": "アップロードされたドキュメント、ベクトルインデックス、チャットデータベース。削除するとナレッジベース全体が失われます。ロックされ保護されています。"
+    }
+  },
+  "installEntries": {
+    "anythingllm-app": "AnythingLLM",
+    "anythingllm-app-support": "AnythingLLM アプリデータ",
+    "win-anythingllm-app": "AnythingLLM",
+    "win-anythingllm-appdata": "AnythingLLM アプリデータ",
+    "lnx-anythingllm-appimage": "AnythingLLM (ユーザー AppImage)",
+    "lnx-anythingllm-config": "AnythingLLM アプリデータ"
+  }
+}

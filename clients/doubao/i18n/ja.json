@@ -1,0 +1,59 @@
+{
+  "description": "Doubao Work、Doubao Desktop、Doubao Agent のタスクワークスペース、Lark チャットアーカイブ、レンダーキャッシュ",
+  "protectedSummary": "保護対象：~/Doubao/skills、~/DoubaoWork/skills、public_config.json、Cookies、Local Storage",
+  "rules": {
+    "doubao-workspace-tasks": {
+      "displayName": "Doubao タスクワークスペース (~/Doubao)",
+      "explanation": "Doubao が生成したタスク別・ドキュメント出力ディレクトリ（skills/ は自動的に除外されます）。不要になったらゴミ箱へ移動して問題ありません。"
+    },
+    "doubao-work-tasks": {
+      "displayName": "Doubao Work タスクフォルダ (~/DoubaoWork)",
+      "explanation": "Doubao Work が生成したタスク出力ディレクトリ（skills/ は自動的に除外されます）。一回限りのタスクが終わったら安全にクリーンアップできます。"
+    },
+    "doubao-lark-chats": {
+      "displayName": "Lark コラボレーションチャット (lark-chats)",
+      "explanation": "日付ごとに整理された Doubao コラボレーションチャットのアーカイブ。"
+    },
+    "doubao-sys-cache": {
+      "displayName": "Doubao システムキャッシュ",
+      "explanation": "macOS Caches 配下の Doubao キャッシュ。クリーンアップ推奨。"
+    },
+    "doubao-named-cache": {
+      "displayName": "Doubao 名前付きシステムキャッシュ",
+      "explanation": "システムキャッシュディレクトリ。クリーンアップ後に自動的に再構築されます。"
+    },
+    "doubao-sys-logs": {
+      "displayName": "Doubao 実行ログ",
+      "explanation": "クライアントの実行ログファイル。クリーンアップ推奨。"
+    },
+    "doubao-protected-skills": {
+      "displayName": "Doubao スキル (~/Doubao/skills)",
+      "explanation": "カスタム Doubao スキル。ロックされ保護されています。"
+    },
+    "doubao-work-protected-skills": {
+      "displayName": "Doubao Work スキル (~/DoubaoWork/skills)",
+      "explanation": "カスタム Doubao Work スキル。ロックされ保護されています。"
+    },
+    "doubao-protected-config": {
+      "displayName": "Doubao 基本設定 (public_config.json)",
+      "explanation": "クライアントの実行設定ファイル。ロックされ保護されています。"
+    },
+    "jianyin-agent-protected-storage": {
+      "displayName": "エージェントの Local Storage とサインイン (Local Storage)",
+      "explanation": "サインイン状態とローカル環境設定。削除するとサインアウトされます。ロックされ保護されています。"
+    }
+  },
+  "installEntries": {
+    "doubao-app": "Doubao",
+    "doubao-prefs": "環境設定 (plist)",
+    "doubao-saved-state": "ウィンドウ状態の保存データ",
+    "doubao-http-storage": "HTTP Storage",
+    "doubao-app-support": "Doubao アプリデータ",
+    "doubao-agent-support": "Doubao Agent データ",
+    "doubao-dot": "Doubao データ (~/.doubao)",
+    "win-doubao-app": "Doubao",
+    "win-doubao-appdata": "Doubao アプリデータ",
+    "win-doubao-agent-appdata": "Doubao Agent データ",
+    "win-doubao-dot": "Doubao データ (.doubao)"
+  }
+}

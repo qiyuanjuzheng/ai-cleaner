@@ -1,0 +1,27 @@
+{
+  "description": "Tencent のデスクトップクライアント 元宝 (Yuanbao) のキャッシュと実行ログ",
+  "protectedSummary": "保護対象：Cookies、Local Storage、Session Storage、アカウント設定",
+  "rules": {
+    "yuanbao-sys-cache": {
+      "displayName": "Yuanbao システムキャッシュ",
+      "explanation": "macOS Caches 配下の Yuanbao キャッシュ。クリーンアップ推奨。"
+    },
+    "yuanbao-sys-logs": {
+      "displayName": "Yuanbao 実行ログ",
+      "explanation": "Yuanbao の実行ログ。クリーンアップ推奨。"
+    },
+    "yuanbao-protected-storage": {
+      "displayName": "サインインと Local Storage (Local Storage)",
+      "explanation": "アカウントのサインイン状態。ロックされ保護されています。"
+    }
+  },
+  "installEntries": {
+    "yuanbao-app": "Yuanbao",
+    "yuanbao-prefs": "環境設定 (plist)",
+    "yuanbao-saved-state": "ウィンドウ状態の保存データ",
+    "yuanbao-http-storage": "HTTP Storage",
+    "yuanbao-app-support": "Yuanbao アプリデータ",
+    "win-yuanbao-app": "Yuanbao",
+    "win-yuanbao-appdata": "Yuanbao アプリデータ"
+  }
+}

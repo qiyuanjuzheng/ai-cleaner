@@ -1,0 +1,47 @@
+{
+  "description": "オープンソースの AI コーディング・自動化エージェント Goose の実行ログ、セッション、デスクトップキャッシュ",
+  "protectedSummary": "保護対象：config.yaml、secrets.yaml、sessions.db セッションデータベース",
+  "rules": {
+    "goose-logs": {
+      "displayName": "Goose 実行ログ",
+      "explanation": "Goose の実行ログ。クリーンアップ推奨。"
+    },
+    "goose-sys-cache": {
+      "displayName": "システムアプリキャッシュ",
+      "explanation": "macOS Caches 配下の Goose Desktop キャッシュ。クリーンアップ推奨。"
+    },
+    "goose-sys-logs": {
+      "displayName": "システム実行ログ",
+      "explanation": "macOS Logs 配下の Goose ログ。"
+    },
+    "goose-protected-config": {
+      "displayName": "コア設定 (config.yaml)",
+      "explanation": "モデルと MCP 拡張の設定。ロックされ保護されています。"
+    },
+    "goose-protected-secrets": {
+      "displayName": "シークレット設定 (secrets.yaml)",
+      "explanation": "ローカルの API キー認証情報。ロックされ保護されています。"
+    },
+    "goose-protected-sessions-db": {
+      "displayName": "メインセッションデータベース (sessions.db)",
+      "explanation": "Goose のチャット履歴を保存するメインの SQLite データベース。ロックされ保護されています。"
+    }
+  },
+  "installEntries": {
+    "goose-app": "Goose Desktop",
+    "goose-brew-cask": "Goose Desktop (Homebrew)",
+    "goose-brew-cli": "Goose CLI (Homebrew)",
+    "goose-local-bin": "Goose CLI ローカルインストール",
+    "goose-config": "Goose 設定 (~/.config/goose)",
+    "goose-share": "Goose セッションとデータ (~/.local/share/goose)",
+    "goose-app-support": "Goose Desktop データ",
+    "win-goose-app": "Goose Desktop",
+    "win-goose-block": "Goose 設定とセッションデータ",
+    "win-goose-appdata": "Goose Desktop データ",
+    "lnx-goose-brew": "Goose CLI (Homebrew)",
+    "lnx-goose-bin": "Goose CLI ローカルインストール",
+    "lnx-goose-config": "Goose 設定",
+    "lnx-goose-data": "Goose セッションとデータ",
+    "lnx-goose-desktop-config": "Goose Desktop データ"
+  }
+}

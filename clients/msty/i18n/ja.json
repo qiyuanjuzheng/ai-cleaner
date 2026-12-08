@@ -1,0 +1,42 @@
+{
+  "description": "ローカル・クラウド LLM ワークベンチ Msty Studio の Electron レンダーキャッシュ、アップデーターパッケージ、ログ",
+  "protectedSummary": "保護対象：ローカルモデル重み (models/models-mlx)、Gifnoc.nosj 設定、ローカルチャットデータベース",
+  "rules": {
+    "msty-sys-cache": {
+      "displayName": "システムアプリキャッシュ",
+      "explanation": "macOS Caches 配下の Msty Studio キャッシュ。クリーンアップ推奨。"
+    },
+    "msty-shipit-cache": {
+      "displayName": "自動アップデートキャッシュ (ShipIt)",
+      "explanation": "Msty Studio の自動アップデーターがダウンロードした一時インストーラーパッケージ。クリーンアップ推奨。"
+    },
+    "msty-sys-logs": {
+      "displayName": "システム実行ログ",
+      "explanation": "macOS Logs 配下の Msty Studio ログ。"
+    },
+    "msty-protected-models": {
+      "displayName": "ローカルモデル重み (models)",
+      "explanation": "ローカル LLM の重みファイル。削除すると再ダウンロードが必要になるため、クリーンアップ非推奨。"
+    },
+    "msty-protected-models-mlx": {
+      "displayName": "MLX モデル重み (models-mlx)",
+      "explanation": "ローカルの Apple Silicon MLX モデルファイル。クリーンアップ非推奨。"
+    },
+    "msty-protected-config": {
+      "displayName": "サービス設定 (Gifnoc.nosj)",
+      "explanation": "ローカルの Msty Studio サービス設定。ロックされ保護されています。"
+    }
+  },
+  "installEntries": {
+    "msty-app": "Msty Studio",
+    "msty-brew": "Msty Studio (Homebrew)",
+    "msty-prefs": "環境設定 (plist)",
+    "msty-saved-state": "ウィンドウ状態の保存データ",
+    "msty-http-storage": "HTTP Storage",
+    "msty-app-support": "Msty Studio データとモデル",
+    "win-msty-app": "Msty Studio",
+    "win-msty-appdata": "Msty Studio データとモデル",
+    "lnx-msty-appimage": "Msty Studio (ユーザー AppImage)",
+    "lnx-msty-config": "Msty Studio データとモデル"
+  }
+}

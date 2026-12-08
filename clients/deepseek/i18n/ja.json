@@ -1,0 +1,36 @@
+{
+  "description": "DeepSeek Harness Desktop と CLI のチャットセッション、レンダーキャッシュ、ログ",
+  "protectedSummary": "保護対象：~/.dsh/electron ランタイム、profiles、settings.yaml、.credentials.yaml、.env",
+  "rules": {
+    "deepseek-sessions": {
+      "displayName": "チャットセッション",
+      "explanation": "ワークスペースごとにグループ化された DeepSeek Harness の個別チャットセッション。"
+    },
+    "deepseek-sys-logs": {
+      "displayName": "システム実行ログ",
+      "explanation": "DeepSeek Harness の診断ログ。クリーンアップ推奨。"
+    },
+    "deepseek-protected-electron": {
+      "displayName": "内蔵 Electron ランタイム (electron)",
+      "explanation": "クライアントが必要とする埋め込みランタイムフレームワーク。削除するとアプリが起動しなくなるため、クリーンアップ非推奨。"
+    },
+    "deepseek-protected-profiles": {
+      "displayName": "ランタイムプロファイル (profiles)",
+      "explanation": "モデルとサンドボックスの実行設定。クリーンアップ非推奨。"
+    },
+    "deepseek-protected-creds": {
+      "displayName": "認証情報 (.credentials.yaml)",
+      "explanation": "アカウントと API の認証情報。ロックされ保護されています。"
+    }
+  },
+  "installEntries": {
+    "deepseek-app": "DeepSeek Harness",
+    "deepseek-home": "DeepSeek Harness データ (~/.dsh)",
+    "deepseek-app-support": "DeepSeek Harness アプリデータ",
+    "win-deepseek-app": "DeepSeek Harness",
+    "win-deepseek-home": "DeepSeek Harness データ (.dsh)",
+    "win-deepseek-appdata": "DeepSeek Harness アプリデータ",
+    "lnx-deepseek-home": "DeepSeek Harness データ (~/.dsh)",
+    "lnx-deepseek-config": "DeepSeek Harness アプリデータ"
+  }
+}

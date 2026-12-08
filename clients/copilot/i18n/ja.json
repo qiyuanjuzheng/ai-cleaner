@@ -1,0 +1,34 @@
+{
+  "description": "GitHub Copilot CLI とローカルエージェントのセッション状態、キャッシュ、実行ログ",
+  "protectedSummary": "保護対象：~/.copilot/mcp-config.json、skills、installed-plugins",
+  "rules": {
+    "copilot-session-state": {
+      "displayName": "Copilot セッション状態",
+      "explanation": "Copilot CLI が保存した個別のローカルセッション状態。不要になったらゴミ箱へ移動して問題ありません。"
+    },
+    "copilot-logs": {
+      "displayName": "Copilot 実行ログ",
+      "explanation": "Copilot の診断ログ。クリーンアップ推奨。"
+    },
+    "copilot-sys-cache": {
+      "displayName": "システム Copilot キャッシュ",
+      "explanation": "macOS Caches 配下の Copilot キャッシュ。クリーンアップ推奨。"
+    },
+    "copilot-protected-mcp": {
+      "displayName": "MCP 設定 (mcp-config.json)",
+      "explanation": "MCP サーバー設定。ロックされ保護されています。"
+    },
+    "copilot-protected-plugins": {
+      "displayName": "インストール済みプラグイン (installed-plugins)",
+      "explanation": "インストール済みの Copilot プラグイン。クリーンアップ非推奨。"
+    }
+  },
+  "installEntries": {
+    "copilot-npm": "GitHub Copilot CLI (npm)",
+    "copilot-brew": "GitHub Copilot CLI (Homebrew)",
+    "copilot-home": "Copilot CLI データ (~/.copilot)",
+    "win-copilot-home": "Copilot CLI データ (.copilot)",
+    "lnx-copilot-npm": "GitHub Copilot CLI (npm)",
+    "lnx-copilot-home": "Copilot CLI データ (~/.copilot)"
+  }
+}

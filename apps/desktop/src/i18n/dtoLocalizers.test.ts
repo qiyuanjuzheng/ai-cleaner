@@ -18,7 +18,8 @@ import {
 } from './dtoLocalizers';
 import { en } from './messages/en';
 import { zhCN } from './messages/zh-CN';
-import { EN_INSTALL_ENTRY_NAMES, EN_RULE_COPY } from './rules.en.generated';
+import { EN_RULE_COPY } from './rules.en.generated';
+import { JA_INSTALL_ENTRY_NAMES, JA_RULE_COPY } from './rules.ja.generated';
 import { buildLocalizedSearchHints } from './searchHints';
 import { createTranslator, type MessageCatalog } from './translator';
 import type { MessageKey } from './messages/zh-CN';
@@ -521,9 +522,10 @@ describe('plugin locale catalog injection', () => {
 });
 
 describe('generic locale fallback chain (ja pilot)', () => {
-  // Stage 2 shipped the complete ja message catalog typed against MessageKey, but
-  // pack content (ja.json per client) lands separately — so ja still falls through
-  // to the en tables here, exercising the same chain any third locale will use.
+  // Stage 2 shipped the complete ja message catalog typed against MessageKey, and
+  // stage 3 registered the generated ja built-in tables (JA_RULE_COPY et al.), so
+  // ja resolves its own copy with en kept as the structural fallback for any
+  // future table gap — the same chain any third locale will use.
   const ja: ResolvedLocale = 'ja';
   const tJa = createTranslator(ja, { 'common.cancel': 'キャンセル' } as MessageCatalog<MessageKey>, en);
   const tZhWithFallback = createTranslator('zh-CN', zhCN, en);
@@ -671,11 +673,14 @@ describe('generic locale fallback chain (ja pilot)', () => {
     ).toBe('原始中文说明');
   });
 
-  it('localizes built-in rules ja → en table, zh-CN stops at the raw DTO baseline', () => {
+  it('localizes built-in rules from the ja table, zh-CN stops at the raw DTO baseline', () => {
     const localized = localizeItem(builtinRuleItem, tJa);
-    expect(localized.displayName).toBe(EN_RULE_COPY['cursor-cache'].displayName);
-    expect(localized.preferredTitle).toBe(EN_RULE_COPY['cursor-cache'].displayName);
-    expect(localized.safetyNote).toBe(EN_RULE_COPY['cursor-cache'].explanation);
+    expect(localized.displayName).toBe(JA_RULE_COPY['cursor-cache'].displayName);
+    expect(localized.preferredTitle).toBe(JA_RULE_COPY['cursor-cache'].displayName);
+    expect(localized.safetyNote).toBe(JA_RULE_COPY['cursor-cache'].explanation);
+    // The ja table must not silently serve the English copy.
+    expect(localized.displayName).not.toBe(EN_RULE_COPY['cursor-cache'].displayName);
+    expect(localized.displayName).toMatch(/[\u30a0-\u30ff\u3040-\u309f]/);
 
     const zhLocalized = localizeItem(builtinRuleItem, tZhWithFallback);
     expect(zhLocalized.displayName).toBe(builtinRuleItem.displayName);
@@ -692,9 +697,9 @@ describe('generic locale fallback chain (ja pilot)', () => {
     expect(localizeItem(extensionItem, tZhWithFallback).displayName).toBe('额外 WASM 缓存');
   });
 
-  it('localizes uninstall entry names ja → en tables and en overlay', () => {
+  it('localizes uninstall entry names from the ja tables and en overlay', () => {
     expect(localizeUninstallEntryName({ id: 'codex-app', displayName: 'Codex 桌面版' }, ja)).toBe(
-      EN_INSTALL_ENTRY_NAMES['codex-app']
+      JA_INSTALL_ENTRY_NAMES['codex-app']
     );
     setPluginLocaleCatalog([enAndZhPlugin]);
     expect(localizeUninstallEntryName({ id: 'acme-app', displayName: 'Acme 桌面版' }, ja)).toBe(

@@ -1,0 +1,117 @@
+{
+  "description": "Tencent の WorkBuddy / CodeBuddy のチャットセッション、一回限りのタスクワークスペース、トレースログ、キャッシュ",
+  "protectedSummary": "保護対象：binaries ランタイム、plugins、skills、セキュリティ認証情報、workbuddy.db",
+  "rules": {
+    "workbuddy-project-sessions": {
+      "displayName": "プロジェクトチャットセッション",
+      "explanation": "WorkBuddy のプロジェクトごとの個別 .jsonl セッションと付随するアーティファクト。"
+    },
+    "workbuddy-ai-project-sessions": {
+      "displayName": "WorkBuddy AI チャットセッション",
+      "explanation": "WorkBuddy AI の個別会話記録。"
+    },
+    "workbuddy-task-folders": {
+      "displayName": "一回限りのタスクワークスペース (~/WorkBuddy)",
+      "explanation": "タスクごとに作成されるタイムスタンプ付きワークスペース（2026-11-... など）。.git や機密性の高い認証情報を含むディレクトリは自動的にスキップされます。"
+    },
+    "workbuddy-workspace-sessions": {
+      "displayName": "セッションロールバックスナップショット (workspace/sessions)",
+      "explanation": "セッションがファイルを変更した際に作成されるファイルバックアップ。復元が不要になったら選択して問題ありません。"
+    },
+    "workbuddy-traces": {
+      "displayName": "実行トレース (traces)",
+      "explanation": "増加が速い過去のタスク実行トレースログ。定期的なクリーンアップを推奨。"
+    },
+    "workbuddy-blobs": {
+      "displayName": "一時オブジェクトキャッシュ (blobs)",
+      "explanation": "セッション中にキャッシュされた一時ファイル。"
+    },
+    "workbuddy-logs": {
+      "displayName": "実行ログ (logs)",
+      "explanation": "WorkBuddy クライアントの実行ログ。クリーンアップ推奨。"
+    },
+    "workbuddy-cache": {
+      "displayName": "ローカルキャッシュ (cache)",
+      "explanation": "クライアントの実行キャッシュ。クリーンアップ後に必要に応じて自動的に再構築されます。"
+    },
+    "workbuddy-file-tree-manifests": {
+      "displayName": "ファイルツリーインデックスキャッシュ (file-tree-manifests)",
+      "explanation": "キャッシュされたプロジェクトディレクトリ構造のスナップショット。クリーンアップ推奨。プロジェクトを再び開くと自動的に更新されます。"
+    },
+    "workbuddy-pending-telemetry": {
+      "displayName": "送信待ちテレメトリキャッシュ",
+      "explanation": "一時的なテレメトリログのキュー。クリーンアップ推奨。"
+    },
+    "workbuddy-ai-logs": {
+      "displayName": "WorkBuddy AI ログ",
+      "explanation": "WorkBuddy AI モジュールの実行ログ。クリーンアップ推奨。"
+    },
+    "workbuddy-ai-traces": {
+      "displayName": "WorkBuddy AI トレースログ",
+      "explanation": "実行トレースのログファイル。クリーンアップ推奨。"
+    },
+    "workbuddy-ai-blobs": {
+      "displayName": "WorkBuddy AI オブジェクトキャッシュ",
+      "explanation": "一時的なバイナリキャッシュ。クリーンアップ推奨。"
+    },
+    "workbuddy-ai-cache": {
+      "displayName": "WorkBuddy AI ローカルキャッシュ",
+      "explanation": "実行キャッシュ。クリーンアップ後に自動的に再構築されます。"
+    },
+    "workbuddy-ai-audit-log": {
+      "displayName": "WorkBuddy AI 監査ログ",
+      "explanation": "過去の監査ログファイル。クリーンアップ推奨。"
+    },
+    "codebuddy-logs": {
+      "displayName": "CodeBuddy 実行ログ",
+      "explanation": "CodeBuddy 拡張機能のログ。クリーンアップ推奨。"
+    },
+    "codebuddy-diagnostics": {
+      "displayName": "CodeBuddy 診断レポート",
+      "explanation": "一回限りの診断レポートファイル。クリーンアップ推奨。"
+    },
+    "workbuddy-protected-binaries": {
+      "displayName": "内蔵ランタイムコンポーネント (binaries)",
+      "explanation": "WorkBuddy のコアランタイムバイナリ。削除するとタスク実行が壊れ、数百 MB の再ダウンロードが必要になるため、クリーンアップ非推奨。"
+    },
+    "workbuddy-protected-plugins": {
+      "displayName": "インストール済みプラグイン (plugins)",
+      "explanation": "インストール済みのプラグインと拡張パッケージ。削除すると全プラグインの再インストールが必要になるため、クリーンアップ非推奨。"
+    },
+    "workbuddy-protected-skills": {
+      "displayName": "スキルライブラリ (skills)",
+      "explanation": "カスタムおよびインポートした Skills ワークフロー。クリーンアップ非推奨。"
+    },
+    "workbuddy-protected-security": {
+      "displayName": "セキュリティと認証情報 (security)",
+      "explanation": "ローカルの認証・セキュリティ検証データ。ロックされ保護されています。"
+    },
+    "workbuddy-ai-protected-binaries": {
+      "displayName": "WorkBuddy AI ランタイム (binaries)",
+      "explanation": "コアランタイムバイナリ。削除すると再ダウンロードが必要になるため、クリーンアップ非推奨。"
+    },
+    "workbuddy-ai-protected-plugins": {
+      "displayName": "WorkBuddy AI プラグイン (plugins)",
+      "explanation": "インストール済みの拡張プラグイン。クリーンアップ非推奨。"
+    },
+    "workbuddy-ai-protected-db": {
+      "displayName": "WorkBuddy メインデータベース (workbuddy.db)",
+      "explanation": "コアの構造化データベース。ロックされ保護されています。"
+    }
+  },
+  "installEntries": {
+    "workbuddy-app": "WorkBuddy",
+    "workbuddy-home": "WorkBuddy データ (~/.workbuddy)",
+    "workbuddy-ai-home": "WorkBuddy AI データ (~/.workbuddy-ai)",
+    "codebuddy-home": "CodeBuddy データ (~/.codebuddy)",
+    "workbuddy-app-support": "WorkBuddy アプリデータ",
+    "win-workbuddy-app": "WorkBuddy",
+    "win-workbuddy-home": "WorkBuddy データ (.workbuddy)",
+    "win-workbuddy-ai-home": "WorkBuddy AI データ (.workbuddy-ai)",
+    "win-codebuddy-home": "CodeBuddy データ (.codebuddy)",
+    "win-workbuddy-appdata": "WorkBuddy アプリデータ",
+    "lnx-workbuddy-home": "WorkBuddy データ (~/.workbuddy)",
+    "lnx-workbuddy-ai-home": "WorkBuddy AI データ (~/.workbuddy-ai)",
+    "lnx-codebuddy-home": "CodeBuddy データ (~/.codebuddy)"
+  }
+}

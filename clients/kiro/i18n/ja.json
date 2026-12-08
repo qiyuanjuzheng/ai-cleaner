@@ -1,0 +1,32 @@
+{
+  "description": "AWS の AI IDE Kiro のアプリキャッシュ、アップデーターパッケージ、実行ログ",
+  "protectedSummary": "保護対象：~/.kiro/extensions、skills、steering、設定",
+  "rules": {
+    "kiro-sys-cache": {
+      "displayName": "システムアプリキャッシュ",
+      "explanation": "macOS Caches 配下の Kiro キャッシュ。クリーンアップ推奨。"
+    },
+    "kiro-sys-logs": {
+      "displayName": "システム実行ログ",
+      "explanation": "macOS Logs 配下の Kiro ログ。"
+    },
+    "kiro-protected-extensions": {
+      "displayName": "インストール済み拡張機能 (extensions)",
+      "explanation": "Kiro にインストールされたエディタ拡張機能。容量が大きくなりがちですが、削除すると全拡張機能の再インストールが必要になるため、クリーンアップ非推奨。"
+    },
+    "kiro-protected-steering": {
+      "displayName": "ルールとステアリング (steering)",
+      "explanation": "カスタムプロジェクトのステアリングルール。クリーンアップ非推奨。"
+    }
+  },
+  "installEntries": {
+    "kiro-app": "Kiro",
+    "kiro-home": "Kiro 設定と拡張機能 (~/.kiro)",
+    "kiro-app-support": "Kiro アプリデータ",
+    "win-kiro-app": "Kiro",
+    "win-kiro-home": "Kiro 設定と拡張機能 (.kiro)",
+    "win-kiro-appdata": "Kiro アプリデータ",
+    "lnx-kiro-home": "Kiro 設定と拡張機能 (~/.kiro)",
+    "lnx-kiro-config": "Kiro アプリデータ"
+  }
+}

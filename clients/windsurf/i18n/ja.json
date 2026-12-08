@@ -1,0 +1,55 @@
+{
+  "description": "Windsurf / Codeium のチャットセッション、エディタキャッシュ、拡張機能キャッシュ、実行ログ",
+  "protectedSummary": "保護対象：~/.codeium/database、memories、User/settings.json、Cookies、Local Storage",
+  "rules": {
+    "windsurf-cascade-sessions": {
+      "displayName": "Cascade チャットセッション",
+      "explanation": "Windsurf Cascade の個別会話ファイル。不要になったらゴミ箱へ移動して問題ありません。"
+    },
+    "windsurf-worktrees": {
+      "displayName": "Cascade Git Worktree (worktrees)",
+      "explanation": "Windsurf Cascade タスクが作成した独立した Git worktree コピー。未コミットの変更とロックを確認します。個別選択が必須で、ゴミ箱へ移動後に Git worktree メタデータを削除します。"
+    },
+    "windsurf-sys-cache": {
+      "displayName": "システムアプリキャッシュ",
+      "explanation": "macOS Caches 配下の Windsurf キャッシュ。クリーンアップ推奨。"
+    },
+    "windsurf-shipit-cache": {
+      "displayName": "ShipIt アップデートキャッシュ",
+      "explanation": "自動アップデーターが保持するインストーラーキャッシュ。クリーンアップ推奨。"
+    },
+    "windsurf-sys-logs": {
+      "displayName": "システム実行ログ",
+      "explanation": "macOS Logs 配下の Windsurf ログ。"
+    },
+    "windsurf-codeium-logs": {
+      "displayName": "Codeium エンジンログ",
+      "explanation": "Codeium 言語サーバーのログ。クリーンアップ推奨。"
+    },
+    "windsurf-codeium-cache": {
+      "displayName": "Codeium 一時キャッシュ",
+      "explanation": "ローカルの Codeium 一時キャッシュ。クリーンアップ推奨。"
+    },
+    "windsurf-protected-database": {
+      "displayName": "Codeium インデックスデータベース (database)",
+      "explanation": "セマンティックコードベースインデックスとコンテキストデータベース。削除するとフル再インデックスが必要になるため、クリーンアップ非推奨。"
+    },
+    "windsurf-protected-memories": {
+      "displayName": "ユーザーメモリ (memories)",
+      "explanation": "セッションをまたいで保存されたメモリとルール。クリーンアップ非推奨。"
+    }
+  },
+  "installEntries": {
+    "windsurf-app": "Windsurf",
+    "windsurf-prefs": "環境設定 (plist)",
+    "windsurf-saved-state": "ウィンドウ状態の保存データ",
+    "windsurf-http-storage": "HTTP Storage",
+    "windsurf-codeium": "Windsurf データ (~/.codeium)",
+    "windsurf-app-support": "Windsurf アプリデータ",
+    "win-windsurf-app": "Windsurf",
+    "win-windsurf-codeium": "Windsurf データ (.codeium)",
+    "win-windsurf-appdata": "Windsurf アプリデータ",
+    "lnx-windsurf-codeium": "Windsurf データ (~/.codeium)",
+    "lnx-windsurf-config": "Windsurf アプリデータ"
+  }
+}

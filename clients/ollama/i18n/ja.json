@@ -1,0 +1,39 @@
+{
+  "description": "ローカル LLM ランナー Ollama の実行ログ（ダウンロード済みモデル重みとキーは自動保護されます）",
+  "protectedSummary": "保護対象：~/.ollama/models のローカルモデル重みと SSH キーペア (id_ed25519)",
+  "rules": {
+    "ollama-logs": {
+      "displayName": "Ollama 実行ログ",
+      "explanation": "Ollama 推論サーバーの実行ログ。クリーンアップ推奨。ダウンロード済みモデルには影響しません。"
+    },
+    "ollama-protected-models": {
+      "displayName": "ローカル LLM 重み (models)",
+      "explanation": "ダウンロード済みの Ollama モデル重み。ゴミ箱へ移動すると再ダウンロードが必要になります。"
+    },
+    "ollama-protected-key": {
+      "displayName": "ノード識別用秘密鍵 (id_ed25519)",
+      "explanation": "Ollama の認証秘密鍵。ロックされ保護されています。"
+    },
+    "ollama-windows-logs": {
+      "displayName": "Ollama 実行・アップデートログ",
+      "explanation": "Ollama 公式 Windows の診断ログ（app.log / server.log / server-#.log / upgrade.log）。.log ファイルのみを対象とし、モデルや設定には触れません。"
+    },
+    "ollama-snap-logs": {
+      "displayName": "Ollama Snap 実行ログ",
+      "explanation": "Snap 版 Ollama のユーザー実行ログ。ダウンロード済みモデル重みには影響しません。"
+    }
+  },
+  "installEntries": {
+    "ollama-app": "Ollama",
+    "ollama-brew": "Ollama (Homebrew)",
+    "ollama-brew-cask-app": "Ollama (Homebrew Cask)",
+    "ollama-prefs": "環境設定 (plist)",
+    "ollama-saved-state": "ウィンドウ状態の保存データ",
+    "ollama-http-storage": "HTTP Storage",
+    "ollama-home": "Ollama データとモデル (~/.ollama)",
+    "win-ollama-app": "Ollama",
+    "win-ollama-home": "Ollama データとモデル (.ollama)",
+    "lnx-ollama-local": "Ollama ユーザーインストール",
+    "lnx-ollama-home": "Ollama データとモデル (~/.ollama)"
+  }
+}

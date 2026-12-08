@@ -851,6 +851,20 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await expect(page.getByTestId('item-list-view')).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId('dashboard-title')).toHaveText('スペース概要');
 
+      // Built-in pack copy now resolves from the generated ja table (no en fallback):
+      // the locked auth.json row carries its ja rule displayName, and the seeded
+      // ~/.codex/log row shows the ja rule explanation.
+      await expect(
+        page.getByTestId('scan-item-row').filter({ hasText: 'サインイン認証情報 (auth.json)' }).first()
+      ).toBeVisible();
+      await expect(
+        page
+          .getByTestId('scan-item-row')
+          .filter({ hasText: 'e2e-stale-cache.log' })
+          .filter({ hasText: 'クリーンアップ推奨。' })
+          .first()
+      ).toBeVisible();
+
       // Reload and confirm Japanese persists through the same sidecar settings.json.
       await page.reload();
       await expect(page.getByTestId('scan-ready-hero')).toBeVisible();

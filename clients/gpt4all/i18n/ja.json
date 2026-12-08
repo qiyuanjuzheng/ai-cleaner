@@ -1,0 +1,37 @@
+{
+  "description": "Nomic AI のオープンソースクライアント GPT4All の実行キャッシュとモデルストレージの透過的な確認",
+  "protectedSummary": "保護対象：ダウンロード済み GGUF モデルディレクトリとユーザー設定ファイル",
+  "rules": {
+    "gpt4all-sys-cache": {
+      "displayName": "システムアプリキャッシュ",
+      "explanation": "macOS Caches 配下の GPT4All キャッシュ。クリーンアップ推奨。"
+    },
+    "gpt4all-python-cache": {
+      "displayName": "Python SDK モデルキャッシュ",
+      "explanation": "GPT4All Python バインディングのキャッシュディレクトリ。クリーンアップ前に確認してください。"
+    },
+    "gpt4all-protected-models": {
+      "displayName": "モデルとチャット (GPT4All)",
+      "explanation": "ローカルの GGUF モデル重みと LocalDocs データベース。クリーンアップ非推奨。"
+    },
+    "gpt4all-protected-config": {
+      "displayName": "設定ディレクトリ (nomic.ai)",
+      "explanation": "GPT4All のアプリ設定と環境設定。ロックされ保護されています。"
+    },
+    "gpt4all-cache": {
+      "displayName": "実行キャッシュ (cache)",
+      "explanation": "ローカルの GPT4All 実行キャッシュ。クリーンアップ後に自動的に再構築されます。"
+    }
+  },
+  "installEntries": {
+    "gpt4all-app": "GPT4All",
+    "gpt4all-app-support": "GPT4All モデルとデータ",
+    "gpt4all-config": "GPT4All 設定 (~/.config/gpt4all.io)",
+    "win-gpt4all-app": "GPT4All",
+    "win-gpt4all-local": "GPT4All モデルとデータ",
+    "win-gpt4all-roaming": "GPT4All 設定",
+    "lnx-gpt4all-bin": "GPT4All ユーザーインストール",
+    "lnx-gpt4all-data": "GPT4All モデルとデータ",
+    "lnx-gpt4all-config": "GPT4All 設定"
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "description": "Gemini CLI と Antigravity Desktop/CLI のセッションワークスペース、キャッシュ、一時ディレクトリ",
+  "protectedSummary": "保護対象：oauth_creds.json、google_accounts.json、settings.json、skills、conversation_summaries.db primary データベース",
+  "rules": {
+    "gemini-antigravity-brain": {
+      "displayName": "Antigravity セッションワークスペース",
+      "explanation": "会話ごとに作成されるローカルアーティファクトとドラフトディレクトリ。"
+    },
+    "gemini-antigravity-cli-brain": {
+      "displayName": "Antigravity CLI セッションワークスペース",
+      "explanation": "CLI セッションが作成する独立した一時ワークスペースディレクトリ。タスクが終わったら選択して問題ありません。"
+    },
+    "gemini-antigravity-cache": {
+      "displayName": "Antigravity 実行キャッシュ",
+      "explanation": "Antigravity の実行キャッシュディレクトリ。クリーンアップ推奨。必要に応じて自動的に再構築されます。"
+    },
+    "gemini-antigravity-browser-recordings": {
+      "displayName": "ブラウザエージェント記録 (browser_recordings)",
+      "explanation": "Antigravity のブラウザサブエージェントが記録したスクリーンショットとセッション記録。不要になったらゴミ箱へ移動して問題ありません。"
+    },
+    "gemini-cli-tmp": {
+      "displayName": "Gemini CLI 一時セッション",
+      "explanation": "Gemini CLI の実行中に作成される一時ディレクトリと中間ファイル。クリーンアップ推奨。"
+    },
+    "gemini-protected-summaries-db": {
+      "displayName": "会話サマリー DB (conversation_summaries.db)",
+      "explanation": "会話インデックスとサマリーを保存するメインの SQLite データベース。クリーンアップ非推奨。"
+    },
+    "gemini-protected-oauth": {
+      "displayName": "Google サインイン認証情報 (oauth_creds.json)",
+      "explanation": "Google OAuth 認証トークン。削除すると再サインインが必要になります。ロックされ保護されています。"
+    },
+    "gemini-cli-cache-tmp": {
+      "displayName": "Gemini CLI サンドボックス一時領域",
+      "explanation": "Gemini CLI のサンドボックス実行中に生成される一時ディレクトリ。"
+    }
+  },
+  "installEntries": {
+    "antigravity-app": "Antigravity",
+    "gemini-cli-npm": "Gemini CLI (npm)",
+    "gemini-cli-brew": "Gemini CLI (Homebrew)",
+    "antigravity-prefs": "環境設定 (plist)",
+    "antigravity-saved-state": "ウィンドウ状態の保存データ",
+    "antigravity-http-storage": "HTTP Storage",
+    "gemini-home": "Gemini / Antigravity データ (~/.gemini)",
+    "antigravity-app-support": "Antigravity アプリデータ",
+    "win-antigravity-app": "Antigravity",
+    "win-gemini-home": "Gemini / Antigravity データ (.gemini)",
+    "win-antigravity-appdata": "Antigravity アプリデータ",
+    "lnx-gemini-cli-npm": "Gemini CLI (npm)",
+    "lnx-gemini-cli-brew": "Gemini CLI (Homebrew)",
+    "lnx-gemini-home": "Gemini / Antigravity データ (~/.gemini)",
+    "lnx-antigravity-config": "Antigravity アプリデータ"
+  }
+}

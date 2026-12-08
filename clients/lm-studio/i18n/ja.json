@@ -1,0 +1,32 @@
+{
+  "description": "ローカル LLM クライアント LM Studio のキャッシュと実行ログ",
+  "protectedSummary": "保護対象：~/.lmstudio/models と ~/.cache/lm-studio/models のローカルモデル重み",
+  "rules": {
+    "lmstudio-logs": {
+      "displayName": "推論・サーバーログ",
+      "explanation": "LM Studio のローカルサーバーログ。クリーンアップ推奨。"
+    },
+    "lmstudio-protected-models": {
+      "displayName": "ローカルモデル重み (models)",
+      "explanation": "ダウンロード済みの GGUF と MLX モデルファイル。削除すると再ダウンロードが必要になるため、直接のクリーンアップは非推奨。"
+    },
+    "lmstudio-protected-cache-models": {
+      "displayName": "ローカルモデルキャッシュ (cache/models)",
+      "explanation": "ダウンロード済みのローカルモデル重みファイル。直接のクリーンアップは非推奨。"
+    }
+  },
+  "installEntries": {
+    "lm-studio-app": "LM Studio",
+    "lm-studio-prefs": "環境設定 (plist)",
+    "lm-studio-saved-state": "ウィンドウ状態の保存データ",
+    "lm-studio-http-storage": "HTTP Storage",
+    "lm-studio-home": "LM Studio データとモデル (~/.lmstudio)",
+    "lm-studio-app-support": "LM Studio アプリデータ",
+    "win-lm-studio-app": "LM Studio",
+    "win-lm-studio-home": "LM Studio データとモデル (.lmstudio)",
+    "win-lm-studio-appdata": "LM Studio アプリデータ",
+    "lnx-lm-studio-appimage": "LM Studio (ユーザー AppImage)",
+    "lnx-lm-studio-home": "LM Studio データとモデル (~/.lmstudio)",
+    "lnx-lm-studio-config": "LM Studio アプリデータ"
+  }
+}

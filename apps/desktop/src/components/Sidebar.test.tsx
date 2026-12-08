@@ -53,10 +53,11 @@ function renderSidebar(overrides: Partial<Parameters<typeof Sidebar>[0]> = {}) {
   return render(<Sidebar {...props} />);
 }
 
-describe('Sidebar AI 客户端 empty state (11.11)', () => {
-  it('shows the pre-scan hint before the first scan and drops it once clients are listed', () => {
+describe('Sidebar AI 客户端 visibility', () => {
+  it('hides the AI clients section before scanning and shows it once scan completes', () => {
     const { rerender } = renderSidebar();
-    expect(screen.getByText(HINT)).toHaveClass('sidebar-empty-hint');
+    expect(screen.queryByText('AI 客户端')).not.toBeInTheDocument();
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
 
     rerender(
       <Sidebar
@@ -74,14 +75,14 @@ describe('Sidebar AI 客户端 empty state (11.11)', () => {
         effectiveTheme="light"
       />
     );
-    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+    expect(screen.getByText('AI 客户端')).toBeInTheDocument();
     expect(screen.getByTestId('nav-client-claude')).toBeInTheDocument();
   });
 
-  it('hides the hint while the first scan is running, since the header already says 扫描中', () => {
-    renderSidebar({ isScanning: true });
-    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
-    expect(screen.getByText('扫描中')).toBeInTheDocument();
+  it('keeps the AI clients section hidden while a scan is running', () => {
+    renderSidebar({ isScanning: true, reportSummary: summary, clients: [client] });
+    expect(screen.queryByText('AI 客户端')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('nav-client-claude')).not.toBeInTheDocument();
   });
 
   it('renders the redesigned app icon in the sidebar header', () => {
@@ -172,5 +173,22 @@ describe('Sidebar AI 客户端 empty state (11.11)', () => {
     expect(btn).toHaveTextContent('更新');
     fireEvent.click(btn);
     expect(onCheckUpdates).toHaveBeenCalledOnce();
+  });
+
+  it('displays the sum of safeBuckets on the overview tile when safeBuckets is present', () => {
+    renderSidebar({
+      reportSummary: {
+        ...summary,
+        totalSizeBytes: 50_000,
+        recommendedSizeBytes: 10_000,
+        safeBuckets: [
+          { category: 'cache', itemCount: 2, totalBytes: 1_500, clientIds: ['claude'] },
+          { category: 'logs', itemCount: 1, totalBytes: 500, clientIds: ['claude'] },
+        ],
+      },
+      clients: [client],
+    });
+
+    expect(screen.getByTestId('nav-all-clients')).toHaveTextContent('2 KB');
   });
 });

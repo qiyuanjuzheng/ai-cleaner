@@ -67,6 +67,17 @@ function resolveSampleAICacheSpec(sandboxHome: string): {
   };
 }
 
+/** Switches from the post-scan Safe Clean overview to the full Details list when needed. */
+async function openDetailsMode(page: Page, timeout = 30_000) {
+  const safeView = page.getByTestId('safe-clean-view');
+  const itemList = page.getByTestId('item-list-view');
+  await expect(safeView.or(itemList)).toBeVisible({ timeout });
+  if (await safeView.isVisible()) {
+    await page.getByTestId('safe-clean-mode-details').click();
+  }
+  await expect(itemList).toBeVisible({ timeout });
+}
+
 test.beforeEach(async ({ page }) => {
   await dismissSeasonalInvitation(page);
 });
@@ -133,7 +144,7 @@ test.describe('Client Plugins E2E (Real Swift aicleaner-core sidecar)', () => {
       // 2. Return to main view, run a real scan, verify Sample AI & its cache item, and preview Trash cleanup safely.
       await page.getByTestId('nav-all-clients').click();
       await page.getByTestId('start-scan-button').click();
-      await expect(page.getByTestId('item-list-view')).toBeVisible();
+      await openDetailsMode(page);
 
       const sampleNav = page.getByTestId('nav-client-sample-ai-client');
       await expect(sampleNav).toBeVisible();
@@ -155,6 +166,10 @@ test.describe('Client Plugins E2E (Real Swift aicleaner-core sidecar)', () => {
       await expect(trashModal).toBeVisible();
       await expect(trashModal).toContainText('Sample AI');
       await expect(trashModal).toContainText('应用缓存');
+      const toggleDetailsBtn = trashModal.getByTestId('trash-modal-toggle-details');
+      if (await toggleDetailsBtn.isVisible()) {
+        await toggleDetailsBtn.click();
+      }
       await expect(trashModal).toContainText(expectedDirName);
       await expect(page.getByTestId('confirm-trash-execute-btn')).toBeEnabled();
 
@@ -187,7 +202,7 @@ test.describe('Client Plugins E2E (Real Swift aicleaner-core sidecar)', () => {
       await expect(page.getByTestId('plugins-rescan-hint')).toBeVisible();
       await page.getByTestId('plugins-rescan-btn').click();
 
-      await expect(page.getByTestId('item-list-view')).toBeVisible();
+      await openDetailsMode(page);
       await expect(page.getByTestId('toolbar-scan')).toBeEnabled();
       // Built-in Codex fixture is still scanned, proving the rescan completed normally.
       await expect(page.getByTestId('nav-client-codex')).toBeVisible();

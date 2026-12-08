@@ -56,6 +56,17 @@ async function waitForEntranceAnimations(page: Page) {
   );
 }
 
+/** Switches from the post-scan Safe Clean overview to the full Details list when needed. */
+async function openDetailsMode(page: Page, timeout = 30_000) {
+  const safeView = page.getByTestId('safe-clean-view');
+  const itemList = page.getByTestId('item-list-view');
+  await expect(safeView.or(itemList)).toBeVisible({ timeout });
+  if (await safeView.isVisible()) {
+    await page.getByTestId('safe-clean-mode-details').click();
+  }
+  await expect(itemList).toBeVisible({ timeout });
+}
+
 test.describe.configure({ mode: 'serial' });
 
 let bridge: E2EBridgeHandle;
@@ -85,7 +96,7 @@ test.beforeAll(async ({ browser }) => {
   await dismissSeasonalInvitation(page);
   await page.goto(appUrl);
   await page.getByTestId('start-scan-button').click();
-  await expect(page.getByTestId('item-list-view')).toBeVisible();
+  await openDetailsMode(page);
   await page.getByTestId('items-search-input').fill('e2e-exclude-me.log');
   await expect(page.getByTestId('scan-item-row')).toHaveCount(1);
   await page.getByTestId('item-more-btn').first().click();
@@ -129,7 +140,7 @@ for (const theme of THEMES) {
       await capture('ready');
 
       await page.getByTestId('start-scan-button').click();
-      await expect(page.getByTestId('item-list-view')).toBeVisible();
+      await openDetailsMode(page);
       await expect(page.getByTestId('dashboard-title')).toHaveText('空间总览');
       await page.mouse.move(0, 0);
       await capture('overview');

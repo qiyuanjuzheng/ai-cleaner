@@ -365,12 +365,13 @@
       "required": ["scanId", "op"],
       "properties": {
         "scanId": { "type": "string", "minLength": 1 },
-        "op": { "enum": ["toggle", "selectRecommendedInScope", "selectSection", "deselectSection", "toggleSection", "selectProjectGroup", "deselectProjectGroup", "toggleProjectGroup", "selectAllVisible", "invertVisible", "clearVisible", "clearAll"] },
+        "op": { "enum": ["toggle", "selectRecommendedInScope", "selectSafeBuckets", "selectSection", "deselectSection", "toggleSection", "selectProjectGroup", "deselectProjectGroup", "toggleProjectGroup", "selectAllVisible", "invertVisible", "clearVisible", "clearAll"] },
         "scope": { "anyOf": [{ "$ref": "#/$defs/scope" }, { "type": "null" }] },
         "filter": { "anyOf": [{ "$ref": "#/$defs/filter" }, { "type": "null" }] },
         "itemIds": { "type": "array", "maxItems": 500, "items": { "type": "string", "minLength": 1 } },
         "recommendation": { "enum": ["recommended", "reviewSuggested"] },
-        "projectId": { "type": "string", "minLength": 1 }
+        "projectId": { "type": "string", "minLength": 1 },
+        "categories": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/category" } }
       },
       "allOf": [
         { "if": { "properties": { "op": { "const": "toggle" } } }, "then": { "required": ["itemIds"] } },
@@ -379,7 +380,8 @@
           "then": { "properties": { "op": { "const": "toggle" }, "itemIds": { "type": "array", "minItems": 1, "maxItems": 1 } } }
         },
         { "if": { "properties": { "op": { "enum": ["selectSection", "deselectSection", "toggleSection"] } } }, "then": { "required": ["recommendation"] } },
-        { "if": { "properties": { "op": { "enum": ["selectProjectGroup", "deselectProjectGroup", "toggleProjectGroup"] } } }, "then": { "required": ["projectId"] } }
+        { "if": { "properties": { "op": { "enum": ["selectProjectGroup", "deselectProjectGroup", "toggleProjectGroup"] } } }, "then": { "required": ["projectId"] } },
+        { "if": { "properties": { "op": { "const": "selectSafeBuckets" } } }, "then": { "required": ["categories"] } }
       ]
     },
     "executeTrashParams": {

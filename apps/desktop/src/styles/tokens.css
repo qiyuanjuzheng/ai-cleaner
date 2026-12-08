@@ -37,6 +37,8 @@
   --p-rose-600: #e11d48;
   --p-danger-1: #f55766;
   --p-danger-2: #d62e52;
+  --p-review-1: #b45309;
+  --p-review-2: #9a3412;
   --p-violet-accent: #8f80f5;
   --p-violet-600: #7c6cf0;
   --p-violet-400: #8b7cf6;
@@ -220,6 +222,9 @@
   --danger-gradient: linear-gradient(135deg, var(--p-danger-1), var(--p-danger-2));
   --danger-on: var(--p-white);
   --danger-glow: color-mix(in srgb, var(--p-danger-1) 36%, transparent);
+  --review-gradient: linear-gradient(135deg, var(--p-review-1), var(--p-review-2));
+  --review-on: var(--p-white);
+  --review-glow: color-mix(in srgb, var(--p-review-1) 36%, transparent);
 
   /* 背景氛围 */
   --orb-gradient: radial-gradient(
@@ -320,6 +325,8 @@
   --p-brand-2: #1aaec7;
   --p-danger-1: #f55766;
   --p-danger-2: #d62e52;
+  --p-review-1: #b45309;
+  --p-review-2: #9a3412;
   --p-orb-1: #2de09e;
   --p-orb-2: #18a8ca;
   --p-orb-3: #5c6cf5;
@@ -491,6 +498,9 @@
   --danger-gradient: linear-gradient(135deg, var(--p-danger-1), var(--p-danger-2));
   --danger-on: var(--p-white);
   --danger-glow: color-mix(in srgb, var(--p-danger-1) 36%, transparent);
+  --review-gradient: linear-gradient(135deg, var(--p-review-1), var(--p-review-2));
+  --review-on: var(--p-white);
+  --review-glow: color-mix(in srgb, var(--p-review-1) 36%, transparent);
 
   /* 背景氛围 */
   --orb-gradient: radial-gradient(
@@ -585,6 +595,8 @@
   --p-brand-violet-deep: #7a2df5;
   --p-rust-700: #c2410c;
   --p-crimson-600: #c81e45;
+  --p-review-1: #c2410c;
+  --p-review-2: #9a3412;
   /* 官方 Logo 扫描动画调色板（对齐 scripts/generate-icon.swift） */
   --p-logo-sparkle-1: #ffc247;
   --p-logo-sparkle-2: #ff7668;
@@ -753,6 +765,9 @@
   --danger-gradient: linear-gradient(135deg, var(--p-rust-700), var(--p-crimson-600));
   --danger-on: var(--p-white);
   --danger-glow: color-mix(in srgb, var(--p-crimson-600) 40%, transparent);
+  --review-gradient: linear-gradient(135deg, var(--p-review-1), var(--p-review-2));
+  --review-on: var(--p-white);
+  --review-glow: color-mix(in srgb, var(--p-review-1) 40%, transparent);
 
   /* 背景氛围（南瓜灯光球：橙到紫的径向渐变） */
   --orb-gradient: radial-gradient(

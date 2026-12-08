@@ -215,89 +215,105 @@ export function BottomActionBar({
       </Presence>
 
       <Presence present={selectionPresent}>
-      {shownSelection && (
-        <div className="floating-pill motion-dock" data-testid="selection-dock">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span
-              style={{
-                width: 8,
-                height: 8,
-                borderRadius: '50%',
-                background: shownSelection.hasNotRecommended
-                  ? RECOMMENDATION_FILL.notRecommended
-                  : RECOMMENDATION_FILL.recommended,
-                boxShadow: `0 0 8px ${
-                  shownSelection.hasNotRecommended
-                    ? RECOMMENDATION_FILL.notRecommended
-                    : RECOMMENDATION_FILL.recommended
-                }`,
-              }}
-            />
-            <span className="mono-num selection-dock-count" style={{ fontWeight: 600 }}>
-              {t('bottomBar.selectedPrefix')}{' '}
-              <span className="selection-dock-count-num">
-                <CountUp value={shownSelection.selectedCount} format={formatCount} data-testid="selection-count" />
-              </span>{' '}
-              {t('bottomBar.selectedUnit', { count: shownSelection.selectedCount })}
-            </span>
+      {shownSelection && (() => {
+        const hasRisk = shownSelection.hasNotRecommended;
+        const hasReview = !hasRisk && Boolean(shownSelection.hasReviewSuggested);
+        const dotColor = hasRisk
+          ? RECOMMENDATION_FILL.notRecommended
+          : hasReview
+            ? RECOMMENDATION_FILL.reviewSuggested
+            : RECOMMENDATION_FILL.recommended;
+        const bytesColor = hasRisk || hasReview
+          ? RECOMMENDATION_TEXT.reviewSuggested
+          : RECOMMENDATION_TEXT.recommended;
+        const actionClassName = hasRisk
+          ? 'btn-glow-danger'
+          : hasReview
+            ? 'btn-glow-review'
+            : 'btn-glow-primary';
+        const actionLabel = isCleaning
+          ? t('bottomBar.moving')
+          : !hasRisk && !hasReview
+            ? t('bottomBar.moveSafeToTrash', { trash })
+            : t('bottomBar.moveToTrash', { trash });
 
-            {shownSelection.hasNotRecommended && (
+        return (
+          <div className="floating-pill motion-dock" data-testid="selection-dock">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <span
-                className="badge-pill"
+                data-testid="selection-status-dot"
                 style={{
-                  background: 'color-mix(in srgb, var(--fill-risk) 18%, transparent)',
-                  color: RECOMMENDATION_TEXT.notRecommended,
+                  width: 8,
+                  height: 8,
+                  borderRadius: '50%',
+                  background: dotColor,
+                  boxShadow: `0 0 8px ${dotColor}`,
+                }}
+              />
+              <span className="mono-num selection-dock-count" style={{ fontWeight: 600 }}>
+                {t('bottomBar.selectedPrefix')}{' '}
+                <span className="selection-dock-count-num">
+                  <CountUp value={shownSelection.selectedCount} format={formatCount} data-testid="selection-count" />
+                </span>{' '}
+                {t('bottomBar.selectedUnit', { count: shownSelection.selectedCount })}
+              </span>
+
+              {hasRisk && (
+                <span
+                  className="badge-pill"
+                  style={{
+                    background: 'color-mix(in srgb, var(--fill-risk) 18%, transparent)',
+                    color: RECOMMENDATION_TEXT.notRecommended,
+                  }}
+                >
+                  {t('bottomBar.hasRiskBadge')}
+                </span>
+              )}
+
+              <span style={{ color: 'var(--text-tertiary)' }}>·</span>
+
+              <span
+                className="mono-num selection-dock-bytes"
+                style={{
+                  fontWeight: 700,
+                  color: bytesColor,
                 }}
               >
-                {t('bottomBar.hasRiskBadge')}
+                <CountUp value={shownSelection.selectedBytes} data-testid="selection-bytes" />
               </span>
-            )}
+            </div>
 
-            <span style={{ color: 'var(--text-tertiary)' }}>·</span>
+            <span style={{ width: 1, height: 16, background: 'var(--divider)' }} />
 
-            <span
-              className="mono-num selection-dock-bytes"
+            <button
+              type="button"
               style={{
-                fontWeight: 700,
-                color: shownSelection.hasNotRecommended
-                  ? RECOMMENDATION_TEXT.reviewSuggested
-                  : RECOMMENDATION_TEXT.recommended,
+                border: 'none',
+                background: 'transparent',
+                color: 'var(--text-secondary)',
+                fontSize: 12.5,
+                padding: '4px 6px',
               }}
+              disabled={isCleaning}
+              onClick={onClearSelection}
+              data-testid="clear-selection-btn"
             >
-              <CountUp value={shownSelection.selectedBytes} data-testid="selection-bytes" />
-            </span>
+              {t('bottomBar.clearSelection')}
+            </button>
+
+            <button
+              type="button"
+              className={actionClassName}
+              disabled={isCleaning || isScanning}
+              onClick={onRequestTrash}
+              data-testid="open-trash-confirm-btn"
+            >
+              {isCleaning ? <Loader2 size={14} className="spin-icon" /> : <Trash2 size={14} />}
+              <span>{actionLabel}</span>
+            </button>
           </div>
-
-          <span style={{ width: 1, height: 16, background: 'var(--divider)' }} />
-
-          <button
-            type="button"
-            style={{
-              border: 'none',
-              background: 'transparent',
-              color: 'var(--text-secondary)',
-              fontSize: 12.5,
-              padding: '4px 6px',
-            }}
-            disabled={isCleaning}
-            onClick={onClearSelection}
-            data-testid="clear-selection-btn"
-          >
-            {t('bottomBar.clearSelection')}
-          </button>
-
-          <button
-            type="button"
-            className="btn-glow-danger"
-            disabled={isCleaning || isScanning}
-            onClick={onRequestTrash}
-            data-testid="open-trash-confirm-btn"
-          >
-            {isCleaning ? <Loader2 size={14} className="spin-icon" /> : <Trash2 size={14} />}
-            <span>{isCleaning ? t('bottomBar.moving') : t('bottomBar.moveToTrash', { trash })}</span>
-          </button>
-        </div>
-      )}
+        );
+      })()}
       </Presence>
     </div>
   );

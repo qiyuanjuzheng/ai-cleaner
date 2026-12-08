@@ -475,4 +475,53 @@ describe('RPC v1 schema and cross-language contract conformance', () => {
       expect(validate(request), JSON.stringify(request)).toBe(false);
     }
   });
+
+  it('validates selection.apply selectSafeBuckets params', () => {
+    const request = { jsonrpc: '2.0', id: 500, method: 'selection.apply' };
+    expect(
+      validate({
+        ...request,
+        params: {
+          scanId: 'scan-1',
+          op: 'selectSafeBuckets',
+          scope: { kind: 'all' },
+          categories: ['cache', 'logs'],
+        },
+      }),
+      JSON.stringify(validate.errors)
+    ).toBe(true);
+    expect(
+      validate({
+        ...request,
+        params: {
+          scanId: 'scan-1',
+          op: 'selectSafeBuckets',
+          scope: { kind: 'all' },
+          categories: [],
+        },
+      }),
+      JSON.stringify(validate.errors)
+    ).toBe(true);
+    expect(
+      validate({
+        ...request,
+        params: {
+          scanId: 'scan-1',
+          op: 'selectSafeBuckets',
+          scope: { kind: 'all' },
+        },
+      })
+    ).toBe(false);
+    expect(
+      validate({
+        ...request,
+        params: {
+          scanId: 'scan-1',
+          op: 'selectSafeBuckets',
+          scope: { kind: 'all' },
+          categories: ['invalidCategory'],
+        },
+      })
+    ).toBe(false);
+  });
 });

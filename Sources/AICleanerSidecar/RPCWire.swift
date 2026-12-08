@@ -70,6 +70,8 @@ enum RPCWire {
         let worktreeSizeBytes = worktrees.reduce(Int64(0)) { $0 + $1.sizeBytes }
         let projectSpaces = report.projectSpaceIndex.summaries(items: report.allDisplayedItems, platform: platform)
         let projectSpaceSizeBytes = projectSpaces.reduce(Int64(0)) { $0 + $1.identifiedBytes }
+        let safeBuckets = ScanItemSelection.safeBuckets(in: report.allDisplayedItems)
+        let preservedSessionCount = ScanItemSelection.preservedSessionCount(in: report.allDisplayedItems)
         return .object([
             "scannedAt": timestamp(report.scannedAt),
             "totalBuiltInProfilesCount": .count(report.totalBuiltInProfilesCount),
@@ -87,7 +89,16 @@ enum RPCWire {
             "worktreeCount": .count(worktrees.count),
             "worktreeSizeBytes": .integer(worktreeSizeBytes),
             "projectSpaceCount": .count(projectSpaces.count),
-            "projectSpaceSizeBytes": .integer(projectSpaceSizeBytes)
+            "projectSpaceSizeBytes": .integer(projectSpaceSizeBytes),
+            "safeBuckets": .array(safeBuckets.map { bucket in
+                .object([
+                    "category": .string(bucket.category.rawValue),
+                    "itemCount": .count(bucket.itemCount),
+                    "totalBytes": .integer(bucket.totalBytes),
+                    "clientIds": .array(bucket.clientIDs.map(RPCValue.string))
+                ])
+            }),
+            "preservedSessionCount": .count(preservedSessionCount)
         ])
     }
 
@@ -129,7 +140,8 @@ enum RPCWire {
     static func selection(_ summary: CleanupSelectionSummary, revision: Int) -> RPCValue {
         .object([
             "selectionRevision": .count(revision), "selectedCount": .count(summary.items.count),
-            "selectedBytes": .integer(summary.totalBytes), "hasNotRecommended": .bool(!summary.riskItems.isEmpty)
+            "selectedBytes": .integer(summary.totalBytes), "hasNotRecommended": .bool(!summary.riskItems.isEmpty),
+            "hasReviewSuggested": .bool(summary.hasReviewSuggested)
         ])
     }
 

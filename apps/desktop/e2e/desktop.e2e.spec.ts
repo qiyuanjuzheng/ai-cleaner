@@ -44,6 +44,17 @@ async function waitForEntranceAnimations(page: Page) {
     ),
   );
 }
+/** Switches from the post-scan Safe Clean overview to the full Details list when needed. */
+async function openDetailsMode(page: Page, timeout = 30_000) {
+  const safeView = page.getByTestId('safe-clean-view');
+  const itemList = page.getByTestId('item-list-view');
+  await expect(safeView.or(itemList)).toBeVisible({ timeout });
+  if (await safeView.isVisible()) {
+    await page.getByTestId('safe-clean-mode-details').click();
+  }
+  await expect(itemList).toBeVisible({ timeout });
+}
+
 test.beforeEach(async ({ page }) => {
   await dismissSeasonalInvitation(page);
 });
@@ -190,7 +201,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
 
       // 2. Start real scan via Hero CTA
       await page.getByTestId('start-scan-button').click();
-      await expect(page.getByTestId('item-list-view')).toBeVisible();
+      await openDetailsMode(page);
       await expect(page.getByTestId('dashboard-title')).toHaveText('空间总览');
       await expect(page.getByTestId('nav-client-codex')).toBeVisible();
 
@@ -318,7 +329,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       // 11. Keyboard shortcut (Cmd+R on macOS / Ctrl+R on Windows & Linux) starts rescan
       const shortcut = process.platform === 'darwin' ? 'Meta+r' : 'Control+r';
       await page.keyboard.press(shortcut);
-      await expect(page.getByTestId('item-list-view')).toBeVisible();
+      await openDetailsMode(page);
       await expect(page.getByTestId('toolbar-scan')).toBeEnabled();
     } finally {
       await bridge.close();
@@ -442,6 +453,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.goto(bridge.baseUrl);
       await page.getByTestId('start-scan-button').click();
+      await openDetailsMode(page);
       const viewport = page.getByTestId('virtual-item-list');
       await expect(page.getByTestId('section-header-recommended')).toContainText('2202 项');
       await viewport.evaluate((el) => { el.scrollTop = 62 * 1050; });
@@ -514,7 +526,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await page.goto(appUrl);
 
       await page.getByTestId('start-scan-button').click();
-      await expect(page.getByTestId('item-list-view')).toBeVisible({ timeout: 60_000 });
+      await openDetailsMode(page, 60_000);
       await expect(page.getByTestId('section-header-recommended')).toContainText('5202 项');
 
       // DOM virtualization check: 5,200+ items exist, but DOM renders only a tiny window (< 80 rows)
@@ -634,7 +646,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await page.setViewportSize({ width: 1020, height: 660 });
       await page.goto(bridge.baseUrl);
       await page.getByTestId('start-scan-button').click();
-      await expect(page.getByTestId('item-list-view')).toBeVisible({ timeout: 60_000 });
+      await openDetailsMode(page, 60_000);
       // Codex view also shows the “项目会话” button, so every Control_Bar control is present.
       await page.getByTestId('nav-client-codex').click();
       await expect(page.getByTestId('open-project-sessions-btn')).toBeVisible();
@@ -842,7 +854,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
 
       // Start a real scan so we can verify switching does not trigger a rescan.
       await page.getByTestId('start-scan-button').click();
-      await expect(page.getByTestId('item-list-view')).toBeVisible({ timeout: 30_000 });
+      await openDetailsMode(page, 30_000);
       await expect(page.getByTestId('dashboard-title')).toHaveText('空间总览');
 
       // Switch to English via Toolbar LanguageMenu.
@@ -874,7 +886,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
 
       // A scan started under Japanese renders the localized dashboard without restart.
       await page.getByTestId('start-scan-button').click();
-      await expect(page.getByTestId('item-list-view')).toBeVisible({ timeout: 30_000 });
+      await openDetailsMode(page, 30_000);
       await expect(page.getByTestId('dashboard-title')).toHaveText('スペース概要');
 
       // Built-in pack copy now resolves from the generated ja table (no en fallback):
@@ -986,7 +998,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
         (res) => res.url().endsWith('/rpc') && res.request().postData()?.includes('"scan.start"') === true,
       );
       await page.getByTestId('start-scan-button').click();
-      await expect(page.getByTestId('item-list-view')).toBeVisible({ timeout: 30_000 });
+      await openDetailsMode(page, 30_000);
       const scanStartPayload = (await (await scanStartPromise).json()) as { result: { scanId: string } };
       const scanId = scanStartPayload.result.scanId;
 
@@ -1238,6 +1250,73 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
         expect(() => fs.lstatSync(bridge.fixtureInfo.brokenLinkPath)).toThrow();
       }
       await waitForEntranceAnimations(page);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1020);
+    } finally {
+      await bridge.close();
+    }
+  });
+
+  test('safe one-click clean flow: lands on SafeCleanView, toggles bucket, confirms collapsed modal, and executes real cleanup', async ({
+    page,
+  }) => {
+    const bridge = await startE2EBridge({ repoRoot });
+    try {
+      await page.setViewportSize({ width: 1020, height: 660 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(bridge.baseUrl);
+
+      // 1. Post-scan lands on SafeCleanView with recommended buckets pre-selected
+      await page.getByTestId('start-scan-button').click();
+      await expect(page.getByTestId('safe-clean-view')).toBeVisible();
+      await expect(page.getByTestId('safe-promise-strip')).toBeVisible();
+
+      const primaryBtn = page.getByTestId('safe-clean-primary-btn');
+      await expect(primaryBtn).toBeEnabled();
+      const initialCtaText = await primaryBtn.textContent();
+      expect(initialCtaText).toContain('安全清理');
+
+      // 2. Toggling the logs bucket off updates the CTA and disables it; toggling back re-enables it
+      const logsCheckbox = page.getByTestId('safe-bucket-checkbox-logs');
+      await expect(logsCheckbox).toHaveAttribute('aria-checked', 'true');
+      await logsCheckbox.click();
+      await expect(logsCheckbox).toHaveAttribute('aria-checked', 'false');
+      await expect(primaryBtn).toBeDisabled();
+      expect(await primaryBtn.textContent()).not.toBe(initialCtaText);
+
+      await logsCheckbox.click();
+      await expect(logsCheckbox).toHaveAttribute('aria-checked', 'true');
+      await expect(primaryBtn).toBeEnabled();
+      await expect(primaryBtn).toHaveText(initialCtaText ?? '');
+
+      // 3. Clicking primary CTA opens pure-safe TrashConfirmationModal with collapsed file paths
+      await primaryBtn.click();
+      const modal = page.getByTestId('trash-confirm-modal');
+      await expect(modal).toBeVisible();
+      await expect(modal).toContainText('确认安全清理');
+      await expect(modal.getByTestId('risk-ack-checkbox')).toHaveCount(0);
+      const toggleDetailsBtn = modal.getByTestId('trash-modal-toggle-details');
+      await expect(toggleDetailsBtn).toHaveAttribute('aria-expanded', 'false');
+      await expect(modal).not.toContainText('e2e-stale-cache.log');
+
+      // Expanding details reveals concrete paths; collapsing hides them again
+      await toggleDetailsBtn.click();
+      await expect(toggleDetailsBtn).toHaveAttribute('aria-expanded', 'true');
+      await expect(modal).toContainText('e2e-stale-cache.log');
+      await toggleDetailsBtn.click();
+      await expect(toggleDetailsBtn).toHaveAttribute('aria-expanded', 'false');
+
+      // 4. Confirming executes real selectSafeBuckets trash cleanup and shows the result pill
+      await page.getByTestId('confirm-trash-execute-btn').click();
+      await expect(modal).toBeHidden();
+      await expect(page.getByTestId('cleanup-result-pill')).toBeVisible();
+      expect(fs.existsSync(bridge.fixtureInfo.staleTmpPath)).toBe(false);
+      expect(fs.existsSync(bridge.fixtureInfo.excludeTargetPath)).toBe(false);
+
+      // 5. Mode switch lets user inspect full details and return to SafeCleanView
+      await page.getByTestId('safe-clean-mode-details').click();
+      await expect(page.getByTestId('item-list-view')).toBeVisible();
+      await page.getByTestId('safe-clean-mode-overview').click();
+      await expect(page.getByTestId('safe-clean-view')).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1020);
     } finally {
       await bridge.close();

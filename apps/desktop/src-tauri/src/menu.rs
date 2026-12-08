@@ -72,7 +72,6 @@ pub fn menu_labels(locale: AppLocale) -> MenuLabels {
         },
         AppLocale::Ja => MenuLabels {
             check_updates: "アップデートを確認…",
-            edit: "編集",
             window: "ウインドウ",
             help: "ヘルプ",
             about: "AI Cleaner について",
@@ -164,7 +163,6 @@ mod tests {
 
         let ja = menu_labels(AppLocale::Ja);
         assert_eq!(ja.check_updates, "アップデートを確認…");
-        assert_eq!(ja.edit, "編集");
         assert_eq!(ja.window, "ウインドウ");
         assert_eq!(ja.help, "ヘルプ");
         assert_eq!(ja.about, "AI Cleaner について");

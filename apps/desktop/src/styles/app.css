@@ -1302,11 +1302,13 @@ button:disabled {
   min-width: 0;
 }
 
-/* 标题与锁定/风险徽标不被次要徽标挤掉（需求 11.6）：标题不收缩，但以 max-width 截断超长标题；
-   项目名、来源等次要徽标可收缩。 */
+/* 标题用满可用宽度（AICL-69）：不加人为 max-width 上限，只有真正放不下才截断（title
+   属性仍提供全文）。空间不足时先压缩项目名、来源等次要徽标（badge-shrink 的
+   flex-shrink 更大，先到 2.5em 下限），标题最后截断（需求 11.6：窗口变宽变窄都
+   保持主标题与安全标记可见）。 */
 .item-row-title {
-  flex-shrink: 0;
-  max-width: 70%;
+  flex: 0 1 auto;
+  min-width: 0;
   font-size: 13px;
   font-weight: 600;
   overflow: hidden;
@@ -1314,9 +1316,11 @@ button:disabled {
   white-space: nowrap;
 }
 
+/* 次要徽标（项目名、来源）是行内最先让位的信息：高收缩权重让它在标题
+   截断前先压到 2.5em 下限（AICL-69 的截断优先级：徽标 → 标题）。 */
 .badge-pill.badge-shrink {
   display: inline-block;
-  flex-shrink: 1;
+  flex-shrink: 8;
   min-width: 2.5em;
   line-height: 18px;
   overflow: hidden;

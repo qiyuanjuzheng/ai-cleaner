@@ -188,6 +188,22 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       const searchInput = page.getByTestId('items-search-input');
       await searchInput.fill('Cross-platform Tauri 2');
       await expect(page.getByTestId('scan-item-row')).toHaveCount(1);
+      // AICL-69：长会话标题用满行宽（无人为 70% 上限），日期列完整落在行卡片内。
+      const titleLayout = await page.getByTestId('scan-item-row').first().evaluate((row) => {
+        const rect = (node: Element) => node.getBoundingClientRect();
+        const main = row.querySelector('.item-row-main');
+        const title = row.querySelector('.item-row-title');
+        const date = row.querySelector(':scope > div:last-child > div:last-child');
+        if (!main || !title || !date) throw new Error('row layout nodes missing');
+        return {
+          mainWidth: rect(main).width,
+          titleWidth: rect(title).width,
+          cardRight: rect(row).right,
+          dateRight: rect(date).right,
+        };
+      });
+      expect(titleLayout.titleWidth).toBeGreaterThan(titleLayout.mainWidth * 0.75);
+      expect(titleLayout.dateRight).toBeLessThanOrEqual(titleLayout.cardRight);
       await page.getByTestId('item-full-title-btn').first().click();
       await expect(page.getByTestId('full-title-modal')).toBeVisible();
       await expect(page.getByTestId('full-title-content')).toContainText(bridge.fixtureInfo.longTitle);

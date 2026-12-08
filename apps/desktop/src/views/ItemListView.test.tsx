@@ -111,31 +111,15 @@ describe('ItemListView streamlined filtering', () => {
     expect(screen.queryByTestId('active-filters-bar')).not.toBeInTheDocument();
   });
 
-  it('renders removable Active Filter Chips for each active criterion and resets individually or all at once', () => {
-    const { onChangeFilter, onChangeSearchInput, onChangeSortOrder, onResetFilters } = renderItemListView({
+  it('does not render redundant active-filters-bar and shows inline reset-filters-btn when filters are active', () => {
+    const { onResetFilters } = renderItemListView({
       filter: { recommendation: 'recommended', category: 'custom', age: 'olderThan30Days' },
       searchInput: 'claude',
       sortOrder: 'modifiedDesc',
     });
 
     expect(screen.getByTestId('tier-filter-recommended')).toHaveAttribute('aria-pressed', 'true');
-    const bar = screen.getByTestId('active-filters-bar');
-    expect(bar).toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId('active-filter-chip-risk'));
-    expect(onChangeFilter).toHaveBeenCalledWith({ recommendation: null });
-
-    fireEvent.click(screen.getByTestId('active-filter-chip-category'));
-    expect(onChangeFilter).toHaveBeenCalledWith({ category: null });
-
-    fireEvent.click(screen.getByTestId('active-filter-chip-age'));
-    expect(onChangeFilter).toHaveBeenCalledWith({ age: 'all' });
-
-    fireEvent.click(screen.getByTestId('active-filter-chip-search'));
-    expect(onChangeSearchInput).toHaveBeenCalledWith('');
-
-    fireEvent.click(screen.getByTestId('active-filter-chip-sort'));
-    expect(onChangeSortOrder).toHaveBeenCalledWith('sizeDesc');
+    expect(screen.queryByTestId('active-filters-bar')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('reset-filters-btn'));
     expect(onResetFilters).toHaveBeenCalledTimes(1);

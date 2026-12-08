@@ -257,43 +257,6 @@ export function ItemListView({
       (filter.category === 'sessions' && !groupsSessionsByProject)
   );
 
-  const activeFilterChips: Array<{ key: string; label: string; onClear: () => void }> = [];
-  if (filter.recommendation) {
-    activeFilterChips.push({
-      key: 'risk',
-      label: t('items.activeFilters.risk', { value: recommendationDisplayName(filter.recommendation, locale) }),
-      onClear: () => onChangeFilter({ recommendation: null }),
-    });
-  }
-  if (filter.category) {
-    activeFilterChips.push({
-      key: 'category',
-      label: t('items.activeFilters.category', { value: categoryShortTitle(filter.category, locale) }),
-      onClear: () => onChangeFilter({ category: null }),
-    });
-  }
-  if (filter.age && filter.age !== 'all') {
-    activeFilterChips.push({
-      key: 'age',
-      label: t('items.activeFilters.age', { value: ageFilterDisplayName(filter.age, locale) }),
-      onClear: () => onChangeFilter({ age: 'all' }),
-    });
-  }
-  if (searchInput.trim()) {
-    activeFilterChips.push({
-      key: 'search',
-      label: t('items.activeFilters.search', { value: searchInput.trim() }),
-      onClear: () => onChangeSearchInput(''),
-    });
-  }
-  if (sortOrder !== 'sizeDesc') {
-    activeFilterChips.push({
-      key: 'sort',
-      label: t('items.activeFilters.sort', { value: sortOrderDisplayName(sortOrder, locale) }),
-      onClear: () => onChangeSortOrder('sizeDesc'),
-    });
-  }
-
   const headerTitle = activeClient
     ? localizeClientName(activeClient.id, activeClient.name, t, locale)
     : t('sidebar.nav.allClients');
@@ -482,6 +445,17 @@ export function ItemListView({
         </div>
 
         <span className="control-bar-spacer" />
+
+        {hasActiveFilters && (
+          <button
+            type="button"
+            className="control-bar-link"
+            onClick={onResetFilters}
+            data-testid="reset-filters-btn"
+          >
+            {t('items.resetFilters')}
+          </button>
+        )}
 
         {selection.kind === 'client' && activeClient?.kind === 'builtInClient' && (
           <button
@@ -690,36 +664,6 @@ export function ItemListView({
           </div>
         </Presence>
       </div>
-
-      {activeFilterChips.length > 0 && (
-        <div
-          className="active-filters-bar"
-          role="region"
-          aria-label={t('items.activeFilters.aria')}
-          data-testid="active-filters-bar"
-        >
-          {activeFilterChips.map((chip) => (
-            <button
-              key={chip.key}
-              type="button"
-              className="active-filter-chip"
-              onClick={chip.onClear}
-              data-testid={`active-filter-chip-${chip.key}`}
-            >
-              <span>{chip.label}</span>
-              <X size={11} aria-hidden="true" />
-            </button>
-          ))}
-          <button
-            type="button"
-            className="control-bar-link"
-            onClick={onResetFilters}
-            data-testid="reset-filters-btn"
-          >
-            {t('items.resetFilters')}
-          </button>
-        </div>
-      )}
 
       {noticeText && (
         <div className="scope-notice-banner">

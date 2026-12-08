@@ -124,8 +124,7 @@ final class ProjectSessionTests: XCTestCase {
     ) -> CleanableItem {
         CleanableItem(clientID: "fixture", clientName: "Fixture", ruleID: "fixture", displayName: url.lastPathComponent,
                       fileName: url.lastPathComponent, url: url, category: .sessions, recommendation: recommendation,
-                      safetyNote: "", sizeBytes: 4, fileCount: 1, modifiedAt: .now, isDirectory: directory,
-                      isCustom: false, cleanupSnapshot: FileCleanupSnapshot.capture(at: url))
+                      safetyNote: "", sizeBytes: 4, fileCount: 1, modifiedAt: .now, isDirectory: directory, cleanupSnapshot: FileCleanupSnapshot.capture(at: url))
     }
 
     private func write(_ content: String, _ path: String, in sandbox: TestSandbox) throws -> URL {

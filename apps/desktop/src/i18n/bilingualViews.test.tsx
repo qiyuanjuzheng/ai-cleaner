@@ -1,7 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
-import { AddCustomDirectoryModal } from '../components/AddCustomDirectoryModal';
 import { BottomActionBar } from '../components/BottomActionBar';
 import { FullTitleModal } from '../components/FullTitleModal';
 import { RiskConfirmDialog } from '../components/RiskConfirmDialog';
@@ -23,10 +22,11 @@ import type {
   UninstallPreviewResponse,
 } from '../rpc/types';
 import { CleanupHistoryView } from '../views/CleanupHistoryView';
+import { DevCacheView } from '../views/DevCacheView';
 import { ExcludedItemsView } from '../views/ExcludedItemsView';
+import { InventoryView } from '../views/InventoryView';
 import { ItemListView } from '../views/ItemListView';
 import { PluginsView } from '../views/PluginsView';
-import { ProjectSessionsView } from '../views/ProjectSessionsView';
 import { ProjectSpaceView } from '../views/ProjectSpaceView';
 import { WorktreesView } from '../views/WorktreesView';
 import { LocaleProvider } from './localeController';
@@ -219,12 +219,13 @@ describe('English views and modals', () => {
             themeChoice="system"
             themeLabel="Follow System"
             onSelectTheme={vi.fn()}
-            onStartScan={vi.fn()}
-            hasScanResults
-            isScanning={false}
-            isCleaning={false}
-            isUpdating={false}
-            platform="macos"
+            refreshAction={{
+              label: 'Rescan',
+              title: 'Rescan (⌘R)',
+              isRefreshing: false,
+              disabled: false,
+              onRefresh: vi.fn(),
+            }}
           />
 
           <Sidebar
@@ -233,9 +234,6 @@ describe('English views and modals', () => {
             isScanning={false}
             reportSummary={summary}
             clients={[client]}
-            customDirs={[]}
-            onOpenAddCustom={vi.fn()}
-            onRemoveCustomDir={vi.fn()}
             historicalFreedBytes={25_000_000}
             excludedCount={1}
             diskCapacity={{ total: 500_000_000_000, available: 200_000_000_000 }}
@@ -324,6 +322,12 @@ describe('English views and modals', () => {
                     freedBytes: 15_000_000,
                     itemCount: 1,
                   },
+                  {
+                    clientID: 'inventory',
+                    clientName: '技能与 MCP',
+                    freedBytes: 4096,
+                    itemCount: 1,
+                  },
                 ],
                 categoryBreakdown: [
                   {
@@ -364,26 +368,10 @@ describe('English views and modals', () => {
             onCopyPath={vi.fn()}
           />
 
-          <ProjectSessionsView
-            core={null as unknown as CoreClient}
-            scanId={null}
-            client={client}
-            reportRevision={0}
-            selectionRevision={0}
-            isBusy={false}
-            platform="macos"
-            onBackToClient={vi.fn()}
-            onToggleSessionItem={vi.fn().mockResolvedValue(undefined)}
-            onSelectAllSessions={vi.fn().mockResolvedValue(undefined)}
-            onToggleProtection={vi.fn().mockResolvedValue(undefined)}
-            onInspectFullTitle={vi.fn()}
-            onRevealItem={vi.fn()}
-            onScanNotFound={vi.fn()}
-            onStartScan={vi.fn()}
-          />
-
           <ProjectSpaceView
             visible
+            initialClientId="codex"
+            clientDisplayNames={{ codex: 'Codex' }}
             core={
               new CoreClient({
                 request: vi.fn(async (method: string) => {
@@ -427,6 +415,7 @@ describe('English views and modals', () => {
                 onMenuAction: () => () => {},
                 revealScanItem: vi.fn(async () => {}),
                 revealExcludedItem: vi.fn(async () => {}),
+                revealInventoryItem: vi.fn(async () => {}),
                 pickDirectory: vi.fn(async () => null),
                 getHostPlatform: vi.fn(async () => 'macos' as const),
                 setWindowScheme: vi.fn(async () => {}),
@@ -464,13 +453,6 @@ describe('English views and modals', () => {
 
           <RiskConfirmDialog item={item} platform="macos" onCancel={vi.fn()} onConfirm={vi.fn()} />
           <FullTitleModal item={tempItem} platform="macos" onCopyText={vi.fn()} onReveal={vi.fn()} onClose={vi.fn()} />
-          <AddCustomDirectoryModal
-            platform="macos"
-            onClose={vi.fn()}
-            onPickDirectory={vi.fn().mockResolvedValue(null)}
-            onValidate={vi.fn().mockResolvedValue({ ok: true, normalizedPath: '/tmp', defaultDisplayName: 'tmp' })}
-            onSubmit={vi.fn().mockResolvedValue(undefined)}
-          />
           <UninstallDialog
             client={client}
             platform="macos"
@@ -526,6 +508,7 @@ describe('English views and modals', () => {
 
     // Core English UI copy present
     expect(screen.getByTestId('dashboard-title')).toHaveTextContent('Overview');
+    expect(screen.getByTestId('nav-dev-cache')).toHaveTextContent('Dev Caches');
     expect(screen.getAllByText('Cleanup History').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Excluded').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Move to Trash').length).toBeGreaterThan(0);
@@ -724,6 +707,407 @@ describe('English views and modals', () => {
     await screen.findByTestId('plugin-install-modal');
     expect(container.textContent ?? '').not.toMatch(CJK_RE);
   });
+
+  it('renders InventoryView in English across Skills, duplicate breakdown, rejected sources, cleanup bar/modal, and MCP tab with zero CJK characters', async () => {
+    const onPreviewCleanup = vi.fn().mockResolvedValue({
+      token: 'tok-en-1',
+      revision: 1,
+      plan: {
+        groups: [
+          {
+            groupId: 'grp-1',
+            name: 'deploy-helper',
+            keptEntryId: 'ent-1',
+            keptPath: '/Users/demo/.agents/skills/deploy-helper',
+          },
+        ],
+        removals: [
+          {
+            entryId: 'ent-2',
+            groupId: 'grp-1',
+            path: '/Users/demo/.codex/skills/deploy-helper',
+            kind: 'duplicateCopy',
+            bytes: 24_000,
+          },
+        ],
+        skipped: [
+          {
+            entryId: 'ent-skip-1',
+            path: '/Users/demo/.trae/skills/x',
+            reason: '被安全策略拦截',
+            reasonMessage: {
+              key: 'inventory.cleanup.softProtectedChild',
+              params: { name: 'memory.md', reason: 'protected' },
+            },
+          },
+        ],
+      },
+      totalBytes: 24_000,
+    });
+    const onExecuteCleanup = vi.fn().mockResolvedValue({
+      result: {
+        trashedItems: [],
+        skippedProtectedItems: [],
+        failedItems: [],
+        trashedCount: 1,
+        freedBytes: 24_000,
+        completedAt: '',
+      },
+    });
+
+    const { container } = render(
+      <LocaleProvider initialPreference="en" systemLanguages={() => ['en-US']}>
+        <InventoryView
+          visible
+          loading={false}
+          platform="macos"
+          effectiveTheme="light"
+          onRefresh={vi.fn()}
+          onReveal={vi.fn()}
+          onCopyPath={vi.fn()}
+          onPreviewCleanup={onPreviewCleanup}
+          onExecuteCleanup={onExecuteCleanup}
+          data={{
+            revision: 1,
+            generatedAt: '2026-12-04T12:00:00Z',
+            sources: [
+              {
+                sourceId: 'src-agents',
+                clientId: 'agents',
+                kind: 'skillsRoot',
+                path: '/Users/demo/.agents/skills',
+                trust: 'builtIn',
+                allowsCleanup: true,
+                status: 'ok',
+              },
+            ],
+            rejectedSources: [
+              {
+                clientId: 'custom-plugin',
+                kind: 'skillsRoot',
+                rawPath: '~/Secrets/skills',
+                reason: '盘点路径位于受保护目录：~/Secrets/skills',
+                reasonMessage: {
+                  key: 'inventory.source.rejected.unsafeLocation',
+                  params: { path: '~/Secrets/skills' },
+                },
+              },
+            ],
+            skillEntities: [
+              {
+                entryId: 'ent-1',
+                sourceId: 'src-agents',
+                clientId: 'agents',
+                entityKey: { volumeId: 1, fileId: 1, fileIdHigh: 0 },
+                name: 'deploy-helper',
+                description: 'Deploy helper skill',
+                version: '1.0.0',
+                path: '/Users/demo/.agents/skills/deploy-helper',
+                sizeBytes: 32_000,
+                reclaimableBytes: 0,
+                sharedBytes: 0,
+                fileCount: 3,
+                modifiedAt: '2026-12-01T10:00:00Z',
+                contentHash: 'hash-1',
+                trust: 'builtIn',
+                allowsCleanup: true,
+                managedByLock: false,
+                mounts: [
+                  {
+                    entryId: 'mnt-1',
+                    sourceId: 'src-cursor',
+                    clientId: 'cursor',
+                    name: 'deploy-helper',
+                    path: '/Users/demo/.cursor/skills/deploy-helper',
+                    targetPath: '/Users/demo/.agents/skills/deploy-helper',
+                    trust: 'builtIn',
+                    allowsCleanup: true,
+                    removable: true,
+                  },
+                ],
+                dependentMountCount: 1,
+                depsMissing: ['node'],
+                depsUnknown: [],
+                removable: false,
+              },
+              {
+                entryId: 'ent-2',
+                sourceId: 'src-codex',
+                clientId: 'codex',
+                entityKey: { volumeId: 1, fileId: 2, fileIdHigh: 0 },
+                name: 'deploy-helper',
+                description: 'Deploy helper skill',
+                path: '/Users/demo/.codex/skills/deploy-helper',
+                sizeBytes: 32_000,
+                reclaimableBytes: 24_000,
+                sharedBytes: 8_000,
+                fileCount: 3,
+                modifiedAt: '2026-12-02T10:00:00Z',
+                contentHash: 'hash-1',
+                trust: 'localUnverified',
+                allowsCleanup: false,
+                managedByLock: true,
+                mounts: [],
+                dependentMountCount: 0,
+                depsMissing: [],
+                depsUnknown: [],
+                removable: true,
+              },
+            ],
+            unlinkedMounts: [
+              {
+                entryId: 'unlinked-1',
+                sourceId: 'src-cursor',
+                clientId: 'cursor',
+                name: 'broken-skill',
+                path: '/Users/demo/.cursor/skills/broken-skill',
+                targetPath: '/Users/demo/.agents/skills/missing',
+                kind: 'dangling',
+                trust: 'builtIn',
+                allowsCleanup: true,
+                removable: true,
+              },
+            ],
+            groups: [
+              {
+                groupId: 'grp-1',
+                name: 'deploy-helper',
+                kind: 'duplicateCopies',
+                entityIds: ['ent-1', 'ent-2'],
+                keptEntityId: 'ent-1',
+                removableEntityIds: ['ent-2'],
+                switchedForDependents: true,
+                reclaimableBytes: 24_000,
+              },
+            ],
+            mcpServers: [
+              {
+                entryId: 'mcp-en-1',
+                sourceId: 'src-claude-mcp',
+                clientId: 'claude-code',
+                name: 'chrome-devtools',
+                transport: 'stdio',
+                command: 'npx',
+                args: ['chrome-devtools-mcp@latest', '--token=<redacted>'],
+                envKeys: ['API_TOKEN'],
+                headerKeys: [],
+                scope: 'user',
+                configPath: '/Users/demo/.claude.json',
+                status: 'warn',
+                statusReason: 'packageNotCached',
+                statusReasonMessage: { key: 'inventory.reason.packageNotCached' },
+                commandOutsidePath: false,
+              },
+              {
+                entryId: 'mcp-en-2',
+                sourceId: 'src-cursor-mcp',
+                clientId: 'cursor',
+                name: 'missing-bin',
+                transport: 'stdio',
+                command: 'definitely-missing-bin',
+                args: [],
+                envKeys: [],
+                headerKeys: [],
+                scope: 'project',
+                projectPath: '/Users/demo/workspace',
+                configPath: '/Users/demo/workspace/.mcp.json',
+                status: 'broken',
+                statusReason: 'commandNotFound',
+                statusReasonMessage: { key: 'inventory.reason.commandNotFound' },
+                commandOutsidePath: true,
+              },
+            ],
+          }}
+        />
+      </LocaleProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId('inventory-rejected-toggle'));
+    fireEvent.click(screen.getByTestId('inventory-row-ent-2'));
+    expect(screen.getByTestId('inventory-detail-panel')).toHaveTextContent('Shared Skills Library');
+    expect(container.textContent ?? '').not.toMatch(CJK_RE);
+
+    fireEvent.click(screen.getByTestId('inventory-row-unlinked-1'));
+    expect(container.textContent ?? '').not.toMatch(CJK_RE);
+
+    // Cleanup bar and confirmation modal in English with zero CJK
+    expect(screen.getByTestId('inventory-cleanup-bar')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('inventory-check-ent-2'));
+    fireEvent.click(screen.getByTestId('inventory-cleanup-submit'));
+    await screen.findByTestId('inventory-cleanup-modal');
+    expect(container.textContent ?? '').not.toMatch(CJK_RE);
+    fireEvent.click(screen.getByTestId('inventory-cleanup-cancel'));
+    expect(screen.queryByTestId('inventory-cleanup-modal')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('inventory-tab-mcp'));
+    expect(screen.getByTestId('inventory-mcp-row-mcp-en-1')).toHaveTextContent('Warning');
+    expect(screen.getByTestId('inventory-mcp-row-mcp-en-2')).toHaveTextContent('Possibly Broken');
+    fireEvent.click(screen.getByTestId('inventory-mcp-row-mcp-en-1'));
+    expect(screen.getByTestId('inventory-mcp-detail')).toHaveTextContent('chrome-devtools');
+    expect(container.textContent ?? '').not.toMatch(CJK_RE);
+  });
+
+  it('renders DevCacheView in English across global caches, Cargo target, runningBlocked, preview modal, and result banner with zero CJK characters', async () => {
+    const uvItem = {
+      id: 'devcache:uv:cache',
+      toolID: 'uv' as const,
+      toolName: 'uv',
+      ecosystem: 'python' as const,
+      scope: 'globalCache' as const,
+      cachePath: '/Users/demo/Library/Caches/uv',
+      sizeBytes: 1_500_000_000,
+      sizeIsEstimate: true,
+      actionKind: 'cliPrune' as const,
+      commandPreview: 'uv cache prune',
+      status: 'ready' as const,
+    };
+    const npmItem = {
+      id: 'devcache:npm:_cacache',
+      toolID: 'npm' as const,
+      toolName: 'npm',
+      subLabelKey: '_cacache',
+      ecosystem: 'javascript' as const,
+      scope: 'globalCache' as const,
+      cachePath: '/Users/demo/.npm/_cacache',
+      sizeBytes: 600_000_000,
+      sizeIsEstimate: false,
+      actionKind: 'trashDirectory' as const,
+      status: 'ready' as const,
+    };
+    const runningItem = {
+      id: 'devcache:pnpm:store',
+      toolID: 'pnpm' as const,
+      toolName: 'pnpm',
+      ecosystem: 'javascript' as const,
+      scope: 'globalCache' as const,
+      cachePath: '/Users/demo/Library/pnpm/store',
+      sizeBytes: 400_000_000,
+      sizeIsEstimate: true,
+      actionKind: 'cliPrune' as const,
+      commandPreview: 'pnpm store prune',
+      status: 'runningBlocked' as const,
+      statusReason: 'processRunning',
+      statusMessage: { key: 'devCache.reason.processRunning' },
+    };
+    const cargoTargetItem = {
+      id: 'devcache:cargo-target:demo',
+      toolID: 'cargoTarget' as const,
+      toolName: 'Cargo',
+      projectName: 'sample-crate',
+      ecosystem: 'rust' as const,
+      scope: 'projectBuild' as const,
+      cachePath: '/Users/demo/workspace/sample-crate/target',
+      sizeBytes: 900_000_000,
+      sizeIsEstimate: false,
+      actionKind: 'trashDirectory' as const,
+      status: 'ready' as const,
+    };
+
+    const snapshot = {
+      snapshotID: 'snap-en-1',
+      scannedAt: '2026-12-07T08:00:00Z',
+      items: [uvItem, npmItem, runningItem, cargoTargetItem],
+      totalBytes: 3_400_000_000,
+      readyTrashBytes: 1_500_000_000,
+      readyPruneTotalBytes: 1_500_000_000,
+      configuredRepoRootCount: 1,
+    };
+
+    const onPreview = vi.fn().mockResolvedValue({
+      snapshotID: 'snap-en-1',
+      executableItems: [
+        { ...uvItem, blocked: false },
+        { ...cargoTargetItem, blocked: false },
+      ],
+      blockedItems: [
+        {
+          ...runningItem,
+          blocked: true,
+          statusReason: 'processRunning',
+          statusMessage: { key: 'devCache.reason.processRunning' },
+        },
+      ],
+      trashBytes: 900_000_000,
+      pruneTotalBytes: 1_500_000_000,
+    });
+
+    const onExecute = vi.fn().mockResolvedValue({
+      snapshotID: 'snap-en-1',
+      results: [
+        {
+          id: uvItem.id,
+          toolID: 'uv' as const,
+          toolName: 'uv',
+          actionKind: 'cliPrune' as const,
+          status: 'succeeded' as const,
+          beforeBytes: 1_500_000_000,
+          afterBytes: 1_000_000_000,
+          freedBytes: 500_000_000,
+        },
+        {
+          id: cargoTargetItem.id,
+          toolID: 'cargoTarget' as const,
+          toolName: 'Cargo',
+          projectName: 'sample-crate',
+          actionKind: 'trashDirectory' as const,
+          status: 'succeeded' as const,
+          beforeBytes: 900_000_000,
+          afterBytes: 0,
+          freedBytes: 900_000_000,
+        },
+      ],
+      totalFreedBytes: 1_400_000_000,
+      succeededCount: 2,
+      blockedCount: 0,
+      failedCount: 0,
+      snapshot,
+    });
+
+    const onNotify = vi.fn();
+    const { container } = render(
+      <LocaleProvider initialPreference="en" systemLanguages={() => ['en-US']}>
+        <DevCacheView
+          snapshot={snapshot}
+          loading={false}
+          error={null}
+          platform="macos"
+          onRescan={vi.fn()}
+          onPreview={onPreview}
+          onExecute={onExecute}
+          onRevealPath={vi.fn()}
+          onAddRepoRoot={vi.fn()}
+          onNotify={onNotify}
+        />
+      </LocaleProvider>,
+    );
+
+    expect(screen.getByTestId('devcache-view')).toHaveTextContent('Dev Caches');
+    expect(screen.getByTestId('devcache-global-section')).toHaveTextContent('Global Tool Caches');
+    expect(screen.getByTestId('devcache-project-section')).toHaveTextContent('sample-crate');
+    expect(screen.getByTestId(`devcache-reason-${runningItem.id}`)).toHaveTextContent(
+      'Tool is currently running; cleanup blocked',
+    );
+    expect(container.textContent ?? '').not.toMatch(CJK_RE);
+
+    // Select all ready items and open preview modal
+    fireEvent.click(screen.getByTestId('devcache-select-all'));
+    fireEvent.click(screen.getByTestId('devcache-clean-selected'));
+
+    await screen.findByTestId('devcache-preview-modal');
+    expect(screen.getByTestId('devcache-preview-prune-section')).toBeInTheDocument();
+    expect(screen.getByTestId('devcache-preview-trash-section')).toBeInTheDocument();
+    expect(screen.getByTestId('devcache-preview-blocked-section')).toBeInTheDocument();
+    expect(container.textContent ?? '').not.toMatch(CJK_RE);
+
+    // Execute and verify toast notification has zero CJK and no inline result banner is inserted
+    fireEvent.click(screen.getByTestId('devcache-preview-confirm'));
+    await waitFor(() => {
+      expect(onNotify).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.queryByTestId('devcache-result-banner')).not.toBeInTheDocument();
+    expect(onNotify.mock.calls[0]?.[0] as string).not.toMatch(CJK_RE);
+    expect(container.textContent ?? '').not.toMatch(CJK_RE);
+  });
 });
 
 describe('Live language switching in App', () => {
@@ -768,8 +1152,6 @@ describe('Live language switching in App', () => {
             } as T;
           case 'disk.capacity':
             return { total: 500_000_000_000, available: 200_000_000_000 } as T;
-          case 'customDirs.list':
-            return { directories: [] } as T;
           case 'history.list':
             return { records: [] } as T;
           case 'excluded.list':
@@ -844,6 +1226,7 @@ describe('Live language switching in App', () => {
       },
       async revealScanItem() {},
       async revealExcludedItem() {},
+      async revealInventoryItem() {},
       async pickDirectory() {
         return null;
       },
@@ -923,6 +1306,7 @@ describe('Live language switching in App', () => {
       onMenuAction: () => () => {},
       revealScanItem: async () => {},
       revealExcludedItem: async () => {},
+      revealInventoryItem: async () => {},
       pickDirectory: async () => null,
       getHostPlatform: async () => 'macos',
     };

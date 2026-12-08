@@ -1,5 +1,6 @@
 import AICleanerCore
 import AICleanerMulticaClient
+import CPlatformSupport
 import Dispatch
 #if canImport(FoundationEssentials)
 import FoundationEssentials
@@ -9,6 +10,7 @@ import Foundation
 
 actor SidecarServer {
     static let protocolVersion = "1.0"
+    static let coreVersion = String(cString: aicl_core_build_version())
     static let idleTimeout = Duration.seconds(600)
 
     private let extensionMethods: [String: SidecarExtensionHandler]
@@ -79,9 +81,7 @@ actor SidecarServer {
 
     private struct CachedQuery {
         let key: QueryCacheKey
-        let total: Int
-        let isProjectScope: Bool
-        let isProjectSpaceScope: Bool
+        let scoped: ScopedItems
         let buckets: ScanItemBuckets
         let projectBuckets: ScanItemProjectBuckets?
         let orderedItems: [CleanableItem]
@@ -111,7 +111,7 @@ actor SidecarServer {
     private let cleaner: TrashCleaner
     private var uninstallPlanner: UninstallPlanner
     private let uninstallExecutor: UninstallExecutor
-    private let directories: CustomDirectoryStore
+    private let commandLauncher: any ProcessLaunching
     private let repoRoots: RepoRootStore
     private let exclusions: ExcludedItemStore
     private let history: CleanupHistoryStore
@@ -133,17 +133,32 @@ actor SidecarServer {
     private var activeScanCancelFlag: CoreLock<Bool>?
     private var scanTask: Task<Void, Never>?
     private var session: Session?
-    private var cachedQuery: CachedQuery?
+    private var cachedQueries: [CachedQuery] = []
     private var reportRevision = 0
     private var selectionRevision = 0
     private var selectedIDs: Set<String> = []
     private var preview: Preview?
     private var uninstallPreview: UninstallPreview?
+    private var inventorySnapshot: InventorySnapshot?
+    private var inventoryRevision = 0
+    private var inventoryPathsByID: [String: String] = [:]
+    private var inventorySources: [ResolvedInventorySource] = []
+    private var inventoryCleaner: InventoryCleaner?
+    private var inventoryPreview: InventoryPreview?
+    private var latestDevCacheSnapshot: DevCacheScannedSnapshot?
+
+    private struct InventoryPreview {
+        let token: String
+        let prepared: PreparedInventoryCleanup
+        let sources: [ResolvedInventorySource]
+        let cleaner: InventoryCleaner
+    }
 
     init(platform: any PlatformAdapter = HostPlatformAdapter.shared, scanner: (any ScanPerforming)? = nil,
          uninstallPlanner: UninstallPlanner? = nil, uninstallExecutor: UninstallExecutor? = nil,
          legacyAppearance: @escaping @Sendable () -> AppearanceMode? = SettingsStore.installedAppearance,
          extensionMethods: [String: SidecarExtensionHandler] = [:],
+         launcher: (any ProcessLaunching)? = nil,
          emit: @escaping @Sendable (RPCValue) -> Void) {
         self.extensionMethods = extensionMethods
         let usingDefaultScanner = scanner == nil
@@ -190,12 +205,12 @@ actor SidecarServer {
         self.pluginSnapshots = catalog.snapshots
         self.builtInClientStates = builtInStates
         self.scanner = resolvedScanner
+        self.commandLauncher = launcher ?? SystemProcessLauncher()
         self.cleaner = TrashCleaner(safetyGuard: resolvedScanner.safetyGuard)
         self.uninstallPlanner = resolvedUninstallPlanner
         self.uninstallExecutor = uninstallExecutor ?? UninstallExecutor(
             platform: platform, safetyGuard: resolvedScanner.safetyGuard, projectProtection: projectProtection
         )
-        self.directories = CustomDirectoryStore(platform: platform, safetyGuard: resolvedScanner.safetyGuard)
         self.repoRoots = RepoRootStore(platform: platform, safetyGuard: resolvedScanner.safetyGuard)
         self.exclusions = ExcludedItemStore(platform: platform)
         self.history = CleanupHistoryStore(platform: platform)
@@ -205,7 +220,7 @@ actor SidecarServer {
     }
 
     /// Returns false after the shutdown response has been written.
-    func receive(_ line: String) -> Bool {
+    func receive(_ line: String) async -> Bool {
         let payload: RPCValue
         do {
             payload = try JSONDecoder().decode(RPCValue.self, from: Data(line.utf8))
@@ -218,17 +233,23 @@ actor SidecarServer {
                 fail(.invalidRequest, id: .null)
                 return true
             }
-            let replies = batch.compactMap(handle)
+            var replies: [RPCValue] = []
+            replies.reserveCapacity(batch.count)
+            for item in batch {
+                if let reply = await handle(item) {
+                    replies.append(reply)
+                }
+            }
             if !replies.isEmpty { emit(.array(replies)) }
-        } else if let reply = handle(payload) {
+        } else if let reply = await handle(payload) {
             emit(reply)
         }
         return !shouldShutdown
     }
 
     func isIdle(now: ContinuousClock.Instant = .now) -> Bool {
-        // The desktop still needs the completed report, selection, and cleanup preview.
-        scanTask == nil && session == nil && lastRequestAt.duration(to: now) >= Self.idleTimeout
+        // The desktop still needs the completed report, selection, cleanup preview, inventory snapshot, and dev cache snapshot.
+        scanTask == nil && session == nil && inventorySnapshot == nil && inventoryPreview == nil && latestDevCacheSnapshot == nil && lastRequestAt.duration(to: now) >= Self.idleTimeout
     }
 
     func stop() {
@@ -239,7 +260,7 @@ actor SidecarServer {
         scanTask = nil
     }
 
-    private func handle(_ payload: RPCValue) -> RPCValue? {
+    private func handle(_ payload: RPCValue) async -> RPCValue? {
         guard let request = payload.object,
               request["jsonrpc"] == .string("2.0"),
               let method = request["method"]?.string,
@@ -251,7 +272,7 @@ actor SidecarServer {
         do {
             guard !shouldShutdown else { throw RPCError.invalidRequest }
             guard request["params"] == nil || request["params"]?.object != nil else { throw RPCError.invalidParams }
-            let result = try route(method, params: request["params"]?.object ?? [:])
+            let result = try await route(method, params: request["params"]?.object ?? [:])
             return id.map { response(id: $0, key: "result", value: result) }
         } catch let error as RPCError {
             return id.map { response(id: $0, key: "error", value: error.value) }
@@ -261,18 +282,21 @@ actor SidecarServer {
         }
     }
 
-    private func route(_ method: String, params: [String: RPCValue]) throws -> RPCValue {
+    private func route(_ method: String, params: [String: RPCValue]) async throws -> RPCValue {
         if method == "core.handshake" {
+            try rejectUnknownFields(in: params, allowing: ["protocolVersion", "clientVersion", "locale"])
+            _ = try optionalString("clientVersion", in: params)
+            _ = try optionalString("locale", in: params)
             let version = try requiredString("protocolVersion", in: params).split(separator: ".", omittingEmptySubsequences: false)
             guard version.count == 2, Int(version[0]) == 1, let minor = Int(version[1]), minor >= 0 else {
                 throw RPCError.versionMismatch
             }
             handshaken = true
             return .object([
-                "protocolVersion": .string(Self.protocolVersion), "coreVersion": .string(Self.protocolVersion),
+                "protocolVersion": .string(Self.protocolVersion), "coreVersion": .string(Self.coreVersion),
                 "platform": .string(platform.platform.rawValue),
                 "capabilities": .array([
-                    "scan", "scan.progress", "items", "selection", "trash", "uninstall", "customDirs", "repoRoots", "worktrees", "history", "excluded", "projects", "settings", "plugins"
+                    "scan", "scan.progress", "items", "selection", "trash", "uninstall", "repoRoots", "worktrees", "history", "excluded", "projects", "settings", "plugins", "inventory", "devCache"
                 ].map(RPCValue.string))
             ])
         }
@@ -297,7 +321,10 @@ actor SidecarServer {
             return .object(["clients": .array(scan.report.clientSummaries.map { client in
                 RPCWire.client(client, installStatus: statuses[client.id])
             })])
-        case "items.query": return try queryItems(params, scan: requiredSession(params))
+        case "items.query":
+            try rejectUnknownFields(in: params, allowing: ["scanId", "scope", "filter", "sort", "groupBy", "offset", "limit"])
+            try validateQueryObjects(in: params)
+            return try queryItems(params, scan: requiredSession(params))
         case "items.get":
             let scan = try requiredSession(params)
             let items = try requiredIDs("ids", in: params).map { id in try requiredItem(id, in: scan) }
@@ -306,7 +333,10 @@ actor SidecarServer {
             let scan = try requiredSession(params)
             let item = try requiredItem(requiredString("itemId", in: params), in: scan)
             return .object(["path": .string(PlatformPath.fileSystemPath(for: item.url))])
-        case "selection.apply": return try applySelection(params, scan: requiredSession(params))
+        case "selection.apply":
+            try rejectUnknownFields(in: params, allowing: ["scanId", "op", "scope", "filter", "itemIds", "recommendation", "projectId"])
+            try validateQueryObjects(in: params)
+            return try applySelection(params, scan: requiredSession(params))
         case "selection.confirmRisk":
             let scan = try requiredSession(params)
             let item = try requiredItem(requiredString("itemId", in: params), in: scan)
@@ -323,10 +353,10 @@ actor SidecarServer {
         case "history.list": return try .object(["records": .model(withStorage { try history.loadChecked() })])
         case "history.delete":
             let id = try requiredUUID("id", in: params)
-            do { _ = try history.delete(id: id) } catch { throw RPCError.storage(error) }
+            _ = try withStorage { try history.delete(id: id) }
             return .object([:])
         case "history.clear":
-            do { try history.clearAll() } catch { throw RPCError.storage(error) }
+            try withStorage { try history.clearAll() }
             return .object([:])
         case "excluded.list": return try listExclusions()
         case "excluded.add": return try excludeItem(params, scan: requiredSession(params))
@@ -355,13 +385,23 @@ actor SidecarServer {
             guard params.isEmpty else { throw RPCError.invalidParams }
             reloadPluginCatalog()
             return pluginsListPayload()
-        case "customDirs.list": return try .object(["directories": .model(withStorage { try directories.loadChecked() })])
-        case "customDirs.validate": return try validateDirectory(params)
-        case "customDirs.add": return try addDirectory(params)
-        case "customDirs.remove":
-            let id = try requiredUUID("id", in: params)
-            do { _ = try directories.remove(id: id) } catch { throw RPCError.storage(error) }
-            return .object([:])
+        case "inventory.list":
+            guard params.isEmpty else { throw RPCError.invalidParams }
+            return await listInventory()
+        case "inventory.resolvePath":
+            return try resolveInventoryPath(params)
+        case "inventory.preview":
+            return try previewInventoryCleanup(params)
+        case "inventory.execute":
+            return try executeInventoryCleanup(params)
+        case "devCache.scan":
+            return try await scanDevCaches(params)
+        case "devCache.preview":
+            return try await previewDevCacheCleanup(params)
+        case "devCache.execute":
+            return try await executeDevCacheCleanup(params)
+        case "devCache.resolvePath":
+            return try resolveDevCachePath(params)
         case "repoRoots.list":
             guard params.isEmpty else { throw RPCError.invalidParams }
             return try listRepoRoots()
@@ -466,6 +506,30 @@ actor SidecarServer {
             )
         }
         uninstallPreview = nil
+        inventoryPreview = nil
+        clearInventoryState()
+    }
+
+    private func clearInventoryState() {
+        inventorySnapshot = nil
+        inventoryPathsByID = [:]
+        inventorySources = []
+        inventoryCleaner = nil
+    }
+
+    private func appendHistory(
+        result: CleanupResult,
+        kind: CleanupOperationKind = .cleanup,
+        to reply: inout [String: RPCValue]
+    ) {
+        do {
+            if let record = try history.record(result: result, kind: kind) {
+                reply["historyRecord"] = try .model(record)
+            }
+        } catch {
+            // Cleanup already happened. Preserve its result so the client cannot retry the same operation.
+            reply["historyError"] = RPCError.storage(error).value
+        }
     }
 
     private func setPluginEnabled(_ params: [String: RPCValue]) throws -> RPCValue {
@@ -508,12 +572,10 @@ actor SidecarServer {
     private func startScan() throws -> RPCValue {
         guard scanTask == nil else { throw RPCError.scanInProgress }
         let id = UUID().uuidString
-        let customDirectories = try withStorage { try directories.loadChecked() }
         let configuredRepoRoots = try withStorage { try repoRoots.loadChecked() }
         // Apply project rules in Session so their rows and snapshots can be restored without rescanning.
         let excludedItems = try withStorage { try exclusions.loadChecked() }.filter { $0.isProject != true }
         let scanner = self.scanner
-        let platform = self.platform
         let progress = AsyncStream<ScanProgressEvent>.makeStream(bufferingPolicy: .bufferingNewest(1))
         let relay = Task { [weak self] in
             for await event in progress.stream { await self?.sendProgress(event, scanID: id) }
@@ -523,7 +585,7 @@ actor SidecarServer {
         activeScanCancelFlag = cancelFlag
         lastProgressAt = nil
         session = nil
-        cachedQuery = nil
+        cachedQueries.removeAll()
         replaceSelection([])
         preview = nil
         uninstallPreview = nil
@@ -535,7 +597,6 @@ actor SidecarServer {
             let (report, snapshots): (ScanReport, [String: FileCleanupSnapshot]) = await withCheckedContinuation { continuation in
                 DispatchQueue.global(qos: .utility).async {
                     let report = scanner.scan(
-                        customDirectories: customDirectories,
                         repoRoots: configuredRepoRoots,
                         excludedItems: excludedItems,
                         now: nil,
@@ -547,11 +608,18 @@ actor SidecarServer {
                         isCancelled: isCancelled
                     )
                     var snapshots: [String: FileCleanupSnapshot] = [:]
-                    if !isCancelled() {
-                        for item in report.allDisplayedItems where item.hardProtectionReason == nil {
-                            if isCancelled() { break }
-                            snapshots[item.id] = item.cleanupSnapshot ?? FileCleanupSnapshot.capture(at: item.url, platform: platform)
+                    var missingSnapshots = 0
+                    for item in report.allDisplayedItems where item.hardProtectionReason == nil {
+                        if isCancelled() { break }
+                        // A failed scan-time capture cannot authorize cleanup from a newer filesystem state.
+                        if let captured = item.cleanupSnapshot {
+                            snapshots[item.id] = captured
+                        } else {
+                            missingSnapshots += 1
                         }
+                    }
+                    if missingSnapshots > 0 && !isCancelled() {
+                        SidecarRuntime.writeDiagnostic("aicleaner-core: SCAN_SNAPSHOT_MISSING \(missingSnapshots) item(s)")
                     }
                     continuation.resume(returning: (report, snapshots))
                 }
@@ -589,7 +657,7 @@ actor SidecarServer {
                 let next = Session(id: id, report: report, snapshots: snapshots, protectedPaths: paths,
                                    protectedProjectSpaces: projectSpaces, excludedItems: excludedItems, platform: platform)
                 session = next
-                cachedQuery = nil
+                cachedQueries.removeAll()
                 reportRevision += 1
                 params["status"] = .string("completed")
                 params["summary"] = RPCWire.summary(next.report, platform: platform)
@@ -607,6 +675,24 @@ actor SidecarServer {
         if let session, session.id == id { return session }
         if activeScanID == id { throw RPCError.scanNotReady }
         throw RPCError.scanNotFound
+    }
+
+    private func rejectUnknownFields(in params: [String: RPCValue], allowing names: Set<String>) throws {
+        guard params.keys.allSatisfy(names.contains) else { throw RPCError.invalidParams }
+    }
+
+    private func validateQueryObjects(in params: [String: RPCValue]) throws {
+        if let value = params["scope"], value != .null {
+            guard let scope = value.object else { throw RPCError.invalidParams }
+            try rejectUnknownFields(in: scope, allowing: ["kind", "clientId", "projectId"])
+        }
+        if let value = params["filter"], value != .null {
+            guard let filter = value.object else { throw RPCError.invalidParams }
+            try rejectUnknownFields(in: filter, allowing: [
+                "search", "category", "recommendation", "age", "matchingRuleIds", "matchingClientIds",
+                "matchingCategories", "matchingRecommendations", "matchRecentlyModified"
+            ])
+        }
     }
 
     private func scopedItems(_ params: [String: RPCValue], scan: Session, project: ProjectScope? = nil) throws -> ScopedItems {
@@ -692,9 +778,12 @@ actor SidecarServer {
             groupBy: groupBy
         )
 
+        // The cutoff for an age filter can change while the report stays open.
+        let age = params["filter"]?.object?["age"]
+        let cacheable = age == nil || age == .null || age == .string("all")
         let resolved: CachedQuery
-        if let cachedQuery, cachedQuery.key == cacheKey {
-            resolved = cachedQuery
+        if cacheable, let index = cachedQueries.firstIndex(where: { $0.key == cacheKey }) {
+            resolved = cachedQueries.remove(at: index)
         } else {
             let scoped = try scopedItems(params, scan: scan, project: project)
             let items = scoped.isProjectSpaceScope ? scoped.filtered : sort.sorting(scoped.filtered)
@@ -707,14 +796,15 @@ actor SidecarServer {
                 : (projectBuckets?.sections.flatMap(\.items) ?? buckets.sections.flatMap(\.items))
             resolved = CachedQuery(
                 key: cacheKey,
-                total: items.count,
-                isProjectScope: scoped.isProjectScope,
-                isProjectSpaceScope: scoped.isProjectSpaceScope,
+                scoped: scoped,
                 buckets: buckets,
                 projectBuckets: projectBuckets,
                 orderedItems: orderedItems
             )
-            self.cachedQuery = resolved
+        }
+        if cacheable {
+            cachedQueries.append(resolved)
+            if cachedQueries.count > 4 { cachedQueries.removeFirst() }
         }
 
         let selectedIDs = self.selectedIDs
@@ -729,7 +819,13 @@ actor SidecarServer {
             let bulkIDs = section.items.lazy.filter(\.isBulkSelectable).map(\.id)
             let isAllBulkSelected = section.bulkSelectableCount > 0 && bulkIDs.allSatisfy(selectedIDs.contains)
             let path = section.project.workspacePath
-            let isProtected = path.map(scan.protectedPaths.contains) ?? false
+            let isProtectedSpace = section.items.contains { item in
+                guard let spaceID = scan.report.projectSpaceIndex.project(forItemID: item.id), spaceID != .unidentified else {
+                    return false
+                }
+                return scan.protectedProjectSpaces[spaceID.wireValue] != nil
+            }
+            let isProtected = (path.map(scan.protectedPaths.contains) ?? false) || isProtectedSpace
             var fields: [String: RPCValue] = [
                 "projectId": .string(projectID(section.project)),
                 "name": .string(section.project.name),
@@ -746,15 +842,15 @@ actor SidecarServer {
         }
         let page = resolved.orderedItems.dropFirst(min(offset, resolved.orderedItems.count)).prefix(limit)
         let rows = Array(page.map { item in
-            let kind = resolved.isProjectSpaceScope ? scan.report.projectSpaceIndex.kind(forItemID: item.id) : nil
+            let kind = resolved.scoped.isProjectSpaceScope ? scan.report.projectSpaceIndex.kind(forItemID: item.id) : nil
             let row = RPCWire.item(item, selected: selectedIDs, projectSpaceKind: kind)
-            guard resolved.isProjectScope, var fields = row.object else { return row }
+            guard resolved.scoped.isProjectScope, var fields = row.object else { return row }
             let artifacts = scan.catalog.artifacts(for: item).compactMap { scan.itemsByID[$0.id] }
             fields["artifacts"] = .array(artifacts.map { RPCWire.item($0, selected: selectedIDs) })
             return .object(fields)
         })
         var reply: [String: RPCValue] = [
-            "reportRevision": .count(reportRevision), "total": .count(resolved.total),
+            "reportRevision": .count(reportRevision), "total": .count(resolved.scoped.filtered.count),
             "groups": .array(groups), "items": .array(rows)
         ]
         if let projectGroupsPayload {
@@ -769,7 +865,12 @@ actor SidecarServer {
             replaceSelection([])
             return selectionResult(scan)
         }
-        let scope = try scopedItems(params, scan: scan)
+        let cached = cachedQueries.last { entry in
+            let key = entry.key
+            return key.scanID == scan.id && key.reportRevision == reportRevision && key.projectID == nil
+                && key.scope == params["scope"] && key.filter == params["filter"]
+        }
+        let scope = try cached?.scoped ?? scopedItems(params, scan: scan)
         if scope.isProjectSpaceScope {
             guard op == "toggle" else { throw RPCError.invalidParams }
             let ids = try requiredIDs("itemIds", in: params)
@@ -872,19 +973,15 @@ actor SidecarServer {
         let result = cleaner.trash(items: preview.summary.items, allowNotRecommendedOverride: acknowledged,
                                    projectCatalog: scan.catalog, projectSpaceIndex: scan.rawReport.projectSpaceIndex,
                                    projectProtectionStore: projectProtection,
-                                   verifyProjectSelection: true, scannedSnapshots: scan.snapshots)
+                                   verifyProjectSelection: true, scannedSnapshots: scan.snapshots,
+                                   excludedItemStore: exclusions)
         if !result.trashedItems.isEmpty {
             let report = scan.rawReport.removing(trashedRecords: result.trashedItems)
             refreshSession(scan, report: report, protectedPaths: protectedPaths,
                            protectedProjectSpaces: protectedProjectSpaces, excludedItems: excludedItems)
         }
         var reply: [String: RPCValue] = ["result": RPCWire.cleanup(result), "reportRevision": .count(reportRevision)]
-        do {
-            if let record = try history.record(result: result) { reply["historyRecord"] = try .model(record) }
-        } catch {
-            // Cleanup already happened. Preserve its result so the client cannot retry the same operation.
-            reply["historyError"] = RPCError.storage(error).value
-        }
+        appendHistory(result: result, to: &reply)
         return .object(reply)
     }
 
@@ -941,14 +1038,7 @@ actor SidecarServer {
             "result": RPCWire.uninstallResult(result),
             "reportRevision": .count(reportRevision)
         ]
-        do {
-            if let record = try history.record(result: cleanupResult, kind: .uninstall) {
-                reply["historyRecord"] = try .model(record)
-            }
-        } catch {
-            // Uninstall already happened. Preserve its result so the client cannot retry the same operation.
-            reply["historyError"] = RPCError.storage(error).value
-        }
+        appendHistory(result: cleanupResult, kind: .uninstall, to: &reply)
         return .object(reply)
     }
 
@@ -1169,7 +1259,7 @@ actor SidecarServer {
         let next = Session(id: scan.id, report: report, snapshots: scan.snapshots, protectedPaths: protectedPaths,
                            protectedProjectSpaces: protectedProjectSpaces, excludedItems: excludedItems, platform: platform)
         session = next
-        cachedQuery = nil
+        cachedQueries.removeAll()
         reportRevision += 1
         preview = nil
         replaceSelection(selectedIDs.filter { id in
@@ -1177,43 +1267,6 @@ actor SidecarServer {
             return item.hardProtectionReason == nil
         })
         return next
-    }
-
-    private func validateDirectory(_ params: [String: RPCValue]) throws -> RPCValue {
-        let url = try directoryURL(params)
-        let decision = scanner.safetyGuard.validateCustomDirectoryRoot(url)
-        if let reason = decision.blockReason {
-            var payload: [String: RPCValue] = ["allowed": .bool(false), "reason": .string(reason)]
-            if let localized = decision.localizedReason {
-                payload["reasonMessage"] = RPCWire.localizedMessage(localized)
-            }
-            return .object(payload)
-        }
-        guard (try? platform.identity(at: url))?.kind == .directory else {
-            return .object([
-                "allowed": .bool(false),
-                "reason": .string("目录不存在或不可读取"),
-                "reasonMessage": RPCWire.localizedMessage(LocalizedMessage(key: "core.customDir.missingOrUnreadable"))
-            ])
-        }
-        return .object(["allowed": .bool(true)])
-    }
-
-    private func addDirectory(_ params: [String: RPCValue]) throws -> RPCValue {
-        let url = try directoryURL(params)
-        let title = try optionalString("displayName", in: params)
-        let category: ScanCategory = try optionalEnum("category", in: params) ?? .custom
-        let mode: ScanTargetMode = try optionalEnum("mode", in: params) ?? .children
-        do {
-            return try .object(["directory": .model(directories.add(url: url, displayName: title, category: category, mode: mode))])
-        } catch CustomDirectoryError.protectedPath(let reason) {
-            let decision = scanner.safetyGuard.validateCustomDirectoryRoot(url)
-            throw safetyBlocked(reason, localized: decision.localizedReason)
-        } catch let error as CustomDirectoryError {
-            throw RPCError(-32011, "Invalid path", name: "INVALID_PATH", reason: error.description, localizedMessage: error.localizedMessage())
-        } catch {
-            throw RPCError.storage(error)
-        }
     }
 
     private func listRepoRoots() throws -> RPCValue {
@@ -1264,6 +1317,281 @@ actor SidecarServer {
         let id = try requiredUUID("id", in: params)
         let remaining = try withStorage { try repoRoots.remove(id: id) }
         return try .object(["roots": .model(remaining)])
+    }
+
+    private func listInventory() async -> RPCValue {
+        inventoryPreview = nil
+        let platform = self.platform
+        let safetyGuard = scanner.safetyGuard
+        let disabledBuiltInIDs = Set((try? settings.load().disabledBuiltInClientIds) ?? [])
+        let plugins = pluginSnapshots
+        let launcher = commandLauncher
+
+        let (resolved, enrichedScan, mcpServers) = await Task.detached(priority: .userInitiated) {
+            let resolved = InventorySourceCatalog.resolve(
+                platform: platform,
+                safetyGuard: safetyGuard,
+                disabledBuiltInIDs: disabledBuiltInIDs,
+                plugins: plugins
+            )
+            let scan = SkillInventoryScanner.scan(
+                sources: resolved.accepted,
+                platform: platform,
+                safetyGuard: safetyGuard
+            )
+
+            // M2: MCP 配置解析 → 健康判定；Skill 依赖检查。两者共用同一个 launcher 与 10 秒总预算。
+            var mcpSourceStatuses: [String: InventorySourceStatus] = [:]
+            var pendingMCPServers: [MCPServerEntry] = []
+            for source in resolved.accepted where source.kind == .mcpConfig {
+                let output = MCPSConfigReader.read(source: source, platform: platform)
+                mcpSourceStatuses[source.sourceID] = output.status
+                pendingMCPServers.append(contentsOf: output.servers)
+            }
+            let probeStart = Date()
+            let mcpServers = MCPHealthEvaluator.evaluate(
+                entries: pendingMCPServers,
+                platform: platform,
+                launcher: launcher
+            )
+            let remainingProbeBudget = max(0, MCPHealthEvaluator.totalBudget - Date().timeIntervalSince(probeStart))
+            let entitiesWithDeps = SkillDependencyChecker.check(
+                entities: scan.entities,
+                requiresBinsByEntryID: scan.requiresBinsByEntryID,
+                platform: platform,
+                launcher: launcher,
+                budget: remainingProbeBudget
+            )
+            var mergedSourceStatuses = scan.sourceStatuses
+            for (sourceID, status) in mcpSourceStatuses {
+                mergedSourceStatuses[sourceID] = status
+            }
+            let enrichedScan = SkillScanOutput(
+                entities: entitiesWithDeps,
+                unlinkedMounts: scan.unlinkedMounts,
+                sourceStatuses: mergedSourceStatuses,
+                requiresBinsByEntryID: scan.requiresBinsByEntryID
+            )
+            return (resolved, enrichedScan, mcpServers)
+        }.value
+
+        inventoryPreview = nil
+        inventoryRevision += 1
+        let snapshot = SkillDedupePlanner.plan(
+            scan: enrichedScan,
+            sources: resolved.accepted,
+            platform: platform.platform,
+            keepRule: .keepAgents,
+            rejectedSources: resolved.rejected,
+            revision: inventoryRevision,
+            generatedAt: Date(),
+            mcpServers: mcpServers
+        )
+
+        var pathsByID: [String: String] = [:]
+        for source in snapshot.sources {
+            pathsByID[source.sourceID] = PlatformPath.fileSystemPath(for: URL(fileURLWithPath: source.path))
+        }
+        for entity in snapshot.skillEntities {
+            pathsByID[entity.entryID] = PlatformPath.fileSystemPath(for: URL(fileURLWithPath: entity.path))
+            for mount in entity.mounts {
+                pathsByID[mount.entryID] = PlatformPath.fileSystemPath(for: URL(fileURLWithPath: mount.path))
+            }
+        }
+        for unlinked in snapshot.unlinkedMounts {
+            pathsByID[unlinked.entryID] = PlatformPath.fileSystemPath(for: URL(fileURLWithPath: unlinked.path))
+        }
+        for server in snapshot.mcpServers {
+            pathsByID[server.entryID] = PlatformPath.fileSystemPath(for: URL(fileURLWithPath: server.configPath))
+        }
+
+        inventorySnapshot = snapshot
+        inventoryPathsByID = pathsByID
+        inventorySources = resolved.accepted
+        let inventoryGuard = safetyGuard.withSkillMountRoots(
+            SafetyGuard.skillMountRootKeys(from: resolved.accepted, platform: platform)
+        )
+        inventoryCleaner = InventoryCleaner(
+            platform: platform,
+            safetyGuard: inventoryGuard,
+            trashCleaner: TrashCleaner(platform: platform, safetyGuard: inventoryGuard)
+        )
+        return RPCWire.inventorySnapshot(snapshot)
+    }
+
+    private func resolveInventoryPath(_ params: [String: RPCValue]) throws -> RPCValue {
+        guard Set(params.keys) == ["entryId"] else { throw RPCError.invalidParams }
+        let entryID = try requiredString("entryId", in: params)
+        guard let path = inventoryPathsByID[entryID] else { throw RPCError.invalidParams }
+        return .object(["path": .string(path)])
+    }
+
+    private func previewInventoryCleanup(_ params: [String: RPCValue]) throws -> RPCValue {
+        guard Set(params.keys) == ["entryIds"] else { throw RPCError.invalidParams }
+        guard case .array(let rawIDs) = params["entryIds"] else { throw RPCError.invalidParams }
+        let entryIDs = rawIDs.compactMap { value -> String? in
+            if case .string(let id) = value { return id } else { return nil }
+        }
+        guard entryIDs.count == rawIDs.count, (1...200).contains(entryIDs.count) else { throw RPCError.invalidParams }
+        guard let snapshot = inventorySnapshot, let cleaner = inventoryCleaner else { throw RPCError.invalidParams }
+
+        let sources = inventorySources
+        let prepared: PreparedInventoryCleanup
+        do {
+            prepared = try cleaner.preview(entryIDs: entryIDs, snapshot: snapshot, sources: sources)
+        } catch InventoryCleanerError.invalidEntryIDs {
+            throw RPCError.invalidParams
+        }
+        inventoryPreview = InventoryPreview(token: prepared.token, prepared: prepared, sources: sources, cleaner: cleaner)
+        return .object([
+            "token": .string(prepared.token),
+            "revision": .count(prepared.revision),
+            "plan": RPCWire.inventoryCleanupPlan(prepared.plan),
+            "totalBytes": .integer(prepared.plan.totalBytes)
+        ])
+    }
+
+    private func executeInventoryCleanup(_ params: [String: RPCValue]) throws -> RPCValue {
+        guard Set(params.keys) == ["token"] else { throw RPCError.invalidParams }
+        let token = try requiredString("token", in: params)
+        guard let current = inventoryPreview, current.token == token,
+              let snapshot = inventorySnapshot, snapshot.revision == current.prepared.revision else {
+            throw RPCError.invalidConfirmation
+        }
+        inventoryPreview = nil // single-use: cleared on success AND failure
+
+        let result: CleanupResult
+        do {
+            result = try current.cleaner.execute(current.prepared, snapshot: snapshot, sources: current.sources)
+        } catch InventoryCleanerError.premiseFailed(let reason, let message) {
+            throw RPCError(
+                RPCError.invalidConfirmation.code,
+                reason,
+                name: RPCError.invalidConfirmation.name,
+                reason: reason,
+                localizedMessage: message
+            )
+        }
+        if !result.trashedItems.isEmpty {
+            clearInventoryState()
+            inventoryRevision += 1
+        }
+        var reply: [String: RPCValue] = ["result": RPCWire.cleanup(result)]
+        appendHistory(result: result, to: &reply)
+        return .object(reply)
+    }
+
+    private func makeDevCacheScanner() -> DevCacheScanner {
+        DevCacheScanner(
+            platform: platform,
+            safetyGuard: scanner.safetyGuard,
+            repoRootStore: repoRoots,
+            projectProtectionStore: projectProtection,
+            launcher: commandLauncher
+        )
+    }
+
+    private func makeDevCacheCleaner() -> DevCacheCleaner {
+        let devCacheScanner = makeDevCacheScanner()
+        return DevCacheCleaner(
+            platform: platform,
+            scanner: devCacheScanner,
+            safetyGuard: scanner.safetyGuard,
+            launcher: commandLauncher,
+            projectProtectionStore: projectProtection,
+            historyStore: history
+        )
+    }
+
+    private func requiredDevCacheItemIDs(in params: [String: RPCValue]) throws -> [String] {
+        guard case .array(let rawIDs) = params["itemIDs"],
+              (1...200).contains(rawIDs.count) else {
+            throw RPCError.invalidParams
+        }
+        var itemIDs: [String] = []
+        itemIDs.reserveCapacity(rawIDs.count)
+        for value in rawIDs {
+            guard let id = value.string, !id.isEmpty else {
+                throw RPCError.invalidParams
+            }
+            itemIDs.append(id)
+        }
+        return itemIDs
+    }
+
+    private func scanDevCaches(_ params: [String: RPCValue]) async throws -> RPCValue {
+        try rejectUnknownFields(in: params, allowing: ["forceRefresh"])
+        let forceRefresh: Bool
+        if let value = params["forceRefresh"] {
+            guard let flag = value.bool else { throw RPCError.invalidParams }
+            forceRefresh = flag
+        } else {
+            forceRefresh = false
+        }
+
+        if !forceRefresh, let cached = latestDevCacheSnapshot {
+            return try .model(cached.snapshot)
+        }
+
+        let devCacheScanner = makeDevCacheScanner()
+        let scanned = await Task.detached(priority: .userInitiated) {
+            devCacheScanner.scan()
+        }.value
+        latestDevCacheSnapshot = scanned
+        return try .model(scanned.snapshot)
+    }
+
+    private func previewDevCacheCleanup(_ params: [String: RPCValue]) async throws -> RPCValue {
+        guard Set(params.keys) == ["snapshotID", "itemIDs"] else { throw RPCError.invalidParams }
+        let snapshotID = try requiredString("snapshotID", in: params)
+        let itemIDs = try requiredDevCacheItemIDs(in: params)
+        guard let snapshot = latestDevCacheSnapshot, snapshot.snapshot.snapshotID == snapshotID else {
+            throw RPCError.invalidParams
+        }
+
+        let devCacheCleaner = makeDevCacheCleaner()
+        let previewResult: DevCachePreviewResult
+        do {
+            previewResult = try await Task.detached(priority: .userInitiated) {
+                try devCacheCleaner.preview(snapshot: snapshot, itemIDs: itemIDs)
+            }.value
+        } catch DevCacheCleanerError.unknownSnapshot, DevCacheCleanerError.invalidItemIDs {
+            throw RPCError.invalidParams
+        }
+        return try .model(previewResult)
+    }
+
+    private func executeDevCacheCleanup(_ params: [String: RPCValue]) async throws -> RPCValue {
+        guard Set(params.keys) == ["snapshotID", "itemIDs"] else { throw RPCError.invalidParams }
+        let snapshotID = try requiredString("snapshotID", in: params)
+        let itemIDs = try requiredDevCacheItemIDs(in: params)
+        guard let snapshot = latestDevCacheSnapshot, snapshot.snapshot.snapshotID == snapshotID else {
+            throw RPCError.invalidParams
+        }
+
+        let devCacheCleaner = makeDevCacheCleaner()
+        let outcome: (result: DevCacheExecuteResult, refreshed: DevCacheScannedSnapshot)
+        do {
+            outcome = try await Task.detached(priority: .userInitiated) {
+                try devCacheCleaner.execute(snapshot: snapshot, itemIDs: itemIDs)
+            }.value
+        } catch DevCacheCleanerError.unknownSnapshot, DevCacheCleanerError.invalidItemIDs {
+            throw RPCError.invalidParams
+        }
+        latestDevCacheSnapshot = outcome.refreshed
+        return try .model(outcome.result)
+    }
+
+    private func resolveDevCachePath(_ params: [String: RPCValue]) throws -> RPCValue {
+        guard Set(params.keys) == ["snapshotID", "itemID"] else { throw RPCError.invalidParams }
+        let snapshotID = try requiredString("snapshotID", in: params)
+        let itemID = try requiredString("itemID", in: params)
+        guard let snapshot = latestDevCacheSnapshot,
+              snapshot.snapshot.snapshotID == snapshotID,
+              let entry = snapshot.entriesByID[itemID] else {
+            throw RPCError.invalidParams
+        }
+        return .object(["path": .string(PlatformPath.fileSystemPath(for: entry.candidate.cacheURL))])
     }
 
     private func directoryURL(_ params: [String: RPCValue]) throws -> URL {

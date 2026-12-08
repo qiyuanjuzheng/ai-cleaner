@@ -54,20 +54,23 @@ public struct SystemProcessLauncher: ProcessLaunching {
 
         let outBuffer = CoreLock(initialState: Data())
         let errBuffer = CoreLock(initialState: Data())
-        func attach(_ pipe: Pipe, _ buffer: CoreLock<Data>) {
+        func attach(_ pipe: Pipe, _ buffer: CoreLock<Data>) -> DispatchSemaphore {
+            let drained = DispatchSemaphore(value: 0)
             pipe.fileHandleForReading.readabilityHandler = { handle in
                 let chunk = handle.availableData
                 if chunk.isEmpty {
                     handle.readabilityHandler = nil
+                    drained.signal()
                     return
                 }
                 buffer.withLock { data in
                     if data.count < outputLimit { data.append(chunk.prefix(outputLimit - data.count)) }
                 }
             }
+            return drained
         }
-        attach(stdout, outBuffer)
-        attach(stderr, errBuffer)
+        let stdoutDrained = attach(stdout, outBuffer)
+        let stderrDrained = attach(stderr, errBuffer)
 
         let finished = DispatchSemaphore(value: 0)
         process.terminationHandler = { _ in finished.signal() }
@@ -90,8 +93,10 @@ public struct SystemProcessLauncher: ProcessLaunching {
                 _ = finished.wait(timeout: .now() + 2)
             }
         }
-        // 给读取回调一点时间排空管道尾部输出。
-        Thread.sleep(forTimeInterval: 0.05)
+        // 后代进程可能仍持有管道写端，所以两根管道共享一个有界的 EOF 等待时间。
+        let drainDeadline = DispatchTime.now() + .milliseconds(50)
+        _ = stdoutDrained.wait(timeout: drainDeadline)
+        _ = stderrDrained.wait(timeout: drainDeadline)
         stdout.fileHandleForReading.readabilityHandler = nil
         stderr.fileHandleForReading.readabilityHandler = nil
 

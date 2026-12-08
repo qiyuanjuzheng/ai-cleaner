@@ -1,8 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { AlertTriangle, X } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { AppExtensions, AppSelection } from './appExtensions';
-import { AddCustomDirectoryModal } from './components/AddCustomDirectoryModal';
 import { AuroraBackdrop } from './components/AuroraBackdrop';
 import { BottomActionBar } from './components/BottomActionBar';
 import { resolveCelebration } from './components/CelebrationBurst';
@@ -13,8 +12,8 @@ import { SeasonalInvitationDialog } from './components/SeasonalInvitationDialog'
 import { Sidebar } from './components/Sidebar';
 import { Toolbar } from './components/Toolbar';
 import { TrashConfirmationModal } from './components/TrashConfirmationModal';
-import { UninstallDialog } from './components/UninstallDialog';
-import { UpdateModal, type UpdateAvailableResult, type UpdateCheckStatus } from './components/UpdateModal';
+import { ToastProvider, useToast } from './components/ToastNotice';
+import type { UpdateAvailableResult, UpdateCheckStatus } from './components/UpdateModal';
 import {
   DEFAULT_LANGUAGE_PREFERENCE,
   LocaleProvider,
@@ -33,6 +32,7 @@ import {
   type RegistryFetchResponse,
 } from './lib/pluginHost';
 import { matchShortcutEvent } from './lib/shortcuts';
+import { resolveToolbarRefresh } from './lib/toolbarRefresh';
 import {
   accentColorForToken,
   clientAccentById,
@@ -48,6 +48,7 @@ import {
 } from './lib/themeController';
 import { DEFAULT_THEME_ID, type ThemeState } from './lib/themeState';
 import { themeDefinitionForKey, themeOptionLabel, type ThemeChoice } from './lib/themes';
+import { useInventory } from './lib/useInventory';
 import { useWindowVisibility } from './lib/useWindowVisibility';
 import {
   applyItemToggle,
@@ -56,14 +57,16 @@ import {
   ITEMS_PAGE_SIZE,
   type ItemPage,
 } from './lib/virtualRows';
-import { CoreClient, CoreRpcError, ScanNotFoundError } from './rpc/client';
+import { CoreClient, CoreRpcError, isTauriRuntime, ScanNotFoundError } from './rpc/client';
 import type {
   BuiltInClientPackDTO,
   CleanableItemDTO,
   CleanupHistoryRecordDTO,
   CleanupResultDTO,
   ClientSummaryDTO,
-  CustomScanDirectoryDTO,
+  DevCacheExecuteResultDTO,
+  DevCachePreviewResultDTO,
+  DevCacheSnapshotDTO,
   DiskCapacityDTO,
   ExcludedItemRecordDTO,
   FilterDTO,
@@ -78,20 +81,22 @@ import type {
   ProjectSpaceSummaryDTO,
   RepoRootDTO,
   ReportSummaryDTO,
-  ScanCategory,
   ScanProgressNotification,
-  ScanTargetMode,
   ScopeDTO,
   SelectionSummaryDTO,
   TrashPreviewResponse,
 } from './rpc/types';
-import { CleanupHistoryView } from './views/CleanupHistoryView';
-import { ExcludedItemsView } from './views/ExcludedItemsView';
 import { ItemListView } from './views/ItemListView';
-import { PluginsView } from './views/PluginsView';
-import { ProjectSessionsView } from './views/ProjectSessionsView';
-import { ProjectSpaceView } from './views/ProjectSpaceView';
-import { WorktreesView } from './views/WorktreesView';
+
+const CleanupHistoryView = lazy(() => import('./views/CleanupHistoryView').then((module) => ({ default: module.CleanupHistoryView })));
+const DevCacheView = lazy(() => import('./views/DevCacheView').then((module) => ({ default: module.DevCacheView })));
+const ExcludedItemsView = lazy(() => import('./views/ExcludedItemsView').then((module) => ({ default: module.ExcludedItemsView })));
+const InventoryView = lazy(() => import('./views/InventoryView').then((module) => ({ default: module.InventoryView })));
+const PluginsView = lazy(() => import('./views/PluginsView').then((module) => ({ default: module.PluginsView })));
+const ProjectSpaceView = lazy(() => import('./views/ProjectSpaceView').then((module) => ({ default: module.ProjectSpaceView })));
+const WorktreesView = lazy(() => import('./views/WorktreesView').then((module) => ({ default: module.WorktreesView })));
+const UninstallDialog = lazy(() => import('./components/UninstallDialog').then((module) => ({ default: module.UninstallDialog })));
+const UpdateModal = lazy(() => import('./components/UpdateModal').then((module) => ({ default: module.UpdateModal })));
 
 const OVERVIEW_SELECTION = { kind: 'allClients' } as const;
 
@@ -130,10 +135,6 @@ function readSystemDark(): boolean {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
     ? window.matchMedia(SYSTEM_DARK_QUERY).matches
     : false;
-}
-
-function isTauriRuntime(): boolean {
-  return typeof window !== 'undefined' && typeof window.__TAURI_INTERNALS__ !== 'undefined';
 }
 
 /** 矩形中心（视口坐标），作为主题过渡的原点。 */
@@ -189,7 +190,9 @@ export function App({ client, boot, extensions }: AppProps) {
         lateSettings={bootSettings.lateSettings}
         seasonalPromptYear={bootSettings.seasonalPromptYear}
       >
-        <AppContent core={core} initialPlatform={boot?.platform ?? null} extensions={extensions} />
+        <ToastProvider>
+          <AppContent core={core} initialPlatform={boot?.platform ?? null} extensions={extensions} />
+        </ToastProvider>
       </ThemeProvider>
     </LocaleProvider>
   );
@@ -204,6 +207,7 @@ interface AppContentProps {
 function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   const { locale, t, localizeItem, localizeError } = useI18n();
   const theme = useThemeController();
+  const toast = useToast();
   // 窗口隐藏时在根元素设置 data-window-hidden，暂停循环与装饰动画（需求 6.14、9.16）。
   useWindowVisibility();
   const { selectTheme } = theme;
@@ -226,7 +230,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   const [isUpdating, setIsUpdating] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateAvailableResult | null>(null);
   const [isInstallingUpdate, setIsInstallingUpdate] = useState(false);
-  const [toastNotice, setToastNotice] = useState<string | null>(null);
 
   // Scan state
   const [scanId, setScanId] = useState<string | null>(null);
@@ -269,7 +272,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   const [historyRecords, setHistoryRecords] = useState<CleanupHistoryRecordDTO[]>([]);
   const [excludedRecords, setExcludedRecords] = useState<ExcludedItemRecordDTO[]>([]);
   const [excludedStatuses, setExcludedStatuses] = useState<Record<string, boolean>>({});
-  const [customDirs, setCustomDirs] = useState<CustomScanDirectoryDTO[]>([]);
   const [repoRoots, setRepoRoots] = useState<RepoRootDTO[]>([]);
   const [repoRootStatuses, setRepoRootStatuses] = useState<Record<string, boolean>>({});
   const [diskCapacity, setDiskCapacity] = useState<DiskCapacityDTO | null>(null);
@@ -284,6 +286,13 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   const [registryError, setRegistryError] = useState<unknown>(null);
   const [busyPluginId, setBusyPluginId] = useState<string | null>(null);
   const registryFetchedOnceRef = useRef(false);
+
+  // Dev Caches state
+  const [devCacheSnapshot, setDevCacheSnapshot] = useState<DevCacheSnapshotDTO | null>(null);
+  const [loadingDevCache, setLoadingDevCache] = useState(false);
+  const [devCacheError, setDevCacheError] = useState<string | null>(null);
+  const devCacheLoadedRef = useRef(false);
+
   const projectSpacesCacheRef = useRef<{
     scanKey: string;
     projects: ProjectSpaceSummaryDTO[];
@@ -297,7 +306,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   } | null>(null);
 
   // Modals
-  const [showingAddCustom, setShowingAddCustom] = useState(false);
   const [inspectedItem, setInspectedItem] = useState<CleanableItemDTO | null>(null);
   const [uninstallTargetClient, setUninstallTargetClient] = useState<ClientSummaryDTO | null>(null);
   // 模态框关闭时数据立即清空；保留最后的内容供退出动画期间显示。
@@ -310,12 +318,12 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     document.documentElement.dataset.platform = platform;
   }, [platform]);
 
-  const showToast = useCallback((message: string) => {
-    setToastNotice(message);
-    window.setTimeout(() => {
-      setToastNotice((prev) => (prev === message ? null : prev));
-    }, 2200);
-  }, []);
+  const showToast = useCallback(
+    (message: string, durationMs = 2200) => {
+      toast.info(message, durationMs);
+    },
+    [toast],
+  );
 
   const clearScanResults = useCallback(() => {
     scanIdRef.current = null;
@@ -343,7 +351,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
       if (scanIdRef.current !== err.scanId) return;
       clearScanResults();
       setSidebarSelection((current) =>
-        current.kind === 'client' || current.kind === 'clientProjects' ? { kind: 'allClients' } : current
+        current.kind === 'client' ? { kind: 'allClients' } : current
       );
       setErrorBanner(t('app.scanExpired'));
       return;
@@ -378,15 +386,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
       const res = await core.listExcluded();
       setExcludedRecords(res.records);
       setExcludedStatuses(res.statuses);
-    } catch (err) {
-      handleCoreError(err);
-    }
-  }, [core, handleCoreError]);
-
-  const refreshCustomDirs = useCallback(async () => {
-    try {
-      const res = await core.listCustomDirs();
-      setCustomDirs(res.directories);
     } catch (err) {
       handleCoreError(err);
     }
@@ -432,7 +431,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         nextPlugins.filter((plugin) => !plugin.enabled || plugin.status !== 'active').map((plugin) => plugin.id)
       );
       setSidebarSelection((current) => {
-        if (current.kind !== 'client' && current.kind !== 'clientProjects') return current;
+        if (current.kind !== 'client') return current;
         if (removedOrDisabledId && current.clientId === removedOrDisabledId) {
           return { kind: 'allClients' };
         }
@@ -468,6 +467,99 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     [applyPluginCatalogs, core, handleCoreError]
   );
 
+  const {
+    data: inventoryData,
+    isCached: inventoryIsCached,
+    isLoading: loadingInventory,
+    issueCount: inventoryIssueCount,
+    loadInventory,
+    refreshInventory,
+    invalidateInventory,
+  } = useInventory(core, handleCoreError);
+
+  const handleRevealInventoryItem = useCallback(
+    async (entryId: string) => {
+      if (typeof core.revealInventoryItem !== 'function') return;
+      try {
+        await core.revealInventoryItem(entryId);
+      } catch (err) {
+        handleCoreError(err);
+      }
+    },
+    [core, handleCoreError]
+  );
+
+  const loadDevCaches = useCallback(
+    async (forceRefresh: boolean) => {
+      if (typeof core.scanDevCaches !== 'function') return;
+      if (!forceRefresh && devCacheLoadedRef.current) return;
+      setLoadingDevCache(true);
+      setDevCacheError(null);
+      try {
+        const snap = await core.scanDevCaches(forceRefresh);
+        setDevCacheSnapshot(snap);
+        devCacheLoadedRef.current = true;
+      } catch (err) {
+        setDevCacheError(localizeError(err));
+      } finally {
+        setLoadingDevCache(false);
+      }
+    },
+    [core, localizeError]
+  );
+
+  const handlePreviewDevCache = useCallback(
+    async (snapshotID: string, itemIDs: string[]): Promise<DevCachePreviewResultDTO | null> => {
+      try {
+        return await core.previewDevCacheCleanup(snapshotID, itemIDs);
+      } catch (err) {
+        handleCoreError(err);
+        return null;
+      }
+    },
+    [core, handleCoreError]
+  );
+
+  const handleExecuteDevCache = useCallback(
+    async (snapshotID: string, itemIDs: string[]): Promise<DevCacheExecuteResultDTO | null> => {
+      try {
+        const res = await core.executeDevCacheCleanup(snapshotID, itemIDs);
+        setDevCacheSnapshot(res.snapshot);
+        devCacheLoadedRef.current = true;
+        void refreshHistory();
+        void refreshDiskCapacity();
+        return res;
+      } catch (err) {
+        handleCoreError(err);
+        return null;
+      }
+    },
+    [core, handleCoreError, refreshDiskCapacity, refreshHistory]
+  );
+
+  const handleRevealDevCachePath = useCallback(
+    async (snapshotID: string, itemID: string) => {
+      try {
+        await core.revealDevCacheItem(snapshotID, itemID);
+      } catch (err) {
+        handleCoreError(err);
+      }
+    },
+    [core, handleCoreError]
+  );
+
+  const handleAddDevCacheRepoRoot = useCallback(async () => {
+    try {
+      const picked = await core.transport.pickDirectory(t('worktrees.scanFolders.pickTitle'));
+      if (!picked) return;
+      await core.addRepoRoot({ path: picked });
+      await refreshRepoRoots(true);
+      await loadDevCaches(true);
+    } catch (err) {
+      handleCoreError(err);
+    }
+  }, [core, handleCoreError, loadDevCaches, refreshRepoRoots, t]);
+
   const handleRefreshRegistry = useCallback(async (forceRefresh: boolean) => {
     if (!forceRefresh && registryFetchedOnceRef.current) return;
     registryFetchedOnceRef.current = true;
@@ -502,12 +594,13 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
       if (res && Array.isArray(res.builtInClients)) {
         setBuiltInClients(res.builtInClients);
       }
+      invalidateInventory();
     } catch (err) {
       handleCoreError(err);
     } finally {
       setLoadingPlugins(false);
     }
-  }, [applyPluginCatalogs, clearSidebarIfPluginInactive, core, handleCoreError]);
+  }, [applyPluginCatalogs, clearSidebarIfPluginInactive, core, handleCoreError, invalidateInventory]);
 
   const handleTogglePluginEnabled = useCallback(
     async (id: string, enabled: boolean) => {
@@ -549,6 +642,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
           const updatedBuiltIn = res.builtInClient;
           setBuiltInClients((prev) => prev.map((c) => (c.id === id ? updatedBuiltIn : c)));
         }
+        invalidateInventory();
       } catch (err) {
         handleCoreError(err);
         throw err;
@@ -556,7 +650,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         setBusyPluginId(null);
       }
     },
-    [applyPluginCatalogs, clearSidebarIfPluginInactive, core, handleCoreError]
+    [applyPluginCatalogs, clearSidebarIfPluginInactive, core, handleCoreError, invalidateInventory]
   );
 
   const handleInstallFromRegistry = useCallback(
@@ -576,6 +670,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
             applyPluginCatalogs(res.plugins);
           }
         }
+        invalidateInventory();
       } catch (err) {
         handleCoreError(err);
         throw err;
@@ -583,7 +678,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         setBusyPluginId(null);
       }
     },
-    [applyPluginCatalogs, core, handleCoreError]
+    [applyPluginCatalogs, core, handleCoreError, invalidateInventory]
   );
 
   const handleImportLocalPlugin = useCallback(
@@ -609,6 +704,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
             applyPluginCatalogs(res.plugins);
           }
         }
+        invalidateInventory();
         return true;
       } catch (err) {
         handleCoreError(err);
@@ -617,7 +713,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         setLoadingPlugins(false);
       }
     },
-    [applyPluginCatalogs, core, handleCoreError, t]
+    [applyPluginCatalogs, core, handleCoreError, invalidateInventory, t]
   );
 
   const handleRemovePlugin = useCallback(
@@ -639,6 +735,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         } else {
           clearSidebarIfPluginInactive([], id);
         }
+        invalidateInventory();
       } catch (err) {
         handleCoreError(err);
         throw err;
@@ -646,7 +743,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         setBusyPluginId(null);
       }
     },
-    [applyPluginCatalogs, clearSidebarIfPluginInactive, core, handleCoreError]
+    [applyPluginCatalogs, clearSidebarIfPluginInactive, core, handleCoreError, invalidateInventory]
   );
 
   const refreshReportSnapshot = useCallback(
@@ -675,7 +772,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         await Promise.allSettled([
           refreshHistory(),
           refreshExcluded(),
-          refreshCustomDirs(),
           refreshRepoRoots(true),
           refreshDiskCapacity(),
           refreshPlugins(true),
@@ -693,7 +789,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   }, [
     core,
     handleCoreError,
-    refreshCustomDirs,
     refreshDiskCapacity,
     refreshExcluded,
     refreshHistory,
@@ -1240,32 +1335,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     }
   }, [core, handleCoreError, refreshExcluded, refreshReportSnapshot, scanId]);
 
-  const validateCustomDir = useCallback((path: string) => core.validateCustomDir(path), [core]);
-
-  const handleAddCustomDir = useCallback(
-    async (params: { path: string; displayName?: string; category: ScanCategory; mode: ScanTargetMode }) => {
-      await core.addCustomDir(params);
-      await refreshCustomDirs();
-      void handleStartScan();
-    },
-    [core, handleStartScan, refreshCustomDirs]
-  );
-
-  const handleRemoveCustomDir = useCallback(
-    async (id: string) => {
-      try {
-        await core.removeCustomDir(id);
-        await refreshCustomDirs();
-        if (sidebarSelection.kind === 'client' && sidebarSelection.clientId === `custom-${id}`) {
-          setSidebarSelection({ kind: 'allClients' });
-        }
-      } catch (err) {
-        handleCoreError(err);
-      }
-    },
-    [core, handleCoreError, refreshCustomDirs, sidebarSelection]
-  );
-
   const handleAddRepoRoot = useCallback(
     async (path: string) => {
       await core.addRepoRoot({ path });
@@ -1354,84 +1423,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     [showToast]
   );
 
-  const handleToggleProjectSession = useCallback(
-    async (item: CleanableItemDTO, projectId: string, showsAllClients: boolean) => {
-      if (!scanId || item.hardProtectionReason) return;
-      if (!item.selected && item.recommendation === 'notRecommended') {
-        setPendingRiskItem(item);
-        return;
-      }
-      try {
-        const scope: ScopeDTO = showsAllClients
-          ? { kind: 'all' }
-          : { kind: 'clientProjects', clientId: item.clientId, projectId };
-        const nextSel = await core.applySelection({
-          scanId,
-          op: 'toggle',
-          scope,
-          itemIds: [item.id],
-        });
-        if (scanIdRef.current === scanId) setSelectionSummary(nextSel);
-      } catch (err) {
-        if (err instanceof CoreRpcError && err.code === -32005) {
-          if (scanIdRef.current === scanId) setPendingRiskItem(item);
-        } else {
-          handleCoreError(err);
-        }
-      }
-    },
-    [core, handleCoreError, scanId]
-  );
-
-  const handleSelectAllProjectSessions = useCallback(
-    async (sessions: CleanableItemDTO[], projectId: string, showsAllClients: boolean) => {
-      if (!scanId) return;
-      try {
-        if (!showsAllClients && sidebarSelection.kind === 'clientProjects') {
-          const nextSel = await core.applySelection({
-            scanId,
-            op: 'selectAllVisible',
-            scope: { kind: 'clientProjects', clientId: sidebarSelection.clientId, projectId },
-          });
-          if (scanIdRef.current === scanId) setSelectionSummary(nextSel);
-          return;
-        }
-        const unchecked = sessions
-          .filter((s) => s.bulkSelectable && !s.hardProtectionReason && !s.selected)
-          .map((s) => s.id);
-        if (unchecked.length === 0) return;
-        let latest = selectionSummary;
-        for (let i = 0; i < unchecked.length; i += 500) {
-          if (scanIdRef.current !== scanId) return;
-          latest = await core.applySelection({
-            scanId,
-            op: 'toggle',
-            scope: { kind: 'all' },
-            itemIds: unchecked.slice(i, i + 500),
-          });
-        }
-        if (scanIdRef.current === scanId) setSelectionSummary(latest);
-      } catch (err) {
-        handleCoreError(err);
-      }
-    },
-    [core, handleCoreError, scanId, selectionSummary, sidebarSelection]
-  );
-
-  const handleToggleProjectProtection = useCallback(
-    async (projectId: string, nextProtected: boolean) => {
-      if (!scanId) return;
-      try {
-        await core.setProjectProtection(projectId, nextProtected);
-        setReportRevision((r) => r + 1);
-        await refreshReportSnapshot(scanId);
-      } catch (err) {
-        handleCoreError(err);
-      }
-    },
-    [core, handleCoreError, refreshReportSnapshot, scanId]
-  );
-
   const handleToggleProjectSpaceItem = useCallback(
     async (item: CleanableItemDTO, projectId: string) => {
       if (!scanId || item.hardProtectionReason) return;
@@ -1506,6 +1497,42 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     [core, handleCoreError, refreshReportSnapshot, scanId]
   );
 
+  const toolbarRefreshAction = useMemo(
+    () =>
+      resolveToolbarRefresh({
+        selection: sidebarSelection,
+        hasScanResults: reportSummary !== null,
+        isScanning,
+        isCleaning,
+        isUpdating,
+        loadingDevCache,
+        loadingInventory,
+        loadingPlugins,
+        platform,
+        t,
+        onStartScan: () => void handleStartScan(),
+        onRefreshDevCache: () => void loadDevCaches(true),
+        onRefreshInventory: () => void refreshInventory(),
+        onReloadPlugins: () => void handleReloadPlugins(),
+      }),
+    [
+      handleReloadPlugins,
+      handleStartScan,
+      isCleaning,
+      isScanning,
+      isUpdating,
+      loadDevCaches,
+      loadingDevCache,
+      loadingInventory,
+      loadingPlugins,
+      platform,
+      refreshInventory,
+      reportSummary,
+      sidebarSelection,
+      t,
+    ],
+  );
+
   // Unified menu & keyboard shortcut dispatch
   const handleMenuAction = useCallback(
     (action: MenuActionId) => {
@@ -1514,10 +1541,11 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
           void handleCheckUpdates();
           break;
         case 'scan.start':
-          void handleStartScan();
-          break;
-        case 'customDirs.openAdd':
-          setShowingAddCustom(true);
+          if (toolbarRefreshAction) {
+            if (!toolbarRefreshAction.disabled) toolbarRefreshAction.onRefresh();
+          } else {
+            void handleStartScan();
+          }
           break;
         case 'nav.history':
           setSidebarSelection({ kind: 'history' });
@@ -1539,7 +1567,14 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
           break;
       }
     },
-    [handleApplySelectionOp, handleCheckUpdates, handleStartScan, isListPage]
+    [
+      handleApplySelectionOp,
+      handleCheckUpdates,
+      handleStartScan,
+      isListPage,
+      sidebarSelection.kind,
+      toolbarRefreshAction,
+    ]
   );
 
   useEffect(() => core.transport.onMenuAction(handleMenuAction), [core, handleMenuAction]);
@@ -1558,7 +1593,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
 
   // Derived display values
   const activeClient = useMemo(() => {
-    if (sidebarSelection.kind === 'client' || sidebarSelection.kind === 'clientProjects') {
+    if (sidebarSelection.kind === 'client') {
       return clients.find((c) => c.id === sidebarSelection.clientId) ?? null;
     }
     return null;
@@ -1595,6 +1630,8 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
 
   const activeAccent = useMemo(() => {
     if (sidebarSelection.kind === 'projectSpace' || sidebarSelection.kind === 'worktrees') return 'var(--cat-sessions)';
+    if (sidebarSelection.kind === 'inventory') return 'var(--chart-4)';
+    if (sidebarSelection.kind === 'devCache') return 'var(--chart-1)';
     if (sidebarSelection.kind === 'excluded') return EXCLUDED_ACCENT_FILL;
     if (sidebarSelection.kind === 'history') return 'var(--chart-2)';
     if (sidebarSelection.kind === 'plugins') return 'var(--chart-3)';
@@ -1608,6 +1645,19 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
 
   const viewportKey = `${sidebarSelection.kind}-${'clientId' in sidebarSelection ? sidebarSelection.clientId : ''}-${filter.category ?? ''}-${filter.recommendation ?? ''}-${filter.age ?? ''}-${filter.search ?? ''}-${sortOrder}-${activeGroupBy}`;
 
+  const inventoryClientDisplayNames = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const client of builtInClients) {
+      map[client.id] = client.name;
+    }
+    for (const plugin of plugins) {
+      if (plugin.kind === 'client' && plugin.name) {
+        map[plugin.id] = plugin.name;
+      }
+    }
+    return map;
+  }, [builtInClients, plugins]);
+
   const ThemeDecoration = themeDefinitionForKey(theme.resolved.key)?.decoration;
   return (
     <div className="app-shell">
@@ -1620,6 +1670,8 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
           if (next.kind === 'worktrees') void refreshRepoRoots(true);
           if (next.kind === 'excluded') void refreshExcluded();
           if (next.kind === 'history') void refreshHistory();
+          if (next.kind === 'inventory') loadInventory();
+          if (next.kind === 'devCache') void loadDevCaches(false);
           if (next.kind === 'plugins') {
             void refreshPlugins();
             void handleRefreshRegistry(false);
@@ -1628,17 +1680,19 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         isScanning={isScanning}
         reportSummary={reportSummary}
         clients={clients}
-        customDirs={customDirs}
-        onOpenAddCustom={() => setShowingAddCustom(true)}
-        onRemoveCustomDir={(id) => void handleRemoveCustomDir(id)}
         historicalFreedBytes={historicalFreedBytes}
         excludedCount={excludedRecords.length}
+        inventoryIssueCount={inventoryIssueCount}
+        devCacheTotalBytes={devCacheSnapshot?.totalBytes ?? 0}
         pluginCount={plugins.length}
         diskCapacity={diskCapacity}
         diskUnavailable={diskUnavailable}
         lastScanTime={formatTimeShort(reportSummary?.scannedAt, locale)}
         platform={platform}
         effectiveTheme={effectiveTheme}
+        onCheckUpdates={updatesEnabled ? () => void handleCheckUpdates() : undefined}
+        isCheckingUpdates={isUpdating || isInstallingUpdate}
+        checkUpdatesDisabled={isScanning || isCleaning || isUpdating || isInstallingUpdate}
       />
 
       <main className="detail-pane">
@@ -1650,12 +1704,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
             themeLabel={themeOptionLabel(themeChoice, undefined, locale)}
             effectiveScheme={effectiveTheme}
             onSelectTheme={handleSelectThemeFromPanel}
-            onStartScan={() => void handleStartScan()}
-            hasScanResults={reportSummary !== null}
-            isScanning={isScanning}
-            isCleaning={isCleaning}
-            isUpdating={isUpdating}
-            platform={platform}
+            refreshAction={toolbarRefreshAction}
             extensionAction={ExtensionToolbarAction && <ExtensionToolbarAction core={core} platform={platform} />}
           />
 
@@ -1674,212 +1723,259 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
             </div>
           )}
 
-          {toastNotice && (
-            <div
-              style={{
-                position: 'fixed',
-                top: 56,
-                right: 22,
-                zIndex: 90,
-                padding: '7px 14px',
-                borderRadius: 999,
-                background: 'var(--elevated-bg)',
-                border: '1px solid var(--border-rim)',
-                boxShadow: 'var(--shadow-card)',
-                fontSize: 12,
-                fontWeight: 500,
-              }}
-              role="status"
-            >
-              {toastNotice}
+          <Suspense
+            key={viewKey}
+            fallback={
+              <div className="detail-view">
+                <div className="hero-center-stage" role="status">{t('common.loading')}</div>
+              </div>
+            }
+          >
+            <div className="detail-view motion-view-enter" data-view={sidebarSelection.kind} data-testid="detail-view">
+              {ExtensionPage && <ExtensionPage core={core} platform={platform} />}
+              <ItemListView
+                visible={isListPage}
+                selection={sidebarSelection.kind === 'extension' ? OVERVIEW_SELECTION : sidebarSelection}
+                reportSummary={reportSummary}
+                activeClient={activeClient}
+                scopeStats={scopeStats}
+                isScanning={isScanning}
+                isCleaning={isCleaning}
+                scanProgress={scanProgress}
+                excludedCount={excludedRecords.length}
+                filter={filter}
+                searchInput={searchInput}
+                sortOrder={sortOrder}
+                groupsSessionsByProject={groupsSessionsByProject}
+                groups={groups}
+                projectGroups={projectGroups}
+                total={totalItems}
+                pageItems={pageItems}
+                selectionRevision={selectionRevision}
+                platform={platform}
+                effectiveTheme={effectiveTheme}
+                themeKey={theme.resolved.key}
+                viewportKey={viewportKey}
+                onStartScan={() => void handleStartScan()}
+                onCancelScan={() => void handleCancelScan()}
+                onOpenExcluded={() => {
+                  setSidebarSelection({ kind: 'excluded' });
+                  void refreshExcluded();
+                }}
+                onOpenClientProjects={(clientId) => setSidebarSelection({ kind: 'projectSpace', clientId })}
+                onRequestUninstall={(client) => setUninstallTargetClient(client)}
+                onSelectRecommendedInScope={() => void handleApplySelectionOp('selectRecommendedInScope')}
+                onSelectAllVisible={() => void handleApplySelectionOp('selectAllVisible')}
+                onInvertVisible={() => void handleApplySelectionOp('invertVisible')}
+                onChangeFilter={(patch) => setFilter((prev) => ({ ...prev, ...patch }))}
+                onChangeSearchInput={setSearchInput}
+                onChangeSortOrder={setSortOrder}
+                onChangeGroupsSessionsByProject={setGroupsSessionsByProject}
+                onResetFilters={() => {
+                  setSearchInput('');
+                  setFilter({ age: 'all' });
+                  setSortOrder('sizeDesc');
+                  setGroupsSessionsByProject(true);
+                }}
+                onRequestPage={handleRequestPage}
+                onToggleItem={handleToggleItem}
+                onToggleSection={(rec) => void handleApplySelectionOp('toggleSection', rec)}
+                onToggleProjectGroup={(projectId) => void handleToggleProjectGroup(projectId)}
+                onExcludeProjectGroup={sidebarSelection.kind === 'client' ? handleExcludeProjectGroup : undefined}
+                onExcludeItem={handleExcludeItem}
+                onRevealItem={handleRevealItem}
+                onCopyPath={handleCopyText}
+                onInspectFullTitle={handleInspectFullTitle}
+              />
+
+              {sidebarSelection.kind === 'projectSpace' && (
+                <ProjectSpaceView
+                  visible
+                  core={core}
+                  scanId={scanId}
+                  reportRevision={reportRevision}
+                  selectionRevision={selectionSummary.selectionRevision}
+                  isScanning={isScanning}
+                  isCleaning={isCleaning}
+                  platform={platform}
+                  effectiveTheme={effectiveTheme}
+                  initialClientId={sidebarSelection.clientId ?? null}
+                  clientDisplayNames={{
+                    ...inventoryClientDisplayNames,
+                    ...Object.fromEntries(clients.map((c) => [c.id, c.name])),
+                  }}
+                  onClientFilterChange={(nextClientId) => {
+                    if (!nextClientId && sidebarSelection.clientId) {
+                      setSidebarSelection({ kind: 'projectSpace' });
+                    }
+                  }}
+                  cacheRef={projectSpacesCacheRef}
+                  onOpenAllWorktrees={() => {
+                    setSidebarSelection({ kind: 'worktrees' });
+                    void refreshRepoRoots(true);
+                  }}
+                  onStartScan={() => void handleStartScan()}
+                  onToggleItem={handleToggleProjectSpaceItem}
+                  onToggleSessionBatch={handleToggleProjectSpaceSessions}
+                  onToggleProtection={handleToggleProjectSpaceProtection}
+                  onInspectFullTitle={(item) => void handleInspectFullTitle(item)}
+                  onRevealItem={handleRevealItem}
+                  onScanNotFound={handleCoreError}
+                />
+              )}
+
+              {sidebarSelection.kind === 'worktrees' && (
+                <WorktreesView
+                  visible
+                  core={core}
+                  scanId={scanId}
+                  reportRevision={reportRevision}
+                  selectionRevision={selectionSummary.selectionRevision}
+                  isScanning={isScanning}
+                  isCleaning={isCleaning}
+                  platform={platform}
+                  effectiveTheme={effectiveTheme}
+                  cacheRef={worktreesCacheRef}
+                  repoRoots={repoRoots}
+                  repoRootStatuses={repoRootStatuses}
+                  onAddRepoRoot={handleAddRepoRoot}
+                  onRemoveRepoRoot={handleRemoveRepoRoot}
+                  onPickDirectory={(title) => core.transport.pickDirectory(title)}
+                  onToggleItem={(item) => void handleToggleWorktreeItem(item)}
+                  onRevealItem={handleRevealItem}
+                  onStartScan={() => void handleStartScan()}
+                  onBackToProjectSpace={() => setSidebarSelection({ kind: 'projectSpace' })}
+                  onScanNotFound={handleCoreError}
+                />
+              )}
+
+              {sidebarSelection.kind === 'history' && (
+                <CleanupHistoryView
+                  visible
+                  records={historyRecords}
+                  platform={platform}
+                  effectiveTheme={effectiveTheme}
+                  onDeleteRecord={async (id) => {
+                    try {
+                      await core.deleteHistory(id);
+                      await refreshHistory();
+                    } catch (err) {
+                      handleCoreError(err);
+                    }
+                  }}
+                  onClearAll={async () => {
+                    try {
+                      await core.clearHistory();
+                      await refreshHistory();
+                    } catch (err) {
+                      handleCoreError(err);
+                    }
+                  }}
+                />
+              )}
+
+              {sidebarSelection.kind === 'excluded' && (
+                <ExcludedItemsView
+                  visible
+                  records={excludedRecords}
+                  statuses={excludedStatuses}
+                  platform={platform}
+                  effectiveTheme={effectiveTheme}
+                  onRestore={handleRestoreExcluded}
+                  onRestoreAll={handleRestoreAllExcluded}
+                  onReveal={handleRevealExcluded}
+                  onCopyPath={handleCopyText}
+                />
+              )}
+
+              {sidebarSelection.kind === 'inventory' && (
+                <InventoryView
+                  visible
+                  data={inventoryData}
+                  loading={loadingInventory}
+                  isCached={inventoryIsCached}
+                  platform={platform}
+                  effectiveTheme={effectiveTheme}
+                  clientDisplayNames={inventoryClientDisplayNames}
+                  onRefresh={() => void refreshInventory()}
+                  onReveal={(entryId) => void handleRevealInventoryItem(entryId)}
+                  onCopyPath={handleCopyText}
+                  onNotify={(message) => showToast(message, 4500)}
+                  onPreviewCleanup={async (entryIds) => {
+                    try {
+                      return await core.previewInventoryCleanup(entryIds);
+                    } catch (err) {
+                      if (err instanceof CoreRpcError && (err.code === -32602 || err.code === -32006)) {
+                        return null;
+                      }
+                      handleCoreError(err);
+                      throw err;
+                    }
+                  }}
+                  onExecuteCleanup={async (token) => {
+                    try {
+                      const res = await core.executeInventoryCleanup(token);
+                      if (res.historyError) {
+                        handleCoreError(new CoreRpcError(res.historyError));
+                      }
+                      if (res.result.trashedItems.length > 0 || res.historyRecord) {
+                        void refreshHistory();
+                        void refreshDiskCapacity();
+                      }
+                      return res;
+                    } catch (err) {
+                      if (err instanceof CoreRpcError && (err.code === -32602 || err.code === -32006)) {
+                        return null;
+                      }
+                      handleCoreError(err);
+                      throw err;
+                    }
+                  }}
+                />
+              )}
+
+              {sidebarSelection.kind === 'devCache' && (
+                <DevCacheView
+                  snapshot={devCacheSnapshot}
+                  loading={loadingDevCache}
+                  error={devCacheError}
+                  platform={platform}
+                  onRescan={() => void loadDevCaches(true)}
+                  onPreview={handlePreviewDevCache}
+                  onExecute={handleExecuteDevCache}
+                  onRevealPath={handleRevealDevCachePath}
+                  onAddRepoRoot={handleAddDevCacheRepoRoot}
+                />
+              )}
+
+              {sidebarSelection.kind === 'plugins' && (
+                <PluginsView
+                  visible
+                  effectiveTheme={effectiveTheme}
+                  hostPlatform={platform}
+                  plugins={plugins}
+                  builtInClients={builtInClients}
+                  loadingPlugins={loadingPlugins}
+                  registryResponse={registryResponse}
+                  loadingRegistry={loadingRegistry}
+                  registryError={registryError}
+                  busyPluginId={busyPluginId}
+                  onToggleEnabled={handleTogglePluginEnabled}
+                  onReloadPlugins={handleReloadPlugins}
+                  onRefreshRegistry={handleRefreshRegistry}
+                  onInstallFromRegistry={handleInstallFromRegistry}
+                  onImportLocal={handleImportLocalPlugin}
+                  onRemovePlugin={handleRemovePlugin}
+                  onRequestRescan={() => void handleStartScan()}
+                />
+              )}
             </div>
-          )}
-
-          <div key={viewKey} className="detail-view motion-view-enter" data-view={sidebarSelection.kind} data-testid="detail-view">
-          {ExtensionPage && <ExtensionPage core={core} platform={platform} />}
-          <ItemListView
-            visible={isListPage}
-            selection={sidebarSelection.kind === 'extension' ? OVERVIEW_SELECTION : sidebarSelection}
-            reportSummary={reportSummary}
-            activeClient={activeClient}
-            scopeStats={scopeStats}
-            isScanning={isScanning}
-            isCleaning={isCleaning}
-            scanProgress={scanProgress}
-            excludedCount={excludedRecords.length}
-            filter={filter}
-            searchInput={searchInput}
-            sortOrder={sortOrder}
-            groupsSessionsByProject={groupsSessionsByProject}
-            groups={groups}
-            projectGroups={projectGroups}
-            total={totalItems}
-            pageItems={pageItems}
-            selectionRevision={selectionRevision}
-            platform={platform}
-            effectiveTheme={effectiveTheme}
-            themeKey={theme.resolved.key}
-            viewportKey={viewportKey}
-            onStartScan={() => void handleStartScan()}
-            onCancelScan={() => void handleCancelScan()}
-            onOpenExcluded={() => {
-              setSidebarSelection({ kind: 'excluded' });
-              void refreshExcluded();
-            }}
-            onOpenClientProjects={(clientId) => setSidebarSelection({ kind: 'clientProjects', clientId })}
-            onRequestUninstall={(client) => setUninstallTargetClient(client)}
-            onSelectRecommendedInScope={() => void handleApplySelectionOp('selectRecommendedInScope')}
-            onSelectAllVisible={() => void handleApplySelectionOp('selectAllVisible')}
-            onInvertVisible={() => void handleApplySelectionOp('invertVisible')}
-            onChangeFilter={(patch) => setFilter((prev) => ({ ...prev, ...patch }))}
-            onChangeSearchInput={setSearchInput}
-            onChangeSortOrder={setSortOrder}
-            onChangeGroupsSessionsByProject={setGroupsSessionsByProject}
-            onResetFilters={() => {
-              setSearchInput('');
-              setFilter({ age: 'all' });
-              setSortOrder('sizeDesc');
-              setGroupsSessionsByProject(true);
-            }}
-            onRequestPage={handleRequestPage}
-            onToggleItem={handleToggleItem}
-            onToggleSection={(rec) => void handleApplySelectionOp('toggleSection', rec)}
-            onToggleProjectGroup={(projectId) => void handleToggleProjectGroup(projectId)}
-            onExcludeProjectGroup={sidebarSelection.kind === 'client' ? handleExcludeProjectGroup : undefined}
-            onExcludeItem={handleExcludeItem}
-            onRevealItem={handleRevealItem}
-            onCopyPath={handleCopyText}
-            onInspectFullTitle={handleInspectFullTitle}
-          />
-
-          {sidebarSelection.kind === 'clientProjects' && (
-            <ProjectSessionsView
-              core={core}
-              scanId={scanId}
-              client={activeClient}
-              reportRevision={reportRevision}
-              selectionRevision={selectionSummary.selectionRevision}
-              isBusy={isCleaning || isScanning}
-              platform={platform}
-              onBackToClient={() => setSidebarSelection({ kind: 'client', clientId: sidebarSelection.clientId })}
-              onToggleSessionItem={handleToggleProjectSession}
-              onSelectAllSessions={handleSelectAllProjectSessions}
-              onToggleProtection={handleToggleProjectProtection}
-              onInspectFullTitle={handleInspectFullTitle}
-              onRevealItem={handleRevealItem}
-              onScanNotFound={handleCoreError}
-              onStartScan={() => void handleStartScan()}
-            />
-          )}
-
-          <ProjectSpaceView
-            visible={sidebarSelection.kind === 'projectSpace'}
-            core={core}
-            scanId={scanId}
-            reportRevision={reportRevision}
-            selectionRevision={selectionSummary.selectionRevision}
-            isScanning={isScanning}
-            isCleaning={isCleaning}
-            platform={platform}
-            effectiveTheme={effectiveTheme}
-            cacheRef={projectSpacesCacheRef}
-            onOpenAllWorktrees={() => {
-              setSidebarSelection({ kind: 'worktrees' });
-              void refreshRepoRoots(true);
-            }}
-            onStartScan={() => void handleStartScan()}
-            onToggleItem={handleToggleProjectSpaceItem}
-            onToggleSessionBatch={handleToggleProjectSpaceSessions}
-            onToggleProtection={handleToggleProjectSpaceProtection}
-            onInspectFullTitle={(item) => void handleInspectFullTitle(item)}
-            onRevealItem={handleRevealItem}
-            onScanNotFound={handleCoreError}
-          />
-
-          <WorktreesView
-            visible={sidebarSelection.kind === 'worktrees'}
-            core={core}
-            scanId={scanId}
-            reportRevision={reportRevision}
-            selectionRevision={selectionSummary.selectionRevision}
-            isScanning={isScanning}
-            isCleaning={isCleaning}
-            platform={platform}
-            effectiveTheme={effectiveTheme}
-            cacheRef={worktreesCacheRef}
-            repoRoots={repoRoots}
-            repoRootStatuses={repoRootStatuses}
-            onAddRepoRoot={handleAddRepoRoot}
-            onRemoveRepoRoot={handleRemoveRepoRoot}
-            onPickDirectory={(title) => core.transport.pickDirectory(title)}
-            onToggleItem={(item) => void handleToggleWorktreeItem(item)}
-            onRevealItem={handleRevealItem}
-            onStartScan={() => void handleStartScan()}
-            onBackToProjectSpace={() => setSidebarSelection({ kind: 'projectSpace' })}
-            onScanNotFound={handleCoreError}
-          />
-
-          <CleanupHistoryView
-            visible={sidebarSelection.kind === 'history'}
-            records={historyRecords}
-            platform={platform}
-            effectiveTheme={effectiveTheme}
-            onDeleteRecord={async (id) => {
-              try {
-                await core.deleteHistory(id);
-                await refreshHistory();
-              } catch (err) {
-                handleCoreError(err);
-              }
-            }}
-            onClearAll={async () => {
-              try {
-                await core.clearHistory();
-                await refreshHistory();
-              } catch (err) {
-                handleCoreError(err);
-              }
-            }}
-          />
-
-          <ExcludedItemsView
-            visible={sidebarSelection.kind === 'excluded'}
-            records={excludedRecords}
-            statuses={excludedStatuses}
-            platform={platform}
-            effectiveTheme={effectiveTheme}
-            onRestore={handleRestoreExcluded}
-            onRestoreAll={handleRestoreAllExcluded}
-            onReveal={handleRevealExcluded}
-            onCopyPath={handleCopyText}
-          />
-
-          <PluginsView
-            visible={sidebarSelection.kind === 'plugins'}
-            effectiveTheme={effectiveTheme}
-            hostPlatform={platform}
-            plugins={plugins}
-            builtInClients={builtInClients}
-            loadingPlugins={loadingPlugins}
-            registryResponse={registryResponse}
-            loadingRegistry={loadingRegistry}
-            registryError={registryError}
-            busyPluginId={busyPluginId}
-            onToggleEnabled={handleTogglePluginEnabled}
-            onReloadPlugins={handleReloadPlugins}
-            onRefreshRegistry={handleRefreshRegistry}
-            onInstallFromRegistry={handleInstallFromRegistry}
-            onImportLocal={handleImportLocalPlugin}
-            onRemovePlugin={handleRemovePlugin}
-            onRequestRescan={() => void handleStartScan()}
-          />
-          </div>
+          </Suspense>
         </div>
 
         <BottomActionBar
           visible={
             isListPage
-            || sidebarSelection.kind === 'clientProjects'
             || sidebarSelection.kind === 'projectSpace'
             || sidebarSelection.kind === 'worktrees'
           }
@@ -1926,16 +2022,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         )}
       </Presence>
 
-      <Presence present={showingAddCustom}>
-        <AddCustomDirectoryModal
-          platform={platform}
-          onClose={() => setShowingAddCustom(false)}
-          onPickDirectory={() => core.transport.pickDirectory(t('app.pickDirTitle'))}
-          onValidate={validateCustomDir}
-          onSubmit={handleAddCustomDir}
-        />
-      </Presence>
-
       <Presence present={inspectedItem !== null}>
         {retainedInspectedItem && (
           <FullTitleModal
@@ -1948,45 +2034,49 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         )}
       </Presence>
 
-      <Presence present={uninstallTargetClient !== null}>
-        {retainedUninstallClient && (
-          <UninstallDialog
-            client={retainedUninstallClient}
-            platform={platform}
-            onPreview={(params) => core.previewUninstall(params)}
-            onExecute={async (params) => {
-              const res = await core.executeUninstall(params);
-              if (typeof res.reportRevision === 'number') {
-                setReportRevision(res.reportRevision);
-              }
-              if (res.historyError) {
-                handleCoreError(new CoreRpcError(res.historyError));
-              }
-              if (scanId) {
-                void refreshReportSnapshot(scanId);
-              }
-              void refreshHistory();
-              void refreshDiskCapacity();
-              return res;
-            }}
-            onCopyText={handleCopyText}
-            onClose={() => {
-              setUninstallTargetClient(null);
-            }}
-          />
-        )}
-      </Presence>
+      <Suspense fallback={null}>
+        <Presence present={uninstallTargetClient !== null}>
+          {retainedUninstallClient && (
+            <UninstallDialog
+              client={retainedUninstallClient}
+              platform={platform}
+              onPreview={(params) => core.previewUninstall(params)}
+              onExecute={async (params) => {
+                const res = await core.executeUninstall(params);
+                if (typeof res.reportRevision === 'number') {
+                  setReportRevision(res.reportRevision);
+                }
+                if (res.historyError) {
+                  handleCoreError(new CoreRpcError(res.historyError));
+                }
+                if (scanId) {
+                  void refreshReportSnapshot(scanId);
+                }
+                void refreshHistory();
+                void refreshDiskCapacity();
+                return res;
+              }}
+              onCopyText={handleCopyText}
+              onClose={() => {
+                setUninstallTargetClient(null);
+              }}
+            />
+          )}
+        </Presence>
+      </Suspense>
 
-      <Presence present={updatesEnabled && updateInfo !== null}>
-        {updateInfo && (
-          <UpdateModal
-            info={updateInfo}
-            isInstalling={isInstallingUpdate}
-            onInstall={() => void handleInstallUpdate()}
-            onClose={() => setUpdateInfo(null)}
-          />
-        )}
-      </Presence>
+      <Suspense fallback={null}>
+        <Presence present={updatesEnabled && updateInfo !== null}>
+          {updateInfo && (
+            <UpdateModal
+              info={updateInfo}
+              isInstalling={isInstallingUpdate}
+              onInstall={() => void handleInstallUpdate()}
+              onClose={() => setUpdateInfo(null)}
+            />
+          )}
+        </Presence>
+      </Suspense>
 
       {/* Kiroween 季节邀请：状态机在 ThemeController 中，扫描/清理期间推迟（需求 7.10、7.14）。 */}
       <Presence present={theme.invitation === 'shown'}>

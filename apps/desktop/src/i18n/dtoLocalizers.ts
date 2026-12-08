@@ -2,13 +2,16 @@ import { CoreRpcError } from '../rpc/client';
 import {
   OTHER_AI_TEMP_CLIENT_ID,
   GENERIC_WORKTREES_CLIENT_ID,
+  INVENTORY_CLIENT_ID,
+  SHARED_SKILLS_LIBRARY_CLIENT_ID,
   UNATTRIBUTED_TEMP_CLIENT_ID,
   type CleanableItemDTO,
   type CleanupFailureDTO,
   type InstalledPluginDTO,
+  type MCPServerDTO,
   type PluginLocaleRuleCopyDTO,
+  type RejectedInventorySourceDTO,
   type ResolvedLocale,
-  type ScanCategory,
   type UninstallBlockerDTO,
   type UninstallEntryDTO,
   type UninstallFailureDTO,
@@ -183,15 +186,6 @@ export function setPluginLocaleCatalog(plugins: readonly InstalledPluginDTO[]): 
   pluginLocaleCatalog = next;
 }
 
-const CATEGORY_SAFETY_KEY: Record<ScanCategory, MessageKey> = {
-  sessions: 'category.safety.sessions',
-  cache: 'category.safety.cache',
-  temporary: 'category.safety.temporary',
-  logs: 'category.safety.logs',
-  custom: 'category.safety.custom',
-  protectedData: 'category.safety.protectedData',
-};
-
 export function localizeClientName(
   clientId: string,
   fallbackName: string,
@@ -199,6 +193,12 @@ export function localizeClientName(
   locale: ResolvedLocale
 ): string {
   if (clientId === GENERIC_WORKTREES_CLIENT_ID) return t('worktrees.generic');
+  if (clientId === SHARED_SKILLS_LIBRARY_CLIENT_ID) {
+    return t('inventory.sharedLibrary');
+  }
+  if (clientId === INVENTORY_CLIENT_ID) {
+    return t('inventory.title');
+  }
   if (clientId === OTHER_AI_TEMP_CLIENT_ID) {
     return t('client.otherAiTemp');
   }
@@ -281,7 +281,6 @@ export function localizeItem(
     }
   } else if (
     ruleCopy?.displayName &&
-    !item.isCustom &&
     item.category !== 'sessions' &&
     item.displayName !== item.fileName
   ) {
@@ -305,7 +304,7 @@ export function localizeItem(
       : item.hardProtectionReason
     : undefined;
 
-  // Safety note: hardProtection (resolved) > structured safetyNoteMessage > built-in/plugin rule explanation > custom category default > raw.
+  // Safety note: hardProtection (resolved) > structured safetyNoteMessage > built-in/plugin rule explanation > raw.
   // The baseline locale never substitutes copy for hard protection: it keeps the raw DTO note.
   let safetyNote: string;
   if (hardProtectionReason && resolveStructured) {
@@ -318,8 +317,6 @@ export function localizeItem(
       : item.safetyNote;
   } else if (ruleCopy?.explanation) {
     safetyNote = ruleCopy.explanation;
-  } else if (resolveStructured && item.isCustom) {
-    safetyNote = t(CATEGORY_SAFETY_KEY[item.category]);
   } else {
     safetyNote = item.safetyNote;
   }
@@ -440,6 +437,83 @@ export function localizePackageOutcome(
 ): string {
   if (isDtoBaselineLocale(translator.locale)) return outcome.message;
   return translator.resolveLocalizedMessage(outcome.messageDetail, outcome.message);
+}
+
+export function localizeRejectedInventorySourceReason(
+  source: Pick<RejectedInventorySourceDTO, 'reason' | 'reasonMessage'>,
+  translator: Translator<MessageKey>
+): string {
+  if (translator.locale === 'zh-CN') return source.reason;
+  return translator.resolveLocalizedMessage(source.reasonMessage, source.reason);
+}
+
+export function localizeMCPStatusReason(
+  server: Pick<MCPServerDTO, 'statusReason' | 'statusReasonMessage' | 'command'>,
+  translator: Translator<MessageKey>
+): string | undefined {
+  const { t, hasKey, resolveLocalizedMessage } = translator;
+  const reason = server.statusReason;
+  if (!reason) return undefined;
+  const key = `inventory.reason.${reason}` as MessageKey;
+  if (hasKey(key)) {
+    return t(key, { launcher: server.command ?? '' });
+  }
+  if (server.statusReasonMessage) {
+    return resolveLocalizedMessage(server.statusReasonMessage, reason);
+  }
+  return reason;
+}
+
+export function localizeMCPStatus(
+  status: MCPServerDTO['status'],
+  translator: Translator<MessageKey>
+): string {
+  return translator.t(`inventory.mcp.status.${status}` as MessageKey);
+}
+
+const DEV_CACHE_REASON_KEYS: Readonly<Record<string, MessageKey>> = {
+  cliNotFound: 'devCache.reason.cliNotFound',
+  processRunning: 'devCache.reason.processRunning',
+  envPathProtected: 'devCache.reason.envPathProtected',
+  unverifiedCacheLayout: 'devCache.reason.unverifiedCacheLayout',
+  projectProtected: 'devCache.reason.projectProtected',
+  snapshotStale: 'devCache.reason.snapshotStale',
+  commandTimedOut: 'devCache.reason.commandTimedOut',
+  commandFailed: 'devCache.reason.commandFailed',
+  trashFailed: 'devCache.reason.trashFailed',
+};
+
+const DEV_CACHE_SUB_LABEL_KEYS: Readonly<Record<string, MessageKey>> = {
+  _cacache: 'devCache.subLabel._cacache',
+  _npx: 'devCache.subLabel._npx',
+  _logs: 'devCache.subLabel._logs',
+  'registry-cache': 'devCache.subLabel.registry-cache',
+  'registry-src': 'devCache.subLabel.registry-src',
+  'git-db': 'devCache.subLabel.git-db',
+  'git-checkouts': 'devCache.subLabel.git-checkouts',
+};
+
+export function localizeDevCacheStatusReason(
+  reason: string | undefined | null,
+  fallbackMessage: string | undefined | null,
+  t: Translator<MessageKey>['t']
+): string | undefined {
+  if (reason && hasOwn(DEV_CACHE_REASON_KEYS, reason)) {
+    return t(DEV_CACHE_REASON_KEYS[reason]);
+  }
+  if (fallbackMessage) return fallbackMessage;
+  return reason ?? undefined;
+}
+
+export function localizeDevCacheSubLabel(
+  subLabelKey: string | undefined | null,
+  t: Translator<MessageKey>['t']
+): string | undefined {
+  if (!subLabelKey) return undefined;
+  if (hasOwn(DEV_CACHE_SUB_LABEL_KEYS, subLabelKey)) {
+    return t(DEV_CACHE_SUB_LABEL_KEYS[subLabelKey]);
+  }
+  return subLabelKey;
 }
 
 export function localizeError(

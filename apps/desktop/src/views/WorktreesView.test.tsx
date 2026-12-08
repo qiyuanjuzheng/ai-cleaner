@@ -53,6 +53,7 @@ function makeMockClient(items: CleanableItemDTO[]): CoreClient {
     onMenuAction: () => () => {},
     revealScanItem: async () => {},
     revealExcludedItem: async () => {},
+    revealInventoryItem: async () => {},
     pickDirectory: async () => null,
     getHostPlatform: async () => 'macos',
   };

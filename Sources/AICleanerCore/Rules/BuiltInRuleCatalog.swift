@@ -6,7 +6,16 @@ import Foundation
 
 /// Decodes only build-time validated data compiled into the Core module.
 enum BuiltInRuleCatalog {
-    enum Platform {
+    // Resolution and safety validation still use the current adapter and guard.
+    private static let macOSProfiles = decodeProfiles(for: .macos)
+    private static let windowsProfiles = decodeProfiles(for: .windows)
+    private static let linuxProfiles = decodeProfiles(for: .linux)
+
+    private static func decodeProfiles(for platform: Platform) -> Result<[Profile], Error> {
+        Result { try JSONDecoder().decode([Profile].self, from: Data(platform.payload.utf8)) }
+    }
+
+    enum Platform: Hashable {
         case macos, windows, linux
 
         init(_ kind: PlatformKind) {
@@ -61,7 +70,12 @@ enum BuiltInRuleCatalog {
         resolving resolvePath: (String, String) -> String?,
         safetyGuard: SafetyGuard? = nil
     ) throws -> [AIClientProfile] {
-        let profiles = try JSONDecoder().decode([Profile].self, from: Data(platform.payload.utf8))
+        let decoded = switch platform {
+        case .macos: macOSProfiles
+        case .windows: windowsProfiles
+        case .linux: linuxProfiles
+        }
+        let profiles = try decoded.get()
         return profiles.compactMap { profile in
             let rules = profile.rules.compactMap { rule -> ScanRule? in
                 guard let path = resolvePath(rule.root, rule.relativePath) else { return nil }

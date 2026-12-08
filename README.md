@@ -4,7 +4,7 @@
 
 **Cross-platform desktop cleaner and safe uninstaller for AI clients** — built with Tauri 2, Swift 6, and React 19 for **macOS, Windows, and Linux**.
 
-Read-only scanning for **dozens of built-in AI clients** (plus declarative community plugins) across caches, logs, chat sessions, dynamic agent task workspaces, `/tmp` leftovers, and custom folders. Every cleanup and file-based uninstall moves targets to the OS Trash / Recycle Bin — never permanent deletion.
+Read-only scanning for **dozens of built-in AI clients** (plus declarative community plugins) across caches, logs, chat sessions, dynamic agent task workspaces, and `/tmp` leftovers. Every cleanup and file-based uninstall moves targets to the OS Trash / Recycle Bin — never permanent deletion.
 
 [Download Latest Release](https://github.com/qiyuanjuzheng/ai-cleaner/releases/latest) · [Website](https://qiyuanjuzheng.github.io/ai-cleaner/) · [Supported Clients](#supported-clients) · [Client Plugins](#5-client-plugins--extensions) · [Development & Build](#development--build)
 
@@ -83,13 +83,12 @@ Download the installer for your OS from [GitHub Releases](https://github.com/qiy
   - **Overview**: **Space Overview**, **Cleanup History** (`⌘2` / `Ctrl+2`), **Excluded** (`⌘3` / `Ctrl+3`), and **Client Plugins**.
   - **AI Clients**: Detected built-in and plugin clients with live reclaimable sizes and themed brand logos.
   - **System Temp**: *Other AI Temp Files (`/tmp`)* and *Unattributed `/tmp` Temp Items* (shown when entries are found).
-  - **Custom Folders**: Add extra directories containing caches, exports, or logs (`⇧⌘A` / `Ctrl+Shift+A`).
   - **Bottom Status Bar**: Docked Startup Disk / System Drive free space gauge and last scan timestamp.
 
 ### Typical Workflow
 
 1. **Scan**: Click **Start Scan** on the home screen (or press `⌘R` / `Ctrl+R`). The orbital scanner plays detected clients live as Core measures them.
-2. **Filter & Inspect**: Browse **Space Overview** or select a single client. Filter by category (`Sessions`, `Cache`, `Temp`, `Logs`, `Custom`, `Protected`), age (`7d / 30d / 90d+`), cleanup tier, sort order, or search by name, session title, summary, project, or path (localized search hints work in both English and Chinese). Click truncated session rows to inspect the full title, reveal items in Finder / File Explorer / File Manager, copy paths, or exclude items you want skipped permanently.
+2. **Filter & Inspect**: Browse **Space Overview** or select a single client. Filter by category (`Sessions`, `Cache`, `Temp`, `Logs`, `Protected`), age (`7d / 30d / 90d+`), cleanup tier, sort order, or search by name, session title, summary, project, or path (localized search hints work in both English and Chinese). Click truncated session rows to inspect the full title, reveal items in Finder / File Explorer / File Manager, copy paths, or exclude items you want skipped permanently.
 3. **Select & Move to Trash**: Click **Select Recommended** for one-click safe selection, use group-level **Select All / Deselect All** in **Review Suggested** (linked with active filters), or check items individually. Click **Move to Trash / Recycle Bin** to review the confirmation modal. After trashing, totals and lists update in place without forcing a full rescan.
 4. **Track History or Uninstall**: Inspect reclaimed space trends in **Cleanup History**, or click **Uninstall…** in a client's detail header to launch the tiered uninstall wizard.
 
@@ -98,7 +97,6 @@ Download the installer for your OS from [GitHub Releases](https://github.com/qiy
 | Action | macOS | Windows / Linux |
 | --- | --- | --- |
 | Start / Rescan | `⌘R` | `Ctrl+R` |
-| Add Custom Folder | `⇧⌘A` | `Ctrl+Shift+A` |
 | Select All Visible (eligible items) | `⌥⌘A` | `Ctrl+Alt+A` |
 | Open Cleanup History | `⌘2` | `Ctrl+2` |
 | Open Excluded Items | `⌘3` | `Ctrl+3` |
@@ -111,7 +109,7 @@ Download the installer for your OS from [GitHub Releases](https://github.com/qiy
 
 | Tier | Typical Items | Selection Rules |
 | --- | --- | --- |
-| **Recommended** | Caches, logs, AI temp files unmodified for over 24 hours, updater caches | One-click **Select Recommended** applies to the current client/folder (or everything when in Space Overview). |
+| **Recommended** | Caches, logs, AI temp files unmodified for over 24 hours, updater caches | One-click **Select Recommended** applies to the current client or system temp view. Space Overview covers all clients and system temp. |
 | **Review Suggested** | Chat sessions (including sessions & archives older than 14 days), task outputs, snapshots, rebuildable indexes, dynamic task workspaces & Git worktrees, temp items modified within 24 hours, unattributed `/tmp` items | Supports group-level **Select All / Deselect All** and batch select/invert (linked with search and age filters). Recently modified temp items (<24h), unattributed `/tmp` items, and dynamic task workspaces / Git worktrees are **manual-only** — all batch operations skip them automatically. |
 | **Not Recommended** | Credentials, login state, primary databases, extensions/plugins, model weights | Shows the exact protection reason inline. Credentials and primary databases are hard-locked; overridable items (e.g., extensions, model weights) require two explicit risk confirmations. |
 
@@ -262,7 +260,7 @@ ai-cleaner/
 
 - **macOS**: macOS 14.0 (Sonoma)+, Xcode 16+ (Swift 6+)
 - **Node.js**: 22 (`apps/desktop/`)
-- **Rust**: >= 1.90 (plus `aarch64-apple-darwin` & `x86_64-apple-darwin` targets for macOS universal packaging)
+- **Rust**: Install [rustup](https://rustup.rs/). The desktop host and CI use the toolchain pinned in [`rust-toolchain.toml`](apps/desktop/src-tauri/rust-toolchain.toml).
 - **Python 3**: with `jsonschema==4.23.0` for rule validation and codegen
 
 ### Common Commands
@@ -282,8 +280,8 @@ npm run typecheck
 npm test
 npm run build
 
-# 4. Tauri Rust host tests (from apps/desktop/src-tauri)
-cargo test
+# 4. Tauri Rust host tests
+(cd src-tauri && cargo test --locked)
 
 # 5. Playwright E2E tests against the real aicleaner-core sidecar (from apps/desktop)
 npm run test:e2e
@@ -295,9 +293,11 @@ npm run tauri dev
 ### Local macOS Packaging & Isolated Sandbox Run
 
 ```bash
-# Build local macOS Universal DMG, ZIP, signed updater bundle & checksums
-./scripts/build-tauri-macos-assets.sh --tag v1.0.0 --local
-open "dist/tauri-local/v1.0.0/AI-Cleaner-v1.0.0-macOS.dmg"
+# Install both macOS targets for the pinned toolchain, then build universal packages
+(cd apps/desktop/src-tauri && rustc --version && rustup target add aarch64-apple-darwin x86_64-apple-darwin)
+tag="v$(node -p 'require("./apps/desktop/src-tauri/tauri.conf.json").version')"
+./scripts/build-tauri-macos-assets.sh --tag "$tag" --local
+open "dist/tauri-local/$tag/AI-Cleaner-$tag-macOS.dmg"
 ```
 
 To test without touching real user data, point `AI_CLEANER_HOME` and `AI_CLEANER_SYSTEM_TMP` at empty temporary directories:
@@ -305,7 +305,8 @@ To test without touching real user data, point `AI_CLEANER_HOME` and `AI_CLEANER
 ```bash
 sandbox="$(mktemp -d)"
 mkdir "$sandbox/home" "$sandbox/tmp"
-ditto -x -k "dist/tauri-local/v1.0.0/AI-Cleaner-v1.0.0-macOS.zip" "$sandbox"
+tag="v$(node -p 'require("./apps/desktop/src-tauri/tauri.conf.json").version')"
+ditto -x -k "dist/tauri-local/$tag/AI-Cleaner-$tag-macOS.zip" "$sandbox"
 open -n "$sandbox/AI Cleaner.app" \
   --env "AI_CLEANER_HOME=$sandbox/home" \
   --env "AI_CLEANER_SYSTEM_TMP=$sandbox/tmp"

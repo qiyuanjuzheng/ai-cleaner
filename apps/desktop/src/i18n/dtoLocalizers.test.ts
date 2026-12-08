@@ -3,11 +3,16 @@ import { CoreRpcError } from '../rpc/client';
 import type { CleanableItemDTO, InstalledPluginDTO, ResolvedLocale } from '../rpc/types';
 import {
   localizeClientName,
+  localizeDevCacheStatusReason,
+  localizeDevCacheSubLabel,
   localizeError,
   localizeFailureReason,
   localizeItem,
+  localizeMCPStatus,
+  localizeMCPStatusReason,
   localizeProfileDescription,
   localizeProfileProtectedSummary,
+  localizeRejectedInventorySourceReason,
   localizeUninstallEntryName,
   setPluginLocaleCatalog,
 } from './dtoLocalizers';
@@ -383,6 +388,135 @@ describe('plugin locale catalog injection', () => {
     );
     expect(hostErr).toContain('manifest.json');
     expect(hostErr).not.toMatch(/[\u4e00-\u9fff]/);
+  });
+
+  it('localizes the shared skills library client ID and all inventory rejected source reasons', () => {
+    const tZh = createTranslator('zh-CN', zhCN);
+    expect(localizeClientName('agents', 'agents', tZh.t, 'zh-CN')).toBe('共享技能库');
+    expect(localizeClientName('agents', 'agents', tEn.t, 'en')).toBe('Shared Skills Library');
+
+    const rejectedCases = [
+      { key: 'inventory.source.rejected.invalidStructure', params: { path: 'bad' } },
+      {
+        key: 'inventory.source.rejected.unsupportedPlaceholder',
+        params: { placeholder: 'appData', path: '{appData}/x/skills' },
+        mustContain: '{appData}',
+      },
+      { key: 'inventory.source.rejected.unsafeRelativePath', params: { path: '{home}/../skills' } },
+      {
+        key: 'inventory.source.rejected.unresolvablePlaceholder',
+        params: { placeholder: 'xdgConfig', path: '{xdgConfig}/x/skills' },
+        mustContain: '{xdgConfig}',
+      },
+      { key: 'inventory.source.rejected.invalidSkillsRootDeclaration', params: { path: '{home}/.a/skills' } },
+      { key: 'inventory.source.rejected.invalidSkillsRootName', params: { path: '{home}/.a/prompts' } },
+      { key: 'inventory.source.rejected.invalidMCPDeclaration', params: { path: '{home}/.a/mcp.json' } },
+      { key: 'inventory.source.rejected.blockedFilename', params: { path: '{home}/.a/auth.json' } },
+      {
+        key: 'inventory.source.rejected.extensionMismatch',
+        params: { format: 'toml', path: '{home}/.a/config.json' },
+        mustContain: 'toml',
+      },
+      { key: 'inventory.source.rejected.unsafeLocation', params: { path: '{home}/Desktop/skills' } },
+      { key: 'inventory.source.rejected.symlinkOrSpecial', params: { path: '{home}/.a/skills' } },
+      { key: 'inventory.source.rejected.notDirectory', params: { path: '{home}/.a/skills' } },
+      { key: 'inventory.source.rejected.notRegularFile', params: { path: '{home}/.a/mcp.json' } },
+    ] as const;
+
+    for (const tc of rejectedCases) {
+      const enReason = localizeRejectedInventorySourceReason(
+        {
+          reason: '中文兜底原因',
+          reasonMessage: { key: tc.key, params: tc.params },
+        },
+        tEn
+      );
+      expect(enReason).not.toBe('中文兜底原因');
+      expect(enReason).not.toMatch(/[\u4e00-\u9fff]/);
+      expect(enReason).toContain(tc.params.path);
+      if ('mustContain' in tc) {
+        expect(enReason).toContain(tc.mustContain);
+      }
+
+      const zhReason = localizeRejectedInventorySourceReason(
+        {
+          reason: '中文兜底原因',
+          reasonMessage: { key: tc.key, params: tc.params },
+        },
+        tZh
+      );
+      expect(zhReason).toBe('中文兜底原因');
+    }
+
+    expect(localizeMCPStatusReason({}, tEn)).toBeUndefined();
+    expect(localizeMCPStatusReason({ statusReason: '已断开' }, tZh)).toBe('已断开');
+    expect(localizeMCPStatusReason({ statusReason: 'packageNotCached', command: 'npx' }, tZh)).toBe(
+      'npx 缓存中没有此包，首次运行可能需要下载'
+    );
+    expect(localizeMCPStatusReason({ statusReason: 'packageNotCached', command: 'npx' }, tEn)).toBe(
+      'Package not in the npx cache; first run may need to download it'
+    );
+    expect(localizeMCPStatusReason({ statusReason: 'launcherCacheReady', command: 'uvx' }, tEn)).toBe(
+      'uvx cache is ready'
+    );
+    expect(localizeMCPStatus('broken', tZh)).toBe('可能失效');
+    expect(localizeMCPStatus('broken', tEn)).toBe('Possibly Broken');
+    expect(localizeMCPStatus('warn', tZh)).toBe('警告');
+    expect(localizeMCPStatus('warn', tEn)).toBe('Warning');
+  });
+
+  it('localizes all devCache status reasons and sub-labels in zh-CN and en without CJK leakage', () => {
+    const tZh = createTranslator('zh-CN', zhCN);
+
+    const reasons = [
+      'cliNotFound',
+      'processRunning',
+      'envPathProtected',
+      'unverifiedCacheLayout',
+      'projectProtected',
+      'snapshotStale',
+      'commandTimedOut',
+      'commandFailed',
+      'trashFailed',
+    ] as const;
+
+    for (const reason of reasons) {
+      const zhText = localizeDevCacheStatusReason(reason, 'fallback', tZh.t);
+      const enText = localizeDevCacheStatusReason(reason, 'fallback', tEn.t);
+      expect(zhText).toBeTruthy();
+      expect(zhText).not.toBe('fallback');
+      expect(enText).toBeTruthy();
+      expect(enText).not.toBe('fallback');
+      expect(enText).not.toMatch(/[\u4e00-\u9fff]/);
+    }
+
+    expect(localizeDevCacheStatusReason('unknownReason', 'custom fallback', tEn.t)).toBe('custom fallback');
+    expect(localizeDevCacheStatusReason('unknownReason', undefined, tEn.t)).toBe('unknownReason');
+    expect(localizeDevCacheStatusReason(undefined, 'fallback only', tEn.t)).toBe('fallback only');
+    expect(localizeDevCacheStatusReason(undefined, undefined, tEn.t)).toBeUndefined();
+
+    const subLabels = [
+      '_cacache',
+      '_npx',
+      '_logs',
+      'registry-cache',
+      'registry-src',
+      'git-db',
+      'git-checkouts',
+    ] as const;
+
+    for (const subLabel of subLabels) {
+      const zhLabel = localizeDevCacheSubLabel(subLabel, tZh.t);
+      const enLabel = localizeDevCacheSubLabel(subLabel, tEn.t);
+      expect(zhLabel).toBeTruthy();
+      expect(zhLabel).not.toBe(subLabel);
+      expect(enLabel).toBeTruthy();
+      expect(enLabel).not.toBe(subLabel);
+      expect(enLabel).not.toMatch(/[\u4e00-\u9fff]/);
+    }
+
+    expect(localizeDevCacheSubLabel('custom-sub', tEn.t)).toBe('custom-sub');
+    expect(localizeDevCacheSubLabel(undefined, tEn.t)).toBeUndefined();
   });
 });
 

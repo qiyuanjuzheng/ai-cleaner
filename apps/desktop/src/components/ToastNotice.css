@@ -1,0 +1,102 @@
+.toast-notice {
+  position: fixed;
+  top: 56px;
+  right: 22px;
+  z-index: 90;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 8px 12px;
+  border-radius: 12px;
+  max-width: min(460px, calc(100vw - 44px));
+  background: var(--elevated-bg);
+  border: 1px solid var(--border-rim);
+  box-shadow: var(--shadow-card);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  animation: toast-notice-in 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.toast-notice.is-success {
+  border-color: color-mix(in srgb, var(--fill-recommended) 44%, var(--border-rim));
+}
+
+.toast-notice.is-warning {
+  border-color: color-mix(in srgb, var(--fill-caution) 46%, var(--border-rim));
+}
+
+.toast-notice.is-error {
+  border-color: color-mix(in srgb, var(--fill-risk) 46%, var(--border-rim));
+}
+
+.toast-notice-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--text-link);
+}
+
+.toast-notice.is-success .toast-notice-icon {
+  color: var(--text-recommended);
+}
+
+.toast-notice.is-warning .toast-notice-icon {
+  color: var(--text-caution);
+}
+
+.toast-notice.is-error .toast-notice-icon {
+  color: var(--text-risk);
+}
+
+.toast-notice-message {
+  min-width: 0;
+  word-break: break-word;
+}
+
+.toast-notice-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.toast-notice-close:hover {
+  background: var(--hover-bg);
+  color: var(--text-primary);
+}
+
+.toast-notice-close:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+@keyframes toast-notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-notice {
+    animation: none;
+  }
+}

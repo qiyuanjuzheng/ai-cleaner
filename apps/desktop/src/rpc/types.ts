@@ -1,3 +1,5 @@
+import { version as packageVersion } from '../../package.json';
+
 export type PlatformKind = 'macos' | 'windows' | 'linux';
 export type AppearanceMode = 'light' | 'dark' | 'system';
 export type LanguagePreference = 'system' | 'zh-CN' | 'en';
@@ -27,10 +29,7 @@ export type ClientKind =
   | 'builtInClient'
   | 'otherAITemp'
   | 'unattributedTemp'
-  | 'customDirectory'
   | 'genericWorktrees';
-
-export type ScanTargetMode = 'directory' | 'children' | 'projectSessions' | 'recursiveFiles';
 
 export type ItemAgeFilter = 'all' | 'olderThan7Days' | 'olderThan30Days' | 'olderThan90Days';
 
@@ -236,6 +235,7 @@ export interface CleanableItemDTO {
   isSessionArtifact: boolean;
   isWorktree?: boolean;
   isDirectory: boolean;
+  /** Legacy RPC v1 marker for inventory cleanup items. */
   isCustom: boolean;
   sizeBytes: number;
   fileCount: number;
@@ -321,7 +321,7 @@ export interface CategoryCleanupDeltaDTO {
   itemCount: number;
 }
 
-export type CleanupOperationKind = 'cleanup' | 'uninstall';
+export type CleanupOperationKind = 'cleanup' | 'uninstall' | 'devCache';
 
 export interface CleanupHistoryRecordDTO {
   id: string;
@@ -452,21 +452,6 @@ export interface ExcludedProjectResponse {
   record: ExcludedItemRecordDTO;
   reportRevision: number;
   selection: SelectionSummaryDTO;
-}
-
-export interface CustomScanDirectoryDTO {
-  id: string;
-  displayName: string;
-  path: string;
-  category: ScanCategory;
-  mode: ScanTargetMode;
-  createdAt: string;
-}
-
-export interface CustomDirValidateResponse {
-  allowed: boolean;
-  reason?: string;
-  reasonMessage?: LocalizedMessageDTO;
 }
 
 export interface RepoRootDTO {
@@ -612,20 +597,295 @@ export interface InstalledPluginDTO {
   readonly errorMessage?: LocalizedMessageDTO;
 }
 
+export type InventorySourceKind = 'skillsRoot' | 'mcpConfig';
+export type MCPConfigFormat = 'json' | 'jsonc' | 'toml';
+export type InventoryTrustTier = 'builtIn' | 'officialRegistry' | 'localUnverified';
+export type InventorySourceStatus = 'ok' | 'empty' | 'unreadable' | 'parseError';
+export type UnlinkedMountKind = 'dangling' | 'unresolved';
+export type SkillDedupeGroupKind = 'sharedMounts' | 'duplicateCopies' | 'nameCollision' | 'standalone';
+export type MCPTransport = 'stdio' | 'http' | 'sse' | 'unknown';
+export type MCPHealthStatus = 'ok' | 'warn' | 'broken' | 'unknown';
+
+export interface InventorySourceDTO {
+  sourceId: string;
+  clientId: string;
+  kind: InventorySourceKind;
+  path: string;
+  format?: MCPConfigFormat;
+  trust: InventoryTrustTier;
+  allowsCleanup: boolean;
+  status: InventorySourceStatus;
+}
+
+export interface RejectedInventorySourceDTO {
+  clientId: string;
+  kind: InventorySourceKind;
+  rawPath: string;
+  reason: string;
+  reasonMessage: LocalizedMessageDTO;
+}
+
+export interface SkillEntityKeyDTO {
+  volumeId: number;
+  fileId: number;
+  fileIdHigh: number;
+}
+
+export interface SkillMountDTO {
+  entryId: string;
+  sourceId: string;
+  clientId: string;
+  name: string;
+  path: string;
+  targetPath: string;
+  trust: InventoryTrustTier;
+  allowsCleanup: boolean;
+  removable: boolean;
+}
+
+export interface UnlinkedSkillMountDTO {
+  entryId: string;
+  sourceId: string;
+  clientId: string;
+  name: string;
+  path: string;
+  targetPath?: string;
+  kind: UnlinkedMountKind;
+  trust: InventoryTrustTier;
+  allowsCleanup: boolean;
+  removable: boolean;
+}
+
+export interface SkillEntityDTO {
+  entryId: string;
+  sourceId: string;
+  clientId: string;
+  entityKey: SkillEntityKeyDTO;
+  name: string;
+  description?: string;
+  version?: string;
+  path: string;
+  sizeBytes: number;
+  reclaimableBytes: number;
+  sharedBytes: number;
+  fileCount: number;
+  modifiedAt: string;
+  contentHash: string;
+  trust: InventoryTrustTier;
+  allowsCleanup: boolean;
+  managedByLock: boolean;
+  mounts: SkillMountDTO[];
+  dependentMountCount: number;
+  depsMissing: string[];
+  depsUnknown: string[];
+  removable: boolean;
+}
+
+export interface SkillDedupeGroupDTO {
+  groupId: string;
+  name: string;
+  kind: SkillDedupeGroupKind;
+  entityIds: string[];
+  keptEntityId?: string;
+  removableEntityIds: string[];
+  switchedForDependents: boolean;
+  reclaimableBytes: number;
+}
+
+export interface MCPServerDTO {
+  entryId: string;
+  sourceId: string;
+  clientId: string;
+  name: string;
+  transport: MCPTransport;
+  command?: string;
+  args: string[];
+  url?: string;
+  envKeys: string[];
+  headerKeys: string[];
+  scope: string;
+  projectPath?: string;
+  configPath: string;
+  status: MCPHealthStatus;
+  statusReason?: string;
+  statusReasonMessage?: LocalizedMessageDTO;
+  commandOutsidePath: boolean;
+}
+
+export interface InventoryListResponse {
+  revision: number;
+  generatedAt: string;
+  sources: InventorySourceDTO[];
+  rejectedSources: RejectedInventorySourceDTO[];
+  skillEntities: SkillEntityDTO[];
+  unlinkedMounts: UnlinkedSkillMountDTO[];
+  groups: SkillDedupeGroupDTO[];
+  mcpServers: MCPServerDTO[];
+}
+
+export type PlannedRemovalKindDTO = 'duplicateCopy' | 'danglingMount';
+
+export interface PlannedRemovalDTO {
+  entryId: string;
+  groupId: string;
+  path: string;
+  kind: PlannedRemovalKindDTO;
+  bytes: number;
+}
+
+export interface PlanGroupDTO {
+  groupId: string;
+  name: string;
+  keptEntryId: string;
+  keptPath: string;
+}
+
+export interface SkippedRemovalDTO {
+  entryId: string;
+  path: string;
+  reason: string;
+  reasonMessage: LocalizedMessageDTO;
+}
+
+export interface InventoryCleanupPlanDTO {
+  groups: PlanGroupDTO[];
+  removals: PlannedRemovalDTO[];
+  skipped: SkippedRemovalDTO[];
+}
+
+export interface InventoryPreviewResponse {
+  token: string;
+  revision: number;
+  plan: InventoryCleanupPlanDTO;
+  totalBytes: number;
+}
+
+export interface InventoryExecuteResponse {
+  result: CleanupResultDTO;
+  historyRecord?: CleanupHistoryRecordDTO;
+  historyError?: RpcErrorPayload;
+}
+
+export type DevCacheToolID =
+  | 'uv'
+  | 'pnpm'
+  | 'homebrew'
+  | 'pip'
+  | 'npm'
+  | 'yarn'
+  | 'bun'
+  | 'cargo'
+  | 'cargoTarget';
+
+export type DevCacheEcosystem = 'python' | 'javascript' | 'rust' | 'system';
+
+export type DevCacheScope = 'globalCache' | 'projectBuild';
+
+export type DevCacheActionKind = 'cliPrune' | 'trashDirectory';
+
+export type DevCacheItemStatus =
+  | 'ready'
+  | 'cliUnavailable'
+  | 'runningBlocked'
+  | 'empty'
+  | 'protected';
+
+export type DevCacheExecuteStatus = 'succeeded' | 'blocked' | 'failed';
+
+export interface DevCacheScanItemDTO {
+  id: string;
+  toolID: DevCacheToolID;
+  toolName: string;
+  subLabelKey?: string;
+  projectName?: string;
+  ecosystem: DevCacheEcosystem;
+  scope: DevCacheScope;
+  cachePath: string;
+  sizeBytes: number;
+  sizeIsEstimate: boolean;
+  actionKind: DevCacheActionKind;
+  commandPreview?: string;
+  status: DevCacheItemStatus;
+  statusReason?: string;
+  statusMessage?: LocalizedMessageDTO;
+}
+
+export interface DevCacheSnapshotDTO {
+  snapshotID: string;
+  scannedAt: string;
+  items: DevCacheScanItemDTO[];
+  totalBytes: number;
+  readyTrashBytes: number;
+  readyPruneTotalBytes: number;
+  configuredRepoRootCount: number;
+}
+
+export interface DevCachePreviewItemDTO {
+  id: string;
+  toolID: DevCacheToolID;
+  toolName: string;
+  subLabelKey?: string;
+  projectName?: string;
+  ecosystem: DevCacheEcosystem;
+  scope: DevCacheScope;
+  cachePath: string;
+  sizeBytes: number;
+  sizeIsEstimate: boolean;
+  actionKind: DevCacheActionKind;
+  commandPreview?: string;
+  blocked: boolean;
+  statusReason?: string;
+  statusMessage?: LocalizedMessageDTO;
+}
+
+export interface DevCachePreviewResultDTO {
+  snapshotID: string;
+  executableItems: DevCachePreviewItemDTO[];
+  blockedItems: DevCachePreviewItemDTO[];
+  trashBytes: number;
+  pruneTotalBytes: number;
+}
+
+export interface DevCacheExecuteItemResultDTO {
+  id: string;
+  toolID: DevCacheToolID;
+  toolName: string;
+  subLabelKey?: string;
+  projectName?: string;
+  actionKind: DevCacheActionKind;
+  status: DevCacheExecuteStatus;
+  beforeBytes: number;
+  afterBytes: number;
+  freedBytes: number;
+  statusReason?: string;
+  commandOutputSummary?: string;
+  messageDetail?: LocalizedMessageDTO;
+}
+
+export interface DevCacheExecuteResultDTO {
+  snapshotID: string;
+  results: DevCacheExecuteItemResultDTO[];
+  totalFreedBytes: number;
+  succeededCount: number;
+  blockedCount: number;
+  failedCount: number;
+  snapshot: DevCacheSnapshotDTO;
+}
+
 export type SidebarSelection =
   | { kind: 'allClients' }
-  | { kind: 'projectSpace' }
+  | { kind: 'projectSpace'; clientId?: string }
   | { kind: 'worktrees' }
+  | { kind: 'inventory' }
+  | { kind: 'devCache' }
   | { kind: 'history' }
   | { kind: 'excluded' }
   | { kind: 'plugins' }
-  | { kind: 'client'; clientId: string }
-  | { kind: 'clientProjects'; clientId: string };
+  | { kind: 'client'; clientId: string };
 
 export type MenuActionId =
   | 'app.checkForUpdates'
   | 'scan.start'
-  | 'customDirs.openAdd'
   | 'nav.history'
   | 'nav.excluded'
   | 'selection.recommended'
@@ -634,7 +894,12 @@ export type MenuActionId =
   | 'selection.clear';
 
 export const PROTOCOL_VERSION = '1.0';
-export const CLIENT_VERSION = '2.0.0';
+declare const __AI_CLEANER_UI_VERSION__: string;
+export const CLIENT_VERSION = typeof __AI_CLEANER_UI_VERSION__ === 'string'
+  ? __AI_CLEANER_UI_VERSION__
+  : packageVersion;
 export const GENERIC_WORKTREES_CLIENT_ID = '_generic-worktrees';
 export const OTHER_AI_TEMP_CLIENT_ID = 'other-ai-temp';
 export const UNATTRIBUTED_TEMP_CLIENT_ID = 'system-tmp-unattributed';
+export const SHARED_SKILLS_LIBRARY_CLIENT_ID = 'agents';
+export const INVENTORY_CLIENT_ID = 'inventory';

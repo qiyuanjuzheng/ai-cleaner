@@ -47,7 +47,7 @@ ai-cleaner/
 ### Toolchain Requirements
 - **macOS**: macOS 14+, Xcode 16+ (Swift 6+)
 - **Node.js**: 22 (`apps/desktop/`)
-- **Rust**: >= 1.90 (required by Tauri 2.12+; use `RUSTUP_TOOLCHAIN=1.91.1` / `cargo +1.91.1` if system default is older)
+- **Rust**: Install rustup. The desktop host and CI use `apps/desktop/src-tauri/rust-toolchain.toml` to select Rust 1.91.1.
 - **Python 3**: with `jsonschema==4.23.0` for rule schema validation & codegen
 
 ### Common Verification Commands
@@ -103,6 +103,7 @@ AI Cleaner operates on users' local files and AI client data. **Never weaken the
    - Never traverse symlinks or Windows reparse points/junctions outside the scan root.
    - Skip sockets (`S_IFSOCK`), FIFOs, device nodes, other users' `/tmp` entries (`uid != getuid()`), and directories with active lock files.
    - Keep `~/Library/Caches/` rebuildable URLCache (`Cache.db`) behavior intact per existing tests.
+   - `.skillMount` and `.skillCopy` are reserved for the Skills & MCP inventory cleaner. Both require the target to be a direct child of a `skillsRoot` the `InventorySourceCatalog` accepted in the current snapshot (`SafetyGuard.skillMountRoots`, injected only by `SidecarServer`, never a `validateTarget` parameter). `.skillMount` only allows a **dangling** symlink on macOS/Linux (never relaxes Windows reparse-point protection, never for real directories); `.skillCopy` only allows a real directory and skips soft-protection config filenames (`config.yml`, `memory.md`) while keeping all hard protections (credentials, `.env`, SQLite databases, locks, Windows reparse/hidden files) intact.
 3. **TOCTOU & Protected-Project Re-verification**
    - Always re-verify file identity/mtime (`FileCleanupSnapshot`) and protected-project status immediately before trashing; abort and ask to rescan if modified or replaced.
 4. **Whitelist-only Tiered Uninstaller**
@@ -126,7 +127,7 @@ AI Cleaner operates on users' local files and AI client data. **Never weaken the
 Built-in AI clients and rules are **data-driven**. Never hand-edit generated files (`EmbeddedBuiltInRules.swift`, `EmbeddedInstallRules.swift`, `client-branding.generated.ts`, or generated i18n rule catalogs).
 
 To add or update an AI client:
-1. Create or edit `clients/<id>/manifest.json` (conforming to `protocol/client-pack-v1.schema.json`, declaring per-platform `rules`, optional `uninstall`, and optional `/tmp` `tempSignatures`) and `clients/<id>/i18n/en.json`. For a new client, also register its `<id>` in `clients/_order.json`.
+1. Create or edit `clients/<id>/manifest.json` (conforming to `protocol/client-pack-v1.schema.json`, declaring per-platform `rules`, optional `uninstall`, optional `/tmp` `tempSignatures`, and optional per-platform `inventory` declarations for `skillsRoot` / `mcpConfig`) and `clients/<id>/i18n/en.json`. For a new client, also register its `<id>` in `clients/_order.json`.
 2. Add `--client-accent-<token>` to **every** theme block in `apps/desktop/src/styles/tokens.css`.
 3. Optionally add `<id>.png` (or `<id>-light.png` + `<id>-dark.png`) to `apps/desktop/public/client-logos/` and document provenance/license in `apps/desktop/public/client-logos/SOURCES.md`.
 4. Run `python3 scripts/generate-built-in-rules.py` and verify with `--check`. Commit both the `clients/` JSON sources and generated artifacts.
@@ -169,6 +170,7 @@ The desktop app supports **`system` (default)**, **`zh-CN`**, and **`en`** with 
    - Swift Core (`Sources/AICleanerCore/Models/LocalizedMessage.swift`) and Sidecar keep existing Chinese strings as fallback and emit additive `LocalizedMessage { key, params }` payloads for dynamic notes, safety blocks, failures, and uninstall warnings.
    - Tauri Rust host returns structured `HostError { code, params, message }` payloads and rebuilds native menus live via `set_app_locale` (`apps/desktop/src-tauri/src/menu.rs`) without restarting the app.
    - Non-`zh-CN` searches must forward localized matching hints (`apps/desktop/src/i18n/searchHints.ts`) into `items.query` and `selection.apply` so searching English labels matches underlying rules/categories.
+   - Inventory MCP `statusReason` is a **machine-readable stable key** (`commandNotFound`, `packageNotCached`, `remoteTransport`, …; full list in `docs/superpowers/specs/2026-12-04-skills-mcp-inventory-design.md` §6), never display copy. The frontend maps it to `inventory.reason.<key>` via `localizeMCPStatusReason`; `statusReasonMessage` is only the fallback. Adding a new key requires both `zh-CN.ts` and `en.ts` entries plus a `MCPHealthEvaluator` reason string.
 4. **Testing & persistence**
    - `SettingsStore.swift` persists `language` (`system` / `zh-CN` / `en`) and leniently defaults missing or unknown values to `system`.
    - `apps/desktop/src/test/setup.ts` pins default jsdom `navigator.languages` to `['zh-CN']` so legacy tests stay deterministic; cover new views/modals in `apps/desktop/src/i18n/bilingualViews.test.tsx` to verify zero residual CJK characters in English mode.
@@ -177,6 +179,7 @@ The desktop app supports **`system` (default)**, **`zh-CN`**, and **`en`** with 
 
 ## 7. Git, CI & Release Conventions
 
+- **Branch & PR workflow**: Never commit or push directly to `dev` (or `main`). Always branch off `dev` (e.g., `feat/...`, `fix/...`, `docs/...`), push the topic branch, and open a Pull Request into `dev` so CI and review run before merging.
 - **Release PR Automation** (`.github/workflows/release-pr.yml`) determines the next SemVer version from commits merged into `main`:
   - `feat!:` / `fix!:` / `BREAKING CHANGE:` / `[release:major]` → Major
   - `feat:` / `[release:minor]` → Minor

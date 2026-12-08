@@ -66,6 +66,7 @@ private struct SandboxOverridePlatformAdapter: PlatformAdapter {
     func environmentVariable(_ name: String) -> String? { base.environmentVariable(name) }
     func hasActiveFileLock(at url: URL) -> Bool { base.hasActiveFileLock(at: url) }
     func resolveSymlinks(at url: URL) -> URL { base.resolveSymlinks(at: url) }
+    func readLink(at url: URL) -> String? { base.readLink(at: url) }
     func volumeIsCaseSensitive(at url: URL) -> Bool { base.volumeIsCaseSensitive(at: url) }
 
     func moveToTrash(_ url: URL) throws -> TrashOutcome {
@@ -78,6 +79,10 @@ private struct SandboxOverridePlatformAdapter: PlatformAdapter {
 public typealias SidecarExtensionHandler = @Sendable ([String: RPCValue], any PlatformAdapter) throws -> RPCValue
 
 public enum SidecarRuntime {
+    static func writeDiagnostic(_ message: String) {
+        try? FileHandle.standardError.write(contentsOf: Data("\(message)\n".utf8))
+    }
+
     /// Runs the standard sidecar with optional, explicitly registered `pro.*` methods.
     public static func run(extensionMethods: [String: SidecarExtensionHandler] = [:]) async {
         let env = ProcessInfo.processInfo.environment
@@ -99,8 +104,7 @@ public enum SidecarRuntime {
         do {
             lock = try DataDirectoryLock(directory: platform.userDataDirectory())
         } catch {
-            let message = "aicleaner-core: failed to acquire core.lock: \(error)\n"
-            try? FileHandle.standardError.write(contentsOf: Data(message.utf8))
+            writeDiagnostic("aicleaner-core: failed to acquire core.lock: \(error)")
             exit(1)
         }
         let server = SidecarServer(platform: platform, extensionMethods: extensionMethods) { message in

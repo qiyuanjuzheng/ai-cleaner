@@ -39,6 +39,19 @@ final class ScanItemQueryTests: XCTestCase {
         XCTAssertEqual(buckets.maximumBytes, 90)
     }
 
+    func testNameSortUsesSessionTitlesAndPreservesNaturalOrder() {
+        let upper = makeItem("upper", bytes: 1, category: .sessions, title: "Épisode2")
+        let lower = makeItem("lower", bytes: 1, category: .sessions, title: "épisode2")
+        let duplicate = makeItem("duplicate", bytes: 1, category: .sessions, title: "épisode2")
+        let padded = makeItem("padded", bytes: 1, category: .sessions, title: "épisode02")
+        let ten = makeItem("ten", bytes: 1, category: .sessions, title: "épisode10")
+        let chinese = makeItem("chinese", bytes: 1, category: .sessions, title: "会话1")
+        let input = [chinese, ten, padded, duplicate, lower, upper]
+
+        XCTAssertEqual(ScanItemSort.nameAscending.sorting(input).map(\.id),
+                       [upper, duplicate, lower, padded, ten, chinese].map(\.id))
+    }
+
     func testBulkActionsSkipItemsThatRequireIndividualSelection() {
         let oldSession = makeItem("old session", bytes: 40, category: .sessions, recommendation: .reviewSuggested)
         let recentTemp = makeItem("recent temp", bytes: 30, category: .temporary,
@@ -119,8 +132,7 @@ final class ScanItemQueryTests: XCTestCase {
             displayName: "tmp-item", fileName: "tmp-item",
             url: FileManager.default.temporaryDirectory.appendingPathComponent("tmp-item"),
             category: .temporary, recommendation: .reviewSuggested, safetyNote: "",
-            sizeBytes: 10, fileCount: 1, modifiedAt: Date(), isDirectory: false, isCustom: false,
-            isRecentlyModified: true
+            sizeBytes: 10, fileCount: 1, modifiedAt: Date(), isDirectory: false, isRecentlyModified: true
         )
 
         let byRule = ScanItemFilter(search: "network cache", matchingRuleIDs: ["fixtures"])
@@ -151,8 +163,7 @@ final class ScanItemQueryTests: XCTestCase {
             clientID: "codex", clientName: "Codex", ruleID: "sessions", displayName: name,
             fileName: "\(name).jsonl", url: FileManager.default.temporaryDirectory.appendingPathComponent("\(name).jsonl"),
             category: .sessions, recommendation: .reviewSuggested, safetyNote: "", sizeBytes: bytes,
-            fileCount: 1, modifiedAt: Date(timeIntervalSince1970: 1_790_000_000), isDirectory: false, isCustom: false,
-            hardProtectionReason: protection, requiresIndividualSelection: individual,
+            fileCount: 1, modifiedAt: Date(timeIntervalSince1970: 1_790_000_000), isDirectory: false, hardProtectionReason: protection, requiresIndividualSelection: individual,
             exactSessionID: sessionID, projectEvidence: evidence
         )
     }
@@ -172,9 +183,17 @@ final class ScanItemQueryTests: XCTestCase {
             clientID: "codex", clientName: "Codex", ruleID: "fixtures", displayName: name,
             fileName: name, url: FileManager.default.temporaryDirectory.appendingPathComponent(name),
             category: category, recommendation: recommendation, safetyNote: "", sizeBytes: bytes,
-            fileCount: 1, modifiedAt: date, isDirectory: false, isCustom: false,
+            fileCount: 1, modifiedAt: date, isDirectory: false,
             hardProtectionReason: protection, requiresIndividualSelection: individual,
             sessionTitle: title, sessionProjectName: project
         )
+    }
+
+    /// `.custom` 现仅用于合成条目（技能与 MCP 清理、卸载的应用层级），不再代表「用户手动添加的自定义扫描目录」。
+    func testCustomCategoryCopyNoLongerDescribesUserAddedDirectories() {
+        for copy in [ScanCategory.custom.displayName, ScanCategory.custom.safetyDescription] {
+            XCTAssertFalse(copy.contains("自定义"), "custom 分类文案仍提及已移除的自定义目录功能：\(copy)")
+        }
+        XCTAssertFalse(ScanCategory.custom.safetyDescription.isEmpty)
     }
 }

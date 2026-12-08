@@ -41,6 +41,18 @@
     {"kind": "platformClientSubtree", "path": "WorkDaddy/accounts", "root": "xdgConfig", "platform": "linux"}
   ],
   "sessionIndexAdapter": "loadWorkBuddyIndex",
+  "inventory": {
+    "macos": [
+      { "kind": "skillsRoot", "path": "{home}/.workbuddy/skills" },
+      { "kind": "mcpConfig", "path": "{home}/.workbuddy/mcp.json", "format": "json", "servers": ["mcpServers"] }
+    ],
+    "windows": [
+      { "kind": "skillsRoot", "path": "{home}/.workbuddy/skills" }
+    ],
+    "linux": [
+      { "kind": "skillsRoot", "path": "{home}/.workbuddy/skills" }
+    ]
+  },
   "platforms": {
     "macos": {
       "rules": [

@@ -213,7 +213,7 @@ struct RepoWorktreeScanner: Sendable {
             category: .sessions, recommendation: .reviewSuggested, safetyNote: protection?.blockReason ?? note.text,
             sizeBytes: inspection.sizeBytes,
             fileCount: inspection.fileCount, modifiedAt: inspection.modifiedAt,
-            isDirectory: true, isCustom: false, hardProtectionReason: protection?.blockReason, requiresIndividualSelection: true,
+            isDirectory: true, hardProtectionReason: protection?.blockReason, requiresIndividualSelection: true,
             sessionProjectName: repo.lastPathComponent,
             sourceBadge: candidate.isInsideRepo ? "仓库内 Worktree" : "仓库外",
             sourceBadgeKey: candidate.isInsideRepo ? Self.badgeKey : "externalWorktree",

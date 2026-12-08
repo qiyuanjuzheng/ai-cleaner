@@ -216,7 +216,7 @@ export function categoryDisplayName(
       case 'logs':
         return 'Logs';
       case 'custom':
-        return 'Custom Directories';
+        return 'Other';
       case 'protectedData':
         return 'Protected Data';
     }
@@ -231,7 +231,7 @@ export function categoryDisplayName(
     case 'logs':
       return '日志';
     case 'custom':
-      return '自定义目录';
+      return '其他';
     case 'protectedData':
       return '受保护数据';
   }
@@ -252,7 +252,7 @@ export function categoryShortTitle(
       case 'logs':
         return 'Logs';
       case 'custom':
-        return 'Custom';
+        return 'Other';
       case 'protectedData':
         return 'Protected';
     }
@@ -267,7 +267,7 @@ export function categoryShortTitle(
     case 'logs':
       return '日志';
     case 'custom':
-      return '自定义';
+      return '其他';
     case 'protectedData':
       return '受保护';
   }
@@ -346,9 +346,4 @@ export function sortOrderDisplayName(sort: ItemSortOrder, locale: ResolvedLocale
     case 'nameAsc':
       return '名称 A–Z';
   }
-}
-
-export function extractCustomDirectoryId(clientId: string): string | null {
-  if (!clientId.startsWith('custom-')) return null;
-  return clientId.slice('custom-'.length) || null;
 }

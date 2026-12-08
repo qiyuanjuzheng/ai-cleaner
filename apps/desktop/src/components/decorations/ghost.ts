@@ -10,9 +10,6 @@
 
 export const GHOST_VIEWBOX = { width: 100, height: 120 } as const;
 
-/** 圆顶几何（viewBox 坐标），过渡据此计算遮罩需要放大多少才能覆盖视口。 */
-export const GHOST_DOME = { cx: 50, cy: 50, r: 50 } as const;
-
 /** 两只椭圆眼睛（viewBox 坐标）。 */
 export const GHOST_EYES = [
   { cx: 35, cy: 50, rx: 7, ry: 10 },

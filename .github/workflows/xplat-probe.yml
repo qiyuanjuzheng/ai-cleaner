@@ -12,6 +12,7 @@ on:
       - .github/workflows/xplat-probe.yml
       - scripts/xplat_probe.py
       - scripts/xplat-probe/**
+      - apps/desktop/src-tauri/rust-toolchain.toml
 
 permissions:
   contents: read
@@ -82,7 +83,13 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq libwebkit2gtk-4.1-dev build-essential file libxdo-dev libssl-dev \
             librsvg2-dev rpm dbus xvfb python3-psutil >/dev/null
-          rustup update stable --no-self-update
+
+      - name: Select pinned Rust toolchain
+        working-directory: apps/desktop/src-tauri
+        run: |
+          rustc --version
+          toolchain=$(rustup show active-toolchain | cut -d ' ' -f 1)
+          echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
 
       - name: Stage static musl sidecar
         shell: bash
@@ -150,11 +157,17 @@ jobs:
           $dllArgs = @(); foreach ($p in $paths) { $dllArgs += @('--runtime-dll', $p) }
           python scripts/xplat-probe/stage_sidecar.py "probe-out/bin/dynamic/$product.exe" @dllArgs
 
+      - name: Select pinned Rust toolchain
+        working-directory: apps/desktop/src-tauri
+        run: |
+          rustc --version
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $toolchain = (rustup show active-toolchain).Split(' ')[0]
+          "RUSTUP_TOOLCHAIN=$toolchain" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
       - name: Build bundles
         working-directory: scripts/xplat-probe/tauri-shell/src-tauri
-        run: |
-          rustup update stable --no-self-update
-          npx -y $env:TAURI_CLI build --bundles nsis,msi
+        run: npx -y $env:TAURI_CLI build --bundles nsis,msi
 
       - name: Measure
         run: |

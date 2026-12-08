@@ -202,6 +202,8 @@ int32_t aicl_file_identity(const char *utf8_path, aicl_file_identity_t *out) {
     memset(&std_info, 0, sizeof(std_info));
     if (GetFileInformationByHandleEx(h, FileStandardInfo, &std_info, sizeof(std_info))) {
         out->size = (int64_t)std_info.EndOfFile.QuadPart;
+        out->has_link_count = true;
+        out->link_count = (uint32_t)std_info.NumberOfLinks;
     }
 
     FILE_ID_INFO id_info;
@@ -219,6 +221,10 @@ int32_t aicl_file_identity(const char *utf8_path, aicl_file_identity_t *out) {
             out->file_id_high = 0;
             if (out->size == 0) {
                 out->size = (int64_t)((((uint64_t)bhfi.nFileSizeHigh) << 32) | (uint64_t)bhfi.nFileSizeLow);
+            }
+            if (!out->has_link_count) {
+                out->has_link_count = true;
+                out->link_count = (uint32_t)bhfi.nNumberOfLinks;
             }
         }
     }
@@ -444,6 +450,144 @@ int32_t aicl_resolve_real_path(const char *utf8_path, char *out_buf, size_t out_
     int32_t res = wide_to_utf8_buf(clean, out_buf, out_cap);
     if (unc_buf) free(unc_buf);
     free(final_buf);
+    return res;
+}
+
+#ifndef MAXIMUM_REPARSE_DATA_BUFFER_SIZE
+#define MAXIMUM_REPARSE_DATA_BUFFER_SIZE (16 * 1024)
+#endif
+
+typedef struct {
+    ULONG  ReparseTag;
+    USHORT ReparseDataLength;
+    USHORT Reserved;
+    union {
+        struct {
+            USHORT SubstituteNameOffset;
+            USHORT SubstituteNameLength;
+            USHORT PrintNameOffset;
+            USHORT PrintNameLength;
+            ULONG  Flags;
+            WCHAR  PathBuffer[1];
+        } SymbolicLinkReparseBuffer;
+        struct {
+            USHORT SubstituteNameOffset;
+            USHORT SubstituteNameLength;
+            USHORT PrintNameOffset;
+            USHORT PrintNameLength;
+            WCHAR  PathBuffer[1];
+        } MountPointReparseBuffer;
+    } u;
+} aicl_reparse_data_buffer_t;
+
+int32_t aicl_read_link(const char *utf8_path, char *out_buf, size_t out_cap) {
+    if (!utf8_path || !out_buf || out_cap == 0) return -1;
+    wchar_t *wpath = utf8_to_wide_path(utf8_path, true, false);
+    if (!wpath) return -1;
+
+    HANDLE h = CreateFileW(
+        wpath,
+        FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        NULL,
+        OPEN_EXISTING,
+        FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+        NULL
+    );
+    free(wpath);
+    if (h == INVALID_HANDLE_VALUE) return -1;
+
+    uint8_t *raw = (uint8_t *)malloc(MAXIMUM_REPARSE_DATA_BUFFER_SIZE);
+    if (!raw) {
+        CloseHandle(h);
+        return -1;
+    }
+
+    DWORD returned = 0;
+    BOOL ok = DeviceIoControl(
+        h,
+        FSCTL_GET_REPARSE_POINT,
+        NULL,
+        0,
+        raw,
+        MAXIMUM_REPARSE_DATA_BUFFER_SIZE,
+        &returned,
+        NULL
+    );
+    CloseHandle(h);
+    if (!ok || returned < 8) {
+        free(raw);
+        return -1;
+    }
+
+    const aicl_reparse_data_buffer_t *rdb = (const aicl_reparse_data_buffer_t *)raw;
+    size_t header_size = 0;
+    USHORT subst_offset = 0;
+    USHORT subst_len = 0;
+
+    if (rdb->ReparseTag == (ULONG)IO_REPARSE_TAG_SYMLINK) {
+        header_size = offsetof(aicl_reparse_data_buffer_t, u.SymbolicLinkReparseBuffer.PathBuffer);
+        if ((size_t)returned < header_size) {
+            free(raw);
+            return -1;
+        }
+        subst_offset = rdb->u.SymbolicLinkReparseBuffer.SubstituteNameOffset;
+        subst_len = rdb->u.SymbolicLinkReparseBuffer.SubstituteNameLength;
+    } else if (rdb->ReparseTag == (ULONG)IO_REPARSE_TAG_MOUNT_POINT) {
+        header_size = offsetof(aicl_reparse_data_buffer_t, u.MountPointReparseBuffer.PathBuffer);
+        if ((size_t)returned < header_size) {
+            free(raw);
+            return -1;
+        }
+        subst_offset = rdb->u.MountPointReparseBuffer.SubstituteNameOffset;
+        subst_len = rdb->u.MountPointReparseBuffer.SubstituteNameLength;
+    } else {
+        free(raw);
+        return -1;
+    }
+
+    size_t avail = (size_t)returned - header_size;
+    if ((subst_offset % sizeof(WCHAR)) != 0
+        || (subst_len % sizeof(WCHAR)) != 0
+        || (size_t)subst_offset > avail
+        || (size_t)subst_len > avail - (size_t)subst_offset) {
+        free(raw);
+        return -1;
+    }
+
+    size_t wchar_count = (size_t)subst_len / sizeof(WCHAR);
+    wchar_t *target = (wchar_t *)malloc((wchar_count + 1) * sizeof(wchar_t));
+    if (!target) {
+        free(raw);
+        return -1;
+    }
+    memcpy(target, raw + header_size + subst_offset, subst_len);
+    target[wchar_count] = L'\0';
+    free(raw);
+
+    const wchar_t *clean = target;
+    wchar_t *unc_buf = NULL;
+    if (wchar_count >= 4 && wcsncmp(target, L"\\??\\", 4) == 0) {
+        if (wchar_count >= 11 && _wcsnicmp(target + 4, L"Volume{", 7) == 0) {
+            free(target);
+            return -1;
+        }
+        if (wchar_count >= 8 && _wcsnicmp(target + 4, L"UNC\\", 4) == 0) {
+            unc_buf = (wchar_t *)malloc((wchar_count - 4 + 2) * sizeof(wchar_t));
+            if (unc_buf) {
+                unc_buf[0] = L'\\';
+                unc_buf[1] = L'\\';
+                wcscpy(unc_buf + 2, target + 8);
+                clean = unc_buf;
+            }
+        } else {
+            clean = target + 4;
+        }
+    }
+
+    int32_t res = wide_to_utf8_buf(clean, out_buf, out_cap);
+    if (unc_buf) free(unc_buf);
+    free(target);
     return res;
 }
 
@@ -1024,6 +1168,10 @@ typedef struct {
     WCHAR  PathBuffer[1];
 } aicl_mount_point_reparse_t;
 
+#ifndef MAXIMUM_REPARSE_DATA_BUFFER_SIZE
+#define MAXIMUM_REPARSE_DATA_BUFFER_SIZE (16 * 1024)
+#endif
+
 bool aicl_windows_create_junction(const char *utf8_link_path, const char *utf8_target_path) {
     wchar_t *wlink = utf8_to_wide_path(utf8_link_path, false, true);
     wchar_t *wtarget = utf8_to_wide_path(utf8_target_path, false, true);
@@ -1033,7 +1181,31 @@ bool aicl_windows_create_junction(const char *utf8_link_path, const char *utf8_t
         return false;
     }
 
-    if (!CreateDirectoryW(wlink, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) {
+    size_t target_chars = wcslen(wtarget);
+    bool target_is_abs =
+        (target_chars >= 3 && is_ascii_alpha(wtarget[0]) && wtarget[1] == L':' && wtarget[2] == L'\\')
+        || (target_chars >= 2 && wtarget[0] == L'\\' && wtarget[1] == L'\\');
+    if (!target_is_abs) {
+        free(wlink);
+        free(wtarget);
+        return false;
+    }
+
+    size_t subst_chars = target_chars + 4; /* "\??\" + target */
+    size_t subst_bytes = subst_chars * sizeof(wchar_t);
+    size_t print_bytes = target_chars * sizeof(wchar_t);
+    size_t data_len = 8 + subst_bytes + sizeof(wchar_t) + print_bytes + sizeof(wchar_t);
+    size_t total_len = 8 + data_len;
+    if (total_len > MAXIMUM_REPARSE_DATA_BUFFER_SIZE) {
+        free(wlink);
+        free(wtarget);
+        return false;
+    }
+
+    bool created_dir = false;
+    if (CreateDirectoryW(wlink, NULL)) {
+        created_dir = true;
+    } else if (GetLastError() != ERROR_ALREADY_EXISTS) {
         free(wlink);
         free(wtarget);
         return false;
@@ -1048,22 +1220,18 @@ bool aicl_windows_create_junction(const char *utf8_link_path, const char *utf8_t
         FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
         NULL
     );
-    free(wlink);
     if (h == INVALID_HANDLE_VALUE) {
+        if (created_dir) RemoveDirectoryW(wlink);
+        free(wlink);
         free(wtarget);
         return false;
     }
 
-    size_t target_chars = wcslen(wtarget);
-    size_t subst_chars = target_chars + 4; /* "\??\" + target */
-    size_t subst_bytes = subst_chars * sizeof(wchar_t);
-    size_t print_bytes = target_chars * sizeof(wchar_t);
-    size_t data_len = 8 + subst_bytes + sizeof(wchar_t) + print_bytes + sizeof(wchar_t);
-    size_t total_len = 8 + data_len;
-
     aicl_mount_point_reparse_t *buf = (aicl_mount_point_reparse_t *)calloc(1, total_len + 16);
     if (!buf) {
         CloseHandle(h);
+        if (created_dir) RemoveDirectoryW(wlink);
+        free(wlink);
         free(wtarget);
         return false;
     }
@@ -1087,6 +1255,24 @@ bool aicl_windows_create_junction(const char *utf8_link_path, const char *utf8_t
     free(buf);
     free(wtarget);
     CloseHandle(h);
+    if (!ok && created_dir) {
+        RemoveDirectoryW(wlink);
+    }
+    free(wlink);
+    return ok != 0;
+}
+
+bool aicl_windows_create_hard_link(const char *utf8_link_path, const char *utf8_target_path) {
+    wchar_t *wlink = utf8_to_wide_path(utf8_link_path, true, false);
+    wchar_t *wtarget = utf8_to_wide_path(utf8_target_path, true, false);
+    if (!wlink || !wtarget) {
+        if (wlink) free(wlink);
+        if (wtarget) free(wtarget);
+        return false;
+    }
+    BOOL ok = CreateHardLinkW(wlink, wtarget, NULL);
+    free(wlink);
+    free(wtarget);
     return ok != 0;
 }
 

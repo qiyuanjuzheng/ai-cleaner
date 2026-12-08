@@ -51,6 +51,12 @@
     {"kind": "platformClientRoot", "path": "Codex", "root": "appData", "platform": "windows"}
   ],
   "sessionIndexAdapter": "loadCodexIndex",
+  "inventory": {
+    "macos": [
+      { "kind": "skillsRoot", "path": "{home}/.codex/skills" },
+      { "kind": "mcpConfig", "path": "{home}/.codex/config.toml", "format": "toml", "servers": ["mcp_servers"] }
+    ]
+  },
   "platforms": {
     "macos": {
       "rules": [

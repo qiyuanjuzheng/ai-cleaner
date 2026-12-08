@@ -42,14 +42,7 @@ public struct ClientPackStore: Sendable {
 
     /// Atomically writes `plugins-state.json` via temporary write + replace, creating parent directories if needed.
     public func saveState(_ state: PluginStateFile) throws {
-        let parent = stateFileURL.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
-
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-
-        let data = try encoder.encode(state)
-        try data.write(to: stateFileURL, options: .atomic)
+        try CoreStorageIO.writeJSON(state, to: stateFileURL)
     }
 
     /// Updates a plugin's enabled flag while preserving existing trust/hash/install metadata, then persists atomically.

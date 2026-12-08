@@ -88,15 +88,22 @@ public struct ClientInstallSpec: Sendable {
 
 /// 解码构建期校验过的内嵌安装规则（`rules/install/*.json`），并按平台适配器解析为具体路径。
 public enum InstallRuleCatalog {
+    private static let macOSClients = decodeClients(EmbeddedInstallRules.macos)
+    private static let windowsClients = decodeClients(EmbeddedInstallRules.windows)
+    private static let linuxClients = decodeClients(EmbeddedInstallRules.linux)
+
+    private static func decodeClients(_ payload: String) -> Result<[RawClient], Error> {
+        Result { try JSONDecoder().decode([RawClient].self, from: Data(payload.utf8)) }
+    }
+
     public static func specs(for platform: any PlatformAdapter) -> [String: ClientInstallSpec] {
-        let payload: String
-        switch platform.platform {
-        case .macos: payload = EmbeddedInstallRules.macos
-        case .windows: payload = EmbeddedInstallRules.windows
-        case .linux: payload = EmbeddedInstallRules.linux
+        let decoded = switch platform.platform {
+        case .macos: macOSClients
+        case .windows: windowsClients
+        case .linux: linuxClients
         }
         do {
-            let clients = try JSONDecoder().decode([RawClient].self, from: Data(payload.utf8))
+            let clients = try decoded.get()
             return Dictionary(
                 clients.compactMap { client -> (String, ClientInstallSpec)? in
                     guard let profileId = client.profileId else { return nil }

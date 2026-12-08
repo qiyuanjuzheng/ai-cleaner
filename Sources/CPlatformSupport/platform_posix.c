@@ -68,7 +68,7 @@ int32_t aicl_file_identity(const char *utf8_path, aicl_file_identity_t *out) {
         AT_FDCWD,
         utf8_path,
         AT_SYMLINK_NOFOLLOW,
-        STATX_BASIC_STATS | STATX_BTIME,
+        STATX_BASIC_STATS | STATX_NLINK | STATX_BTIME,
         &stx
     );
     if (ret == 0) {
@@ -90,6 +90,10 @@ int32_t aicl_file_identity(const char *utf8_path, aicl_file_identity_t *out) {
             out->created_nsec = (int32_t)stx.stx_btime.tv_nsec;
         }
         out->is_hidden_or_system = false;
+        if ((stx.stx_mask & STATX_NLINK) != 0) {
+            out->has_link_count = true;
+            out->link_count = (uint32_t)stx.stx_nlink;
+        }
         out->error_code = 0;
         return 0;
     }
@@ -131,6 +135,8 @@ int32_t aicl_file_identity(const char *utf8_path, aicl_file_identity_t *out) {
     out->has_created = false;
 #endif
     out->is_hidden_or_system = false;
+    out->has_link_count = true;
+    out->link_count = (uint32_t)st.st_nlink;
     out->error_code = 0;
     return 0;
 }
@@ -199,6 +205,14 @@ int32_t aicl_resolve_real_path(const char *utf8_path, char *out_buf, size_t out_
     return len;
 }
 
+int32_t aicl_read_link(const char *utf8_path, char *out_buf, size_t out_cap) {
+    if (!utf8_path || !out_buf || out_cap == 0) return -1;
+    ssize_t n = readlink(utf8_path, out_buf, out_cap);
+    if (n < 0 || (size_t)n >= out_cap) return -1;
+    out_buf[n] = '\0';
+    return (int32_t)n;
+}
+
 int32_t aicl_get_env(const char *utf8_name, char *out_buf, size_t out_cap) {
     if (!utf8_name || !out_buf || out_cap == 0) return -1;
     const char *val = getenv(utf8_name);
@@ -244,8 +258,8 @@ int32_t aicl_get_known_path(int32_t kind, char *out_buf, size_t out_cap) {
             }
             return -1;
 #else
-            ssize_t n = readlink("/proc/self/exe", out_buf, out_cap - 1);
-            if (n > 0) {
+            ssize_t n = readlink("/proc/self/exe", out_buf, out_cap);
+            if (n > 0 && (size_t)n < out_cap) {
                 out_buf[n] = '\0';
                 return (int32_t)n;
             }

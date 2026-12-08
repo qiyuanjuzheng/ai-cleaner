@@ -100,7 +100,9 @@ interface ItemListViewProps {
   onInspectFullTitle: (item: CleanableItemDTO) => void;
 }
 
-const ALL_CATEGORIES: ScanCategory[] = ['sessions', 'cache', 'temporary', 'logs', 'custom', 'protectedData'];
+const PRIMARY_CATEGORIES: ScanCategory[] = ['sessions', 'cache', 'temporary', 'logs'];
+const SECONDARY_CATEGORIES: ScanCategory[] = ['custom', 'protectedData'];
+const ALL_CATEGORIES: ScanCategory[] = [...PRIMARY_CATEGORIES, ...SECONDARY_CATEGORIES];
 const AGE_OPTIONS: ItemAgeFilter[] = ['all', 'olderThan7Days', 'olderThan30Days', 'olderThan90Days'];
 const SORT_OPTIONS: ItemSortOrder[] = ['sizeDesc', 'sizeAsc', 'modifiedDesc', 'modifiedAsc', 'nameAsc'];
 
@@ -247,31 +249,73 @@ export function ItemListView({
   const hasCustomOptions = Boolean(
     (filter.age && filter.age !== 'all') ||
       sortOrder !== 'sizeDesc' ||
+      (filter.category && SECONDARY_CATEGORIES.includes(filter.category)) ||
       (filter.category === 'sessions' && !groupsSessionsByProject)
   );
+
+  const activeFilterChips: Array<{ key: string; label: string; onClear: () => void }> = [];
+  if (filter.recommendation) {
+    activeFilterChips.push({
+      key: 'risk',
+      label: t('items.activeFilters.risk', { value: recommendationDisplayName(filter.recommendation, locale) }),
+      onClear: () => onChangeFilter({ recommendation: null }),
+    });
+  }
+  if (filter.category) {
+    activeFilterChips.push({
+      key: 'category',
+      label: t('items.activeFilters.category', { value: categoryShortTitle(filter.category, locale) }),
+      onClear: () => onChangeFilter({ category: null }),
+    });
+  }
+  if (filter.age && filter.age !== 'all') {
+    activeFilterChips.push({
+      key: 'age',
+      label: t('items.activeFilters.age', { value: ageFilterDisplayName(filter.age, locale) }),
+      onClear: () => onChangeFilter({ age: 'all' }),
+    });
+  }
+  if (searchInput.trim()) {
+    activeFilterChips.push({
+      key: 'search',
+      label: t('items.activeFilters.search', { value: searchInput.trim() }),
+      onClear: () => onChangeSearchInput(''),
+    });
+  }
+  if (sortOrder !== 'sizeDesc') {
+    activeFilterChips.push({
+      key: 'sort',
+      label: t('items.activeFilters.sort', { value: sortOrderDisplayName(sortOrder, locale) }),
+      onClear: () => onChangeSortOrder('sizeDesc'),
+    });
+  }
 
   const headerTitle = activeClient
     ? localizeClientName(activeClient.id, activeClient.name, t, locale)
     : t('sidebar.nav.allClients');
   const totalCleanableCount = scopeStats.recommendedCount + scopeStats.reviewCount;
-  const headerSubtitle = activeClient
-    ? scopeStats.protectedCount > 0
-      ? t('items.clientSubtitleWithProtected', {
-          count: totalCleanableCount,
-          protected: scopeStats.protectedCount,
-        })
-      : t('items.clientSubtitle', { count: totalCleanableCount })
-    : t('items.overviewSubtitle', {
-        detected: reportSummary.detectedBuiltInClientsCount,
-        count: reportSummary.totalItemCount,
-      });
 
-  const noticeText =
-    activeClient?.kind === 'unattributedTemp'
-      ? t('items.unattributedHint')
-      : !activeClient && reportSummary.skippedProtectedCount > 0
-        ? t('items.skippedProtectedHint', { count: reportSummary.skippedProtectedCount })
-        : null;
+  let headerSubtitle: string;
+  if (!activeClient) {
+    headerSubtitle = t('items.overviewSubtitle', {
+      detected: reportSummary.detectedBuiltInClientsCount,
+      count: reportSummary.totalItemCount,
+    });
+  } else if (scopeStats.protectedCount > 0) {
+    headerSubtitle = t('items.clientSubtitleWithProtected', {
+      count: totalCleanableCount,
+      protected: scopeStats.protectedCount,
+    });
+  } else {
+    headerSubtitle = t('items.clientSubtitle', { count: totalCleanableCount });
+  }
+
+  let noticeText: string | null = null;
+  if (activeClient?.kind === 'unattributedTemp') {
+    noticeText = t('items.unattributedHint');
+  } else if (!activeClient && reportSummary.skippedProtectedCount > 0) {
+    noticeText = t('items.skippedProtectedHint', { count: reportSummary.skippedProtectedCount });
+  }
 
   const tiers: Array<{ tier: CleanupRecommendation; bytes: number; count: number }> = [
     { tier: 'recommended', bytes: scopeStats.recommendedBytes, count: scopeStats.recommendedCount },
@@ -350,12 +394,17 @@ export function ItemListView({
                     const isSelected = filter.recommendation === tier;
                     const tint = RECOMMENDATION_FILL[tier];
                     const textTint = RECOMMENDATION_TEXT[tier];
+                    const tierLabel = recommendationDisplayName(tier, locale);
                     return (
                       <button
                         key={tier}
                         type="button"
                         className={`tier-segment ${isSelected ? 'active' : ''}`}
                         style={{ '--tier-tint': tint } as CSSProperties}
+                        aria-pressed={isSelected}
+                        title={t(isSelected ? 'items.tier.clearFilterTitle' : 'items.tier.filterTitle', {
+                          tier: tierLabel,
+                        })}
                         onMouseEnter={() => setHoveredTier(tier)}
                         onMouseLeave={() => setHoveredTier((prev) => (prev === tier ? null : prev))}
                         onClick={() =>
@@ -366,7 +415,7 @@ export function ItemListView({
                         data-testid={`tier-filter-${tier}`}
                       >
                         <span className="tier-dot" style={{ background: tint }} />
-                        <div style={{ minWidth: 0 }}>
+                        <div style={{ minWidth: 0, flex: 1 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11.5, minWidth: 0 }}>
                             <span
                               style={{
@@ -377,7 +426,7 @@ export function ItemListView({
                                 whiteSpace: 'nowrap',
                               }}
                             >
-                              {recommendationDisplayName(tier, locale)}
+                              {tierLabel}
                             </span>
                             <span className="mono-num" style={{ fontSize: 10.5, color: 'var(--text-tertiary)', flexShrink: 0 }}>
                               ({count})
@@ -394,6 +443,7 @@ export function ItemListView({
                             }}
                           />
                         </div>
+                        {isSelected && <X size={11} className="tier-clear-icon" aria-hidden="true" />}
                       </button>
                     );
                   })}
@@ -414,7 +464,7 @@ export function ItemListView({
           >
             {t('common.all')}
           </button>
-          {ALL_CATEGORIES.map((category) => (
+          {PRIMARY_CATEGORIES.map((category) => (
             <button
               key={category}
               type="button"
@@ -428,17 +478,6 @@ export function ItemListView({
         </div>
 
         <span className="control-bar-spacer" />
-
-        {hasActiveFilters && (
-          <button
-            type="button"
-            className="control-bar-link"
-            onClick={onResetFilters}
-            data-testid="reset-filters-btn"
-          >
-            {t('items.resetFilters')}
-          </button>
-        )}
 
         {selection.kind === 'client' && activeClient?.kind === 'builtInClient' && (
           <button
@@ -538,6 +577,26 @@ export function ItemListView({
               <div className="popover-menu-sep" />
             </div>
 
+            <div className="control-menu-more-categories" role="group" aria-label={t('items.filter.moreCategories')}>
+              <div className="popover-menu-label">{t('items.filter.moreCategories')}</div>
+              {SECONDARY_CATEGORIES.map((category) => (
+                <button
+                  key={category}
+                  type="button"
+                  className="popover-menu-item"
+                  onClick={() => {
+                    onChangeFilter({ category: filter.category === category ? null : category });
+                    setMenuOpen(false);
+                  }}
+                  data-testid={`menu-more-cat-filter-${category}`}
+                >
+                  <span style={{ width: 12 }}>{filter.category === category ? '✓' : ''}</span>
+                  <span>{categoryShortTitle(category, locale)}</span>
+                </button>
+              ))}
+              <div className="popover-menu-sep" />
+            </div>
+
             <div className="popover-menu-label">{t('items.filter.ageHeading')}</div>
             {AGE_OPTIONS.map((age) => (
               <button
@@ -627,6 +686,36 @@ export function ItemListView({
           </div>
         </Presence>
       </div>
+
+      {activeFilterChips.length > 0 && (
+        <div
+          className="active-filters-bar"
+          role="region"
+          aria-label={t('items.activeFilters.aria')}
+          data-testid="active-filters-bar"
+        >
+          {activeFilterChips.map((chip) => (
+            <button
+              key={chip.key}
+              type="button"
+              className="active-filter-chip"
+              onClick={chip.onClear}
+              data-testid={`active-filter-chip-${chip.key}`}
+            >
+              <span>{chip.label}</span>
+              <X size={11} aria-hidden="true" />
+            </button>
+          ))}
+          <button
+            type="button"
+            className="control-bar-link"
+            onClick={onResetFilters}
+            data-testid="reset-filters-btn"
+          >
+            {t('items.resetFilters')}
+          </button>
+        </div>
+      )}
 
       {noticeText && (
         <div className="scope-notice-banner">

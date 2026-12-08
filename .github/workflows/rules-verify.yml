@@ -3,7 +3,7 @@ name: Real-OS rules verification (AICL-37 / AICL-38)
 on:
   workflow_dispatch:
   pull_request:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - '.github/workflows/rules-verify.yml'
       - 'scripts/verify_rules_ci.py'

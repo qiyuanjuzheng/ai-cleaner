@@ -7,13 +7,14 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:e2e": "vite build --mode e2e",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test",
+    "test:e2e": "npm run build:e2e && playwright test",
     "tauri": "tauri",
-    "screenshots:themes": "playwright test -c playwright.screenshots.config.ts"
+    "screenshots:themes": "npm run build:e2e && playwright test -c playwright.screenshots.config.ts"
   },
   "dependencies": {
     "@tanstack/react-virtual": "^3.13.12",

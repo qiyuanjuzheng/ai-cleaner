@@ -380,8 +380,7 @@ final class ProjectSpaceIndexTests: XCTestCase {
             return CleanableItem(
                 clientID: client, clientName: client, ruleID: "fixture", displayName: path,
                 fileName: location.lastPathComponent, url: location, category: category, recommendation: recommendation,
-                safetyNote: "", sizeBytes: bytes, fileCount: 1, modifiedAt: .distantPast, isDirectory: isDirectory,
-                isCustom: false, hardProtectionReason: protected ? "protected" : nil, requiresIndividualSelection: individual,
+                safetyNote: "", sizeBytes: bytes, fileCount: 1, modifiedAt: .distantPast, isDirectory: isDirectory, hardProtectionReason: protected ? "protected" : nil, requiresIndividualSelection: individual,
                 exactSessionID: exactSessionID, projectEvidence: workspace.map { .reported(PlatformPath.normalize($0)) },
                 isSessionArtifact: isArtifact, worktreeSubpath: worktreeSubpath
             )

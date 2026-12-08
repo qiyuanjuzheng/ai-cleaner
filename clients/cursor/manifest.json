@@ -30,6 +30,20 @@
     {"kind": "platformClientRoot", "path": "Cursor", "root": "xdgConfig", "platform": "linux"},
     {"kind": "platformClientSubtree", "path": "Cursor/User", "root": "xdgConfig", "platform": "linux"}
   ],
+  "inventory": {
+    "macos": [
+      { "kind": "skillsRoot", "path": "{home}/.cursor/skills" },
+      { "kind": "mcpConfig", "path": "{home}/.cursor/mcp.json", "format": "json", "servers": ["mcpServers"] }
+    ],
+    "windows": [
+      { "kind": "skillsRoot", "path": "{home}/.cursor/skills" },
+      { "kind": "mcpConfig", "path": "{home}/.cursor/mcp.json", "format": "json", "servers": ["mcpServers"] }
+    ],
+    "linux": [
+      { "kind": "skillsRoot", "path": "{home}/.cursor/skills" },
+      { "kind": "mcpConfig", "path": "{home}/.cursor/mcp.json", "format": "json", "servers": ["mcpServers"] }
+    ]
+  },
   "platforms": {
     "macos": {
       "rules": [

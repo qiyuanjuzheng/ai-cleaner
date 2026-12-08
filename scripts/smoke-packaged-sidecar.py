@@ -29,6 +29,7 @@ def _read_message(proc: subprocess.Popen[str]) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sidecar", type=Path)
+    parser.add_argument("--expected-version", help="core build version returned by the bundled executable")
     args = parser.parse_args()
     sidecar = args.sidecar.resolve(strict=True)
     env = os.environ.copy()
@@ -61,8 +62,11 @@ def main() -> None:
         try:
             _send(proc, 1, "core.handshake", {"protocolVersion": "1.0"})
             hello = _read_message(proc)
-            if hello.get("id") != 1 or hello.get("result", {}).get("protocolVersion") != "1.0":
+            result = hello.get("result", {})
+            if hello.get("id") != 1 or result.get("protocolVersion") != "1.0":
                 raise SystemExit(f"Protocol mismatch from {sidecar}: {hello}")
+            if args.expected_version is not None and result.get("coreVersion") != args.expected_version:
+                raise SystemExit(f"Expected core version {args.expected_version} from {sidecar}: {hello}")
 
             _send(proc, 2, "core.ping", {})
             ping = _read_message(proc)

@@ -37,10 +37,6 @@ pub const ALLOWED_METHODS: &[&str] = &[
     "excluded.addProject",
     "excluded.restore",
     "excluded.restoreAll",
-    "customDirs.list",
-    "customDirs.validate",
-    "customDirs.add",
-    "customDirs.remove",
     "repoRoots.list",
     "repoRoots.validate",
     "repoRoots.add",
@@ -56,6 +52,14 @@ pub const ALLOWED_METHODS: &[&str] = &[
     "plugins.list",
     "plugins.setEnabled",
     "plugins.reload",
+    "inventory.list",
+    "inventory.resolvePath",
+    "inventory.preview",
+    "inventory.execute",
+    "devCache.scan",
+    "devCache.preview",
+    "devCache.execute",
+    "devCache.resolvePath",
 ];
 
 pub fn is_allowed_method(method: &str) -> bool {
@@ -142,6 +146,7 @@ impl SidecarManager {
                 return Ok(custom.clone());
             }
         }
+        #[cfg(any(debug_assertions, test))]
         if let Ok(env_path) = std::env::var("AI_CLEANER_SIDECAR_PATH") {
             let candidate = PathBuf::from(env_path);
             if candidate.exists() {
@@ -166,20 +171,24 @@ impl SidecarManager {
         }
 
         // Development fallback: locate repo root `.build/{debug,release}/aicleaner-core`.
-        let search_roots: Vec<PathBuf> = [
-            std::env::current_dir().ok(),
-            option_env!("CARGO_MANIFEST_DIR").map(PathBuf::from),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
+        // Disabled in signed release builds so untrusted working directories cannot hijack sidecar execution.
+        #[cfg(any(debug_assertions, test))]
+        {
+            let search_roots: Vec<PathBuf> = [
+                std::env::current_dir().ok(),
+                option_env!("CARGO_MANIFEST_DIR").map(PathBuf::from),
+            ]
+            .into_iter()
+            .flatten()
+            .collect();
 
-        for root in search_roots {
-            for ancestor in root.ancestors().take(5) {
-                for config in ["debug", "release"] {
-                    let candidate = ancestor.join(".build").join(config).join(exe_name);
-                    if candidate.exists() {
-                        return Ok(candidate);
+            for root in search_roots {
+                for ancestor in root.ancestors().take(5) {
+                    for config in ["debug", "release"] {
+                        let candidate = ancestor.join(".build").join(config).join(exe_name);
+                        if candidate.exists() {
+                            return Ok(candidate);
+                        }
                     }
                 }
             }
@@ -319,11 +328,7 @@ impl SidecarManager {
                                 *active = None;
                             }
                         }
-                        if let Ok(guard) = sink_ref.lock() {
-                            if let Some(ref sink) = *guard {
-                                sink(msg);
-                            }
-                        }
+                        emit_notification(&sink_ref, msg);
                     }
                 }
 
@@ -334,14 +339,7 @@ impl SidecarManager {
                 }
                 if let Ok(mut map) = pending_ref.lock() {
                     for (_, tx) in map.drain() {
-                        let _ = tx.send(Err(RpcErrorPayload {
-                            code: -32093,
-                            message: "核心服务进程已退出，请重试或重新扫描。".into(),
-                            data: Some(json!({
-                                "name": "SIDECAR_EXITED",
-                                "localizedMessage": { "key": "host.sidecar.exited" }
-                            })),
-                        }));
+                        let _ = tx.send(Err(sidecar_exited_error()));
                     }
                 }
                 let orphaned_scan = active_scan_ref.lock().ok().and_then(|mut active| active.take());
@@ -354,21 +352,10 @@ impl SidecarManager {
                             "status": "failed",
                             "reportRevision": 0,
                             "summary": null,
-                            "error": {
-                                "code": -32093,
-                                "message": "核心服务进程已退出，请重试或重新扫描。",
-                                "data": {
-                                    "name": "SIDECAR_EXITED",
-                                    "localizedMessage": { "key": "host.sidecar.exited" }
-                                }
-                            }
+                            "error": sidecar_exited_error()
                         }
                     });
-                    if let Ok(guard) = sink_ref.lock() {
-                        if let Some(ref sink) = *guard {
-                            sink(failure);
-                        }
-                    }
+                    emit_notification(&sink_ref, failure);
                 }
             })
             .map_err(|err| RpcErrorPayload {
@@ -428,11 +415,13 @@ impl SidecarManager {
             map.insert(id, tx);
         }
 
-        let payload = if params.is_null() {
-            json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": {} })
-        } else {
-            json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })
-        };
+        let normalized_params = if params.is_null() { json!({}) } else { params };
+        let payload = json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "method": method,
+            "params": normalized_params
+        });
         let encoded = format!("{payload}\n");
 
         let write_result = {
@@ -470,13 +459,11 @@ impl SidecarManager {
             });
         }
 
-        // Long operations like `trash.execute` / `uninstall.execute` get a generous timeout.
-        let timeout = if method == "trash.execute" || method == "uninstall.execute" {
-            Duration::from_secs(180)
-        } else if method == "uninstall.preview" {
-            Duration::from_secs(60)
-        } else {
-            Duration::from_secs(45)
+        // Long operations like `trash.execute` / `uninstall.execute` / `inventory.execute` / `devCache.execute` get a generous timeout.
+        let timeout = match method {
+            "trash.execute" | "uninstall.execute" | "inventory.execute" | "devCache.execute" => Duration::from_secs(180),
+            "uninstall.preview" | "devCache.scan" | "devCache.preview" => Duration::from_secs(60),
+            _ => Duration::from_secs(45),
         };
 
         match tokio::time::timeout(timeout, rx).await {
@@ -550,6 +537,25 @@ pub fn host_platform_name() -> &'static str {
     }
 }
 
+fn sidecar_exited_error() -> RpcErrorPayload {
+    RpcErrorPayload {
+        code: -32093,
+        message: "核心服务进程已退出，请重试或重新扫描。".into(),
+        data: Some(json!({
+            "name": "SIDECAR_EXITED",
+            "localizedMessage": { "key": "host.sidecar.exited" }
+        })),
+    }
+}
+
+fn emit_notification(sink_ref: &Arc<Mutex<Option<NotificationSink>>>, payload: Value) {
+    if let Ok(guard) = sink_ref.lock() {
+        if let Some(ref sink) = *guard {
+            sink(payload);
+        }
+    }
+}
+
 pub fn validate_existing_path_from_core(raw: &str) -> Result<PathBuf, crate::HostError> {
     if raw.is_empty() || raw.contains('\0') {
         return Err(crate::HostError::new("host.reveal.invalidPath", "无效路径"));
@@ -567,7 +573,8 @@ mod tests {
 
     #[test]
     fn whitelist_enforces_exact_rpc_v1_methods() {
-        assert_eq!(ALLOWED_METHODS.len(), 43);
+        assert_eq!(ALLOWED_METHODS.len(), 47);
+        assert!(!is_allowed_method("customDirs.list"));
         assert!(is_allowed_method("core.handshake"));
         assert!(is_allowed_method("items.resolvePath"));
         assert!(is_allowed_method("trash.execute"));
@@ -577,6 +584,14 @@ mod tests {
         assert!(is_allowed_method("plugins.list"));
         assert!(is_allowed_method("plugins.setEnabled"));
         assert!(is_allowed_method("plugins.reload"));
+        assert!(is_allowed_method("inventory.list"));
+        assert!(is_allowed_method("inventory.resolvePath"));
+        assert!(is_allowed_method("inventory.preview"));
+        assert!(is_allowed_method("inventory.execute"));
+        assert!(is_allowed_method("devCache.scan"));
+        assert!(is_allowed_method("devCache.preview"));
+        assert!(is_allowed_method("devCache.execute"));
+        assert!(is_allowed_method("devCache.resolvePath"));
         assert!(is_allowed_method("repoRoots.list"));
         assert!(is_allowed_method("repoRoots.validate"));
         assert!(is_allowed_method("projectSpace.list"));
@@ -710,6 +725,50 @@ mod tests {
         assert!(validate_existing_path_from_core(resolved["path"].as_str().unwrap()).is_ok());
 
         manager.shutdown_blocking();
+        let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn handshake_preserves_frontend_and_sidecar_build_versions() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp_dir = std::env::temp_dir().join(format!(
+            "aicl-rust-sidecar-version-test-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&temp_dir).unwrap();
+        // A separately built sidecar must keep its version when used by this host.
+        let script = temp_dir.join("version-sidecar.sh");
+        std::fs::write(
+            &script,
+            r#"#!/bin/sh
+read line1
+client_version=$(printf '%s' "$line1" | sed -E 's/.*"clientVersion":"([^"]*)".*/\1/')
+printf '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"1.0","coreVersion":"2.4.1-dev.3","platform":"macos","capabilities":["scan"],"echoClientVersion":"%s"}}\n' "$client_version"
+"#,
+        )
+        .unwrap();
+        let mut perms = std::fs::metadata(&script).unwrap().permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&script, perms).unwrap();
+
+        let manager = SidecarManager::new(Some(script));
+        let hello = manager
+            .request(
+                "core.handshake",
+                json!({ "protocolVersion": "1.0", "clientVersion": "2.4.2" }),
+            )
+            .await
+            .expect("handshake succeeds");
+
+        assert_eq!(hello["echoClientVersion"], "2.4.2");
+        assert_eq!(hello["protocolVersion"], "1.0");
+        assert_eq!(hello["coreVersion"], "2.4.1-dev.3");
+
         let _ = std::fs::remove_dir_all(&temp_dir);
     }
 

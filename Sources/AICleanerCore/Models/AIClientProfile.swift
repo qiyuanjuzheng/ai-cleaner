@@ -88,13 +88,12 @@ public enum TempSignatureMatcher: Codable, Hashable, Sendable {
     }
 }
 
-/// AI 客户端（或自定义目录 / 系统临时目录分组）的规则配置画像
+/// AI 客户端（或系统临时目录分组）的规则配置画像
 public struct AIClientProfile: Identifiable, Codable, Hashable, Sendable {
     public enum ProfileKind: String, Codable, Hashable, Sendable {
         case builtInClient
         case otherAITemp
         case unattributedTemp
-        case customDirectory
         case genericWorktrees
     }
 
@@ -107,8 +106,6 @@ public struct AIClientProfile: Identifiable, Codable, Hashable, Sendable {
     public let protectedSummary: String
     public let rules: [ScanRule]
     public let tempSignatures: [TempSignatureMatcher]
-    public let isCustom: Bool
-    public let customDirectoryID: UUID?
     public let kind: ProfileKind
     /// Repository-relative containers for this client's registered Git worktrees.
     public let repoWorktreePaths: [String]
@@ -125,9 +122,7 @@ public struct AIClientProfile: Identifiable, Codable, Hashable, Sendable {
         protectedSummary: String,
         rules: [ScanRule],
         tempSignatures: [TempSignatureMatcher] = [],
-        isCustom: Bool = false,
-        customDirectoryID: UUID? = nil,
-        kind: ProfileKind? = nil,
+        kind: ProfileKind = .builtInClient,
         repoWorktreePaths: [String] = [],
         projectSpaceHints: [ProjectSpaceHint] = [],
         tempLockMarkers: [String] = [],
@@ -141,9 +136,7 @@ public struct AIClientProfile: Identifiable, Codable, Hashable, Sendable {
         self.protectedSummary = protectedSummary
         self.rules = rules
         self.tempSignatures = tempSignatures
-        self.isCustom = isCustom
-        self.customDirectoryID = customDirectoryID
-        self.kind = kind ?? (isCustom ? .customDirectory : .builtInClient)
+        self.kind = kind
         self.repoWorktreePaths = repoWorktreePaths
         self.projectSpaceHints = projectSpaceHints
         self.tempLockMarkers = tempLockMarkers
@@ -151,7 +144,7 @@ public struct AIClientProfile: Identifiable, Codable, Hashable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, symbolName, accentToken, description, protectedSummary, rules, tempSignatures, isCustom, customDirectoryID, kind
+        case id, name, symbolName, accentToken, description, protectedSummary, rules, tempSignatures, kind
         case repoWorktreePaths, projectSpaceHints, tempLockMarkers, sessionIndexAdapter
     }
 
@@ -165,62 +158,10 @@ public struct AIClientProfile: Identifiable, Codable, Hashable, Sendable {
         self.protectedSummary = try container.decode(String.self, forKey: .protectedSummary)
         self.rules = try container.decode([ScanRule].self, forKey: .rules)
         self.tempSignatures = try container.decodeIfPresent([TempSignatureMatcher].self, forKey: .tempSignatures) ?? []
-        let isCustom = try container.decode(Bool.self, forKey: .isCustom)
-        self.isCustom = isCustom
-        self.customDirectoryID = try container.decodeIfPresent(UUID.self, forKey: .customDirectoryID)
-        self.kind = try container.decodeIfPresent(ProfileKind.self, forKey: .kind)
-            ?? (isCustom ? .customDirectory : .builtInClient)
+        self.kind = try container.decodeIfPresent(ProfileKind.self, forKey: .kind) ?? .builtInClient
         self.sessionIndexAdapter = try container.decodeIfPresent(String.self, forKey: .sessionIndexAdapter)
         self.tempLockMarkers = try container.decodeIfPresent([String].self, forKey: .tempLockMarkers) ?? []
         self.projectSpaceHints = try container.decodeIfPresent([ProjectSpaceHint].self, forKey: .projectSpaceHints) ?? []
         self.repoWorktreePaths = try container.decodeIfPresent([String].self, forKey: .repoWorktreePaths) ?? []
-    }
-}
-
-/// 用户自定义的扫描目录配置
-public struct CustomScanDirectory: Identifiable, Codable, Hashable, Sendable {
-    public let id: UUID
-    public var displayName: String
-    public var path: String
-    public var category: ScanCategory
-    public var mode: ScanTargetMode
-    public var createdAt: Date
-
-    public init(
-        id: UUID = UUID(),
-        displayName: String,
-        path: String,
-        category: ScanCategory = .custom,
-        mode: ScanTargetMode = .children,
-        createdAt: Date = Date()
-    ) {
-        self.id = id
-        self.displayName = displayName
-        self.path = PlatformPath.normalize(path)
-        self.category = category
-        self.mode = mode
-        self.createdAt = createdAt
-    }
-
-    public func toClientProfile() -> AIClientProfile {
-        let rule = ScanRule(
-            id: "custom-rule-\(id.uuidString)",
-            displayName: displayName,
-            path: path,
-            category: category,
-            mode: mode,
-            explanation: category.safetyDescription
-        )
-        return AIClientProfile(
-            id: "custom-\(id.uuidString)",
-            name: displayName,
-            symbolName: "folder.badge.plus",
-            accentToken: "custom",
-            description: "用户自定义扫描目录：\(path)",
-            protectedSummary: "已启用安全防护，自动跳过登录凭据、私钥、核心配置与主数据库文件。",
-            rules: [rule],
-            isCustom: true,
-            customDirectoryID: id
-        )
     }
 }

@@ -50,9 +50,10 @@ def main() -> None:
     parser.add_argument("assets", type=Path)
     parser.add_argument("notes", type=Path)
     parser.add_argument("--verify", action="store_true", help="verify staged installers with minisign")
+    parser.add_argument("--dev-channel", action="store_true", help="write latest-dev.json for the dev pre-release channel")
     args = parser.parse_args()
-    if not re.fullmatch(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", args.tag):
-        parser.error("expected a release tag in vX.Y.Z format")
+    if not re.fullmatch(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-dev\.\d+)?", args.tag):
+        parser.error("expected a release tag in vX.Y.Z or vX.Y.Z-dev.N format")
     if not re.fullmatch(r"[\w.-]+/[\w.-]+", args.repository):
         parser.error("expected a GitHub repository in owner/name format")
     public_key = None
@@ -78,7 +79,7 @@ def main() -> None:
                 "linux-x86_64": appimage,
             },
         }
-        (args.assets / "latest.json").write_text(
+        (args.assets / ("latest-dev.json" if args.dev_channel else "latest.json")).write_text(
             json.dumps(feed, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
     except (OSError, ValueError) as error:

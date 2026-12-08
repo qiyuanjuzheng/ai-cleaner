@@ -1,4 +1,4 @@
-import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -17,31 +17,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ClientLogo } from '../components/ClientLogo';
 import { useI18n } from '../i18n';
 import { abbreviatePath, formatBytes, formatShortDateTime, revealActionTitle } from '../lib/format';
+import { observeNonEmptyRect } from '../lib/virtualRows';
 import { ScanNotFoundError, type CoreClient } from '../rpc/client';
 import type { CleanableItemDTO, PlatformKind, RepoRootDTO } from '../rpc/types';
 
 export type WorktreeGroupMode = 'client' | 'repo';
 export type WorktreeStatusFilter = 'all' | 'clean' | 'attention';
 export type WorktreeStatusKind = 'clean' | 'dirty' | 'unmerged' | 'dirtyAndUnmerged' | 'unknown' | 'protected';
-
-function observeNonEmptyRect(
-  instance: Virtualizer<HTMLDivElement, Element>,
-  cb: (rect: { width: number; height: number }) => void
-): (() => void) | void {
-  const el = instance.scrollElement;
-  if (!el) return;
-  const emit = () => {
-    const rect = el.getBoundingClientRect();
-    if (rect.width > 0 || rect.height > 0) {
-      cb({ width: rect.width, height: rect.height });
-    }
-  };
-  emit();
-  if (typeof ResizeObserver === 'undefined') return;
-  const observer = new ResizeObserver(emit);
-  observer.observe(el);
-  return () => observer.disconnect();
-}
 
 export function classifyWorktreeStatus(item: CleanableItemDTO): WorktreeStatusKind {
   if (item.hardProtectionReason) return 'protected';

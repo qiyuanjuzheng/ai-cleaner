@@ -125,6 +125,26 @@ final class BuiltInRulesAndEndToEndTests: XCTestCase {
         }
     }
 
+    func testBuiltInRuleCatalogResolvesEachPlatformAdapterHome() throws {
+        let firstHome = try TestSandbox(prefix: "RuleCatalogFirstHome")
+        defer { firstHome.cleanup() }
+        let secondHome = try TestSandbox(prefix: "RuleCatalogSecondHome")
+        defer { secondHome.cleanup() }
+
+        for home in [firstHome.homeURL, secondHome.homeURL] {
+            let platform = SandboxPlatformAdapter(
+                wrapping: HostPlatformAdapter.shared, platform: .macos, homeDirectory: home
+            )
+            let profiles = BuiltInClientRules.profiles(for: platform, safetyGuard: SafetyGuard(platform: platform))
+            let claude = try XCTUnwrap(profiles.first { $0.id == "claude-code" })
+            let skills = try XCTUnwrap(claude.rules.first { $0.path.hasSuffix(".claude/skills") })
+            XCTAssertEqual(
+                PlatformPath.normalize(skills.resolveURL(homeDirectory: home)),
+                PlatformPath.normalize(home.appendingPathComponent(".claude/skills"))
+            )
+        }
+    }
+
     func testCachesAllowsSparkleStagedResourcesWhileStillBlockingCredentials() throws {
         let sparkleSkillDir = try sandbox.createDirectory(
             relativeToHome: "Library/Caches/com.openai.codex/org.sparkle-project.Sparkle/Staged/App.app/Contents/Resources/skills"

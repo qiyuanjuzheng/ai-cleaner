@@ -27,23 +27,33 @@ public enum ScanItemSort: String, CaseIterable, Codable, Sendable {
     case nameAscending = "nameAsc"
 
     public func sorting(_ items: [CleanableItem]) -> [CleanableItem] {
-        items.sorted { lhs, rhs in
-            switch self {
-            case .sizeDescending:
+        switch self {
+        case .sizeDescending:
+            return items.sorted { lhs, rhs in
                 if lhs.sizeBytes != rhs.sizeBytes { return lhs.sizeBytes > rhs.sizeBytes }
                 return lhs.modifiedAt > rhs.modifiedAt
-            case .sizeAscending:
+            }
+        case .sizeAscending:
+            return items.sorted { lhs, rhs in
                 if lhs.sizeBytes != rhs.sizeBytes { return lhs.sizeBytes < rhs.sizeBytes }
                 return lhs.modifiedAt < rhs.modifiedAt
-            case .modifiedDescending:
+            }
+        case .modifiedDescending:
+            return items.sorted { lhs, rhs in
                 if lhs.modifiedAt != rhs.modifiedAt { return lhs.modifiedAt > rhs.modifiedAt }
                 return lhs.sizeBytes > rhs.sizeBytes
-            case .modifiedAscending:
+            }
+        case .modifiedAscending:
+            return items.sorted { lhs, rhs in
                 if lhs.modifiedAt != rhs.modifiedAt { return lhs.modifiedAt < rhs.modifiedAt }
                 return lhs.sizeBytes > rhs.sizeBytes
-            case .nameAscending:
-                return CoreTextCompare.naturalAscending(lhs.preferredDisplayTitle, rhs.preferredDisplayTitle)
             }
+        case .nameAscending:
+            return items.indices.map { index in
+                (index: index, key: CoreTextCompare.NaturalSortKey(items[index].preferredDisplayTitle))
+            }.sorted { lhs, rhs in
+                CoreTextCompare.naturalAscending(lhs.key, rhs.key)
+            }.map { items[$0.index] }
         }
     }
 }

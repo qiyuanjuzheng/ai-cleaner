@@ -819,7 +819,13 @@ actor SidecarServer {
             let bulkIDs = section.items.lazy.filter(\.isBulkSelectable).map(\.id)
             let isAllBulkSelected = section.bulkSelectableCount > 0 && bulkIDs.allSatisfy(selectedIDs.contains)
             let path = section.project.workspacePath
-            let isProtected = path.map(scan.protectedPaths.contains) ?? false
+            let isProtectedSpace = section.items.contains { item in
+                guard let spaceID = scan.report.projectSpaceIndex.project(forItemID: item.id), spaceID != .unidentified else {
+                    return false
+                }
+                return scan.protectedProjectSpaces[spaceID.wireValue] != nil
+            }
+            let isProtected = (path.map(scan.protectedPaths.contains) ?? false) || isProtectedSpace
             var fields: [String: RPCValue] = [
                 "projectId": .string(projectID(section.project)),
                 "name": .string(section.project.name),

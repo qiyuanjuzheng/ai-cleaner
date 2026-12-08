@@ -149,7 +149,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await page.getByTestId('open-project-sessions-btn').click();
       await expect(page.getByTestId('project-space-view')).toBeVisible();
       await expect(page.getByTestId('project-space-client-filter-chip')).toBeVisible();
-      await page.locator('.project-space-row-header', { hasText: bridge.fixtureInfo.projectName }).first().click();
+      await page.locator('.project-space-row', { hasText: bridge.fixtureInfo.projectName }).first().click();
       await page.getByTestId('project-space-toggle-protection-btn').click();
       await expect(page.getByTestId('project-space-protection-banner')).toBeVisible();
       await page.getByTestId('nav-client-codex').click();
@@ -206,7 +206,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await page.getByTestId('open-project-sessions-btn').click();
       await expect(page.getByTestId('project-space-view')).toBeVisible();
       await expect(page.getByTestId('project-space-client-select')).toContainText('Codex');
-      const projectRow = page.locator('.project-space-row-header', { hasText: bridge.fixtureInfo.projectName }).first();
+      const projectRow = page.locator('.project-space-row', { hasText: bridge.fixtureInfo.projectName }).first();
       await expect(projectRow).toBeVisible();
       await projectRow.click();
 
@@ -347,6 +347,9 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await page.getByTestId('start-scan-button').click();
 
       const sidebar = page.locator('aside[aria-label="主导航侧栏"]');
+      const expandClientsBtn = sidebar.getByTestId('sidebar-clients-toggle');
+      await expect(expandClientsBtn).toBeVisible();
+      await expandClientsBtn.click();
       const fixtureClients = sidebar.getByTestId(/^nav-client-sidebar-fixture-/);
       const lastClient = fixtureClients.last();
       const footer = page.getByTestId('disk-usage-footer');
@@ -916,25 +919,47 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.goto(bridge.baseUrl);
 
-      // Start scan from Space Overview
+      // Start scan from Space Overview and capture active scanId for legacy RPC protection seeding
+      const scanStartPromise = page.waitForResponse(
+        (res) => res.url().endsWith('/rpc') && res.request().postData()?.includes('"scan.start"') === true,
+      );
       await page.getByTestId('start-scan-button').click();
       await expect(page.getByTestId('item-list-view')).toBeVisible({ timeout: 30_000 });
+      const scanStartPayload = (await (await scanStartPromise).json()) as { result: { scanId: string } };
+      const scanId = scanStartPayload.result.scanId;
 
       // Seed legacy subdirectory workspace protection via RPC to verify partial protection badge in Project Space
-      await page.evaluate(async (wsPath) => {
-        await fetch('/rpc', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            method: 'projects.setProtection',
-            params: { projectId: `workspace:${wsPath}`, protected: true },
-          }),
+      await page.evaluate(async (activeScanId) => {
+        const rpc = async <T,>(method: string, params: Record<string, unknown> = {}): Promise<T> => {
+          const res = await fetch('/rpc', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ method, params }),
+          });
+          const payload = (await res.json()) as { result?: T; error?: { code: number; message: string } };
+          if (!res.ok || payload.error || payload.result === undefined) {
+            throw new Error(`${method} failed: ${res.status} ${JSON.stringify(payload)}`);
+          }
+          return payload.result;
+        };
+        const list = await rpc<{ projects: Array<{ projectId: string; name: string }> }>('projects.list', {
+          scanId: activeScanId,
+          clientId: 'claude-code',
         });
-      }, path.join(mainRepoPath, 'apps', 'desktop'));
-      await page.getByTestId('toolbar-scan').click();
-      await expect(page.getByTestId('item-list-view')).toBeVisible({ timeout: 30_000 });
+        const target = list.projects.find((p) => p.name === 'desktop');
+        if (!target) {
+          throw new Error(`projects.list missing desktop project: ${JSON.stringify(list)}`);
+        }
+        const prot = await rpc<{ isProtected: boolean }>('projects.setProtection', {
+          projectId: target.projectId,
+          enabled: true,
+        });
+        if (!prot.isProtected) {
+          throw new Error(`projects.setProtection returned false: ${JSON.stringify(prot)}`);
+        }
+      }, scanId);
 
-      // Open Project Space via sidebar
+      // Open Project Space via sidebar (fresh projectSpace.list reads the updated session)
       await page.getByTestId('nav-project-space').click();
       await expect(page.getByTestId('project-space-view')).toBeVisible();
 

@@ -52,6 +52,8 @@ interface VirtualizedItemListProps {
   onExcludeProjectGroup?: (projectId: string, name: string) => void;
   onExcludeItem: (item: CleanableItemDTO) => void;
   onRevealItem: (item: CleanableItemDTO) => void;
+  /** 打开项目分组的工作区目录（AICL-69：头部不再展示路径，文件夹图标承担入口）。 */
+  onRevealWorkspace?: (workspacePath: string) => void;
   onCopyPath: (path: string) => void;
   onInspectFullTitle: (item: CleanableItemDTO) => void;
   isBusy: boolean;
@@ -239,6 +241,7 @@ export function VirtualizedItemList({
   onExcludeProjectGroup,
   onExcludeItem,
   onRevealItem,
+  onRevealWorkspace,
   onCopyPath,
   onInspectFullTitle,
   isBusy,
@@ -286,14 +289,6 @@ export function VirtualizedItemList({
     () => buildVirtualRows(groups, projectGroups, collapsedProjectIds),
     [groups, projectGroups, collapsedProjectIds]
   );
-  const projectNameCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    if (!projectGroups) return counts;
-    for (const group of projectGroups) {
-      counts.set(group.name, (counts.get(group.name) ?? 0) + 1);
-    }
-    return counts;
-  }, [projectGroups]);
 
   // The layout keys only change when the ordered groups or their collapse state changes.
   // Keep the virtualizer's measurement cache when a refresh only updates selection counts.
@@ -577,9 +572,6 @@ export function VirtualizedItemList({
             const collapseLabel = t(
               desc.isCollapsed ? 'items.project.expand' : 'items.project.collapse', { name: desc.name }
             );
-            const duplicateName = (projectNameCounts.get(desc.name) ?? 0) > 1;
-            const abbrWorkspacePath = desc.workspacePath ? abbreviatePath(desc.workspacePath, platform) : null;
-
             return (
               <div
                 key={desc.key}
@@ -632,21 +624,34 @@ export function VirtualizedItemList({
                         <Lock size={11} />
                       </span>
                     )}
-                    <Folder
-                      size={14}
-                      style={{
-                        color: desc.isProtected ? 'var(--text-risk)' : 'var(--text-secondary)',
-                        flexShrink: 0,
-                      }}
-                    />
+                    {desc.workspacePath && onRevealWorkspace ? (
+                      <button
+                        type="button"
+                        className="project-header-reveal-btn"
+                        title={revealActionTitle(platform, locale)}
+                        aria-label={t('items.project.revealWorkspaceAria', { name: desc.name })}
+                        onClick={() => onRevealWorkspace(desc.workspacePath as string)}
+                        data-testid="project-header-reveal-btn"
+                      >
+                        <Folder
+                          size={14}
+                          style={{
+                            color: desc.isProtected ? 'var(--text-risk)' : 'var(--text-secondary)',
+                          }}
+                        />
+                      </button>
+                    ) : (
+                      <Folder
+                        size={14}
+                        style={{
+                          color: desc.isProtected ? 'var(--text-risk)' : 'var(--text-secondary)',
+                          flexShrink: 0,
+                        }}
+                      />
+                    )}
                     <span className="project-header-title" title={desc.workspacePath ?? desc.name}>
                       {desc.name}
                     </span>
-                    {duplicateName && abbrWorkspacePath && (
-                      <span className="project-header-path mono-path" title={desc.workspacePath}>
-                        {abbrWorkspacePath}
-                      </span>
-                    )}
                     {desc.isProtected && (
                       <span
                         className="badge-pill"

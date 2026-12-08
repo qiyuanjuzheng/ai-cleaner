@@ -1119,6 +1119,28 @@ button:disabled {
   color: var(--text-primary);
 }
 
+/* AICL-69：头部不再展示工作区路径，文件夹图标承担「打开目录」入口。 */
+.project-header-reveal-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color var(--dur-hover) var(--ease-standard), color var(--dur-hover) var(--ease-standard);
+}
+
+.project-header-reveal-btn:hover {
+  background: var(--surface-muted);
+  color: var(--text-primary);
+}
+
 .project-header-title {
   font-weight: 700;
   font-size: 12.5px;
@@ -1126,16 +1148,6 @@ button:disabled {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.project-header-path {
-  font-size: 11px;
-  color: var(--text-tertiary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  flex-shrink: 1;
-  min-width: 0;
 }
 
 /* 项目组头：加深底色 + 圆角，与子项卡片（36px 缩进）拉开层级（AICL-48）。 */

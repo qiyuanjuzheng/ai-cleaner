@@ -6,7 +6,8 @@ use serde_json::json;
 use crate::HostError;
 
 /// Reveals a Core-verified path in the native file manager (Finder / Explorer / Linux FM).
-/// Never invoked with raw user input — callers must first resolve paths via `aicleaner-core`.
+/// Never invoked with raw user input — callers must first resolve paths via `aicleaner-core`
+/// (workspace paths carried by Core DTOs, e.g. project groups, are equally Core-sourced).
 pub fn reveal_in_file_manager(path: &Path) -> Result<(), HostError> {
     let target = if path.exists() {
         path

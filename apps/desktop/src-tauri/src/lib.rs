@@ -82,6 +82,15 @@ async fn reveal_scan_item(
     Ok(())
 }
 
+/// 打开核心数据（扫描/项目分组 DTO）携带的工作区目录（AICL-69）。
+/// 与 reveal_scan_item 同一信任模型：路径来自核心，宿主仅校验绝对路径与空字节。
+#[tauri::command]
+async fn reveal_workspace_path(path: String) -> Result<(), InvokeError> {
+    let safe_path = validate_existing_path_from_core(&path)?;
+    reveal::reveal_in_file_manager(&safe_path)?;
+    Ok(())
+}
+
 #[tauri::command]
 async fn reveal_excluded_item(
     state: tauri::State<'_, HostState>,
@@ -250,6 +259,7 @@ pub fn run_with_extensions(
         .invoke_handler(tauri::generate_handler![
             core_request,
             reveal_scan_item,
+            reveal_workspace_path,
             reveal_excluded_item,
             host_platform,
             set_window_scheme,

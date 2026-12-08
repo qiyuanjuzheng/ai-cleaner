@@ -147,4 +147,15 @@ describe('layout CSS', () => {
     expect(badge).toMatch(/min-width:\s*2\.5em/);
     expect(badge).toMatch(/text-overflow:\s*ellipsis/);
   });
+
+  it('drops the project header path display and turns the folder icon into a reveal button (AICL-69)', () => {
+    // 头部不再展示工作区路径：既不占宽度挤压标题，也不再有 .project-header-path 样式
+    expect(appCss).not.toMatch(/\.project-header-path/);
+
+    // 文件夹图标是打开目录的入口：可点击、悬停有反馈
+    const reveal = ruleBody(appCss, '.project-header-reveal-btn');
+    expect(reveal).toMatch(/cursor:\s*pointer/);
+    expect(reveal).toMatch(/flex-shrink:\s*0/);
+    expect(appCss).toMatch(/\.project-header-reveal-btn:hover \{/);
+  });
 });

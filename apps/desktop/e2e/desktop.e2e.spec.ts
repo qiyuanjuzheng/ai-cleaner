@@ -112,6 +112,14 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       const rowControl = await archived.getByRole('checkbox').boundingBox();
       expect.soft(child!.x).toBeGreaterThan(header!.x);
       expect.soft(rowControl!.x).toBeGreaterThan(groupControl!.x);
+      // AICL-69：头部不再展示工作区路径；文件夹图标点击后经 host 打开目录
+      await expect(mixed.locator('.project-header-path')).toHaveCount(0);
+      await mixed.getByTestId('project-header-reveal-btn').click();
+      const groupWorkspace = path.join(
+        bridge.fixtureInfo.sandboxHome, '.codex', 'worktrees', '2026-01-15', slug,
+      );
+      await expect.poll(() => bridge.revealedPaths.at(-1)).toBe(groupWorkspace);
+
       const collapse = mixed.getByTestId('project-group-collapse-toggle');
       await collapse.click();
       await expect(archived).toHaveCount(0);

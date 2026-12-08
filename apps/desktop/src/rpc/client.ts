@@ -73,6 +73,8 @@ export interface CoreTransport {
   onNotification(listener: (notification: CoreNotification) => void): () => void;
   onMenuAction(listener: (action: MenuActionId) => void): () => void;
   revealScanItem(scanId: string, itemId: string): Promise<void>;
+  /** 打开核心 DTO（项目分组等）携带的工作区目录（AICL-69）。 */
+  revealWorkspacePath(path: string): Promise<void>;
   revealExcludedItem(recordId: string): Promise<void>;
   pickDirectory(title?: string): Promise<string | null>;
   getHostPlatform(): Promise<PlatformKind>;
@@ -191,6 +193,15 @@ class TauriCoreTransport implements CoreTransport {
     }
   }
 
+  async revealWorkspacePath(path: string): Promise<void> {
+    const { invoke } = await import('@tauri-apps/api/core');
+    try {
+      await invoke('reveal_workspace_path', { path });
+    } catch (err) {
+      throw normalizeRpcError(err);
+    }
+  }
+
   async revealExcludedItem(recordId: string): Promise<void> {
     const { invoke } = await import('@tauri-apps/api/core');
     try {
@@ -268,6 +279,14 @@ class HttpBridgeTransport implements CoreTransport {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ scanId, itemId }),
+    });
+  }
+
+  async revealWorkspacePath(path: string): Promise<void> {
+    await fetch(`${this.baseUrl}/reveal-workspace`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path }),
     });
   }
 
@@ -387,6 +406,11 @@ export class CoreClient {
 
   revealScanItem(scanId: string, itemId: string): Promise<void> {
     return this.withScan(scanId, this.transport.revealScanItem(scanId, itemId));
+  }
+
+  /** 打开工作区目录（无扫描上下文，直接走传输层）。 */
+  revealWorkspacePath(path: string): Promise<void> {
+    return this.transport.revealWorkspacePath(path);
   }
 
   getReportSummary(scanId: string): Promise<ReportSummaryDTO> {

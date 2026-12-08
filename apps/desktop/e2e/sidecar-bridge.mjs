@@ -142,6 +142,7 @@ export function seedSandbox(sandboxHome, options = {}) {
     sessionFile,
     longTitle,
     projectName: 'demo-ai-project',
+    projectWorkspace,
     safeCustomDir,
     blockedRootDir,
   };
@@ -260,7 +261,7 @@ export async function startE2EBridge({ repoRoot, distDir, stressFileCount = 0, s
       return;
     }
 
-    if (req.method === 'POST' && (url.pathname === '/rpc' || url.pathname === '/reveal-scan' || url.pathname === '/reveal-excluded')) {
+    if (req.method === 'POST' && (url.pathname === '/rpc' || url.pathname === '/reveal-scan' || url.pathname === '/reveal-excluded' || url.pathname === '/reveal-workspace')) {
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
@@ -287,6 +288,15 @@ export async function startE2EBridge({ repoRoot, distDir, stressFileCount = 0, s
           res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error }));
         }
+        return;
+      }
+
+      if (url.pathname === '/reveal-workspace') {
+        // AICL-69：记录头部文件夹按钮请求的工作区路径，供 e2e 断言；不做真实打开。
+        const path = typeof body.path === 'string' ? body.path : '';
+        if (path) revealedPaths.push(path);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: Boolean(path) }));
         return;
       }
 

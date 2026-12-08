@@ -9,6 +9,7 @@ function makeClient(response: unknown) {
     onNotification: () => () => {},
     onMenuAction: () => () => {},
     revealScanItem: async () => {},
+    revealWorkspacePath: async () => {},
     revealExcludedItem: async () => {},
     pickDirectory: async () => null,
     getHostPlatform: async () => 'macos' as const,

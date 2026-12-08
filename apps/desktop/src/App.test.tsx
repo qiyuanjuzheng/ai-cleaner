@@ -424,6 +424,27 @@ function createMockTransport(options?: MockTransportOptions) {
         historyRecord: record,
       };
     }
+    if (method === 'projectSpace.list') {
+      return {
+        projects: [
+          {
+            projectId: 'workspace:/Users/test/ai-cleaner',
+            name: 'ai-cleaner',
+            workspacePath: '/Users/test/ai-cleaner',
+            identifiedBytes: 4096,
+            recommendedBytes: 4096,
+            protection: projectProtected ? 'full' : 'none',
+            isProjectProtected: projectProtected,
+            spaceKind: 'workspace',
+            clientIds: ['codex'],
+            itemCount: 1,
+            sessionCount: 1,
+            taskWorkspaceCount: 0,
+            worktreeCount: 0,
+          },
+        ],
+      };
+    }
     if (method === 'projects.list') {
       return {
         projects: [
@@ -974,7 +995,7 @@ describe('App integration with CoreClient', () => {
     expect(screen.queryByTestId('error-banner')).not.toBeInTheDocument();
   });
 
-  it('navigates into client project sessions and toggles project protection', async () => {
+  it('bridges single-client project sessions button into Project Space pre-filtered to that client', async () => {
     const { transport } = createMockTransport({ platform: 'macos' });
     render(<App client={new CoreClient(transport)} />);
 
@@ -986,10 +1007,10 @@ describe('App integration with CoreClient', () => {
     fireEvent.click(screen.getByTestId('nav-client-codex'));
     fireEvent.click(await screen.findByTestId('open-project-sessions-btn'));
 
-    await screen.findByTestId('project-sessions-view');
-    fireEvent.click(await screen.findByTestId('toggle-project-protection-btn'));
-
-    await screen.findByTestId('project-protected-banner');
+    await screen.findByTestId('project-space-view');
+    const clientSelect = await screen.findByTestId('project-space-client-select');
+    expect(clientSelect).toHaveTextContent('Codex');
+    expect(screen.getByTestId('project-space-client-filter-chip')).toBeInTheDocument();
   });
 
   it('offers a 分类 group in the options menu that shares the category filter with the segmented control (11.3)', async () => {
@@ -1027,15 +1048,16 @@ describe('App integration with CoreClient', () => {
     expect(screen.getByTestId('menu-cat-filter-all')).not.toHaveTextContent('✓');
   });
 
-  it('offers the Other filter for rules that use the custom category', async () => {
+  it('offers the Other filter for rules that use the custom category inside the options menu', async () => {
     const { transport } = createMockTransport({ platform: 'macos' });
     render(<App client={new CoreClient(transport)} />);
 
     fireEvent.click(await screen.findByTestId('start-scan-button'));
     await screen.findByTestId('item-list-view');
 
-    expect(screen.getByTestId('cat-filter-custom')).toHaveTextContent('其他');
+    expect(screen.queryByTestId('cat-filter-custom')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('control-options-btn'));
+    expect(screen.getByTestId('menu-more-cat-filter-custom')).toHaveTextContent('其他');
     expect(screen.getByTestId('menu-cat-filter-custom')).toHaveTextContent('其他');
   });
 

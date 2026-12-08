@@ -874,15 +874,14 @@ export interface DevCacheExecuteResultDTO {
 
 export type SidebarSelection =
   | { kind: 'allClients' }
-  | { kind: 'projectSpace' }
+  | { kind: 'projectSpace'; clientId?: string }
   | { kind: 'worktrees' }
   | { kind: 'inventory' }
   | { kind: 'devCache' }
   | { kind: 'history' }
   | { kind: 'excluded' }
   | { kind: 'plugins' }
-  | { kind: 'client'; clientId: string }
-  | { kind: 'clientProjects'; clientId: string };
+  | { kind: 'client'; clientId: string };
 
 export type MenuActionId =
   | 'app.checkForUpdates'

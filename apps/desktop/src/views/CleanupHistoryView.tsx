@@ -46,8 +46,29 @@ export function CleanupHistoryView({
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [leavingIds, setLeavingIds] = useState<Set<string>>(new Set());
+  const [chartWidth, setChartWidth] = useState(760);
+  const chartWrapRef = useRef<HTMLDivElement | null>(null);
   const exitTimersRef = useRef<Map<string, number>>(new Map());
   const mountedRef = useRef(true);
+
+  useEffect(() => {
+    if (!visible) return;
+    const node = chartWrapRef.current;
+    if (!node) return;
+    const updateWidth = () => {
+      const next = Math.round(node.clientWidth);
+      if (next > 0) setChartWidth(next);
+    };
+    updateWidth();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      const next = Math.round(entry?.contentRect.width ?? node.clientWidth);
+      if (next > 0) setChartWidth(next);
+    });
+    ro.observe(node);
+    return () => ro.disconnect();
+  }, [visible, records.length]);
 
   const clearPendingExitTimers = useCallback(() => {
     for (const timer of exitTimersRef.current.values()) {
@@ -115,14 +136,15 @@ export function CleanupHistoryView({
   const tickIndices = useMemo(() => {
     const pts = summary.points;
     if (pts.length <= 1) return pts.map((_, i) => i);
-    const desired = Math.min(6, pts.length);
+    const maxTicks = chartWidth >= 900 ? 8 : chartWidth >= 640 ? 6 : 5;
+    const desired = Math.min(maxTicks, pts.length);
     const out: number[] = [];
     for (let k = 0; k < desired; k += 1) {
       const idx = Math.round((k * (pts.length - 1)) / (desired - 1));
       if (!out.includes(idx)) out.push(idx);
     }
     return out;
-  }, [summary.points]);
+  }, [chartWidth, summary.points]);
 
   if (!visible) return null;
 
@@ -131,11 +153,11 @@ export function CleanupHistoryView({
   const rangeLabel = t(rangeLabelKey);
   const points = summary.points;
 
-  // SVG chart dimensions
-  const width = 760;
-  const height = 210;
+  // SVG chart dimensions (responsive to container width so the chart fills edge-to-edge)
+  const width = Math.max(360, chartWidth);
+  const height = 220;
   const padLeft = 64;
-  const padRight = 18;
+  const padRight = 20;
   const padTop = 18;
   const padBottom = 30;
   const plotW = width - padLeft - padRight;
@@ -309,7 +331,7 @@ export function CleanupHistoryView({
             </div>
           </div>
 
-          <div style={{ position: 'relative' }}>
+          <div ref={chartWrapRef} style={{ position: 'relative', width: '100%' }}>
             {summary.isEmpty ? (
               <div style={{ height: 190, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)', gap: 4 }}>
                 <strong>{t('history.empty')}</strong>
@@ -319,7 +341,8 @@ export function CleanupHistoryView({
               <>
                 <svg
                   viewBox={`0 0 ${width} ${height}`}
-                  style={{ width: '100%', height: 210, display: 'block' }}
+                  preserveAspectRatio="none"
+                  style={{ width: '100%', height, display: 'block' }}
                   onMouseMove={handleSvgMouseMove}
                   onMouseLeave={() => setHoveredIndex(null)}
                   data-testid="history-trend-chart"
@@ -359,14 +382,15 @@ export function CleanupHistoryView({
 
                   <g
                     key={`${range}-${metricMode}`}
-                    className="motion-view-enter"
+                    className="motion-view-enter history-chart-series"
+                    style={{ transformOrigin: `0px ${padTop + plotH}px` }}
                     data-testid="history-trend-series"
                     data-series-key={`${range}-${metricMode}`}
                   >
                     {metricMode === 'cumulative' ? (
                       <>
-                        <path d={areaPath} fill="url(#historyAreaGrad)" />
-                        <path d={linePath} fill="none" style={{ stroke: 'var(--chart-1)' }} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />
+                        <path className="history-chart-area" d={areaPath} fill="url(#historyAreaGrad)" />
+                        <path className="history-chart-line" d={linePath} fill="none" style={{ stroke: 'var(--chart-1)' }} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />
                       </>
                     ) : (
                       points.map((pt, idx) => {
@@ -377,12 +401,17 @@ export function CleanupHistoryView({
                         return (
                           <rect
                             key={pt.key}
+                            className="history-chart-bar"
                             x={cx - barWidth / 2}
                             y={y}
                             width={barWidth}
                             height={barH}
                             rx={Math.min(4, barWidth / 2)}
-                            style={{ fill: isHovered ? 'var(--chart-1)' : 'var(--chart-2)' }}
+                            style={{
+                              fill: isHovered ? 'var(--chart-1)' : 'var(--chart-2)',
+                              transformOrigin: `${cx}px ${padTop + plotH}px`,
+                              animationDelay: `${Math.min(idx * 14, 180)}ms`,
+                            }}
                             opacity={isHovered ? 1 : 0.82}
                           />
                         );
@@ -497,9 +526,11 @@ export function CleanupHistoryView({
                         </div>
                         <div className="disk-bar-track" style={{ height: 4 }}>
                           <div
+                            className="history-rank-bar-fill"
                             style={{
                               height: '100%',
-                              width: `${Math.max(4, client.share * 100)}%`,
+                              width: '100%',
+                              transform: `scaleX(${Math.max(0.04, Math.min(1, client.share))})`,
                               borderRadius: 999,
                               background: tint,
                             }}

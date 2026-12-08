@@ -3,9 +3,8 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { localeMetaFor, useI18n } from '../i18n';
-import { formatShortcut } from '../lib/shortcuts';
 import type { ColorScheme, ThemeChoice } from '../lib/themes';
-import type { PlatformKind } from '../rpc/types';
+import type { ToolbarRefreshAction } from '../lib/toolbarRefresh';
 import { LanguageMenu } from './LanguageMenu';
 import { ThemePanel } from './ThemePanel';
 
@@ -23,12 +22,7 @@ interface ToolbarProps {
    * 回调返回后面板立即关闭。
    */
   onSelectTheme: (choice: ThemeChoice, originRect: DOMRect) => void;
-  onStartScan: () => void;
-  hasScanResults: boolean;
-  isScanning: boolean;
-  isCleaning: boolean;
-  isUpdating: boolean;
-  platform: PlatformKind;
+  refreshAction: ToolbarRefreshAction | null;
   extensionAction?: ReactNode;
 }
 
@@ -37,12 +31,7 @@ export function Toolbar({
   themeLabel,
   effectiveScheme,
   onSelectTheme,
-  onStartScan,
-  hasScanResults,
-  isScanning,
-  isCleaning,
-  isUpdating,
-  platform,
+  refreshAction,
   extensionAction,
 }: ToolbarProps) {
   const { preference, locale, systemLocale, setLanguage, t } = useI18n();
@@ -100,7 +89,7 @@ export function Toolbar({
     <header className="top-toolbar" data-tauri-drag-region>
       <button
         type="button"
-        className="toolbar-btn"
+        className={`toolbar-btn toolbar-btn-quiet${languageMenuOpen ? ' is-open' : ''}`}
         ref={setLanguageButton}
         onClick={() => {
           setThemePanelOpen(false);
@@ -131,7 +120,7 @@ export function Toolbar({
 
       <button
         type="button"
-        className={`toolbar-btn theme-trigger-btn${themePanelOpen ? ' is-open' : ''}`}
+        className={`toolbar-btn toolbar-btn-quiet theme-trigger-btn${themePanelOpen ? ' is-open' : ''}`}
         ref={setAppearanceButton}
         onClick={() => {
           setLanguageMenuOpen(false);
@@ -172,17 +161,17 @@ export function Toolbar({
         document.body
       )}
 
-      {hasScanResults && (
+      {refreshAction && (
         <button
           type="button"
           className="toolbar-btn icon-only"
-          onClick={onStartScan}
-          disabled={isScanning || isCleaning || isUpdating}
-          aria-label={t('toolbar.rescan')}
-          title={t('toolbar.rescanWithShortcut', { shortcut: formatShortcut(platform, 'R') })}
+          onClick={refreshAction.onRefresh}
+          disabled={refreshAction.disabled}
+          aria-label={refreshAction.label}
+          title={refreshAction.title}
           data-testid="toolbar-scan"
         >
-          {isScanning ? <Loader2 size={14} className="spin-icon" /> : <RefreshCw size={14} />}
+          {refreshAction.isRefreshing ? <Loader2 size={14} className="spin-icon" /> : <RefreshCw size={14} />}
         </button>
       )}
       {extensionAction}

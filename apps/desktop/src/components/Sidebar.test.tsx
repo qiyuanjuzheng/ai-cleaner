@@ -173,4 +173,21 @@ describe('Sidebar AI 客户端 empty state (11.11)', () => {
     fireEvent.click(btn);
     expect(onCheckUpdates).toHaveBeenCalledOnce();
   });
+
+  it('displays the sum of safeBuckets on the overview tile when safeBuckets is present', () => {
+    renderSidebar({
+      reportSummary: {
+        ...summary,
+        totalSizeBytes: 50_000,
+        recommendedSizeBytes: 10_000,
+        safeBuckets: [
+          { category: 'cache', itemCount: 2, totalBytes: 1_500, clientIds: ['claude'] },
+          { category: 'logs', itemCount: 1, totalBytes: 500, clientIds: ['claude'] },
+        ],
+      },
+      clients: [client],
+    });
+
+    expect(screen.getByTestId('nav-all-clients')).toHaveTextContent('2 KB');
+  });
 });

@@ -8,7 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { localizeClientName, useI18n } from '../i18n';
 import {
   ageFilterDisplayName,
@@ -76,6 +76,7 @@ interface ItemListViewProps {
   /** 当前 data-theme-key，用于扫描光球与扫描器的 Kiroween 变体（需求 6.9、6.10）。 */
   themeKey?: ThemeKey;
   viewportKey: string;
+  overviewModeSwitch?: ReactNode;
   onStartScan: () => void;
   onCancelScan: () => void;
   onOpenExcluded: () => void;
@@ -130,6 +131,7 @@ export function ItemListView({
   effectiveTheme,
   themeKey,
   viewportKey,
+  overviewModeSwitch,
   onStartScan,
   onCancelScan,
   onOpenExcluded,
@@ -734,6 +736,7 @@ export function ItemListView({
       style={{ display: 'flex', flexDirection: 'column', flex: '1 1 0px', minHeight: 0 }}
       data-testid="item-list-view"
     >
+      {selection.kind === 'allClients' && overviewModeSwitch}
       <VirtualizedItemList
         header={header}
         groups={groups}

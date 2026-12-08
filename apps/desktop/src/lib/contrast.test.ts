@@ -106,6 +106,19 @@ describe.each(CONTRAST_THEMES)('Property 7 contrast — %s', (theme) => {
       }
     },
   );
+
+  it('--review-on on every stop of --review-gradient ≥ 4.5', () => {
+    const onColor = resolveOpaqueColor(block, '--review-on');
+    const stops = resolveGradientStops(block, '--review-gradient');
+    expect(stops.length).toBeGreaterThanOrEqual(2);
+    for (const stop of stops) {
+      expect(stop.a).toBe(1);
+      const ratio = contrastRatio(onColor, stop);
+      expect(ratio, `${theme} --review-on on ${toHex(stop)} = ${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(
+        TEXT_THRESHOLD,
+      );
+    }
+  });
 });
 
 describe.each(STRICT_CONTRAST_THEMES)('Property 7 strict contrast — %s', (theme) => {

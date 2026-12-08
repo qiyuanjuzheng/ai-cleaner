@@ -28,6 +28,7 @@ import { InventoryView } from '../views/InventoryView';
 import { ItemListView } from '../views/ItemListView';
 import { PluginsView } from '../views/PluginsView';
 import { ProjectSpaceView } from '../views/ProjectSpaceView';
+import { SafeCleanView } from '../views/SafeCleanView';
 import { WorktreesView } from '../views/WorktreesView';
 import { LocaleProvider } from './localeController';
 
@@ -1347,5 +1348,102 @@ describe('Live language switching in App', () => {
     fireEvent.click(screen.getByTestId('worktrees-scan-folders-btn'));
     expect(screen.getByTestId('worktrees-scan-folders-popover')).toBeInTheDocument();
     expect(container.textContent).not.toMatch(CJK_RE);
+  });
+
+  it('renders SafeCleanView without CJK characters in English mode', () => {
+    const client = makeClientSummary();
+    const summaryWithBuckets = makeReportSummary({
+      safeBuckets: [
+        { category: 'cache', itemCount: 5, totalBytes: 15_000_000, clientIds: ['cursor'] },
+        { category: 'logs', itemCount: 2, totalBytes: 1_500_000, clientIds: ['cursor'] },
+      ],
+      preservedSessionCount: 12,
+      totalReviewSuggestedCount: 3,
+      reviewSuggestedSizeBytes: 8_192,
+    });
+    const emptySummary = makeReportSummary({
+      safeBuckets: [],
+      preservedSessionCount: 0,
+      totalReviewSuggestedCount: 0,
+      reviewSuggestedSizeBytes: 0,
+    });
+
+    const { container, rerender } = render(
+      <LocaleProvider initialPreference="en" systemLanguages={() => ['en-US']}>
+        <SafeCleanView
+          reportSummary={summaryWithBuckets}
+          clients={[client]}
+          enabledCategories={new Set(['cache', 'logs'])}
+          isScanning={false}
+          isCleaning={false}
+          platform="macos"
+          effectiveTheme="light"
+          onToggleCategory={vi.fn()}
+          onStartSafeClean={vi.fn()}
+          onInspectBucket={vi.fn()}
+          onInspectReviewSuggested={vi.fn()}
+          onSwitchToDetails={vi.fn()}
+          onRescan={vi.fn()}
+        />
+      </LocaleProvider>
+    );
+
+    expect(screen.getByTestId('safe-clean-view')).toBeInTheDocument();
+    expect(screen.getByTestId('safe-clean-primary-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('safe-promise-strip')).toBeInTheDocument();
+    expect(screen.getByTestId('safe-review-callout')).toBeInTheDocument();
+    expect(container.textContent ?? '').not.toMatch(CJK_RE);
+
+    rerender(
+      <LocaleProvider initialPreference="en" systemLanguages={() => ['en-US']}>
+        <SafeCleanView
+          reportSummary={emptySummary}
+          clients={[client]}
+          enabledCategories={new Set()}
+          isScanning={false}
+          isCleaning={false}
+          platform="macos"
+          effectiveTheme="light"
+          onToggleCategory={vi.fn()}
+          onStartSafeClean={vi.fn()}
+          onInspectBucket={vi.fn()}
+          onInspectReviewSuggested={vi.fn()}
+          onSwitchToDetails={vi.fn()}
+          onRescan={vi.fn()}
+        />
+      </LocaleProvider>
+    );
+
+    expect(screen.getByTestId('safe-clean-empty-hero')).toBeInTheDocument();
+    expect(container.textContent ?? '').not.toMatch(CJK_RE);
+  });
+
+  it('renders pure-safe TrashConfirmationModal without CJK characters in English mode', () => {
+    const cacheItem = makeBuiltInCacheItem();
+    const { container } = render(
+      <LocaleProvider initialPreference="en" systemLanguages={() => ['en-US']}>
+        <TrashConfirmationModal
+          preview={{
+            confirmationToken: 'tok-safe-en',
+            items: [cacheItem],
+            totalBytes: cacheItem.sizeBytes,
+            hasNotRecommended: false,
+          }}
+          platform="macos"
+          isExecuting={false}
+          staleError={null}
+          onCancel={vi.fn()}
+          onConfirm={vi.fn()}
+          onRefreshPreview={vi.fn()}
+        />
+      </LocaleProvider>
+    );
+
+    expect(screen.getByTestId('trash-modal-toggle-details')).toBeInTheDocument();
+    expect(container.textContent ?? '').not.toMatch(CJK_RE);
+
+    fireEvent.click(screen.getByTestId('trash-modal-toggle-details'));
+    expect(screen.getByText('~/Library/Application Support/Cursor/Cache')).toBeInTheDocument();
+    expect(container.textContent ?? '').not.toMatch(CJK_RE);
   });
 });

@@ -3,6 +3,7 @@ import { useState, type CSSProperties } from 'react';
 import type { AppExtensionPage, AppSelection } from '../appExtensions';
 import { useI18n } from '../i18n';
 import { formatBytes } from '../lib/format';
+import { sumSafeBuckets } from '../lib/safeBuckets';
 import {
   accentColorForToken,
   clientAccentById,
@@ -43,7 +44,13 @@ interface SidebarProps {
 
 function formatOverviewBytes(reportSummary: ReportSummaryDTO | null): string {
   if (!reportSummary) return '';
-  if (reportSummary.totalSizeBytes > 0) return formatBytes(reportSummary.totalSizeBytes);
+  if (reportSummary.safeBuckets !== undefined) {
+    const { totalBytes } = sumSafeBuckets(reportSummary.safeBuckets);
+    if (totalBytes > 0) return formatBytes(totalBytes);
+    return reportSummary.protectedSizeBytes > 0 ? '' : '0 B';
+  }
+  const bytes = reportSummary.recommendedSizeBytes ?? reportSummary.totalSizeBytes;
+  if (bytes > 0) return formatBytes(bytes);
   return reportSummary.protectedSizeBytes > 0 ? '' : '0 B';
 }
 

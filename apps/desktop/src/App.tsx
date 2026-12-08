@@ -81,12 +81,14 @@ import type {
   ProjectSpaceSummaryDTO,
   RepoRootDTO,
   ReportSummaryDTO,
+  ScanCategory,
   ScanProgressNotification,
   ScopeDTO,
   SelectionSummaryDTO,
   TrashPreviewResponse,
 } from './rpc/types';
 import { ItemListView } from './views/ItemListView';
+import { SafeCleanView } from './views/SafeCleanView';
 
 const CleanupHistoryView = lazy(() => import('./views/CleanupHistoryView').then((module) => ({ default: module.CleanupHistoryView })));
 const DevCacheView = lazy(() => import('./views/DevCacheView').then((module) => ({ default: module.DevCacheView })));
@@ -140,6 +142,16 @@ function readSystemDark(): boolean {
 /** 矩形中心（视口坐标），作为主题过渡的原点。 */
 function rectCenter(rect: DOMRect): { x: number; y: number } {
   return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+}
+
+function defaultEnabledSafeCategories(summary: ReportSummaryDTO | null): Set<ScanCategory> {
+  const next = new Set<ScanCategory>();
+  for (const bucket of summary?.safeBuckets ?? []) {
+    if (bucket.itemCount > 0) {
+      next.add(bucket.category);
+    }
+  }
+  return next;
 }
 
 export function App({ client, boot, extensions }: AppProps) {
@@ -241,6 +253,9 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   const [reportRevision, setReportRevision] = useState(0);
   const [reportSummary, setReportSummary] = useState<ReportSummaryDTO | null>(null);
   const [clients, setClients] = useState<ClientSummaryDTO[]>([]);
+  const [overviewMode, setOverviewMode] = useState<'safe' | 'details'>('safe');
+  const [enabledSafeCategories, setEnabledSafeCategories] = useState<Set<ScanCategory>>(() => new Set());
+  const previewOriginRef = useRef<'safeOverview' | 'manual'>('manual');
 
   // Items query & virtual pagination state
   const [filter, setFilter] = useState<FilterDTO>({ age: 'all' });
@@ -344,6 +359,8 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     setTrashStaleError(null);
     setInspectedItem(null);
     setLastCleanupResult(null);
+    setEnabledSafeCategories(new Set());
+    previewOriginRef.current = 'manual';
   }, []);
 
   const handleCoreError = useCallback((err: unknown) => {
@@ -823,6 +840,8 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
           setScanId(completedScanId);
           setReportSummary(summary);
           setReportRevision(nextRev);
+          setEnabledSafeCategories(defaultEnabledSafeCategories(summary));
+          previewOriginRef.current = 'manual';
           setSelectionSummary(EMPTY_SELECTION);
           setLastCleanupResult(null);
           void core
@@ -859,6 +878,12 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   }, [sidebarSelection]);
 
   const isListPage = sidebarSelection.kind === 'allClients' || sidebarSelection.kind === 'client';
+  const hasSafeBuckets = Array.isArray(reportSummary?.safeBuckets);
+  const showSafeOverview =
+    sidebarSelection.kind === 'allClients' &&
+    reportSummary !== null &&
+    overviewMode === 'safe' &&
+    hasSafeBuckets;
   const activeGroupBy: ItemGroupBy =
     filter.category === 'sessions' && groupsSessionsByProject ? 'project' : 'recommendation';
   const effectiveFilter: FilterDTO = useMemo(
@@ -868,7 +893,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
 
   // Only a change to the report or query can change which item belongs at an offset.
   const itemQuery = useMemo<ItemQueryParams | null>(() => {
-    if (!scanId || !reportSummary || !isListPage) return null;
+    if (!scanId || !reportSummary || !isListPage || showSafeOverview) return null;
     return {
       scanId,
       scope: currentScope,
@@ -876,7 +901,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
       sort: sortOrder,
       ...(activeGroupBy === 'project' ? { groupBy: activeGroupBy } : {}),
     };
-  }, [scanId, reportSummary, isListPage, currentScope, effectiveFilter, sortOrder, activeGroupBy, reportRevision]);
+  }, [scanId, reportSummary, isListPage, showSafeOverview, currentScope, effectiveFilter, sortOrder, activeGroupBy, reportRevision]);
   const { selectionRevision } = selectionSummary;
 
   const fetchPage = useCallback(async (request: ItemPageRequest, pageIndex: number, groupsOnly = false) => {
@@ -1226,6 +1251,85 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     [core, currentScope, effectiveFilter, handleCoreError, scanId]
   );
 
+  const handleToggleSafeCategory = useCallback((category: ScanCategory) => {
+    setEnabledSafeCategories((prev) => {
+      const next = new Set(prev);
+      if (next.has(category)) {
+        next.delete(category);
+      } else {
+        next.add(category);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleInspectBucket = useCallback((category: ScanCategory) => {
+    setSearchInput('');
+    setFilter({ age: 'all', recommendation: 'recommended', category });
+    setOverviewMode('details');
+  }, []);
+
+  const handleInspectReviewSuggested = useCallback(() => {
+    setSearchInput('');
+    setFilter({ age: 'all', recommendation: 'reviewSuggested', category: null });
+    setOverviewMode('details');
+  }, []);
+
+  const handleStartSafeClean = useCallback(async () => {
+    if (!scanId || isScanning || isCleaning || isUpdating) return;
+    const categories = Array.from(enabledSafeCategories);
+    if (categories.length === 0) return;
+    setTrashStaleError(null);
+    previewOriginRef.current = 'safeOverview';
+    let appliedSafeSelection = false;
+    try {
+      const nextSel = await core.applySelection({
+        scanId,
+        op: 'selectSafeBuckets',
+        scope: { kind: 'all' },
+        categories,
+      });
+      if (scanIdRef.current !== scanId) {
+        previewOriginRef.current = 'manual';
+        return;
+      }
+      appliedSafeSelection = nextSel.selectedCount > 0;
+      setSelectionSummary(nextSel);
+      if (nextSel.selectedCount === 0) {
+        previewOriginRef.current = 'manual';
+        return;
+      }
+      const preview = await core.previewTrash(scanId);
+      if (scanIdRef.current !== scanId) {
+        previewOriginRef.current = 'manual';
+        return;
+      }
+      setTrashPreview(preview);
+    } catch (err) {
+      if (appliedSafeSelection && scanIdRef.current === scanId) {
+        try {
+          const cleared = await core.applySelection({ scanId, op: 'clearAll', scope: { kind: 'all' } });
+          if (scanIdRef.current === scanId) {
+            setSelectionSummary(cleared);
+          }
+        } catch {
+          // Best-effort rollback of temporary safe-clean selection
+        }
+      }
+      previewOriginRef.current = 'manual';
+      handleCoreError(err);
+    }
+  }, [core, enabledSafeCategories, handleCoreError, isCleaning, isScanning, isUpdating, scanId]);
+
+  const handleCancelTrashPreview = useCallback(() => {
+    setTrashPreview(null);
+    setTrashStaleError(null);
+    if (previewOriginRef.current === 'safeOverview') {
+      previewOriginRef.current = 'manual';
+      void handleApplySelectionOp('clearAll');
+    }
+  }, [handleApplySelectionOp]);
+
   const handleRequestTrash = useCallback(async () => {
     if (!scanId || selectionSummary.selectedCount === 0 || isUpdating) return;
     setTrashStaleError(null);
@@ -1248,6 +1352,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
           confirmationToken: trashPreview.confirmationToken,
           acknowledgedNotRecommendedRisk: acknowledgedRisk,
         });
+        previewOriginRef.current = 'manual';
         setTrashPreview(null);
         setReportRevision(res.reportRevision);
         setSelectionSummary(EMPTY_SELECTION);
@@ -1263,7 +1368,19 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         if (err instanceof CoreRpcError && (err.code === -32006 || err.errorName === 'CONFIRMATION_TOKEN_INVALID')) {
           setTrashStaleError(t('app.trashStale'));
         } else {
+          const shouldRollbackSafeSelection = previewOriginRef.current === 'safeOverview';
+          previewOriginRef.current = 'manual';
           setTrashPreview(null);
+          if (shouldRollbackSafeSelection && scanIdRef.current === scanId) {
+            try {
+              const cleared = await core.applySelection({ scanId, op: 'clearAll', scope: { kind: 'all' } });
+              if (scanIdRef.current === scanId) {
+                setSelectionSummary(cleared);
+              }
+            } catch {
+              // Best-effort rollback of temporary safe-clean selection
+            }
+          }
           handleCoreError(err);
         }
       } finally {
@@ -1562,13 +1679,13 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
           setSidebarSelection({ kind: 'excluded' });
           break;
         case 'selection.recommended':
-          if (isListPage) void handleApplySelectionOp('selectRecommendedInScope');
+          if (isListPage && !showSafeOverview) void handleApplySelectionOp('selectRecommendedInScope');
           break;
         case 'selection.selectAll':
-          if (isListPage) void handleApplySelectionOp('selectAllVisible');
+          if (isListPage && !showSafeOverview) void handleApplySelectionOp('selectAllVisible');
           break;
         case 'selection.invert':
-          if (isListPage) void handleApplySelectionOp('invertVisible');
+          if (isListPage && !showSafeOverview) void handleApplySelectionOp('invertVisible');
           break;
         case 'selection.clear':
           void handleApplySelectionOp('clearAll');
@@ -1580,6 +1697,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
       handleCheckUpdates,
       handleStartScan,
       isListPage,
+      showSafeOverview,
       sidebarSelection.kind,
       toolbarRefreshAction,
     ]
@@ -1666,6 +1784,38 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     return map;
   }, [builtInClients, plugins]);
 
+  const overviewModeSwitch =
+    sidebarSelection.kind === 'allClients' && hasSafeBuckets ? (
+      <div className="safe-clean-mode-switch">
+        <div className="segmented-track" role="tablist" aria-label={t('safeClean.mode.overview')}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={false}
+            className="segmented-btn"
+            onClick={() => setOverviewMode('safe')}
+            data-testid="safe-clean-mode-overview"
+          >
+            {t('safeClean.mode.overview')}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={true}
+            className="segmented-btn active"
+            data-testid="safe-clean-mode-details"
+          >
+            {t('safeClean.mode.details')}
+          </button>
+        </div>
+      </div>
+    ) : undefined;
+
+  const showBottomActionBar =
+    (isListPage && (!showSafeOverview || lastCleanupResult !== null))
+    || sidebarSelection.kind === 'projectSpace'
+    || sidebarSelection.kind === 'worktrees';
+
   const ThemeDecoration = themeDefinitionForKey(theme.resolved.key)?.decoration;
   return (
     <div className="app-shell">
@@ -1741,8 +1891,25 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
           >
             <div className="detail-view motion-view-enter" data-view={sidebarSelection.kind} data-testid="detail-view">
               {ExtensionPage && <ExtensionPage core={core} platform={platform} />}
+              {showSafeOverview && reportSummary && (
+                <SafeCleanView
+                  reportSummary={reportSummary}
+                  clients={clients}
+                  enabledCategories={enabledSafeCategories}
+                  isScanning={isScanning}
+                  isCleaning={isCleaning}
+                  platform={platform}
+                  effectiveTheme={effectiveTheme}
+                  onToggleCategory={handleToggleSafeCategory}
+                  onStartSafeClean={() => void handleStartSafeClean()}
+                  onInspectBucket={handleInspectBucket}
+                  onInspectReviewSuggested={handleInspectReviewSuggested}
+                  onSwitchToDetails={() => setOverviewMode('details')}
+                  onRescan={() => void handleStartScan()}
+                />
+              )}
               <ItemListView
-                visible={isListPage}
+                visible={isListPage && !showSafeOverview}
                 selection={sidebarSelection.kind === 'extension' ? OVERVIEW_SELECTION : sidebarSelection}
                 reportSummary={reportSummary}
                 activeClient={activeClient}
@@ -1764,6 +1931,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
                 effectiveTheme={effectiveTheme}
                 themeKey={theme.resolved.key}
                 viewportKey={viewportKey}
+                overviewModeSwitch={overviewModeSwitch}
                 onStartScan={() => void handleStartScan()}
                 onCancelScan={() => void handleCancelScan()}
                 onOpenExcluded={() => {
@@ -1983,12 +2151,8 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         </div>
 
         <BottomActionBar
-          visible={
-            isListPage
-            || sidebarSelection.kind === 'projectSpace'
-            || sidebarSelection.kind === 'worktrees'
-          }
-          selection={selectionSummary}
+          visible={showBottomActionBar}
+          selection={showSafeOverview ? EMPTY_SELECTION : selectionSummary}
           isScanning={isScanning}
           isCleaning={isCleaning}
           lastCleanupResult={lastCleanupResult}
@@ -1996,7 +2160,10 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
           celebration={resolveCelebration(themeDefinitionForKey(theme.resolved.key))}
           platform={platform}
           onClearSelection={() => void handleApplySelectionOp('clearAll')}
-          onRequestTrash={() => void handleRequestTrash()}
+          onRequestTrash={() => {
+            previewOriginRef.current = 'manual';
+            void handleRequestTrash();
+          }}
           onDismissResult={() => setLastCleanupResult(null)}
           onOpenHistory={() => setSidebarSelection({ kind: 'history' })}
         />
@@ -2021,10 +2188,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
             platform={platform}
             isExecuting={isCleaning}
             staleError={trashStaleError}
-            onCancel={() => {
-              setTrashPreview(null);
-              setTrashStaleError(null);
-            }}
+            onCancel={handleCancelTrashPreview}
             onConfirm={(ack) => void handleExecuteTrash(ack)}
             onRefreshPreview={() => void handleRequestTrash()}
           />

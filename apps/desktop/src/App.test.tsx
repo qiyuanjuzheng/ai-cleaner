@@ -13,6 +13,7 @@ import type {
   InstalledPluginDTO,
   MenuActionId,
   PlatformKind,
+  SelectionSummaryDTO,
 } from './rpc/types';
 
 /**
@@ -67,6 +68,8 @@ interface MockTransportOptions {
   scanCompleteDelayMs?: number;
   /** 预置已安装插件列表。 */
   plugins?: InstalledPluginDTO[];
+  /** 是否在扫描摘要中附带 safeBuckets 与 preservedSessionCount。 */
+  includeSafeBuckets?: boolean;
 }
 
 /** 在 `ms` 后继续（使用调用时的全局 `setTimeout`，兼容假计时器）；`null` 表示永不继续。 */
@@ -175,13 +178,14 @@ function createMockTransport(options?: MockTransportOptions) {
           projectProtected && i.id === 'item-sess-1' ? '所属项目已受保护' : i.hardProtectionReason,
       }));
 
-  const summaryOfSelection = () => {
+  const summaryOfSelection = (): SelectionSummaryDTO => {
     const chosen = visibleItems().filter((i) => selectedIds.has(i.id));
     return {
       selectionRevision: selectedIds.size + 1,
       selectedCount: chosen.length,
       selectedBytes: chosen.reduce((s, i) => s + i.sizeBytes, 0),
       hasNotRecommended: chosen.some((i) => i.recommendation === 'notRecommended'),
+      hasReviewSuggested: chosen.some((i) => i.recommendation === 'reviewSuggested'),
     };
   };
 
@@ -289,6 +293,14 @@ function createMockTransport(options?: MockTransportOptions) {
               totalRecommendedCount: 1,
               totalReviewSuggestedCount: 1,
               totalProtectedItemCount: 1,
+              ...(options?.includeSafeBuckets
+                ? {
+                    safeBuckets: [
+                      { category: 'temporary' as const, itemCount: 1, totalBytes: 2048, clientIds: ['codex'] },
+                    ],
+                    preservedSessionCount: 1,
+                  }
+                : {}),
             },
           },
         });
@@ -310,6 +322,14 @@ function createMockTransport(options?: MockTransportOptions) {
         totalRecommendedCount: 1,
         totalReviewSuggestedCount: 1,
         totalProtectedItemCount: 1,
+        ...(options?.includeSafeBuckets
+          ? {
+              safeBuckets: [
+                { category: 'temporary' as const, itemCount: 1, totalBytes: 2048, clientIds: ['codex'] },
+              ],
+              preservedSessionCount: 1,
+            }
+          : {}),
       };
     }
     if (method === 'clients.list') {
@@ -371,6 +391,19 @@ function createMockTransport(options?: MockTransportOptions) {
       const op = params.op as string;
       if (op === 'clearAll') {
         selectedIds = new Set();
+      } else if (op === 'selectSafeBuckets') {
+        const categories = new Set((params.categories as string[]) ?? []);
+        selectedIds = new Set(
+          visibleItems()
+            .filter(
+              (i) =>
+                i.recommendation === 'recommended' &&
+                i.bulkSelectable &&
+                !i.hardProtectionReason &&
+                categories.has(i.category)
+            )
+            .map((i) => i.id)
+        );
       } else if (op === 'selectRecommendedInScope') {
         selectedIds.add('item-rec-1');
       } else if (op === 'toggleProjectGroup') {
@@ -1727,5 +1760,70 @@ describe('App plugin HostError localization', () => {
 
     await waitFor(() => expect(screen.getByTestId('start-scan-button')).toBeInTheDocument());
     expect(screen.queryByTestId('error-banner')).not.toBeInTheDocument();
+  });
+
+  it('lands on SafeCleanView when safeBuckets exist, triggers selectSafeBuckets + pure-safe modal, and rolls back on cancel', async () => {
+    const { transport, request } = createMockTransport({ includeSafeBuckets: true });
+    render(<App client={new CoreClient(transport)} />);
+
+    fireEvent.click(await screen.findByTestId('start-scan-button'));
+
+    // Lands on SafeCleanView by default and hides the selection dock
+    expect(await screen.findByTestId('safe-clean-view')).toBeInTheDocument();
+    expect(screen.queryByTestId('selection-dock')).not.toBeInTheDocument();
+
+    // Clicking the primary safe clean CTA calls selectSafeBuckets + trash.preview and opens pure-safe modal
+    fireEvent.click(screen.getByTestId('safe-clean-primary-btn'));
+
+    expect(await screen.findByTestId('trash-modal-toggle-details')).toBeInTheDocument();
+    expect(request).toHaveBeenCalledWith(
+      'selection.apply',
+      expect.objectContaining({
+        op: 'selectSafeBuckets',
+        scope: { kind: 'all' },
+        categories: ['temporary'],
+      })
+    );
+    expect(request).toHaveBeenCalledWith('trash.preview', expect.objectContaining({ scanId: 'scan-1' }));
+
+    // Cancelling the modal rolls back temporary selection via clearAll
+    const modal = screen.getByTestId('trash-confirm-modal');
+    fireEvent.click(within(modal).getByRole('button', { name: '取消' }));
+
+    await waitFor(() => {
+      expect(request).toHaveBeenCalledWith(
+        'selection.apply',
+        expect.objectContaining({ op: 'clearAll' })
+      );
+    });
+    expect(screen.queryByTestId('selection-dock')).not.toBeInTheDocument();
+  });
+
+  it('drills down from a SafeCleanView bucket to filtered ItemListView and switches back via overview mode switch', async () => {
+    const { transport, request } = createMockTransport({ includeSafeBuckets: true });
+    render(<App client={new CoreClient(transport)} />);
+
+    fireEvent.click(await screen.findByTestId('start-scan-button'));
+    expect(await screen.findByTestId('safe-clean-view')).toBeInTheDocument();
+
+    // Drill down on the temporary bucket
+    fireEvent.click(screen.getByTestId('safe-bucket-inspect-temporary'));
+
+    expect(await screen.findByTestId('item-list-view')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(request).toHaveBeenCalledWith(
+        'items.query',
+        expect.objectContaining({
+          filter: expect.objectContaining({
+            recommendation: 'recommended',
+            category: 'temporary',
+          }),
+        })
+      );
+    });
+
+    // Top overview mode switch lets the user return to SafeCleanView
+    fireEvent.click(screen.getByTestId('safe-clean-mode-overview'));
+    expect(await screen.findByTestId('safe-clean-view')).toBeInTheDocument();
   });
 });

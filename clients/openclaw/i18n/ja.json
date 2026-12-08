@@ -1,0 +1,34 @@
+{
+  "description": "ローカルファーストのマルチチャネル AI エージェントゲートウェイ OpenClaw のセッション記録、ゲートウェイログ、キャッシュ",
+  "protectedSummary": "保護対象：~/.openclaw/openclaw.json 設定と credentials ディレクトリ",
+  "rules": {
+    "openclaw-sessions": {
+      "displayName": "チャットセッション",
+      "explanation": "ローカルに保存された OpenClaw の会話・タスクセッション記録。必要に応じて選択してください。"
+    },
+    "openclaw-logs": {
+      "displayName": "ゲートウェイ・エージェントログ",
+      "explanation": "OpenClaw Gateway とエージェントの実行ログ。クリーンアップ推奨。"
+    },
+    "openclaw-cache": {
+      "displayName": "ローカルキャッシュ (cache)",
+      "explanation": "OpenClaw の実行キャッシュ。クリーンアップ後に自動的に再構築されます。"
+    },
+    "openclaw-protected-config": {
+      "displayName": "コア設定 (openclaw.json)",
+      "explanation": "ゲートウェイ・チャネル・スキルのコア設定。ロックされ保護されています。"
+    },
+    "openclaw-protected-credentials": {
+      "displayName": "認証情報 (credentials)",
+      "explanation": "モデル API キーとメッセージングチャネルのトークン。ロックされ保護されています。"
+    }
+  },
+  "installEntries": {
+    "openclaw-app": "OpenClaw",
+    "openclaw-npm": "OpenClaw (npm)",
+    "openclaw-home": "OpenClaw 設定と認証情報 (~/.openclaw)",
+    "win-openclaw-home": "OpenClaw 設定と認証情報 (.openclaw)",
+    "lnx-openclaw-npm": "OpenClaw (npm)",
+    "lnx-openclaw-home": "OpenClaw 設定と認証情報 (~/.openclaw)"
+  }
+}

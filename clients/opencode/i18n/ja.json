@@ -1,0 +1,59 @@
+{
+  "description": "OpenCode CLI のセッションファイル、実行ログ、一時キャッシュディレクトリ",
+  "protectedSummary": "保護対象：~/.local/share/opencode/opencode.db のメインデータベース、~/.opencode/bin、認証設定",
+  "rules": {
+    "opencode-file-sessions": {
+      "displayName": "ファイルベースのチャットセッション",
+      "explanation": "OpenCode の個別のファイルバックアップ型セッション記録。クリーンアップしてもメインの opencode.db データベースには影響しません。"
+    },
+    "opencode-worktrees": {
+      "displayName": "独立タスク Worktree (worktree)",
+      "explanation": "OpenCode タスクが作成した独立した Git worktree コピー。未コミットの変更とロックを確認します。個別選択が必須で、ゴミ箱へ移動後に Git worktree メタデータを削除します。"
+    },
+    "opencode-logs": {
+      "displayName": "OpenCode 実行ログ",
+      "explanation": "OpenCode CLI のセッション・デバッグログ。.log ファイルのみを対象とし、メインの履歴データベースには触れません。"
+    },
+    "opencode-xdg-cache": {
+      "displayName": "OpenCode キャッシュディレクトリ",
+      "explanation": "XDG キャッシュディレクトリ内のダウンロード・ビルドキャッシュ。クリーンアップ推奨。"
+    },
+    "opencode-mac-cache": {
+      "displayName": "システムキャッシュ",
+      "explanation": "macOS Caches 配下の OpenCode キャッシュ。"
+    },
+    "opencode-tmp": {
+      "displayName": "一時ディレクトリ",
+      "explanation": "OpenCode の実行中に作成される一時ファイル。"
+    },
+    "opencode-protected-db": {
+      "displayName": "OpenCode メインデータベース (opencode.db)",
+      "explanation": "すべての会話履歴を保存するメインの SQLite データベース。削除すると全チャットが失われるため、クリーンアップ非推奨。"
+    },
+    "opencode-protected-bin": {
+      "displayName": "OpenCode 実行バイナリ (bin)",
+      "explanation": "コア CLI バイナリ。削除すると再ダウンロードが必要になるため、クリーンアップ非推奨。"
+    },
+    "opencode-windows-local-logs": {
+      "displayName": "OpenCode ローカル実行ログ",
+      "explanation": "Windows LocalAppData 配下の OpenCode 診断ログ。.log ファイルのみをクリーンアップします。"
+    }
+  },
+  "installEntries": {
+    "opencode-app": "OpenCode Desktop",
+    "opencode-npm": "OpenCode (npm)",
+    "opencode-brew": "OpenCode (Homebrew)",
+    "opencode-native": "OpenCode ネイティブインストール",
+    "opencode-home": "OpenCode 設定 (~/.opencode)",
+    "opencode-share": "OpenCode データ (~/.local/share/opencode)",
+    "win-opencode-app": "OpenCode Desktop",
+    "win-opencode-native": "OpenCode ネイティブインストール",
+    "win-opencode-home": "OpenCode 設定 (.opencode)",
+    "win-opencode-share": "OpenCode データ (.local/share/opencode)",
+    "lnx-opencode-npm": "OpenCode (npm)",
+    "lnx-opencode-brew": "OpenCode (Homebrew)",
+    "lnx-opencode-native": "OpenCode ネイティブインストール",
+    "lnx-opencode-home": "OpenCode 設定 (~/.opencode)",
+    "lnx-opencode-data": "OpenCode データ"
+  }
+}

@@ -29,10 +29,11 @@ ALLOWED_FILES = {
     "logo-dark.png",
     "i18n/en.json",
     "i18n/zh-CN.json",
+    "i18n/ja.json",
 }
 ALLOWED_DIRS = {"i18n"}
 PNG_FILES = {"logo.png", "logo-light.png", "logo-dark.png"}
-I18N_FILES = {"i18n/en.json", "i18n/zh-CN.json"}
+I18N_FILES = {"i18n/en.json", "i18n/zh-CN.json", "i18n/ja.json"}
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 MAX_MANIFEST_BYTES = 256 * 1024

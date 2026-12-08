@@ -1,0 +1,35 @@
+{
+  "description": "Pi Coding Agent のワークスペースごとのローカルチャットセッションログ",
+  "protectedSummary": "保護対象：~/.pi/agent/auth.json、settings.json、models.json、mcp.json、skills、extensions",
+  "rules": {
+    "pi-agent-sessions": {
+      "displayName": "ワークスペースチャットセッション",
+      "explanation": "ワークスペースごとにグループ化された Pi の個別チャットセッション（.jsonl）。プロジェクト名と冒頭プロンプトが自動抽出されます。"
+    },
+    "pi-protected-auth": {
+      "displayName": "認証情報 (auth.json)",
+      "explanation": "モデル API の認証情報。ロックされ保護されています。"
+    },
+    "pi-protected-extensions": {
+      "displayName": "カスタム拡張機能 (extensions)",
+      "explanation": "ローカルにインストールされた Pi 拡張スクリプト。クリーンアップ非推奨。"
+    },
+    "pi-protected-skills": {
+      "displayName": "スキルライブラリ (skills)",
+      "explanation": "カスタムスキルのプロンプトとツール。クリーンアップ非推奨。"
+    },
+    "pi-debug-log": {
+      "displayName": "Pi デバッグログ",
+      "explanation": "Pi Coding Agent の診断ログ。クリーンアップしても設定・セッション・サインイン状態には影響しません。"
+    }
+  },
+  "installEntries": {
+    "pi-npm": "Pi (npm)",
+    "pi-npm-legacy": "Pi (npm、旧パッケージ名)",
+    "pi-home": "Pi データ (~/.pi)",
+    "win-pi-home": "Pi データ (.pi)",
+    "lnx-pi-npm": "Pi (npm)",
+    "lnx-pi-npm-legacy": "Pi (npm、旧パッケージ名)",
+    "lnx-pi-home": "Pi データ (~/.pi)"
+  }
+}

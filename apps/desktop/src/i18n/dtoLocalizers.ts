@@ -27,6 +27,11 @@ import {
   type LocalizedProfileCopy,
   type LocalizedRuleCopy,
 } from './rules.en.generated';
+import {
+  JA_INSTALL_ENTRY_NAMES,
+  JA_PROFILE_COPY,
+  JA_RULE_COPY,
+} from './rules.ja.generated';
 import type { Translator } from './translator';
 
 interface PluginLocaleOverlay {
@@ -39,8 +44,8 @@ interface PluginLocaleOverlay {
 
 /**
  * Per-locale built-in copy tables generated from `clients/<id>/i18n/<locale>.json`
- * (see scripts/generate-built-in-rules.py). Only the English table ships today; a new
- * locale registers its generated table here without touching the resolution logic below.
+ * (see scripts/generate-built-in-rules.py). A new locale registers its generated
+ * table here without touching the resolution logic below.
  */
 interface BuiltinLocaleCopy {
   readonly rules: Readonly<Record<string, LocalizedRuleCopy>>;
@@ -53,6 +58,11 @@ const BUILTIN_COPY_BY_LOCALE: Partial<Record<ResolvedLocale, BuiltinLocaleCopy>>
     rules: EN_RULE_COPY,
     profiles: EN_PROFILE_COPY,
     installEntryNames: EN_INSTALL_ENTRY_NAMES,
+  },
+  ja: {
+    rules: JA_RULE_COPY,
+    profiles: JA_PROFILE_COPY,
+    installEntryNames: JA_INSTALL_ENTRY_NAMES,
   },
 };
 

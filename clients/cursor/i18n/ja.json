@@ -1,0 +1,64 @@
+{
+  "description": "AI エディタ Cursor のチャットセッション、レンダーキャッシュ、アップデーターパッケージ、実行ログ",
+  "protectedSummary": "保護対象：User/settings.json、globalStorage、workspaceStorage、Cookies、Local Storage、extensions、~/.cursor/mcp.json",
+  "rules": {
+    "cursor-chats": {
+      "displayName": "CLI チャットセッション",
+      "explanation": "Cursor CLI が保存した個別のローカルチャットセッション。不要になったらゴミ箱へ移動して問題ありません。"
+    },
+    "cursor-projects": {
+      "displayName": "プロジェクトセッションと MCP キャッシュ",
+      "explanation": "プロジェクトごとの Cursor セッション記録と MCP キャッシュディレクトリ。ゴミ箱へ移動してもソースコードやエディタ設定には影響しません。"
+    },
+    "cursor-worktrees": {
+      "displayName": "パラレルエージェント Worktree (worktrees)",
+      "explanation": "Cursor Parallel Agents が作成した独立した Git worktree チェックアウト。未コミットの変更とロックを確認します。個別選択が必須で、ゴミ箱へ移動後に Git worktree メタデータを削除します。"
+    },
+    "cursor-updater": {
+      "displayName": "クライアントアップデーターキャッシュ",
+      "explanation": "自動アップデーターがキャッシュしたインストーラーパッケージ。クリーンアップ推奨。"
+    },
+    "cursor-sys-cache": {
+      "displayName": "システムアプリキャッシュ",
+      "explanation": "macOS Caches 配下の Cursor 一時キャッシュ。クリーンアップ推奨。"
+    },
+    "cursor-shipit-cache": {
+      "displayName": "ShipIt アップデートキャッシュ",
+      "explanation": "デスクトップ自動アップデーターがダウンロードした差分アップデートキャッシュ。クリーンアップ推奨。"
+    },
+    "cursor-sys-logs": {
+      "displayName": "システム実行ログ",
+      "explanation": "macOS Logs 配下の Cursor ログファイル。"
+    },
+    "cursor-protected-extensions": {
+      "displayName": "インストール済みエディタ拡張 (extensions)",
+      "explanation": "インストール済みの VSCode/Cursor 拡張機能すべて。削除すると全拡張機能の再インストールが必要になるため、クリーンアップ非推奨。"
+    },
+    "cursor-protected-skills": {
+      "displayName": "カスタムスキル (skills)",
+      "explanation": "カスタム AI スキルとワークフロールール。クリーンアップ非推奨。"
+    },
+    "cursor-protected-mcp": {
+      "displayName": "MCP 設定 (mcp.json)",
+      "explanation": "MCP サーバーの接続と認証情報設定。ロックされ保護されています。"
+    },
+    "cursor-protected-cookies": {
+      "displayName": "サインイン状態と Cookies (Cookies)",
+      "explanation": "アカウントのサインインセッションデータ。削除するとサインアウトされます。ロックされ保護されています。"
+    }
+  },
+  "installEntries": {
+    "cursor-app": "Cursor",
+    "cursor-prefs": "環境設定 (plist)",
+    "cursor-saved-state": "ウィンドウ状態の保存データ",
+    "cursor-http-storage": "HTTP Storage",
+    "cursor-home": "Cursor 設定と拡張機能 (~/.cursor)",
+    "cursor-app-support": "Cursor アプリデータ",
+    "win-cursor-app": "Cursor",
+    "win-cursor-home": "Cursor 設定と拡張機能 (.cursor)",
+    "win-cursor-appdata": "Cursor アプリデータ",
+    "lnx-cursor-appimage": "Cursor (ユーザー AppImage)",
+    "lnx-cursor-home": "Cursor 設定と拡張機能 (~/.cursor)",
+    "lnx-cursor-config": "Cursor アプリデータ"
+  }
+}

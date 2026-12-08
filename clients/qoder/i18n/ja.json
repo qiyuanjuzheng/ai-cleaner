@@ -1,0 +1,30 @@
+{
+  "description": "Alibaba の AI IDE Qoder のキャッシュ、アップデーターパッケージ、実行ログ",
+  "protectedSummary": "保護対象：~/.qoder/extensions と skills",
+  "rules": {
+    "qoder-sys-cache": {
+      "displayName": "Qoder システムキャッシュ",
+      "explanation": "macOS Caches 配下の Qoder キャッシュ。クリーンアップ推奨。"
+    },
+    "qoder-sys-logs": {
+      "displayName": "Qoder 実行ログ",
+      "explanation": "Qoder の実行ログ。クリーンアップ推奨。"
+    },
+    "qoder-protected-extensions": {
+      "displayName": "インストール済み拡張機能 (extensions)",
+      "explanation": "インストール済みの Qoder エディタ拡張機能すべて。削除すると再ダウンロードと再インストールが必要になるため、クリーンアップ非推奨。"
+    },
+    "qoder-protected-skills": {
+      "displayName": "カスタムスキル (skills)",
+      "explanation": "カスタムスキルとルール。クリーンアップ非推奨。"
+    }
+  },
+  "installEntries": {
+    "qoder-app": "Qoder",
+    "qoder-home": "Qoder 設定と拡張機能 (~/.qoder)",
+    "qoder-app-support": "Qoder アプリデータ",
+    "win-qoder-app": "Qoder",
+    "win-qoder-home": "Qoder 設定と拡張機能 (.qoder)",
+    "win-qoder-appdata": "Qoder アプリデータ"
+  }
+}

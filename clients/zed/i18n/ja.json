@@ -1,0 +1,68 @@
+{
+  "description": "AI エディタ Zed のシステムキャッシュと実行ログ",
+  "protectedSummary": "保護対象：~/.config/zed のコア設定とインストール済み拡張機能",
+  "rules": {
+    "zed-sys-cache": {
+      "displayName": "Zed システムキャッシュ",
+      "explanation": "Zed エディタの実行キャッシュ。クリーンアップ後に必要に応じて自動的に再構築されます。"
+    },
+    "zed-sys-logs": {
+      "displayName": "Zed 実行ログ",
+      "explanation": "Zed の実行ログと診断ログ。クリーンアップ推奨。"
+    },
+    "zed-protected-config": {
+      "displayName": "Zed コア設定 (~/.config/zed)",
+      "explanation": "エディタ設定、キーバインド、AI モデル設定。ロックされ保護されています。"
+    },
+    "zed-logs": {
+      "displayName": "Zed エディタログ",
+      "explanation": "Zed 公式の診断ログディレクトリ（Zed.log と Zed.log.old）。"
+    },
+    "zed-hang-traces": {
+      "displayName": "Zed ハングスタックトレース",
+      "explanation": "Zed が応答しなくなった際に生成される診断スタックトレースダンプ。"
+    },
+    "zed-protected-db": {
+      "displayName": "Zed ローカルデータベース",
+      "explanation": "Zed のワークスペースと履歴を保存する SQLite データベース。ロックされ保護されています。"
+    },
+    "zed-flatpak-logs": {
+      "displayName": "Zed Flatpak エディタログ",
+      "explanation": "Flathub 版 Zed の独立した XDG データディレクトリ内のエディタログ。"
+    },
+    "zed-flatpak-hang-traces": {
+      "displayName": "Zed Flatpak ハングトレース",
+      "explanation": "Flathub 版 Zed の診断スタックトレースダンプ。"
+    },
+    "zed-flatpak-cache": {
+      "displayName": "Zed Flatpak キャッシュ",
+      "explanation": "Flathub 版 Zed の独立した XDG キャッシュディレクトリ。"
+    },
+    "zed-snap-logs": {
+      "displayName": "Zed Snap エディタログ",
+      "explanation": "Snap 版 Zed の実行ログディレクトリ。"
+    },
+    "zed-snap-cache": {
+      "displayName": "Zed Snap キャッシュ",
+      "explanation": "Snap 版 Zed のキャッシュディレクトリ。"
+    },
+    "zed-flatpak-protected-config": {
+      "displayName": "Zed Flatpak コア設定",
+      "explanation": "Flathub 版 Zed のコア設定とインストール済み拡張機能。ロックされ保護されています。"
+    }
+  },
+  "installEntries": {
+    "zed-app": "Zed",
+    "zed-brew": "Zed (Homebrew)",
+    "zed-prefs": "環境設定 (plist)",
+    "zed-saved-state": "ウィンドウ状態の保存データ",
+    "zed-http-storage": "HTTP Storage",
+    "zed-config": "Zed 設定 (~/.config/zed)",
+    "win-zed-app": "Zed",
+    "win-zed-appdata": "Zed 設定データ",
+    "win-zed-local": "Zed ローカルデータ",
+    "lnx-zed-local": "Zed ユーザーインストール",
+    "lnx-zed-config": "Zed 設定 (~/.config/zed)",
+    "lnx-zed-data": "Zed ローカルデータ"
+  }
+}

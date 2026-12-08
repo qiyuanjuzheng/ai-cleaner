@@ -1,0 +1,37 @@
+{
+  "description": "オープンソースのターミナルコーディングエージェント Alibaba Qwen Code のセッション記録、実行ログ、一時キャッシュ",
+  "protectedSummary": "保護対象：~/.qwen/settings.json と oauth_creds.json サインイン認証情報",
+  "rules": {
+    "qwen-code-projects": {
+      "displayName": "プロジェクトチャットセッション",
+      "explanation": "プロジェクトごとの Qwen Code 会話ログ。必要に応じて選択してください。"
+    },
+    "qwen-code-tmp": {
+      "displayName": "一時ディレクトリ (tmp)",
+      "explanation": "Qwen Code の実行中に生成される一時ファイル。クリーンアップ推奨。"
+    },
+    "qwen-code-cache": {
+      "displayName": "実行キャッシュ (cache)",
+      "explanation": "ローカルの Qwen Code 実行キャッシュ。クリーンアップ後に自動的に再構築されます。"
+    },
+    "qwen-code-logs": {
+      "displayName": "診断ログ (logs)",
+      "explanation": "Qwen Code のデーモン・実行ログ。クリーンアップ推奨。"
+    },
+    "qwen-code-protected-settings": {
+      "displayName": "コア設定 (settings.json)",
+      "explanation": "グローバルなモデルとツールの設定。ロックされ保護されています。"
+    },
+    "qwen-code-protected-oauth": {
+      "displayName": "サインイン認証情報 (oauth_creds.json)",
+      "explanation": "Qwen アカウントの OAuth サインインセッション。ロックされ保護されています。"
+    }
+  },
+  "installEntries": {
+    "qwen-code-npm": "Qwen Code (npm)",
+    "qwen-code-home": "Qwen Code 設定とデータ (~/.qwen)",
+    "win-qwen-code-home": "Qwen Code 設定とデータ (.qwen)",
+    "lnx-qwen-code-npm": "Qwen Code (npm)",
+    "lnx-qwen-code-home": "Qwen Code 設定とデータ (~/.qwen)"
+  }
+}

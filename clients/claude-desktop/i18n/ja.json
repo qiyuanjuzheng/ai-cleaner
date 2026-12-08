@@ -1,0 +1,44 @@
+{
+  "description": "Claude Desktop アプリのローカルセッション、キャッシュ、アップデーターパッケージ、クラッシュログ",
+  "protectedSummary": "保護対象：claude_desktop_config.json、config.json、Cookies、Local Storage、Session Storage",
+  "rules": {
+    "claude-desktop-local-agent-sessions": {
+      "displayName": "ローカルエージェントセッション",
+      "explanation": "Claude Desktop のローカルエージェントモードが作成するセッションごとのディレクトリ。不要になったら安全にクリーンアップできます。"
+    },
+    "claude-desktop-code-sessions": {
+      "displayName": "デスクトップコードセッション",
+      "explanation": "Claude Desktop 内蔵コーディングアシスタントのセッションディレクトリ。ゴミ箱へ移動してもアプリ設定には影響しません。"
+    },
+    "claude-desktop-sys-cache": {
+      "displayName": "システムアプリキャッシュ",
+      "explanation": "macOS Caches 配下の Claude Desktop キャッシュ。クリーンアップ推奨。"
+    },
+    "claude-desktop-shipit": {
+      "displayName": "ShipIt アップデートキャッシュ",
+      "explanation": "デスクトップ自動アップデーターがダウンロードした一時アップデートパッケージ。クリーンアップ推奨。"
+    },
+    "claude-desktop-logs": {
+      "displayName": "アプリ実行ログ",
+      "explanation": "MCP とデスクトップメインプロセスの実行ログ。クリーンアップ推奨。"
+    },
+    "claude-desktop-protected-config": {
+      "displayName": "MCP・デスクトップ設定 (claude_desktop_config.json)",
+      "explanation": "設定済みの MCP サーバーと環境変数。ロックされ保護されています。"
+    },
+    "claude-desktop-protected-storage": {
+      "displayName": "Local Storage とサインイン状態 (Local Storage)",
+      "explanation": "デスクトップのサインイン状態と環境設定。削除すると再サインインが必要になるため、クリーンアップ非推奨。"
+    }
+  },
+  "installEntries": {
+    "claude-desktop-app": "Claude",
+    "claude-desktop-prefs": "環境設定 (plist)",
+    "claude-desktop-saved-state": "ウィンドウ状態の保存データ",
+    "claude-desktop-http-storage": "HTTP Storage",
+    "claude-desktop-app-support": "Claude Desktop データ",
+    "win-claude-desktop-app": "Claude",
+    "win-claude-desktop-appdata": "Claude Desktop データ",
+    "lnx-claude-desktop-config": "Claude Desktop データ"
+  }
+}

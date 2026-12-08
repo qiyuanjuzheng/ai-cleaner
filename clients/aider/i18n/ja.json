@@ -1,0 +1,38 @@
+{
+  "description": "オープンソースのターミナルペアプログラミング支援ツール Aider のグローバルキャッシュと入力履歴（プロジェクトワークスペースには触れません）",
+  "protectedSummary": "保護対象：~/.aider/oauth-keys.env 認証情報と ~/.aider.conf.yml グローバル設定",
+  "rules": {
+    "aider-caches": {
+      "displayName": "グローバル実行キャッシュ (caches)",
+      "explanation": "Aider のグローバルモデルメタデータとプロンプトキャッシュ。クリーンアップ後に自動的に再構築されます。"
+    },
+    "aider-input-history": {
+      "displayName": "グローバル入力履歴 (input.history)",
+      "explanation": "Aider のコマンドライン入力履歴。必要に応じてクリーンアップできます。"
+    },
+    "aider-protected-oauth": {
+      "displayName": "認証情報 (oauth-keys.env)",
+      "explanation": "Aider のサインインキーと API 認証情報。ロックされ保護されています。"
+    },
+    "aider-protected-conf": {
+      "displayName": "グローバル設定 (.aider.conf.yml)",
+      "explanation": "デフォルトモデルと動作の設定。ロックされ保護されています。"
+    }
+  },
+  "installEntries": {
+    "aider-pipx": "Aider (pipx)",
+    "aider-uv": "Aider (uv)",
+    "aider-brew": "Aider (Homebrew)",
+    "aider-local-bin": "Aider ローカルバイナリ",
+    "aider-home": "Aider グローバルデータと認証情報 (~/.aider)",
+    "aider-conf": "Aider グローバル設定 (~/.aider.conf.yml)",
+    "win-aider-home": "Aider グローバルデータと認証情報 (.aider)",
+    "win-aider-conf": "Aider グローバル設定 (.aider.conf.yml)",
+    "lnx-aider-pipx": "Aider (pipx)",
+    "lnx-aider-uv": "Aider (uv)",
+    "lnx-aider-brew": "Aider (Homebrew)",
+    "lnx-aider-bin": "Aider ローカルバイナリ",
+    "lnx-aider-home": "Aider グローバルデータと認証情報 (~/.aider)",
+    "lnx-aider-conf": "Aider グローバル設定 (~/.aider.conf.yml)"
+  }
+}

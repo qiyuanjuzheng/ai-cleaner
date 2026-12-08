@@ -1,0 +1,74 @@
+{
+  "description": "ByteDance の Trae と Trae CN のエディタキャッシュ、アップデーターパッケージ、実行ログ",
+  "protectedSummary": "保護対象：~/.trae と ~/.trae-cn の extensions、plugins、memory、user_rules、skills、trae-jwt-token",
+  "rules": {
+    "trae-sys-cache": {
+      "displayName": "Trae システムキャッシュ",
+      "explanation": "macOS Caches 配下の Trae キャッシュ。クリーンアップ推奨。"
+    },
+    "trae-cn-sys-cache": {
+      "displayName": "Trae CN システムキャッシュ",
+      "explanation": "macOS Caches 配下の Trae CN キャッシュ。クリーンアップ推奨。"
+    },
+    "trae-sys-logs": {
+      "displayName": "Trae 実行ログ",
+      "explanation": "Trae の実行ログ。クリーンアップ推奨。"
+    },
+    "trae-cn-sys-logs": {
+      "displayName": "Trae CN 実行ログ",
+      "explanation": "Trae CN の実行ログ。クリーンアップ推奨。"
+    },
+    "trae-worktrees": {
+      "displayName": "Trae Git Worktree (worktrees)",
+      "explanation": "Trae タスクが作成した Git worktree。未コミットの変更とロックを検出します。個別選択でゴミ箱へ移動すると、メインリポジトリの登録も削除されます。"
+    },
+    "trae-cn-worktrees": {
+      "displayName": "Trae CN Git Worktree (worktrees)",
+      "explanation": "Trae CN タスクが作成した Git worktree。未コミットの変更とロックを検出します。個別選択でゴミ箱へ移動すると、メインリポジトリの登録も削除されます。"
+    },
+    "trae-protected-extensions": {
+      "displayName": "Trae インストール済み拡張機能 (extensions)",
+      "explanation": "インストール済みのエディタ拡張機能すべて。削除すると 1 つずつ再インストールが必要になるため、クリーンアップ非推奨。"
+    },
+    "trae-cn-protected-extensions": {
+      "displayName": "Trae CN インストール済み拡張機能 (extensions)",
+      "explanation": "インストール済みの Trae CN 拡張機能すべて。2 GB を超えることも多いですが、削除すると再インストールが必要になるため、直接のクリーンアップは非推奨。"
+    },
+    "trae-protected-plugins": {
+      "displayName": "Trae プラグイン (plugins)",
+      "explanation": "インストール済みの内蔵プラグインと拡張プラグイン。クリーンアップ非推奨。"
+    },
+    "trae-protected-memory": {
+      "displayName": "Trae 長期メモリ (memory)",
+      "explanation": "セッションをまたぐプロジェクトメモリと設定。クリーンアップ非推奨。"
+    },
+    "trae-protected-token": {
+      "displayName": "サイントークン (trae-jwt-token)",
+      "explanation": "アカウントのサインイントークン。ロックされ保護されています。"
+    },
+    "trae-cn-protected-token": {
+      "displayName": "Trae CN サイントークン (trae-jwt-token)",
+      "explanation": "アカウントのサインイントークン。ロックされ保護されています。"
+    }
+  },
+  "installEntries": {
+    "trae-app": "Trae",
+    "trae-cn-app": "Trae CN",
+    "trae-prefs": "環境設定 (plist)",
+    "trae-saved-state": "ウィンドウ状態の保存データ",
+    "trae-http-storage": "HTTP Storage",
+    "trae-cn-prefs": "環境設定 (plist)",
+    "trae-cn-saved-state": "ウィンドウ状態の保存データ",
+    "trae-cn-http-storage": "HTTP Storage",
+    "trae-home": "Trae 設定と拡張機能 (~/.trae)",
+    "trae-cn-home": "Trae CN 設定と拡張機能 (~/.trae-cn)",
+    "trae-app-support": "Trae アプリデータ",
+    "trae-cn-app-support": "Trae CN アプリデータ",
+    "win-trae-app": "Trae",
+    "win-trae-cn-app": "Trae CN",
+    "win-trae-home": "Trae 設定と拡張機能 (.trae)",
+    "win-trae-cn-home": "Trae CN 設定と拡張機能 (.trae-cn)",
+    "win-trae-appdata": "Trae アプリデータ",
+    "win-trae-cn-appdata": "Trae CN アプリデータ"
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "description": "Anthropic のコマンドラインコーディングアシスタントのチャットセッション、トランスクリプト、デバッグログ、実行キャッシュ",
+  "protectedSummary": "保護対象：~/.claude.json、settings.json、CLAUDE.md、プロジェクト別 memory/、sessions-index.json、skills、plugins、hooks、history.jsonl",
+  "rules": {
+    "claude-code-project-sessions": {
+      "displayName": "プロジェクトチャットセッション",
+      "explanation": "ローカルの会話ログとセッションアーティファクト。"
+    },
+    "claude-code-transcripts": {
+      "displayName": "セッショントランスクリプト (transcripts)",
+      "explanation": "過去の会話トランスクリプトの自動保存コピー。"
+    },
+    "claude-code-cli-cache": {
+      "displayName": "CLI・MCP 実行キャッシュ",
+      "explanation": "Claude Code と MCP サーバーの実行キャッシュとログ。クリーンアップ推奨。次回実行時に自動的に再構築されます。"
+    },
+    "claude-code-debug": {
+      "displayName": "デバッグログ",
+      "explanation": "セッションのデバッグ出力ログ。ゴミ箱へ移動してもチャット履歴や設定には影響しません。"
+    },
+    "claude-code-paste-cache": {
+      "displayName": "クリップボード貼り付けキャッシュ",
+      "explanation": "長いテキストをターミナルに貼り付けた際に作られる一時キャッシュ。"
+    },
+    "claude-code-shell-snapshots": {
+      "displayName": "シェル環境スナップショット",
+      "explanation": "使い捨てのターミナル環境スナップショット。次回起動時に自動的に再取得されます。"
+    },
+    "claude-code-downloads": {
+      "displayName": "一時ダウンロード",
+      "explanation": "クライアントの実行中にダウンロードされた一時パッケージ。クリーンアップ推奨。"
+    },
+    "claude-code-session-env": {
+      "displayName": "一時セッション環境",
+      "explanation": "セッションごとの一時環境変数ファイル。クリーンアップ推奨。"
+    },
+    "claude-code-backups": {
+      "displayName": "自動バックアップ一時ファイル",
+      "explanation": "設定の更新時に保存された過去のバックアップコピー。使用中の settings.json には影響しません。"
+    },
+    "claude-code-file-history": {
+      "displayName": "セッションファイル取り消しスナップショット (file-history)",
+      "explanation": "セッション中のファイル編集をロールバックするためのスナップショット。ロールバックが不要になったら選択して問題ありません。"
+    },
+    "claude-code-protected-plugins": {
+      "displayName": "インストール済みプラグイン (plugins)",
+      "explanation": "インストール済みの Claude Code プラグインと MCP マーケットプレイスパッケージ。削除すると再インストールが必要になるため、クリーンアップ非推奨。"
+    },
+    "claude-code-protected-skills": {
+      "displayName": "カスタムスキル (skills)",
+      "explanation": "個人またはチームのカスタムスキルプロンプトとスクリプト。クリーンアップ非推奨。"
+    },
+    "claude-code-protected-history": {
+      "displayName": "コマンド入力履歴 (history.jsonl)",
+      "explanation": "セッションをまたぐコマンド履歴インデックス。クリーンアップ非推奨。"
+    },
+    "claude-code-protected-settings": {
+      "displayName": "コア設定 (settings.json)",
+      "explanation": "権限・モデル・フックのコア設定。ロックされ保護されています。"
+    }
+  },
+  "installEntries": {
+    "claude-code-npm": "Claude Code (npm)",
+    "claude-code-brew": "Claude Code (Homebrew)",
+    "claude-code-native": "Claude Code ネイティブインストール",
+    "claude-code-home": "Claude Code 設定と全データ (~/.claude)",
+    "claude-code-json": "Claude Code グローバル設定 (~/.claude.json)",
+    "win-claude-code-native": "Claude Code ネイティブインストール",
+    "win-claude-code-home": "Claude Code 設定と全データ (.claude)",
+    "win-claude-code-json": "Claude Code グローバル設定 (.claude.json)",
+    "lnx-claude-code-npm": "Claude Code (npm)",
+    "lnx-claude-code-native": "Claude Code ネイティブインストール",
+    "lnx-claude-code-home": "Claude Code 設定と全データ (~/.claude)",
+    "lnx-claude-code-json": "Claude Code グローバル設定 (~/.claude.json)"
+  }
+}

@@ -118,7 +118,9 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       const groupWorkspace = path.join(
         bridge.fixtureInfo.sandboxHome, '.codex', 'worktrees', '2026-01-15', slug,
       );
-      await expect.poll(() => bridge.revealedPaths.at(-1)).toBe(groupWorkspace);
+      // 核心在 Windows 上上报正斜杠路径：两侧统一按 / 比较（AICL-69）
+      const toPosix = (p: string) => p.replace(/\\/g, '/');
+      await expect.poll(() => bridge.revealedPaths.at(-1) ?? '').toBe(toPosix(groupWorkspace));
 
       const collapse = mixed.getByTestId('project-group-collapse-toggle');
       await collapse.click();

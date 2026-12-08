@@ -512,9 +512,6 @@
   color: var(--brand-on);
   box-shadow: 0 8px 22px var(--brand-glow);
 }
-.kw-ready-sub {
-  color: var(--text-secondary);
-}
 
 /*
  * 扫描态（Kiroween）：居中的小幽灵、带渐隐尾巴的细扫描弧、4 只绕椭圆轨道的小幽灵。

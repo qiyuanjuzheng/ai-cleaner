@@ -68,14 +68,6 @@ public struct CleanupHistoryStore: Sendable {
 
     /// 原子保存全部记录到 JSON 文件
     public func save(_ records: [CleanupHistoryRecord]) throws {
-        let parent = storageURL.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
-
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        encoder.dateEncodingStrategy = .iso8601
-
-        let data = try encoder.encode(records)
-        try data.write(to: storageURL, options: .atomic)
+        try CoreStorageIO.writeJSON(records, to: storageURL)
     }
 }

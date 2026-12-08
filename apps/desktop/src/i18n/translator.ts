@@ -52,13 +52,24 @@ function isLocalizedMessage(value: LocalizedParamValue): value is LocalizedMessa
 
 export function createTranslator<K extends string>(
   locale: ResolvedLocale,
-  catalog: MessageCatalog<K>
+  catalog: MessageCatalog<K>,
+  /**
+   * Optional second-lookup catalog (conventionally the English catalog) tried when
+   * `catalog` lacks a key, so third locales degrade to English instead of the raw
+   * zh DTO text. zh-CN/en translators are unaffected: zh-CN.ts is the key authority
+   * and en is compile-forced complete against it, so the layer never fires for them.
+   */
+  fallbackCatalog?: MessageCatalog<K>
 ): Translator<K> {
-  const hasKey = (key: string): key is K => Object.prototype.hasOwnProperty.call(catalog, key);
+  const hasKey = (key: string): key is K =>
+    Object.prototype.hasOwnProperty.call(catalog, key) ||
+    (fallbackCatalog !== undefined && Object.prototype.hasOwnProperty.call(fallbackCatalog, key));
 
   const t = (key: K, params?: TranslationParams): string => {
-    const entry = catalog[key];
+    const entry = catalog[key] ?? fallbackCatalog?.[key];
     if (entry === undefined) return key;
+    // Plural selection keeps the active locale: for a fallback-catalog entry the active
+    // locale's rules pick a cardinality that is at least valid for the rendered string.
     return interpolate(selectTemplate(entry, locale, params), params);
   };
 

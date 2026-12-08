@@ -1,0 +1,61 @@
+{
+  "description": "Zhipu の ZCode と ChatGLM Desktop のセッションワークスペース、タスクアーティファクト、キャッシュ、ログ",
+  "protectedSummary": "保護対象：~/.zcode/{agents, cli, bundled-agents} と ai.z.zcode 認証情報ストア",
+  "rules": {
+    "zcode-workspace": {
+      "displayName": "ZCode セッションワークスペース (workspace)",
+      "explanation": "タスク別・セッション別の ZCode 作業アーティファクト。一回限りのタスクが完了すれば安全にクリーンアップできます。"
+    },
+    "zcode-projects": {
+      "displayName": "ZCode プロジェクトセッション (projects)",
+      "explanation": "プロジェクトごとのセッションディレクトリ。必要に応じて選択してください。"
+    },
+    "zcode-computer-use": {
+      "displayName": "Computer Use アーティファクト (computer-use)",
+      "explanation": "Computer Use 実行中に保存されたスクリーンショットとアーティファクト。不要になったら選択して問題ありません。"
+    },
+    "zcode-logs": {
+      "displayName": "ZCode 実行ログ (logs)",
+      "explanation": "ZCode の実行ログファイル。クリーンアップ推奨。"
+    },
+    "zcode-cache": {
+      "displayName": "ZCode ローカルキャッシュ (cache)",
+      "explanation": "実行キャッシュ。クリーンアップ推奨。"
+    },
+    "zcode-backup": {
+      "displayName": "ZCode 過去バックアップ (backup)",
+      "explanation": "過去の自動バックアップの一時ディレクトリ。クリーンアップ推奨。"
+    },
+    "chatglm-dawn-cache": {
+      "displayName": "ChatGLM Dawn キャッシュ",
+      "explanation": "グラフィックスシェーダーキャッシュ。クリーンアップ推奨。"
+    },
+    "zcode-protected-agents": {
+      "displayName": "内蔵エージェントエンジン (agents)",
+      "explanation": "ZCode のコアエージェントランタイム。削除すると数百 MB の再ダウンロードが必要になるため、クリーンアップ非推奨。"
+    },
+    "zcode-protected-cli": {
+      "displayName": "内蔵 CLI ランタイム (cli)",
+      "explanation": "動作に必要な同梱コマンドラインツールチェーン。クリーンアップ非推奨。"
+    },
+    "zcode-protected-bundled": {
+      "displayName": "同梱エージェントコンポーネント (bundled-agents)",
+      "explanation": "コアの同梱クライアントコンポーネント。クリーンアップ非推奨。"
+    },
+    "zcode-protected-auth": {
+      "displayName": "認証・キーストア (ai.z.zcode)",
+      "explanation": "API キーとサインイン認証情報のストレージ。ロックされ保護されています。"
+    }
+  },
+  "installEntries": {
+    "zcode-app": "ZCode",
+    "zcode-home": "ZCode データ (~/.zcode)",
+    "zcode-app-support": "ZCode アプリデータ",
+    "chatglm-app-support": "ChatGLM アプリデータ",
+    "win-zcode-app": "ZCode",
+    "win-zcode-home": "ZCode データ (.zcode)",
+    "win-zcode-appdata": "ZCode アプリデータ",
+    "win-chatglm-appdata": "ChatGLM アプリデータ",
+    "lnx-zcode-home": "ZCode データ (~/.zcode)"
+  }
+}

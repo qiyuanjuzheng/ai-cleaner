@@ -32,6 +32,12 @@
     {"kind": "platformContainerRoot", "path": "opencode/worktree", "root": "xdgData", "platform": "linux"}
   ],
   "sessionIndexAdapter": "loadOpenCodeIndex",
+  "inventory": {
+    "macos": [
+      { "kind": "skillsRoot", "path": "{home}/.config/opencode/skills" },
+      { "kind": "mcpConfig", "path": "{home}/.config/opencode/opencode.json", "format": "jsonc", "servers": ["mcp"] }
+    ]
+  },
   "platforms": {
     "macos": {
       "rules": [

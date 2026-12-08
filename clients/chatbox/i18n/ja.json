@@ -1,0 +1,27 @@
+{
+  "description": "マルチモデルデスクトップクライアント Chatbox のキャッシュとログ",
+  "protectedSummary": "保護対象：Local Storage、IndexedDB チャット履歴、API キー設定",
+  "rules": {
+    "chatbox-protected-storage": {
+      "displayName": "ローカルチャットと API キー (Local Storage)",
+      "explanation": "チャット履歴とモデル API キー。ロックされ保護されています。"
+    },
+    "chatbox-ce-protected-storage": {
+      "displayName": "Chatbox CE の Local Storage と設定",
+      "explanation": "Chatbox Community Edition のコア設定とチャットストレージ。ロックされ保護されています。"
+    }
+  },
+  "installEntries": {
+    "chatbox-app": "Chatbox",
+    "chatbox-prefs": "環境設定 (plist)",
+    "chatbox-saved-state": "ウィンドウ状態の保存データ",
+    "chatbox-http-storage": "HTTP Storage",
+    "chatbox-app-support": "Chatbox アプリデータ",
+    "win-chatbox-app": "Chatbox",
+    "win-chatbox-appdata": "Chatbox アプリデータ",
+    "win-chatbox-ce-appdata": "Chatbox CE アプリデータ",
+    "lnx-chatbox-appimage": "Chatbox (ユーザー AppImage)",
+    "lnx-chatbox-config": "Chatbox アプリデータ",
+    "lnx-chatbox-ce-config": "Chatbox CE アプリデータ"
+  }
+}

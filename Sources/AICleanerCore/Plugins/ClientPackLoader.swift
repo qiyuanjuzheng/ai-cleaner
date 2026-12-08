@@ -1,30 +1,38 @@
+import CPlatformSupport
 #if canImport(FoundationEssentials)
 import FoundationEssentials
 #else
 import Foundation
 #endif
 
-/// Loaded plugin metadata snapshots plus the merged scan profiles and install specs.
+/// Loaded plugin metadata snapshots plus the merged scan profiles, install specs, and inventory sources.
 public struct LoadedPluginCatalog: Sendable {
     public let snapshots: [InstalledPluginSnapshot]
     public let mergedProfiles: [AIClientProfile]
     public let mergedInstallSpecs: [String: ClientInstallSpec]
+    public let pluginInventorySources: [String: [DeclaredInventorySource]]
 
     public init(
         snapshots: [InstalledPluginSnapshot],
         mergedProfiles: [AIClientProfile],
-        mergedInstallSpecs: [String: ClientInstallSpec]
+        mergedInstallSpecs: [String: ClientInstallSpec],
+        pluginInventorySources: [String: [DeclaredInventorySource]] = [:]
     ) {
         self.snapshots = snapshots
         self.mergedProfiles = mergedProfiles
         self.mergedInstallSpecs = mergedInstallSpecs
+        self.pluginInventorySources = pluginInventorySources
     }
 }
 
 /// Validates installed Client Pack v1 directories, enforces two-tier trust & SHA-256 tamper downgrade,
 /// expands templates, filters rules through `SafetyGuard`, and merges active packs with built-in catalogs.
 public struct ClientPackLoader: Sendable {
-    public static let currentCoreVersion = "2.0.0"
+    public static let currentCoreVersion: String = {
+        let buildVersion = String(cString: aicl_core_build_version())
+        // An unversioned SwiftPM build uses the v1 client-pack compatibility baseline.
+        return buildVersion == "dev" ? "2.0.0" : buildVersion
+    }()
 
     public let platform: any PlatformAdapter
     public let safetyGuard: SafetyGuard
@@ -53,6 +61,7 @@ public struct ClientPackLoader: Sendable {
 
         var mergedProfiles = builtInProfiles
         var mergedInstallSpecs = builtInInstallSpecs
+        var pluginInventorySources: [String: [DeclaredInventorySource]] = [:]
         var profileIndexByID: [String: Int] = Dictionary(
             uniqueKeysWithValues: mergedProfiles.enumerated().map { ($0.element.id, $0.offset) }
         )
@@ -97,12 +106,18 @@ public struct ClientPackLoader: Sendable {
                 continue
             }
 
+            let currentInventory = manifest.inventory?[platform.platform.rawValue] ?? []
+
             guard let currentPlatformEntry = manifest.platforms[platform.platform.rawValue] else {
+                if !currentInventory.isEmpty {
+                    pluginInventorySources[manifest.id, default: []].append(contentsOf: currentInventory)
+                }
                 snapshotsBySlot[slot] = makeActiveSnapshot(
                     from: pack,
                     ruleCount: 0,
                     droppedRules: [],
-                    uninstallActive: false
+                    uninstallActive: false,
+                    inventorySources: currentInventory
                 )
                 continue
             }
@@ -131,8 +146,6 @@ public struct ClientPackLoader: Sendable {
                         protectedSummary: manifest.protectedSummary ?? "",
                         rules: validRules,
                         tempSignatures: manifest.tempSignatures ?? [],
-                        isCustom: false,
-                        customDirectoryID: nil,
                         kind: .builtInClient,
                         repoWorktreePaths: repoWorktreePaths,
                         projectSpaceHints: manifest.projectSpaceHints,
@@ -158,11 +171,16 @@ public struct ClientPackLoader: Sendable {
                     uninstallActive = true
                 }
 
+                if !currentInventory.isEmpty {
+                    pluginInventorySources[manifest.id, default: []].append(contentsOf: currentInventory)
+                }
+
                 snapshotsBySlot[slot] = makeActiveSnapshot(
                     from: pack,
                     ruleCount: validRules.count,
                     droppedRules: droppedRules,
-                    uninstallActive: uninstallActive
+                    uninstallActive: uninstallActive,
+                    inventorySources: currentInventory
                 )
             }
         }
@@ -180,12 +198,18 @@ public struct ClientPackLoader: Sendable {
                 continue
             }
 
+            let currentInventory = manifest.inventory?[platform.platform.rawValue] ?? []
+
             guard let currentPlatformEntry = manifest.platforms[platform.platform.rawValue] else {
+                if !currentInventory.isEmpty {
+                    pluginInventorySources[targetID, default: []].append(contentsOf: currentInventory)
+                }
                 snapshotsBySlot[slot] = makeActiveSnapshot(
                     from: pack,
                     ruleCount: 0,
                     droppedRules: [],
-                    uninstallActive: false
+                    uninstallActive: false,
+                    inventorySources: currentInventory
                 )
                 continue
             }
@@ -243,8 +267,6 @@ public struct ClientPackLoader: Sendable {
                         protectedSummary: targetProfile.protectedSummary,
                         rules: targetProfile.rules + appendedRules,
                         tempSignatures: targetProfile.tempSignatures + extraSignatures,
-                        isCustom: targetProfile.isCustom,
-                        customDirectoryID: targetProfile.customDirectoryID,
                         kind: targetProfile.kind,
                         repoWorktreePaths: targetProfile.repoWorktreePaths + extraRepoWorktreePaths,
                         projectSpaceHints: targetProfile.projectSpaceHints,
@@ -253,11 +275,16 @@ public struct ClientPackLoader: Sendable {
                     )
                 }
 
+                if !currentInventory.isEmpty {
+                    pluginInventorySources[targetID, default: []].append(contentsOf: currentInventory)
+                }
+
                 snapshotsBySlot[slot] = makeActiveSnapshot(
                     from: pack,
                     ruleCount: appendedRules.count,
                     droppedRules: droppedRules,
-                    uninstallActive: false
+                    uninstallActive: false,
+                    inventorySources: currentInventory
                 )
             }
         }
@@ -266,7 +293,8 @@ public struct ClientPackLoader: Sendable {
         return LoadedPluginCatalog(
             snapshots: orderedSnapshots,
             mergedProfiles: mergedProfiles,
-            mergedInstallSpecs: mergedInstallSpecs
+            mergedInstallSpecs: mergedInstallSpecs,
+            pluginInventorySources: pluginInventorySources
         )
     }
 
@@ -427,8 +455,11 @@ public struct ClientPackLoader: Sendable {
             )
         }
 
+        let coreVersionParts = currentCoreVersion.components(separatedBy: "-dev.")
+        let isDevBuild = coreVersionParts.count == 2 && Int(coreVersionParts[1]).map { $0 >= 0 } == true
+        let releaseVersion = isDevBuild ? coreVersionParts[0] : currentCoreVersion
         guard let requiredCoreVersion = Self.parseSemVer(manifest.minCoreVersion),
-              let runningCoreVersion = Self.parseSemVer(currentCoreVersion) else {
+              let runningCoreVersion = Self.parseSemVer(releaseVersion) else {
             return .finalized(
                 makeErrorSnapshot(
                     from: parsed,
@@ -467,7 +498,7 @@ public struct ClientPackLoader: Sendable {
             )
         }
 
-        if runningCoreVersion < requiredCoreVersion {
+        if runningCoreVersion < requiredCoreVersion || (isDevBuild && runningCoreVersion == requiredCoreVersion) {
             return .finalized(
                 makeErrorSnapshot(
                     from: parsed,
@@ -593,6 +624,16 @@ public struct ClientPackLoader: Sendable {
                 makeErrorSnapshot(
                     from: parsed,
                     reason: "插件不能声明内置客户端数据保护",
+                    message: LocalizedMessage(key: "plugin.error.invalidManifest")
+                )
+            )
+        }
+
+        if let inventory = manifest.inventory, !Self.isValidInventory(inventory) {
+            return .finalized(
+                makeErrorSnapshot(
+                    from: parsed,
+                    reason: "插件 inventory 配置无效",
                     message: LocalizedMessage(key: "plugin.error.invalidManifest")
                 )
             )
@@ -905,13 +946,11 @@ public struct ClientPackLoader: Sendable {
                 let isProtectedRule = (candidate.category == .protectedData && candidate.recommendation == .notRecommended)
                 if !isProtectedRule {
                     let resolvedURL = candidate.resolveURL(homeDirectory: safetyGuard.homeDirectory)
-                    let decision: SafetyDecision
-                    switch candidate.mode {
-                    case .directory:
-                        decision = safetyGuard.validateTarget(resolvedURL, safetyProfile: candidate.safetyProfile)
-                    case .children, .projectSessions, .recursiveFiles, .taskWorkspaces:
-                        decision = safetyGuard.validateBuiltInContainer(resolvedURL)
-                    }
+                    let decision = safetyGuard.validatePluginRuleTarget(
+                        resolvedURL,
+                        mode: candidate.mode,
+                        safetyProfile: candidate.safetyProfile
+                    )
 
                     if case let .blocked(reason, localized) = decision {
                         droppedRules.append(
@@ -1077,21 +1116,24 @@ public struct ClientPackLoader: Sendable {
         return .success(rules)
     }
 
+    private static func allowedScanRoots(for platform: PlatformKind) -> Set<String> {
+        switch platform {
+        case .macos:
+            ["home", "appSupport", "caches", "logs", "tmp"]
+        case .windows:
+            ["home", "appData", "localAppData", "tmp"]
+        case .linux:
+            ["home", "xdgConfig", "xdgCache", "xdgData", "tmp"]
+        }
+    }
+
     private func resolveScanRulePath(_ rawPath: String) -> String? {
         guard let parsed = Self.parsePlaceholderPath(rawPath) else {
             return nil
         }
 
         // Scan rules may not use install-only `{applications}`.
-        let allowedRoots: Set<String>
-        switch platform.platform {
-        case .macos:
-            allowedRoots = ["home", "appSupport", "caches", "logs", "tmp"]
-        case .windows:
-            allowedRoots = ["home", "appData", "localAppData", "tmp"]
-        case .linux:
-            allowedRoots = ["home", "xdgConfig", "xdgCache", "xdgData", "tmp"]
-        }
+        let allowedRoots = Self.allowedScanRoots(for: platform.platform)
 
         guard allowedRoots.contains(parsed.root),
               Self.isSafeScanRelativePath(parsed.relativePath, platform: platform.platform),
@@ -1120,7 +1162,8 @@ public struct ClientPackLoader: Sendable {
         var result: [String: PluginLocaleBundle] = [:]
         let candidates: [(locale: String, relativePath: String)] = [
             ("en", "i18n/en.json"),
-            ("zh-CN", "i18n/zh-CN.json")
+            ("zh-CN", "i18n/zh-CN.json"),
+            ("ja", "i18n/ja.json")
         ]
         for (locale, relPath) in candidates {
             guard let data = store.readWhitelistedFile(
@@ -1139,7 +1182,8 @@ public struct ClientPackLoader: Sendable {
         from pack: ParsedPack,
         ruleCount: Int,
         droppedRules: [DroppedPluginRule],
-        uninstallActive: Bool
+        uninstallActive: Bool,
+        inventorySources: [DeclaredInventorySource] = []
     ) -> InstalledPluginSnapshot {
         let m = pack.manifest
         return InstalledPluginSnapshot(
@@ -1163,7 +1207,8 @@ public struct ClientPackLoader: Sendable {
             logoDataURL: pack.logoDataURL,
             logoLightDataURL: pack.logoLightDataURL,
             logoDarkDataURL: pack.logoDarkDataURL,
-            locales: pack.locales
+            locales: pack.locales,
+            inventorySources: inventorySources
         )
     }
 
@@ -1422,6 +1467,122 @@ public struct ClientPackLoader: Sendable {
         return true
     }
 
+    private static let inventoryBlockedFilenames: Set<String> = [
+        "auth.json",
+        "credentials.json",
+        "oauth_creds.json",
+        "google_accounts.json",
+        "token.json",
+        "tokens.json",
+        "secrets.json",
+        "secret.json",
+        ".env",
+        ".netrc",
+        ".npmrc",
+        ".pypirc",
+        "cookies",
+        "local state",
+        "login data",
+        "login data for account",
+        "id_rsa",
+        "id_ed25519"
+    ]
+
+    private static let inventoryBlockedPrefixes = [".env.", "auth.json."]
+    private static let inventoryBlockedExtensions = [
+        ".db", ".sqlite", ".sqlite3", ".db-wal", ".db-shm", ".db-journal", ".env"
+    ]
+
+    private static func isValidInventory(_ inventory: [String: [DeclaredInventorySource]]) -> Bool {
+        for (platformKey, sources) in inventory {
+            guard let entryPlatform = PlatformKind(rawValue: platformKey),
+                  sources.count <= 16 else {
+                return false
+            }
+            if !sources.allSatisfy({ isValidInventorySource($0, platform: entryPlatform) }) {
+                return false
+            }
+        }
+        return true
+    }
+
+    private static func isValidInventorySource(
+        _ source: DeclaredInventorySource,
+        platform: PlatformKind
+    ) -> Bool {
+        guard (4...260).contains(source.path.count),
+              let parsed = parsePlaceholderPath(source.path),
+              allowedScanRoots(for: platform).contains(parsed.root),
+              !parsed.relativePath.contains("*"),
+              isSafeScanRelativePath(parsed.relativePath, platform: platform) else {
+            return false
+        }
+        let lastComponent = parsed.relativePath
+            .split(separator: "/")
+            .last
+            .map { String($0).lowercased() } ?? ""
+
+        switch source.kind {
+        case .skillsRoot:
+            return source.format == nil
+                && source.servers == nil
+                && lastComponent == "skills"
+        case .mcpConfig:
+            guard let format = source.format,
+                  let servers = source.servers,
+                  (1...8).contains(servers.count),
+                  servers.allSatisfy(isValidMCPServersPath),
+                  !isBlockedMCPConfigFilename(lastComponent) else {
+                return false
+            }
+            switch format {
+            case .json:
+                return lastComponent.hasSuffix(".json")
+            case .jsonc:
+                return lastComponent.hasSuffix(".json") || lastComponent.hasSuffix(".jsonc")
+            case .toml:
+                return lastComponent.hasSuffix(".toml")
+            }
+        }
+    }
+
+    private static func isBlockedMCPConfigFilename(_ lowercasedFilename: String) -> Bool {
+        if inventoryBlockedFilenames.contains(lowercasedFilename) {
+            return true
+        }
+        if inventoryBlockedPrefixes.contains(where: { lowercasedFilename.hasPrefix($0) }) {
+            return true
+        }
+        return inventoryBlockedExtensions.contains(where: { lowercasedFilename.hasSuffix($0) })
+    }
+
+    /// Validates `^[A-Za-z0-9_-]+(\.([A-Za-z0-9_-]+|\*))*$` with at most one `*` wildcard segment.
+    private static func isValidMCPServersPath(_ expr: String) -> Bool {
+        func isIdentifierByte(_ byte: UInt8) -> Bool {
+            (0x30...0x39).contains(byte)
+                || (0x41...0x5A).contains(byte)
+                || (0x61...0x7A).contains(byte)
+                || byte == 0x5F // '_'
+                || byte == 0x2D // '-'
+        }
+        let segments = expr.split(separator: ".", omittingEmptySubsequences: false)
+        guard let first = segments.first, !first.isEmpty, first.utf8.allSatisfy(isIdentifierByte) else {
+            return false
+        }
+        var wildcardCount = 0
+        for segment in segments.dropFirst() {
+            if segment == "*" {
+                wildcardCount += 1
+                if wildcardCount > 1 {
+                    return false
+                }
+            } else if segment.isEmpty || !segment.utf8.allSatisfy(isIdentifierByte) {
+                return false
+            }
+        }
+        return true
+    }
+
     // MARK: - Raw Manifest Decodable Models
 
     private struct RawPluginManifest: Decodable {
@@ -1448,12 +1609,13 @@ public struct ClientPackLoader: Sendable {
         let hasClientDataProtection: Bool
         let hasSessionIndexAdapter: Bool
         let hasEncodedProjectNameMarkers: Bool
+        let inventory: [String: [DeclaredInventorySource]]?
         let platforms: [String: RawPlatformEntry]
 
         private enum CodingKeys: String, CodingKey {
             case schemaVersion, id, kind, extendsClientId, version, minCoreVersion, name, author, homepage
             case tempLockMarkers, sharedTempLockMarkers, clientDataProtection, sessionIndexAdapter, encodedProjectNameMarkers
-            case description, protectedSummary, symbolName, accentColor, tempSignatures, repoWorktreePaths, projectSpaceHints, platforms
+            case description, protectedSummary, symbolName, accentColor, tempSignatures, repoWorktreePaths, projectSpaceHints, inventory, platforms
         }
 
         init(from decoder: Decoder) throws {
@@ -1485,6 +1647,9 @@ public struct ClientPackLoader: Sendable {
             hasClientDataProtection = container.contains(.clientDataProtection)
             hasSessionIndexAdapter = container.contains(.sessionIndexAdapter)
             hasEncodedProjectNameMarkers = container.contains(.encodedProjectNameMarkers)
+            inventory = container.contains(.inventory)
+                ? try container.decode([String: [DeclaredInventorySource]].self, forKey: .inventory)
+                : nil
             platforms = try container.decode([String: RawPlatformEntry].self, forKey: .platforms)
         }
     }

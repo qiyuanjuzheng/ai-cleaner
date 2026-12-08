@@ -226,7 +226,6 @@ public struct TrashedUninstallRecord: Hashable, Sendable {
             fileCount: entry.fileCount,
             modifiedAt: Date(),
             isDirectory: entry.isDirectory,
-            isCustom: false
         )
     }
 }

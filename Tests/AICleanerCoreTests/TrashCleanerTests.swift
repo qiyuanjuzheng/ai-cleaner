@@ -38,6 +38,41 @@ final class TrashCleanerTests: XCTestCase {
         sandbox = nil
     }
 
+    /// 清理前对同一目录的「实时体积」与「递归安全复核」必须合并成一次遍历。TOCTOU 快照复核
+    /// 仍独立重读文件系统（安全不变量），所以每个后代最多被读取 2 次身份，而不是 3 次。
+    func testCleanupSizesAndValidatesATargetInASinglePass() throws {
+        let fileCount = 30
+        for index in 0..<fileCount {
+            try sandbox.createFile(relativeToHome: "Library/Caches/AcmeAI/ShaderCache/chunk-\(index).bin", byteCount: 32)
+        }
+        let cacheDir = sandbox.homeURL.appendingPathComponent("Library/Caches/AcmeAI/ShaderCache", isDirectory: true)
+        let counter = IdentityReadCounter()
+        let platform = counter.platform(homeDirectory: sandbox.homeURL)
+        let safetyGuard = SafetyGuard(platform: platform, homeDirectory: sandbox.homeURL)
+        let performer = try SandboxTrashPerformer(
+            mockTrashDir: sandbox.rootURL.appendingPathComponent("MockTrash", isDirectory: true)
+        )
+        let cleaner = TrashCleaner(safetyGuard: safetyGuard, performer: performer)
+        let base = makeItem(clientID: "acme", url: cacheDir, sizeBytes: Int64(fileCount * 32),
+                            isDirectory: true, category: .cache)
+        let items = [CleanableItem(
+            clientID: base.clientID, clientName: base.clientName, ruleID: base.ruleID, displayName: base.displayName,
+            fileName: base.fileName, url: base.url, category: base.category, recommendation: base.recommendation,
+            safetyNote: base.safetyNote, sizeBytes: base.sizeBytes, fileCount: base.fileCount,
+            modifiedAt: base.modifiedAt, isDirectory: base.isDirectory,
+            // 用未计数的宿主适配器预捕获扫描期快照，避免把测试准备阶段的 stat 算进清理开销。
+            cleanupSnapshot: FileCleanupSnapshot.capture(at: base.url, platform: HostPlatformAdapter.shared)
+        )]
+        let result = cleaner.trash(items: items, scannedSnapshots: [:])
+
+        XCTAssertEqual(result.trashedCount, 1, "failures: \(result.failedItems.map { "\($0.item.fileName): \($0.reason)" }) skipped: \(result.skippedProtectedItems.map { "\($0.item.fileName): \($0.reason)" })")
+        XCTAssertEqual(result.freedBytes, Int64(fileCount * 32))
+        // One live safety walk plus one independent snapshot check.
+        let reads = counter.descendantReads(under: cacheDir)
+        XCTAssertEqual(reads.count, fileCount)
+        XCTAssertTrue(reads.values.allSatisfy { $0 == 2 }, "Unexpected descendant identity read counts: \(reads)")
+    }
+
     func testTrashCleanerMovesSafeItemsAndCalculatesActualFreedBytes() throws {
         let logA = try sandbox.createFile(relativeToHome: ".claude/debug/a.log", byteCount: 1_500)
         let logB = try sandbox.createFile(relativeToHome: ".claude/debug/b.log", byteCount: 2_500)
@@ -129,9 +164,14 @@ final class TrashCleanerTests: XCTestCase {
                 ? nestedFile.deletingLastPathComponent()
                 : nestedFile.deletingLastPathComponent().deletingLastPathComponent()
             for (target, isDirectory) in [(file, false), (directory, true)] {
-                let item = makeItem(url: target, sizeBytes: 64, isDirectory: isDirectory, recommendation: .recommended)
-                let result = cleaner.trash(items: [item], allowNotRecommendedOverride: false)
-                XCTAssertEqual(result.skippedProtectedItems.count, 1, "\(path), directory=\(isDirectory)")
+                for override in [false, true] {
+                    let item = makeItem(
+                        url: target, sizeBytes: 64, isDirectory: isDirectory,
+                        recommendation: override ? .notRecommended : .recommended
+                    )
+                    let result = cleaner.trash(items: [item], allowNotRecommendedOverride: override)
+                    XCTAssertEqual(result.skippedProtectedItems.count, 1, "\(path), directory=\(isDirectory), override=\(override)")
+                }
             }
             XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), path)
         }
@@ -157,13 +197,6 @@ final class TrashCleanerTests: XCTestCase {
             XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), path)
         }
         XCTAssertTrue(performer.trashedInputPaths.isEmpty)
-
-        // 3. 客户端「不建议清理」条目在用户显式双重确认覆盖后允许移入回收站
-        let overrideTarget = sandbox.homeURL.appendingPathComponent(".codex/auth.json")
-        let overrideItem = makeItem(url: overrideTarget, sizeBytes: 64, isDirectory: false, recommendation: .notRecommended)
-        let overrideResult = cleaner.trash(items: [overrideItem], allowNotRecommendedOverride: true)
-        XCTAssertEqual(overrideResult.trashedCount, 1)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: overrideTarget.path))
     }
 
     func testLateCredentialsBlockBothOrdinaryAndOverrideScansAtTrashTime() throws {
@@ -363,19 +396,6 @@ final class TrashCleanerTests: XCTestCase {
             rules: [],
             kind: .unattributedTemp
         )
-        let customID = UUID()
-        let customProfile = AIClientProfile(
-            id: "custom-\(customID.uuidString)",
-            name: "自定义缓存",
-            symbolName: "folder",
-            accentToken: "custom",
-            description: "自定义目录",
-            protectedSummary: "自定义受保护项",
-            rules: [],
-            isCustom: true,
-            customDirectoryID: customID,
-            kind: .customDirectory
-        )
 
         let dirItem = makeItem(
             clientID: clientAProfile.id,
@@ -468,16 +488,6 @@ final class TrashCleanerTests: XCTestCase {
             recommendation: .reviewSuggested,
             modifiedAt: now
         )
-        let customNestedItem = makeItem(
-            clientID: customProfile.id,
-            clientName: customProfile.name,
-            url: nestedChild,
-            sizeBytes: 300,
-            isDirectory: false,
-            recommendation: .reviewSuggested,
-            modifiedAt: now,
-            isCustom: true
-        )
 
         let report = ScanReport(
             scannedAt: now,
@@ -492,8 +502,7 @@ final class TrashCleanerTests: XCTestCase {
                     items: [clientCCleanableItem],
                     protectedItems: [clientCProtectedItem]
                 ),
-                ClientScanSummary(profile: tempProfile, items: [tempDirItem, tempNestedItem]),
-                ClientScanSummary(profile: customProfile, items: [customNestedItem])
+                ClientScanSummary(profile: tempProfile, items: [tempDirItem, tempNestedItem])
             ],
             totalBuiltInProfilesCount: 31,
             detectedBuiltInClientsCount: 3,
@@ -530,8 +539,7 @@ final class TrashCleanerTests: XCTestCase {
         // - client-b 清空后从侧栏移除
         // - client-c 仅剩 protectedItem，继续保留且可清理为 0
         // - tempProfile 清空后自动移除
-        // - customProfile 清空后仍保留在侧栏末尾（items 为空）
-        XCTAssertEqual(updated.clientSummaries.map(\.id), [clientAProfile.id, clientCProfile.id, customProfile.id])
+        XCTAssertEqual(updated.clientSummaries.map(\.id), [clientAProfile.id, clientCProfile.id])
         XCTAssertEqual(updated.detectedBuiltInClientsCount, 2)
         XCTAssertEqual(updated.skippedProtectedCount, 2)
         XCTAssertEqual(updated.scannedAt, now)
@@ -547,13 +555,9 @@ final class TrashCleanerTests: XCTestCase {
         XCTAssertEqual(updated.protectedSizeBytes, 128)
         XCTAssertEqual(updated.totalDiskFootprintBytes, 1_378)
 
-        let customSummary = try XCTUnwrap(updated.clientSummaries.first(where: { $0.id == customProfile.id }))
-        XCTAssertTrue(customSummary.items.isEmpty)
-        XCTAssertEqual(customSummary.totalSizeBytes, 0)
-
         // 5. 移除受保护（非硬保护风险覆盖）条目后，client-c 彻底清空并从内置客户端移除
         let afterRemovingProtected = updated.removing(trashedItems: [clientCProtectedItem])
-        XCTAssertEqual(afterRemovingProtected.clientSummaries.map(\.id), [clientAProfile.id, customProfile.id])
+        XCTAssertEqual(afterRemovingProtected.clientSummaries.map(\.id), [clientAProfile.id])
         XCTAssertEqual(afterRemovingProtected.detectedBuiltInClientsCount, 1)
         XCTAssertEqual(afterRemovingProtected.totalProtectedItemCount, 0)
         XCTAssertEqual(afterRemovingProtected.protectedSizeBytes, 0)
@@ -602,7 +606,7 @@ final class TrashCleanerTests: XCTestCase {
         isDirectory: Bool,
         recommendation: CleanupRecommendation = .recommended,
         modifiedAt: Date = Date(),
-        isCustom: Bool = false
+        category: ScanCategory = .temporary
     ) -> CleanableItem {
         CleanableItem(
             clientID: clientID,
@@ -611,14 +615,13 @@ final class TrashCleanerTests: XCTestCase {
             displayName: url.lastPathComponent,
             fileName: url.lastPathComponent,
             url: url,
-            category: isCustom ? .custom : .temporary,
+            category: category,
             recommendation: recommendation,
             safetyNote: "测试用临时条目",
             sizeBytes: sizeBytes,
             fileCount: 1,
             modifiedAt: modifiedAt,
-            isDirectory: isDirectory,
-            isCustom: isCustom
+            isDirectory: isDirectory
         )
     }
 }

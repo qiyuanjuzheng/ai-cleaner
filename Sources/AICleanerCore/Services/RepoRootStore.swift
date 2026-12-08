@@ -47,7 +47,7 @@ public enum RepoRootError: Error, Equatable, Sendable, CustomStringConvertible {
 extension RepoRootError: LocalizedError {}
 #endif
 
-/// 持久化管理用户显式添加的代码扫描根目录（独立存储于 `repo-roots.json`，与可清理的 `custom-directories.json` 物理隔离）。
+/// 持久化管理用户显式添加的代码扫描根目录（独立存储于 `repo-roots.json`）。
 public struct RepoRootStore: Sendable {
     public let storageURL: URL
     public let safetyGuard: SafetyGuard
@@ -156,15 +156,7 @@ public struct RepoRootStore: Sendable {
     }
 
     public func save(_ roots: [RepoRoot]) throws {
-        let parent = storageURL.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
-
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        encoder.dateEncodingStrategy = .iso8601
-
-        let data = try encoder.encode(roots)
-        try data.write(to: storageURL, options: .atomic)
+        try CoreStorageIO.writeJSON(roots, to: storageURL)
     }
 
     private func isDuplicate(_ candidateURL: URL, in existing: [RepoRoot]) -> Bool {

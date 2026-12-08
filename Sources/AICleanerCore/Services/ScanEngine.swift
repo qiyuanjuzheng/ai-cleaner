@@ -11,21 +11,18 @@ public protocol ScanPerforming: Sendable {
     var homeDirectory: URL { get }
     var safetyGuard: SafetyGuard { get }
     func scan(
-        customDirectories: [CustomScanDirectory],
         excludedItems: [ExcludedItemRecord],
         now: Date?
     ) -> ScanReport
     /// 带进度上报的只读扫描：`onProgress` 在后台线程收到整包快照事件
     /// （阶段切换、客户端发现 / 量出体积、统计增量），不依赖 UI 侧定时器。
     func scan(
-        customDirectories: [CustomScanDirectory],
         excludedItems: [ExcludedItemRecord],
         now: Date?,
         onProgress: ScanProgressHandler?
     ) -> ScanReport
     /// 带进度上报与跨线程取消检查的只读扫描：`isCancelled` 可在 GCD 并发线程中安全读取。
     func scan(
-        customDirectories: [CustomScanDirectory],
         excludedItems: [ExcludedItemRecord],
         now: Date?,
         onProgress: ScanProgressHandler?,
@@ -33,7 +30,6 @@ public protocol ScanPerforming: Sendable {
     ) -> ScanReport
     /// 带额外用户配置代码目录的只读扫描。
     func scan(
-        customDirectories: [CustomScanDirectory],
         repoRoots: [RepoRoot],
         excludedItems: [ExcludedItemRecord],
         now: Date?,
@@ -45,27 +41,23 @@ public protocol ScanPerforming: Sendable {
 extension ScanPerforming {
     /// 默认实现：未支持进度上报的执行器退化为普通扫描（事件流为空）
     public func scan(
-        customDirectories: [CustomScanDirectory],
         excludedItems: [ExcludedItemRecord],
         now: Date?,
         onProgress: ScanProgressHandler?
     ) -> ScanReport {
         scan(
-            customDirectories: customDirectories,
             excludedItems: excludedItems,
             now: now
         )
     }
 
     public func scan(
-        customDirectories: [CustomScanDirectory],
         excludedItems: [ExcludedItemRecord],
         now: Date?,
         onProgress: ScanProgressHandler?,
         isCancelled: @escaping @Sendable () -> Bool
     ) -> ScanReport {
         scan(
-            customDirectories: customDirectories,
             excludedItems: excludedItems,
             now: now,
             onProgress: onProgress
@@ -73,7 +65,6 @@ extension ScanPerforming {
     }
 
     public func scan(
-        customDirectories: [CustomScanDirectory],
         repoRoots: [RepoRoot],
         excludedItems: [ExcludedItemRecord],
         now: Date?,
@@ -81,7 +72,6 @@ extension ScanPerforming {
         isCancelled: @escaping @Sendable () -> Bool
     ) -> ScanReport {
         scan(
-            customDirectories: customDirectories,
             excludedItems: excludedItems,
             now: now,
             onProgress: onProgress,
@@ -206,12 +196,10 @@ public struct ScanEngine: ScanPerforming, Sendable {
 
     /// 执行全量只读扫描（自动跳过用户已排除条目及其目录子树）
     public func scan(
-        customDirectories: [CustomScanDirectory] = [],
         excludedItems: [ExcludedItemRecord] = [],
         now: Date? = nil
     ) -> ScanReport {
         scan(
-            customDirectories: customDirectories,
             excludedItems: excludedItems,
             now: now,
             onProgress: nil
@@ -220,13 +208,11 @@ public struct ScanEngine: ScanPerforming, Sendable {
 
     /// 执行全量只读扫描并按需上报进度快照（阶段切换 / 客户端发现 / 统计增量）
     public func scan(
-        customDirectories: [CustomScanDirectory] = [],
         excludedItems: [ExcludedItemRecord] = [],
         now: Date? = nil,
         onProgress: ScanProgressHandler? = nil
     ) -> ScanReport {
         scan(
-            customDirectories: customDirectories,
             excludedItems: excludedItems,
             now: now,
             onProgress: onProgress,
@@ -236,14 +222,12 @@ public struct ScanEngine: ScanPerforming, Sendable {
 
     /// 执行全量只读扫描，支持跨 GCD 工作线程安全读取的取消回调
     public func scan(
-        customDirectories: [CustomScanDirectory] = [],
         excludedItems: [ExcludedItemRecord] = [],
         now: Date? = nil,
         onProgress: ScanProgressHandler? = nil,
         isCancelled: @escaping @Sendable () -> Bool
     ) -> ScanReport {
         scan(
-            customDirectories: customDirectories,
             repoRoots: [],
             excludedItems: excludedItems,
             now: now,
@@ -254,7 +238,6 @@ public struct ScanEngine: ScanPerforming, Sendable {
 
     /// 执行全量只读扫描（支持用户显式配置的代码根目录与跨线程取消回调）
     public func scan(
-        customDirectories: [CustomScanDirectory] = [],
         repoRoots: [RepoRoot],
         excludedItems: [ExcludedItemRecord] = [],
         now: Date? = nil,
@@ -392,37 +375,21 @@ public struct ScanEngine: ScanPerforming, Sendable {
         }
 
         // 3. 追加系统临时目录独立分组（「其他 AI 临时文件（/tmp）」与「/tmp 未归属临时项」）
-        if let otherAITempSummary = tempScanResult.otherAITempSummary {
-            let groupFiles = otherAITempSummary.items.reduce(0) { $0 + $1.fileCount }
-            let groupBytes = otherAITempSummary.items.reduce(Int64(0)) { $0 + $1.sizeBytes }
+        for tempSummary in [tempScanResult.otherAITempSummary, tempScanResult.unattributedTempSummary].compactMap({ $0 }) {
+            let groupFiles = tempSummary.items.reduce(0) { $0 + $1.fileCount }
+            let groupBytes = tempSummary.items.reduce(Int64(0)) { $0 + $1.sizeBytes }
             progress?.addScanStats(fileCount: groupFiles, bytes: groupBytes)
             progress?.measureClient(
-                id: otherAITempSummary.profile.id,
-                name: otherAITempSummary.profile.name,
-                symbolName: otherAITempSummary.profile.symbolName,
-                accentToken: otherAITempSummary.profile.accentToken,
-                kind: otherAITempSummary.profile.kind,
-                cleanableBytes: otherAITempSummary.totalSizeBytes,
-                itemCount: otherAITempSummary.items.count,
+                id: tempSummary.profile.id,
+                name: tempSummary.profile.name,
+                symbolName: tempSummary.profile.symbolName,
+                accentToken: tempSummary.profile.accentToken,
+                kind: tempSummary.profile.kind,
+                cleanableBytes: tempSummary.totalSizeBytes,
+                itemCount: tempSummary.items.count,
                 insertIfMissing: true
             )
-            summaries.append(otherAITempSummary)
-        }
-        if let unattributedTempSummary = tempScanResult.unattributedTempSummary {
-            let groupFiles = unattributedTempSummary.items.reduce(0) { $0 + $1.fileCount }
-            let groupBytes = unattributedTempSummary.items.reduce(Int64(0)) { $0 + $1.sizeBytes }
-            progress?.addScanStats(fileCount: groupFiles, bytes: groupBytes)
-            progress?.measureClient(
-                id: unattributedTempSummary.profile.id,
-                name: unattributedTempSummary.profile.name,
-                symbolName: unattributedTempSummary.profile.symbolName,
-                accentToken: unattributedTempSummary.profile.accentToken,
-                kind: unattributedTempSummary.profile.kind,
-                cleanableBytes: unattributedTempSummary.totalSizeBytes,
-                itemCount: unattributedTempSummary.items.count,
-                insertIfMissing: true
-            )
-            summaries.append(unattributedTempSummary)
+            summaries.append(tempSummary)
         }
 
         let genericProfile = RepoWorktreeScanner.genericProfile
@@ -438,24 +405,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                                    bytes: items.reduce(0) { $0 + $1.sizeBytes })
         }
 
-        // 4. 扫描用户自定义目录（即便当前为空也保留分组，便于在侧栏查看或移除）
-        let customFM = FileManager()
-        for customDirectory in customDirectories {
-            if isCancelled() { break }
-            let profile = customDirectory.toClientProfile()
-            let result = scanProfile(
-                profile,
-                referenceNow: referenceNow,
-                excludedMatcher: excludedMatcher,
-                fileManager: customFM,
-                progress: progress,
-                isCancelled: isCancelled
-            )
-            totalSkippedProtected += result.summary.skippedProtectedCount
-            summaries.append(result.summary)
-        }
-
-        // 5. 汇总各客户端条目、构建项目空间归属索引、过滤排除项并生成最终报告
+        // 4. 汇总各客户端条目、构建项目空间归属索引、过滤排除项并生成最终报告
         if !isCancelled() {
             progress?.update(stage: .tallyingCleanableSpace)
         }
@@ -510,7 +460,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
         var seenProtectedPaths: Set<String> = []
         var skippedProtectedCount = 0
         var hasDetectedClient = false
-        var sessionIndex = profile.isCustom || isCancelled()
+        var sessionIndex = isCancelled()
             ? ClientSessionIndex()
             : sessionReader.loadClientSessionIndex(
                 adapter: profile.sessionIndexAdapter,
@@ -525,8 +475,8 @@ public struct ScanEngine: ScanPerforming, Sendable {
         for rule in orderedRules {
             if isCancelled() { break }
             // Keep project ownership available even when a session is hidden by an exclusion.
-            let isProjectRule = !profile.isCustom && (rule.category == .sessions
-                || rule.sessionMetadata?.associatesExactArtifacts == true)
+            let isProjectRule = rule.category == .sessions
+                || rule.sessionMetadata?.associatesExactArtifacts == true
             let excludedMatcher = isProjectRule ? ExcludedItemMatcher() : userExclusions
             let resolvedTargetURLs = rule.resolveURLs(homeDirectory: homeDirectory, platform: platform)
             for targetURL in resolvedTargetURLs {
@@ -559,29 +509,20 @@ public struct ScanEngine: ScanPerforming, Sendable {
 
             // 统计「不建议清理」条目的占用，并判断是否允许风险覆盖。
             if rule.recommendation == .notRecommended {
-                guard let inspection = sizer.inspect(
-                    url: targetURL,
-                    safetyGuard: nil,
-                    fileManager: fileManager,
-                    captureSnapshot: true,
-                    isCancelled: isCancelled
-                ) else {
-                    continue
-                }
+                guard let (inspection, hardProtectionDecision) = DirectorySizer.inspectForOverride(
+                    url: targetURL, safetyGuard: safetyGuard, isCancelled: isCancelled
+                ) else { continue }
                 if isCancelled() { break }
 
-                // 跳过完全空的受保护目录（如新建尚未使用的空 skills 目录），避免视觉噪音
-                if inspection.isDirectory && inspection.fileCount == 0 && inspection.sizeBytes == 0 {
+                // 无法检查的子树（如挂载点）不能当成空目录隐藏。
+                if hardProtectionDecision.isAllowed && inspection.isDirectory
+                    && inspection.fileCount == 0 && inspection.sizeBytes == 0 {
                     continue
                 }
 
                 let canonicalPath = targetURL.standardizedFileURL.path
                 guard seenProtectedPaths.insert(canonicalPath).inserted else { continue }
 
-                let hardProtectionDecision = safetyGuard.validateTargetRecursively(
-                    targetURL, fileManager: fileManager, allowUserOverride: true, isCancelled: isCancelled
-                )
-                if isCancelled() { break }
                 protectedItems.append(
                     CleanableItem(
                         clientID: profile.id,
@@ -597,7 +538,6 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         fileCount: inspection.fileCount,
                         modifiedAt: inspection.modifiedAt,
                         isDirectory: inspection.isDirectory,
-                        isCustom: false,
                         hardProtectionReason: hardProtectionDecision.blockReason,
                         cleanupSnapshot: hardProtectionDecision.blockReason == nil ? inspection.cleanupSnapshot : nil,
                         hardProtectionMessage: hardProtectionDecision.localizedReason
@@ -631,8 +571,8 @@ public struct ScanEngine: ScanPerforming, Sendable {
                     continue
                 }
 
-                // 内置规则跳过完全空目录（0 字节且 0 文件），避免界面噪音
-                if !profile.isCustom && inspection.isDirectory && inspection.fileCount == 0 && inspection.sizeBytes == 0 {
+                // 跳过完全空目录（0 字节且 0 文件），避免界面噪音
+                if inspection.isDirectory && inspection.fileCount == 0 && inspection.sizeBytes == 0 {
                     continue
                 }
 
@@ -661,7 +601,6 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         fileCount: inspection.fileCount,
                         modifiedAt: inspection.modifiedAt,
                         isDirectory: inspection.isDirectory,
-                        isCustom: profile.isCustom,
                         requiresIndividualSelection: requiresIndividualSelection,
                         cleanupSnapshot: inspection.cleanupSnapshot,
                         safetyNoteMessage: noteMessage
@@ -672,9 +611,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                 }
 
             case .children:
-                let rootCheck = profile.isCustom
-                    ? safetyGuard.validateCustomDirectoryRoot(targetURL)
-                    : safetyGuard.validateBuiltInContainer(targetURL)
+                let rootCheck = safetyGuard.validateBuiltInContainer(targetURL)
                 guard rootCheck.isAllowed else {
                     skippedProtectedCount += 1
                     continue
@@ -712,7 +649,6 @@ public struct ScanEngine: ScanPerforming, Sendable {
                             fileCount: inspection.fileCount,
                             modifiedAt: inspection.modifiedAt,
                             isDirectory: false,
-                            isCustom: profile.isCustom,
                             requiresIndividualSelection: requiresIndividualSelection,
                             cleanupSnapshot: inspection.cleanupSnapshot,
                             safetyNoteMessage: noteMessage
@@ -755,7 +691,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         continue
                     }
 
-                    if !profile.isCustom && inspection.isDirectory && inspection.fileCount == 0 && inspection.sizeBytes == 0 {
+                    if inspection.isDirectory && inspection.fileCount == 0 && inspection.sizeBytes == 0 {
                         continue
                     }
 
@@ -774,7 +710,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
                             fileManager: fileManager
                         )
                         sessionIndex.registerScannedSession(metadata)
-                    } else if !profile.isCustom {
+                    } else {
                         let display = sessionReader.sessionArtifactMetadata(
                             itemURL: childURL,
                             isDirectory: inspection.isDirectory,
@@ -786,13 +722,11 @@ public struct ScanEngine: ScanPerforming, Sendable {
                         metadata = sessionReader.exactArtifactOwnership(
                             for: display, at: childURL, isDirectory: inspection.isDirectory, rule: rule, index: sessionIndex
                         )
-                    } else {
-                        metadata = SessionItemMetadata(displayName: childURL.lastPathComponent)
                     }
 
                     // 活跃会话守卫：会话目录纳入可清理清单前，先向归属的 client 模块查询是否活跃会话；
                     // 判定为活跃的目录默认排除出清理项，置灰归入受保护展示，仅在用户显式风险确认后纳入清理。
-                    if rule.category == .sessions, !profile.isCustom,
+                    if rule.category == .sessions,
                        let activityGuard = sessionActivityGuards[profile.id] {
                         let verdict = activityGuard.evaluateActivity(
                             of: childURL,
@@ -838,7 +772,6 @@ public struct ScanEngine: ScanPerforming, Sendable {
                             fileCount: inspection.fileCount,
                             modifiedAt: inspection.modifiedAt,
                             isDirectory: inspection.isDirectory,
-                            isCustom: profile.isCustom,
                             requiresIndividualSelection: requiresIndividualSelection,
                             sessionTitle: metadata.title,
                             sessionProjectName: metadata.projectName,
@@ -949,7 +882,6 @@ public struct ScanEngine: ScanPerforming, Sendable {
                                 fileCount: inspection.fileCount,
                                 modifiedAt: inspection.modifiedAt,
                                 isDirectory: inspection.isDirectory,
-                                isCustom: profile.isCustom,
                                 requiresIndividualSelection: requiresIndividualSelection,
                                 sessionTitle: metadata.title,
                                 sessionProjectName: metadata.projectName,
@@ -989,7 +921,6 @@ public struct ScanEngine: ScanPerforming, Sendable {
                     guard identity.kind == .regular else { continue }
 
                     let fileName = fileURL.lastPathComponent
-                    if fileName == ".DS_Store" { continue }
 
                     if !loweredSuffixes.isEmpty {
                         let lowerName = fileName.lowercased()
@@ -1053,7 +984,6 @@ public struct ScanEngine: ScanPerforming, Sendable {
                             fileCount: 1,
                             modifiedAt: inspection.modifiedAt,
                             isDirectory: false,
-                            isCustom: profile.isCustom,
                             requiresIndividualSelection: requiresIndividualSelection,
                             sessionTitle: metadata.title,
                             sessionProjectName: metadata.projectName,
@@ -1256,7 +1186,6 @@ public struct ScanEngine: ScanPerforming, Sendable {
                             fileCount: inspection.fileCount,
                             modifiedAt: inspection.modifiedAt,
                             isDirectory: inspection.isDirectory,
-                            isCustom: profile.isCustom,
                             requiresIndividualSelection: requiresIndividual,
                             sessionTitle: metadata.title,
                             sessionProjectName: metadata.projectName,
@@ -1409,7 +1338,6 @@ public struct ScanEngine: ScanPerforming, Sendable {
             fileCount: inspection.fileCount,
             modifiedAt: inspection.modifiedAt,
             isDirectory: inspection.isDirectory,
-            isCustom: profile.isCustom,
             hardProtectionReason: nil,
             requiresIndividualSelection: true,
             sessionTitle: metadata.title,

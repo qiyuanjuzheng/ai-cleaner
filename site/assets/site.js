@@ -751,7 +751,10 @@
         }
         releaseAssets = parsed;
 
-        if (versionPill) versionPill.textContent = parsed.tag;
+        if (versionPill) {
+          versionPill.textContent = parsed.tag;
+          versionPill.hidden = false;
+        }
         setReleaseStatus(`最新正式版 ${parsed.tag} · 三端安装包已就绪`);
 
         notesNodes.forEach((a) => {

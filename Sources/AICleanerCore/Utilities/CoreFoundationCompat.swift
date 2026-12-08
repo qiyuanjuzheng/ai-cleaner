@@ -93,10 +93,24 @@ public enum CoreTextCompare {
         return lhs < rhs
     }
 
+    struct NaturalSortKey {
+        fileprivate let original: String
+        fileprivate let scalars: [Unicode.Scalar]
+
+        init(_ original: String) {
+            self.original = original
+            self.scalars = Array(original.lowercased().unicodeScalars)
+        }
+    }
+
     /// 自然序升序（替代 `localizedStandardCompare`：连续 ASCII 数字按数值比较，文本段按大小写无关比较）。
     public static func naturalAscending(_ lhs: String, _ rhs: String) -> Bool {
-        let lScalars = Array(lhs.lowercased().unicodeScalars)
-        let rScalars = Array(rhs.lowercased().unicodeScalars)
+        naturalAscending(NaturalSortKey(lhs), NaturalSortKey(rhs))
+    }
+
+    static func naturalAscending(_ lhs: NaturalSortKey, _ rhs: NaturalSortKey) -> Bool {
+        let lScalars = lhs.scalars
+        let rScalars = rhs.scalars
         var i = 0
         var j = 0
 
@@ -146,7 +160,7 @@ public enum CoreTextCompare {
         if lScalars.count != rScalars.count {
             return lScalars.count < rScalars.count
         }
-        return lhs < rhs
+        return lhs.original < rhs.original
     }
 
     private static func isASCIIDigit(_ scalar: Unicode.Scalar) -> Bool {
@@ -339,6 +353,20 @@ public enum CoreStorageIO {
             let backup = quarantineOnCorruption ? quarantineCorruptFile(at: url) : nil
             throw CoreStorageError.corruptFile(path: path, backupPath: backup.map(PlatformPath.fileSystemPath))
         }
+    }
+
+    public static func writeJSON<Value: Encodable>(
+        _ value: Value,
+        to url: URL,
+        outputFormatting: JSONEncoder.OutputFormatting = [.prettyPrinted, .sortedKeys]
+    ) throws {
+        let parent = url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = outputFormatting
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(value)
+        try data.write(to: url, options: .atomic)
     }
 
     @discardableResult

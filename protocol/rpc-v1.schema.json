@@ -23,11 +23,12 @@
         "selection.apply", "selection.confirmRisk", "trash.preview", "trash.execute",
         "uninstall.preview", "uninstall.execute",
         "history.list", "history.delete", "history.clear", "excluded.list", "excluded.add",
-        "excluded.addProject", "excluded.restore", "excluded.restoreAll", "customDirs.list", "customDirs.validate",
-        "customDirs.add", "customDirs.remove", "repoRoots.list", "repoRoots.validate",
+        "excluded.addProject", "excluded.restore", "excluded.restoreAll", "repoRoots.list", "repoRoots.validate",
         "repoRoots.add", "repoRoots.remove", "projects.list", "projects.sessions",
         "projects.setProtection", "projectSpace.list", "projectSpace.setProtection", "disk.capacity", "settings.get", "settings.set",
-        "plugins.list", "plugins.setEnabled", "plugins.reload"
+        "plugins.list", "plugins.setEnabled", "plugins.reload",
+        "inventory.list", "inventory.resolvePath", "inventory.preview", "inventory.execute",
+        "devCache.scan", "devCache.preview", "devCache.execute", "devCache.resolvePath"
       ]
     },
     "request": {
@@ -156,6 +157,60 @@
             "required": ["params"],
             "properties": { "params": { "$ref": "#/$defs/repoRootRemoveParams" } }
           }
+        },
+        {
+          "if": { "properties": { "method": { "const": "inventory.list" } } },
+          "then": {
+            "properties": { "params": { "$ref": "#/$defs/emptyParams" } }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "inventory.resolvePath" } } },
+          "then": {
+            "required": ["params"],
+            "properties": { "params": { "$ref": "#/$defs/inventoryResolvePathParams" } }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "inventory.preview" } } },
+          "then": {
+            "required": ["params"],
+            "properties": { "params": { "$ref": "#/$defs/inventoryPreviewParams" } }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "inventory.execute" } } },
+          "then": {
+            "required": ["params"],
+            "properties": { "params": { "$ref": "#/$defs/inventoryExecuteParams" } }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "devCache.scan" } } },
+          "then": {
+            "properties": { "params": { "$ref": "#/$defs/devCacheScanParams" } }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "devCache.preview" } } },
+          "then": {
+            "required": ["params"],
+            "properties": { "params": { "$ref": "#/$defs/devCachePreviewParams" } }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "devCache.execute" } } },
+          "then": {
+            "required": ["params"],
+            "properties": { "params": { "$ref": "#/$defs/devCacheExecuteParams" } }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "devCache.resolvePath" } } },
+          "then": {
+            "required": ["params"],
+            "properties": { "params": { "$ref": "#/$defs/devCacheResolvePathParams" } }
+          }
         }
       ]
     },
@@ -202,6 +257,7 @@
       "else": { "properties": { "params": { "$ref": "#/$defs/scanCompleted" } } }
     },
     "handshakeParams": {
+      "additionalProperties": false,
       "type": "object",
       "required": ["protocolVersion"],
       "properties": {
@@ -235,6 +291,7 @@
     "category": { "enum": ["sessions", "cache", "temporary", "logs", "custom", "protectedData"] },
     "recommendation": { "enum": ["recommended", "reviewSuggested", "notRecommended"] },
     "scope": {
+      "additionalProperties": false,
       "type": "object",
       "required": ["kind"],
       "properties": {
@@ -248,6 +305,7 @@
       ]
     },
     "filter": {
+      "additionalProperties": false,
       "type": "object",
       "properties": {
         "search": { "type": ["string", "null"] },
@@ -262,6 +320,7 @@
       }
     },
     "queryParams": {
+      "additionalProperties": false,
       "type": "object",
       "required": ["scanId"],
       "properties": {
@@ -301,6 +360,7 @@
       "additionalProperties": false
     },
     "selectionParams": {
+      "additionalProperties": false,
       "type": "object",
       "required": ["scanId", "op"],
       "properties": {
@@ -416,6 +476,80 @@
         "id": { "type": "string", "minLength": 1 }
       },
       "additionalProperties": false
+    },
+    "inventoryResolvePathParams": {
+      "type": "object",
+      "required": ["entryId"],
+      "properties": {
+        "entryId": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "inventoryPreviewParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entryIds"],
+      "properties": {
+        "entryIds": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "inventoryExecuteParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["token"],
+      "properties": {
+        "token": { "type": "string", "minLength": 1 }
+      }
+    },
+    "devCacheScanParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "forceRefresh": { "type": "boolean" }
+      }
+    },
+    "devCachePreviewParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["snapshotID", "itemIDs"],
+      "properties": {
+        "snapshotID": { "type": "string", "minLength": 1 },
+        "itemIDs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "devCacheExecuteParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["snapshotID", "itemIDs"],
+      "properties": {
+        "snapshotID": { "type": "string", "minLength": 1 },
+        "itemIDs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "devCacheResolvePathParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["snapshotID", "itemID"],
+      "properties": {
+        "snapshotID": { "type": "string", "minLength": 1 },
+        "itemID": { "type": "string", "minLength": 1 }
+      }
     },
     "localizedMessageDTO": {
       "type": "object",

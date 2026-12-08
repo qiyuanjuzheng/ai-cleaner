@@ -1,0 +1,94 @@
+{
+  "description": "OpenAI Codex CLI と Desktop のチャットセッション、一時アーティファクト、レンダーキャッシュ、ログ",
+  "protectedSummary": "保護対象：auth.json、config.toml、AGENTS.md、memories、worktrees、plugins、メインの SQLite データベース",
+  "rules": {
+    "codex-sessions": {
+      "displayName": "チャットセッション",
+      "explanation": "個別のローカル会話記録（.jsonl と .jsonl.zst）。"
+    },
+    "codex-archived-sessions": {
+      "displayName": "アーカイブ済みチャットセッション",
+      "explanation": "アーカイブされた過去の会話ファイル。"
+    },
+    "codex-multica-sessions": {
+      "displayName": "ワークスペースエージェントセッション",
+      "explanation": "自動化エージェントタスクが作成した使い捨てのセッションディレクトリ。タスク完了後のクリーンアップを推奨。"
+    },
+    "codex-cli-tmp": {
+      "displayName": "Codex 一時ディレクトリ (tmp)",
+      "explanation": "セッション実行中に作成される一時ファイル。"
+    },
+    "codex-cli-hidden-tmp": {
+      "displayName": "Codex 隠し一時ディレクトリ (.tmp)",
+      "explanation": "実行時に作成される一時作業ファイル。機密ファイルは自動的に除外されます。クリーンアップ推奨。"
+    },
+    "codex-cli-cache": {
+      "displayName": "Codex CLI キャッシュ",
+      "explanation": "コマンドラインの実行キャッシュ。クリーンアップ後に必要に応じて自動的に再構築されます。"
+    },
+    "codex-cli-log": {
+      "displayName": "Codex ランタイムログ",
+      "explanation": "Codex CLI が書き出すプレーンテキストのログファイル。クリーンアップ推奨。"
+    },
+    "codex-shell-snapshots": {
+      "displayName": "シェル環境スナップショット",
+      "explanation": "使い捨てのターミナル環境スナップショット。次回起動時に自動的に再取得されます。"
+    },
+    "codex-generated-images": {
+      "displayName": "生成画像アーティファクト",
+      "explanation": "チャット中に生成されローカルにキャッシュされた画像。書き出し済みまたは不要であれば安全にクリーンアップできます。"
+    },
+    "codex-sys-cache": {
+      "displayName": "システムアプリキャッシュ (Codex)",
+      "explanation": "macOS Caches 配下の Codex ブラウザ・コードキャッシュ。クリーンアップ推奨。"
+    },
+    "codex-bundle-cache": {
+      "displayName": "システムネットワーク・アップデートキャッシュ",
+      "explanation": "URLCache と Sparkle 自動アップデートのインストーラーキャッシュ。クリーンアップ推奨。"
+    },
+    "codex-sys-logs": {
+      "displayName": "システム実行ログ",
+      "explanation": "macOS Logs 配下の Codex ログ。"
+    },
+    "codex-protected-thread-db": {
+      "displayName": "メインスレッドデータベース (thread_history_1.sqlite)",
+      "explanation": "Codex Desktop と CLI のメイン SQLite セッションインデックス。削除するとスレッド一覧全体が失われるため、クリーンアップ非推奨。"
+    },
+    "codex-protected-plugins": {
+      "displayName": "インストール済みプラグイン・スキル (plugins)",
+      "explanation": "インストール済みのプラグインと拡張ランタイム。削除すると再インストールが必要になるため、クリーンアップ非推奨。"
+    },
+    "codex-worktrees": {
+      "displayName": "Git Worktree (worktrees)",
+      "explanation": "Codex タスクが作成した独立した Git worktree コピー。未コミットの変更とロックを確認します。個別選択が必須で、ゴミ箱へ移動後に Git worktree メタデータを削除します。"
+    },
+    "codex-document-workspaces": {
+      "displayName": "チャットワークスペース (Documents/Codex)",
+      "explanation": "Codex Desktop のチャットが作成したスクラッチワークスペースフォルダ（一時スクリプトやチャット出力を含む）。作業パスで一致するセッションに紐付きます。個別に選択する前に確認してください。"
+    },
+    "codex-protected-memories": {
+      "displayName": "長期メモリ (memories)",
+      "explanation": "セッションをまたいで保存された長期の設定とプロジェクトメモリ。クリーンアップ非推奨。"
+    },
+    "codex-protected-auth": {
+      "displayName": "サインイン認証情報 (auth.json)",
+      "explanation": "アカウントの認証トークン。削除すると再サインインが必要になります。ロックされ保護されています。"
+    }
+  },
+  "installEntries": {
+    "codex-app": "Codex Desktop",
+    "codex-npm": "Codex CLI (npm)",
+    "codex-brew": "Codex CLI (Homebrew)",
+    "codex-prefs": "環境設定 (plist)",
+    "codex-saved-state": "ウィンドウ状態の保存データ",
+    "codex-http-storage": "HTTP Storage",
+    "codex-home": "Codex 設定と全データ (~/.codex)",
+    "codex-app-support": "Codex Desktop データ",
+    "win-codex-app": "Codex Desktop",
+    "win-codex-home": "Codex 設定と全データ (.codex)",
+    "win-codex-appdata": "Codex Desktop データ",
+    "lnx-codex-npm": "Codex CLI (npm)",
+    "lnx-codex-brew": "Codex CLI (Homebrew)",
+    "lnx-codex-home": "Codex 設定と全データ (~/.codex)"
+  }
+}

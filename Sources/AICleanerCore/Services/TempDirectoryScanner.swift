@@ -45,8 +45,6 @@ public struct TempDirectoryScanner: Sendable {
             description: "位于系统临时目录、具备明确 AI 工具或 Agent 特征但未单独建组的临时文件与目录",
             protectedSummary: "已跳过其他用户条目、Socket/FIFO/符号链接、活跃锁文件与当前运行环境 TMPDIR。",
             rules: [],
-            isCustom: false,
-            customDirectoryID: nil,
             kind: .otherAITemp
         )
     }
@@ -60,8 +58,6 @@ public struct TempDirectoryScanner: Sendable {
             description: "位于 /private/tmp 且归属当前用户、无法自动确认是否由 AI 工具生成的临时文件与目录（仅支持逐条手动勾选）",
             protectedSummary: "仅展示当前用户非空普通文件/目录，已跳过隐藏缓存、Socket/FIFO/符号链接、活跃锁与凭据；所有批量勾选操作均跳过本组。",
             rules: [],
-            isCustom: false,
-            customDirectoryID: nil,
             kind: .unattributedTemp
         )
     }
@@ -317,7 +313,6 @@ public struct TempDirectoryScanner: Sendable {
                     fileCount: inspection.fileCount,
                     modifiedAt: inspection.modifiedAt,
                     isDirectory: inspection.isDirectory,
-                    isCustom: false,
                     requiresIndividualSelection: requiresIndividualSelection,
                     sourceBadge: sourceBadge,
                     sourceBadgeKey: sourceBadgeKey,
@@ -417,7 +412,6 @@ public struct TempDirectoryScanner: Sendable {
                         fileCount: inspection.fileCount,
                         modifiedAt: inspection.modifiedAt,
                         isDirectory: inspection.isDirectory,
-                        isCustom: false,
                         requiresIndividualSelection: true,
                         sourceBadge: "临时文件（/tmp）",
                         sourceBadgeKey: "tmpSystem",

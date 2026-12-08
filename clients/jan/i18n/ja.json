@@ -1,0 +1,56 @@
+{
+  "description": "オフライン AI クライアント Jan のキャッシュ、ログ、過去のチャットスレッド",
+  "protectedSummary": "保護対象：~/jan/models のローカルモデル重みとコア設定",
+  "rules": {
+    "jan-threads": {
+      "displayName": "Jan チャットスレッド (threads)",
+      "explanation": "Jan が保存した個別のローカル会話スレッドディレクトリ。不要になったらゴミ箱へ移動して問題ありません。"
+    },
+    "jan-logs": {
+      "displayName": "Jan 実行ログ",
+      "explanation": "Jan の実行ログファイル。クリーンアップ推奨。"
+    },
+    "jan-protected-models": {
+      "displayName": "Jan ローカルモデル (models)",
+      "explanation": "ローカル LLM の重みファイル。直接のクリーンアップは非推奨。"
+    },
+    "jan-data-logs": {
+      "displayName": "Jan データディレクトリのログ",
+      "explanation": "Jan の公式データディレクトリ内の実行ログ（app.log を含む）。クリーンアップしてもモデルや設定には影響しません。"
+    },
+    "jan-data-threads": {
+      "displayName": "Jan チャットスレッド",
+      "explanation": "Jan の公式データディレクトリ内の過去の会話スレッド。"
+    },
+    "jan-data-protected-models": {
+      "displayName": "Jan ローカルモデル重み (データディレクトリ)",
+      "explanation": "Jan の公式データディレクトリ内のダウンロード済みローカル LLM 重み。容量が大きく再ダウンロードのコストも高いため、ロックされ保護されています。"
+    },
+    "jan-flatpak-logs": {
+      "displayName": "Jan Flatpak 実行ログ",
+      "explanation": "Flathub 版 Jan のサンドボックスデータディレクトリ内の実行ログ。"
+    },
+    "jan-flatpak-threads": {
+      "displayName": "Jan Flatpak チャットスレッド",
+      "explanation": "Flathub 版 Jan の過去の会話スレッド。"
+    },
+    "jan-flatpak-protected-models": {
+      "displayName": "Jan Flatpak ローカルモデル重み",
+      "explanation": "Flathub 版 Jan のローカル LLM 重みディレクトリ。ロックされ保護されています。"
+    }
+  },
+  "installEntries": {
+    "jan-app": "Jan",
+    "jan-prefs": "環境設定 (plist)",
+    "jan-saved-state": "ウィンドウ状態の保存データ",
+    "jan-http-storage": "HTTP Storage",
+    "jan-data": "Jan データとモデル (~/jan)",
+    "jan-app-support": "Jan アプリデータ",
+    "win-jan-app": "Jan",
+    "win-jan-data": "Jan データとモデル (jan)",
+    "win-jan-appdata": "Jan アプリデータ",
+    "lnx-jan-data": "Jan データとモデル (~/jan)",
+    "lnx-jan-config": "Jan 設定データ",
+    "lnx-jan-local-data": "Jan アプリデータ"
+  }
+}

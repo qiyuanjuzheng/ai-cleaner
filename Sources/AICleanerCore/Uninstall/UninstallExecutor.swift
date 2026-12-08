@@ -121,6 +121,7 @@ public struct UninstallExecutor: Sendable {
                 continue
             }
             let recursiveCheck = safetyGuard.validateUninstallTargetRecursively(url, isCancelled: isCancelled)
+            if isCancelled() { break }
             if let reason = recursiveCheck.blockReason {
                 skipped.append(UninstallFailure(entry: entry, reason: reason, reasonMessage: recursiveCheck.localizedReason))
                 continue

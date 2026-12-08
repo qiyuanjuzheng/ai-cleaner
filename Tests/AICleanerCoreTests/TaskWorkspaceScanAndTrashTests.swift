@@ -480,7 +480,6 @@ final class TaskWorkspaceScanAndTrashTests: XCTestCase {
             fileCount: 1,
             modifiedAt: Date(),
             isDirectory: false,
-            isCustom: false,
             projectEvidence: .reported(completedWorkdirNormalized)
         )
         let catalog = ProjectSessionCatalog(items: [completedItem, dirtyItem, syntheticSession])

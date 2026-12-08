@@ -11,6 +11,9 @@ final class SidecarFlowTests: XCTestCase {
 
         let handshake = try await client.call("core.handshake", ["protocolVersion": .string("1.0")])
         XCTAssertEqual(handshake["protocolVersion"], .string("1.0"))
+        // `coreVersion` 必须是 sidecar 的构建版本，绝不能冒用协议版本号。
+        XCTAssertNotEqual(handshake["coreVersion"], .string("1.0"), "coreVersion 不应再回传协议版本")
+        XCTAssertFalse((handshake["coreVersion"]?.string ?? "").isEmpty)
         let scan = try await client.call("scan.start")
         let scanID = try XCTUnwrap(scan["scanId"])
         let completed = try await client.completedScan(scanID)
@@ -22,6 +25,8 @@ final class SidecarFlowTests: XCTestCase {
         let id = try XCTUnwrap(item["id"])
         XCTAssertEqual(item["fileName"], .string("sample.bin"))
         XCTAssertEqual(item["sizeBytes"], .integer(7))
+        XCTAssertEqual(item["isCustom"], .bool(false))
+        XCTAssertEqual(item["category"], .string("cache"))
         try await client.expectError(-32602, from: "selection.apply", [
             "scanId": scanID, "op": .string("toggle"), "itemIds": .array([.string(fixture.file.path)])
         ])
@@ -45,6 +50,108 @@ final class SidecarFlowTests: XCTestCase {
         let history = try await client.call("history.list")
         XCTAssertEqual(history["records"]?.array?.first?["freedBytes"], .integer(7))
         try await client.expectError(-32006, from: "trash.execute", params)
+    }
+
+    func testRejectsUnknownQueryAndSelectionParameters() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let client = fixture.client
+        try await client.expectError(-32602, from: "core.handshake", [
+            "protocolVersion": .string("1.0"), "clientVerison": .string("2.0.0")
+        ])
+        _ = try await client.call("core.handshake", [
+            "protocolVersion": .string("1.0"), "clientVersion": .string("2.0.0"), "locale": .string("en")
+        ])
+        let scan = try await client.call("scan.start")
+        let scanID = try XCTUnwrap(scan["scanId"])
+        _ = try await client.completedScan(scanID)
+
+        try await client.expectError(-32602, from: "items.query", ["scanId": scanID, "limti": .count(1)])
+        try await client.expectError(-32602, from: "items.query", [
+            "scanId": scanID, "scope": .object(["kind": .string("all"), "extra": .bool(true)])
+        ])
+        try await client.expectError(-32602, from: "items.query", [
+            "scanId": scanID, "filter": .object(["serach": .string("sample")])
+        ])
+        try await client.expectError(-32602, from: "selection.apply", [
+            "scanId": scanID, "op": .string("clearAll"), "extra": .bool(true)
+        ])
+        try await client.expectError(-32602, from: "selection.apply", [
+            "scanId": scanID, "op": .string("clearAll"), "filter": .object(["serach": .string("sample")])
+        ])
+    }
+
+    func testInterleavedQueriesKeepLiveSelectionAndReportRevision() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try Data("other".utf8).write(to: fixture.file.deletingLastPathComponent().appendingPathComponent("other.bin"))
+        let client = fixture.client
+        try await client.handshake()
+        let scan = try await client.call("scan.start")
+        let scanID = try XCTUnwrap(scan["scanId"])
+        _ = try await client.completedScan(scanID)
+
+        let filter = RPCValue.object(["search": .string("sample")])
+        let filteredParams: [String: RPCValue] = ["scanId": scanID, "filter": filter, "limit": .count(1)]
+        let filtered = try await client.call("items.query", filteredParams)
+        let item = try XCTUnwrap(filtered["items"]?.array?.first)
+        let id = try XCTUnwrap(item["id"])
+        XCTAssertEqual(filtered["total"], .count(1))
+        XCTAssertEqual(item["selected"], .bool(false))
+
+        let all = try await client.call("items.query", ["scanId": scanID, "limit": .count(1)])
+        XCTAssertEqual(all["total"], .count(2))
+        let selection = try await client.call("selection.apply", [
+            "scanId": scanID, "filter": filter, "op": .string("selectAllVisible")
+        ])
+        XCTAssertEqual(selection["selectedCount"], .count(1))
+        let selectedPage = try await client.call("items.query", filteredParams)
+        XCTAssertEqual(selectedPage["items"]?.array?.first?["selected"], .bool(true))
+        XCTAssertEqual(selectedPage["reportRevision"], filtered["reportRevision"])
+
+        _ = try await client.call("excluded.add", ["scanId": scanID, "itemId": id])
+        let refreshed = try await client.call("items.query", filteredParams)
+        XCTAssertEqual(refreshed["total"], .count(0))
+        XCTAssertNotEqual(refreshed["reportRevision"], filtered["reportRevision"])
+    }
+
+    func testUnverifiableScanSnapshotRequiresRescan() async throws {
+        let firstIdentity = CoreLock(initialState: true)
+        let fixture = try Fixture(identityOverride: { url in
+            guard url.lastPathComponent == "transient.bin", firstIdentity.withLock({ first in
+                defer { first = false }
+                return first
+            }) else { return nil }
+            let real = try HostPlatformAdapter.shared.identity(at: url)
+            return FileIdentity(
+                kind: real.kind, owner: real.owner, volumeID: real.volumeID, fileID: 0, size: real.size,
+                modifiedTimestamp: real.modifiedTimestamp, changedTimestamp: real.changedTimestamp,
+                createdTimestamp: real.createdTimestamp, isHiddenOrSystem: real.isHiddenOrSystem, linkCount: real.linkCount
+            )
+        })
+        defer { fixture.remove() }
+        let directory = fixture.file.deletingLastPathComponent().appendingPathComponent("partial-cache", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = directory.appendingPathComponent("transient.bin")
+        try Data("cached bytes".utf8).write(to: file)
+        let client = fixture.client
+        try await client.handshake()
+        let scan = try await client.call("scan.start")
+        let scanID = try XCTUnwrap(scan["scanId"])
+        _ = try await client.completedScan(scanID)
+        let query = try await client.call("items.query", [
+            "scanId": scanID, "filter": .object(["search": .string("partial-cache")])
+        ])
+        let id = try XCTUnwrap(query["items"]?.array?.first?["id"])
+        _ = try await client.call("selection.apply", ["scanId": scanID, "op": .string("toggle"), "itemIds": .array([id])])
+        let preview = try await client.call("trash.preview", ["scanId": scanID])
+        let result = try await client.call("trash.execute", [
+            "scanId": scanID, "confirmationToken": try XCTUnwrap(preview["confirmationToken"]),
+            "acknowledgedNotRecommendedRisk": .bool(false)
+        ])
+        let failure = try XCTUnwrap(result["result"]?["failedItems"]?.array?.first)
+        XCTAssertEqual(failure["reasonMessage"]?["key"], .string("core.cleanup.snapshotUnverifiable"))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
     }
 
     func testDispatchesOnlyExplicitProMethodsAfterHandshake() async throws {
@@ -107,6 +214,17 @@ final class SidecarFlowTests: XCTestCase {
         XCTAssertEqual(item["selected"], .bool(true))
     }
 
+    func testPreservesInventorySnapshotPastIdleTimeout() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let client = fixture.client
+        _ = try await client.call("core.handshake", ["protocolVersion": .string("1.0")])
+        _ = try await client.call("inventory.list")
+
+        let idle = await client.server.isIdle(now: ContinuousClock.now + .seconds(601))
+        XCTAssertFalse(idle, "Exiting here would discard the inventory snapshot and inventoryPathsByID")
+    }
+
     func testCancelsAStartedScanAndCannotStartAnotherUntilItFinishes() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
@@ -161,6 +279,39 @@ final class SidecarFlowTests: XCTestCase {
         XCTAssertEqual(restored["id"], id)
         XCTAssertEqual(restored["selected"], .bool(false))
         XCTAssertEqual(try Data(contentsOf: fixture.file), Data("payload".utf8))
+    }
+
+    func testExcludingChildAlsoDisablesWholeDirectoryCleanup() async throws {
+        let fixture = try Fixture(includeParentDirectory: true)
+        defer { fixture.remove() }
+        let client = fixture.client
+        let scanID = try await client.scan()
+        let query = try await client.call("items.query", ["scanId": scanID])
+        let items = try XCTUnwrap(query["items"]?.array)
+        XCTAssertEqual(items.count, 2)
+        let childID = try XCTUnwrap(items.first { $0["fileName"]?.string == fixture.file.lastPathComponent }?["id"])
+        let parentID = try XCTUnwrap(items.first { $0["isDirectory"]?.bool == true }?["id"])
+        _ = try await client.call("selection.apply", [
+            "scanId": scanID, "op": .string("toggle"), "itemIds": .array([parentID])
+        ])
+        let preview = try await client.call("trash.preview", ["scanId": scanID])
+
+        let store = ExcludedItemStore(platform: fixture.platform)
+        _ = try store.add(ExcludedItemRecord(
+            path: fixture.file.path, displayName: "Sample", clientID: "test-fixture",
+            clientName: "Test Fixture", category: .cache, isDirectory: false
+        ))
+        try await client.expectError(-32006, from: "trash.execute", [
+            "scanId": scanID, "confirmationToken": try XCTUnwrap(preview["confirmationToken"])
+        ])
+        let filtered = try await client.call("items.query", ["scanId": scanID])
+        XCTAssertEqual(filtered["total"], .integer(0))
+        let record = try XCTUnwrap(store.loadChecked().first)
+        _ = try await client.call("excluded.restore", ["id": .string(record.id.uuidString)])
+        let restored = try await client.call("items.query", ["scanId": scanID])
+        XCTAssertEqual(Set(restored["items"]?.array?.compactMap { $0["id"]?.string } ?? []),
+                       Set([childID.string, parentID.string].compactMap { $0 }))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.file.path))
     }
 
     func testProjectProtectionPersistsAndInvalidatesPendingTrash() async throws {
@@ -510,6 +661,9 @@ final class SidecarFlowTests: XCTestCase {
         try FileManager.default.createDirectory(at: codex.deletingLastPathComponent(), withIntermediateDirectories: true)
         let meta = ["type": "session_meta", "payload": ["id": codexID, "cwd": workspace.path]] as [String: Any]
         try (JSONSerialization.data(withJSONObject: meta) + Data([10])).write(to: codex)
+        let claudeCache = fixture.root.appendingPathComponent(".claude/paste-cache/sample.txt")
+        try FileManager.default.createDirectory(at: claudeCache.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("cache".utf8).write(to: claudeCache)
         let scanner = ScanEngine(builtInProfiles: [
             BuiltInClientRules.profile(forID: "claude-code"), BuiltInClientRules.profile(forID: "codex"),
         ], systemTempRoot: nil, platform: fixture.platform)
@@ -850,12 +1004,10 @@ final class SidecarFlowTests: XCTestCase {
         let scanID = try await client.scan()
         let history = try await client.call("history.list")
         let exclusions = try await client.call("excluded.list")
-        let directories = try await client.call("customDirs.list")
         let projects = try await client.call("projects.list", ["scanId": scanID, "clientId": .string("claude-code")])
         let settings = try await client.call("settings.get")
         XCTAssertEqual(history["records"]?.array?.first?["freedBytes"], .integer(8192))
         XCTAssertEqual(exclusions["records"]?.array?.first?["displayName"], .string("Existing exclusion"))
-        XCTAssertEqual(directories["directories"]?.array?.first?["displayName"], .string("Existing custom directory"))
         let protectedProject = try XCTUnwrap(projects["projects"]?.array?.first)
         XCTAssertEqual(protectedProject["isProtected"], .bool(true))
         let sessions = try await client.call("projects.sessions", [
@@ -1415,7 +1567,11 @@ private struct Fixture {
     let platform: SandboxPlatformAdapter
     let client: TestClient
 
-    init(nativeTrash: Bool = false) throws {
+    init(
+        nativeTrash: Bool = false,
+        includeParentDirectory: Bool = false,
+        identityOverride: (@Sendable (URL) throws -> FileIdentity?)? = nil
+    ) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("AICleanerSidecar-\(UUID())")
         let directory = root.appendingPathComponent("cache", isDirectory: true)
         let filename = nativeTrash ? "AICleaner-CI-\(UUID().uuidString).bin" : "sample.bin"
@@ -1431,18 +1587,46 @@ private struct Fixture {
         } else {
             nativePerformer = nil
         }
+        let dataDir = root.appendingPathComponent("data", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
         try Data("payload".utf8).write(to: file)
         let platform = SandboxPlatformAdapter(
             wrapping: HostPlatformAdapter.shared,
             homeDirectory: root,
-            userDataDirectory: root.appendingPathComponent("data"),
+            userDataDirectory: dataDir,
+            identityOverride: identityOverride,
             moveToTrashOverride: nativePerformer,
             mockTrashDirectory: nativeTrash ? nil : trash
         )
-        let scanner = ScanEngine(builtInProfiles: [], systemTempRoot: nil, platform: platform)
-        let store = CustomDirectoryStore(platform: platform)
-        try store.add(url: directory, category: .cache)
+        let testProfile = AIClientProfile(
+            id: "test-fixture",
+            name: "Test Fixture",
+            symbolName: "folder",
+            accentToken: "custom",
+            description: "Sidecar test fixture",
+            protectedSummary: "",
+            rules: [
+                ScanRule(
+                    id: "test-fixture-cache",
+                    displayName: "Cache",
+                    path: directory.path,
+                    category: .cache,
+                    mode: .children,
+                    explanation: "Test cache"
+                )
+            ] + (includeParentDirectory ? [
+                ScanRule(
+                    id: "test-fixture-whole-cache",
+                    displayName: "Whole Cache",
+                    path: directory.path,
+                    category: .cache,
+                    mode: .directory,
+                    explanation: "Test whole directory"
+                )
+            ] : [])
+        )
+        let scanner = ScanEngine(builtInProfiles: [testProfile], systemTempRoot: nil, platform: platform)
         self.root = root
         self.file = file
         self.trash = trash
@@ -1462,12 +1646,11 @@ private struct WaitingScanner: ScanPerforming {
         safetyGuard = SafetyGuard(platform: platform)
     }
 
-    func scan(customDirectories: [CustomScanDirectory], excludedItems: [ExcludedItemRecord], now: Date?) -> ScanReport {
-        scan(customDirectories: customDirectories, excludedItems: excludedItems, now: now, onProgress: nil, isCancelled: { Task.isCancelled })
+    func scan(excludedItems: [ExcludedItemRecord], now: Date?) -> ScanReport {
+        scan(excludedItems: excludedItems, now: now, onProgress: nil, isCancelled: { Task.isCancelled })
     }
 
     func scan(
-        customDirectories: [CustomScanDirectory],
         excludedItems: [ExcludedItemRecord],
         now: Date?,
         onProgress: ScanProgressHandler?,
@@ -1489,10 +1672,11 @@ private final class TestClient {
 
     init(platform: any PlatformAdapter, scanner: (any ScanPerforming)? = nil,
          extensionMethods: [String: SidecarExtensionHandler] = [:],
-         legacyAppearance: @escaping @Sendable () -> AppearanceMode? = { nil }) {
+         legacyAppearance: @escaping @Sendable () -> AppearanceMode? = { nil },
+         launcher: (any ProcessLaunching)? = nil) {
         let messages = self.messages
         server = SidecarServer(platform: platform, scanner: scanner, legacyAppearance: legacyAppearance,
-                               extensionMethods: extensionMethods) { message in
+                               extensionMethods: extensionMethods, launcher: launcher) { message in
             messages.withLock { $0.append(message) }
         }
     }
@@ -1502,9 +1686,11 @@ private final class TestClient {
         return try XCTUnwrap(response["result"], "Expected result for \(method), got \(response)")
     }
 
-    func expectError(_ code: Int64, from method: String, _ params: [String: RPCValue] = [:]) async throws {
+    @discardableResult
+    func expectError(_ code: Int64, from method: String, _ params: [String: RPCValue] = [:]) async throws -> RPCValue {
         let response = try await request(method, params)
         XCTAssertEqual(response["error"]?["code"], .integer(code), "Method: \(method)")
+        return try XCTUnwrap(response["error"], "Expected error for \(method), got \(response)")
     }
 
     func handshake() async throws {
@@ -1888,5 +2074,475 @@ extension SidecarFlowTests {
         // 4. Remove repoRoot and confirm list is empty
         let removed = try await client.call("repoRoots.remove", ["id": .string(rootID)])
         XCTAssertEqual(removed["roots"]?.array?.count, 0)
+    }
+
+    func testInventoryListAndResolvePath() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let fm = FileManager.default
+
+        // 1. Real skill in ~/.agents/skills + live symlink mount + dangling symlink in ~/.claude/skills
+        let sharedSkillDir = fixture.root.appendingPathComponent(".agents/skills/shared-skill", isDirectory: true)
+        try fm.createDirectory(at: sharedSkillDir, withIntermediateDirectories: true)
+        let skillMD = """
+        ---
+        name: shared-skill
+        description: Shared test skill
+        version: 1.0.0
+        ---
+        # Shared Skill
+        """
+        try Data(skillMD.utf8).write(to: sharedSkillDir.appendingPathComponent("SKILL.md"))
+
+        let claudeSkillsDir = fixture.root.appendingPathComponent(".claude/skills", isDirectory: true)
+        try fm.createDirectory(at: claudeSkillsDir, withIntermediateDirectories: true)
+        let liveMountURL = claudeSkillsDir.appendingPathComponent("shared-skill")
+        try fm.createSymbolicLink(atPath: liveMountURL.path, withDestinationPath: sharedSkillDir.path)
+
+        let danglingMountURL = claudeSkillsDir.appendingPathComponent("broken-link")
+        try fm.createSymbolicLink(atPath: danglingMountURL.path, withDestinationPath: "../does-not-exist-skill")
+
+        // 2. Make ~/.cursor/skills a regular file so Gate 3 rejects it into rejectedSources.
+        //    `cursor` declares a `skillsRoot` on macOS / Windows / Linux, unlike `codex` (macOS only so far).
+        let cursorDir = fixture.root.appendingPathComponent(".cursor", isDirectory: true)
+        try fm.createDirectory(at: cursorDir, withIntermediateDirectories: true)
+        try Data("not a directory".utf8).write(to: cursorDir.appendingPathComponent("skills"))
+
+        let client = fixture.client
+        let handshake = try await client.call("core.handshake", ["protocolVersion": .string("1.0")])
+        XCTAssertTrue(handshake["capabilities"]?.array?.contains(.string("inventory")) == true)
+
+        // Extra params on inventory.list must be rejected
+        try await client.expectError(-32602, from: "inventory.list", ["extra": .bool(true)])
+
+        let list1 = try await client.call("inventory.list")
+        XCTAssertEqual(list1["revision"], .integer(1))
+        XCTAssertNotNil(list1["generatedAt"]?.string)
+        XCTAssertEqual(list1["mcpServers"]?.array?.count, 0)
+
+        let sources = try XCTUnwrap(list1["sources"]?.array)
+        XCTAssertFalse(sources.isEmpty)
+
+        let rejectedSources = try XCTUnwrap(list1["rejectedSources"]?.array)
+        XCTAssertTrue(
+            rejectedSources.contains { $0["clientId"] == .string("cursor") && $0["kind"] == .string("skillsRoot") },
+            "Expected ~/.cursor/skills regular file to appear in rejectedSources: \(rejectedSources)"
+        )
+
+        let entities = try XCTUnwrap(list1["skillEntities"]?.array)
+        let sharedEntity = try XCTUnwrap(entities.first { $0["name"] == .string("shared-skill") })
+        let entityID = try XCTUnwrap(sharedEntity["entryId"]?.string)
+        XCTAssertEqual(sharedEntity["clientId"], .string("agents"))
+        XCTAssertEqual(sharedEntity["description"], .string("Shared test skill"))
+        XCTAssertEqual(sharedEntity["version"], .string("1.0.0"))
+        XCTAssertEqual(sharedEntity["dependentMountCount"], .integer(1))
+        let mounts = try XCTUnwrap(sharedEntity["mounts"]?.array)
+        XCTAssertEqual(mounts.count, 1)
+        let liveMountID = try XCTUnwrap(mounts.first?["entryId"]?.string)
+
+        let unlinked = try XCTUnwrap(list1["unlinkedMounts"]?.array)
+        let broken = try XCTUnwrap(unlinked.first { $0["name"] == .string("broken-link") })
+        let brokenID = try XCTUnwrap(broken["entryId"]?.string)
+        XCTAssertEqual(broken["kind"], .string("dangling"))
+
+        let groups = try XCTUnwrap(list1["groups"]?.array)
+        let sharedGroup = try XCTUnwrap(groups.first { $0["name"] == .string("shared-skill") })
+        XCTAssertEqual(sharedGroup["kind"], .string("sharedMounts"))
+
+        // Resolve valid entry IDs (entity, live mount, unlinked mount)
+        let resolvedEntity = try await client.call("inventory.resolvePath", ["entryId": .string(entityID)])
+        XCTAssertEqual(
+            PlatformPath.normalize(try XCTUnwrap(resolvedEntity["path"]?.string)),
+            PlatformPath.normalize(sharedSkillDir)
+        )
+
+        let resolvedMount = try await client.call("inventory.resolvePath", ["entryId": .string(liveMountID)])
+        XCTAssertEqual(
+            PlatformPath.normalize(try XCTUnwrap(resolvedMount["path"]?.string)),
+            PlatformPath.normalize(liveMountURL)
+        )
+
+        let resolvedBroken = try await client.call("inventory.resolvePath", ["entryId": .string(brokenID)])
+        XCTAssertEqual(
+            PlatformPath.normalize(try XCTUnwrap(resolvedBroken["path"]?.string)),
+            PlatformPath.normalize(danglingMountURL)
+        )
+
+        // Reject unknown, empty, or extra params on inventory.resolvePath
+        try await client.expectError(-32602, from: "inventory.resolvePath", ["entryId": .string("unknown-entry-id")])
+        try await client.expectError(-32602, from: "inventory.resolvePath", ["entryId": .string("")])
+        try await client.expectError(-32602, from: "inventory.resolvePath", ["entryId": .string(entityID), "extra": .bool(true)])
+        try await client.expectError(-32602, from: "inventory.resolvePath", [:])
+
+        // Second inventory.list increments revision
+        let list2 = try await client.call("inventory.list")
+        XCTAssertEqual(list2["revision"], .integer(2))
+    }
+
+    private static let duplicateSkillContent = "---\nname: dupe\ndescription: Dup\n---\n# Dup\n"
+
+    /// Two identical copies under the fixture home → one `duplicateCopies` group with one removable member.
+    private func seedDuplicateCopies(_ fixture: Fixture) throws {
+        let fm = FileManager.default
+        for rel in [".claude/skills/dupe", ".cursor/skills/dupe"] {
+            let dir = fixture.root.appendingPathComponent(rel, isDirectory: true)
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            try Data(Self.duplicateSkillContent.utf8).write(to: dir.appendingPathComponent("SKILL.md"))
+        }
+    }
+
+    func testInventoryPreviewRejectsBadIDs() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try seedDuplicateCopies(fixture)
+        let client = fixture.client
+        _ = try await client.call("core.handshake", ["protocolVersion": .string("1.0")])
+        let list = try await client.call("inventory.list")
+        let group = try XCTUnwrap(list["groups"]?.array?.first { $0["kind"] == .string("duplicateCopies") })
+        let removable = try XCTUnwrap(group["removableEntityIds"]?.array?.compactMap(\.string).first)
+        let kept = try XCTUnwrap(group["keptEntityId"]?.string)
+
+        try await client.expectError(-32602, from: "inventory.preview", ["entryIds": .array([])])
+        try await client.expectError(-32602, from: "inventory.preview", ["entryIds": .array([.string("nope")])])
+        try await client.expectError(-32602, from: "inventory.preview", ["entryIds": .array([.string(kept)])])
+        try await client.expectError(-32602, from: "inventory.preview", ["entryIds": .array([.string(removable), .string(removable)])])
+        try await client.expectError(-32602, from: "inventory.preview", ["entryIds": .array([.string(removable)]), "extra": .bool(true)])
+    }
+
+    func testInventoryPreviewAndExecuteHappyPath() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try seedDuplicateCopies(fixture)
+        let expectedBytes = Int64(Self.duplicateSkillContent.utf8.count)
+        #if !os(Windows)
+        let fm = FileManager.default
+        _ = try fm.createDirectory(at: fixture.root.appendingPathComponent(".agents/skills", isDirectory: true), withIntermediateDirectories: true)
+        let claudeSkills = fixture.root.appendingPathComponent(".claude/skills", isDirectory: true)
+        try fm.createDirectory(at: claudeSkills, withIntermediateDirectories: true)
+        let brokenURL = claudeSkills.appendingPathComponent("broken")
+        try fm.createSymbolicLink(atPath: brokenURL.path, withDestinationPath: "../../.agents/skills/missing-skill")
+        #endif
+        let client = fixture.client
+        _ = try await client.call("core.handshake", ["protocolVersion": .string("1.0")])
+        let list = try await client.call("inventory.list")
+        let group = try XCTUnwrap(list["groups"]?.array?.first { $0["kind"] == .string("duplicateCopies") })
+        var ids = try XCTUnwrap(group["removableEntityIds"]?.array?.compactMap(\.string))
+        XCTAssertEqual(ids.count, 1)
+        #if !os(Windows)
+        let broken = try XCTUnwrap(list["unlinkedMounts"]?.array?.first { $0["name"] == .string("broken") })
+        XCTAssertEqual(broken["kind"], .string("dangling"))
+        XCTAssertEqual(broken["removable"], .bool(true))
+        ids.append(try XCTUnwrap(broken["entryId"]?.string))
+        #endif
+
+        let preview = try await client.call("inventory.preview", ["entryIds": .array(ids.map(RPCValue.string))])
+        let token = try XCTUnwrap(preview["token"]?.string)
+        XCTAssertEqual(preview["revision"], list["revision"])
+        let plan = try XCTUnwrap(preview["plan"]?.object)
+        XCTAssertEqual(plan["removals"]?.array?.count, ids.count)
+        XCTAssertEqual(plan["groups"]?.array?.count, 1)
+        XCTAssertEqual(plan["skipped"]?.array?.count, 0)
+        XCTAssertEqual(preview["totalBytes"], .integer(expectedBytes))
+
+        let executed = try await client.call("inventory.execute", ["token": .string(token)])
+        let result = try XCTUnwrap(executed["result"]?.object)
+        let trashedItems = try XCTUnwrap(result["trashedItems"]?.array)
+        XCTAssertEqual(trashedItems.count, ids.count)
+        XCTAssertTrue(trashedItems.allSatisfy { $0["item"]?["isCustom"] == .bool(true) })
+        XCTAssertEqual(result["freedBytes"], .integer(expectedBytes))
+        XCTAssertNotNil(executed["historyRecord"])
+
+        // Token is single-use.
+        try await client.expectError(-32006, from: "inventory.execute", ["token": .string(token)])
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent(".claude/skills/dupe/SKILL.md").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent(".cursor/skills/dupe").path))
+        #if !os(Windows)
+        XCTAssertNil(try? fixture.platform.identity(at: brokenURL))
+        #endif
+        let history = try await client.call("history.list")
+        XCTAssertGreaterThan(history["records"]?.array?.count ?? 0, 0)
+    }
+
+    func testInventoryPreviewTokenInvalidatedByRelist() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try seedDuplicateCopies(fixture)
+        let client = fixture.client
+        _ = try await client.call("core.handshake", ["protocolVersion": .string("1.0")])
+        let list = try await client.call("inventory.list")
+        let removable = try XCTUnwrap(
+            list["groups"]?.array?.first { $0["kind"] == .string("duplicateCopies") }?["removableEntityIds"]?.array?.compactMap(\.string).first
+        )
+        let preview = try await client.call("inventory.preview", ["entryIds": .array([.string(removable)])])
+        let token = try XCTUnwrap(preview["token"]?.string)
+
+        _ = try await client.call("inventory.list") // bumps revision → stale token
+        try await client.expectError(-32006, from: "inventory.execute", ["token": .string(token)])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent(".cursor/skills/dupe/SKILL.md").path),
+                      "stale token must not move anything")
+    }
+
+    func testInventoryListIncludesMCPServersAndSkillDeps() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let fm = FileManager.default
+
+        // 1. 带 requires.bins 的 Skill（~/.agents/skills 是内置声明的共享技能库）
+        let skillDir = fixture.root.appendingPathComponent(".agents/skills/lark-thing", isDirectory: true)
+        try fm.createDirectory(at: skillDir, withIntermediateDirectories: true)
+        try Data("""
+        ---
+        name: lark-thing
+        metadata:
+          requires:
+            bins: ["definitely-missing-lark-zz", "slow-timeout-lark-zz"]
+        ---
+        """.utf8).write(to: skillDir.appendingPathComponent("SKILL.md"))
+
+        // 2. MCP 配置（~/.copilot/mcp-config.json 在 macOS/Windows/Linux 均为内置声明的 mcpConfig 源）：一个 npx stdio + 一个 http
+        let copilotDir = fixture.root.appendingPathComponent(".copilot", isDirectory: true)
+        try fm.createDirectory(at: copilotDir, withIntermediateDirectories: true)
+        let copilotJSON = copilotDir.appendingPathComponent("mcp-config.json")
+        try Data(#"{"mcpServers": {"chrome": {"command": "npx", "args": ["chrome-devtools-mcp@latest"], "env": {"TOKEN": "must-not-leak"}}, "remote": {"url": "https://h.example.com/mcp?k=v"}}}"#.utf8).write(to: copilotJSON)
+
+        // 3. 另一个 mcpConfig 源写成坏 JSON，验证 sources[].status = parseError
+        let cursorDir = fixture.root.appendingPathComponent(".cursor", isDirectory: true)
+        try fm.createDirectory(at: cursorDir, withIntermediateDirectories: true)
+        try Data("{not json".utf8).write(to: cursorDir.appendingPathComponent("mcp.json"))
+
+        let launcher = InventoryStubLauncher(outcomes: [
+            "npx": ProcessRunResult(exitCode: 0, standardOutput: "/usr/local/bin/npx"),
+            "slow-timeout-lark-zz": ProcessRunResult(exitCode: -1, timedOut: true),
+        ])
+        let client = TestClient(platform: fixture.platform, launcher: launcher)
+        try await client.handshake()
+
+        let list = try await client.call("inventory.list")
+
+        let servers = try XCTUnwrap(list["mcpServers"]?.array)
+        XCTAssertEqual(servers.count, 2)
+        let chrome = try XCTUnwrap(servers.first { $0["name"]?.string == "chrome" })
+        XCTAssertEqual(chrome["clientId"]?.string, "copilot")
+        XCTAssertEqual(chrome["status"]?.string, "warn")
+        XCTAssertEqual(chrome["statusReason"]?.string, "packageNotCached")
+        XCTAssertEqual(chrome["envKeys"]?.array?.compactMap(\.string), ["TOKEN"])
+        XCTAssertFalse(String(describing: chrome).contains("must-not-leak"))
+        let remote = try XCTUnwrap(servers.first { $0["name"]?.string == "remote" })
+        XCTAssertEqual(remote["transport"]?.string, "http")
+        XCTAssertEqual(remote["url"]?.string, "https://h.example.com/mcp?k=<redacted>")
+        XCTAssertEqual(remote["statusReason"]?.string, "remoteTransport")
+
+        let sources = try XCTUnwrap(list["sources"]?.array)
+        let cursorSource = try XCTUnwrap(sources.first { $0["clientId"]?.string == "cursor" && $0["kind"]?.string == "mcpConfig" })
+        XCTAssertEqual(cursorSource["status"]?.string, "parseError")
+
+        let entities = try XCTUnwrap(list["skillEntities"]?.array)
+        let lark = try XCTUnwrap(entities.first { $0["name"]?.string == "lark-thing" })
+        XCTAssertEqual(lark["depsMissing"]?.array?.compactMap(\.string), ["definitely-missing-lark-zz"])
+        XCTAssertEqual(lark["depsUnknown"]?.array?.compactMap(\.string), ["slow-timeout-lark-zz"])
+
+        #if os(Windows)
+        let expectedProbes: Set<String> = ["definitely-missing-lark-zz", "slow-timeout-lark-zz", "npx"]
+        #else
+        let expectedProbes: Set<String> = ["which -- definitely-missing-lark-zz", "which -- slow-timeout-lark-zz", "which -- npx"]
+        #endif
+        XCTAssertEqual(
+            Set(launcher.spawnedArguments.map { $0.joined(separator: " ") }),
+            expectedProbes
+        )
+    }
+
+    func testInventoryExecuteInvalidatesSnapshotUntilRelisted() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let fm = FileManager.default
+        for skill in ["dupe-a", "dupe-b"] {
+            let content = "---\nname: \(skill)\ndescription: Dup \(skill)\n---\n# \(skill)\n"
+            for rel in [".claude/skills/\(skill)", ".cursor/skills/\(skill)"] {
+                let dir = fixture.root.appendingPathComponent(rel, isDirectory: true)
+                try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+                try Data(content.utf8).write(to: dir.appendingPathComponent("SKILL.md"))
+            }
+        }
+        let client = fixture.client
+        _ = try await client.call("core.handshake", ["protocolVersion": .string("1.0")])
+        let list = try await client.call("inventory.list")
+        XCTAssertEqual(list["revision"], .integer(1))
+        let groups = try XCTUnwrap(list["groups"]?.array?.filter { $0["kind"] == .string("duplicateCopies") })
+        XCTAssertEqual(groups.count, 2)
+        let firstRemovable = try XCTUnwrap(groups[0]["removableEntityIds"]?.array?.compactMap(\.string).first)
+        let secondRemovable = try XCTUnwrap(groups[1]["removableEntityIds"]?.array?.compactMap(\.string).first)
+
+        let preview1 = try await client.call("inventory.preview", ["entryIds": .array([.string(firstRemovable)])])
+        let token1 = try XCTUnwrap(preview1["token"]?.string)
+        let executed = try await client.call("inventory.execute", ["token": .string(token1)])
+        XCTAssertEqual(executed["result"]?["trashedItems"]?.array?.count, 1)
+
+        // Old snapshot is invalidated after a non-empty execute; re-previewing stale IDs fails until relisted.
+        try await client.expectError(-32602, from: "inventory.preview", ["entryIds": .array([.string(secondRemovable)])])
+
+        // Re-listing restores a fresh snapshot with bumped revision (+1 on execute, +1 on list).
+        let relisted = try await client.call("inventory.list")
+        XCTAssertEqual(relisted["revision"], .integer(3))
+        let remainingGroup = try XCTUnwrap(relisted["groups"]?.array?.first { $0["kind"] == .string("duplicateCopies") })
+        let freshRemovable = try XCTUnwrap(remainingGroup["removableEntityIds"]?.array?.compactMap(\.string).first)
+        let preview2 = try await client.call("inventory.preview", ["entryIds": .array([.string(freshRemovable)])])
+        XCTAssertNotNil(preview2["token"]?.string)
+    }
+
+    func testInventoryExecutePremiseFailedPreservesLocalizedMessage() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try seedDuplicateCopies(fixture)
+        let client = fixture.client
+        _ = try await client.call("core.handshake", ["protocolVersion": .string("1.0")])
+        let list = try await client.call("inventory.list")
+        let group = try XCTUnwrap(list["groups"]?.array?.first { $0["kind"] == .string("duplicateCopies") })
+        let removable = try XCTUnwrap(group["removableEntityIds"]?.array?.compactMap(\.string).first)
+
+        let preview = try await client.call("inventory.preview", ["entryIds": .array([.string(removable)])])
+        let token = try XCTUnwrap(preview["token"]?.string)
+
+        // Delete the kept copy before execute so InventoryCleaner throws premiseFailed(keptVanished).
+        try FileManager.default.removeItem(at: fixture.root.appendingPathComponent(".claude/skills/dupe"))
+
+        let error = try await client.expectError(-32006, from: "inventory.execute", ["token": .string(token)])
+        XCTAssertEqual(error["data"]?["name"], .string("CONFIRMATION_TOKEN_INVALID"))
+        XCTAssertEqual(error["data"]?["localizedMessage"]?["key"], .string("inventory.cleanup.keptVanished"))
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent(".cursor/skills/dupe/SKILL.md").path),
+            "premise failure must not move the removable copy"
+        )
+    }
+
+    func testDevCacheScanPreviewExecuteAndResolvePathFlow() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let fm = FileManager.default
+
+        let bunCacheDir = fixture.root.appendingPathComponent(".bun/install/cache", isDirectory: true)
+        try fm.createDirectory(at: bunCacheDir, withIntermediateDirectories: true)
+        let payload = Data(repeating: 0x42, count: 128)
+        try payload.write(to: bunCacheDir.appendingPathComponent("pkg.tgz"))
+
+        let client = fixture.client
+        let handshake = try await client.call("core.handshake", ["protocolVersion": .string("1.0")])
+        XCTAssertTrue(handshake["capabilities"]?.array?.contains(.string("devCache")) == true)
+
+        // Reject unknown params on devCache.scan
+        try await client.expectError(-32602, from: "devCache.scan", ["extra": .bool(true)])
+
+        // 1. Scan finds the seeded bun cache directory
+        let scan1 = try await client.call("devCache.scan")
+        let snapshotID1 = try XCTUnwrap(scan1["snapshotID"]?.string)
+        let items1 = try XCTUnwrap(scan1["items"]?.array)
+        let bunItem = try XCTUnwrap(items1.first { $0["id"] == .string("devcache:bun:cache") })
+        XCTAssertEqual(bunItem["toolID"], .string("bun"))
+        XCTAssertEqual(bunItem["actionKind"], .string("trashDirectory"))
+        XCTAssertEqual(bunItem["status"], .string("ready"))
+        XCTAssertEqual(bunItem["sizeBytes"], .integer(128))
+        XCTAssertEqual(bunItem["sizeIsEstimate"], .bool(false))
+
+        // Cached snapshot is reused when forceRefresh is omitted or false
+        let scanCached = try await client.call("devCache.scan")
+        XCTAssertEqual(scanCached["snapshotID"], .string(snapshotID1))
+
+        // forceRefresh: true triggers a fresh scan with a new snapshotID
+        let scanRefreshed = try await client.call("devCache.scan", ["forceRefresh": .bool(true)])
+        let snapshotID2 = try XCTUnwrap(scanRefreshed["snapshotID"]?.string)
+        XCTAssertNotEqual(snapshotID2, snapshotID1)
+
+        // 2. Resolve path validates snapshotID and itemID
+        let resolved = try await client.call("devCache.resolvePath", [
+            "snapshotID": .string(snapshotID2),
+            "itemID": .string("devcache:bun:cache"),
+        ])
+        XCTAssertEqual(
+            PlatformPath.normalize(try XCTUnwrap(resolved["path"]?.string)),
+            PlatformPath.normalize(bunCacheDir)
+        )
+        try await client.expectError(-32602, from: "devCache.resolvePath", [
+            "snapshotID": .string(snapshotID1),
+            "itemID": .string("devcache:bun:cache"),
+        ])
+        try await client.expectError(-32602, from: "devCache.resolvePath", [
+            "snapshotID": .string(snapshotID2),
+            "itemID": .string("devcache:unknown:item"),
+        ])
+
+        // 3. Preview validates snapshotID and returns executable item
+        let preview = try await client.call("devCache.preview", [
+            "snapshotID": .string(snapshotID2),
+            "itemIDs": .array([.string("devcache:bun:cache")]),
+        ])
+        XCTAssertEqual(preview["snapshotID"], .string(snapshotID2))
+        XCTAssertEqual(preview["executableItems"]?.array?.count, 1)
+        XCTAssertEqual(preview["blockedItems"]?.array?.count, 0)
+        XCTAssertEqual(preview["trashBytes"], .integer(128))
+
+        // Reject invalid snapshotID and unknown itemIDs on preview
+        try await client.expectError(-32602, from: "devCache.preview", [
+            "snapshotID": .string("invalid-snapshot-id"),
+            "itemIDs": .array([.string("devcache:bun:cache")]),
+        ])
+        try await client.expectError(-32602, from: "devCache.preview", [
+            "snapshotID": .string(snapshotID2),
+            "itemIDs": .array([.string("devcache:unknown:item")]),
+        ])
+
+        // 4. Execute moves bun cache to trash and refreshes latestDevCacheSnapshot
+        let executed = try await client.call("devCache.execute", [
+            "snapshotID": .string(snapshotID2),
+            "itemIDs": .array([.string("devcache:bun:cache")]),
+        ])
+        XCTAssertEqual(executed["snapshotID"], .string(snapshotID2))
+        XCTAssertEqual(executed["succeededCount"], .integer(1))
+        XCTAssertEqual(executed["blockedCount"], .integer(0))
+        XCTAssertEqual(executed["failedCount"], .integer(0))
+        XCTAssertEqual(executed["totalFreedBytes"], .integer(128))
+        let postExecuteSnapshotID = try XCTUnwrap(executed["snapshot"]?["snapshotID"]?.string)
+        XCTAssertNotEqual(postExecuteSnapshotID, snapshotID2)
+        XCTAssertFalse(fm.fileExists(atPath: bunCacheDir.path))
+        let trashedEntries = try fm.contentsOfDirectory(atPath: fixture.trash.path)
+        XCTAssertEqual(trashedEntries.count, 1)
+
+        // 5. Stale snapshotID is rejected after execute
+        try await client.expectError(-32602, from: "devCache.preview", [
+            "snapshotID": .string(snapshotID2),
+            "itemIDs": .array([.string("devcache:bun:cache")]),
+        ])
+        try await client.expectError(-32602, from: "devCache.execute", [
+            "snapshotID": .string(snapshotID2),
+            "itemIDs": .array([.string("devcache:bun:cache")]),
+        ])
+        try await client.expectError(-32602, from: "devCache.resolvePath", [
+            "snapshotID": .string(snapshotID2),
+            "itemID": .string("devcache:bun:cache"),
+        ])
+
+        // 6. History records a .devCache entry
+        let history = try await client.call("history.list")
+        let latestRecord = try XCTUnwrap(history["records"]?.array?.first)
+        XCTAssertEqual(latestRecord["kind"], .string("devCache"))
+        XCTAssertEqual(latestRecord["freedBytes"], .integer(128))
+    }
+}
+
+private final class InventoryStubLauncher: ProcessLaunching, @unchecked Sendable {
+    private let lock = NSLock()
+    private(set) var spawnedArguments: [[String]] = []
+    let outcomes: [String: ProcessRunResult]
+
+    init(outcomes: [String: ProcessRunResult]) {
+        self.outcomes = outcomes
+    }
+
+    func run(executable: URL, arguments: [String], environment: [String: String], timeout: TimeInterval, outputLimit: Int) -> ProcessRunResult? {
+        lock.lock()
+        spawnedArguments.append(arguments)
+        lock.unlock()
+        let command = arguments.last ?? ""
+        return outcomes[command] ?? ProcessRunResult(exitCode: 1)
     }
 }

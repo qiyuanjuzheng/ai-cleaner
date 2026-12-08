@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LocaleProvider } from '../i18n';
 import { DURATION, REDUCED_MOTION_FADE_MS } from '../lib/motion';
 import type { CleanupHistoryRecordDTO } from '../rpc/types';
 import { CleanupHistoryView } from './CleanupHistoryView';
@@ -169,5 +170,47 @@ describe('CleanupHistoryView row exit & trend transition motion (AICL-43)', () =
     expect(afterMetric).not.toBe(afterRange);
     expect(afterMetric).toHaveClass('motion-view-enter');
     expect(afterMetric).toHaveAttribute('data-series-key', 'days7-daily');
+  });
+
+  it('renders localized Dev Caches badge for devCache history records in zh-CN and en', () => {
+    const devCacheRecord: CleanupHistoryRecordDTO = {
+      ...makeHistoryRecord('h-devcache', 0),
+      kind: 'devCache',
+      clientBreakdown: [{ clientID: 'devcache:uv', clientName: 'uv', freedBytes: 1024 * 1024, itemCount: 1 }],
+      sampleItemNames: ['uv'],
+    };
+
+    const { unmount } = render(
+      <LocaleProvider initialPreference="zh-CN">
+        <CleanupHistoryView
+          visible
+          records={[devCacheRecord]}
+          platform="macos"
+          effectiveTheme="light"
+          onDeleteRecord={vi.fn(async () => {})}
+          onClearAll={vi.fn(async () => {})}
+        />
+      </LocaleProvider>
+    );
+
+    const zhBadge = screen.getByTestId('history-devcache-badge');
+    expect(zhBadge).toHaveTextContent('开发工具缓存');
+    unmount();
+
+    render(
+      <LocaleProvider initialPreference="en">
+        <CleanupHistoryView
+          visible
+          records={[devCacheRecord]}
+          platform="macos"
+          effectiveTheme="light"
+          onDeleteRecord={vi.fn(async () => {})}
+          onClearAll={vi.fn(async () => {})}
+        />
+      </LocaleProvider>
+    );
+
+    const enBadge = screen.getByTestId('history-devcache-badge');
+    expect(enBadge).toHaveTextContent('Dev Caches');
   });
 });

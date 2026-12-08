@@ -10,6 +10,7 @@ import Foundation
 public struct ExcludedItemMatcher: Sendable, Hashable {
     private let exactPaths: Set<String>
     private let directoryPrefixes: [String]
+    private let ancestorPaths: Set<String>
     private let caseInsensitive: Bool
 
     public var isEmpty: Bool {
@@ -26,10 +27,12 @@ public struct ExcludedItemMatcher: Sendable, Hashable {
 
         var exact: Set<String> = []
         var prefixes: Set<String> = []
+        var ancestors: Set<String> = []
 
         for raw in paths {
             for variant in Self.pathVariants(for: raw, caseInsensitive: ci) {
-                exact.insert(variant)
+                guard exact.insert(variant).inserted else { continue }
+                PlatformPath.forEachAncestor(of: variant) { ancestors.insert($0) }
                 if !PlatformPath.isRoot(variant) {
                     prefixes.insert(variant + "/")
                 }
@@ -38,6 +41,7 @@ public struct ExcludedItemMatcher: Sendable, Hashable {
 
         self.exactPaths = exact
         self.directoryPrefixes = Array(prefixes)
+        self.ancestorPaths = ancestors
     }
 
     public func isExcluded(_ url: URL) -> Bool {
@@ -46,25 +50,28 @@ public struct ExcludedItemMatcher: Sendable, Hashable {
     }
 
     public func isExcluded(path: String) -> Bool {
-        guard !exactPaths.isEmpty else { return false }
+        matches(path, includingAncestors: false)
+    }
 
+    func blocksCleanup(at url: URL, isDirectory: Bool) -> Bool {
+        matches(PlatformPath.fileSystemPath(for: url), includingAncestors: isDirectory)
+    }
+
+    private func matches(_ path: String, includingAncestors: Bool) -> Bool {
+        guard !exactPaths.isEmpty else { return false }
         let normalized = Self.normalizePath(path)
         let directKey = caseInsensitive ? normalized.lowercased() : normalized
-        if matchesDirect(directKey) {
+        if matchesDirect(directKey, includingAncestors: includingAncestors) {
             return true
         }
 
         let resolved = Self.canonicalMatchPath(normalized)
         let resolvedKey = caseInsensitive ? resolved.lowercased() : resolved
-        if resolvedKey != directKey && matchesDirect(resolvedKey) {
-            return true
-        }
-
-        return false
+        return resolvedKey != directKey && matchesDirect(resolvedKey, includingAncestors: includingAncestors)
     }
 
-    private func matchesDirect(_ candidate: String) -> Bool {
-        if exactPaths.contains(candidate) {
+    private func matchesDirect(_ candidate: String, includingAncestors: Bool) -> Bool {
+        if exactPaths.contains(candidate) || (includingAncestors && ancestorPaths.contains(candidate)) {
             return true
         }
         for prefix in directoryPrefixes where candidate.hasPrefix(prefix) {
@@ -199,16 +206,7 @@ public struct ExcludedItemStore: Sendable {
 
     /// 原子保存全部排除记录至 JSON 文件
     public func save(_ records: [ExcludedItemRecord]) throws {
-        let parent = storageURL.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
-
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        encoder.dateEncodingStrategy = .iso8601
-
-        let sorted = deduplicateAndSort(records)
-        let data = try encoder.encode(sorted)
-        try data.write(to: storageURL, options: .atomic)
+        try CoreStorageIO.writeJSON(deduplicateAndSort(records), to: storageURL)
     }
 
     private func canonicalKey(_ path: String) -> String {

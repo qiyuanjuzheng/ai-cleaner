@@ -33,6 +33,7 @@ LOGO_DIR = REPO / "apps/desktop/public/client-logos"
 LOGO_SOURCES = LOGO_DIR / "SOURCES.md"
 TS_OUTPUT = REPO / "apps/desktop/src/lib/client-branding.generated.ts"
 TS_RULES_EN_OUTPUT = REPO / "apps/desktop/src/i18n/rules.en.generated.ts"
+TS_RULES_JA_OUTPUT = REPO / "apps/desktop/src/i18n/rules.ja.generated.ts"
 INSTALL_OUTPUT = REPO / "Sources/AICleanerCore/Uninstall/EmbeddedInstallRules.swift"
 SYSTEM_TOKENS = {"custom", "tempAI", "tempUnattributed"}
 ROOTS = {
@@ -45,6 +46,33 @@ INSTALL_ROOTS = {**ROOTS, "macos": ROOTS["macos"] | {"applications"}}
 ROOT_PATTERN = re.compile(r"\{([A-Za-z]+)\}/(.+)")
 PARAMETER_PATTERN = re.compile(r"\{\{([A-Za-z][A-Za-z0-9]*)\}\}")
 CSS_ACCENT_PATTERN = re.compile(r"--client-accent-([A-Za-z0-9_-]+)\s*:")
+INVENTORY_MCP_FORMAT_EXTENSIONS = {
+    "json": (".json",),
+    "jsonc": (".json", ".jsonc"),
+    "toml": (".toml",),
+}
+INVENTORY_BLOCKED_FILENAMES = {
+    "auth.json",
+    "credentials.json",
+    "oauth_creds.json",
+    "google_accounts.json",
+    "token.json",
+    "tokens.json",
+    "secrets.json",
+    "secret.json",
+    ".env",
+    ".netrc",
+    ".npmrc",
+    ".pypirc",
+    "cookies",
+    "local state",
+    "login data",
+    "login data for account",
+    "id_rsa",
+    "id_ed25519",
+}
+INVENTORY_BLOCKED_PREFIXES = (".env.", "auth.json.")
+INVENTORY_BLOCKED_EXTENSIONS = (".db", ".sqlite", ".sqlite3", ".db-wal", ".db-shm", ".db-journal", ".env")
 
 
 def read_json(path):
@@ -171,6 +199,72 @@ def split_path(path, platform, roots=ROOTS):
     return match[1], match[2]
 
 
+def validate_inventory_entry(entry, platform):
+    path = entry["path"]
+    root, relative_path = split_path(path, platform, ROOTS)
+    if "*" in relative_path:
+        raise ValueError(f"inventory path must not contain wildcards: {path!r}")
+    last_component = relative_path.split("/")[-1].lower()
+    kind = entry["kind"]
+    if kind == "skillsRoot":
+        if last_component != "skills":
+            raise ValueError(f"inventory skillsRoot must end with 'skills': {path!r}")
+    elif kind == "mcpConfig":
+        if (
+            last_component in INVENTORY_BLOCKED_FILENAMES
+            or any(last_component.startswith(prefix) for prefix in INVENTORY_BLOCKED_PREFIXES)
+            or any(last_component.endswith(ext) for ext in INVENTORY_BLOCKED_EXTENSIONS)
+        ):
+            raise ValueError(f"inventory mcpConfig targets blocked credential/database file: {path!r}")
+        fmt = entry["format"]
+        allowed_exts = INVENTORY_MCP_FORMAT_EXTENSIONS.get(fmt, ())
+        if not any(last_component.endswith(ext) for ext in allowed_exts):
+            raise ValueError(f"inventory mcpConfig path {path!r} extension does not match format {fmt!r}")
+        for expr in entry["servers"]:
+            if expr.count("*") > 1:
+                raise ValueError(f"inventory mcpConfig servers expression allows at most one '*': {expr!r}")
+    else:
+        raise ValueError(f"unknown inventory kind: {kind!r}")
+    return root, relative_path
+
+
+def build_inventory_catalog(packs):
+    compiled = []
+    for cid, manifest, _, _ in packs:
+        inventory = manifest.get("inventory")
+        if not inventory:
+            continue
+        for platform in ROOTS:
+            entries = inventory.get(platform)
+            if not entries:
+                continue
+            for entry in entries:
+                try:
+                    root, relative_path = validate_inventory_entry(entry, platform)
+                except ValueError as error:
+                    raise ValueError(f"clients/{cid}/manifest.json: inventory.{platform}: {error}") from error
+                item = {
+                    "clientId": cid,
+                    "platform": platform,
+                    "kind": entry["kind"],
+                    "root": root,
+                    "relativePath": relative_path,
+                }
+                if entry["kind"] == "mcpConfig":
+                    item["format"] = entry["format"]
+                    item["servers"] = entry["servers"]
+                compiled.append(item)
+    for platform in ROOTS:
+        compiled.append({
+            "clientId": "agents",
+            "platform": platform,
+            "kind": "skillsRoot",
+            "root": "home",
+            "relativePath": ".agents/skills",
+        })
+    return compiled
+
+
 def compile_rule(rule, platform):
     if "path" in rule:
         paths = [rule["path"]]
@@ -239,10 +333,23 @@ def load_templates(template_validator):
         except ValidationError as error:
             location = ".".join(map(str, error.absolute_path))
             raise ValueError(f"clients/_templates.json:templates.{name}.{location}: {error.message}") from error
-    i18n_en = doc.get("i18n", {}).get("en")
+    i18n_doc = doc.get("i18n", {})
+    i18n_en = i18n_doc.get("en")
     if not isinstance(i18n_en, dict):
         raise ValueError("clients/_templates.json must declare i18n.en")
-    return templates, i18n_en
+    i18n_ja = i18n_doc.get("ja")
+    if not isinstance(i18n_ja, dict):
+        raise ValueError("clients/_templates.json must declare i18n.ja")
+    for name in i18n_ja:
+        if name not in i18n_en:
+            raise ValueError(f"clients/_templates.json has i18n.ja for unknown template {name!r}")
+    for name, tmap in i18n_en.items():
+        ja_map = i18n_ja.get(name)
+        if not isinstance(ja_map, dict) or set(ja_map) != set(tmap):
+            raise ValueError(
+                f"clients/_templates.json i18n.ja.{name} must declare the same rule suffixes as i18n.en"
+            )
+    return templates, i18n_en, i18n_ja
 
 
 def load_client_order():
@@ -307,7 +414,11 @@ def load_built_in_packs(client_pack_validator):
         if not en_path.is_file():
             raise ValueError(f"clients/{cid}: missing i18n/en.json")
         en_i18n = read_json(en_path)
-        packs.append((cid, manifest, en_i18n))
+        ja_path = pack_dir / "i18n" / "ja.json"
+        if not ja_path.is_file():
+            raise ValueError(f"clients/{cid}: missing i18n/ja.json")
+        ja_i18n = read_json(ja_path)
+        packs.append((cid, manifest, en_i18n, ja_i18n))
 
     return packs
 
@@ -317,7 +428,7 @@ def build_catalog(packs, templates):
     rule_owners = {}
     seen_rules = {platform: set() for platform in ROOTS}
 
-    for cid, manifest, _ in packs:
+    for cid, manifest, _, _ in packs:
         profile_fields = {
             "id": manifest["id"],
             "name": manifest["name"],
@@ -366,7 +477,7 @@ def build_catalog(packs, templates):
     return catalogs
 
 
-def swift_source(catalogs, packs):
+def swift_source(catalogs, packs, inventory_entries):
     lines = [
         "// Generated by scripts/generate-built-in-rules.py. Edit the client packs in clients/.",
         "",
@@ -394,19 +505,23 @@ def swift_source(catalogs, packs):
         lines.append(f'    """{delimiter}')
     protections = [
         entry
-        for _, manifest, _ in packs
+        for _, manifest, _, _ in packs
         for entry in manifest.get("clientDataProtection", [])
     ]
     lines.append('    static let clientDataProtection = #"""')
     lines.append("    [")
     lines.append(",\n".join("      " + json.dumps(entry, ensure_ascii=False, separators=(",", ":")) for entry in protections))
     lines.extend(["    ]", '    """#'])
+    lines.append('    static let inventory = #"""')
+    lines.append("    [")
+    lines.append(",\n".join("      " + json.dumps(entry, ensure_ascii=False, separators=(",", ":")) for entry in inventory_entries))
+    lines.extend(["    ]", '    """#'])
     return "\n".join([*lines, "}", ""])
 
 
 def session_adapters_swift_source(packs, catalogs):
     sources = {}
-    for client, _, _ in packs:
+    for client, _, _, _ in packs:
         source = CLIENTS_DIR / client / "SessionMetadataAdapter.swift"
         if source.is_file():
             sources[client] = (source, source.read_text(encoding="utf-8"))
@@ -421,7 +536,7 @@ def session_adapters_swift_source(packs, catalogs):
     index_adapters = set()
     directory_adapters = set()
     artifact_adapters = set()
-    for client, manifest, _ in packs:
+    for client, manifest, _, _ in packs:
         register(index_adapters, client, manifest.get("sessionIndexAdapter"))
     for profiles in catalogs.values():
         for profile in profiles:
@@ -560,7 +675,7 @@ def build_install_catalogs(packs):
             if install_owners.setdefault(identifier, owner) != owner:
                 raise ValueError(f"install id {identifier!r} is shared by more than one client")
 
-        for cid, manifest, _ in packs:
+        for cid, manifest, _, _ in packs:
             plat_entry = manifest["platforms"].get(platform)
             if plat_entry is None or "uninstall" not in plat_entry:
                 continue
@@ -622,11 +737,18 @@ def install_swift_source(catalogs):
     return "\n".join([*lines, "}", ""])
 
 
-def rules_i18n_ts_source(packs, templates, i18n_templates, catalogs, compiled_install):
+def rules_i18n_ts_source(packs, templates, i18n_templates_by_locale, catalogs, compiled_install):
+    """Resolve per-locale built-in copy from i18n bundles and emit the generated TS tables.
+
+    `i18n_templates_by_locale` maps locale -> {template: {suffix: {displayName, explanation}}}
+    (from clients/_templates.json). `packs` entries are (cid, manifest, en_i18n, <locale> i18n)
+    tuples for every shipped locale, in pack order. Every non-English locale bundle must stay
+    key-aligned with en.json (same top-level keys, same rules/installEntries ids).
+    """
     # Track template origins for expanded rule IDs across all packs & platforms.
     template_origin = {}
     expected_rules_by_client = {}
-    for cid, manifest, _ in packs:
+    for cid, manifest, _, _ in packs:
         client_rule_ids = expected_rules_by_client.setdefault(cid, set())
         for platform, plat_entry in manifest["platforms"].items():
             for entry in plat_entry["rules"]:
@@ -656,119 +778,178 @@ def rules_i18n_ts_source(packs, templates, i18n_templates, catalogs, compiled_in
                     bucket.add(entry["id"])
 
     allowed_i18n_top = {"name", "description", "protectedSummary", "rules", "installEntries"}
-    resolved_profiles = {}
-    resolved_rules = {}
-    resolved_install = {}
-    used_template_keys = set()
+    locales = list(i18n_templates_by_locale)
+    resolved_by_locale = {}
+    for locale in locales:
+        i18n_templates = i18n_templates_by_locale[locale]
+        resolved_profiles = {}
+        resolved_rules = {}
+        resolved_install = {}
+        used_template_keys = set()
 
-    for cid, _, en_bundle in packs:
-        if not isinstance(en_bundle, dict):
-            raise ValueError(f"clients/{cid}/i18n/en.json must be a JSON object")
-        unknown_top = set(en_bundle.keys()) - allowed_i18n_top
-        if unknown_top:
-            raise ValueError(
-                f"clients/{cid}/i18n/en.json has unexpected keys: " + ", ".join(sorted(unknown_top))
-            )
-
-        desc = en_bundle.get("description")
-        prot = en_bundle.get("protectedSummary")
-        if not isinstance(desc, str) or not desc.strip() or not isinstance(prot, str) or not prot.strip():
-            raise ValueError(
-                f"clients/{cid}/i18n/en.json must declare non-empty description and protectedSummary"
-            )
-        resolved_profiles[cid] = {"description": desc, "protectedSummary": prot}
-
-        i18n_rules = en_bundle.get("rules", {})
-        if not isinstance(i18n_rules, dict):
-            raise ValueError(f"clients/{cid}/i18n/en.json field 'rules' must be an object")
-
-        used_direct_rules = set()
-        missing_rules = []
-        for rid in sorted(expected_rules_by_client.get(cid, set())):
-            if rid in i18n_rules:
-                entry = i18n_rules[rid]
-                used_direct_rules.add(rid)
-            elif rid in template_origin:
-                tname, suffix = template_origin[rid]
-                entry = i18n_templates.get(tname, {}).get(suffix)
-                if entry is not None:
-                    used_template_keys.add((tname, suffix))
-            else:
-                entry = None
-
-            if entry is None:
-                missing_rules.append(rid)
-                continue
-            dn = entry.get("displayName") if isinstance(entry, dict) else None
-            exp = entry.get("explanation") if isinstance(entry, dict) else None
-            if not isinstance(dn, str) or not dn.strip() or not isinstance(exp, str) or not exp.strip():
+        # Pack tuples are (cid, manifest, en_i18n, ja_i18n, ...): en sits at
+        # position 2 and each further locale follows in `locales` order.
+        bundle_index = 2 + locales.index(locale)
+        for pack in packs:
+            cid = pack[0]
+            bundle = pack[bundle_index]
+            if not isinstance(bundle, dict):
+                raise ValueError(f"clients/{cid}/i18n/{locale}.json must be a JSON object")
+            unknown_top = set(bundle.keys()) - allowed_i18n_top
+            if unknown_top:
                 raise ValueError(
-                    f"clients/{cid}/i18n/en.json rule {rid!r} must have non-empty displayName and explanation"
+                    f"clients/{cid}/i18n/{locale}.json has unexpected keys: " + ", ".join(sorted(unknown_top))
                 )
-            resolved_rules[rid] = {"displayName": dn, "explanation": exp}
 
-        if missing_rules:
-            raise ValueError(
-                f"clients/{cid}/i18n/en.json missing {len(missing_rules)} rules: " + ", ".join(missing_rules[:10])
-            )
-        orphan_rules = sorted(set(i18n_rules) - used_direct_rules)
-        if orphan_rules:
-            raise ValueError(
-                f"clients/{cid}/i18n/en.json has unused rules: " + ", ".join(orphan_rules[:10])
-            )
+            desc = bundle.get("description")
+            prot = bundle.get("protectedSummary")
+            if not isinstance(desc, str) or not desc.strip() or not isinstance(prot, str) or not prot.strip():
+                raise ValueError(
+                    f"clients/{cid}/i18n/{locale}.json must declare non-empty description and protectedSummary"
+                )
+            resolved_profiles[cid] = {"description": desc, "protectedSummary": prot}
 
-        i18n_install = en_bundle.get("installEntries", {})
-        if not isinstance(i18n_install, dict):
-            raise ValueError(f"clients/{cid}/i18n/en.json field 'installEntries' must be an object")
-        expected_install = expected_install_by_client.get(cid, set())
-        missing_install = sorted(expected_install - set(i18n_install))
-        if missing_install:
-            raise ValueError(
-                f"clients/{cid}/i18n/en.json missing {len(missing_install)} installEntries: "
-                + ", ".join(missing_install[:10])
-            )
-        orphan_install = sorted(set(i18n_install) - expected_install)
-        if orphan_install:
-            raise ValueError(
-                f"clients/{cid}/i18n/en.json has unused installEntries: " + ", ".join(orphan_install[:10])
-            )
-        for eid in sorted(expected_install):
-            val = i18n_install[eid]
-            if not isinstance(val, str) or not val.strip():
-                raise ValueError(f"clients/{cid}/i18n/en.json installEntries[{eid!r}] must be a non-empty string")
-            resolved_install[eid] = val
+            i18n_rules = bundle.get("rules", {})
+            if not isinstance(i18n_rules, dict):
+                raise ValueError(f"clients/{cid}/i18n/{locale}.json field 'rules' must be an object")
 
-    for tname, tmap in i18n_templates.items():
-        if not isinstance(tmap, dict):
-            raise ValueError(f"clients/_templates.json i18n.en.{tname!r} must be an object")
-        for suffix in sorted(tmap):
-            if (tname, suffix) not in used_template_keys:
-                raise ValueError(f"clients/_templates.json has unused template rule i18n {tname}:{suffix}")
+            used_direct_rules = set()
+            missing_rules = []
+            for rid in sorted(expected_rules_by_client.get(cid, set())):
+                if rid in i18n_rules:
+                    entry = i18n_rules[rid]
+                    used_direct_rules.add(rid)
+                elif rid in template_origin:
+                    tname, suffix = template_origin[rid]
+                    entry = i18n_templates.get(tname, {}).get(suffix)
+                    if entry is not None:
+                        used_template_keys.add((tname, suffix))
+                else:
+                    entry = None
+
+                if entry is None:
+                    missing_rules.append(rid)
+                    continue
+                dn = entry.get("displayName") if isinstance(entry, dict) else None
+                exp = entry.get("explanation") if isinstance(entry, dict) else None
+                if not isinstance(dn, str) or not dn.strip() or not isinstance(exp, str) or not exp.strip():
+                    raise ValueError(
+                        f"clients/{cid}/i18n/{locale}.json rule {rid!r} must have non-empty displayName and explanation"
+                    )
+                resolved_rules[rid] = {"displayName": dn, "explanation": exp}
+
+            if missing_rules:
+                raise ValueError(
+                    f"clients/{cid}/i18n/{locale}.json missing {len(missing_rules)} rules: " + ", ".join(missing_rules[:10])
+                )
+            orphan_rules = sorted(set(i18n_rules) - used_direct_rules)
+            if orphan_rules:
+                raise ValueError(
+                    f"clients/{cid}/i18n/{locale}.json has unused rules: " + ", ".join(orphan_rules[:10])
+                )
+
+            i18n_install = bundle.get("installEntries", {})
+            if not isinstance(i18n_install, dict):
+                raise ValueError(f"clients/{cid}/i18n/{locale}.json field 'installEntries' must be an object")
+            expected_install = expected_install_by_client.get(cid, set())
+            missing_install = sorted(expected_install - set(i18n_install))
+            if missing_install:
+                raise ValueError(
+                    f"clients/{cid}/i18n/{locale}.json missing {len(missing_install)} installEntries: "
+                    + ", ".join(missing_install[:10])
+                )
+            orphan_install = sorted(set(i18n_install) - expected_install)
+            if orphan_install:
+                raise ValueError(
+                    f"clients/{cid}/i18n/{locale}.json has unused installEntries: " + ", ".join(orphan_install[:10])
+                )
+            for eid in sorted(expected_install):
+                val = i18n_install[eid]
+                if not isinstance(val, str) or not val.strip():
+                    raise ValueError(f"clients/{cid}/i18n/{locale}.json installEntries[{eid!r}] must be a non-empty string")
+                resolved_install[eid] = val
+
+        # Non-English bundles must stay key-aligned with en.json so the fallback
+        # chain never serves a half-translated pack.
+        if locale != "en":
+            for pack in packs:
+                cid = pack[0]
+                en_bundle = pack[2]
+                bundle = pack[bundle_index]
+                if set(bundle.keys()) != set(en_bundle.keys()):
+                    raise ValueError(
+                        f"clients/{cid}/i18n/{locale}.json top-level keys must match en.json "
+                        f"(missing: {', '.join(sorted(set(en_bundle) - set(bundle))[:10]) or 'none'}; "
+                        f"extra: {', '.join(sorted(set(bundle) - set(en_bundle))[:10]) or 'none'})"
+                    )
+                en_rules = en_bundle.get("rules", {})
+                bundle_rules = bundle.get("rules", {})
+                if set(bundle_rules) != set(en_rules):
+                    raise ValueError(
+                        f"clients/{cid}/i18n/{locale}.json rules keys must match en.json "
+                        f"(missing: {', '.join(sorted(set(en_rules) - set(bundle_rules))[:10]) or 'none'}; "
+                        f"extra: {', '.join(sorted(set(bundle_rules) - set(en_rules))[:10]) or 'none'})"
+                    )
+                en_install = en_bundle.get("installEntries", {})
+                bundle_install = bundle.get("installEntries", {})
+                if set(bundle_install) != set(en_install):
+                    raise ValueError(
+                        f"clients/{cid}/i18n/{locale}.json installEntries keys must match en.json "
+                        f"(missing: {', '.join(sorted(set(en_install) - set(bundle_install))[:10]) or 'none'}; "
+                        f"extra: {', '.join(sorted(set(bundle_install) - set(en_install))[:10]) or 'none'})"
+                    )
+
+        for tname, tmap in i18n_templates.items():
+            if not isinstance(tmap, dict):
+                raise ValueError(f"clients/_templates.json i18n.{locale}.{tname!r} must be an object")
+            for suffix in sorted(tmap):
+                if (tname, suffix) not in used_template_keys:
+                    raise ValueError(
+                        f"clients/_templates.json has unused template rule i18n {locale}:{tname}:{suffix}"
+                    )
+
+        resolved_by_locale[locale] = (resolved_profiles, resolved_rules, resolved_install)
 
     def encode_map(mapping):
         sorted_mapping = {key: mapping[key] for key in sorted(mapping)}
         return json.dumps(sorted_mapping, ensure_ascii=False, indent=2)
 
-    return "\n".join([
-        "// Generated by scripts/generate-built-in-rules.py. Edit clients/<id>/i18n/en.json and clients/_templates.json.",
-        "",
-        "export interface LocalizedProfileCopy {",
-        "  readonly description: string;",
-        "  readonly protectedSummary: string;",
-        "}",
-        "",
-        "export interface LocalizedRuleCopy {",
-        "  readonly displayName: string;",
-        "  readonly explanation: string;",
-        "}",
-        "",
-        f"export const EN_PROFILE_COPY: Readonly<Record<string, LocalizedProfileCopy>> = {encode_map(resolved_profiles)};",
-        "",
-        f"export const EN_RULE_COPY: Readonly<Record<string, LocalizedRuleCopy>> = {encode_map(resolved_rules)};",
-        "",
-        f"export const EN_INSTALL_ENTRY_NAMES: Readonly<Record<string, string>> = {encode_map(resolved_install)};",
-        "",
-    ])
+    sources = {}
+    for locale in locales:
+        resolved_profiles, resolved_rules, resolved_install = resolved_by_locale[locale]
+        const_prefix = locale.upper().replace("-", "_")
+        header = [
+            f"// Generated by scripts/generate-built-in-rules.py. Edit clients/<id>/i18n/{locale}.json and clients/_templates.json.",
+            "",
+        ]
+        if locale == "en":
+            body = [
+                "export interface LocalizedProfileCopy {",
+                "  readonly description: string;",
+                "  readonly protectedSummary: string;",
+                "}",
+                "",
+                "export interface LocalizedRuleCopy {",
+                "  readonly displayName: string;",
+                "  readonly explanation: string;",
+                "}",
+                "",
+            ]
+        else:
+            body = [
+                "import type { LocalizedProfileCopy, LocalizedRuleCopy } from './rules.en.generated';",
+                "",
+            ]
+        tail = [
+            f"export const {const_prefix}_PROFILE_COPY: Readonly<Record<string, LocalizedProfileCopy>> = {encode_map(resolved_profiles)};",
+            "",
+            f"export const {const_prefix}_RULE_COPY: Readonly<Record<string, LocalizedRuleCopy>> = {encode_map(resolved_rules)};",
+            "",
+            f"export const {const_prefix}_INSTALL_ENTRY_NAMES: Readonly<Record<string, string>> = {encode_map(resolved_install)};",
+            "",
+        ]
+        sources[locale] = "\n".join([*header, *body, *tail])
+    return sources
 
 
 def main():
@@ -777,16 +958,21 @@ def main():
     args = parser.parse_args()
     try:
         client_pack_validator, template_validator = build_schema_validators()
-        templates, i18n_templates = load_templates(template_validator)
+        templates, i18n_templates_en, i18n_templates_ja = load_templates(template_validator)
         packs = load_built_in_packs(client_pack_validator)
         catalogs = build_catalog(packs, templates)
+        inventory_entries = build_inventory_catalog(packs)
         tokens = client_token_map(catalogs)
         compiled_install = build_install_catalogs(packs)
+        rules_sources = rules_i18n_ts_source(
+            packs, templates, {"en": i18n_templates_en, "ja": i18n_templates_ja}, catalogs, compiled_install
+        )
         outputs = {
-            OUTPUT: swift_source(catalogs, packs),
+            OUTPUT: swift_source(catalogs, packs, inventory_entries),
             SESSION_ADAPTERS_OUTPUT: session_adapters_swift_source(packs, catalogs),
             TS_OUTPUT: ts_source(tokens, css_accent_tokens(tokens), logo_specs(tokens)),
-            TS_RULES_EN_OUTPUT: rules_i18n_ts_source(packs, templates, i18n_templates, catalogs, compiled_install),
+            TS_RULES_EN_OUTPUT: rules_sources["en"],
+            TS_RULES_JA_OUTPUT: rules_sources["ja"],
             INSTALL_OUTPUT: install_swift_source(compiled_install),
         }
         if args.check:

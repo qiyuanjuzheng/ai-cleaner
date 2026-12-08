@@ -997,7 +997,7 @@ const ScanItemRow = memo(function ScanItemRow({
         <button
           type="button"
           className="row-action-btn"
-          title={`${revealActionTitle(platform, locale)}${locale === 'zh-CN' ? '：' : ': '}${abbrPath}`}
+          title={`${revealActionTitle(platform, locale)}${locale === 'zh-CN' || locale === 'ja' ? '：' : ': '}${abbrPath}`}
           aria-label={revealActionTitle(platform, locale)}
           onClick={() => onRevealItem(item)}
           data-testid="item-reveal-btn"

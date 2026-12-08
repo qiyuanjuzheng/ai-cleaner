@@ -15,7 +15,10 @@ export {
   type LocaleProviderProps,
 } from './localeController';
 export {
+  localizeBuiltinRuleName,
   localizeClientName,
+  localizeDevCacheStatusReason,
+  localizeDevCacheSubLabel,
   localizeError,
   localizeFailureReason,
   localizeItem,

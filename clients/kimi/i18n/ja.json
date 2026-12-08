@@ -1,0 +1,27 @@
+{
+  "description": "Moonshot AI のデスクトップクライアント Kimi のキャッシュと実行ログ",
+  "protectedSummary": "保護対象：Cookies、Local Storage、Session Storage、ユーザー設定",
+  "rules": {
+    "kimi-sys-cache": {
+      "displayName": "Kimi システムキャッシュ",
+      "explanation": "macOS Caches 配下の Kimi キャッシュ。クリーンアップ推奨。"
+    },
+    "kimi-sys-logs": {
+      "displayName": "Kimi 実行ログ",
+      "explanation": "Kimi クライアントの診断ログ。クリーンアップ推奨。"
+    },
+    "kimi-protected-storage": {
+      "displayName": "サインインと Local Storage (Local Storage)",
+      "explanation": "アカウントのサインインとローカル状態。ロックされ保護されています。"
+    }
+  },
+  "installEntries": {
+    "kimi-app": "Kimi",
+    "kimi-prefs": "環境設定 (plist)",
+    "kimi-saved-state": "ウィンドウ状態の保存データ",
+    "kimi-http-storage": "HTTP Storage",
+    "kimi-app-support": "Kimi アプリデータ",
+    "win-kimi-app": "Kimi",
+    "win-kimi-appdata": "Kimi アプリデータ"
+  }
+}

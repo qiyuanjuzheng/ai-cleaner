@@ -1,4 +1,4 @@
-import AICleanerCore
+@testable import AICleanerCore
 import Foundation
 import XCTest
 
@@ -67,35 +67,6 @@ final class ScanEngineTests: XCTestCase {
         XCTAssertEqual(afterDate?.timeIntervalSince1970 ?? 0, fixedDate.timeIntervalSince1970, accuracy: 1.0)
     }
 
-    func testScanIncludesCustomDirectoriesAndFiltersSensitiveChildren() throws {
-        let customDir = try sandbox.createDirectory(relativeToHome: "my-ai-exports")
-        try sandbox.createFile(relativeToHome: "my-ai-exports/temp-preview.png", byteCount: 3_000)
-        try sandbox.createFile(relativeToHome: "my-ai-exports/secret_api_key.txt", byteCount: 120)
-        try sandbox.createFile(relativeToHome: "my-ai-exports/records.sqlite", byteCount: 4_000)
-
-        let emptyCustomDir = try sandbox.createDirectory(relativeToHome: "my-empty-scratch")
-
-        let customList = [
-            CustomScanDirectory(displayName: "AI 临时导出", path: customDir.path, category: .temporary, mode: .children),
-            CustomScanDirectory(displayName: "空草稿目录", path: emptyCustomDir.path, category: .custom, mode: .children)
-        ]
-
-        let engine = ScanEngine(homeDirectory: sandbox.homeURL, builtInProfiles: BuiltInClientRules.allProfiles)
-        let report = engine.scan(customDirectories: customList)
-
-        XCTAssertEqual(report.clientSummaries.count, 2)
-
-        let exportsSummary = try XCTUnwrap(report.clientSummaries.first(where: { $0.profile.name == "AI 临时导出" }))
-        XCTAssertEqual(exportsSummary.items.count, 1)
-        XCTAssertEqual(exportsSummary.items.first?.fileName, "temp-preview.png")
-        XCTAssertEqual(exportsSummary.totalSizeBytes, 3_000)
-        XCTAssertEqual(exportsSummary.skippedProtectedCount, 2)
-
-        // 空自定义目录依然保留在侧边栏分组中以便用户查看与移除
-        let emptySummary = try XCTUnwrap(report.clientSummaries.first(where: { $0.profile.name == "空草稿目录" }))
-        XCTAssertTrue(emptySummary.items.isEmpty)
-    }
-
     func testPrecomputedSummaryAndReportTotalsMatchItemBreakdown() throws {
         // 混合建议清理（缓存）、按需清理（近期会话）与受保护数据（skills），验证 O(1) 预计算汇总与明细完全一致
         try sandbox.createFile(relativeToHome: ".claude/paste-cache/c1.txt", byteCount: 1_500)
@@ -125,5 +96,73 @@ final class ScanEngineTests: XCTestCase {
         XCTAssertEqual(report.totalRecommendedCount, 2)
         XCTAssertEqual(report.totalReviewSuggestedCount, 1)
         XCTAssertEqual(report.totalProtectedItemCount, 1)
+    }
+
+    /// 「不建议清理」条目在扫描时只需遍历一次：体积、安全判定与 TOCTOU 快照必须来自同一次遍历，
+    /// 不能先 `sizer.inspect` 再 `validateTargetRecursively` 把整棵树重走一遍。
+    func testProtectedRuleDescendantsAreVisitedOnlyOncePerScan() throws {
+        let fileCount = 40
+        for index in 0..<fileCount {
+            try sandbox.createFile(relativeToHome: ".claude/skills/skill-\(index)/SKILL.md", byteCount: 64)
+        }
+        let counter = IdentityReadCounter()
+        let platform = counter.platform(homeDirectory: sandbox.homeURL)
+        let engine = ScanEngine(homeDirectory: sandbox.homeURL,
+                                builtInProfiles: [BuiltInClientRules.profile(forID: "claude-code")],
+                                systemTempRoot: nil, platform: platform)
+        let report = engine.scan()
+
+        let protectedItems = report.clientSummaries.first?.protectedItems ?? []
+        XCTAssertEqual(protectedItems.count, 1, "skills 目录应作为单个受保护条目展示")
+        XCTAssertEqual(protectedItems.first?.fileCount, fileCount)
+        XCTAssertNil(protectedItems.first?.hardProtectionReason)
+
+        XCTAssertNotNil(protectedItems.first?.cleanupSnapshot)
+        let reads = counter.descendantReads(under: sandbox.homeURL.appendingPathComponent(".claude/skills"))
+        XCTAssertEqual(reads.count, fileCount * 2)
+        XCTAssertTrue(reads.values.allSatisfy { $0 == 1 }, "Unexpected descendant identity read counts: \(reads)")
+    }
+
+    func testProtectedRuleDisplaysNestedMountWithoutSizingItsContents() throws {
+        try sandbox.createFile(relativeToHome: ".claude/skills/mounted/SKILL.md", byteCount: 64)
+        let contentsRead = CoreLock(initialState: false)
+        let platform = SandboxPlatformAdapter(
+            wrapping: HostPlatformAdapter.shared, platform: .linux, homeDirectory: sandbox.homeURL,
+            identityOverride: { url in
+                if url.lastPathComponent == "SKILL.md" { contentsRead.withLock { $0 = true } }
+                guard url.lastPathComponent == "mounted" else { return nil }
+                let real = try HostPlatformAdapter.shared.identity(at: url)
+                return FileIdentity(
+                    kind: real.kind, owner: real.owner, volumeID: real.volumeID &+ 1, fileID: real.fileID,
+                    fileIDHigh: real.fileIDHigh, size: real.size, modifiedTimestamp: real.modifiedTimestamp,
+                    changedTimestamp: real.changedTimestamp, createdTimestamp: real.createdTimestamp,
+                    isHiddenOrSystem: real.isHiddenOrSystem, linkCount: real.linkCount
+                )
+            }
+        )
+        let engine = ScanEngine(homeDirectory: sandbox.homeURL,
+                                builtInProfiles: [BuiltInClientRules.profile(forID: "claude-code")],
+                                systemTempRoot: nil, platform: platform)
+        let item = try XCTUnwrap(engine.scan().clientSummaries.first?.protectedItems.first)
+        XCTAssertEqual(item.hardProtectionMessage?.key, "safety.dirContainsMount")
+        XCTAssertNil(item.cleanupSnapshot)
+        XCTAssertFalse(contentsRead.withLock { $0 })
+    }
+
+}
+
+struct IdentityReadCounter: Sendable {
+    private let counts = CoreLock(initialState: [String: Int]())
+
+    func platform(homeDirectory: URL) -> SandboxPlatformAdapter {
+        SandboxPlatformAdapter(wrapping: HostPlatformAdapter.shared, homeDirectory: homeDirectory, identityOverride: { url in
+            counts.withLock { $0[PlatformPath.normalize(url), default: 0] += 1 }
+            return nil
+        })
+    }
+
+    func descendantReads(under url: URL) -> [String: Int] {
+        let prefix = PlatformPath.normalize(url) + "/"
+        return counts.withLock { $0.filter { $0.key.hasPrefix(prefix) } }
     }
 }

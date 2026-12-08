@@ -2,7 +2,7 @@ name: Core tests
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - '.github/workflows/core-tests.yml'
       - 'Package.swift'
@@ -16,7 +16,7 @@ on:
       - 'apps/desktop/src/i18n/rules.en.generated.ts'
       - 'apps/desktop/public/client-logos/**'
   push:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - '.github/workflows/core-tests.yml'
       - 'Package.swift'

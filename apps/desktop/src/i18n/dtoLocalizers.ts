@@ -2,13 +2,16 @@ import { CoreRpcError } from '../rpc/client';
 import {
   OTHER_AI_TEMP_CLIENT_ID,
   GENERIC_WORKTREES_CLIENT_ID,
+  INVENTORY_CLIENT_ID,
+  SHARED_SKILLS_LIBRARY_CLIENT_ID,
   UNATTRIBUTED_TEMP_CLIENT_ID,
   type CleanableItemDTO,
   type CleanupFailureDTO,
   type InstalledPluginDTO,
+  type MCPServerDTO,
   type PluginLocaleRuleCopyDTO,
+  type RejectedInventorySourceDTO,
   type ResolvedLocale,
-  type ScanCategory,
   type UninstallBlockerDTO,
   type UninstallEntryDTO,
   type UninstallFailureDTO,
@@ -17,7 +20,18 @@ import {
   type UninstallSkippedEntryDTO,
 } from '../rpc/types';
 import type { MessageKey } from './messages/zh-CN';
-import { EN_INSTALL_ENTRY_NAMES, EN_PROFILE_COPY, EN_RULE_COPY } from './rules.en.generated';
+import {
+  EN_INSTALL_ENTRY_NAMES,
+  EN_PROFILE_COPY,
+  EN_RULE_COPY,
+  type LocalizedProfileCopy,
+  type LocalizedRuleCopy,
+} from './rules.en.generated';
+import {
+  JA_INSTALL_ENTRY_NAMES,
+  JA_PROFILE_COPY,
+  JA_RULE_COPY,
+} from './rules.ja.generated';
 import type { Translator } from './translator';
 
 interface PluginLocaleOverlay {
@@ -26,6 +40,105 @@ interface PluginLocaleOverlay {
   readonly profileProtectedSummaries: Map<string, string>;
   readonly rules: Map<string, PluginLocaleRuleCopyDTO>;
   readonly installEntries: Map<string, string>;
+}
+
+/**
+ * Per-locale built-in copy tables generated from `clients/<id>/i18n/<locale>.json`
+ * (see scripts/generate-built-in-rules.py). A new locale registers its generated
+ * table here without touching the resolution logic below.
+ */
+interface BuiltinLocaleCopy {
+  readonly rules: Readonly<Record<string, LocalizedRuleCopy>>;
+  readonly profiles: Readonly<Record<string, LocalizedProfileCopy>>;
+  readonly installEntryNames: Readonly<Record<string, string>>;
+}
+
+const BUILTIN_COPY_BY_LOCALE: Partial<Record<ResolvedLocale, BuiltinLocaleCopy>> = {
+  en: {
+    rules: EN_RULE_COPY,
+    profiles: EN_PROFILE_COPY,
+    installEntryNames: EN_INSTALL_ENTRY_NAMES,
+  },
+  ja: {
+    rules: JA_RULE_COPY,
+    profiles: JA_PROFILE_COPY,
+    installEntryNames: JA_INSTALL_ENTRY_NAMES,
+  },
+};
+
+/** Second copy source for locales without their own table entry. */
+const EN_FALLBACK_LOCALE: ResolvedLocale = 'en';
+/**
+ * DTO-embedded copy is authored in Chinese: for zh-CN the raw DTO text already is the
+ * zh copy, so resolution stops at the baseline instead of falling through to English.
+ */
+const DTO_BASELINE_LOCALE: ResolvedLocale = 'zh-CN';
+
+function isDtoBaselineLocale(locale: ResolvedLocale): boolean {
+  return locale === DTO_BASELINE_LOCALE;
+}
+
+/**
+ * Copy sources (built-in tables and runtime plugin overlays) tried in order for
+ * `locale`: zh-CN stops at the baseline (raw DTO text is its copy), any other
+ * non-English locale falls back to the English source before the DTO baseline.
+ */
+function copySourceLocales(locale: ResolvedLocale): readonly ResolvedLocale[] {
+  if (isDtoBaselineLocale(locale)) return [locale];
+  return locale === EN_FALLBACK_LOCALE ? [locale] : [locale, EN_FALLBACK_LOCALE];
+}
+
+/** Rule IDs covered by any generated built-in table; their copy never comes from overlays. */
+const BUILTIN_RULE_IDS: ReadonlySet<string> = new Set(
+  Object.values(BUILTIN_COPY_BY_LOCALE).flatMap((tables) => Object.keys(tables.rules))
+);
+
+function builtinRuleCopy(ruleId: string, locale: ResolvedLocale): LocalizedRuleCopy | undefined {
+  for (const sourceLocale of copySourceLocales(locale)) {
+    const copy = BUILTIN_COPY_BY_LOCALE[sourceLocale]?.rules[ruleId];
+    if (copy) return copy;
+  }
+  return undefined;
+}
+
+function builtinProfileCopy(
+  profileId: string,
+  locale: ResolvedLocale
+): LocalizedProfileCopy | undefined {
+  for (const sourceLocale of copySourceLocales(locale)) {
+    const copy = BUILTIN_COPY_BY_LOCALE[sourceLocale]?.profiles[profileId];
+    if (copy) return copy;
+  }
+  return undefined;
+}
+
+function builtinInstallEntryName(entryId: string, locale: ResolvedLocale): string | undefined {
+  for (const sourceLocale of copySourceLocales(locale)) {
+    const name = BUILTIN_COPY_BY_LOCALE[sourceLocale]?.installEntryNames[entryId];
+    if (name !== undefined) return name;
+  }
+  return undefined;
+}
+
+/** Built-in rule display name for `locale` (per-locale table → en → caller fallback). */
+export function localizeBuiltinRuleName(
+  ruleId: string,
+  fallback: string,
+  locale: ResolvedLocale
+): string {
+  return builtinRuleCopy(ruleId, locale)?.displayName ?? fallback;
+}
+
+/** Runtime plugin overlay copy for `locale`, falling back to the English overlay. */
+function overlayRuleCopy(
+  ruleId: string,
+  locale: ResolvedLocale
+): PluginLocaleRuleCopyDTO | undefined {
+  for (const sourceLocale of copySourceLocales(locale)) {
+    const copy = pluginLocaleCatalog.get(sourceLocale)?.rules.get(ruleId);
+    if (copy) return copy;
+  }
+  return undefined;
 }
 
 let pluginLocaleCatalog = new Map<string, PluginLocaleOverlay>();
@@ -92,33 +205,34 @@ export function setPluginLocaleCatalog(plugins: readonly InstalledPluginDTO[]): 
   pluginLocaleCatalog = next;
 }
 
-const CATEGORY_SAFETY_KEY: Record<ScanCategory, MessageKey> = {
-  sessions: 'category.safety.sessions',
-  cache: 'category.safety.cache',
-  temporary: 'category.safety.temporary',
-  logs: 'category.safety.logs',
-  custom: 'category.safety.custom',
-  protectedData: 'category.safety.protectedData',
-};
-
 export function localizeClientName(
   clientId: string,
   fallbackName: string,
   t: Translator<MessageKey>['t'],
-  locale?: ResolvedLocale
+  locale: ResolvedLocale
 ): string {
   if (clientId === GENERIC_WORKTREES_CLIENT_ID) return t('worktrees.generic');
+  if (clientId === SHARED_SKILLS_LIBRARY_CLIENT_ID) {
+    return t('inventory.sharedLibrary');
+  }
+  if (clientId === INVENTORY_CLIENT_ID) {
+    return t('inventory.title');
+  }
   if (clientId === OTHER_AI_TEMP_CLIENT_ID) {
     return t('client.otherAiTemp');
   }
   if (clientId === UNATTRIBUTED_TEMP_CLIENT_ID) {
     return t('client.unattributedTemp');
   }
+  // Built-in client names ship inside the DTO (zh baseline); overlays only cover plugins.
   if (hasOwn(EN_PROFILE_COPY, clientId)) {
     return fallbackName;
   }
-  const resolvedLocale: ResolvedLocale = locale ?? (t('common.all') === 'All' ? 'en' : 'zh-CN');
-  return pluginLocaleCatalog.get(resolvedLocale)?.clientNames.get(clientId) ?? fallbackName;
+  for (const sourceLocale of copySourceLocales(locale)) {
+    const name = pluginLocaleCatalog.get(sourceLocale)?.clientNames.get(clientId);
+    if (name) return name;
+  }
+  return fallbackName;
 }
 
 export function localizeProfileDescription(
@@ -127,9 +241,13 @@ export function localizeProfileDescription(
   locale: ResolvedLocale
 ): string {
   if (hasOwn(EN_PROFILE_COPY, profileId)) {
-    return locale === 'en' ? EN_PROFILE_COPY[profileId].description : fallback;
+    return builtinProfileCopy(profileId, locale)?.description ?? fallback;
   }
-  return pluginLocaleCatalog.get(locale)?.profileDescriptions.get(profileId) ?? fallback;
+  for (const sourceLocale of copySourceLocales(locale)) {
+    const description = pluginLocaleCatalog.get(sourceLocale)?.profileDescriptions.get(profileId);
+    if (description) return description;
+  }
+  return fallback;
 }
 
 export function localizeProfileProtectedSummary(
@@ -138,9 +256,13 @@ export function localizeProfileProtectedSummary(
   locale: ResolvedLocale
 ): string {
   if (hasOwn(EN_PROFILE_COPY, profileId)) {
-    return locale === 'en' ? EN_PROFILE_COPY[profileId].protectedSummary : fallback;
+    return builtinProfileCopy(profileId, locale)?.protectedSummary ?? fallback;
   }
-  return pluginLocaleCatalog.get(locale)?.profileProtectedSummaries.get(profileId) ?? fallback;
+  for (const sourceLocale of copySourceLocales(locale)) {
+    const summary = pluginLocaleCatalog.get(sourceLocale)?.profileProtectedSummaries.get(profileId);
+    if (summary) return summary;
+  }
+  return fallback;
 }
 
 export interface LocalizedItemFields {
@@ -159,54 +281,25 @@ export function localizeItem(
   const { locale, t, resolveLocalizedMessage } = translator;
   const clientName = localizeClientName(item.clientId, item.clientName, t, locale);
   const isRepoWorktree = item.sourceBadgeKey === 'repoWorktree' || item.sourceBadge === '仓库内 Worktree';
+  // The baseline locale keeps the raw DTO text verbatim: structured messages resolve to
+  // catalog wording that may differ from the shipped zh copy, and the custom-category
+  // default only exists for locales that actually resolve copy.
+  const resolveStructured = !isDtoBaselineLocale(locale);
 
-  if (locale === 'zh-CN') {
-    const pluginRuleCopy = !hasOwn(EN_RULE_COPY, item.ruleId)
-      ? pluginLocaleCatalog.get('zh-CN')?.rules.get(item.ruleId)
-      : undefined;
-
-    let displayName = item.displayName;
-    if (
-      !item.displayNameMessage &&
-      pluginRuleCopy?.displayName &&
-      !item.isCustom &&
-      item.category !== 'sessions' &&
-      item.displayName !== item.fileName
-    ) {
-      displayName = pluginRuleCopy.displayName;
-    }
-
-    let preferredTitle = item.preferredTitle;
-    if (!item.preferredTitleMessage && !item.sessionTitle && item.preferredTitle === item.displayName) {
-      preferredTitle = displayName;
-    }
-
-    let safetyNote = item.safetyNote;
-    if (!item.hardProtectionReason && !item.safetyNoteMessage && pluginRuleCopy?.explanation) {
-      safetyNote = pluginRuleCopy.explanation;
-    }
-
-    return {
-      displayName,
-      preferredTitle,
-      safetyNote,
-      hardProtectionReason: item.hardProtectionReason,
-      sourceBadge: isRepoWorktree ? t('items.badge.repoWorktree') : item.sourceBadge,
-      clientName,
-    };
-  }
-
-  const ruleCopy: PluginLocaleRuleCopyDTO | undefined = hasOwn(EN_RULE_COPY, item.ruleId)
-    ? EN_RULE_COPY[item.ruleId]
-    : pluginLocaleCatalog.get('en')?.rules.get(item.ruleId);
+  // Built-in static catalogs always take priority over runtime plugin overlays;
+  // for the baseline locale built-in copy IS the raw DTO text (no table entry).
+  const ruleCopy: PluginLocaleRuleCopyDTO | undefined = BUILTIN_RULE_IDS.has(item.ruleId)
+    ? builtinRuleCopy(item.ruleId, locale)
+    : overlayRuleCopy(item.ruleId, locale);
 
   // Display name: structured message > built-in/plugin rule match (when item name equals rule name / directory mode) > raw
   let displayName = item.displayName;
   if (item.displayNameMessage) {
-    displayName = resolveLocalizedMessage(item.displayNameMessage, item.displayName);
+    if (resolveStructured) {
+      displayName = resolveLocalizedMessage(item.displayNameMessage, item.displayName);
+    }
   } else if (
     ruleCopy?.displayName &&
-    !item.isCustom &&
     item.category !== 'sessions' &&
     item.displayName !== item.fileName
   ) {
@@ -216,31 +309,38 @@ export function localizeItem(
   // Preferred title: structured message > sessionTitle > localized displayName > raw
   let preferredTitle = item.preferredTitle;
   if (item.preferredTitleMessage) {
-    preferredTitle = resolveLocalizedMessage(item.preferredTitleMessage, item.preferredTitle);
+    if (resolveStructured) {
+      preferredTitle = resolveLocalizedMessage(item.preferredTitleMessage, item.preferredTitle);
+    }
   } else if (!item.sessionTitle && item.preferredTitle === item.displayName) {
     preferredTitle = displayName;
   }
 
   // Hard protection reason
   const hardProtectionReason = item.hardProtectionReason
-    ? resolveLocalizedMessage(item.hardProtectionMessage, item.hardProtectionReason)
+    ? resolveStructured
+      ? resolveLocalizedMessage(item.hardProtectionMessage, item.hardProtectionReason)
+      : item.hardProtectionReason
     : undefined;
 
-  // Safety note: hardProtection > structured safetyNoteMessage > built-in/plugin rule explanation > custom category default > raw
+  // Safety note: hardProtection (resolved) > structured safetyNoteMessage > built-in/plugin rule explanation > raw.
+  // The baseline locale never substitutes copy for hard protection: it keeps the raw DTO note.
   let safetyNote: string;
-  if (hardProtectionReason) {
+  if (hardProtectionReason && resolveStructured) {
     safetyNote = hardProtectionReason;
+  } else if (hardProtectionReason) {
+    safetyNote = item.safetyNote;
   } else if (item.safetyNoteMessage) {
-    safetyNote = resolveLocalizedMessage(item.safetyNoteMessage, item.safetyNote);
+    safetyNote = resolveStructured
+      ? resolveLocalizedMessage(item.safetyNoteMessage, item.safetyNote)
+      : item.safetyNote;
   } else if (ruleCopy?.explanation) {
     safetyNote = ruleCopy.explanation;
-  } else if (item.isCustom) {
-    safetyNote = t(CATEGORY_SAFETY_KEY[item.category]);
   } else {
     safetyNote = item.safetyNote;
   }
 
-  // Source badge
+  // Source badge: structured keys first, then legacy hosts that shipped the raw zh string
   let sourceBadge = item.sourceBadge;
   if (item.sourceBadgeKey === 'tmpSystem') {
     sourceBadge = t('items.badge.tmpSystem');
@@ -274,19 +374,26 @@ export function localizeUninstallEntryName(
     ? entry.id.slice('residue-'.length)
     : undefined;
 
-  // Built-in static catalogs always take priority over runtime plugin overlays.
-  if (hasOwn(EN_INSTALL_ENTRY_NAMES, entry.id)) {
-    return locale === 'en' ? EN_INSTALL_ENTRY_NAMES[entry.id] : entry.displayName;
-  }
-  if (hasOwn(EN_RULE_COPY, entry.id)) {
-    return locale === 'en' ? EN_RULE_COPY[entry.id].displayName : entry.displayName;
-  }
-  if (residueRuleId && hasOwn(EN_RULE_COPY, residueRuleId)) {
-    return locale === 'en' ? EN_RULE_COPY[residueRuleId].displayName : entry.displayName;
+  // Built-in static catalogs always take priority over runtime plugin overlays; for the
+  // baseline locale a built-in id has no table entry, so the raw DTO name ships as-is.
+  if (
+    hasOwn(EN_INSTALL_ENTRY_NAMES, entry.id) ||
+    hasOwn(EN_RULE_COPY, entry.id) ||
+    (residueRuleId !== undefined && hasOwn(EN_RULE_COPY, residueRuleId))
+  ) {
+    return (
+      builtinInstallEntryName(entry.id, locale) ??
+      builtinRuleCopy(entry.id, locale)?.displayName ??
+      (residueRuleId !== undefined
+        ? builtinRuleCopy(residueRuleId, locale)?.displayName
+        : undefined) ??
+      entry.displayName
+    );
   }
 
-  const overlay = pluginLocaleCatalog.get(locale);
-  if (overlay) {
+  for (const sourceLocale of copySourceLocales(locale)) {
+    const overlay = pluginLocaleCatalog.get(sourceLocale);
+    if (!overlay) continue;
     const installName = overlay.installEntries.get(entry.id);
     if (installName) return installName;
     const ruleName = overlay.rules.get(entry.id)?.displayName;
@@ -318,7 +425,7 @@ export function localizeUninstallWarnings(
   plan: Pick<UninstallPlanDTO, 'warnings' | 'warningMessages'>,
   translator: Translator<MessageKey>
 ): string[] {
-  if (translator.locale === 'zh-CN') return plan.warnings;
+  if (isDtoBaselineLocale(translator.locale)) return plan.warnings;
   if (plan.warningMessages && plan.warningMessages.length > 0) {
     return plan.warningMessages.map((msg, idx) =>
       translator.resolveLocalizedMessage(msg, plan.warnings[idx] ?? msg.key)
@@ -331,7 +438,7 @@ export function localizeSkippedReason(
   entry: Pick<UninstallSkippedEntryDTO, 'reason' | 'reasonMessage'>,
   translator: Translator<MessageKey>
 ): string {
-  if (translator.locale === 'zh-CN') return entry.reason;
+  if (isDtoBaselineLocale(translator.locale)) return entry.reason;
   return translator.resolveLocalizedMessage(entry.reasonMessage, entry.reason);
 }
 
@@ -339,7 +446,7 @@ export function localizeFailureReason(
   failure: Pick<CleanupFailureDTO | UninstallFailureDTO, 'reason' | 'reasonMessage'>,
   translator: Translator<MessageKey>
 ): string {
-  if (translator.locale === 'zh-CN') return failure.reason;
+  if (isDtoBaselineLocale(translator.locale)) return failure.reason;
   return translator.resolveLocalizedMessage(failure.reasonMessage, failure.reason);
 }
 
@@ -347,8 +454,85 @@ export function localizePackageOutcome(
   outcome: Pick<UninstallPackageOutcomeDTO, 'message' | 'messageDetail'>,
   translator: Translator<MessageKey>
 ): string {
-  if (translator.locale === 'zh-CN') return outcome.message;
+  if (isDtoBaselineLocale(translator.locale)) return outcome.message;
   return translator.resolveLocalizedMessage(outcome.messageDetail, outcome.message);
+}
+
+export function localizeRejectedInventorySourceReason(
+  source: Pick<RejectedInventorySourceDTO, 'reason' | 'reasonMessage'>,
+  translator: Translator<MessageKey>
+): string {
+  if (translator.locale === 'zh-CN') return source.reason;
+  return translator.resolveLocalizedMessage(source.reasonMessage, source.reason);
+}
+
+export function localizeMCPStatusReason(
+  server: Pick<MCPServerDTO, 'statusReason' | 'statusReasonMessage' | 'command'>,
+  translator: Translator<MessageKey>
+): string | undefined {
+  const { t, hasKey, resolveLocalizedMessage } = translator;
+  const reason = server.statusReason;
+  if (!reason) return undefined;
+  const key = `inventory.reason.${reason}` as MessageKey;
+  if (hasKey(key)) {
+    return t(key, { launcher: server.command ?? '' });
+  }
+  if (server.statusReasonMessage) {
+    return resolveLocalizedMessage(server.statusReasonMessage, reason);
+  }
+  return reason;
+}
+
+export function localizeMCPStatus(
+  status: MCPServerDTO['status'],
+  translator: Translator<MessageKey>
+): string {
+  return translator.t(`inventory.mcp.status.${status}` as MessageKey);
+}
+
+const DEV_CACHE_REASON_KEYS: Readonly<Record<string, MessageKey>> = {
+  cliNotFound: 'devCache.reason.cliNotFound',
+  processRunning: 'devCache.reason.processRunning',
+  envPathProtected: 'devCache.reason.envPathProtected',
+  unverifiedCacheLayout: 'devCache.reason.unverifiedCacheLayout',
+  projectProtected: 'devCache.reason.projectProtected',
+  snapshotStale: 'devCache.reason.snapshotStale',
+  commandTimedOut: 'devCache.reason.commandTimedOut',
+  commandFailed: 'devCache.reason.commandFailed',
+  trashFailed: 'devCache.reason.trashFailed',
+};
+
+const DEV_CACHE_SUB_LABEL_KEYS: Readonly<Record<string, MessageKey>> = {
+  _cacache: 'devCache.subLabel._cacache',
+  _npx: 'devCache.subLabel._npx',
+  _logs: 'devCache.subLabel._logs',
+  'registry-cache': 'devCache.subLabel.registry-cache',
+  'registry-src': 'devCache.subLabel.registry-src',
+  'git-db': 'devCache.subLabel.git-db',
+  'git-checkouts': 'devCache.subLabel.git-checkouts',
+};
+
+export function localizeDevCacheStatusReason(
+  reason: string | undefined | null,
+  fallbackMessage: string | undefined | null,
+  t: Translator<MessageKey>['t']
+): string | undefined {
+  if (reason && hasOwn(DEV_CACHE_REASON_KEYS, reason)) {
+    return t(DEV_CACHE_REASON_KEYS[reason]);
+  }
+  if (fallbackMessage) return fallbackMessage;
+  return reason ?? undefined;
+}
+
+export function localizeDevCacheSubLabel(
+  subLabelKey: string | undefined | null,
+  t: Translator<MessageKey>['t']
+): string | undefined {
+  if (!subLabelKey) return undefined;
+  if (hasOwn(DEV_CACHE_SUB_LABEL_KEYS, subLabelKey)) {
+    return t(DEV_CACHE_SUB_LABEL_KEYS[subLabelKey]);
+  }
+  return subLabelKey;
 }
 
 export function localizeError(

@@ -31,6 +31,17 @@
     {"kind": "platformContainerRoot", "path": "Claude/local-agent-mode-sessions", "root": "xdgConfig", "platform": "linux"},
     {"kind": "platformContainerRoot", "path": "Claude/claude-code-sessions", "root": "xdgConfig", "platform": "linux"}
   ],
+  "inventory": {
+    "macos": [
+      { "kind": "mcpConfig", "path": "{appSupport}/Claude/claude_desktop_config.json", "format": "json", "servers": ["mcpServers"] }
+    ],
+    "windows": [
+      { "kind": "mcpConfig", "path": "{appData}/Claude/claude_desktop_config.json", "format": "json", "servers": ["mcpServers"] }
+    ],
+    "linux": [
+      { "kind": "mcpConfig", "path": "{xdgConfig}/Claude/claude_desktop_config.json", "format": "json", "servers": ["mcpServers"] }
+    ]
+  },
   "platforms": {
     "macos": {
       "rules": [

@@ -205,7 +205,7 @@ function createMockTransport(options?: MockTransportOptions) {
       }
       return {
         protocolVersion: '1.0',
-        coreVersion: '1.0',
+        coreVersion: '2.4.1',
         platform,
         capabilities: ['scan', 'items', 'selection', 'trash', 'history', 'excluded', 'projects', 'settings'],
       };
@@ -240,7 +240,6 @@ function createMockTransport(options?: MockTransportOptions) {
         }));
       return { records, statuses: Object.fromEntries(records.map((r) => [r.id, true])) };
     }
-    if (method === 'customDirs.list') return { directories: [] };
     if (method === 'disk.capacity') return { total: 500_000_000_000, available: 200_000_000_000 };
     if (method === 'scan.start') {
       const scanId = `scan-${++scanCount}`;
@@ -425,6 +424,27 @@ function createMockTransport(options?: MockTransportOptions) {
         historyRecord: record,
       };
     }
+    if (method === 'projectSpace.list') {
+      return {
+        projects: [
+          {
+            projectId: 'workspace:/Users/test/ai-cleaner',
+            name: 'ai-cleaner',
+            workspacePath: '/Users/test/ai-cleaner',
+            identifiedBytes: 4096,
+            recommendedBytes: 4096,
+            protection: projectProtected ? 'full' : 'none',
+            isProjectProtected: projectProtected,
+            spaceKind: 'workspace',
+            clientIds: ['codex'],
+            itemCount: 1,
+            sessionCount: 1,
+            taskWorkspaceCount: 0,
+            worktreeCount: 0,
+          },
+        ],
+      };
+    }
     if (method === 'projects.list') {
       return {
         projects: [
@@ -446,11 +466,6 @@ function createMockTransport(options?: MockTransportOptions) {
     if (method === 'projects.setProtection') {
       projectProtected = Boolean(params.enabled);
       return { isProtected: projectProtected };
-    }
-    if (method === 'customDirs.validate') {
-      const p = String(params.path ?? '');
-      if (p === '/') return { allowed: false, reason: '不允许添加系统根目录' };
-      return { allowed: true };
     }
     if (method === 'plugins.list' || method === 'plugins.reload') {
       return { plugins: options?.plugins ?? [] };
@@ -475,6 +490,7 @@ function createMockTransport(options?: MockTransportOptions) {
     revealScanItem: vi.fn(async () => {}),
     revealWorkspacePath: vi.fn(async () => {}),
     revealExcludedItem: vi.fn(async () => {}),
+    revealInventoryItem: vi.fn(async () => {}),
     pickDirectory: vi.fn(async () => null),
     getHostPlatform: vi.fn(async () => platform),
     setWindowScheme: vi.fn(async () => {}),
@@ -495,9 +511,10 @@ describe('App integration with CoreClient', () => {
     render(<App client={new CoreClient(transport)} />);
 
     fireEvent.click(await screen.findByRole('button', { name: '项目空间' }));
+    const openWorktrees = await screen.findByRole('button', { name: '全部 Worktree' });
     expect(screen.getByTestId('detail-view')).toHaveAttribute('data-view', 'projectSpace');
-    fireEvent.click(screen.getByRole('button', { name: '全部 Worktree' }));
-    fireEvent.click(screen.getByTestId('worktrees-scan-folders-btn'));
+    fireEvent.click(openWorktrees);
+    fireEvent.click(await screen.findByTestId('worktrees-scan-folders-btn'));
     expect(screen.getByTestId('worktrees-scan-folders-popover')).toBeVisible();
   });
 
@@ -585,7 +602,6 @@ describe('App integration with CoreClient', () => {
         if (method === 'disk.capacity') return { available: false };
         if (method === 'history.list') return { records: [] };
         if (method === 'excluded.list') return { records: [], statuses: {} };
-        if (method === 'customDirs.list') return { directories: [], statuses: {} };
         if (method === 'repoRoots.list') return { roots: [], statuses: {} };
         if (method === 'plugins.list') return { plugins: [] };
         if (method === 'scan.start') {
@@ -695,6 +711,7 @@ describe('App integration with CoreClient', () => {
       revealScanItem: vi.fn(async () => {}),
     revealWorkspacePath: vi.fn(async () => {}),
       revealExcludedItem: vi.fn(async () => {}),
+      revealInventoryItem: vi.fn(async () => {}),
       pickDirectory: vi.fn(async () => null),
       getHostPlatform: vi.fn(async () => 'macos' as const),
       setWindowScheme: vi.fn(async () => {}),
@@ -856,28 +873,6 @@ describe('App integration with CoreClient', () => {
     await waitFor(() => {
       expect(request).toHaveBeenCalledWith('settings.set', { themeId: 'kiroween', appearanceMode: 'dark' });
     });
-
-    // Open Add Custom Directory modal and verify live SafetyGuard rejection for "/"
-    fireEvent.click(screen.getByTestId('sidebar-add-custom'));
-    const pathInput = await screen.findByTestId('custom-dir-path-input');
-    fireEvent.change(pathInput, { target: { value: '/' } });
-    const errBox = await screen.findByTestId('custom-dir-validation-error');
-    expect(errBox).toHaveTextContent('不允许添加系统根目录');
-    expect(screen.getByTestId('submit-custom-dir-btn')).toBeDisabled();
-  });
-
-  it('keeps a validated custom directory ready to submit when the app rerenders', async () => {
-    const { transport } = createMockTransport();
-    const client = new CoreClient(transport);
-    const { rerender } = render(<App client={client} />);
-    fireEvent.click(await screen.findByTestId('sidebar-add-custom'));
-    fireEvent.change(screen.getByTestId('custom-dir-path-input'), { target: { value: '/Users/test/custom-cache' } });
-    const submit = screen.getByTestId('submit-custom-dir-btn');
-    await waitFor(() => expect(submit).toBeEnabled());
-
-    rerender(<App client={client} />);
-
-    expect(submit).toBeEnabled();
   });
 
   it('mounts kiroween decorations only while Kiroween is active', async () => {
@@ -1002,7 +997,7 @@ describe('App integration with CoreClient', () => {
     expect(screen.queryByTestId('error-banner')).not.toBeInTheDocument();
   });
 
-  it('navigates into client project sessions and toggles project protection', async () => {
+  it('bridges single-client project sessions button into Project Space pre-filtered to that client', async () => {
     const { transport } = createMockTransport({ platform: 'macos' });
     render(<App client={new CoreClient(transport)} />);
 
@@ -1014,10 +1009,10 @@ describe('App integration with CoreClient', () => {
     fireEvent.click(screen.getByTestId('nav-client-codex'));
     fireEvent.click(await screen.findByTestId('open-project-sessions-btn'));
 
-    await screen.findByTestId('project-sessions-view');
-    fireEvent.click(await screen.findByTestId('toggle-project-protection-btn'));
-
-    await screen.findByTestId('project-protected-banner');
+    await screen.findByTestId('project-space-view');
+    const clientSelect = await screen.findByTestId('project-space-client-select');
+    expect(clientSelect).toHaveTextContent('Codex');
+    expect(screen.getByTestId('project-space-client-filter-chip')).toBeInTheDocument();
   });
 
   it('offers a 分类 group in the options menu that shares the category filter with the segmented control (11.3)', async () => {
@@ -1053,6 +1048,19 @@ describe('App integration with CoreClient', () => {
     fireEvent.click(screen.getByTestId('control-options-btn'));
     expect(screen.getByTestId('menu-cat-filter-cache')).toHaveTextContent('✓');
     expect(screen.getByTestId('menu-cat-filter-all')).not.toHaveTextContent('✓');
+  });
+
+  it('offers the Other filter for rules that use the custom category inside the options menu', async () => {
+    const { transport } = createMockTransport({ platform: 'macos' });
+    render(<App client={new CoreClient(transport)} />);
+
+    fireEvent.click(await screen.findByTestId('start-scan-button'));
+    await screen.findByTestId('item-list-view');
+
+    expect(screen.queryByTestId('cat-filter-custom')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('control-options-btn'));
+    expect(screen.getByTestId('menu-more-cat-filter-custom')).toHaveTextContent('其他');
+    expect(screen.getByTestId('menu-cat-filter-custom')).toHaveTextContent('其他');
   });
 
   it('remounts the detail view container with the enter animation on each sidebar view change only', async () => {
@@ -1519,12 +1527,13 @@ describe('更新提醒：列出当前版本与最新版本的差异', () => {
       });
 
       expect(tauriInvoke).toHaveBeenCalledWith('check_for_updates');
-      const modal = screen.getByTestId('update-modal');
-      expect(within(modal).getByTestId('update-version-line')).toHaveTextContent('1.6.0');
-      expect(within(modal).getByText('启动时自动检查更新。')).toBeVisible();
     } finally {
       vi.useRealTimers();
     }
+
+    const modal = await screen.findByTestId('update-modal');
+    expect(within(modal).getByTestId('update-version-line')).toHaveTextContent('1.6.0');
+    expect(within(modal).getByText('启动时自动检查更新。')).toBeVisible();
   });
 
   it('skips scheduled and menu update checks when a distribution disables updates', async () => {

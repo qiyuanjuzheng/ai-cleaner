@@ -1,0 +1,39 @@
+{
+  "description": "Alibaba Cloud Lingma の拡張機能キャッシュ、実行ログ、ローカルコード検索インデックス",
+  "protectedSummary": "保護対象：~/.lingma/bin の言語サーバー、モデルファイル、lingma_mcp.json、skills",
+  "rules": {
+    "lingma-cache": {
+      "displayName": "実行キャッシュ (cache)",
+      "explanation": "ローカルの Lingma キャッシュ。必要に応じて自動的に再構築されます。クリーンアップ推奨。"
+    },
+    "lingma-logs": {
+      "displayName": "実行ログ (logs)",
+      "explanation": "Lingma 拡張機能の診断ログ。クリーンアップ推奨。"
+    },
+    "lingma-tmp": {
+      "displayName": "一時ファイル (tmp)",
+      "explanation": "実行中に作成される一時ファイル。クリーンアップ推奨。"
+    },
+    "lingma-index": {
+      "displayName": "ローカルコード検索インデックス (index)",
+      "explanation": "ローカルプロジェクトの検索インデックス。次回プロジェクトを開いたときに自動的に再構築されます。"
+    },
+    "lingma-protected-bin": {
+      "displayName": "言語サーバーバイナリ (bin)",
+      "explanation": "Lingma のコア言語サーバー実行ファイル。削除すると拡張機能が再ダウンロードするため、クリーンアップ非推奨。"
+    },
+    "lingma-protected-model": {
+      "displayName": "ローカル補完モデル (model)",
+      "explanation": "コード補完に使われる軽量モデルファイル。クリーンアップ非推奨。"
+    },
+    "lingma-protected-mcp": {
+      "displayName": "MCP 設定 (lingma_mcp.json)",
+      "explanation": "設定済みの MCP サーバー接続。ロックされ保護されています。"
+    }
+  },
+  "installEntries": {
+    "lingma-home": "Lingma データ (~/.lingma)",
+    "win-lingma-home": "Lingma データ (.lingma)",
+    "lnx-lingma-home": "Lingma データ (~/.lingma)"
+  }
+}

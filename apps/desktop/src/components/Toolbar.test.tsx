@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { ThemeChoice } from '../lib/themes';
+import type { ToolbarRefreshAction } from '../lib/toolbarRefresh';
 import { Toolbar } from './Toolbar';
 
 /** 关闭后面板先以 data-state="closed" 播放退出动画，在自身 animationend 后才卸载（需求 9.6）。 */
@@ -16,32 +17,48 @@ function baseProps() {
     themeChoice: 'light' as ThemeChoice,
     themeLabel: '浅色磨砂',
     onSelectTheme: vi.fn<(choice: ThemeChoice, originRect: DOMRect) => void>(),
-    onStartScan: vi.fn(),
-    hasScanResults: false,
-    isScanning: false,
-    isCleaning: false,
-    isUpdating: false,
-    platform: 'linux' as const,
+    refreshAction: null as ToolbarRefreshAction | null,
   };
 }
 
-it('hides the scan button before scan results exist and shows rescan once results exist', () => {
+it('hides the refresh button when refreshAction is null and renders contextual refresh when provided', () => {
   const props = baseProps();
+  const onRefresh = vi.fn();
   const { rerender } = render(<Toolbar {...props} />);
   expect(screen.queryByTestId('toolbar-scan')).not.toBeInTheDocument();
-  expect(screen.queryByTestId('toolbar-add-custom')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '检查更新' })).not.toBeInTheDocument();
+  expect(screen.getByTestId('toolbar-language')).toHaveClass('toolbar-btn-quiet');
+  expect(screen.getByTestId('toolbar-appearance')).toHaveClass('toolbar-btn-quiet');
 
-  rerender(<Toolbar {...props} hasScanResults />);
+  rerender(
+    <Toolbar
+      {...props}
+      refreshAction={{
+        label: '重新扫描',
+        title: '重新扫描 (Ctrl+R)',
+        isRefreshing: false,
+        disabled: false,
+        onRefresh,
+      }}
+    />,
+  );
   const rescanBtn = screen.getByRole('button', { name: '重新扫描' });
   fireEvent.click(rescanBtn);
-  expect(props.onStartScan).toHaveBeenCalledOnce();
+  expect(onRefresh).toHaveBeenCalledOnce();
 
-  rerender(<Toolbar {...props} hasScanResults isUpdating />);
-  expect(screen.getByRole('button', { name: '重新扫描' })).toBeDisabled();
-
-  rerender(<Toolbar {...props} hasScanResults isCleaning />);
-  expect(screen.getByRole('button', { name: '重新扫描' })).toBeDisabled();
+  rerender(
+    <Toolbar
+      {...props}
+      refreshAction={{
+        label: '重新扫描开发工具缓存',
+        title: '重新扫描开发工具缓存',
+        isRefreshing: true,
+        disabled: true,
+        onRefresh,
+      }}
+    />,
+  );
+  expect(screen.getByRole('button', { name: '重新扫描开发工具缓存' })).toBeDisabled();
 });
 
 it('shows the current theme label on the appearance entry and toggles the theme panel', () => {

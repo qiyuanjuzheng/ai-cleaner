@@ -856,19 +856,25 @@ impl PluginManager {
         Ok(buf)
     }
 
+    fn is_valid_icon_digest(digest: &FileDigest) -> bool {
+        digest.bytes > 0
+            && digest.bytes <= MAX_ASSET_BYTES as u64
+            && is_valid_sha256_hex(&digest.sha256)
+    }
+
+    fn matches_png_digest(bytes: &[u8], digest: &FileDigest) -> bool {
+        bytes.len() as u64 == digest.bytes
+            && sha256_hex(bytes) == digest.sha256
+            && is_valid_png(bytes)
+    }
+
     fn load_cached_icon_png(&self, digest: &FileDigest) -> Option<Vec<u8>> {
-        if digest.bytes == 0
-            || digest.bytes > MAX_ASSET_BYTES as u64
-            || !is_valid_sha256_hex(&digest.sha256)
-        {
+        if !Self::is_valid_icon_digest(digest) {
             return None;
         }
         let path = self.icon_cache_dir().join(format!("{}.png", digest.sha256));
         let bytes = read_bounded_regular_file(&path, MAX_ASSET_BYTES).ok()?;
-        if bytes.len() as u64 != digest.bytes
-            || sha256_hex(&bytes) != digest.sha256
-            || !is_valid_png(&bytes)
-        {
+        if !Self::matches_png_digest(&bytes, digest) {
             return None;
         }
         Some(bytes)
@@ -883,11 +889,7 @@ impl PluginManager {
         digest: &FileDigest,
         allow_network: bool,
     ) -> Option<String> {
-        if validate_plugin_id(plugin_id).is_err()
-            || digest.bytes == 0
-            || digest.bytes > MAX_ASSET_BYTES as u64
-            || !is_valid_sha256_hex(&digest.sha256)
-        {
+        if validate_plugin_id(plugin_id).is_err() || !Self::is_valid_icon_digest(digest) {
             return None;
         }
 
@@ -905,10 +907,7 @@ impl PluginManager {
             .await
             .ok()?;
 
-        if bytes.len() as u64 != digest.bytes
-            || sha256_hex(&bytes) != digest.sha256
-            || !is_valid_png(&bytes)
-        {
+        if !Self::matches_png_digest(&bytes, digest) {
             return None;
         }
 

@@ -194,6 +194,22 @@ describe('summon and dawn animators', () => {
     expect(document.documentElement.dataset.themeTransition).toBeUndefined();
   });
 
+  it('positions the summon halo without inline style markup', async () => {
+    const assignMarkup = vi.spyOn(Element.prototype, 'innerHTML', 'set');
+    const handle = runThemeTransition({ kind: 'summon', origin: { x: 30, y: 40 }, commit: vi.fn() });
+    expect(await handle.finished).toBe('animated');
+
+    const sprite = calls.find(({ target }) => target.classList.contains('theme-fx-ghost'))!.target;
+    const halo = sprite.querySelector<HTMLElement>('.theme-fx-ghost-halo')!;
+    expect(parseFloat(halo.style.left)).toBeCloseTo(-11.83);
+    expect(parseFloat(halo.style.top)).toBeCloseTo(-11.96);
+    expect(halo.style.width).toBe('122%');
+    expect(halo.style.height).toBe('122%');
+    for (const [markup] of assignMarkup.mock.calls) {
+      expect(markup).not.toMatch(/\bstyle\s*=/i);
+    }
+  });
+
   it.each([64, 108])('summon stays at the destination Kiro (%ipx SVG)', async (width) => {
     const ghost = document.createElement('div');
     ghost.className = 'kw-hero-ghost';

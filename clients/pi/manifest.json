@@ -27,6 +27,18 @@
     {"kind": "homeCleanupRoot", "path": ".pi/agent"},
     {"kind": "homeCleanupRoot", "path": ".pi/agent/sessions"}
   ],
+  "inventory": {
+    "macos": [
+      { "kind": "skillsRoot", "path": "{home}/.pi/agent/skills" },
+      { "kind": "mcpConfig", "path": "{home}/.pi/agent/mcp.json", "format": "json", "servers": ["mcpServers"] }
+    ],
+    "windows": [
+      { "kind": "skillsRoot", "path": "{home}/.pi/agent/skills" }
+    ],
+    "linux": [
+      { "kind": "skillsRoot", "path": "{home}/.pi/agent/skills" }
+    ]
+  },
   "platforms": {
     "macos": {
       "rules": [

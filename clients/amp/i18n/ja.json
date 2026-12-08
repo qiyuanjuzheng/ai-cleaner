@@ -1,0 +1,34 @@
+{
+  "description": "Sourcegraph のターミナルコーディングエージェント Amp の実行キャッシュと診断ログ",
+  "protectedSummary": "保護対象：Amp の settings.json 設定と secrets.json サインイン認証情報",
+  "rules": {
+    "amp-cache": {
+      "displayName": "実行・ダウンロードキャッシュ (cache)",
+      "explanation": "Sourcegraph Amp の一時ファイルとダウンロードキャッシュ。クリーンアップ推奨。"
+    },
+    "amp-logs": {
+      "displayName": "診断ログ (logs)",
+      "explanation": "Amp CLI の診断ログ。クリーンアップ推奨。"
+    },
+    "amp-protected-settings": {
+      "displayName": "コア設定 (settings.json)",
+      "explanation": "Amp の権限と MCP サーバー設定。ロックされ保護されています。"
+    },
+    "amp-protected-secrets": {
+      "displayName": "サインイン認証情報 (secrets.json)",
+      "explanation": "Amp のサインイン状態とキー。ロックされ保護されています。"
+    }
+  },
+  "installEntries": {
+    "amp-npm": "Amp (npm)",
+    "amp-local-bin": "Amp ローカルインストール",
+    "amp-config": "Amp 設定 (~/.config/amp)",
+    "amp-share": "Amp 認証情報とデータ (~/.local/share/amp)",
+    "win-amp-config": "Amp 設定 (.config/amp)",
+    "win-amp-share": "Amp 認証情報とデータ (.local/share/amp)",
+    "lnx-amp-npm": "Amp (npm)",
+    "lnx-amp-bin": "Amp ローカルインストール",
+    "lnx-amp-config": "Amp 設定",
+    "lnx-amp-data": "Amp 認証情報とデータ"
+  }
+}

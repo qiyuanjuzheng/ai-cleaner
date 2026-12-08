@@ -15,11 +15,6 @@ public enum ScanCategory: String, CaseIterable, Codable, Hashable, Sendable, Ide
 
     public var id: String { rawValue }
 
-    /// 可供用户新建自定义目录时选择的类别（排除仅供受保护展示用的 protectedData）
-    public static var userSelectableCases: [ScanCategory] {
-        [.sessions, .cache, .temporary, .logs, .custom]
-    }
-
     /// 界面展示的简体中文标签
     public var displayName: String {
         switch self {
@@ -32,7 +27,7 @@ public enum ScanCategory: String, CaseIterable, Codable, Hashable, Sendable, Ide
         case .logs:
             return "日志"
         case .custom:
-            return "自定义"
+            return "其他"
         case .protectedData:
             return "核心保护项"
         }
@@ -68,7 +63,7 @@ public enum ScanCategory: String, CaseIterable, Codable, Hashable, Sendable, Ide
         case .logs:
             return "调试输出与崩溃转储日志，移入废纸篓不会影响客户端数据与设置。"
         case .custom:
-            return "用户手动添加的自定义扫描目录，扫描与清理时仍会自动跳过凭据、配置与数据库文件。"
+            return "由 AI Cleaner 自身归类、不属于以上类别的条目（如技能与 MCP 清理、卸载时移入的应用本体）。清理时仍会自动跳过凭据、配置与数据库文件。"
         case .protectedData:
             return "展示账号凭据、核心配置、已装插件、运行时组件、项目记忆或主数据库的占用大小及保护原因。"
         }

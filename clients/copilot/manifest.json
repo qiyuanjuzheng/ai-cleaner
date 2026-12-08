@@ -22,6 +22,18 @@
     {"kind": "homeCleanupRoot", "path": ".copilot"},
     {"kind": "homeCleanupRoot", "path": ".copilot/session-state"}
   ],
+  "inventory": {
+    "macos": [
+      { "kind": "skillsRoot", "path": "{home}/.copilot/skills" },
+      { "kind": "mcpConfig", "path": "{home}/.copilot/mcp-config.json", "format": "json", "servers": ["mcpServers"] }
+    ],
+    "windows": [
+      { "kind": "mcpConfig", "path": "{home}/.copilot/mcp-config.json", "format": "json", "servers": ["mcpServers"] }
+    ],
+    "linux": [
+      { "kind": "mcpConfig", "path": "{home}/.copilot/mcp-config.json", "format": "json", "servers": ["mcpServers"] }
+    ]
+  },
   "platforms": {
     "macos": {
       "rules": [

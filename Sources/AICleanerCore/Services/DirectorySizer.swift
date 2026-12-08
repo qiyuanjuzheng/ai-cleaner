@@ -54,6 +54,54 @@ public struct DirectorySizer: Sendable {
         continueSizingWhenProtected: Bool = false,
         isCancelled: @Sendable () -> Bool = { Task.isCancelled }
     ) -> PathInspectionResult? {
+        var overrideChecks: OverrideChecks? = nil
+        return inspect(
+            url: url, safetyGuard: safetyGuard, safetyProfile: safetyProfile,
+            descendantValidator: descendantValidator, captureSnapshot: captureSnapshot,
+            continueSizingWhenProtected: continueSizingWhenProtected, isCancelled: isCancelled,
+            overrideChecks: &overrideChecks
+        )
+    }
+
+    /// Size a protected rule and determine whether it can be explicitly overridden in the same walk.
+    static func inspectForOverride(
+        url: URL,
+        safetyGuard: SafetyGuard,
+        isCancelled: @Sendable () -> Bool
+    ) -> (inspection: PathInspectionResult, protection: SafetyDecision)? {
+        guard !isCancelled() else { return nil }
+        var checks: OverrideChecks? = OverrideChecks(
+            guardPolicy: safetyGuard, decision: safetyGuard.validateUserOverrideTarget(url)
+        )
+        // Sizing, safety, and the snapshot all read from the adapter responsible for cleanup.
+        let sizer = DirectorySizer(platform: safetyGuard.platform)
+        guard let inspection = sizer.inspect(
+            url: url, safetyGuard: nil, safetyProfile: .standard, descendantValidator: nil,
+            captureSnapshot: true, continueSizingWhenProtected: true, isCancelled: isCancelled,
+            overrideChecks: &checks
+        ), let checks else { return nil }
+        return (inspection, checks.decision)
+    }
+
+    private struct OverrideChecks {
+        let guardPolicy: SafetyGuard
+        var decision: SafetyDecision
+
+        mutating func record(_ result: SafetyDecision) {
+            if decision.isAllowed { decision = result }
+        }
+    }
+
+    private func inspect(
+        url: URL,
+        safetyGuard: SafetyGuard?,
+        safetyProfile: RuleSafetyProfile,
+        descendantValidator: ((URL, FileIdentity) -> String?)?,
+        captureSnapshot: Bool,
+        continueSizingWhenProtected: Bool,
+        isCancelled: @Sendable () -> Bool,
+        overrideChecks: inout OverrideChecks?
+    ) -> PathInspectionResult? {
         if isCancelled() {
             return nil
         }
@@ -75,6 +123,7 @@ public struct DirectorySizer: Sendable {
         var latestModified = rootIdentity.modifiedAt
         var snapshotBuilder = captureSnapshot ? FileCleanupSnapshot.Builder(rootIdentity: rootIdentity) : nil
 
+        if overrideChecks?.decision.isAllowed == false { snapshotBuilder?.invalidate() }
         if !isDirectory {
             return PathInspectionResult(
                 sizeBytes: max(0, rootIdentity.size),
@@ -104,7 +153,8 @@ public struct DirectorySizer: Sendable {
                 }
             } catch {
                 snapshotBuilder?.invalidate()
-                if safetyGuard != nil && (platform.platform != .macos || safetyProfile == .repoWorktree) {
+                overrideChecks?.record(.blocked("无法检查目录内容", key: "safety.cannotInspectDir"))
+                if safetyGuard != nil && (platform.platform != .macos || safetyProfile == .repoWorktree || safetyProfile == .devCache) {
                     if protectedReason == nil {
                         protectedReason = "无法检查目录：\(currentDir.lastPathComponent)"
                     }
@@ -119,7 +169,12 @@ public struct DirectorySizer: Sendable {
                 }
                 guard let identity = try? platform.identity(at: childURL) else {
                     snapshotBuilder?.invalidate()
-                    if safetyGuard != nil && (platform.platform != .macos || safetyProfile == .repoWorktree) {
+                    overrideChecks?.record(.blocked(
+                        "无法检查目录内的条目：\(childURL.lastPathComponent)",
+                        key: "safety.cannotInspectDirEntry",
+                        params: ["name": .string(childURL.lastPathComponent)]
+                    ))
+                    if safetyGuard != nil && (platform.platform != .macos || safetyProfile == .repoWorktree || safetyProfile == .devCache) {
                         if protectedReason == nil {
                             protectedReason = "无法检查目录内的条目：\(childURL.lastPathComponent)"
                         }
@@ -128,11 +183,25 @@ public struct DirectorySizer: Sendable {
                     continue
                 }
 
+                if let checks = overrideChecks {
+                    if checks.decision.isAllowed {
+                        let decision = checks.guardPolicy.validateRecursiveDescendant(
+                            childURL, identity: identity, rootURL: url, rootIdentity: rootIdentity,
+                            allowUserOverride: true, safetyProfile: safetyProfile
+                        )
+                        overrideChecks?.record(decision)
+                        if !decision.isAllowed { snapshotBuilder?.invalidate() }
+                    }
+                    if checks.guardPolicy.isNestedMount(identity, in: rootIdentity, safetyProfile: safetyProfile) {
+                        continue
+                    }
+                }
+
                 let childIsLink = identity.kind.isLinkOrReparsePoint
                 let childIsDir = identity.kind == .directory
 
                 if let safetyGuard {
-                    if (platform.platform == .linux || safetyProfile == .repoWorktree)
+                    if (platform.platform == .linux || safetyProfile == .repoWorktree || safetyProfile == .devCache)
                         && childIsDir && identity.volumeID != rootIdentity.volumeID {
                         snapshotBuilder?.invalidate()
                         if protectedReason == nil {

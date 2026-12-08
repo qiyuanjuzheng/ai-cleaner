@@ -36,7 +36,7 @@
       <a class="brand" href="#top" aria-label="AI Cleaner 首页">
         <img src="./assets/app-icon.png" width="38" height="38" alt="" class="brand-icon">
         <span class="brand-name">AI Cleaner</span>
-        <span class="brand-version mono" data-version-pill>v1.2+</span>
+        <span class="brand-version mono" data-version-pill hidden></span>
       </a>
 
       <nav class="site-nav" aria-label="主导航">
@@ -290,7 +290,7 @@
           <li>
             <span class="rail-step mono">01</span>
             <h3>只读扫描与精准归类</h3>
-            <p>按 <kbd class="mono">⌘R</kbd> 或点击扫描按钮，Swift Core 引擎以只读模式遍历内置客户端及已启用社区插件路径、会话标题摘要与自定义目录，不改动任何文件。</p>
+            <p>按 <kbd class="mono">⌘R</kbd> 或点击扫描按钮，Swift Core 引擎以只读模式扫描内置客户端和已启用的社区插件所定义的路径，并读取会话标题与摘要。</p>
           </li>
           <li>
             <span class="rail-step mono">02</span>
@@ -664,7 +664,7 @@
 
           <details class="source-build">
             <summary>
-              <span class="mono">$</span> 从源码本地构建（Swift 6 + Rust 1.90 + Node.js 22）
+              <span class="mono">$</span> 从源码本地构建（Swift 6 + rustup + Node.js 22）
             </summary>
             <div class="source-build-body">
               <div class="code-topbar">
@@ -673,10 +673,11 @@
               </div>
               <pre class="mono"><code id="install-command">git clone https://github.com/qiyuanjuzheng/ai-cleaner.git
 cd ai-cleaner
-rustup target add aarch64-apple-darwin x86_64-apple-darwin
+(cd apps/desktop/src-tauri &amp;&amp; rustc --version &amp;&amp; rustup target add aarch64-apple-darwin x86_64-apple-darwin)
 (cd apps/desktop &amp;&amp; npm ci)
-./scripts/build-tauri-macos-assets.sh --tag v1.0.0 --local
-open "dist/tauri-local/v1.0.0/AI-Cleaner-v1.0.0-macOS.dmg"</code></pre>
+tag="v$(node -p 'require("./apps/desktop/src-tauri/tauri.conf.json").version')"
+./scripts/build-tauri-macos-assets.sh --tag "$tag" --local
+open "dist/tauri-local/$tag/AI-Cleaner-$tag-macOS.dmg"</code></pre>
               <div class="source-build-foot">
                 <span class="copy-status mono" id="copy-status" role="status"></span>
                 <a href="https://github.com/qiyuanjuzheng/ai-cleaner#构建测试与运行" target="_blank" rel="noopener noreferrer">阅读完整构建与隔离沙盒运行说明 ↗</a>

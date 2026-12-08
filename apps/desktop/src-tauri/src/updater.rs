@@ -2,7 +2,9 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use tauri::{AppHandle, Config, Manager, State};
+#[cfg(any(windows, target_os = "linux"))]
+use tauri::Manager;
+use tauri::{AppHandle, Config, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 use crate::HostError;
@@ -133,7 +135,7 @@ pub async fn check_for_updates(
 
 #[tauri::command]
 pub async fn install_update(
-    app: AppHandle,
+    #[cfg_attr(windows, allow(unused_variables))] app: AppHandle,
     pending: State<'_, PendingUpdate>,
 ) -> Result<(), HostError> {
     let stored = {
@@ -448,18 +450,22 @@ fn version_le(version: &[u64], other: &[u64]) -> bool {
 
 /// 逐段数值比较，短版本用 0 补齐（`1.0` 视同 `1.0.0`）。
 fn version_compare(version: &[u64], other: &[u64]) -> std::cmp::Ordering {
-    let len = version.max(other).len();
-    let pad = |parts: &[u64]| {
-        let mut padded = parts.to_vec();
-        padded.resize(len, 0);
-        padded
-    };
-    pad(version).cmp(&pad(other))
+    let len = version.len().max(other.len());
+    for i in 0..len {
+        let lhs = version.get(i).copied().unwrap_or(0);
+        let rhs = other.get(i).copied().unwrap_or(0);
+        match lhs.cmp(&rhs) {
+            std::cmp::Ordering::Equal => continue,
+            ord => return ord,
+        }
+    }
+    std::cmp::Ordering::Equal
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::Value;
 
     fn release(tag: &str, body: &str) -> GithubRelease {
         GithubRelease {
@@ -482,7 +488,7 @@ mod tests {
     #[test]
     fn compares_versions_with_zero_padding() {
         assert!(version_gt(&[1, 0, 1], &[1, 0]));
-        assert!(version_gt(&[1, 0, 0], &[1, 0, 0, 0]) == false);
+        assert!(!version_gt(&[1, 0, 0], &[1, 0, 0, 0]));
         assert!(version_le(&[1, 0], &[1, 0, 0]));
         assert!(version_gt(&[1, 10], &[1, 9, 9]));
         assert!(!version_gt(&[1, 0, 2], &[1, 0, 10]));
@@ -607,11 +613,6 @@ mod tests {
         assert_eq!(lines.last(), Some(&"• 变更 20"));
         assert_eq!(lines.len(), 21);
     }
-
-    use serde_json::{json, Value};
-    use tauri::Config;
-
-    use super::{has_update_endpoints, is_plugin_configured, UpdateCheckStatus};
 
     #[test]
     fn up_to_date_status_carries_current_version_for_toast() {

@@ -1,16 +1,21 @@
+import { invoke } from '@tauri-apps/api/core';
 import type {
   CleanableItemDTO,
   ClientSummaryDTO,
   CleanupHistoryRecordDTO,
   CoreNotification,
-  CustomDirValidateResponse,
-  CustomScanDirectoryDTO,
+  DevCacheExecuteResultDTO,
+  DevCachePreviewResultDTO,
+  DevCacheSnapshotDTO,
   DiskCapacityDTO,
   ExcludedItemRecordDTO,
   ExcludedListResponse,
   ExcludedProjectResponse,
   FilterDTO,
   HandshakeResult,
+  InventoryExecuteResponse,
+  InventoryListResponse,
+  InventoryPreviewResponse,
   ItemGroupBy,
   ItemSortOrder,
   ItemsQueryResponse,
@@ -29,8 +34,6 @@ import type {
   ReportSummaryDTO,
   ResolvedLocale,
   RpcErrorPayload,
-  ScanCategory,
-  ScanTargetMode,
   ScopeDTO,
   SelectionOp,
   SelectionSummaryDTO,
@@ -76,6 +79,8 @@ export interface CoreTransport {
   /** 打开核心 DTO（项目分组等）携带的工作区目录（AICL-69）。 */
   revealWorkspacePath(path: string): Promise<void>;
   revealExcludedItem(recordId: string): Promise<void>;
+  revealInventoryItem(entryId: string): Promise<void>;
+  revealDevCacheItem?(snapshotID: string, itemID: string): Promise<void>;
   pickDirectory(title?: string): Promise<string | null>;
   getHostPlatform(): Promise<PlatformKind>;
   /** 固定原生窗口明暗，使 macOS 毛玻璃材质与应用主题一致。 */
@@ -87,8 +92,6 @@ export interface CoreTransport {
 declare global {
   interface Window {
     __TAURI_INTERNALS__?: unknown;
-    __AI_CLEANER_TRANSPORT__?: CoreTransport;
-    __AI_CLEANER_BRIDGE_URL__?: string;
   }
 }
 
@@ -122,21 +125,12 @@ function normalizeRpcError(err: unknown): CoreRpcError {
   });
 }
 
-function isTauriRuntime(): boolean {
+export function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && typeof window.__TAURI_INTERNALS__ !== 'undefined';
-}
-
-function detectBrowserPlatform(): PlatformKind {
-  if (typeof navigator === 'undefined') return 'macos';
-  const ua = `${navigator.platform ?? ''} ${navigator.userAgent ?? ''}`.toLowerCase();
-  if (ua.includes('win')) return 'windows';
-  if (ua.includes('linux')) return 'linux';
-  return 'macos';
 }
 
 class TauriCoreTransport implements CoreTransport {
   async request<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
-    const { invoke } = await import('@tauri-apps/api/core');
     try {
       return await invoke<T>('core_request', { method, params });
     } catch (err) {
@@ -185,7 +179,6 @@ class TauriCoreTransport implements CoreTransport {
   }
 
   async revealScanItem(scanId: string, itemId: string): Promise<void> {
-    const { invoke } = await import('@tauri-apps/api/core');
     try {
       await invoke('reveal_scan_item', { scanId, itemId });
     } catch (err) {
@@ -203,9 +196,24 @@ class TauriCoreTransport implements CoreTransport {
   }
 
   async revealExcludedItem(recordId: string): Promise<void> {
-    const { invoke } = await import('@tauri-apps/api/core');
     try {
       await invoke('reveal_excluded_item', { recordId });
+    } catch (err) {
+      throw normalizeRpcError(err);
+    }
+  }
+
+  async revealInventoryItem(entryId: string): Promise<void> {
+    try {
+      await invoke('reveal_inventory_item', { entryId });
+    } catch (err) {
+      throw normalizeRpcError(err);
+    }
+  }
+
+  async revealDevCacheItem(snapshotID: string, itemID: string): Promise<void> {
+    try {
+      await invoke('reveal_dev_cache_item', { snapshotId: snapshotID, itemId: itemID });
     } catch (err) {
       throw normalizeRpcError(err);
     }
@@ -222,117 +230,19 @@ class TauriCoreTransport implements CoreTransport {
   }
 
   async getHostPlatform(): Promise<PlatformKind> {
-    const { invoke } = await import('@tauri-apps/api/core');
     return invoke<PlatformKind>('host_platform');
   }
 
   async setWindowScheme(scheme: 'light' | 'dark'): Promise<void> {
-    const { invoke } = await import('@tauri-apps/api/core');
     await invoke('set_window_scheme', { scheme });
   }
 
   async setAppLocale(locale: ResolvedLocale): Promise<void> {
-    const { invoke } = await import('@tauri-apps/api/core');
     await invoke('set_app_locale', { locale });
   }
 }
 
-class HttpBridgeTransport implements CoreTransport {
-  private readonly baseUrl: string;
-
-  constructor(baseUrl: string) {
-    this.baseUrl = baseUrl.replace(/\/$/, '');
-  }
-
-  async request<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
-    const res = await fetch(`${this.baseUrl}/rpc`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ method, params }),
-    });
-    const payload = (await res.json()) as { result?: T; error?: RpcErrorPayload };
-    if (payload.error) {
-      throw new CoreRpcError(payload.error);
-    }
-    return payload.result as T;
-  }
-
-  onNotification(listener: (notification: CoreNotification) => void): () => void {
-    const source = new EventSource(`${this.baseUrl}/events`);
-    source.onmessage = (event) => {
-      try {
-        const parsed = JSON.parse(event.data) as CoreNotification;
-        listener(parsed);
-      } catch {
-        // ignore malformed bridge event
-      }
-    };
-    return () => source.close();
-  }
-
-  onMenuAction(_listener: (action: MenuActionId) => void): () => void {
-    return () => {};
-  }
-
-  async revealScanItem(scanId: string, itemId: string): Promise<void> {
-    await fetch(`${this.baseUrl}/reveal-scan`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ scanId, itemId }),
-    });
-  }
-
-  async revealWorkspacePath(path: string): Promise<void> {
-    await fetch(`${this.baseUrl}/reveal-workspace`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path }),
-    });
-  }
-
-  async revealExcludedItem(recordId: string): Promise<void> {
-    await fetch(`${this.baseUrl}/reveal-excluded`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ recordId }),
-    });
-  }
-
-  async pickDirectory(): Promise<string | null> {
-    return null;
-  }
-
-  async getHostPlatform(): Promise<PlatformKind> {
-    try {
-      const res = await fetch(`${this.baseUrl}/platform`);
-      const data = (await res.json()) as { platform?: PlatformKind };
-      return data.platform ?? detectBrowserPlatform();
-    } catch {
-      return detectBrowserPlatform();
-    }
-  }
-
-  async setWindowScheme(_scheme: 'light' | 'dark'): Promise<void> {}
-
-  async setAppLocale(_locale: ResolvedLocale): Promise<void> {}
-}
-
 export function createDefaultTransport(): CoreTransport {
-  if (typeof window !== 'undefined') {
-    if (window.__AI_CLEANER_TRANSPORT__) {
-      return window.__AI_CLEANER_TRANSPORT__;
-    }
-    if (isTauriRuntime()) {
-      return new TauriCoreTransport();
-    }
-    const bridgeUrl =
-      window.__AI_CLEANER_BRIDGE_URL__ ||
-      (import.meta.env?.VITE_BRIDGE_URL as string | undefined) ||
-      new URLSearchParams(window.location.search).get('bridge');
-    if (bridgeUrl) {
-      return new HttpBridgeTransport(bridgeUrl);
-    }
-  }
   return new TauriCoreTransport();
 }
 
@@ -512,27 +422,6 @@ export class CoreClient {
     return this.transport.request('excluded.restoreAll', {});
   }
 
-  listCustomDirs(): Promise<{ directories: CustomScanDirectoryDTO[] }> {
-    return this.transport.request('customDirs.list', {});
-  }
-
-  validateCustomDir(path: string): Promise<CustomDirValidateResponse> {
-    return this.transport.request('customDirs.validate', { path });
-  }
-
-  addCustomDir(params: {
-    path: string;
-    displayName?: string;
-    category: ScanCategory;
-    mode: ScanTargetMode;
-  }): Promise<{ directory: CustomScanDirectoryDTO }> {
-    return this.transport.request('customDirs.add', params);
-  }
-
-  removeCustomDir(id: string): Promise<Record<string, never>> {
-    return this.transport.request('customDirs.remove', { id });
-  }
-
   listRepoRoots(): Promise<RepoRootsListResponse> {
     return this.transport.request('repoRoots.list', {});
   }
@@ -607,6 +496,47 @@ export class CoreClient {
 
   reloadPlugins(): Promise<PluginsListResponse> {
     return this.transport.request('plugins.reload', {});
+  }
+
+  listInventory(): Promise<InventoryListResponse> {
+    return this.transport.request('inventory.list', {});
+  }
+
+  previewInventoryCleanup(entryIds: string[]): Promise<InventoryPreviewResponse> {
+    return this.transport.request<InventoryPreviewResponse>('inventory.preview', { entryIds });
+  }
+
+  executeInventoryCleanup(token: string): Promise<InventoryExecuteResponse> {
+    return this.transport.request<InventoryExecuteResponse>('inventory.execute', { token });
+  }
+
+  revealInventoryItem(entryId: string): Promise<void> {
+    return this.transport.revealInventoryItem(entryId);
+  }
+
+  scanDevCaches(forceRefresh?: boolean): Promise<DevCacheSnapshotDTO> {
+    const params = forceRefresh === undefined ? {} : { forceRefresh };
+    return this.transport.request<DevCacheSnapshotDTO>('devCache.scan', params);
+  }
+
+  previewDevCacheCleanup(snapshotID: string, itemIDs: string[]): Promise<DevCachePreviewResultDTO> {
+    return this.transport.request<DevCachePreviewResultDTO>('devCache.preview', { snapshotID, itemIDs });
+  }
+
+  executeDevCacheCleanup(snapshotID: string, itemIDs: string[]): Promise<DevCacheExecuteResultDTO> {
+    return this.transport.request<DevCacheExecuteResultDTO>('devCache.execute', { snapshotID, itemIDs });
+  }
+
+  resolveDevCachePath(snapshotID: string, itemID: string): Promise<{ path: string }> {
+    return this.transport.request<{ path: string }>('devCache.resolvePath', { snapshotID, itemID });
+  }
+
+  async revealDevCacheItem(snapshotID: string, itemID: string): Promise<void> {
+    if (this.transport.revealDevCacheItem) {
+      await this.transport.revealDevCacheItem(snapshotID, itemID);
+      return;
+    }
+    await this.resolveDevCachePath(snapshotID, itemID);
   }
 }
 

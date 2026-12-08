@@ -39,15 +39,15 @@ import {
   resolveLocale,
 } from './locales';
 import { en } from './messages/en';
+import { ja } from './messages/ja';
 import { zhCN, type MessageKey } from './messages/zh-CN';
 import { createTranslator, type Translator } from './translator';
 
 export const MESSAGE_CATALOGS = {
   'zh-CN': zhCN,
   en,
+  ja,
 } as const;
-
-export type LocaleSelectionSource = 'user' | 'boot' | 'system';
 
 export interface I18nContextValue {
   readonly preference: LanguagePreference;
@@ -67,10 +67,8 @@ export interface I18nContextValue {
   localizeError(error: unknown): string;
 }
 
-const defaultTranslator = createTranslator('zh-CN', zhCN);
-
 function createFallbackContext(locale: ResolvedLocale): I18nContextValue {
-  const translator = locale === 'en' ? createTranslator('en', en) : defaultTranslator;
+  const translator = createTranslator(locale, MESSAGE_CATALOGS[locale], en);
   return {
     preference: locale,
     locale,
@@ -167,7 +165,7 @@ export function LocaleProvider({
   );
 
   const translator = useMemo(
-    () => createTranslator(locale, MESSAGE_CATALOGS[locale]),
+    () => createTranslator(locale, MESSAGE_CATALOGS[locale], en),
     [locale]
   );
 

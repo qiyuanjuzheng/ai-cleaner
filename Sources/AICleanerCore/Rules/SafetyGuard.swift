@@ -45,18 +45,26 @@ public struct SafetyGuard: Sendable {
     private let platformPolicy: PlatformSafetyPolicy
     private let homePathVariants: Set<String>
     private let lowerHomePathVariants: Set<String>
-    private let clientHomeRoots: [String]
+    private let builtInClientHomeRoots: [String]
     private let clientHomeSubtrees: [String]
     private let cachesPathPrefixes: [String]
     private let lowerCachesPathPrefixes: [String]
+    /// 已通过三道闸校验的 skills 根（规范化比较键）。仅 `.skillMount` 档位读取；由 `SidecarServer` 在盘点后注入，
+    /// `validateTarget` 不接受调用方传入根路径。空集时 `.skillMount` 对所有链接 fail-closed。
+    private let skillMountRoots: Set<String>
 
-    public init(platform: any PlatformAdapter = HostPlatformAdapter.shared, homeDirectory: URL? = nil) {
+    public init(
+        platform: any PlatformAdapter = HostPlatformAdapter.shared,
+        homeDirectory: URL? = nil,
+        skillMountRoots: Set<String> = []
+    ) {
         self.platform = platform
         let resolvedInput = (homeDirectory ?? platform.homeDirectory).standardizedFileURL
         self.homeDirectory = resolvedInput
         self.platformPolicy = PlatformSafetyPolicy(platform: platform, home: resolvedInput)
+        self.skillMountRoots = skillMountRoots
 
-        self.clientHomeRoots = Self.blockedExactUserRoots + BuiltInDataProtection.paths(kind: .homeCleanupRoot)
+        self.builtInClientHomeRoots = BuiltInDataProtection.paths(kind: .homeCleanupRoot)
         self.clientHomeSubtrees = BuiltInDataProtection.paths(kind: .homeProtectedSubtree).map { $0.lowercased() }
 
         let rawHome = PlatformPath.normalize(resolvedInput)
@@ -67,6 +75,31 @@ public struct SafetyGuard: Sendable {
         self.lowerCachesPathPrefixes = Array(self.lowerHomePathVariants).map { "\($0)/library/caches/" }
     }
 
+    /// 返回替换了 skills 根集合的重建实例。`SafetyGuard` 是不可变值类型，重建而非原地修改。
+    public func withSkillMountRoots(_ roots: Set<String>) -> SafetyGuard {
+        SafetyGuard(platform: platform, homeDirectory: homeDirectory, skillMountRoots: roots)
+    }
+
+    /// 从已校验的盘点源派生 `.skillMount` 合法根集合：只取 `skillsRoot` 且 `allowsCleanup` 的源。
+    /// 同时录入原始路径和 `normalizeTempPath` 规范化路径（如 macOS `/tmp` → `/private/tmp`），避免祖先符号链接导致根比对失配。
+    public static func skillMountRootKeys(
+        from sources: [ResolvedInventorySource],
+        platform: any PlatformAdapter
+    ) -> Set<String> {
+        var keys = Set<String>()
+        for source in sources where source.kind == .skillsRoot && source.allowsCleanup {
+            keys.insert(PlatformPath.comparisonKey(
+                PlatformPath.normalize(source.url),
+                caseInsensitive: platform.pathsAreCaseInsensitive
+            ))
+            keys.insert(PlatformPath.comparisonKey(
+                PlatformPath.normalize(Self.normalizeTempPath(source.url, platform: platform)),
+                caseInsensitive: platform.pathsAreCaseInsensitive
+            ))
+        }
+        return keys
+    }
+
     /// 校验内置规则在展开子会话或子项时的容器目录本身是否安全（严禁进入系统核心目录或隐私敏感子树，
     /// 同时允许内置规则深入 `~/.claude/projects`、`~/.codex/sessions` 等会话根容器去逐条扫描，
     /// 而这些根容器本身依然被禁止整体删除或添加为整体清理项）。
@@ -74,18 +107,55 @@ public struct SafetyGuard: Sendable {
         validateBasePath(url, allowHomeSubdirectoryRoots: true)
     }
 
-    /// 校验用户尝试添加的「自定义扫描目录」根路径是否安全
-    public func validateCustomDirectoryRoot(_ url: URL) -> SafetyDecision {
-        let pathCheck = validateBasePath(url, allowHomeSubdirectoryRoots: false)
-        if !pathCheck.isAllowed {
-            return pathCheck
+    /// 校验社区/本地 ClientPack 插件规则的目标路径：
+    /// 1. 必须通过基础 `SafetyGuard` 校验（含通用顶层用户/应用容器拦截）；
+    /// 2. 禁止插件规则深入个人文件夹子树（`~/Desktop`、`~/Documents`、`~/Downloads` 等）；
+    /// 3. 容器模式禁止直接将内置客户端根目录（如 `~/.claude`）作为扫描根。
+    public func validatePluginRuleTarget(
+        _ url: URL,
+        mode: ScanTargetMode,
+        safetyProfile: RuleSafetyProfile
+    ) -> SafetyDecision {
+        let baseDecision: SafetyDecision
+        switch mode {
+        case .directory:
+            baseDecision = validateTarget(url, safetyProfile: safetyProfile)
+        case .children, .projectSessions, .recursiveFiles, .taskWorkspaces:
+            baseDecision = validateBuiltInContainer(url)
         }
+        guard baseDecision.isAllowed else { return baseDecision }
 
-        let nameCheck = validateEntry(url: url, isDirectory: true)
-        if !nameCheck.isAllowed {
-            return nameCheck
+        let caseInsensitive = platform.pathsAreCaseInsensitive
+        let homesToCheck = caseInsensitive ? lowerHomePathVariants : homePathVariants
+        for path in pathCandidates(for: url) {
+            let comparablePath = caseInsensitive ? path.lowercased() : path
+            for home in homesToCheck {
+                for personal in Self.blockedPersonalUserSubtrees {
+                    let rel = caseInsensitive ? personal.lowercased() : personal
+                    let full = "\(home)/\(rel)"
+                    if comparablePath == full || comparablePath.hasPrefix(full + "/") {
+                        return .blocked(
+                            "系统或隐私敏感目录受保护，禁止扫描与清理：~/\(personal)",
+                            key: "safety.sensitiveUserDir",
+                            params: ["path": .string("~/\(personal)")]
+                        )
+                    }
+                }
+                if mode != .directory {
+                    for relativeRoot in builtInClientHomeRoots {
+                        let rel = caseInsensitive ? relativeRoot.lowercased() : relativeRoot
+                        let full = "\(home)/\(rel)"
+                        if comparablePath == full {
+                            return .blocked(
+                                "不能直接清理整个目录，请仅选择其缓存或日志子目录：~/\(relativeRoot)",
+                                key: "safety.wholeUserRootBlocked",
+                                params: ["path": .string("~/\(relativeRoot)")]
+                            )
+                        }
+                    }
+                }
+            }
         }
-
         return .allowed
     }
 
@@ -232,8 +302,15 @@ public struct SafetyGuard: Sendable {
         allowUserOverride: Bool,
         safetyProfile: RuleSafetyProfile = .standard
     ) -> SafetyDecision {
-        let pathCheck = validateBasePath(url, allowHomeSubdirectoryRoots: false, allowUserOverride: allowUserOverride)
+        let pathCheck = validateBasePath(url, allowHomeSubdirectoryRoots: false)
         guard pathCheck.isAllowed else { return pathCheck }
+
+        if safetyProfile == .skillMount {
+            return validateSkillMountTarget(url, allowUserOverride: allowUserOverride)
+        }
+        if safetyProfile == .skillCopy {
+            return validateSkillCopyTarget(url)
+        }
 
         let identity = try? platform.identity(at: url)
         if let identity {
@@ -263,7 +340,7 @@ public struct SafetyGuard: Sendable {
                 let resolvedSpecialCheck = Self.validateSpecialNode(identity: resolvedIdentity, url: resolved)
                 guard resolvedSpecialCheck.isAllowed else { return resolvedSpecialCheck }
 
-                if !allowUserOverride && safetyProfile == .standard {
+                if !allowUserOverride && (safetyProfile == .standard || safetyProfile == .devCache) {
                     let check = validateEntry(url: resolved, isDirectory: resolvedIdentity.kind == .directory)
                     if let reason = check.blockReason {
                         return .blocked(
@@ -280,6 +357,116 @@ public struct SafetyGuard: Sendable {
         return (allowUserOverride || safetyProfile == .ephemeralWorkspace)
             ? .allowed
             : validateSoftProtection(url: url, isDirectory: isDirectory)
+    }
+
+    /// `.skillMount` 档位：只放行「已校验 skills 根的直接子项」且「目标不存在」的符号链接本身。其余一律按原规则。
+    private func validateSkillMountTarget(_ url: URL, allowUserOverride: Bool) -> SafetyDecision {
+        // 1. Windows 不放宽重解析点保护。
+        if platform.platform == .windows {
+            if let identity = try? platform.identity(at: url), identity.kind.isLinkOrReparsePoint {
+                return .blocked("Windows 符号链接或重解析点受保护", key: "safety.windows.reparseProtected")
+            }
+            return validateTarget(url, allowUserOverride: allowUserOverride, safetyProfile: .standard)
+        }
+
+        // 2. 链接父目录必须在已校验的根集合内。
+        let parentURL = url.deletingLastPathComponent()
+        let rawParentKey = PlatformPath.comparisonKey(
+            PlatformPath.normalize(parentURL),
+            caseInsensitive: platform.pathsAreCaseInsensitive
+        )
+        let normParentKey = PlatformPath.comparisonKey(
+            PlatformPath.normalize(Self.normalizeTempPath(parentURL, platform: platform)),
+            caseInsensitive: platform.pathsAreCaseInsensitive
+        )
+        guard skillMountRoots.contains(rawParentKey) || skillMountRoots.contains(normParentKey) else {
+            return .blocked("符号链接不在已校验的 skills 根内", key: "safety.skillMount.outsideRoot")
+        }
+
+        guard let identity = try? platform.identity(at: url), identity.kind == .symlink else {
+            // 不是符号链接：`.skillMount` 对真实目录不生效，走原规则。
+            return validateTarget(url, allowUserOverride: allowUserOverride, safetyProfile: .standard)
+        }
+
+        // 3. 只放行悬空链接（readlink 目标显式返回 notFound，不把 accessDenied/ioError 误判为悬空）。
+        guard let rawTarget = platform.readLink(at: url), !rawTarget.isEmpty else {
+            return .blocked("无法读取符号链接目标", key: "safety.skillMount.notDangling")
+        }
+        let resolvedTarget = Self.resolveSingleHopLinkTarget(rawTarget: rawTarget, linkURL: url)
+        do {
+            _ = try platform.identity(at: resolvedTarget)
+            return .blocked("符号链接目标仍然存在，不是悬空链接", key: "safety.skillMount.notDangling")
+        } catch PlatformFileError.notFound {
+            // genuinely dangling
+        } catch {
+            return .blocked("无法验证符号链接目标状态", key: "safety.skillMount.notDangling")
+        }
+
+        // 4. 目标路径仍过硬保护（凭据目录、socket 等）。
+        let hardCheck = validateHardProtection(path: PlatformPath.normalize(resolvedTarget))
+        if !hardCheck.isAllowed { return hardCheck }
+
+        return .allowed
+    }
+
+    /// 解析单跳相对/绝对链接目标（不递归展开），与 `SkillInventoryScanner.resolveSingleHopTarget` 语义一致。
+    static func resolveSingleHopLinkTarget(rawTarget: String, linkURL: URL) -> URL {
+        let normalizedTarget: String
+        if PlatformPath.isAbsolute(rawTarget) {
+            normalizedTarget = PlatformPath.normalize(rawTarget)
+        } else {
+            let parentNorm = PlatformPath.normalize(linkURL.deletingLastPathComponent())
+            let joined = parentNorm.hasSuffix("/") ? "\(parentNorm)\(rawTarget)" : "\(parentNorm)/\(rawTarget)"
+            normalizedTarget = PlatformPath.normalize(joined)
+        }
+        return URL(fileURLWithPath: normalizedTarget).standardizedFileURL
+    }
+
+    /// `.skillCopy` 档位：只放行位于已校验 `skillMountRoots` 内的直接真实目录（绝不放行链接/重解析点）。
+    /// 保留全部硬保护与节点检查，仅跳过面向缓存扫描的软保护文件名。
+    private func validateSkillCopyTarget(_ url: URL) -> SafetyDecision {
+        let parentURL = url.deletingLastPathComponent()
+        let parentKey = PlatformPath.comparisonKey(
+            PlatformPath.normalize(parentURL),
+            caseInsensitive: platform.pathsAreCaseInsensitive
+        )
+        let normalizedParentKey = PlatformPath.comparisonKey(
+            PlatformPath.normalize(SafetyGuard.normalizeTempPath(parentURL, platform: platform)),
+            caseInsensitive: platform.pathsAreCaseInsensitive
+        )
+        guard skillMountRoots.contains(parentKey) || skillMountRoots.contains(normalizedParentKey) else {
+            return .blocked("目录不在已校验的 skills 根内", key: "safety.skillCopy.outsideRoot")
+        }
+        guard let identity = try? platform.identity(at: url) else {
+            return .blocked("无法验证技能目录状态", key: "safety.skillCopy.notDirectory")
+        }
+        if identity.kind.isLinkOrReparsePoint {
+            if platform.platform == .windows {
+                return .blocked("Windows 符号链接或重解析点受保护", key: "safety.windows.reparseProtected")
+            }
+            return .blocked("不允许将符号链接作为技能目录副本清理", key: "safety.skillCopy.symlinkBlocked")
+        }
+        let inspection = validateNode(at: url, identity: identity, safetyProfile: .skillCopy)
+        guard inspection.isAllowed else { return inspection }
+        guard identity.kind == .directory else {
+            return .blocked("仅允许清理真实技能目录副本", key: "safety.skillCopy.notDirectory")
+        }
+        return validateHardProtection(path: PlatformPath.normalize(url))
+    }
+
+    /// 校验单个文件或子目录是否命中硬保护或受保护数据库文件（供 `.skillCopy` 预检与后代校验使用）
+    public func validateSkillCopyEntry(url: URL, isDirectory: Bool) -> SafetyDecision {
+        let hardCheck = validateHardProtection(path: PlatformPath.normalize(url))
+        guard hardCheck.isAllowed else { return hardCheck }
+        if !isDirectory {
+            let fileName = PlatformPath.lastPathComponent(PlatformPath.normalize(url))
+            let lowerName = fileName.lowercased()
+            let ext = PlatformPath.pathExtension(Self.databaseBaseName(lowerName))
+            if Self.protectedDatabaseExtensions.contains(ext) {
+                return .blocked("受保护的数据库文件：\(fileName)", key: "safety.protectedDatabaseFile", params: ["name": .string(fileName)])
+            }
+        }
+        return .allowed
     }
 
     /// 校验单个文件或子目录的名称与扩展名是否属于受保护资产
@@ -308,17 +495,23 @@ public struct SafetyGuard: Sendable {
         }
         let inspection = validateNode(at: url, identity: identity, safetyProfile: safetyProfile)
         guard inspection.isAllowed else { return inspection }
+        if safetyProfile == .skillCopy {
+            return validateSkillCopyEntry(url: url, isDirectory: identity.kind == .directory)
+        }
+        if allowUserOverride {
+            return validateHardProtection(path: PlatformPath.normalize(url))
+        }
         if safetyProfile == .repoWorktree {
             let inBuildArtifact = worktreeRoot.map {
                 isInsideRebuildableBuildArtifact(url, relativeTo: $0)
             } ?? false
             return validateHardProtection(
                 path: PlatformPath.normalize(url),
-                allowUserOverride: inBuildArtifact
+                allowClientDataOverride: inBuildArtifact
             )
         }
-        if allowUserOverride || safetyProfile == .ephemeralWorkspace {
-            return validateHardProtection(path: PlatformPath.normalize(url), allowUserOverride: true)
+        if safetyProfile == .ephemeralWorkspace || safetyProfile == .devCache {
+            return validateHardProtection(path: PlatformPath.normalize(url), allowClientDataOverride: true)
         }
         return validateEntry(url: url, isDirectory: identity.kind == .directory)
     }
@@ -395,11 +588,27 @@ public struct SafetyGuard: Sendable {
         isCancelled: @Sendable () -> Bool = { false },
         tempLockPolicy: TempLockPolicy? = nil
     ) -> SafetyDecision {
-        if isCancelled() { return .allowed }
+        validateTargetRecursively(
+            url, allowUserOverride: allowUserOverride, safetyProfile: safetyProfile,
+            isCancelled: isCancelled, tempLockPolicy: tempLockPolicy, observeEntry: nil
+        )
+    }
+
+    func validateTargetRecursively(
+        _ url: URL,
+        allowUserOverride: Bool,
+        safetyProfile: RuleSafetyProfile,
+        isCancelled: @Sendable () -> Bool = { false },
+        tempLockPolicy: TempLockPolicy?,
+        observeEntry: ((FileIdentity, Bool) -> Void)?
+    ) -> SafetyDecision {
+        if isCancelled() {
+            return .blocked("操作已取消，未完成安全检查", key: "safety.cancelled")
+        }
         let baseDecision = validateTarget(url, allowUserOverride: allowUserOverride, safetyProfile: safetyProfile)
         guard baseDecision.isAllowed else { return baseDecision }
-
         guard let rootIdentity = try? platform.identity(at: url) else { return .allowed }
+        observeEntry?(rootIdentity, true)
 
         let lockCutoff = tempLockPolicy.map { Date().addingTimeInterval(-Double($0.cooldownHours) * 3600) }
         func isActiveTempLock(_ candidate: URL, identity: FileIdentity) -> Bool {
@@ -418,13 +627,17 @@ public struct SafetyGuard: Sendable {
 
         var directoryStack: [URL] = [url]
         while let currentDir = directoryStack.popLast() {
-            if isCancelled() { return .allowed }
+            if isCancelled() {
+                return .blocked("操作已取消，未完成安全检查", key: "safety.cancelled")
+            }
             guard let children = try? platform.contentsOfDirectory(at: currentDir) else {
                 return .blocked("无法检查目录内容", key: "safety.cannotInspectDir")
             }
 
             for childURL in children {
-                if isCancelled() { return .allowed }
+                if isCancelled() {
+                    return .blocked("操作已取消，未完成安全检查", key: "safety.cancelled")
+                }
                 guard let childIdentity = try? platform.identity(at: childURL) else {
                     return .blocked(
                         "无法检查目录内的条目：\(childURL.lastPathComponent)",
@@ -434,56 +647,14 @@ public struct SafetyGuard: Sendable {
                 }
 
                 if isActiveTempLock(childURL, identity: childIdentity) { return activeLock }
+                observeEntry?(childIdentity, false)
 
-                let descendantCheck = validateDescendant(at: childURL, identity: childIdentity,
-                                                         allowUserOverride: allowUserOverride,
-                                                         safetyProfile: safetyProfile, worktreeRoot: url)
-                if let reason = descendantCheck.blockReason {
-                    return .blocked(
-                        "目录内包含受保护内容：\(reason)",
-                        key: "safety.dirContainsProtected",
-                        params: ["reason": descendantCheck.nestedParam(fallback: reason)]
-                    )
-                }
-
-                if childIdentity.kind.isLinkOrReparsePoint {
-                    if safetyProfile == .repoWorktree { continue }
-                    let resolved = platform.resolveSymlinks(at: childURL)
-                    let resolvedNormalized = PlatformPath.normalize(resolved)
-                    let hardLinkCheck = validateHardProtection(
-                        path: resolvedNormalized,
-                        allowUserOverride: allowUserOverride || safetyProfile == .ephemeralWorkspace
-                    )
-                    if let reason = hardLinkCheck.blockReason {
-                        return .blocked(
-                            "目录内的符号链接指向受保护内容：\(reason)",
-                            key: "safety.dirSymlinkToProtected",
-                            params: ["reason": hardLinkCheck.nestedParam(fallback: reason)]
-                        )
-                    }
-                    if let resolvedIdentity = try? platform.identity(at: resolved) {
-                        let specialCheck = Self.validateSpecialNode(identity: resolvedIdentity, url: resolved)
-                        if let reason = specialCheck.blockReason {
-                            return .blocked(
-                                "目录内的符号链接指向特殊系统节点：\(reason)",
-                                key: "safety.dirSymlinkToSpecial",
-                                params: ["reason": specialCheck.nestedParam(fallback: reason)]
-                            )
-                        }
-                    }
-                    // 绝不递归进入符号链接或 Windows 重解析点/目录联接
-                    continue
-                }
-
+                let decision = validateRecursiveDescendant(
+                    childURL, identity: childIdentity, rootURL: url, rootIdentity: rootIdentity,
+                    allowUserOverride: allowUserOverride, safetyProfile: safetyProfile
+                )
+                guard decision.isAllowed else { return decision }
                 if childIdentity.kind == .directory {
-                    if (platform.platform == .linux || safetyProfile == .repoWorktree)
-                        && childIdentity.volumeID != rootIdentity.volumeID {
-                        return .blocked(
-                            "目录内包含其他挂载卷：\(childURL.lastPathComponent)",
-                            key: "safety.dirContainsMount",
-                            params: ["name": .string(childURL.lastPathComponent)]
-                        )
-                    }
                     directoryStack.append(childURL)
                 }
             }
@@ -492,19 +663,81 @@ public struct SafetyGuard: Sendable {
         return .allowed
     }
 
+    func isNestedMount(_ identity: FileIdentity, in root: FileIdentity, safetyProfile: RuleSafetyProfile) -> Bool {
+        identity.kind == .directory
+            && (platform.platform == .linux || safetyProfile == .repoWorktree || safetyProfile == .devCache)
+            && identity.volumeID != root.volumeID
+    }
+
+    /// Shared by scan-time inspection and live cleanup using the identity from the current walk.
+    func validateRecursiveDescendant(
+        _ childURL: URL,
+        identity childIdentity: FileIdentity,
+        rootURL: URL,
+        rootIdentity: FileIdentity,
+        allowUserOverride: Bool,
+        safetyProfile: RuleSafetyProfile
+    ) -> SafetyDecision {
+        let descendantCheck = validateDescendant(at: childURL, identity: childIdentity,
+                                                 allowUserOverride: allowUserOverride,
+                                                 safetyProfile: safetyProfile, worktreeRoot: rootURL)
+        if let reason = descendantCheck.blockReason {
+            return .blocked(
+                "目录内包含受保护内容：\(reason)",
+                key: "safety.dirContainsProtected",
+                params: ["reason": descendantCheck.nestedParam(fallback: reason)]
+            )
+        }
+
+        if childIdentity.kind.isLinkOrReparsePoint && safetyProfile != .repoWorktree {
+            let resolved = platform.resolveSymlinks(at: childURL)
+            let resolvedNormalized = PlatformPath.normalize(resolved)
+            let hardLinkCheck = validateHardProtection(
+                path: resolvedNormalized,
+                allowClientDataOverride: !allowUserOverride && (safetyProfile == .ephemeralWorkspace || safetyProfile == .devCache)
+            )
+            if let reason = hardLinkCheck.blockReason {
+                return .blocked(
+                    "目录内的符号链接指向受保护内容：\(reason)",
+                    key: "safety.dirSymlinkToProtected",
+                    params: ["reason": hardLinkCheck.nestedParam(fallback: reason)]
+                )
+            }
+            if let resolvedIdentity = try? platform.identity(at: resolved) {
+                let specialCheck = Self.validateSpecialNode(identity: resolvedIdentity, url: resolved)
+                if let reason = specialCheck.blockReason {
+                    return .blocked(
+                        "目录内的符号链接指向特殊系统节点：\(reason)",
+                        key: "safety.dirSymlinkToSpecial",
+                        params: ["reason": specialCheck.nestedParam(fallback: reason)]
+                    )
+                }
+            }
+        }
+
+        if isNestedMount(childIdentity, in: rootIdentity, safetyProfile: safetyProfile) {
+            return .blocked(
+                "目录内包含其他挂载卷：\(childURL.lastPathComponent)",
+                key: "safety.dirContainsMount",
+                params: ["name": .string(childURL.lastPathComponent)]
+            )
+        }
+        return .allowed
+    }
+
     // MARK: - Private Helpers
 
     private func validateHardProtection(
         path: String,
         allowContainerRoots: Bool = false,
-        allowUserOverride: Bool = false,
+        allowClientDataOverride: Bool = false,
         allowUninstallClientRoots: Bool = false
     ) -> SafetyDecision {
         let normalizedPath = PlatformPath.normalize(path)
         if let detail = platformPolicy.violationDetail(
             for: normalizedPath,
             allowContainerRoots: allowContainerRoots,
-            allowClientDataOverride: allowUserOverride,
+            allowClientDataOverride: allowClientDataOverride,
             allowUninstallClientRoots: allowUninstallClientRoots
         ) {
             return .blocked(reason: detail.reason, localized: detail.localized)
@@ -522,9 +755,9 @@ public struct SafetyGuard: Sendable {
             return .blocked("Unix Domain Socket 文件不允许清理：\(fileName)", key: "safety.unixSocket", params: ["name": .string(fileName)])
         }
 
-        // 客户端自身的登录态、主数据库与凭据文件在常规扫描/批量清理中严格拦截；
-        // 若用户针对「不建议清理」条目完成双重风险确认（allowUserOverride = true），则允许移入废纸篓。
-        if !allowUserOverride {
+        // 普通清理及其风险确认均保留客户端登录态、主库与凭据保护。
+        // 只有专用校验档位和白名单卸载可以放宽这组检查。
+        if !allowClientDataOverride {
             if let component = components.first(where: { Self.hardProtectedStorageNames.contains(String($0)) }) {
                 return .blocked("已锁定登录态或客户端数据：\(component)", key: "safety.lockedLoginOrData", params: ["name": .string(String(component))])
             }
@@ -536,7 +769,10 @@ public struct SafetyGuard: Sendable {
             }) {
                 return .blocked("已锁定凭据或客户端存储：~/\(subtree)", key: "safety.lockedCredOrStorage", params: ["path": .string("~/\(subtree)")])
             }
-            if Self.mainDatabaseNames.contains(baseName) || Self.protectedClientDatabaseNames.contains(baseName) {
+            let isCodexStateDatabase = baseName.hasPrefix("state") && components.contains(".codex")
+                && baseName.range(of: #"^state(?:_[0-9]+)?\.sqlite$"#, options: .regularExpression) != nil
+            if Self.mainDatabaseNames.contains(baseName) || Self.protectedClientDatabaseNames.contains(baseName)
+                || isCodexStateDatabase {
                 return .blocked("已锁定客户端主数据库及附属文件：\(fileName)", key: "safety.lockedMainDatabase", params: ["name": .string(fileName)])
             }
             if Self.credentialFileNames.contains(baseName)
@@ -623,8 +859,7 @@ public struct SafetyGuard: Sendable {
 
     private func validateBasePath(
         _ url: URL,
-        allowHomeSubdirectoryRoots: Bool,
-        allowUserOverride: Bool = false
+        allowHomeSubdirectoryRoots: Bool
     ) -> SafetyDecision {
         guard url.isFileURL else {
             return .blocked("仅支持本地文件路径", key: "safety.localFileOnly")
@@ -633,8 +868,7 @@ public struct SafetyGuard: Sendable {
         let raw = PlatformPath.normalize(url)
         if let detail = platformPolicy.violationDetail(
             for: raw,
-            allowContainerRoots: allowHomeSubdirectoryRoots,
-            allowClientDataOverride: allowUserOverride
+            allowContainerRoots: allowHomeSubdirectoryRoots
         ) {
             return .blocked(reason: detail.reason, localized: detail.localized)
         }
@@ -646,18 +880,12 @@ public struct SafetyGuard: Sendable {
         for path in candidates {
             let hardCheck = validateHardProtection(
                 path: path,
-                allowContainerRoots: allowHomeSubdirectoryRoots,
-                allowUserOverride: allowUserOverride
+                allowContainerRoots: allowHomeSubdirectoryRoots
             )
             guard hardCheck.isAllowed else { return hardCheck }
 
-            if path.isEmpty || PlatformPath.isRoot(path) || Self.blockedExactSystemPaths.contains(path) {
-                return .blocked("系统根目录或核心路径不允许操作：\(path)", key: "safety.systemRootBlocked", params: ["path": .string(path)])
-            }
-
-            for prefix in Self.blockedSystemPrefixes where path.hasPrefix(prefix) {
-                return .blocked("系统受保护目录不允许操作：\(path)", key: "safety.systemProtectedDir", params: ["path": .string(path)])
-            }
+            let systemCheck = Self.validateSystemPath(path, caseInsensitive: caseInsensitive)
+            guard systemCheck.isAllowed else { return systemCheck }
 
             if caseInsensitive {
                 if lowerHomePathVariants.contains(path.lowercased()) {
@@ -683,8 +911,20 @@ public struct SafetyGuard: Sendable {
                     }
                 }
 
+                for relativeRoot in Self.blockedExactUserRoots {
+                    let rel = caseInsensitive ? relativeRoot.lowercased() : relativeRoot
+                    let full = "\(home)/\(rel)"
+                    if comparablePath == full {
+                        return .blocked(
+                            "不能直接清理整个目录，请仅选择其缓存或日志子目录：~/\(relativeRoot)",
+                            key: "safety.wholeUserRootBlocked",
+                            params: ["path": .string("~/\(relativeRoot)")]
+                        )
+                    }
+                }
+
                 if !allowHomeSubdirectoryRoots {
-                    for relativeRoot in clientHomeRoots {
+                    for relativeRoot in builtInClientHomeRoots {
                         let rel = caseInsensitive ? relativeRoot.lowercased() : relativeRoot
                         let full = "\(home)/\(rel)"
                         if comparablePath == full {
@@ -778,6 +1018,21 @@ public struct SafetyGuard: Sendable {
         return cachesPathPrefixes.contains { resolvedPath.hasPrefix($0) }
     }
 
+    private static func validateSystemPath(_ path: String, caseInsensitive: Bool) -> SafetyDecision {
+        let comparablePath = caseInsensitive ? path.lowercased() : path
+        let exactSet = caseInsensitive ? lowerBlockedExactSystemPaths : blockedExactSystemPaths
+        if path.isEmpty || PlatformPath.isRoot(path) || exactSet.contains(comparablePath) {
+            return .blocked("系统根目录或核心路径不允许操作：\(path)", key: "safety.systemRootBlocked", params: ["path": .string(path)])
+        }
+
+        let protectedRoots = caseInsensitive ? lowerBlockedSystemRoots : blockedSystemRoots
+        for root in protectedRoots where comparablePath == root || comparablePath.hasPrefix(root + "/") {
+            return .blocked("系统受保护目录不允许操作：\(path)", key: "safety.systemProtectedDir", params: ["path": .string(path)])
+        }
+
+        return .allowed
+    }
+
     // MARK: - Policy Constants
 
     private static let blockedExactSystemPaths: Set<String> = [
@@ -804,21 +1059,37 @@ public struct SafetyGuard: Sendable {
         "/private/var/folders"
     ]
 
-    private static let blockedSystemPrefixes: [String] = [
-        "/System/",
-        "/usr/",
-        "/bin/",
-        "/sbin/",
-        "/etc/",
-        "/private/etc/",
-        "/dev/",
-        "/cores/",
-        "/Library/Keychains/",
-        "/Library/Preferences/",
-        "/private/var/db/",
-        "/var/db/",
-        "/private/var/root/",
-        "/var/root/"
+    private static let lowerBlockedExactSystemPaths: Set<String> = Set(
+        blockedExactSystemPaths.map { $0.lowercased() }
+    )
+
+    private static let blockedSystemRoots: [String] = [
+        "/System",
+        "/usr",
+        "/bin",
+        "/sbin",
+        "/etc",
+        "/private/etc",
+        "/dev",
+        "/cores",
+        "/Library/Keychains",
+        "/Library/Preferences",
+        "/private/var/db",
+        "/var/db",
+        "/private/var/root",
+        "/var/root"
+    ]
+
+    private static let lowerBlockedSystemRoots: [String] = blockedSystemRoots.map { $0.lowercased() }
+
+    private static let blockedPersonalUserSubtrees: [String] = [
+        "Desktop",
+        "Documents",
+        "Downloads",
+        "Pictures",
+        "Movies",
+        "Music",
+        "Public"
     ]
 
     /// 这些敏感目录及其下所有子项永不允许扫描或清理
@@ -1025,17 +1296,13 @@ extension SafetyGuard {
             let hard = validateHardProtection(
                 path: path,
                 allowContainerRoots: true,
-                allowUserOverride: true,
+                allowClientDataOverride: true,
                 allowUninstallClientRoots: true
             )
             guard hard.isAllowed else { return hard }
 
-            if path.isEmpty || PlatformPath.isRoot(path) || Self.blockedExactSystemPaths.contains(path) {
-                return .blocked("系统根目录或核心路径不允许操作：\(path)", key: "safety.systemRootBlocked", params: ["path": .string(path)])
-            }
-            for prefix in Self.blockedSystemPrefixes where path.hasPrefix(prefix) {
-                return .blocked("系统受保护目录不允许操作：\(path)", key: "safety.systemProtectedDir", params: ["path": .string(path)])
-            }
+            let systemCheck = Self.validateSystemPath(path, caseInsensitive: caseInsensitive)
+            guard systemCheck.isAllowed else { return systemCheck }
 
             let comparablePath = caseInsensitive ? path.lowercased() : path
             let homes = caseInsensitive ? lowerHomePathVariants : homePathVariants
@@ -1087,11 +1354,16 @@ extension SafetyGuard {
         }
         var stack: [URL] = [url]
         while let directory = stack.popLast() {
-            if isCancelled() { return .allowed }
+            if isCancelled() {
+                return .blocked("操作已取消，未完成安全检查", key: "safety.cancelled")
+            }
             guard let children = try? platform.contentsOfDirectory(at: directory) else {
                 return .blocked("无法检查目录内容", key: "safety.cannotInspectDir")
             }
             for child in children {
+                if isCancelled() {
+                    return .blocked("操作已取消，未完成安全检查", key: "safety.cancelled")
+                }
                 let name = PlatformPath.lastPathComponent(PlatformPath.normalize(child)).lowercased()
                 if Self.systemProtectedStorageNames.contains(name) {
                     return .blocked("目录内包含系统凭据目录：\(name)", key: "safety.dirContainsSystemCred", params: ["name": .string(name)])

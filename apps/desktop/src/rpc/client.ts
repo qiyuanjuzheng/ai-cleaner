@@ -76,6 +76,8 @@ export interface CoreTransport {
   onNotification(listener: (notification: CoreNotification) => void): () => void;
   onMenuAction(listener: (action: MenuActionId) => void): () => void;
   revealScanItem(scanId: string, itemId: string): Promise<void>;
+  /** 打开核心 DTO（项目分组等）携带的工作区目录（AICL-69）。 */
+  revealWorkspacePath(path: string): Promise<void>;
   revealExcludedItem(recordId: string): Promise<void>;
   revealInventoryItem(entryId: string): Promise<void>;
   revealDevCacheItem?(snapshotID: string, itemID: string): Promise<void>;
@@ -179,6 +181,15 @@ class TauriCoreTransport implements CoreTransport {
   async revealScanItem(scanId: string, itemId: string): Promise<void> {
     try {
       await invoke('reveal_scan_item', { scanId, itemId });
+    } catch (err) {
+      throw normalizeRpcError(err);
+    }
+  }
+
+  async revealWorkspacePath(path: string): Promise<void> {
+    const { invoke } = await import('@tauri-apps/api/core');
+    try {
+      await invoke('reveal_workspace_path', { path });
     } catch (err) {
       throw normalizeRpcError(err);
     }
@@ -305,6 +316,11 @@ export class CoreClient {
 
   revealScanItem(scanId: string, itemId: string): Promise<void> {
     return this.withScan(scanId, this.transport.revealScanItem(scanId, itemId));
+  }
+
+  /** 打开工作区目录（无扫描上下文，直接走传输层）。 */
+  revealWorkspacePath(path: string): Promise<void> {
+    return this.transport.revealWorkspacePath(path);
   }
 
   getReportSummary(scanId: string): Promise<ReportSummaryDTO> {

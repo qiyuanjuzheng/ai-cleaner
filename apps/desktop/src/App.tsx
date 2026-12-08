@@ -1407,6 +1407,14 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     [core, handleCoreError, scanId]
   );
 
+  // AICL-69：项目分组头部不再展示工作区路径，文件夹图标点击后用核心 DTO 携带的路径打开目录。
+  const handleRevealWorkspace = useCallback(
+    (workspacePath: string) => {
+      void core.revealWorkspacePath(workspacePath).catch(handleCoreError);
+    },
+    [core, handleCoreError]
+  );
+
   const handleRevealExcluded = useCallback(
     (rec: ExcludedItemRecordDTO) => {
       void core.transport.revealExcludedItem(rec.id).catch(handleCoreError);
@@ -1784,6 +1792,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
                 onExcludeProjectGroup={sidebarSelection.kind === 'client' ? handleExcludeProjectGroup : undefined}
                 onExcludeItem={handleExcludeItem}
                 onRevealItem={handleRevealItem}
+                onRevealWorkspace={handleRevealWorkspace}
                 onCopyPath={handleCopyText}
                 onInspectFullTitle={handleInspectFullTitle}
               />

@@ -414,6 +414,7 @@ describe('English views and modals', () => {
                 onNotification: () => () => {},
                 onMenuAction: () => () => {},
                 revealScanItem: vi.fn(async () => {}),
+    revealWorkspacePath: vi.fn(async () => {}),
                 revealExcludedItem: vi.fn(async () => {}),
                 revealInventoryItem: vi.fn(async () => {}),
                 pickDirectory: vi.fn(async () => null),
@@ -1226,6 +1227,7 @@ describe('Live language switching in App', () => {
       },
       async revealScanItem() {},
       async revealExcludedItem() {},
+      async revealWorkspacePath() {},
       async revealInventoryItem() {},
       async pickDirectory() {
         return null;
@@ -1305,6 +1307,7 @@ describe('Live language switching in App', () => {
       onNotification: () => () => {},
       onMenuAction: () => () => {},
       revealScanItem: async () => {},
+    revealWorkspacePath: async () => {},
       revealExcludedItem: async () => {},
       revealInventoryItem: async () => {},
       pickDirectory: async () => null,

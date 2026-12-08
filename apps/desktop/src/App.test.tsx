@@ -488,6 +488,7 @@ function createMockTransport(options?: MockTransportOptions) {
       };
     },
     revealScanItem: vi.fn(async () => {}),
+    revealWorkspacePath: vi.fn(async () => {}),
     revealExcludedItem: vi.fn(async () => {}),
     revealInventoryItem: vi.fn(async () => {}),
     pickDirectory: vi.fn(async () => null),
@@ -708,6 +709,7 @@ describe('App integration with CoreClient', () => {
       onNotification: (cb) => { notify = cb; return () => { notify = null; }; },
       onMenuAction: () => () => {},
       revealScanItem: vi.fn(async () => {}),
+    revealWorkspacePath: vi.fn(async () => {}),
       revealExcludedItem: vi.fn(async () => {}),
       revealInventoryItem: vi.fn(async () => {}),
       pickDirectory: vi.fn(async () => null),

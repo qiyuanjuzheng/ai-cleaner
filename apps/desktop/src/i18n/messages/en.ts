@@ -196,6 +196,7 @@ export const en = {
     other: 'Select {bulk} visible sessions in this project',
   },
   'items.project.protectedTooltip': 'This project is protected; its sessions and linked files are locked',
+  'items.project.revealWorkspaceAria': 'Open the folder of “{name}” in its workspace directory',
   'items.project.protectedAria': 'Project is protected',
   'items.project.protectedBadge': 'Protected',
   'items.row.lockedAria': 'Locked and cannot be cleaned',

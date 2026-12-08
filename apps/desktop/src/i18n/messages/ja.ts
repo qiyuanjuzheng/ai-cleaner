@@ -166,6 +166,7 @@ export const ja = {
   'items.project.excludeAllTooltip': 'このクライアント内のこのプロジェクトのすべてのセッション（フィルタで非表示のセッションを含む）を除外します',
   'items.project.selectTooltip': 'このプロジェクトの表示中のセッション {bulk} 件をすべて選択',
   'items.project.protectedTooltip': 'このプロジェクトは保護されており、セッションと関連ファイルはロックされています',
+  'items.project.revealWorkspaceAria': '「{name}」のワークスペースフォルダを開く',
   'items.project.protectedAria': 'プロジェクトは保護されています',
   'items.project.protectedBadge': '保護済み',
   'items.row.lockedAria': 'ロック中のためクリーンアップできません',

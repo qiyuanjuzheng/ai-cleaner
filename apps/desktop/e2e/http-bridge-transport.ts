@@ -48,6 +48,15 @@ export class HttpBridgeTransport implements CoreTransport {
     });
   }
 
+  /** AICL-69：记录头部文件夹按钮请求的工作区路径，供 e2e 断言；不做真实打开。 */
+  async revealWorkspacePath(path: string): Promise<void> {
+    await fetch('/reveal-workspace', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path }),
+    });
+  }
+
   async revealExcludedItem(recordId: string): Promise<void> {
     await fetch('/reveal-excluded', {
       method: 'POST',

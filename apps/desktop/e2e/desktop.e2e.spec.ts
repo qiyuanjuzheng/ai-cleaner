@@ -110,6 +110,16 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       const rowControl = await archived.getByRole('checkbox').boundingBox();
       expect.soft(child!.x).toBeGreaterThan(header!.x);
       expect.soft(rowControl!.x).toBeGreaterThan(groupControl!.x);
+      // AICL-69：头部不再展示工作区路径；文件夹图标点击后经 host 打开目录
+      await expect(mixed.locator('.project-header-path')).toHaveCount(0);
+      await mixed.getByTestId('project-header-reveal-btn').click();
+      const groupWorkspace = path.join(
+        bridge.fixtureInfo.sandboxHome, '.codex', 'worktrees', '2026-01-15', slug,
+      );
+      // 核心在 Windows 上上报正斜杠路径：两侧统一按 / 比较（AICL-69）
+      const toPosix = (p: string) => p.replace(/\\/g, '/');
+      await expect.poll(() => bridge.revealedPaths.at(-1) ?? '').toBe(toPosix(groupWorkspace));
+
       const collapse = mixed.getByTestId('project-group-collapse-toggle');
       await collapse.click();
       await expect(archived).toHaveCount(0);
@@ -188,6 +198,22 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       const searchInput = page.getByTestId('items-search-input');
       await searchInput.fill('Cross-platform Tauri 2');
       await expect(page.getByTestId('scan-item-row')).toHaveCount(1);
+      // AICL-69：长会话标题用满行宽（无人为 70% 上限），日期列完整落在行卡片内。
+      const titleLayout = await page.getByTestId('scan-item-row').first().evaluate((row) => {
+        const rect = (node: Element) => node.getBoundingClientRect();
+        const main = row.querySelector('.item-row-main');
+        const title = row.querySelector('.item-row-title');
+        const date = row.querySelector(':scope > div:last-child > div:last-child');
+        if (!main || !title || !date) throw new Error('row layout nodes missing');
+        return {
+          mainWidth: rect(main).width,
+          titleWidth: rect(title).width,
+          cardRight: rect(row).right,
+          dateRight: rect(date).right,
+        };
+      });
+      expect(titleLayout.titleWidth).toBeGreaterThan(titleLayout.mainWidth * 0.75);
+      expect(titleLayout.dateRight).toBeLessThanOrEqual(titleLayout.cardRight);
       await page.getByTestId('item-full-title-btn').first().click();
       await expect(page.getByTestId('full-title-modal')).toBeVisible();
       await expect(page.getByTestId('full-title-content')).toContainText(bridge.fixtureInfo.longTitle);

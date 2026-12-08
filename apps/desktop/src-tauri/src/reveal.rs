@@ -22,7 +22,8 @@ fn resolve_reveal_target(path: &Path) -> Result<&Path, HostError> {
 }
 
 /// Reveals a Core-verified path in the native file manager (Finder / Explorer / Linux FM).
-/// Never invoked with raw user input — callers must first resolve paths via `aicleaner-core`.
+/// Never invoked with raw user input — callers must first resolve paths via `aicleaner-core`
+/// (workspace paths carried by Core DTOs, e.g. project groups, are equally Core-sourced).
 pub fn reveal_in_file_manager(path: &Path) -> Result<(), HostError> {
     let target = resolve_reveal_target(path)?;
 

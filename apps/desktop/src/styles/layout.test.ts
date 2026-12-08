@@ -132,4 +132,30 @@ describe('layout CSS', () => {
       expect(ruleBody(appCss, selector), selector).toMatch(/min-width:\s*0/);
     }
   });
+
+  it('lets long session titles fill the row width and truncates badges before the title (AICL-69, 11.6)', () => {
+    const title = ruleBody(appCss, '.item-row-title');
+    // 标题可收缩、无人为宽度上限：只有真正放不下才截断，不提前在 70% 处留白。
+    expect(title).toMatch(/flex:\s*0 1 auto/);
+    expect(title).toMatch(/min-width:\s*0/);
+    expect(title).toMatch(/text-overflow:\s*ellipsis/);
+    expect(title).not.toMatch(/max-width/);
+
+    // 次要徽标（项目名、来源）先于标题压缩：高收缩权重先到 2.5em 下限。
+    const badge = ruleBody(appCss, '.badge-pill.badge-shrink');
+    expect(badge).toMatch(/flex-shrink:\s*8/);
+    expect(badge).toMatch(/min-width:\s*2\.5em/);
+    expect(badge).toMatch(/text-overflow:\s*ellipsis/);
+  });
+
+  it('drops the project header path display and turns the folder icon into a reveal button (AICL-69)', () => {
+    // 头部不再展示工作区路径：既不占宽度挤压标题，也不再有 .project-header-path 样式
+    expect(appCss).not.toMatch(/\.project-header-path/);
+
+    // 文件夹图标是打开目录的入口：可点击、悬停有反馈
+    const reveal = ruleBody(appCss, '.project-header-reveal-btn');
+    expect(reveal).toMatch(/cursor:\s*pointer/);
+    expect(reveal).toMatch(/flex-shrink:\s*0/);
+    expect(appCss).toMatch(/\.project-header-reveal-btn:hover \{/);
+  });
 });

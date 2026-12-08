@@ -10,6 +10,7 @@ function makeClient(response: unknown) {
     onNotification: () => () => {},
     onMenuAction: () => () => {},
     revealScanItem: async () => {},
+    revealWorkspacePath: async () => {},
     revealExcludedItem: async () => {},
     revealInventoryItem,
     pickDirectory: async () => null,

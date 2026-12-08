@@ -165,6 +165,7 @@ export const zhCN = {
   'items.project.excludeAllTooltip': '排除当前客户端中此项目的所有会话，包括筛选隐藏的会话',
   'items.project.selectTooltip': '全选本项目当前可见的 {bulk} 条会话',
   'items.project.protectedTooltip': '此项目已受保护，会话与关联文件已锁定',
+  'items.project.revealWorkspaceAria': '在工作目录中打开「{name}」的文件夹',
   'items.project.protectedAria': '项目已受保护',
   'items.project.protectedBadge': '已保护',
   'items.row.lockedAria': '已锁定，不可清理',

@@ -96,6 +96,7 @@ interface ItemListViewProps {
   onExcludeProjectGroup?: (projectId: string, name: string) => void;
   onExcludeItem: (item: CleanableItemDTO) => void;
   onRevealItem: (item: CleanableItemDTO) => void;
+  onRevealWorkspace?: (workspacePath: string) => void;
   onCopyPath: (path: string) => void;
   onInspectFullTitle: (item: CleanableItemDTO) => void;
 }
@@ -149,6 +150,7 @@ export function ItemListView({
   onExcludeProjectGroup,
   onExcludeItem,
   onRevealItem,
+  onRevealWorkspace,
   onCopyPath,
   onInspectFullTitle,
 }: ItemListViewProps) {
@@ -746,6 +748,7 @@ export function ItemListView({
         onExcludeProjectGroup={onExcludeProjectGroup}
         onExcludeItem={onExcludeItem}
         onRevealItem={onRevealItem}
+        onRevealWorkspace={onRevealWorkspace}
         onCopyPath={onCopyPath}
         onInspectFullTitle={onInspectFullTitle}
         isBusy={isCleaning || isScanning}

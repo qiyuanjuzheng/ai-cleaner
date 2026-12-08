@@ -181,6 +181,7 @@ export function seedSandbox(sandboxHome, options = {}) {
     sessionFile,
     longTitle,
     projectName: 'demo-ai-project',
+    projectWorkspace,
     sharedDemoSkillDir,
     claudeDemoSkillDir,
     cursorDemoSkillMountPath,
@@ -310,6 +311,7 @@ export async function startE2EBridge({ repoRoot, stressFileCount = 0, setupSandb
       (url.pathname === '/rpc' ||
         url.pathname === '/reveal-scan' ||
         url.pathname === '/reveal-excluded' ||
+        url.pathname === '/reveal-workspace' ||
         url.pathname === '/reveal-inventory')
     ) {
       const chunks = [];
@@ -338,6 +340,15 @@ export async function startE2EBridge({ repoRoot, stressFileCount = 0, setupSandb
           res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error }));
         }
+        return;
+      }
+
+      if (url.pathname === '/reveal-workspace') {
+        // AICL-69：记录头部文件夹按钮请求的工作区路径，供 e2e 断言；不做真实打开。
+        const path = typeof body.path === 'string' ? body.path : '';
+        if (path) revealedPaths.push(path);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: Boolean(path) }));
         return;
       }
 

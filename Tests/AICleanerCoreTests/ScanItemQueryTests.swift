@@ -151,6 +151,64 @@ final class ScanItemQueryTests: XCTestCase {
         XCTAssertEqual(byRecent.applying(to: [cacheItem, recentItem]).map(\.id), [recentItem.id])
     }
 
+    func testSafeBucketsSortClientIDsByTotalBytesDescendingWithDeterministicTieBreaking() {
+        let items = [
+            makeItem("c-cache", bytes: 50, category: .cache, clientID: "client-c", clientName: "Client C"),
+            makeItem("b-cache", bytes: 200, category: .cache, clientID: "client-b", clientName: "Client B"),
+            makeItem("z-cache-1", bytes: 100, category: .cache, clientID: "client-z", clientName: "Client Z"),
+            makeItem("a-cache", bytes: 200, category: .cache, clientID: "client-a", clientName: "Client A"),
+            makeItem("z-cache-2", bytes: 250, category: .cache, clientID: "client-z", clientName: "Client Z"),
+        ]
+
+        let buckets = ScanItemSelection.safeBuckets(in: items)
+        XCTAssertEqual(buckets, [
+            SafeBucketSummary(
+                category: .cache,
+                itemCount: 5,
+                totalBytes: 800,
+                clientIDs: ["client-z", "client-a", "client-b", "client-c"]
+            ),
+        ])
+    }
+
+    func testSafeBucketsAndSelectionExcludeNonBulkSelectableAndHardProtectedRecommendedItems() {
+        let eligibleCache = makeItem("eligible-cache", bytes: 120, category: .cache, recommendation: .recommended)
+        let individualCache = makeItem(
+            "individual-cache",
+            bytes: 300,
+            category: .cache,
+            recommendation: .recommended,
+            individual: true
+        )
+        let protectedCache = makeItem(
+            "protected-cache",
+            bytes: 500,
+            category: .cache,
+            recommendation: .recommended,
+            protection: "locked"
+        )
+        let eligibleLog = makeItem("eligible-log", bytes: 80, category: .logs, recommendation: .recommended)
+        let reviewLog = makeItem("review-log", bytes: 90, category: .logs, recommendation: .reviewSuggested)
+        let riskLog = makeItem("risk-log", bytes: 110, category: .logs, recommendation: .notRecommended)
+        let items = [eligibleCache, individualCache, protectedCache, eligibleLog, reviewLog, riskLog]
+
+        XCTAssertTrue(ScanItemSelection.isSafeOneClickEligible(eligibleCache))
+        XCTAssertFalse(individualCache.isBulkSelectable)
+        XCTAssertFalse(ScanItemSelection.isSafeOneClickEligible(individualCache))
+        XCTAssertFalse(ScanItemSelection.isSafeOneClickEligible(protectedCache))
+        XCTAssertFalse(ScanItemSelection.isSafeOneClickEligible(reviewLog))
+        XCTAssertFalse(ScanItemSelection.isSafeOneClickEligible(riskLog))
+
+        let buckets = ScanItemSelection.safeBuckets(in: items)
+        XCTAssertEqual(buckets, [
+            SafeBucketSummary(category: .cache, itemCount: 1, totalBytes: 120, clientIDs: ["codex"]),
+            SafeBucketSummary(category: .logs, itemCount: 1, totalBytes: 80, clientIDs: ["codex"]),
+        ])
+
+        let selected = ScanItemSelection.selectingSafeBuckets(items, categories: [.cache, .logs])
+        XCTAssertEqual(selected, [eligibleCache.id, eligibleLog.id])
+    }
+
     private func makeSession(
         _ name: String,
         bytes: Int64,
@@ -177,10 +235,12 @@ final class ScanItemQueryTests: XCTestCase {
         individual: Bool = false,
         protection: String? = nil,
         title: String? = nil,
-        project: String? = nil
+        project: String? = nil,
+        clientID: String = "codex",
+        clientName: String = "Codex"
     ) -> CleanableItem {
         CleanableItem(
-            clientID: "codex", clientName: "Codex", ruleID: "fixtures", displayName: name,
+            clientID: clientID, clientName: clientName, ruleID: "fixtures", displayName: name,
             fileName: name, url: FileManager.default.temporaryDirectory.appendingPathComponent(name),
             category: category, recommendation: recommendation, safetyNote: "", sizeBytes: bytes,
             fileCount: 1, modifiedAt: date, isDirectory: false,

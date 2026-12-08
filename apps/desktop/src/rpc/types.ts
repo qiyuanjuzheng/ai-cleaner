@@ -44,6 +44,7 @@ export type ScanClientDetectionState = 'detecting' | 'measured';
 export type SelectionOp =
   | 'toggle'
   | 'selectRecommendedInScope'
+  | 'selectSafeBuckets'
   | 'selectSection'
   | 'deselectSection'
   | 'toggleSection'
@@ -116,6 +117,13 @@ export interface ScanProgressNotification {
   clients: ScanProgressClientDTO[];
 }
 
+export interface SafeBucketSummaryDTO {
+  category: ScanCategory;
+  itemCount: number;
+  totalBytes: number;
+  clientIds: string[];
+}
+
 export interface ReportSummaryDTO {
   scannedAt: string;
   totalBuiltInProfilesCount: number;
@@ -134,6 +142,8 @@ export interface ReportSummaryDTO {
   worktreeSizeBytes?: number;
   projectSpaceCount?: number;
   projectSpaceSizeBytes?: number;
+  safeBuckets?: SafeBucketSummaryDTO[];
+  preservedSessionCount?: number;
 }
 
 export interface ScanCompletedNotification {
@@ -276,6 +286,7 @@ export interface SelectionSummaryDTO {
   selectedCount: number;
   selectedBytes: number;
   hasNotRecommended: boolean;
+  hasReviewSuggested?: boolean;
 }
 
 export interface TrashPreviewResponse {

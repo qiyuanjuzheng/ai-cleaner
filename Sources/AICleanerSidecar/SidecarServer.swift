@@ -334,7 +334,7 @@ actor SidecarServer {
             let item = try requiredItem(requiredString("itemId", in: params), in: scan)
             return .object(["path": .string(PlatformPath.fileSystemPath(for: item.url))])
         case "selection.apply":
-            try rejectUnknownFields(in: params, allowing: ["scanId", "op", "scope", "filter", "itemIds", "recommendation", "projectId"])
+            try rejectUnknownFields(in: params, allowing: ["scanId", "op", "scope", "filter", "itemIds", "recommendation", "projectId", "categories"])
             try validateQueryObjects(in: params)
             return try applySelection(params, scan: requiredSession(params))
         case "selection.confirmRisk":
@@ -897,6 +897,18 @@ actor SidecarServer {
             }
         case "selectRecommendedInScope":
             next = ScanItemSelection.selecting(scope.all, from: next, recommendation: .recommended)
+        case "selectSafeBuckets":
+            guard let rawCategories = params["categories"]?.array, rawCategories.count <= 16 else {
+                throw RPCError.invalidParams
+            }
+            var categories: Set<ScanCategory> = []
+            for value in rawCategories {
+                guard let raw = value.string, let category = ScanCategory(rawValue: raw) else {
+                    throw RPCError.invalidParams
+                }
+                categories.insert(category)
+            }
+            next = ScanItemSelection.selectingSafeBuckets(scope.all, categories: categories)
         case "selectSection", "deselectSection", "toggleSection":
             let recommendation: CleanupRecommendation? = try optionalEnum("recommendation", in: params)
             guard let recommendation, recommendation.isCleanable else { throw RPCError.invalidParams }

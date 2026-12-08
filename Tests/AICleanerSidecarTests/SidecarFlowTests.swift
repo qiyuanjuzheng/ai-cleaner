@@ -1558,6 +1558,158 @@ final class SidecarFlowTests: XCTestCase {
         let fourthIDs = fourthClients["clients"]?.array?.compactMap { $0["id"]?.string } ?? []
         XCTAssertTrue(fourthIDs.contains("codex"))
     }
+
+    func testSafeBucketsAndSelectSafeBucketsMatchExactly() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AICleanerSafeBuckets-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let dataDir = root.appendingPathComponent("data", isDirectory: true)
+        let trashDir = root.appendingPathComponent("trash", isDirectory: true)
+        let cacheDir = root.appendingPathComponent("cache", isDirectory: true)
+        let logsDir = root.appendingPathComponent("logs", isDirectory: true)
+        let sessionsDir = root.appendingPathComponent("sessions", isDirectory: true)
+        let protectedDir = root.appendingPathComponent("protected", isDirectory: true)
+        for dir in [dataDir, trashDir, cacheDir, logsDir, sessionsDir, protectedDir] {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+
+        let cacheBytes = Data("cache-bytes".utf8) // 11 bytes
+        let logBytes = Data("log-msg".utf8) // 7 bytes
+        let sessionBytes = Data("{\"msg\":\"hi\"}\n".utf8) // 13 bytes
+        let protectedBytes = Data("secret123".utf8) // 9 bytes
+        try cacheBytes.write(to: cacheDir.appendingPathComponent("entry.bin"))
+        try logBytes.write(to: logsDir.appendingPathComponent("debug.log"))
+        try sessionBytes.write(to: sessionsDir.appendingPathComponent("chat.jsonl"))
+        try protectedBytes.write(to: protectedDir.appendingPathComponent("auth.json"))
+
+        let platform = SandboxPlatformAdapter(
+            wrapping: HostPlatformAdapter.shared,
+            homeDirectory: root,
+            userDataDirectory: dataDir,
+            mockTrashDirectory: trashDir
+        )
+        let profile = AIClientProfile(
+            id: "safe-test-client",
+            name: "Safe Test Client",
+            symbolName: "folder",
+            accentToken: "custom",
+            description: "Safe buckets test fixture",
+            protectedSummary: "",
+            rules: [
+                ScanRule(
+                    id: "safe-cache",
+                    displayName: "Cache",
+                    path: cacheDir.path,
+                    category: .cache,
+                    mode: .children,
+                    recommendation: .recommended,
+                    explanation: "Test cache"
+                ),
+                ScanRule(
+                    id: "safe-logs",
+                    displayName: "Logs",
+                    path: logsDir.path,
+                    category: .logs,
+                    mode: .children,
+                    recommendation: .recommended,
+                    explanation: "Test logs"
+                ),
+                ScanRule(
+                    id: "safe-sessions",
+                    displayName: "Sessions",
+                    path: sessionsDir.path,
+                    category: .sessions,
+                    mode: .children,
+                    recommendation: .reviewSuggested,
+                    explanation: "Test sessions",
+                    isSessionArchive: true
+                ),
+                ScanRule(
+                    id: "safe-protected",
+                    displayName: "Protected",
+                    path: protectedDir.path,
+                    category: .protectedData,
+                    mode: .directory,
+                    recommendation: .notRecommended,
+                    explanation: "Test protected"
+                )
+            ]
+        )
+        let scanner = ScanEngine(builtInProfiles: [profile], systemTempRoot: nil, platform: platform)
+        let client = TestClient(platform: platform, scanner: scanner)
+        try await client.handshake()
+        let scanID = try await client.scan()
+
+        let summary = try await client.call("report.summary", ["scanId": scanID])
+        let buckets = try XCTUnwrap(summary["safeBuckets"]?.array)
+        XCTAssertEqual(buckets.compactMap { $0["category"]?.string }, ["cache", "logs"])
+        XCTAssertEqual(summary["preservedSessionCount"]?.int, 1)
+
+        let allCategories = buckets.compactMap { $0["category"]?.string }
+        let sel = try await client.call("selection.apply", [
+            "scanId": scanID,
+            "op": .string("selectSafeBuckets"),
+            "scope": .object(["kind": .string("all")]),
+            "categories": .array(allCategories.map(RPCValue.string))
+        ])
+        let expectedBytes = buckets.reduce(Int64(0)) { total, bucket in
+            guard case .integer(let bytes)? = bucket["totalBytes"] else { return total }
+            return total + bytes
+        }
+        let expectedCount = buckets.reduce(0) { $0 + ($1["itemCount"]?.int ?? 0) }
+        XCTAssertEqual(expectedBytes, Int64(cacheBytes.count + logBytes.count))
+        XCTAssertEqual(expectedCount, 2)
+        XCTAssertEqual(sel["selectedBytes"], .integer(expectedBytes))
+        XCTAssertEqual(sel["selectedCount"], .count(expectedCount))
+        XCTAssertEqual(sel["hasNotRecommended"], .bool(false))
+        XCTAssertEqual(sel["hasReviewSuggested"], .bool(false))
+
+        // Subset selection replaces previous selection strictly with matching safe bucket items
+        let cacheOnly = try await client.call("selection.apply", [
+            "scanId": scanID,
+            "op": .string("selectSafeBuckets"),
+            "scope": .object(["kind": .string("all")]),
+            "categories": .array([.string("cache")])
+        ])
+        XCTAssertEqual(cacheOnly["selectedBytes"], .integer(Int64(cacheBytes.count)))
+        XCTAssertEqual(cacheOnly["selectedCount"], .count(1))
+        XCTAssertEqual(cacheOnly["hasReviewSuggested"], .bool(false))
+
+        // Empty categories clears selection
+        let emptySel = try await client.call("selection.apply", [
+            "scanId": scanID,
+            "op": .string("selectSafeBuckets"),
+            "scope": .object(["kind": .string("all")]),
+            "categories": .array([])
+        ])
+        XCTAssertEqual(emptySel["selectedCount"], .count(0))
+        XCTAssertEqual(emptySel["selectedBytes"], .integer(0))
+
+        // Missing or invalid categories rejected
+        try await client.expectError(-32602, from: "selection.apply", [
+            "scanId": scanID,
+            "op": .string("selectSafeBuckets"),
+            "scope": .object(["kind": .string("all")])
+        ])
+        try await client.expectError(-32602, from: "selection.apply", [
+            "scanId": scanID,
+            "op": .string("selectSafeBuckets"),
+            "scope": .object(["kind": .string("all")]),
+            "categories": .array([.string("notACategory")])
+        ])
+
+        // Selecting reviewSuggested session sets hasReviewSuggested = true
+        let reviewSel = try await client.call("selection.apply", [
+            "scanId": scanID,
+            "op": .string("selectSection"),
+            "scope": .object(["kind": .string("all")]),
+            "recommendation": .string("reviewSuggested")
+        ])
+        XCTAssertEqual(reviewSel["selectedCount"], .count(1))
+        XCTAssertEqual(reviewSel["hasReviewSuggested"], .bool(true))
+        XCTAssertEqual(reviewSel["hasNotRecommended"], .bool(false))
+    }
 }
 
 private struct Fixture {

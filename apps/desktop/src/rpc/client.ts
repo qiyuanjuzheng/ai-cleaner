@@ -34,6 +34,7 @@ import type {
   ReportSummaryDTO,
   ResolvedLocale,
   RpcErrorPayload,
+  ScanCategory,
   ScopeDTO,
   SelectionOp,
   SelectionSummaryDTO,
@@ -355,6 +356,7 @@ export class CoreClient {
     itemIds?: string[];
     recommendation?: 'recommended' | 'reviewSuggested';
     projectId?: string;
+    categories?: ScanCategory[];
   }): Promise<SelectionSummaryDTO> {
     return this.requestForScan('selection.apply', params);
   }

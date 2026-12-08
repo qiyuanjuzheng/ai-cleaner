@@ -449,8 +449,8 @@ export function ProjectSpaceView({
 
   const resolveClientLabel = useCallback(
     (clientId: string) =>
-      localizeClientNameWithT(clientId, clientDisplayNames?.[clientId] ?? clientId, t),
-    [clientDisplayNames, t]
+      localizeClientNameWithT(clientId, clientDisplayNames?.[clientId] ?? clientId, t, locale),
+    [clientDisplayNames, t, locale]
   );
 
   const availableClients = useMemo(() => {
@@ -1128,7 +1128,7 @@ export function ProjectSpaceView({
                                     const localized = localizeItem(item, translator);
                                     const isLocked = Boolean(item.hardProtectionReason);
                                     const wtStatus = item.isWorktree ? classifyWorktreeStatus(item) : null;
-                                    const clientLabel = localizeClientNameWithT(item.clientId, item.clientName, t);
+                                    const clientLabel = localizeClientNameWithT(item.clientId, item.clientName, t, locale);
                                     return (
                                       <div
                                         key={item.id}

@@ -291,7 +291,7 @@ export function ItemListView({
   }
 
   const headerTitle = activeClient
-    ? localizeClientName(activeClient.id, activeClient.name, t)
+    ? localizeClientName(activeClient.id, activeClient.name, t, locale)
     : t('sidebar.nav.allClients');
   const totalCleanableCount = scopeStats.recommendedCount + scopeStats.reviewCount;
 

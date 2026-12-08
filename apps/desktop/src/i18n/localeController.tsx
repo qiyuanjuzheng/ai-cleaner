@@ -65,10 +65,8 @@ export interface I18nContextValue {
   localizeError(error: unknown): string;
 }
 
-const defaultTranslator = createTranslator('zh-CN', zhCN);
-
 function createFallbackContext(locale: ResolvedLocale): I18nContextValue {
-  const translator = locale === 'en' ? createTranslator('en', en) : defaultTranslator;
+  const translator = createTranslator(locale, MESSAGE_CATALOGS[locale], en);
   return {
     preference: locale,
     locale,
@@ -165,7 +163,7 @@ export function LocaleProvider({
   );
 
   const translator = useMemo(
-    () => createTranslator(locale, MESSAGE_CATALOGS[locale]),
+    () => createTranslator(locale, MESSAGE_CATALOGS[locale], en),
     [locale]
   );
 

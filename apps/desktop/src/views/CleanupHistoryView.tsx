@@ -509,7 +509,7 @@ export function CleanupHistoryView({
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} data-testid="history-client-ranking">
                   {summary.topClients.slice(0, 8).map((client) => {
                     const tint = clientAccentById(client.clientId);
-                    const localizedName = localizeClientName(client.clientId, client.clientName, t);
+                    const localizedName = localizeClientName(client.clientId, client.clientName, t, locale);
                     return (
                       <div key={client.clientId} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -646,7 +646,7 @@ export function CleanupHistoryView({
                           }}
                         >
                           {rec.clientBreakdown
-                            .map((c) => localizeClientName(c.clientID, c.clientName, t))
+                            .map((c) => localizeClientName(c.clientID, c.clientName, t, locale))
                             .join(' · ') || rec.sampleItemNames.join(locale === 'zh-CN' ? '、' : ', ')}
                         </div>
                         {rec.sessionGuard &&

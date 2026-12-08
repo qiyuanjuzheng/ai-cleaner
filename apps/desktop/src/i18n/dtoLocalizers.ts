@@ -110,6 +110,15 @@ function builtinInstallEntryName(entryId: string, locale: ResolvedLocale): strin
   return undefined;
 }
 
+/** Built-in rule display name for `locale` (per-locale table → en → caller fallback). */
+export function localizeBuiltinRuleName(
+  ruleId: string,
+  fallback: string,
+  locale: ResolvedLocale
+): string {
+  return builtinRuleCopy(ruleId, locale)?.displayName ?? fallback;
+}
+
 /** Runtime plugin overlay copy for `locale`, falling back to the English overlay. */
 function overlayRuleCopy(
   ruleId: string,

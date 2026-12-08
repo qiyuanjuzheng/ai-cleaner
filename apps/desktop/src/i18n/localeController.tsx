@@ -39,12 +39,14 @@ import {
   resolveLocale,
 } from './locales';
 import { en } from './messages/en';
+import { ja } from './messages/ja';
 import { zhCN, type MessageKey } from './messages/zh-CN';
 import { createTranslator, type Translator } from './translator';
 
 export const MESSAGE_CATALOGS = {
   'zh-CN': zhCN,
   en,
+  ja,
 } as const;
 
 export interface I18nContextValue {

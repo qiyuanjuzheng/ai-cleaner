@@ -2,8 +2,8 @@ import { version as packageVersion } from '../../package.json';
 
 export type PlatformKind = 'macos' | 'windows' | 'linux';
 export type AppearanceMode = 'light' | 'dark' | 'system';
-export type LanguagePreference = 'system' | 'zh-CN' | 'en';
-export type ResolvedLocale = 'zh-CN' | 'en';
+export type LanguagePreference = 'system' | 'zh-CN' | 'en' | 'ja';
+export type ResolvedLocale = 'zh-CN' | 'en' | 'ja';
 
 export type LocalizedParamValue = string | number | LocalizedMessageDTO;
 

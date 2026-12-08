@@ -331,7 +331,8 @@ public enum ClientPackValidation {
         "logo-light.png",
         "logo-dark.png",
         "i18n/en.json",
-        "i18n/zh-CN.json"
+        "i18n/zh-CN.json",
+        "i18n/ja.json"
     ]
 
     public static let maxManifestBytes = 256 * 1024

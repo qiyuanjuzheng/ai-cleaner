@@ -520,11 +520,11 @@ describe('plugin locale catalog injection', () => {
   });
 });
 
-describe('generic locale fallback chain (third-locale preview)', () => {
-  // Simulates a future third locale (e.g. 'ja') that has no message directory,
-  // no built-in copy table, and no plugin overlays of its own yet. Stage 2 will ship a
-  // complete catalog typed against MessageKey; the one-key stand-in casts to that shape.
-  const ja = 'ja' as ResolvedLocale;
+describe('generic locale fallback chain (ja pilot)', () => {
+  // Stage 2 shipped the complete ja message catalog typed against MessageKey, but
+  // pack content (ja.json per client) lands separately — so ja still falls through
+  // to the en tables here, exercising the same chain any third locale will use.
+  const ja: ResolvedLocale = 'ja';
   const tJa = createTranslator(ja, { 'common.cancel': 'キャンセル' } as MessageCatalog<MessageKey>, en);
   const tZhWithFallback = createTranslator('zh-CN', zhCN, en);
 

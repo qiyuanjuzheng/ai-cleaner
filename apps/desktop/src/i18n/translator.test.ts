@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { ResolvedLocale } from '../rpc/types';
 import { en } from './messages/en';
+import { ja } from './messages/ja';
 import { zhCN } from './messages/zh-CN';
 import { createTranslator, type MessageCatalog } from './translator';
 
@@ -40,9 +40,9 @@ describe('translator', () => {
   });
 
   it('falls back current catalog → en catalog → raw fallback for third locales', () => {
-    // Simulates a future locale (e.g. 'ja') whose message directory does not exist yet.
-    const ja = 'ja' as ResolvedLocale;
-    const tJa = createTranslator(ja, { 'common.cancel': 'キャンセル' } as MessageCatalog<string>, en);
+    // A partial catalog for ja (pack content lands separately) still resolves
+    // through the generic current → en → raw fallback chain.
+    const tJa = createTranslator('ja', { 'common.cancel': 'キャンセル' } as MessageCatalog<string>, en);
     expect(tJa.t('common.cancel')).toBe('キャンセル');
     expect(tJa.t('common.unknownError')).toBe('An unknown error occurred');
     expect(tJa.hasKey('app.scanExpired')).toBe(true);
@@ -56,6 +56,16 @@ describe('translator', () => {
     expect(
       tJa.resolveLocalizedMessage({ key: 'nonexistent.future.key' }, '原始中文说明')
     ).toBe('原始中文说明');
+  });
+
+  it('resolves the real ja catalog and still guards with the en fallback layer', () => {
+    const tJa = createTranslator('ja', ja, en);
+    expect(tJa.t('common.cancel')).toBe('キャンセル');
+    expect(tJa.t('common.itemsCount', { count: 3 })).toBe('3 件');
+    expect(tJa.hasKey('nonexistent.future.key')).toBe(false);
+    expect(
+      tJa.resolveLocalizedMessage({ key: 'nonexistent.future.key' }, 'フォールバック')
+    ).toBe('フォールバック');
   });
 
   it('zh-CN translators ignore the en fallback layer (zh-CN is the key authority)', () => {

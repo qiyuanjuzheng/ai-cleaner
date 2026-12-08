@@ -19,6 +19,7 @@ enum LanguagePreference: String, Codable, Sendable {
     case system
     case zhCN = "zh-CN"
     case en
+    case ja
 }
 
 struct SidecarSettings: Codable, Equatable, Sendable {

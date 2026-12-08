@@ -647,7 +647,7 @@ export function CleanupHistoryView({
                         >
                           {rec.clientBreakdown
                             .map((c) => localizeClientName(c.clientID, c.clientName, t, locale))
-                            .join(' · ') || rec.sampleItemNames.join(locale === 'zh-CN' ? '、' : ', ')}
+                            .join(' · ') || rec.sampleItemNames.join(locale === 'en' ? ', ' : '、')}
                         </div>
                         {rec.sessionGuard &&
                           (rec.sessionGuard.guardedActiveSessionCount > 0 ||

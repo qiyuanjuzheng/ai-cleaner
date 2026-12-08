@@ -102,7 +102,7 @@ final class ClientPackStoreTests: XCTestCase {
     func testClientPackValidationConstants() {
         XCTAssertEqual(
             ClientPackValidation.allowedRelativePaths,
-            ["manifest.json", "logo.png", "logo-light.png", "logo-dark.png", "i18n/en.json", "i18n/zh-CN.json"]
+            ["manifest.json", "logo.png", "logo-light.png", "logo-dark.png", "i18n/en.json", "i18n/zh-CN.json", "i18n/ja.json"]
         )
         XCTAssertEqual(ClientPackValidation.maxManifestBytes, 256 * 1024)
         XCTAssertEqual(ClientPackValidation.maxAssetBytes, 128 * 1024)

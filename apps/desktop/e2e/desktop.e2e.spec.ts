@@ -835,6 +835,28 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await expect(html).toHaveAttribute('lang', 'en');
       await expect(page.getByTestId('toolbar-language')).toContainText('EN');
       await expect(page.getByTestId('start-scan-button')).toContainText('Start Scan');
+
+      // Switch to Japanese — the third-locale leg — from the post-reload hero.
+      await page.getByTestId('toolbar-language').click();
+      await expect(page.getByTestId('language-menu')).toBeVisible();
+      await page.getByTestId('language-option-ja').click();
+      await expect(page.getByTestId('language-menu')).toBeHidden();
+
+      await expect(html).toHaveAttribute('lang', 'ja');
+      await expect(page.getByTestId('toolbar-language')).toContainText('JA');
+      await expect(page.getByTestId('start-scan-button')).toContainText('スキャン開始');
+
+      // A scan started under Japanese renders the localized dashboard without restart.
+      await page.getByTestId('start-scan-button').click();
+      await expect(page.getByTestId('item-list-view')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('dashboard-title')).toHaveText('スペース概要');
+
+      // Reload and confirm Japanese persists through the same sidecar settings.json.
+      await page.reload();
+      await expect(page.getByTestId('scan-ready-hero')).toBeVisible();
+      await expect(html).toHaveAttribute('lang', 'ja');
+      await expect(page.getByTestId('toolbar-language')).toContainText('JA');
+      await expect(page.getByTestId('start-scan-button')).toContainText('スキャン開始');
     } finally {
       await bridge.close();
     }

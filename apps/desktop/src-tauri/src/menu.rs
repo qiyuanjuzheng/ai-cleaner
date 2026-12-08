@@ -11,6 +11,7 @@ pub const CHECK_FOR_UPDATES_MENU_ID: &str = "app.checkForUpdates";
 pub enum AppLocale {
     ZhCn,
     En,
+    Ja,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,6 +28,7 @@ impl AppLocale {
         match raw {
             "zh-CN" => Ok(Self::ZhCn),
             "en" => Ok(Self::En),
+            "ja" => Ok(Self::Ja),
             other => Err(format!("invalid app locale: {other}")),
         }
     }
@@ -39,6 +41,9 @@ impl AppLocale {
                 let normalized = value.trim().to_ascii_lowercase();
                 if normalized.starts_with("zh") {
                     return Self::ZhCn;
+                }
+                if normalized.starts_with("ja") {
+                    return Self::Ja;
                 }
                 if !normalized.is_empty() && normalized != "c" && normalized != "posix" {
                     return Self::En;
@@ -64,6 +69,13 @@ pub fn menu_labels(locale: AppLocale) -> MenuLabels {
             help: "Help",
             about: "About AI Cleaner",
             quit: "Quit AI Cleaner",
+        },
+        AppLocale::Ja => MenuLabels {
+            check_updates: "アップデートを確認…",
+            window: "ウインドウ",
+            help: "ヘルプ",
+            about: "AI Cleaner について",
+            quit: "AI Cleaner を終了",
         },
     }
 }
@@ -127,7 +139,8 @@ mod tests {
     fn parses_supported_locales_strictly() {
         assert_eq!(AppLocale::parse("zh-CN"), Ok(AppLocale::ZhCn));
         assert_eq!(AppLocale::parse("en"), Ok(AppLocale::En));
-        for bad in ["", "zh", "en-US", "system", "ja"] {
+        assert_eq!(AppLocale::parse("ja"), Ok(AppLocale::Ja));
+        for bad in ["", "zh", "en-US", "ja-JP", "system"] {
             assert!(AppLocale::parse(bad).is_err(), "{bad}");
         }
     }
@@ -147,5 +160,12 @@ mod tests {
         assert_eq!(en.help, "Help");
         assert_eq!(en.about, "About AI Cleaner");
         assert_eq!(en.quit, "Quit AI Cleaner");
+
+        let ja = menu_labels(AppLocale::Ja);
+        assert_eq!(ja.check_updates, "アップデートを確認…");
+        assert_eq!(ja.window, "ウインドウ");
+        assert_eq!(ja.help, "ヘルプ");
+        assert_eq!(ja.about, "AI Cleaner について");
+        assert_eq!(ja.quit, "AI Cleaner を終了");
     }
 }

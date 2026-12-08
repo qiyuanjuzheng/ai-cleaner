@@ -1162,7 +1162,8 @@ public struct ClientPackLoader: Sendable {
         var result: [String: PluginLocaleBundle] = [:]
         let candidates: [(locale: String, relativePath: String)] = [
             ("en", "i18n/en.json"),
-            ("zh-CN", "i18n/zh-CN.json")
+            ("zh-CN", "i18n/zh-CN.json"),
+            ("ja", "i18n/ja.json")
         ]
         for (locale, relPath) in candidates {
             guard let data = store.readWhitelistedFile(

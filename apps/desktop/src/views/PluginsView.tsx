@@ -20,8 +20,13 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { ClientLogo } from '../components/ClientLogo';
 import { Presence, useRetainedValue } from '../components/Presence';
-import { useI18n } from '../i18n';
-import { EN_PROFILE_COPY, EN_RULE_COPY } from '../i18n/rules.en.generated';
+import {
+  localizeBuiltinRuleName,
+  localizeProfileDescription,
+  localizeProfileProtectedSummary,
+  useI18n,
+} from '../i18n';
+import { EN_PROFILE_COPY } from '../i18n/rules.en.generated';
 import {
   categoryDisplayName,
   formatDateTime,
@@ -317,11 +322,17 @@ export function PluginsView({
   };
 
   const localizedPluginDescription = (plugin: InstalledPluginDTO): string => {
-    return plugin.locales?.[locale]?.description ?? plugin.description;
+    // Plugin overlay for the active locale → en overlay → zh DTO baseline.
+    return (
+      plugin.locales?.[locale]?.description ??
+      (locale !== 'zh-CN' ? plugin.locales?.en?.description : undefined) ??
+      plugin.description
+    );
   };
 
   const localizedRegistryDescription = (entry: PluginRegistryEntry): string => {
-    return locale === 'en' && entry.descriptionEn ? entry.descriptionEn : entry.description;
+    // Registry entries ship zh + en copy only; any non-baseline locale falls back to en.
+    return locale !== 'zh-CN' && entry.descriptionEn ? entry.descriptionEn : entry.description;
   };
 
   const localizedPluginKind = (id: string, kind: PluginKind): string => {
@@ -835,14 +846,17 @@ export function PluginsView({
               {filteredBuiltInClients.map((client) => {
                 const detailKey = `builtin:${client.id}`;
                 const isExpanded = expandedIds.has(detailKey);
-                const enCopy = EN_PROFILE_COPY[client.id];
                 const displayName = localizeClientName(client.id, client.name);
-                const description =
-                  locale === 'en' && enCopy?.description ? enCopy.description : client.description;
-                const protectedSummary =
-                  locale === 'en' && enCopy?.protectedSummary
-                    ? enCopy.protectedSummary
-                    : client.protectedSummary;
+                const description = localizeProfileDescription(
+                  client.id,
+                  client.description,
+                  locale
+                );
+                const protectedSummary = localizeProfileProtectedSummary(
+                  client.id,
+                  client.protectedSummary,
+                  locale
+                );
 
                 return (
                   <article
@@ -949,10 +963,11 @@ export function PluginsView({
                           </span>
                           <div className="plugin-rule-list">
                             {client.rules.map((rule) => {
-                              const ruleName =
-                                locale === 'en' && EN_RULE_COPY[rule.id]?.displayName
-                                  ? EN_RULE_COPY[rule.id].displayName
-                                  : rule.displayName;
+                              const ruleName = localizeBuiltinRuleName(
+                                rule.id,
+                                rule.displayName,
+                                locale
+                              );
                               const recClass =
                                 rule.recommendation === 'recommended'
                                   ? 'plugin-badge-recommended'

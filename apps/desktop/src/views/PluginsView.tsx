@@ -271,29 +271,31 @@ export function PluginsView({
     return plugins.filter((plugin) => getPluginCategory(plugin.id, plugin.kind) === categoryFilter);
   }, [plugins, categoryFilter]);
 
-  const filteredRegistryEntries = useMemo(() => {
+  const searchFilteredRegistryEntries = useMemo(() => {
     const all = registryResponse?.registry.plugins ?? [];
     const q = search.trim().toLowerCase();
-    if (!q && categoryFilter === 'all') return all;
-    return all.filter((entry) => {
-      if (categoryFilter !== 'all' && getPluginCategory(entry.id, entry.kind) !== categoryFilter) return false;
-      if (!q) return true;
-      return (
+    if (!q) return all;
+    return all.filter(
+      (entry) =>
         entry.name.toLowerCase().includes(q) ||
         entry.id.toLowerCase().includes(q) ||
         entry.description.toLowerCase().includes(q) ||
         (entry.descriptionEn?.toLowerCase().includes(q) ?? false) ||
         (entry.author?.toLowerCase().includes(q) ?? false)
-      );
-    });
-  }, [registryResponse, search, categoryFilter]);
+    );
+  }, [registryResponse, search]);
 
-  const filteredBuiltInClients = useMemo(() => {
+  const filteredRegistryEntries = useMemo(() => {
+    if (categoryFilter === 'all') return searchFilteredRegistryEntries;
+    return searchFilteredRegistryEntries.filter(
+      (entry) => getPluginCategory(entry.id, entry.kind) === categoryFilter
+    );
+  }, [searchFilteredRegistryEntries, categoryFilter]);
+
+  const searchFilteredBuiltInClients = useMemo(() => {
     const q = builtInSearch.trim().toLowerCase();
-    if (!q && categoryFilter === 'all') return builtInClients;
+    if (!q) return builtInClients;
     return builtInClients.filter((client) => {
-      if (categoryFilter !== 'all' && getPluginCategory(client.id) !== categoryFilter) return false;
-      if (!q) return true;
       const enCopy = EN_PROFILE_COPY[client.id];
       return (
         client.name.toLowerCase().includes(q) ||
@@ -303,7 +305,40 @@ export function PluginsView({
         client.tempSignatures.some((sig) => sig.toLowerCase().includes(q))
       );
     });
-  }, [builtInClients, builtInSearch, categoryFilter]);
+  }, [builtInClients, builtInSearch]);
+
+  const filteredBuiltInClients = useMemo(() => {
+    if (categoryFilter === 'all') return searchFilteredBuiltInClients;
+    return searchFilteredBuiltInClients.filter(
+      (client) => getPluginCategory(client.id) === categoryFilter
+    );
+  }, [searchFilteredBuiltInClients, categoryFilter]);
+
+  const categoryCounts = useMemo<Record<PluginCategoryFilter, number>>(() => {
+    let client = 0;
+    let plugin = 0;
+    if (activeTab === 'installed') {
+      for (const item of plugins) {
+        if (getPluginCategory(item.id, item.kind) === 'plugin') plugin += 1;
+        else client += 1;
+      }
+    } else if (activeTab === 'builtin') {
+      for (const item of searchFilteredBuiltInClients) {
+        if (getPluginCategory(item.id) === 'plugin') plugin += 1;
+        else client += 1;
+      }
+    } else {
+      for (const item of searchFilteredRegistryEntries) {
+        if (getPluginCategory(item.id, item.kind) === 'plugin') plugin += 1;
+        else client += 1;
+      }
+    }
+    return {
+      all: client + plugin,
+      client,
+      plugin,
+    };
+  }, [activeTab, plugins, searchFilteredBuiltInClients, searchFilteredRegistryEntries]);
 
   const disabledBuiltInCount = useMemo(
     () => builtInClients.filter((client) => !client.enabled).length,
@@ -403,8 +438,10 @@ export function PluginsView({
           aria-pressed={categoryFilter === category}
           className={`segmented-btn ${categoryFilter === category ? 'active' : ''}`}
           onClick={() => setCategoryFilter(category)}
+          data-testid={`plugins-category-${category}`}
         >
-          {t(`plugins.filter.${category}`)}
+          <span>{t(`plugins.filter.${category}`)}</span>
+          <span className="plugins-tab-count mono-num">{categoryCounts[category]}</span>
         </button>
       ))}
     </div>

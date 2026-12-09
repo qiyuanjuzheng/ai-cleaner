@@ -251,9 +251,9 @@ describe('PluginsView', () => {
     plugins.push({ ...plugins[0], id: 'cline', name: 'Cline', locales: {} });
     const { props } = renderPluginsView({ plugins });
     const filter = within(screen.getByRole('group', { name: '按类型筛选' }));
-    const all = filter.getByRole('button', { name: '全部', pressed: true });
-    const clients = filter.getByRole('button', { name: '客户端' });
-    const extensions = filter.getByRole('button', { name: '插件' });
+    const all = filter.getByRole('button', { name: /^全部\s*4$/, pressed: true });
+    const clients = filter.getByRole('button', { name: /^客户端\s*2$/ });
+    const extensions = filter.getByRole('button', { name: /^插件\s*2$/ });
 
     expect(screen.getAllByRole('article')).toHaveLength(4);
 
@@ -283,16 +283,21 @@ describe('PluginsView', () => {
     const filter = within(screen.getByRole('group', { name: '按类型筛选' }));
     const search = screen.getByTestId('plugins-builtin-search-input');
 
-    fireEvent.click(filter.getByRole('button', { name: '插件' }));
+    expect(filter.getByRole('button', { name: /^全部\s*3$/ })).toBeInTheDocument();
+    expect(filter.getByRole('button', { name: /^客户端\s*2$/ })).toBeInTheDocument();
+    fireEvent.click(filter.getByRole('button', { name: /^插件\s*1$/ }));
     expect(screen.getByTestId('builtin-card-lingma')).toBeInTheDocument();
     expect(screen.queryByTestId('builtin-card-codex')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('builtin-toggle-lingma'));
     await waitFor(() => expect(props.onToggleEnabled).toHaveBeenCalledWith('lingma', false));
 
     fireEvent.change(search, { target: { value: 'cursor' } });
+    expect(filter.getByRole('button', { name: /^全部\s*1$/ })).toBeInTheDocument();
+    expect(filter.getByRole('button', { name: /^客户端\s*1$/ })).toBeInTheDocument();
+    expect(filter.getByRole('button', { name: /^插件\s*0$/ })).toBeInTheDocument();
     expect(screen.queryByTestId('builtin-card-cursor')).not.toBeInTheDocument();
     fireEvent.click(within(screen.getByTestId('plugins-empty-builtin')).getByRole('button', { name: '清除筛选' }));
-    expect(filter.getByRole('button', { name: '全部', pressed: true })).toBeInTheDocument();
+    expect(filter.getByRole('button', { name: /^全部\s*3$/, pressed: true })).toBeInTheDocument();
     expect(search).toHaveValue('');
     expect(screen.getAllByRole('article')).toHaveLength(3);
   });
@@ -307,14 +312,19 @@ describe('PluginsView', () => {
       },
     }, 'en');
     const filter = within(screen.getByRole('group', { name: 'Filter by type' }));
-    fireEvent.click(filter.getByRole('button', { name: 'Plugins' }));
+    fireEvent.click(filter.getByRole('button', { name: /^Plugins\s*1$/ }));
     fireEvent.click(screen.getByTestId('plugins-tab-community'));
-    expect(filter.getByRole('button', { name: 'Plugins', pressed: true })).toBeInTheDocument();
+    expect(filter.getByRole('button', { name: /^All\s*4$/ })).toBeInTheDocument();
+    expect(filter.getByRole('button', { name: /^Clients\s*2$/ })).toBeInTheDocument();
+    expect(filter.getByRole('button', { name: /^Plugins\s*2$/, pressed: true })).toBeInTheDocument();
     expect(screen.getAllByRole('article')).toHaveLength(2);
     expect(screen.getByTestId('registry-card-roo-code')).toBeInTheDocument();
 
     const search = screen.getByTestId('plugins-search-input');
     fireEvent.change(search, { target: { value: 'Claude' } });
+    expect(filter.getByRole('button', { name: /^All\s*1$/ })).toBeInTheDocument();
+    expect(filter.getByRole('button', { name: /^Clients\s*0$/ })).toBeInTheDocument();
+    expect(filter.getByRole('button', { name: /^Plugins\s*1$/, pressed: true })).toBeInTheDocument();
     expect(screen.getAllByRole('article')).toHaveLength(1);
     fireEvent.click(screen.getByTestId('registry-action-btn-claude-extra'));
     fireEvent.click(within(screen.getByTestId('plugin-install-modal')).getByTestId('plugin-install-confirm-btn'));
@@ -322,9 +332,9 @@ describe('PluginsView', () => {
       expect(props.onInstallFromRegistry).toHaveBeenCalledWith(expect.objectContaining({ id: 'claude-extra' }));
     });
 
-    fireEvent.click(filter.getByRole('button', { name: 'Clients' }));
+    fireEvent.click(filter.getByRole('button', { name: /^Clients\s*0$/ }));
     expect(screen.getByTestId('plugins-empty-search')).toBeInTheDocument();
-    fireEvent.click(filter.getByRole('button', { name: 'All' }));
+    fireEvent.click(filter.getByRole('button', { name: /^All\s*1$/ }));
     expect(search).toHaveValue('Claude');
     expect(screen.getByTestId('registry-card-claude-extra')).toBeInTheDocument();
   });

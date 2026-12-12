@@ -488,7 +488,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     data: inventoryData,
     isCached: inventoryIsCached,
     isLoading: loadingInventory,
-    issueCount: inventoryIssueCount,
+    totalCount: inventoryCount,
     loadInventory,
     refreshInventory,
     invalidateInventory,
@@ -1840,7 +1840,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         clients={clients}
         historicalFreedBytes={historicalFreedBytes}
         excludedCount={excludedRecords.length}
-        inventoryIssueCount={inventoryIssueCount}
+        inventoryCount={inventoryCount}
         devCacheTotalBytes={devCacheSnapshot?.totalBytes ?? 0}
         pluginCount={plugins.length}
         diskCapacity={diskCapacity}

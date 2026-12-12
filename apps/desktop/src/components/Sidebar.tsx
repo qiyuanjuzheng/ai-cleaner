@@ -3,7 +3,6 @@ import { useState, type CSSProperties } from 'react';
 import type { AppExtensionPage, AppSelection } from '../appExtensions';
 import { useI18n } from '../i18n';
 import { formatBytes } from '../lib/format';
-import { sumSafeBuckets } from '../lib/safeBuckets';
 import {
   accentColorForToken,
   clientAccentById,
@@ -29,7 +28,7 @@ interface SidebarProps {
   clients: ClientSummaryDTO[];
   historicalFreedBytes: number;
   excludedCount: number;
-  inventoryIssueCount?: number;
+  inventoryCount?: number;
   devCacheTotalBytes?: number;
   pluginCount?: number;
   diskCapacity: DiskCapacityDTO | null;
@@ -44,13 +43,7 @@ interface SidebarProps {
 
 function formatOverviewBytes(reportSummary: ReportSummaryDTO | null): string {
   if (!reportSummary) return '';
-  if (reportSummary.safeBuckets !== undefined) {
-    const { totalBytes } = sumSafeBuckets(reportSummary.safeBuckets);
-    if (totalBytes > 0) return formatBytes(totalBytes);
-    return reportSummary.protectedSizeBytes > 0 ? '' : '0 B';
-  }
-  const bytes = reportSummary.recommendedSizeBytes ?? reportSummary.totalSizeBytes;
-  if (bytes > 0) return formatBytes(bytes);
+  if (reportSummary.totalSizeBytes > 0) return formatBytes(reportSummary.totalSizeBytes);
   return reportSummary.protectedSizeBytes > 0 ? '' : '0 B';
 }
 
@@ -65,7 +58,7 @@ export function Sidebar({
   clients,
   historicalFreedBytes,
   excludedCount,
-  inventoryIssueCount = 0,
+  inventoryCount = 0,
   devCacheTotalBytes = 0,
   pluginCount = 0,
   diskCapacity,
@@ -184,9 +177,9 @@ export function Sidebar({
         >
           <Blocks size={16} style={{ color: 'var(--chart-4)', flexShrink: 0 }} />
           <span className="sidebar-tile-title">{t('sidebar.nav.inventory')}</span>
-          {inventoryIssueCount > 0 ? (
+          {inventoryCount > 0 ? (
             <span className="sidebar-tile-meta mono-num" data-testid="nav-inventory-badge">
-              {inventoryIssueCount}
+              {inventoryCount}
             </span>
           ) : null}
         </button>

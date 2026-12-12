@@ -95,7 +95,7 @@ describe('Sidebar AI 客户端 visibility', () => {
 
   it('keeps primary cleanup views + compact AI clients in scroll area and pins plugins/history/excluded to bottom utility dock', () => {
     const { container } = renderSidebar({
-      inventoryIssueCount: 3,
+      inventoryCount: 3,
       devCacheTotalBytes: 12_000_000,
       pluginCount: 2,
       excludedCount: 4,
@@ -175,7 +175,7 @@ describe('Sidebar AI 客户端 visibility', () => {
     expect(onCheckUpdates).toHaveBeenCalledOnce();
   });
 
-  it('displays the sum of safeBuckets on the overview tile when safeBuckets is present', () => {
+  it('displays totalSizeBytes on the overview tile even when safeBuckets is present', () => {
     renderSidebar({
       reportSummary: {
         ...summary,
@@ -189,6 +189,6 @@ describe('Sidebar AI 客户端 visibility', () => {
       clients: [client],
     });
 
-    expect(screen.getByTestId('nav-all-clients')).toHaveTextContent('2 KB');
+    expect(screen.getByTestId('nav-all-clients')).toHaveTextContent('50 KB');
   });
 });

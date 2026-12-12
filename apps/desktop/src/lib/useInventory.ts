@@ -69,12 +69,10 @@ export function useInventory(core: CoreClient, onError: (error: unknown) => void
     liveSnapshotLoaded.current = false;
   }, []);
 
-  const issueCount = useMemo(() => {
+  const totalCount = useMemo(() => {
     if (!data) return 0;
-    const dupGroups = data.groups.filter((g) => g.kind === 'duplicateCopies').length;
-    const dangling = data.unlinkedMounts.filter((m) => m.kind === 'dangling').length;
-    return dupGroups + dangling;
+    return data.skillEntities.length + data.mcpServers.length;
   }, [data]);
 
-  return { data, isCached, isLoading, issueCount, loadInventory, refreshInventory, invalidateInventory };
+  return { data, isCached, isLoading, totalCount, loadInventory, refreshInventory, invalidateInventory };
 }

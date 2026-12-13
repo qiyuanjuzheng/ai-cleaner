@@ -911,6 +911,12 @@ impl PluginManager {
         }
     }
 
+    #[cfg(test)]
+    fn with_registry_public_key(mut self, public_key: [u8; 32]) -> Self {
+        self.registry_public_key = Some(public_key);
+        self
+    }
+
     fn installed_root(&self) -> PathBuf {
         self.plugins_root.join("installed")
     }
@@ -2992,6 +2998,112 @@ mod tests {
         assert!(verify_registry_signature(b"", "zz", &key).is_err());
         assert!(verify_registry_signature(b"", &sig[2..], &key).is_err());
         assert_eq!(decode_hex(REGISTRY_PUBLIC_KEY_HEX).unwrap().len(), 32);
+    }
+
+    #[tokio::test]
+    async fn fetch_registry_enforces_ed25519_signature_and_falls_back_to_cache_on_tamper() {
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+        let rng = ring::rand::SystemRandom::new();
+        let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).unwrap();
+        let key_pair = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
+        let pub_key: [u8; 32] = key_pair.public_key().as_ref().try_into().unwrap();
+
+        let registry_url = OFFICIAL_REGISTRY_URL.to_string();
+        let sig_url = format!("{registry_url}.sig");
+        let valid_body = serde_json::to_vec(&json!({
+            "registryVersion": "1.0",
+            "generatedAt": "2026-12-13T00:00:00Z",
+            "baseUrl": "https://raw.githubusercontent.com/qiyuanjuzheng/ai-cleaner-plugins/main/plugins/",
+            "plugins": []
+        }))
+        .unwrap();
+        let valid_sig_hex: String = key_pair
+            .sign(&valid_body)
+            .as_ref()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+
+        // 1. Missing/invalid signature without cache must fail.
+        let tmp_err = TempDir::new("registry-sig-err");
+        let reg_url_clone = registry_url.clone();
+        let valid_body_clone = valid_body.clone();
+        let failing_mgr = PluginManager::with_mock_transport(
+            tmp_err.path().join("plugins"),
+            registry_url.clone(),
+            std::sync::Arc::new(move |url| {
+                if url == reg_url_clone {
+                    Ok(valid_body_clone.clone())
+                } else {
+                    Err("404 not found".to_string())
+                }
+            }),
+        )
+        .with_registry_public_key(pub_key);
+        let err = failing_mgr
+            .fetch_registry(true)
+            .await
+            .expect_err("missing .sig with no cache must fail");
+        assert_eq!(err.code, "host.plugins.registryFetchFailed");
+
+        // 2. Valid signature succeeds and writes local cache.
+        let tmp_ok = TempDir::new("registry-sig-ok");
+        let root_ok = tmp_ok.path().join("plugins");
+        let reg_url_2 = registry_url.clone();
+        let sig_url_2 = sig_url.clone();
+        let valid_body_2 = valid_body.clone();
+        let valid_sig_2 = format!("{valid_sig_hex}\n").into_bytes();
+        let ok_mgr = PluginManager::with_mock_transport(
+            root_ok.clone(),
+            registry_url.clone(),
+            std::sync::Arc::new(move |url| {
+                if url == reg_url_2 {
+                    Ok(valid_body_2.clone())
+                } else if url == sig_url_2 {
+                    Ok(valid_sig_2.clone())
+                } else {
+                    Err(format!("unexpected url: {url}"))
+                }
+            }),
+        )
+        .with_registry_public_key(pub_key);
+        let fetched = ok_mgr
+            .fetch_registry(true)
+            .await
+            .expect("valid signed registry must succeed");
+        assert!(!fetched.from_cache);
+
+        // 3. Tampered body on force refresh must be rejected and fall back to verified cache.
+        let tampered_body = serde_json::to_vec(&json!({
+            "registryVersion": "1.0",
+            "generatedAt": "2026-12-13T01:00:00Z",
+            "baseUrl": "https://raw.githubusercontent.com/qiyuanjuzheng/ai-cleaner-plugins/main/plugins/",
+            "plugins": []
+        }))
+        .unwrap();
+        let reg_url_3 = registry_url.clone();
+        let sig_url_3 = sig_url.clone();
+        let valid_sig_3 = format!("{valid_sig_hex}\n").into_bytes();
+        let tamper_mgr = PluginManager::with_mock_transport(
+            root_ok,
+            registry_url,
+            std::sync::Arc::new(move |url| {
+                if url == reg_url_3 {
+                    Ok(tampered_body.clone())
+                } else if url == sig_url_3 {
+                    Ok(valid_sig_3.clone())
+                } else {
+                    Err(format!("unexpected url: {url}"))
+                }
+            }),
+        )
+        .with_registry_public_key(pub_key);
+        let fallback = tamper_mgr
+            .fetch_registry(true)
+            .await
+            .expect("tampered refresh should fall back to previously cached verified registry");
+        assert!(fallback.from_cache);
+        assert_eq!(fallback.registry.generated_at, "2026-12-13T00:00:00Z");
     }
 
     #[test]

@@ -77,13 +77,13 @@ public struct SafetyGuard: Sendable {
         self.cachesPathPrefixes = Array(self.homePathVariants).map { "\($0)/Library/Caches/" }
         self.lowerCachesPathPrefixes = Array(self.lowerHomePathVariants).map { "\($0)/library/caches/" }
 
-        var systemCachePrefixes = Set<String>()
+        // `~/Library/Caches/` stays recognised on every platform (pre-existing behaviour,
+        // also used by tests running macOS-style layouts on Linux/Windows hosts).
+        var systemCachePrefixes = Set<String>(self.cachesPathPrefixes)
         var localAppDataPrefixes = Set<String>()
         switch platform.platform {
         case .macos:
-            for home in self.homePathVariants {
-                systemCachePrefixes.insert("\(home)/Library/Caches/")
-            }
+            break
         case .linux:
             for home in self.homePathVariants {
                 systemCachePrefixes.insert("\(home)/.cache/")

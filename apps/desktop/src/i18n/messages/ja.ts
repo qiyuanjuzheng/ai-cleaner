@@ -996,5 +996,26 @@ export const ja = {
   'safeClean.review.heading': '確認推奨',
   'safeClean.review.body': 'ほかに {size}（{count} 件）の履歴等があります（一括対象外）',
   'safeClean.review.cta': '確認',
+
+  // Unified 4-Domain Space Checkup
+  'checkup.section.heading': '総合スペース診断',
+  'checkup.section.totalBill': '4 領域合計の解放可能容量 {size}',
+  'checkup.section.scanning': 'ほかのクリーンアップ領域を並列スキャン中…',
+  'checkup.domain.devCache.title': '開発ツールキャッシュ',
+  'checkup.domain.devCache.desc': 'パッケージマネージャー・Cargo ビルドキャッシュ',
+  'checkup.domain.devCache.cta': '確認して整理',
+  'checkup.domain.devCache.estimateNote': 'プルーニング推定含む',
+  'checkup.domain.inventory.title': 'Skills & MCP インベントリ',
+  'checkup.domain.inventory.desc': '重複スキルコピーとリンク切れマウント',
+  'checkup.domain.inventory.cta': '確認する',
+  'checkup.domain.inventory.mcpIssues': '異常な MCP {count} 件',
+  'checkup.domain.worktrees.title': 'Git Worktrees',
+  'checkup.domain.worktrees.desc': 'プロジェクト間の履歴・孤立ワークツリー',
+  'checkup.domain.worktrees.cta': '確認する',
+  'checkup.status.loading': '診断中…',
+  'checkup.status.clean': 'クリーン',
+  'checkup.status.idle': '未スキャン',
+  'checkup.status.error': 'スキャン失敗',
+  'checkup.status.retry': '再試行',
 } as const satisfies Record<MessageKey, MessageValue>;
 

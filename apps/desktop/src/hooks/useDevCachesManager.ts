@@ -36,6 +36,7 @@ export function useDevCachesManager({
       setDevCacheError(null);
       try {
         const snap = await core.scanDevCaches(forceRefresh);
+        if (!snap || !Array.isArray(snap.items)) return;
         setDevCacheSnapshot(snap);
         devCacheLoadedRef.current = true;
       } catch (err) {

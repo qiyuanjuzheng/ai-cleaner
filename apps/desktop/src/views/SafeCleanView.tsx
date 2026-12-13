@@ -1,9 +1,11 @@
 import { Check, Lock, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
 import { type CSSProperties, useMemo } from 'react';
+import { CheckupDomainsGrid } from '../components/CheckupDomainsGrid';
 import { ClientLogo } from '../components/ClientLogo';
 import { CountUp } from '../components/CountUp';
 import { SafeCleanModeSwitch } from '../components/SafeCleanModeSwitch';
 import { useI18n } from '../i18n';
+import { buildUnifiedCheckupSummary, type CheckupDomainId } from '../lib/checkupSummary';
 import { formatBytes, trashName } from '../lib/format';
 import {
   SAFE_BUCKET_ORDER,
@@ -14,6 +16,8 @@ import {
 import { RECOMMENDATION_FILL, RECOMMENDATION_TEXT } from '../lib/theme';
 import type {
   ClientSummaryDTO,
+  DevCacheSnapshotDTO,
+  InventoryListResponse,
   PlatformKind,
   ReportSummaryDTO,
   ScanCategory,
@@ -33,6 +37,14 @@ export interface SafeCleanViewProps {
   onInspectReviewSuggested: () => void;
   onSwitchToDetails: () => void;
   onRescan: () => void;
+  devCacheSnapshot?: DevCacheSnapshotDTO | null;
+  loadingDevCache?: boolean;
+  devCacheError?: string | null;
+  inventorySnapshot?: InventoryListResponse | null;
+  loadingInventory?: boolean;
+  inventoryError?: string | null;
+  onOpenCheckupDomain?: (domain: CheckupDomainId) => void;
+  onRetryCheckupDomain?: (domain: CheckupDomainId) => void;
 }
 
 export function SafeCleanView({
@@ -49,6 +61,14 @@ export function SafeCleanView({
   onInspectReviewSuggested,
   onSwitchToDetails,
   onRescan,
+  devCacheSnapshot = null,
+  loadingDevCache = false,
+  devCacheError = null,
+  inventorySnapshot = null,
+  loadingInventory = false,
+  inventoryError = null,
+  onOpenCheckupDomain,
+  onRetryCheckupDomain,
 }: SafeCleanViewProps) {
   const { locale, t, localizeClientName } = useI18n();
   const isBusy = isScanning || isCleaning;
@@ -69,6 +89,32 @@ export function SafeCleanView({
   const selectedSummary = useMemo(
     () => sumSafeBuckets(nonEmptyBuckets, enabledCategories),
     [nonEmptyBuckets, enabledCategories]
+  );
+
+  const checkupSummary = useMemo(
+    () =>
+      buildUnifiedCheckupSummary({
+        aiSelectedBytes: selectedSummary.totalBytes,
+        reportSummary,
+        isMainScanning: isScanning,
+        devCacheSnapshot,
+        loadingDevCache,
+        devCacheError,
+        inventorySnapshot,
+        loadingInventory,
+        inventoryError,
+      }),
+    [
+      selectedSummary.totalBytes,
+      reportSummary,
+      isScanning,
+      devCacheSnapshot,
+      loadingDevCache,
+      devCacheError,
+      inventorySnapshot,
+      loadingInventory,
+      inventoryError,
+    ],
   );
 
   const clientById = useMemo(() => {
@@ -245,6 +291,14 @@ export function SafeCleanView({
               })}
             </div>
           </section>
+        )}
+
+        {onOpenCheckupDomain && (
+          <CheckupDomainsGrid
+            summary={checkupSummary}
+            onOpenDomain={onOpenCheckupDomain}
+            onRetryDomain={onRetryCheckupDomain}
+          />
         )}
 
         <section className="safe-promise-strip" data-testid="safe-promise-strip">

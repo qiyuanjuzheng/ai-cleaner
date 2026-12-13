@@ -1082,4 +1082,28 @@ export const en = {
     other: '{size} ({count} items) in chat history & review items, excluded from quick clean.',
   },
   'safeClean.review.cta': 'Review',
+
+  // Unified 4-Domain Space Checkup
+  'checkup.section.heading': 'Full Space Checkup',
+  'checkup.section.totalBill': '4-domain reclaimable total: {size}',
+  'checkup.section.scanning': 'Scanning other cleanup domains in parallel…',
+  'checkup.domain.devCache.title': 'Dev Tool Caches',
+  'checkup.domain.devCache.desc': 'Package managers & Cargo build caches',
+  'checkup.domain.devCache.cta': 'Review & Clean',
+  'checkup.domain.devCache.estimateNote': 'incl. prune est.',
+  'checkup.domain.inventory.title': 'Skills & MCP Inventory',
+  'checkup.domain.inventory.desc': 'Duplicate skill copies & dangling mounts',
+  'checkup.domain.inventory.cta': 'Inspect',
+  'checkup.domain.inventory.mcpIssues': {
+    one: '{count} MCP issue',
+    other: '{count} MCP issues',
+  },
+  'checkup.domain.worktrees.title': 'Git Worktrees',
+  'checkup.domain.worktrees.desc': 'Historical & isolated project worktrees',
+  'checkup.domain.worktrees.cta': 'Inspect',
+  'checkup.status.loading': 'Scanning…',
+  'checkup.status.clean': 'Clean',
+  'checkup.status.idle': 'Not scanned',
+  'checkup.status.error': 'Scan failed',
+  'checkup.status.retry': 'Retry',
 } as const satisfies Record<MessageKey, MessageValue>;

@@ -1000,6 +1000,27 @@ export const zhCN = {
   'safeClean.review.heading': '按需清理',
   'safeClean.review.body': '另有 {size}（{count} 项）历史会话等，不在本次一键清理内',
   'safeClean.review.cta': '查看',
+
+  // Unified 4-Domain Space Checkup
+  'checkup.section.heading': '全盘空间体检',
+  'checkup.section.totalBill': '四域合计可释放 {size}',
+  'checkup.section.scanning': '正在并行体检其他清理域…',
+  'checkup.domain.devCache.title': '开发工具缓存',
+  'checkup.domain.devCache.desc': '包管理器与 Cargo 构建缓存',
+  'checkup.domain.devCache.cta': '查看并清理',
+  'checkup.domain.devCache.estimateNote': '含剪枝估算',
+  'checkup.domain.inventory.title': 'Skills & MCP 盘点',
+  'checkup.domain.inventory.desc': '重复 Skill 副本与悬空挂载',
+  'checkup.domain.inventory.cta': '去处理',
+  'checkup.domain.inventory.mcpIssues': '另有 {count} 个异常 MCP',
+  'checkup.domain.worktrees.title': 'Git Worktrees',
+  'checkup.domain.worktrees.desc': '跨项目历史与孤立工作树',
+  'checkup.domain.worktrees.cta': '去查看',
+  'checkup.status.loading': '正在体检…',
+  'checkup.status.clean': '已整洁',
+  'checkup.status.idle': '待体检',
+  'checkup.status.error': '扫描失败',
+  'checkup.status.retry': '重试',
 } as const satisfies Record<string, MessageValue>;
 
 export type MessageKey = keyof typeof zhCN;

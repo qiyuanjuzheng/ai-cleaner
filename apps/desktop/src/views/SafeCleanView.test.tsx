@@ -304,4 +304,62 @@ describe('SafeCleanView', () => {
     expect(container.textContent).not.toMatch(CJK_RE);
     expect(screen.getByText('Already Clean')).toBeInTheDocument();
   });
+
+  it('renders unified 4-domain checkup grid, navigates to domains, retries errors, and has zero CJK in English', () => {
+    const CJK_RE = /[\u4e00-\u9fff]/;
+    const onOpenCheckupDomain = vi.fn();
+    const onRetryCheckupDomain = vi.fn();
+    const { container } = render(
+      <LocaleProvider initialPreference="en">
+        <SafeCleanView
+          {...makeProps({
+            reportSummary: makeReportSummary({
+              worktreeCount: 3,
+              worktreeSizeBytes: 300_000_000,
+            }),
+            devCacheSnapshot: {
+              snapshotID: 'dc-1',
+              scannedAt: '2026-12-13T00:00:00Z',
+              items: [
+                {
+                  id: 'devcache:pip:cache',
+                  toolID: 'pip',
+                  toolName: 'pip',
+                  ecosystem: 'python',
+                  scope: 'globalCache',
+                  cachePath: '/tmp/pip',
+                  sizeBytes: 1_000_000_000,
+                  sizeIsEstimate: false,
+                  actionKind: 'trashDirectory',
+                  status: 'ready',
+                },
+              ],
+              totalBytes: 1_000_000_000,
+              readyTrashBytes: 1_000_000_000,
+              readyPruneTotalBytes: 0,
+              configuredRepoRootCount: 1,
+            },
+            inventorySnapshot: null,
+            inventoryError: 'timeout',
+            onOpenCheckupDomain,
+            onRetryCheckupDomain,
+          })}
+        />
+      </LocaleProvider>
+    );
+
+    expect(container.textContent).not.toMatch(CJK_RE);
+    expect(screen.getByTestId('checkup-domains-section')).toBeInTheDocument();
+    // 1.7 GB (AI) + 1.0 GB (DevCache) + 0.3 GB (Worktrees) = 3 GB
+    expect(screen.getByTestId('checkup-total-bill')).toHaveTextContent('4-domain reclaimable total: 3 GB');
+
+    fireEvent.click(screen.getByTestId('checkup-domain-open-devCache'));
+    expect(onOpenCheckupDomain).toHaveBeenCalledWith('devCache');
+
+    fireEvent.click(screen.getByTestId('checkup-domain-open-worktrees'));
+    expect(onOpenCheckupDomain).toHaveBeenCalledWith('worktrees');
+
+    fireEvent.click(screen.getByTestId('checkup-domain-retry-inventory'));
+    expect(onRetryCheckupDomain).toHaveBeenCalledWith('inventory');
+  });
 });

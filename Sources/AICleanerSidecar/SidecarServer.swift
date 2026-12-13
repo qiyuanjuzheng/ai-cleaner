@@ -162,6 +162,12 @@ actor SidecarServer {
     private var inventoryCleaner: InventoryCleaner?
     private var inventoryPreview: InventoryPreview?
     private var latestDevCacheSnapshot: DevCacheScannedSnapshot?
+    private var latestDevCachePreview: DevCachePreview?
+
+    private struct DevCachePreview {
+        let snapshotID: String
+        let requestedItemIDs: Set<String>
+    }
 
     private struct InventoryPreview {
         let token: String
@@ -1565,7 +1571,8 @@ actor SidecarServer {
         inventoryCleaner = InventoryCleaner(
             platform: platform,
             safetyGuard: inventoryGuard,
-            trashCleaner: TrashCleaner(platform: platform, safetyGuard: inventoryGuard)
+            trashCleaner: TrashCleaner(platform: platform, safetyGuard: inventoryGuard),
+            excludedItemStore: exclusions
         )
         return RPCWire.inventorySnapshot(snapshot)
     }
@@ -1645,6 +1652,7 @@ actor SidecarServer {
             safetyGuard: scanner.safetyGuard,
             repoRootStore: repoRoots,
             projectProtectionStore: projectProtection,
+            excludedItemStore: exclusions,
             launcher: commandLauncher
         )
     }
@@ -1657,6 +1665,7 @@ actor SidecarServer {
             safetyGuard: scanner.safetyGuard,
             launcher: commandLauncher,
             projectProtectionStore: projectProtection,
+            excludedItemStore: exclusions,
             historyStore: history
         )
     }
@@ -1696,6 +1705,7 @@ actor SidecarServer {
             devCacheScanner.scan()
         }.value
         latestDevCacheSnapshot = scanned
+        latestDevCachePreview = nil
         return try .model(scanned.snapshot)
     }
 
@@ -1716,6 +1726,12 @@ actor SidecarServer {
         } catch DevCacheCleanerError.unknownSnapshot, DevCacheCleanerError.invalidItemIDs {
             throw RPCError.invalidParams
         }
+        if latestDevCacheSnapshot?.snapshot.snapshotID == snapshotID {
+            latestDevCachePreview = DevCachePreview(
+                snapshotID: snapshotID,
+                requestedItemIDs: Set(itemIDs)
+            )
+        }
         return try .model(previewResult)
     }
 
@@ -1726,6 +1742,12 @@ actor SidecarServer {
         guard let snapshot = latestDevCacheSnapshot, snapshot.snapshot.snapshotID == snapshotID else {
             throw RPCError.invalidParams
         }
+        guard let pendingPreview = latestDevCachePreview,
+              pendingPreview.snapshotID == snapshotID,
+              Set(itemIDs).isSubset(of: pendingPreview.requestedItemIDs) else {
+            throw RPCError.invalidConfirmation
+        }
+        latestDevCachePreview = nil
 
         let devCacheCleaner = makeDevCacheCleaner()
         let outcome: (result: DevCacheExecuteResult, refreshed: DevCacheScannedSnapshot)

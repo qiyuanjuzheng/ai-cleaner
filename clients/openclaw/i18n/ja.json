@@ -29,6 +29,7 @@
     "openclaw-home": "OpenClaw 設定と認証情報 (~/.openclaw)",
     "win-openclaw-home": "OpenClaw 設定と認証情報 (.openclaw)",
     "lnx-openclaw-npm": "OpenClaw (npm)",
-    "lnx-openclaw-home": "OpenClaw 設定と認証情報 (~/.openclaw)"
+    "lnx-openclaw-home": "OpenClaw 設定と認証情報 (~/.openclaw)",
+    "win-openclaw-npm": "OpenClaw (npm)"
   }
 }

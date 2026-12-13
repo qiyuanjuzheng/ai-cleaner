@@ -34,6 +34,7 @@ public struct MulticaSessionActivityGuard: SessionActivityGuard {
     private let workspaceRootPrefix: String
     private let registryDirectoryName = ".task_roots"
     private let registryEntryFileName = "root.json"
+    private let maxRegistryEntryBytes = 64 * 1024
     private let markerRecencyDetector: MarkerRecencyActivityDetector
     private let registryCache = CoreLock<(builtAt: Date, paths: Set<String>)?>(initialState: nil)
 
@@ -154,19 +155,71 @@ public struct MulticaSessionActivityGuard: SessionActivityGuard {
                 continue
             }
             let workspaceRoot = childURL.standardizedFileURL
+            let normalizedWorkspaceRoot = Self.normalizedPath(workspaceRoot, caseInsensitive: caseInsensitive)
             for entryURL in entries {
+                guard (try? platform.identity(at: entryURL))?.kind == .directory else { continue }
                 let entryFileURL = entryURL.appendingPathComponent(registryEntryFileName)
-                guard let data = try? Data(contentsOf: entryFileURL),
-                      let entry = try? JSONDecoder().decode(RegistryEntry.self, from: data) else {
+                guard let data = readBoundedRegularFile(at: entryFileURL, maxBytes: maxRegistryEntryBytes),
+                      let entry = try? JSONDecoder().decode(RegistryEntry.self, from: data),
+                      let taskDirectoryURL = Self.validatedDescendantURL(
+                          relativePath: entry.relativePath,
+                          under: workspaceRoot,
+                          normalizedRoot: normalizedWorkspaceRoot,
+                          caseInsensitive: caseInsensitive
+                      ) else {
                     continue
                 }
-                let taskDirectoryURL = workspaceRoot.appendingPathComponent(entry.relativePath)
                 paths.insert(Self.normalizedPath(taskDirectoryURL, caseInsensitive: caseInsensitive))
             }
         }
 
         registryCache.withLock { $0 = (builtAt: now, paths: paths) }
         return paths
+    }
+
+    private func readBoundedRegularFile(at url: URL, maxBytes: Int) -> Data? {
+        guard (try? platform.identity(at: url))?.kind == .regular,
+              let reader = platform.openReadOnlyRegularFile(at: url) else {
+            return nil
+        }
+        defer { reader.close() }
+        guard let data = reader.read(upToCount: maxBytes + 1),
+              data.count <= maxBytes else {
+            return nil
+        }
+        return data
+    }
+
+    private static func validatedDescendantURL(
+        relativePath: String,
+        under workspaceRoot: URL,
+        normalizedRoot: String,
+        caseInsensitive: Bool
+    ) -> URL? {
+        let trimmed = relativePath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              !trimmed.hasPrefix("/"),
+              !trimmed.hasPrefix("\\"),
+              !PlatformPath.hasWindowsDrivePrefix(trimmed) else {
+            return nil
+        }
+        let segments = trimmed.split(whereSeparator: { $0 == "/" || $0 == "\\" })
+        guard !segments.isEmpty,
+              !segments.contains(".."),
+              !segments.contains(".") else {
+            return nil
+        }
+        var url = workspaceRoot
+        for segment in segments {
+            url.appendPathComponent(String(segment))
+        }
+        let standardized = url.standardizedFileURL
+        let normalizedTask = normalizedPath(standardized, caseInsensitive: caseInsensitive)
+        guard normalizedTask != normalizedRoot,
+              PlatformPath.isEqualOrDescendant(normalizedTask, of: normalizedRoot, caseInsensitive: caseInsensitive) else {
+            return nil
+        }
+        return standardized
     }
 
     private static func normalizedPath(_ url: URL, caseInsensitive: Bool) -> String {

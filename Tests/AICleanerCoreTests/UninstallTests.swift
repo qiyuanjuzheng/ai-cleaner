@@ -703,4 +703,110 @@ final class UninstallTests: XCTestCase {
         let names = Set(plan.entries.compactMap { $0.url?.lastPathComponent })
         XCTAssertEqual(names, ["wildcard-demo-a", "wildcard-demo-b"])
     }
+
+    func testPackageOutputDetectionUsesStructuredJSONAndExactBoundaries() {
+        let npmPkg = InstallPackageSpec(id: "p1", displayName: "foo", manager: .npm, name: "foo", brewKind: nil, processNames: [])
+        XCTAssertTrue(PackageManagerRunner.output(#"{"dependencies":{"foo":{"version":"1.0.0"}}}"#, mentions: npmPkg))
+        XCTAssertFalse(PackageManagerRunner.output(#"{"dependencies":{"other":{"resolved":"https://registry/foo"}}}"#, mentions: npmPkg))
+        XCTAssertFalse(PackageManagerRunner.output(#"{"dependencies":{}}"#, mentions: npmPkg))
+
+        let pnpmPkg = InstallPackageSpec(id: "p2", displayName: "foo", manager: .pnpm, name: "foo", brewKind: nil, processNames: [])
+        XCTAssertTrue(PackageManagerRunner.output(#"[{"dependencies":{"foo":{"version":"1.0.0"}}}]"#, mentions: pnpmPkg))
+        XCTAssertFalse(PackageManagerRunner.output(#"[{"dependencies":{"bar":{"from":"foo"}}}]"#, mentions: pnpmPkg))
+
+        let bunPkg = InstallPackageSpec(id: "p3", displayName: "openclaw", manager: .bun, name: "openclaw", brewKind: nil, processNames: [])
+        XCTAssertTrue(PackageManagerRunner.output("├── openclaw@1.0.0\n", mentions: bunPkg))
+        XCTAssertFalse(PackageManagerRunner.output("├── my-openclaw@1.0.0\n", mentions: bunPkg))
+
+        let yarnPkg = InstallPackageSpec(id: "p4", displayName: "foo", manager: .yarn, name: "foo", brewKind: nil, processNames: [])
+        XCTAssertTrue(PackageManagerRunner.output("info \"foo@1.2.3\" has binaries:\n", mentions: yarnPkg))
+        XCTAssertFalse(PackageManagerRunner.output("info \"my-foo@1.2.3\" has binaries:\n", mentions: yarnPkg))
+    }
+
+    func testLinuxProcAndArgsFallbackMatchLongProcessNames() throws {
+        let procRoot = sandbox.rootURL.appendingPathComponent("fake-proc", isDirectory: true)
+        let pidDir = procRoot.appendingPathComponent("4242", isDirectory: true)
+        try FileManager.default.createDirectory(at: pidDir, withIntermediateDirectories: true)
+        let binaryPath = "/opt/antigravity/claude-code-desktop-helper"
+        try Data("\(binaryPath)\0--serve\0".utf8).write(to: pidDir.appendingPathComponent("cmdline"))
+
+        let procExecutables = SystemRunningProcessLister.linuxProcExecutables(procRoot: procRoot)
+        XCTAssertTrue(procExecutables.contains(binaryPath))
+        XCTAssertEqual(
+            RunningProcessMatcher.firstMatch(
+                in: procExecutables,
+                appURLs: [],
+                processNames: ["claude-code-desktop-helper"],
+                caseInsensitive: false
+            ),
+            binaryPath
+        )
+
+        let argsTokens = SystemRunningProcessLister.extractExecutableTokens(from: [
+            "/usr/local/bin/very-long-cli-binary-name --flag value",
+            "cursor-agent --headless"
+        ])
+        XCTAssertEqual(argsTokens, ["/usr/local/bin/very-long-cli-binary-name", "cursor-agent"])
+    }
+
+    func testWindowsPackageManagerRunnerResolvesExeAndNodeCliWithoutShell() throws {
+        let winPlatform = SandboxPlatformAdapter(
+            wrapping: HostPlatformAdapter.shared,
+            platform: .windows,
+            homeDirectory: sandbox.homeURL
+        )
+        let nodeDir = try sandbox.createDirectory(relativeToHome: "nodejs")
+        _ = try sandbox.createFile(relativeToHome: "nodejs/node.exe", byteCount: 16)
+        let npmCli = try sandbox.createFile(relativeToHome: "nodejs/node_modules/npm/bin/npm-cli.js", byteCount: 16)
+        let uvExe = try sandbox.createFile(relativeToHome: "nodejs/uv.exe", byteCount: 16)
+
+        let launcher = FakeProcessLauncher()
+        launcher.responder = { executable, arguments in
+            if executable.lastPathComponent.lowercased() == "node.exe" {
+                return ProcessRunResult(exitCode: 0, standardOutput: #"{"dependencies":{"@openai/codex":{"version":"1.0.0"}}}"#)
+            }
+            if executable.lastPathComponent.lowercased() == "uv.exe" {
+                return ProcessRunResult(exitCode: 0, standardOutput: "aider-chat v0.80.0\n")
+            }
+            return ProcessRunResult(exitCode: 1)
+        }
+
+        let runner = PackageManagerRunner(platform: winPlatform, launcher: launcher, searchDirectories: [nodeDir])
+
+        // 1. Node-hosted npm CLI on Windows
+        let npmSpec = InstallPackageSpec(id: "win-codex-npm", displayName: "Codex CLI (npm)", manager: .npm, name: "@openai/codex", brewKind: nil, processNames: ["codex"])
+        let (npmState, npmStep) = runner.detect(npmSpec)
+        XCTAssertEqual(npmState, .installed)
+        let resolvedNpmStep = try XCTUnwrap(npmStep)
+        XCTAssertEqual(resolvedNpmStep.executable.lastPathComponent.lowercased(), "node.exe")
+        XCTAssertEqual(resolvedNpmStep.arguments, [PlatformPath.fileSystemPath(for: npmCli), "uninstall", "-g", "@openai/codex"])
+        XCTAssertEqual(resolvedNpmStep.commandLine, "npm uninstall -g @openai/codex")
+        XCTAssertTrue(runner.uninstall(resolvedNpmStep).success)
+
+        // Tampered JS script must be rejected
+        let rogueScript = try sandbox.createFile(relativeToHome: "nodejs/evil.js", byteCount: 16)
+        let tamperedNpmStep = PackageUninstallStep(
+            manager: .npm,
+            name: "@openai/codex",
+            brewKind: nil,
+            executable: resolvedNpmStep.executable,
+            arguments: [rogueScript.path, "uninstall", "-g", "@openai/codex"]
+        )
+        XCTAssertFalse(runner.uninstall(tamperedNpmStep).success)
+
+        // 2. Native .exe package manager (uv.exe)
+        let uvSpec = InstallPackageSpec(id: "win-aider-uv", displayName: "Aider (uv)", manager: .uv, name: "aider-chat", brewKind: nil, processNames: ["aider"])
+        let (uvState, uvStep) = runner.detect(uvSpec)
+        XCTAssertEqual(uvState, .installed)
+        let resolvedUvStep = try XCTUnwrap(uvStep)
+        XCTAssertEqual(resolvedUvStep.executable.path, uvExe.path)
+        XCTAssertEqual(resolvedUvStep.arguments, ["tool", "uninstall", "aider-chat"])
+        XCTAssertTrue(runner.uninstall(resolvedUvStep).success)
+
+        // 3. Windows built-in CLI specs now carry uninstall.packages
+        let winSpecs = InstallRuleCatalog.specs(for: winPlatform)
+        for cliID in ["aider", "amp", "claude-code", "codex", "copilot", "gemini-antigravity", "openclaw", "opencode", "pi", "qwen-code"] {
+            XCTAssertFalse(winSpecs[cliID]?.packages.isEmpty ?? true, "Windows spec for \(cliID) must include CLI uninstall packages")
+        }
+    }
 }

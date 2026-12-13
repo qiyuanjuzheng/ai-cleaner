@@ -932,6 +932,7 @@ export const zhCN = {
   'devCache.reason.cliNotFound': '未在受信任路径找到工具可执行文件',
   'devCache.reason.processRunning': '检测到工具正在运行，已阻断清理',
   'devCache.reason.envPathProtected': '缓存路径位于受保护目录或包含不安全符号链接',
+  'devCache.reason.excluded': '该路径已在排除清单中，已跳过清理',
   'devCache.reason.unverifiedCacheLayout': '自定义目录的内容不符合已知的缓存结构',
   'devCache.reason.projectProtected': '所属项目已开启项目保护，已跳过构建产物清理',
   'devCache.reason.snapshotStale': '缓存目录在扫描后发生变化，请重新扫描',

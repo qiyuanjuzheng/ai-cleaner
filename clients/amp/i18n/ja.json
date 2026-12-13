@@ -29,6 +29,7 @@
     "lnx-amp-npm": "Amp (npm)",
     "lnx-amp-bin": "Amp ローカルインストール",
     "lnx-amp-config": "Amp 設定",
-    "lnx-amp-data": "Amp 認証情報とデータ"
+    "lnx-amp-data": "Amp 認証情報とデータ",
+    "win-amp-npm": "Amp (npm)"
   }
 }

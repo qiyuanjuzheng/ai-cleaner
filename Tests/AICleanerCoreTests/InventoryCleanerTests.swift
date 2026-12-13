@@ -422,4 +422,40 @@ final class InventoryCleanerTests: XCTestCase {
         }
         XCTAssertEqual(nested.key, "safety.lockedCredentialFile")
     }
+
+    func testPreviewAndExecuteRespectExcludedItemStore() throws {
+        try makeDuplicateCopies()
+        let sources = dupeSources()
+        let snapshot = plan(sources)
+        let group = try dupeGroup(snapshot, name: "dupe")
+        let removableID = try XCTUnwrap(group.removableEntityIDs.first)
+        let removableEntity = try XCTUnwrap(snapshot.skillEntities.first { $0.entryID == removableID })
+
+        let storeURL = sandbox.rootURL.appendingPathComponent("excluded-items.json")
+        let exclusionStore = ExcludedItemStore(storageURL: storeURL)
+        try exclusionStore.add(ExcludedItemRecord(
+            path: removableEntity.path,
+            displayName: "dupe",
+            clientID: "cursor",
+            clientName: "Cursor",
+            category: .cache,
+            isDirectory: true
+        ))
+
+        let guardWithRoots = SafetyGuard(
+            platform: platform,
+            skillMountRoots: SafetyGuard.skillMountRootKeys(from: sources, platform: platform)
+        )
+        let cleaner = InventoryCleaner(
+            platform: platform,
+            safetyGuard: guardWithRoots,
+            trashCleaner: TrashCleaner(platform: platform, safetyGuard: guardWithRoots, performer: performer),
+            excludedItemStore: exclusionStore
+        )
+
+        let prepared = try cleaner.preview(entryIDs: [removableID], snapshot: snapshot, sources: sources)
+        XCTAssertTrue(prepared.plan.removals.isEmpty, "Excluded skill duplicate must not be planned for removal")
+        XCTAssertEqual(prepared.plan.skipped.count, 1)
+        XCTAssertEqual(prepared.plan.skipped.first?.reasonMessage.key, "core.cleanup.excluded")
+    }
 }

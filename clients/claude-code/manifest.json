@@ -10,33 +10,114 @@
   "protectedSummary": "已锁定保护 ~/.claude.json、settings.json、CLAUDE.md、各项目 memory/、sessions-index.json、skills、plugins、hooks 与 history.jsonl",
   "symbolName": "terminal",
   "accentToken": "claude",
-  "repoWorktreePaths": [".claude/worktrees"],
+  "repoWorktreePaths": [
+    ".claude/worktrees"
+  ],
   "tempSignatures": [
     {
       "prefix": "claude-"
     }
   ],
   "clientDataProtection": [
-    {"kind": "configName", "path": "claude.md"},
-    {"kind": "configName", "path": ".claude.json"},
-    {"kind": "configName", "path": ".claude.json.backup"},
-    {"kind": "configName", "path": "sessions-index.json"},
-    {"kind": "homeCleanupRoot", "path": ".claude"},
-    {"kind": "homeCleanupRoot", "path": ".claude/projects"},
-    {"kind": "homeCleanupRoot", "path": ".claude/sessions"}
+    {
+      "kind": "configName",
+      "path": "claude.md"
+    },
+    {
+      "kind": "configName",
+      "path": ".claude.json"
+    },
+    {
+      "kind": "configName",
+      "path": ".claude.json.backup"
+    },
+    {
+      "kind": "configName",
+      "path": "sessions-index.json"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".claude"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".claude/projects"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".claude/sessions"
+    }
   ],
   "sessionIndexAdapter": "loadClaudeCodeIndex",
   "inventory": {
     "macos": [
-      { "kind": "skillsRoot", "path": "{home}/.claude/skills" },
-      { "kind": "mcpConfig", "path": "{home}/.claude.json", "format": "json", "servers": ["mcpServers", "projects.*.mcpServers"] },
-      { "kind": "mcpConfig", "path": "{home}/.claude/.mcp.json", "format": "json", "servers": ["mcpServers"] }
+      {
+        "kind": "skillsRoot",
+        "path": "{home}/.claude/skills"
+      },
+      {
+        "kind": "mcpConfig",
+        "path": "{home}/.claude.json",
+        "format": "json",
+        "servers": [
+          "mcpServers",
+          "projects.*.mcpServers"
+        ]
+      },
+      {
+        "kind": "mcpConfig",
+        "path": "{home}/.claude/.mcp.json",
+        "format": "json",
+        "servers": [
+          "mcpServers"
+        ]
+      }
     ],
     "windows": [
-      { "kind": "skillsRoot", "path": "{home}/.claude/skills" }
+      {
+        "kind": "skillsRoot",
+        "path": "{home}/.claude/skills"
+      },
+      {
+        "kind": "mcpConfig",
+        "path": "{home}/.claude.json",
+        "format": "json",
+        "servers": [
+          "mcpServers",
+          "projects.*.mcpServers"
+        ]
+      },
+      {
+        "kind": "mcpConfig",
+        "path": "{home}/.claude/.mcp.json",
+        "format": "json",
+        "servers": [
+          "mcpServers"
+        ]
+      }
     ],
     "linux": [
-      { "kind": "skillsRoot", "path": "{home}/.claude/skills" }
+      {
+        "kind": "skillsRoot",
+        "path": "{home}/.claude/skills"
+      },
+      {
+        "kind": "mcpConfig",
+        "path": "{home}/.claude.json",
+        "format": "json",
+        "servers": [
+          "mcpServers",
+          "projects.*.mcpServers"
+        ]
+      },
+      {
+        "kind": "mcpConfig",
+        "path": "{home}/.claude/.mcp.json",
+        "format": "json",
+        "servers": [
+          "mcpServers"
+        ]
+      }
     ]
   },
   "platforms": {
@@ -69,7 +150,9 @@
         },
         {
           "id": "claude-code-debug",
-          "sessionMetadata": {"artifact": "debugLog"},
+          "sessionMetadata": {
+            "artifact": "debugLog"
+          },
           "displayName": "调试日志",
           "path": "{home}/.claude/debug",
           "category": "logs",
@@ -118,7 +201,9 @@
         },
         {
           "id": "claude-code-file-history",
-          "sessionMetadata": {"artifact": "fileSnapshot"},
+          "sessionMetadata": {
+            "artifact": "fileSnapshot"
+          },
           "displayName": "会话文件撤销快照 (file-history)",
           "path": "{home}/.claude/file-history",
           "category": "temporary",
@@ -241,7 +326,9 @@
         },
         {
           "id": "claude-code-debug",
-          "sessionMetadata": {"artifact": "debugLog"},
+          "sessionMetadata": {
+            "artifact": "debugLog"
+          },
           "displayName": "调试日志",
           "path": "{home}/.claude/debug",
           "category": "logs",
@@ -302,7 +389,9 @@
         },
         {
           "id": "claude-code-file-history",
-          "sessionMetadata": {"artifact": "fileSnapshot"},
+          "sessionMetadata": {
+            "artifact": "fileSnapshot"
+          },
           "displayName": "会话文件撤销快照 (file-history)",
           "path": "{home}/.claude/file-history",
           "category": "temporary",
@@ -342,6 +431,17 @@
         }
       ],
       "uninstall": {
+        "packages": [
+          {
+            "id": "win-claude-code-npm",
+            "displayName": "Claude Code (npm)",
+            "manager": "npm",
+            "name": "@anthropic-ai/claude-code",
+            "processNames": [
+              "claude"
+            ]
+          }
+        ],
         "binaries": [
           {
             "id": "win-claude-code-native",
@@ -406,7 +506,9 @@
         },
         {
           "id": "claude-code-debug",
-          "sessionMetadata": {"artifact": "debugLog"},
+          "sessionMetadata": {
+            "artifact": "debugLog"
+          },
           "displayName": "调试日志",
           "path": "{home}/.claude/debug",
           "category": "logs",
@@ -467,7 +569,9 @@
         },
         {
           "id": "claude-code-file-history",
-          "sessionMetadata": {"artifact": "fileSnapshot"},
+          "sessionMetadata": {
+            "artifact": "fileSnapshot"
+          },
           "displayName": "会话文件撤销快照 (file-history)",
           "path": "{home}/.claude/file-history",
           "category": "temporary",

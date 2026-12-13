@@ -671,4 +671,66 @@ final class DevCacheCleanerTests: XCTestCase {
         XCTAssertTrue(env.trashSpy.trashedURLs.isEmpty)
         XCTAssertTrue(FileManager.default.fileExists(atPath: pipDir.path))
     }
+
+    func testScannerPreviewAndExecuteRespectExcludedItemStore() throws {
+        let home = try makeTempRoot("excluded-devcache")
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        let pipDir = home.appendingPathComponent("Library/Caches/pip", isDirectory: true)
+        try writeBytes(1024, to: pipDir.appendingPathComponent("http/wheel.whl"))
+
+        let exclusionStore = ExcludedItemStore(storageURL: home.appendingPathComponent("excluded-items.json"))
+        let platform = SandboxPlatformAdapter(
+            wrapping: HostPlatformAdapter.shared,
+            platform: .macos,
+            homeDirectory: home
+        )
+        let safetyGuard = SafetyGuard(platform: platform, homeDirectory: home)
+        let trashSpy = SpyTrashPerformer(trashRoot: home.appendingPathComponent("MockTrash", isDirectory: true))
+        let scanner = DevCacheScanner(
+            platform: platform,
+            safetyGuard: safetyGuard,
+            repoRootStore: RepoRootStore(platform: platform, storageURL: home.appendingPathComponent("repo-roots.json"), safetyGuard: safetyGuard),
+            projectProtectionStore: ProjectProtectionStore(storageURL: home.appendingPathComponent("protected.json")),
+            excludedItemStore: exclusionStore,
+            processLister: MutableProcessLister()
+        )
+        let cleaner = DevCacheCleaner(
+            platform: platform,
+            scanner: scanner,
+            safetyGuard: safetyGuard,
+            trashPerformer: trashSpy,
+            processLister: MutableProcessLister(),
+            projectProtectionStore: ProjectProtectionStore(storageURL: home.appendingPathComponent("protected.json")),
+            excludedItemStore: exclusionStore,
+            historyStore: CleanupHistoryStore(storageURL: home.appendingPathComponent("history.json"))
+        )
+
+        // 1. Scan before exclusion -> ready
+        let scannedBefore = scanner.scan()
+        let beforeItem = try XCTUnwrap(scannedBefore.snapshot.items.first(where: { $0.id == "devcache:pip:cache" }))
+        XCTAssertEqual(beforeItem.status, .ready)
+
+        // 2. Add to exclusions after scan -> preview & execute must both block
+        try exclusionStore.add(ExcludedItemRecord(
+            path: pipDir.path,
+            displayName: "pip",
+            clientID: "devcache",
+            clientName: "DevCache",
+            category: .cache,
+            isDirectory: true
+        ))
+
+        let preview = try cleaner.preview(snapshot: scannedBefore, itemIDs: ["devcache:pip:cache"])
+        XCTAssertTrue(preview.executableItems.isEmpty)
+        XCTAssertEqual(preview.blockedItems.first?.statusReason, "excluded")
+
+        let (result, refreshed) = try cleaner.execute(snapshot: scannedBefore, itemIDs: ["devcache:pip:cache"])
+        XCTAssertEqual(result.succeededCount, 0)
+        XCTAssertEqual(result.blockedCount, 1)
+        XCTAssertEqual(result.results.first?.statusReason, "excluded")
+        XCTAssertTrue(trashSpy.trashedURLs.isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: pipDir.path))
+        XCTAssertEqual(refreshed.snapshot.items.first(where: { $0.id == "devcache:pip:cache" })?.statusReason, "excluded")
+    }
 }

@@ -71,6 +71,7 @@
     "lnx-claude-code-npm": "Claude Code (npm)",
     "lnx-claude-code-native": "Claude Code ネイティブインストール",
     "lnx-claude-code-home": "Claude Code 設定と全データ (~/.claude)",
-    "lnx-claude-code-json": "Claude Code グローバル設定 (~/.claude.json)"
+    "lnx-claude-code-json": "Claude Code グローバル設定 (~/.claude.json)",
+    "win-claude-code-npm": "Claude Code (npm)"
   }
 }

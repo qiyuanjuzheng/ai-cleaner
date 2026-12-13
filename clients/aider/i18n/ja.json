@@ -33,6 +33,8 @@
     "lnx-aider-brew": "Aider (Homebrew)",
     "lnx-aider-bin": "Aider ローカルバイナリ",
     "lnx-aider-home": "Aider グローバルデータと認証情報 (~/.aider)",
-    "lnx-aider-conf": "Aider グローバル設定 (~/.aider.conf.yml)"
+    "lnx-aider-conf": "Aider グローバル設定 (~/.aider.conf.yml)",
+    "win-aider-pipx": "Aider (pipx)",
+    "win-aider-uv": "Aider (uv)"
   }
 }

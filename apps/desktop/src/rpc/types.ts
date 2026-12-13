@@ -881,6 +881,7 @@ export interface DevCacheExecuteResultDTO {
   blockedCount: number;
   failedCount: number;
   snapshot: DevCacheSnapshotDTO;
+  historyError?: string;
 }
 
 export type SidebarSelection =

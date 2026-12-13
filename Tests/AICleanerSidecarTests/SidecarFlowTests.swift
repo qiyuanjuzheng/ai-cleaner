@@ -2623,7 +2623,13 @@ extension SidecarFlowTests {
             "itemID": .string("devcache:unknown:item"),
         ])
 
-        // 3. Preview validates snapshotID and returns executable item
+        // 3a. Execute without prior preview must be rejected (-32006 INVALID_CONFIRMATION)
+        try await client.expectError(-32006, from: "devCache.execute", [
+            "snapshotID": .string(snapshotID2),
+            "itemIDs": .array([.string("devcache:bun:cache")]),
+        ])
+
+        // 3b. Preview validates snapshotID and returns executable item
         let preview = try await client.call("devCache.preview", [
             "snapshotID": .string(snapshotID2),
             "itemIDs": .array([.string("devcache:bun:cache")]),

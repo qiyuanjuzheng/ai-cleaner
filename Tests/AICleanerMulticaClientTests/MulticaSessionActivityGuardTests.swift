@@ -193,6 +193,45 @@ final class MulticaSessionActivityGuardTests: XCTestCase {
         XCTAssertFalse(verdict.isActive, "损坏的登记表条目必须被忽略，绝不能误判活")
     }
 
+    func testRegistryIgnoresSymlinkedEntryAndPathTraversal() throws {
+        let now = Date()
+        let stale = now.addingTimeInterval(-48 * 3600)
+        let targetTaskURL = try makeTaskDirectory("multica_workspaces/demo/task-symlink-test", modifiedAt: stale)
+        let outsideTaskURL = try makeTaskDirectory("outside_task", modifiedAt: stale)
+
+        // 1) root.json is a symlink pointing to an external payload
+        let externalPayload = try sandbox.createFile(relativeToHome: "external-root.json", byteCount: 0)
+        try JSONSerialization.data(
+            withJSONObject: ["relative_path": "demo/task-symlink-test"],
+            options: [.sortedKeys]
+        ).write(to: externalPayload)
+        let symlinkEntryDir = try sandbox.createDirectory(relativeToHome: "multica_workspaces/.task_roots/symlink-entry")
+        try FileManager.default.createSymbolicLink(
+            at: symlinkEntryDir.appendingPathComponent("root.json"),
+            withDestinationURL: externalPayload
+        )
+
+        // 2) root.json attempts path traversal outside workspaceRoot
+        let traversalEntryURL = try sandbox.createFile(
+            relativeToHome: "multica_workspaces/.task_roots/traversal-entry/root.json",
+            byteCount: 0
+        )
+        try JSONSerialization.data(
+            withJSONObject: ["relative_path": "../outside_task"],
+            options: [.sortedKeys]
+        ).write(to: traversalEntryURL)
+
+        let guardInstance = makeGuard()
+        XCTAssertFalse(
+            guardInstance.evaluateActivity(of: targetTaskURL, modifiedAt: stale, referenceNow: now).isActive,
+            "符号链接 root.json 必须被忽略"
+        )
+        XCTAssertFalse(
+            guardInstance.evaluateActivity(of: outsideTaskURL, modifiedAt: stale, referenceNow: now).isActive,
+            "带 ../ 越界路径的登记条目必须被忽略"
+        )
+    }
+
     func testGuardClientIDMatchesBuiltInProfile() {
         let profiles = BuiltInClientRules.profiles(for: HostPlatformAdapter.shared)
         XCTAssertTrue(profiles.contains { $0.id == MulticaSessionActivityGuard.clientID })

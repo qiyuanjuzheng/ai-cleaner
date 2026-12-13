@@ -49,6 +49,9 @@ public struct SafetyGuard: Sendable {
     private let clientHomeSubtrees: [String]
     private let cachesPathPrefixes: [String]
     private let lowerCachesPathPrefixes: [String]
+    private let rebuildableSystemCachePrefixes: [String]
+    private let lowerRebuildableSystemCachePrefixes: [String]
+    private let windowsLocalAppDataPrefixes: [String]
     /// 已通过三道闸校验的 skills 根（规范化比较键）。仅 `.skillMount` 档位读取；由 `SidecarServer` 在盘点后注入，
     /// `validateTarget` 不接受调用方传入根路径。空集时 `.skillMount` 对所有链接 fail-closed。
     private let skillMountRoots: Set<String>
@@ -73,6 +76,56 @@ public struct SafetyGuard: Sendable {
         self.lowerHomePathVariants = Set(self.homePathVariants.map { $0.lowercased() })
         self.cachesPathPrefixes = Array(self.homePathVariants).map { "\($0)/Library/Caches/" }
         self.lowerCachesPathPrefixes = Array(self.lowerHomePathVariants).map { "\($0)/library/caches/" }
+
+        // `~/Library/Caches/` stays recognised on every platform (pre-existing behaviour,
+        // also used by tests running macOS-style layouts on Linux/Windows hosts).
+        var systemCachePrefixes = Set<String>(self.cachesPathPrefixes)
+        var localAppDataPrefixes = Set<String>()
+        let caseInsensitive = platform.pathsAreCaseInsensitive
+        let homeVariants = self.homePathVariants
+        func isSafeCacheRoot(_ root: String) -> Bool {
+            guard !root.isEmpty, !PlatformPath.isRoot(root) else { return false }
+            // Never treat an ancestor of `homeDirectory` (e.g. Windows %LOCALAPPDATA%\Temp
+            // when a sandboxed home lives under Temp) as a rebuildable cache root.
+            return !homeVariants.contains { home in
+                PlatformPath.isEqualOrDescendant(home, of: root, caseInsensitive: caseInsensitive)
+            }
+        }
+        switch platform.platform {
+        case .macos:
+            break
+        case .linux:
+            for home in homeVariants {
+                systemCachePrefixes.insert("\(home)/.cache/")
+            }
+            if let xdgCache = platform.resolve(.xdgCache) {
+                let raw = PlatformPath.normalize(xdgCache)
+                let resolved = PlatformPath.normalize(platform.resolveSymlinks(at: xdgCache))
+                for root in [raw, resolved] where isSafeCacheRoot(root) {
+                    systemCachePrefixes.insert(root.hasSuffix("/") ? root : "\(root)/")
+                }
+            }
+        case .windows:
+            for home in homeVariants {
+                localAppDataPrefixes.insert("\(home)/appdata/local/".lowercased())
+                systemCachePrefixes.insert("\(home)/AppData/Local/Temp/")
+            }
+            if let localAppData = platform.resolve(.localAppData) {
+                let raw = PlatformPath.normalize(localAppData)
+                let resolved = PlatformPath.normalize(platform.resolveSymlinks(at: localAppData))
+                for root in [raw, resolved] where isSafeCacheRoot(root) {
+                    let prefix = root.hasSuffix("/") ? root : "\(root)/"
+                    localAppDataPrefixes.insert(prefix.lowercased())
+                    let tempRoot = "\(prefix)Temp"
+                    if isSafeCacheRoot(tempRoot) {
+                        systemCachePrefixes.insert("\(tempRoot)/")
+                    }
+                }
+            }
+        }
+        self.rebuildableSystemCachePrefixes = Array(systemCachePrefixes)
+        self.lowerRebuildableSystemCachePrefixes = Array(systemCachePrefixes.map { $0.lowercased() })
+        self.windowsLocalAppDataPrefixes = Array(localAppDataPrefixes)
     }
 
     /// 返回替换了 skills 根集合的重建实例。`SafetyGuard` 是不可变值类型，重建而非原地修改。
@@ -559,7 +612,7 @@ public struct SafetyGuard: Sendable {
             if lowerName == ".git" {
                 return .blocked("受保护的应用状态或敏感目录：\(fileName)", key: "safety.protectedAppStateDir", params: ["name": .string(fileName)])
             }
-            if Self.userDataProtectedDirectoryNames.contains(lowerName) && !isInsideMacOSCachesDirectory(url: url) {
+            if Self.userDataProtectedDirectoryNames.contains(lowerName) && !isInsideRebuildableSystemCacheDirectory(url: url) {
                 return .blocked("受保护的应用状态/用户数据目录：\(fileName)", key: "safety.protectedUserDataDir", params: ["name": .string(fileName)])
             }
         } else {
@@ -814,9 +867,11 @@ public struct SafetyGuard: Sendable {
                 || isCodexStateDatabase {
                 return .blocked("已锁定客户端主数据库及附属文件：\(fileName)", key: "safety.lockedMainDatabase", params: ["name": .string(fileName)])
             }
+            let fuzzyCredentialHit = !Self.isNonCredentialStaticAsset(baseName)
+                && Self.credentialKeywords.contains(where: { baseName.contains($0) })
             if Self.credentialFileNames.contains(baseName)
                 || Self.credentialFilePrefixes.contains(where: { baseName.hasPrefix($0) })
-                || Self.credentialKeywords.contains(where: { baseName.contains($0) })
+                || fuzzyCredentialHit
                 || Self.credentialExtensions.contains(PlatformPath.pathExtension(baseName)) {
                 return .blocked("已锁定登录凭据或密钥：\(fileName)", key: "safety.lockedCredentialFile", params: ["name": .string(fileName)])
             }
@@ -1032,16 +1087,33 @@ public struct SafetyGuard: Sendable {
         return [raw, resolved]
     }
 
-    private func isInsideMacOSCachesDirectory(url: URL) -> Bool {
+    private func isInsideRebuildableSystemCacheDirectory(url: URL) -> Bool {
         let candidates = pathCandidates(for: url)
         if platform.pathsAreCaseInsensitive {
-            return candidates.contains { candidate in
+            let prefixMatched = candidates.contains { candidate in
                 let lower = candidate.lowercased()
-                return lowerCachesPathPrefixes.contains { lower.hasPrefix($0) }
+                return lowerRebuildableSystemCachePrefixes.contains { lower.hasPrefix($0) }
             }
+            if prefixMatched { return true }
+            if platform.platform == .windows {
+                return candidates.contains { candidate in
+                    let lower = candidate.lowercased()
+                    for prefix in windowsLocalAppDataPrefixes where lower.hasPrefix(prefix) {
+                        let relative = String(lower.dropFirst(prefix.count))
+                        let segments = relative.split(separator: "/")
+                        // 仅当位于 %LOCALAPPDATA%/<app>/.../cache(s)/... 子目录内时视作可重建缓存
+                        if segments.count >= 3,
+                           segments.dropFirst().dropLast().contains(where: { $0 == "cache" || $0 == "caches" }) {
+                            return true
+                        }
+                    }
+                    return false
+                }
+            }
+            return false
         }
         return candidates.contains { candidate in
-            cachesPathPrefixes.contains { candidate.hasPrefix($0) }
+            rebuildableSystemCachePrefixes.contains { candidate.hasPrefix($0) }
         }
     }
 
@@ -1283,6 +1355,23 @@ public struct SafetyGuard: Sendable {
     private static let credentialExtensions: Set<String> = [
         "keychain", "keychain-db", "pem", "p12", "pfx", "key", "jks", "keystore", "kdbx"
     ]
+
+    /// 纯静态媒体、字体、样式表或已编译二进制扩展名：跳过凭据子串模糊匹配，避免误伤图标/字体缓存，
+    /// 仍受精确文件名、前缀与密钥扩展名硬拦截约束。
+    private static let nonCredentialStaticAssetExtensions: Set<String> = [
+        "svg", "png", "jpg", "jpeg", "gif", "webp", "ico", "icns", "bmp",
+        "woff", "woff2", "ttf", "otf", "eot",
+        "css", "scss", "less", "map",
+        "o", "a", "rlib", "wasm",
+        "mp3", "mp4", "wav", "mov", "avi", "mkv", "pdf"
+    ]
+
+    private static func isNonCredentialStaticAsset(_ lowerBaseName: String) -> Bool {
+        if lowerBaseName.hasSuffix(".d.ts") {
+            return true
+        }
+        return nonCredentialStaticAssetExtensions.contains(PlatformPath.pathExtension(lowerBaseName))
+    }
 
     /// 常见可重建第三方依赖缓存目录（其内部的 `.git` 不视为用户嵌套仓库）。
     private static let rebuildableDependencyCacheAncestors: Set<String> = [

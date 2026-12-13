@@ -30,6 +30,8 @@
     "win-pi-home": "Pi データ (.pi)",
     "lnx-pi-npm": "Pi (npm)",
     "lnx-pi-npm-legacy": "Pi (npm、旧パッケージ名)",
-    "lnx-pi-home": "Pi データ (~/.pi)"
+    "lnx-pi-home": "Pi データ (~/.pi)",
+    "win-pi-npm": "Pi (npm)",
+    "win-pi-npm-legacy": "Pi (npm、旧パッケージ名)"
   }
 }

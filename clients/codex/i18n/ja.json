@@ -89,6 +89,7 @@
     "win-codex-appdata": "Codex Desktop データ",
     "lnx-codex-npm": "Codex CLI (npm)",
     "lnx-codex-brew": "Codex CLI (Homebrew)",
-    "lnx-codex-home": "Codex 設定と全データ (~/.codex)"
+    "lnx-codex-home": "Codex 設定と全データ (~/.codex)",
+    "win-codex-npm": "Codex CLI (npm)"
   }
 }

@@ -25,22 +25,102 @@
     }
   ],
   "clientDataProtection": [
-    {"kind": "databaseName", "path": "conversation_summaries.db"},
-    {"kind": "homeCleanupRoot", "path": ".gemini"},
-    {"kind": "homeCleanupRoot", "path": ".gemini/antigravity"},
-    {"kind": "homeCleanupRoot", "path": ".gemini/antigravity-cli"},
-    {"kind": "homeCleanupRoot", "path": ".gemini/antigravity/brain"},
-    {"kind": "homeCleanupRoot", "path": ".gemini/antigravity-cli/brain"},
-    {"kind": "homeCleanupRoot", "path": "Library/Application Support/Antigravity"},
-    {"kind": "platformClientRoot", "path": "Antigravity", "root": "appData", "platform": "windows"},
-    {"kind": "platformClientRoot", "path": "Antigravity", "root": "xdgConfig", "platform": "linux"}
+    {
+      "kind": "databaseName",
+      "path": "conversation_summaries.db"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".gemini"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".gemini/antigravity"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".gemini/antigravity-cli"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".gemini/antigravity/brain"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".gemini/antigravity-cli/brain"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": "Library/Application Support/Antigravity"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "Antigravity",
+      "root": "appData",
+      "platform": "windows"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "Antigravity",
+      "root": "xdgConfig",
+      "platform": "linux"
+    }
   ],
   "sessionIndexAdapter": "loadAntigravityIndex",
   "inventory": {
     "macos": [
-      { "kind": "skillsRoot", "path": "{home}/.gemini/skills" },
-      { "kind": "skillsRoot", "path": "{home}/.gemini/antigravity/skills" },
-      { "kind": "mcpConfig", "path": "{home}/.gemini/config/mcp_config.json", "format": "json", "servers": ["mcpServers"] }
+      {
+        "kind": "skillsRoot",
+        "path": "{home}/.gemini/skills"
+      },
+      {
+        "kind": "skillsRoot",
+        "path": "{home}/.gemini/antigravity/skills"
+      },
+      {
+        "kind": "mcpConfig",
+        "path": "{home}/.gemini/config/mcp_config.json",
+        "format": "json",
+        "servers": [
+          "mcpServers"
+        ]
+      }
+    ],
+    "windows": [
+      {
+        "kind": "skillsRoot",
+        "path": "{home}/.gemini/skills"
+      },
+      {
+        "kind": "skillsRoot",
+        "path": "{home}/.gemini/antigravity/skills"
+      },
+      {
+        "kind": "mcpConfig",
+        "path": "{home}/.gemini/config/mcp_config.json",
+        "format": "json",
+        "servers": [
+          "mcpServers"
+        ]
+      }
+    ],
+    "linux": [
+      {
+        "kind": "skillsRoot",
+        "path": "{home}/.gemini/skills"
+      },
+      {
+        "kind": "skillsRoot",
+        "path": "{home}/.gemini/antigravity/skills"
+      },
+      {
+        "kind": "mcpConfig",
+        "path": "{home}/.gemini/config/mcp_config.json",
+        "format": "json",
+        "servers": [
+          "mcpServers"
+        ]
+      }
     ]
   },
   "platforms": {
@@ -48,7 +128,9 @@
       "rules": [
         {
           "id": "gemini-antigravity-brain",
-          "sessionMetadata": {"directory": "workspace"},
+          "sessionMetadata": {
+            "directory": "workspace"
+          },
           "displayName": "Antigravity 会话工作区",
           "path": "{home}/.gemini/antigravity/brain",
           "category": "sessions",
@@ -57,7 +139,9 @@
         },
         {
           "id": "gemini-antigravity-cli-brain",
-          "sessionMetadata": {"directory": "workspace"},
+          "sessionMetadata": {
+            "directory": "workspace"
+          },
           "displayName": "Antigravity CLI 会话工作区",
           "path": "{home}/.gemini/antigravity-cli/brain",
           "category": "sessions",
@@ -83,7 +167,10 @@
         },
         {
           "id": "gemini-cli-tmp",
-          "sessionMetadata": {"artifact": "temporaryDirectory", "artifactAdapter": "readGeminiTmpMetadata"},
+          "sessionMetadata": {
+            "artifact": "temporaryDirectory",
+            "artifactAdapter": "readGeminiTmpMetadata"
+          },
           "displayName": "Gemini CLI 临时会话目录",
           "path": "{home}/.gemini/tmp",
           "category": "temporary",
@@ -183,7 +270,9 @@
       "rules": [
         {
           "id": "gemini-antigravity-brain",
-          "sessionMetadata": {"directory": "workspace"},
+          "sessionMetadata": {
+            "directory": "workspace"
+          },
           "displayName": "Antigravity 会话工作区",
           "path": "{home}/.gemini/antigravity/brain",
           "category": "sessions",
@@ -194,7 +283,9 @@
         },
         {
           "id": "gemini-antigravity-cli-brain",
-          "sessionMetadata": {"directory": "workspace"},
+          "sessionMetadata": {
+            "directory": "workspace"
+          },
           "displayName": "Antigravity CLI 会话工作区",
           "path": "{home}/.gemini/antigravity-cli/brain",
           "category": "sessions",
@@ -226,7 +317,10 @@
         },
         {
           "id": "gemini-cli-tmp",
-          "sessionMetadata": {"artifact": "temporaryDirectory", "artifactAdapter": "readGeminiTmpMetadata"},
+          "sessionMetadata": {
+            "artifact": "temporaryDirectory",
+            "artifactAdapter": "readGeminiTmpMetadata"
+          },
           "displayName": "Gemini CLI 临时会话目录",
           "path": "{home}/.gemini/tmp",
           "category": "temporary",
@@ -273,6 +367,17 @@
             ]
           }
         ],
+        "packages": [
+          {
+            "id": "win-gemini-cli-npm",
+            "displayName": "Gemini CLI (npm)",
+            "manager": "npm",
+            "name": "@google/gemini-cli",
+            "processNames": [
+              "gemini"
+            ]
+          }
+        ],
         "dataRoots": [
           {
             "id": "win-gemini-home",
@@ -293,7 +398,9 @@
       "rules": [
         {
           "id": "gemini-antigravity-brain",
-          "sessionMetadata": {"directory": "workspace"},
+          "sessionMetadata": {
+            "directory": "workspace"
+          },
           "displayName": "Antigravity 会话工作区",
           "path": "{home}/.gemini/antigravity/brain",
           "category": "sessions",
@@ -304,7 +411,9 @@
         },
         {
           "id": "gemini-antigravity-cli-brain",
-          "sessionMetadata": {"directory": "workspace"},
+          "sessionMetadata": {
+            "directory": "workspace"
+          },
           "displayName": "Antigravity CLI 会话工作区",
           "path": "{home}/.gemini/antigravity-cli/brain",
           "category": "sessions",
@@ -336,7 +445,10 @@
         },
         {
           "id": "gemini-cli-tmp",
-          "sessionMetadata": {"artifact": "temporaryDirectory", "artifactAdapter": "readGeminiTmpMetadata"},
+          "sessionMetadata": {
+            "artifact": "temporaryDirectory",
+            "artifactAdapter": "readGeminiTmpMetadata"
+          },
           "displayName": "Gemini CLI 临时会话目录",
           "path": "{home}/.gemini/tmp",
           "category": "temporary",

@@ -26,6 +26,7 @@ public struct DevCacheCleaner: Sendable {
     public let launcher: any ProcessLaunching
     public let processLister: any RunningProcessListing
     public let projectProtectionStore: ProjectProtectionStore
+    public let excludedItemStore: ExcludedItemStore?
     public let historyStore: CleanupHistoryStore
     public let executableSearchDirectories: [URL]?
     public let pruneTimeout: TimeInterval
@@ -40,6 +41,7 @@ public struct DevCacheCleaner: Sendable {
         launcher: (any ProcessLaunching)? = nil,
         processLister: (any RunningProcessListing)? = nil,
         projectProtectionStore: ProjectProtectionStore? = nil,
+        excludedItemStore: ExcludedItemStore? = nil,
         historyStore: CleanupHistoryStore? = nil,
         executableSearchDirectories: [URL]? = nil,
         pruneTimeout: TimeInterval = DevCacheCleaner.defaultPruneTimeout,
@@ -55,12 +57,14 @@ public struct DevCacheCleaner: Sendable {
         let resolvedProtectionStore = projectProtectionStore
             ?? scanner?.projectProtectionStore
             ?? ProjectProtectionStore(platform: resolvedPlatform)
+        let resolvedExcludedStore = excludedItemStore ?? scanner?.excludedItemStore
         let resolvedSearchDirs = executableSearchDirectories ?? scanner?.executableSearchDirectories
         let resolvedScanner = scanner ?? DevCacheScanner(
             platform: resolvedPlatform,
             safetyGuard: resolvedGuard,
             sizer: resolvedSizer,
             projectProtectionStore: resolvedProtectionStore,
+            excludedItemStore: resolvedExcludedStore,
             processLister: resolvedProcessLister,
             launcher: resolvedLauncher,
             executableSearchDirectories: resolvedSearchDirs
@@ -74,6 +78,7 @@ public struct DevCacheCleaner: Sendable {
         self.launcher = resolvedLauncher
         self.processLister = resolvedProcessLister
         self.projectProtectionStore = resolvedProtectionStore
+        self.excludedItemStore = resolvedExcludedStore
         self.historyStore = historyStore ?? CleanupHistoryStore(platform: resolvedPlatform)
         self.executableSearchDirectories = resolvedSearchDirs
         self.pruneTimeout = pruneTimeout
@@ -91,6 +96,7 @@ public struct DevCacheCleaner: Sendable {
         let entries = try validatedEntries(for: itemIDs, in: snapshot)
         let runningExecutables = processLister.runningExecutables()
         let protectedState = loadProtectedProjectState()
+        let exclusionState = loadExclusionState()
         let searchDirs = DevCacheScanner.trustedSearchDirectories(
             platform: platform,
             override: executableSearchDirectories
@@ -108,6 +114,7 @@ public struct DevCacheCleaner: Sendable {
                 for: entry,
                 runningExecutables: runningExecutables,
                 protectedState: protectedState,
+                exclusionState: exclusionState,
                 searchDirectories: searchDirs
             ) {
                 blockedItems.append(
@@ -179,6 +186,7 @@ public struct DevCacheCleaner: Sendable {
         let entries = try validatedEntries(for: itemIDs, in: snapshot)
         let runningExecutables = processLister.runningExecutables()
         let protectedState = loadProtectedProjectState()
+        let exclusionState = loadExclusionState()
         let searchDirs = DevCacheScanner.trustedSearchDirectories(
             platform: platform,
             override: executableSearchDirectories
@@ -197,6 +205,7 @@ public struct DevCacheCleaner: Sendable {
                 entry,
                 runningExecutables: runningExecutables,
                 protectedState: protectedState,
+                exclusionState: exclusionState,
                 searchDirectories: searchDirs
             )
             itemResults.append(outcome)
@@ -211,8 +220,9 @@ public struct DevCacheCleaner: Sendable {
             }
         }
 
+        var historyError: String?
         if succeededCount > 0 {
-            recordHistory(from: itemResults, totalFreedBytes: totalFreedBytes, succeededCount: succeededCount)
+            historyError = recordHistory(from: itemResults, totalFreedBytes: totalFreedBytes, succeededCount: succeededCount)
         }
 
         let refreshed = scanner.scan()
@@ -223,7 +233,8 @@ public struct DevCacheCleaner: Sendable {
             succeededCount: succeededCount,
             blockedCount: blockedCount,
             failedCount: failedCount,
-            snapshot: refreshed.snapshot
+            snapshot: refreshed.snapshot,
+            historyError: historyError
         )
         return (result: executeResult, refreshed: refreshed)
     }
@@ -317,13 +328,42 @@ public struct DevCacheCleaner: Sendable {
         return false
     }
 
+    private struct ExclusionState {
+        let matcher: ExcludedItemMatcher?
+        let unreadable: Bool
+    }
+
+    private func loadExclusionState() -> ExclusionState {
+        guard let excludedItemStore else {
+            return ExclusionState(matcher: nil, unreadable: false)
+        }
+        do {
+            let records = try excludedItemStore.loadChecked()
+            return ExclusionState(
+                matcher: ExcludedItemMatcher(records: records, caseInsensitive: platform.pathsAreCaseInsensitive),
+                unreadable: false
+            )
+        } catch {
+            // Fail-closed: if exclusions cannot be loaded, block cleanup rather than deleting excluded paths.
+            return ExclusionState(matcher: nil, unreadable: true)
+        }
+    }
+
     private func liveBlockReason(
         for entry: DevCacheResolvedEntry,
         runningExecutables: [String],
         protectedState: ProtectedProjectState,
+        exclusionState: ExclusionState,
         searchDirectories: [URL]
     ) -> (reason: String, message: LocalizedMessage)? {
         let candidate = entry.candidate
+
+        if exclusionState.unreadable {
+            return ("excluded", LocalizedMessage(key: "core.cleanup.exclusionStoreReadFailed"))
+        }
+        if exclusionState.matcher?.blocksCleanup(at: candidate.cacheURL, isDirectory: true) == true {
+            return ("excluded", LocalizedMessage(key: "devCache.reason.excluded"))
+        }
 
         if let rawEnvPath = candidate.rawEnvPath, !DevCacheScanner.isSafeRawEnvPath(rawEnvPath) {
             return ("envPathProtected", LocalizedMessage(key: "devCache.reason.envPathProtected"))
@@ -392,6 +432,7 @@ public struct DevCacheCleaner: Sendable {
         _ entry: DevCacheResolvedEntry,
         runningExecutables: [String],
         protectedState: ProtectedProjectState,
+        exclusionState: ExclusionState,
         searchDirectories: [URL]
     ) -> DevCacheExecuteItemResult {
         let item = entry.item
@@ -401,6 +442,7 @@ public struct DevCacheCleaner: Sendable {
             for: entry,
             runningExecutables: runningExecutables,
             protectedState: protectedState,
+            exclusionState: exclusionState,
             searchDirectories: searchDirectories
         ) {
             return makeResult(
@@ -690,9 +732,9 @@ public struct DevCacheCleaner: Sendable {
         from itemResults: [DevCacheExecuteItemResult],
         totalFreedBytes: Int64,
         succeededCount: Int
-    ) {
+    ) -> String? {
         let succeeded = itemResults.filter { $0.status == .succeeded }
-        guard !succeeded.isEmpty else { return }
+        guard !succeeded.isEmpty else { return nil }
 
         let byTool = Dictionary(grouping: succeeded, by: \.toolID)
         let clientBreakdown: [ClientCleanupDelta] = byTool.compactMap { toolID, grouped in
@@ -735,11 +777,14 @@ public struct DevCacheCleaner: Sendable {
 
         do {
             try historyStore.append(record)
+            return nil
         } catch {
+            let message = error.localizedDescription
             CoreLogger.shared.warning(
                 "写入开发工具缓存清理历史失败",
                 metadata: ["error": .string(String(describing: error))]
             )
+            return message
         }
     }
 }

@@ -1005,6 +1005,7 @@ export const en = {
   'devCache.reason.cliNotFound': 'Tool executable not found in trusted paths',
   'devCache.reason.processRunning': 'Tool is currently running; cleanup blocked',
   'devCache.reason.envPathProtected': 'Cache path is in a protected directory or contains an unsafe symlink',
+  'devCache.reason.excluded': 'This path is in your exclusion list; cleanup skipped',
   'devCache.reason.unverifiedCacheLayout': 'The custom directory contents do not match a known cache layout',
   'devCache.reason.projectProtected': 'Project protection is enabled; build artifacts skipped',
   'devCache.reason.snapshotStale': 'Cache directory changed since scan; please rescan',

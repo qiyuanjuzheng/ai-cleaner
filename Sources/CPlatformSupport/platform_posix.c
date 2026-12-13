@@ -186,7 +186,8 @@ bool aicl_has_active_file_lock(const char *utf8_path) {
         return true;
     }
 
-    if (flock(fd, LOCK_SH | LOCK_NB) != 0) {
+    // 使用 LOCK_EX | LOCK_NB 探测活跃 flock，使其他进程持有的 LOCK_SH 或 LOCK_EX 均能被检出
+    if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
         int err = errno;
         close(fd);
         return err == EWOULDBLOCK || err == EAGAIN;

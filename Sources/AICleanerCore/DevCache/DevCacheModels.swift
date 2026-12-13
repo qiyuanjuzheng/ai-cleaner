@@ -329,6 +329,7 @@ public struct DevCacheExecuteResult: Codable, Hashable, Sendable {
     public let blockedCount: Int
     public let failedCount: Int
     public let snapshot: DevCacheSnapshot
+    public let historyError: String?
 
     public init(
         snapshotID: String,
@@ -337,7 +338,8 @@ public struct DevCacheExecuteResult: Codable, Hashable, Sendable {
         succeededCount: Int,
         blockedCount: Int,
         failedCount: Int,
-        snapshot: DevCacheSnapshot
+        snapshot: DevCacheSnapshot,
+        historyError: String? = nil
     ) {
         self.snapshotID = snapshotID
         self.results = results
@@ -346,5 +348,6 @@ public struct DevCacheExecuteResult: Codable, Hashable, Sendable {
         self.blockedCount = max(0, blockedCount)
         self.failedCount = max(0, failedCount)
         self.snapshot = snapshot
+        self.historyError = historyError
     }
 }

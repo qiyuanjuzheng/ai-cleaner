@@ -29,6 +29,7 @@
     "copilot-home": "Copilot CLI データ (~/.copilot)",
     "win-copilot-home": "Copilot CLI データ (.copilot)",
     "lnx-copilot-npm": "GitHub Copilot CLI (npm)",
-    "lnx-copilot-home": "Copilot CLI データ (~/.copilot)"
+    "lnx-copilot-home": "Copilot CLI データ (~/.copilot)",
+    "win-copilot-npm": "GitHub Copilot CLI (npm)"
   }
 }

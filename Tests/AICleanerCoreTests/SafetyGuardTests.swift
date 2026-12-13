@@ -533,4 +533,70 @@ final class SafetyGuardTests: XCTestCase {
         XCTAssertFalse(uninstallDecision.isAllowed)
         XCTAssertEqual(uninstallDecision.localizedReason?.key, "safety.cancelled")
     }
+
+    func testFuzzyCredentialKeywordsIgnorePureStaticAssetsWhileKeepingRealCredentialsBlocked() throws {
+        let iconSVG = try sandbox.createFile(relativeToHome: "Library/Caches/TestApp/password-eye.svg", byteCount: 64)
+        let oauthIcon = try sandbox.createFile(relativeToHome: "Library/Caches/TestApp/oauth-badge.png", byteCount: 64)
+        let oauthTypes = try sandbox.createFile(relativeToHome: "Library/Caches/TestApp/oauth.d.ts", byteCount: 64)
+        XCTAssertTrue(safetyGuard.validateTarget(iconSVG).isAllowed)
+        XCTAssertTrue(safetyGuard.validateTarget(oauthIcon).isAllowed)
+        XCTAssertTrue(safetyGuard.validateTarget(oauthTypes).isAllowed)
+
+        // Real credential files, prefixes, extensions, and text/json/config keyword matches remain blocked
+        let secretJSON = try sandbox.createFile(relativeToHome: "Library/Caches/TestApp/api_key.json", byteCount: 64)
+        let oauthTXT = try sandbox.createFile(relativeToHome: "Library/Caches/TestApp/oauth_tokens.txt", byteCount: 64)
+        let pemFile = try sandbox.createFile(relativeToHome: "Library/Caches/TestApp/cert.pem", byteCount: 64)
+        let envLocal = try sandbox.createFile(relativeToHome: "Library/Caches/TestApp/.env.local", byteCount: 64)
+        XCTAssertFalse(safetyGuard.validateTarget(secretJSON).isAllowed)
+        XCTAssertFalse(safetyGuard.validateTarget(oauthTXT).isAllowed)
+        XCTAssertFalse(safetyGuard.validateTarget(pemFile).isAllowed)
+        XCTAssertFalse(safetyGuard.validateTarget(envLocal).isAllowed)
+    }
+
+    func testRebuildableSystemCacheDirectoriesAllowProtectedSubdirNamesOnLinuxAndWindows() throws {
+        // Linux: ~/.cache/app/databases is inside rebuildable XDG cache, ~/.config/app/databases stays blocked
+        let linuxPlatform = SandboxPlatformAdapter(
+            wrapping: HostPlatformAdapter.shared,
+            platform: .linux,
+            homeDirectory: sandbox.homeURL
+        )
+        let linuxGuard = SafetyGuard(platform: linuxPlatform, homeDirectory: sandbox.homeURL)
+        let linuxCacheDB = try sandbox.createDirectory(relativeToHome: ".cache/demo-app/databases")
+        let linuxConfigDB = try sandbox.createDirectory(relativeToHome: ".config/demo-app/databases")
+        XCTAssertTrue(linuxGuard.validateTarget(linuxCacheDB).isAllowed)
+        XCTAssertFalse(linuxGuard.validateTarget(linuxConfigDB).isAllowed)
+
+        // Windows: LocalAppData/App/Cache/databases and LocalAppData/Temp/App/databases are allowed; LocalAppData/App/databases stays blocked
+        let windowsPlatform = SandboxPlatformAdapter(
+            wrapping: HostPlatformAdapter.shared,
+            platform: .windows,
+            homeDirectory: sandbox.homeURL
+        )
+        let windowsGuard = SafetyGuard(platform: windowsPlatform, homeDirectory: sandbox.homeURL)
+        let winCacheDB = try sandbox.createDirectory(relativeToHome: "AppData/Local/DemoApp/Cache/databases")
+        let winTempDB = try sandbox.createDirectory(relativeToHome: "AppData/Local/Temp/DemoApp/databases")
+        let winDataDB = try sandbox.createDirectory(relativeToHome: "AppData/Local/DemoApp/databases")
+        XCTAssertTrue(windowsGuard.validateTarget(winCacheDB).isAllowed)
+        XCTAssertTrue(windowsGuard.validateTarget(winTempDB).isAllowed)
+        XCTAssertFalse(windowsGuard.validateTarget(winDataDB).isAllowed)
+    }
+
+    #if !os(Windows)
+    func testActiveFileLockDetectsSharedFlock() throws {
+        let lockedFile = try sandbox.createFile(relativeToHome: "Library/Caches/TestApp/shared-locked.lock", byteCount: 16)
+        let fd = open(lockedFile.path, O_RDONLY)
+        XCTAssertGreaterThanOrEqual(fd, 0)
+        defer {
+            if fd >= 0 {
+                _ = flock(fd, LOCK_UN)
+                close(fd)
+            }
+        }
+        XCTAssertEqual(flock(fd, LOCK_SH | LOCK_NB), 0)
+        XCTAssertTrue(
+            HostPlatformAdapter.shared.hasActiveFileLock(at: lockedFile),
+            "Active LOCK_SH flock held by another file description must be detected"
+        )
+    }
+    #endif
 }

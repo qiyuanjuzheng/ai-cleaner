@@ -433,10 +433,10 @@ public enum DevCacheCatalog {
         launcher: any ProcessLaunching
     ) -> (url: URL, rawEnvPath: String)? {
         let runner = PackageManagerRunner(platform: platform, launcher: launcher)
-        guard let executable = runner.resolveExecutable(.pnpm) else {
+        guard let command = runner.resolveCommand(.pnpm) else {
             return nil
         }
-        var env = runner.environment(for: executable)
+        var env = runner.environment(for: command.executable)
         if let pnpmHome = nonEmptyEnv("PNPM_HOME", platform: platform) {
             env["PNPM_HOME"] = pnpmHome
         }
@@ -444,8 +444,8 @@ public enum DevCacheCatalog {
             env["XDG_DATA_HOME"] = xdgData
         }
         guard let result = launcher.run(
-            executable: executable,
-            arguments: ["store", "path"],
+            executable: command.executable,
+            arguments: command.leadingArguments + ["store", "path"],
             environment: env,
             timeout: pnpmProbeTimeout,
             outputLimit: pnpmProbeOutputLimit

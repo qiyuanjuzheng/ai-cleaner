@@ -47,11 +47,18 @@ public struct InventoryCleaner: Sendable {
     private let platform: any PlatformAdapter
     private let safetyGuard: SafetyGuard
     private let trashCleaner: TrashCleaner
+    private let excludedItemStore: ExcludedItemStore?
 
-    public init(platform: any PlatformAdapter, safetyGuard: SafetyGuard, trashCleaner: TrashCleaner) {
+    public init(
+        platform: any PlatformAdapter,
+        safetyGuard: SafetyGuard,
+        trashCleaner: TrashCleaner,
+        excludedItemStore: ExcludedItemStore? = nil
+    ) {
         self.platform = platform
         self.safetyGuard = safetyGuard
         self.trashCleaner = trashCleaner
+        self.excludedItemStore = excludedItemStore
     }
 
     // MARK: - Preview
@@ -73,7 +80,10 @@ public struct InventoryCleaner: Sendable {
         guard duplicateIDs.isEmpty else { throw InventoryCleanerError.invalidEntryIDs(duplicateIDs.sorted()) }
 
         let candidates = try eligibleCandidates(for: uniqueIDs, snapshot: snapshot)
-        let skipped = precheckSoftProtection(entryIDs: Array(uniqueIDs).sorted(), snapshot: snapshot)
+        let exclusionSkipped = precheckExclusions(candidates: candidates)
+        let exclusionSkippedIDs = Set(exclusionSkipped.map(\.entryID))
+        let remainingIDs = Array(uniqueIDs.subtracting(exclusionSkippedIDs)).sorted()
+        let skipped = exclusionSkipped + precheckSoftProtection(entryIDs: remainingIDs, snapshot: snapshot)
         let skippedIDs = Set(skipped.map(\.entryID))
 
         let preparedEntries: [PreparedInventoryCleanup.PreparedEntry] = candidates
@@ -251,7 +261,7 @@ public struct InventoryCleaner: Sendable {
             }
         }
 
-        let base = trashCleaner.trash(items: items)
+        let base = trashCleaner.trash(items: items, excludedItemStore: excludedItemStore)
         // Symlink removals free no user disk space (lstat reports the target-path string length),
         // and duplicate copies with hard-linked files only reclaim non-shared bytes.
         let adjustedTrashed = base.trashedItems.map { record -> TrashedItemRecord in
@@ -276,6 +286,39 @@ public struct InventoryCleaner: Sendable {
     }
 
     // MARK: - Private
+
+    private func precheckExclusions(candidates: [Candidate]) -> [SkippedRemoval] {
+        guard let excludedItemStore else { return [] }
+        let matcher: ExcludedItemMatcher
+        do {
+            let records = try excludedItemStore.loadChecked()
+            matcher = ExcludedItemMatcher(records: records, caseInsensitive: platform.pathsAreCaseInsensitive)
+        } catch {
+            return candidates.map { candidate in
+                SkippedRemoval(
+                    entryID: candidate.entryID,
+                    path: candidate.path,
+                    reason: "无法读取排除清单，为安全起见已跳过",
+                    reasonMessage: LocalizedMessage(key: "core.cleanup.exclusionStoreReadFailed")
+                )
+            }
+        }
+        guard !matcher.isEmpty else { return [] }
+        var skipped: [SkippedRemoval] = []
+        for candidate in candidates {
+            let isDir = candidate.kind == .duplicateCopy
+            let url = URL(fileURLWithPath: candidate.path, isDirectory: isDir)
+            if matcher.blocksCleanup(at: url, isDirectory: isDir) {
+                skipped.append(SkippedRemoval(
+                    entryID: candidate.entryID,
+                    path: candidate.path,
+                    reason: "已在排除清单中，已跳过",
+                    reasonMessage: LocalizedMessage(key: "core.cleanup.excluded")
+                ))
+            }
+        }
+        return skipped
+    }
 
     private struct Candidate {
         let entryID: String

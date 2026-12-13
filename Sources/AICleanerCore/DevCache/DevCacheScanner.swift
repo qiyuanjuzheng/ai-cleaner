@@ -49,6 +49,7 @@ public struct DevCacheScanner: Sendable {
     public let sizer: DirectorySizer
     public let repoRootStore: RepoRootStore
     public let projectProtectionStore: ProjectProtectionStore
+    public let excludedItemStore: ExcludedItemStore?
     public let processLister: any RunningProcessListing
     public let launcher: any ProcessLaunching
     public let executableSearchDirectories: [URL]?
@@ -59,6 +60,7 @@ public struct DevCacheScanner: Sendable {
         sizer: DirectorySizer? = nil,
         repoRootStore: RepoRootStore? = nil,
         projectProtectionStore: ProjectProtectionStore? = nil,
+        excludedItemStore: ExcludedItemStore? = nil,
         processLister: (any RunningProcessListing)? = nil,
         launcher: any ProcessLaunching = SystemProcessLauncher(),
         executableSearchDirectories: [URL]? = nil
@@ -69,6 +71,7 @@ public struct DevCacheScanner: Sendable {
         self.sizer = sizer ?? DirectorySizer(platform: platform)
         self.repoRootStore = repoRootStore ?? RepoRootStore(platform: platform, safetyGuard: resolvedGuard)
         self.projectProtectionStore = projectProtectionStore ?? ProjectProtectionStore(platform: platform)
+        self.excludedItemStore = excludedItemStore
         self.processLister = processLister ?? SystemRunningProcessLister(platform: platform.platform, launcher: launcher)
         self.launcher = launcher
         self.executableSearchDirectories = executableSearchDirectories
@@ -111,6 +114,23 @@ public struct DevCacheScanner: Sendable {
             projectProtectionUnreadable = true
         }
 
+        // Fail-closed: if the exclusion store cannot be read, treat all cache targets as excluded.
+        let excludedMatcher: ExcludedItemMatcher?
+        let exclusionsUnreadable: Bool
+        if let excludedItemStore {
+            do {
+                let records = try excludedItemStore.loadChecked()
+                excludedMatcher = ExcludedItemMatcher(records: records, caseInsensitive: platform.pathsAreCaseInsensitive)
+                exclusionsUnreadable = false
+            } catch {
+                excludedMatcher = nil
+                exclusionsUnreadable = true
+            }
+        } else {
+            excludedMatcher = nil
+            exclusionsUnreadable = false
+        }
+
         let searchDirs = Self.trustedSearchDirectories(platform: platform, override: executableSearchDirectories)
         let resultsLock = CoreLock(initialState: [DevCacheResolvedEntry?](repeating: nil, count: candidates.count))
 
@@ -123,6 +143,8 @@ public struct DevCacheScanner: Sendable {
                     runningExecutables: runningExecutables,
                     protectedPathVariants: protectedPathVariants,
                     projectProtectionUnreadable: projectProtectionUnreadable,
+                    excludedMatcher: excludedMatcher,
+                    exclusionsUnreadable: exclusionsUnreadable,
                     searchDirectories: searchDirs,
                     isCancelled: isCancelled
                 )
@@ -175,6 +197,8 @@ public struct DevCacheScanner: Sendable {
         runningExecutables: [String],
         protectedPathVariants: [String],
         projectProtectionUnreadable: Bool,
+        excludedMatcher: ExcludedItemMatcher?,
+        exclusionsUnreadable: Bool,
         searchDirectories: [URL],
         isCancelled: @escaping @Sendable () -> Bool
     ) -> DevCacheResolvedEntry? {
@@ -285,6 +309,14 @@ public struct DevCacheScanner: Sendable {
             status = .protected
             statusReason = "envPathProtected"
             statusMessage = LocalizedMessage(key: "devCache.reason.envPathProtected")
+            fileSnapshot = nil
+        } else if exclusionsUnreadable
+            || (excludedMatcher?.blocksCleanup(at: candidate.cacheURL, isDirectory: true) == true) {
+            status = .protected
+            statusReason = "excluded"
+            statusMessage = LocalizedMessage(
+                key: exclusionsUnreadable ? "core.cleanup.exclusionStoreReadFailed" : "devCache.reason.excluded"
+            )
             fileSnapshot = nil
         } else if candidate.scope == .projectBuild,
                   isProjectProtected(

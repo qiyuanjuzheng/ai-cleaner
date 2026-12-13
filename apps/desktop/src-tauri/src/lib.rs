@@ -418,6 +418,15 @@ pub fn run_with_extensions(
     let sidecar = Arc::new(SidecarManager::new(None).with_extension_methods(extension_methods));
     let sidecar_for_exit = Arc::clone(&sidecar);
 
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.unminimize();
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+    }));
+
     let builder = builder.plugin(tauri_plugin_dialog::init());
     #[cfg(feature = "updater")]
     let builder = {

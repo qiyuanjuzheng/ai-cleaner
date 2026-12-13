@@ -735,6 +735,7 @@ export const ja = {
   'devCache.reason.commandFailed': 'プルーニングコマンドが非ゼロの終了コードを返しました',
   'devCache.reason.commandTimedOut': 'プルーニングコマンドがタイムアウトしました（120 秒）',
   'devCache.reason.envPathProtected': 'キャッシュパスが保護されたディレクトリ内にあるか、安全でないシンボリックリンクを含んでいます',
+  'devCache.reason.excluded': 'このパスは除外リストに含まれているため、クリーンアップをスキップしました',
   'devCache.reason.processRunning': 'ツールが実行中のため、クリーンアップをブロックしました',
   'devCache.reason.projectProtected': 'プロジェクト保護が有効なため、ビルド成果物のクリーンアップをスキップしました',
   'devCache.reason.snapshotStale': 'キャッシュディレクトリがスキャン後に変更されました。再スキャンしてください',

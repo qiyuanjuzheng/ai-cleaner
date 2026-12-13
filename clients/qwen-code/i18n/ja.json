@@ -32,6 +32,7 @@
     "qwen-code-home": "Qwen Code 設定とデータ (~/.qwen)",
     "win-qwen-code-home": "Qwen Code 設定とデータ (.qwen)",
     "lnx-qwen-code-npm": "Qwen Code (npm)",
-    "lnx-qwen-code-home": "Qwen Code 設定とデータ (~/.qwen)"
+    "lnx-qwen-code-home": "Qwen Code 設定とデータ (~/.qwen)",
+    "win-qwen-code-npm": "Qwen Code (npm)"
   }
 }

@@ -49,6 +49,10 @@ const ALLOWED_METHODS = new Set([
   'inventory.resolvePath',
   'inventory.preview',
   'inventory.execute',
+  'devCache.scan',
+  'devCache.preview',
+  'devCache.execute',
+  'devCache.resolvePath',
 ]);
 
 const MIME_TYPES = {

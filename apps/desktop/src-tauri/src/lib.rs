@@ -46,12 +46,37 @@ struct HostState {
     sidecar: Arc<SidecarManager>,
 }
 
+/// Path-resolution RPCs are host-internal (ADR 0001 §6.4): only Rust reveal commands
+/// may invoke them directly, never the untrusted WebView via `core_request`.
+pub const HOST_ONLY_METHODS: &[&str] = &[
+    "items.resolvePath",
+    "inventory.resolvePath",
+    "devCache.resolvePath",
+];
+
+pub fn is_host_only_method(method: &str) -> bool {
+    HOST_ONLY_METHODS.contains(&method)
+}
+
 #[tauri::command]
 async fn core_request(
     state: tauri::State<'_, HostState>,
     method: String,
     params: Option<Value>,
 ) -> Result<Value, RpcErrorPayload> {
+    if is_host_only_method(&method) {
+        return Err(RpcErrorPayload {
+            code: -32601,
+            message: format!("Host-only RPC method refused from WebView: {method}"),
+            data: Some(json!({
+                "name": "METHOD_NOT_ALLOWED",
+                "localizedMessage": {
+                    "key": "host.sidecar.methodNotAllowed",
+                    "params": { "method": method }
+                }
+            })),
+        });
+    }
     state
         .sidecar
         .request(&method, params.unwrap_or_else(|| json!({})))
@@ -75,11 +100,158 @@ async fn reveal_resolved_path(
     Ok(())
 }
 
-/// 打开核心数据（扫描/项目分组 DTO）携带的工作区目录（AICL-69）。
-/// 与 reveal_scan_item 同一信任模型：路径来自核心，宿主仅校验绝对路径与空字节。
+fn normalize_workspace_compare_key(path: &std::path::Path) -> String {
+    let canonical = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let mut normalized = canonical.to_string_lossy().replace('\\', "/");
+    while normalized.len() > 1 && normalized.ends_with('/') {
+        normalized.pop();
+    }
+    #[cfg(windows)]
+    {
+        normalized = normalized.to_lowercase();
+    }
+    normalized
+}
+
+fn workspace_paths_match(candidate: &std::path::Path, core_path: &str) -> bool {
+    if core_path.is_empty() || core_path.contains('\0') {
+        return false;
+    }
+    let core = std::path::Path::new(core_path);
+    if !core.is_absolute() {
+        return false;
+    }
+    normalize_workspace_compare_key(candidate) == normalize_workspace_compare_key(core)
+}
+
+const RPC_SCAN_NOT_FOUND_CODE: i64 = -32001;
+
+fn projects_response_contains(resp: &Value, candidate: &std::path::Path) -> bool {
+    resp.get("projects")
+        .and_then(Value::as_array)
+        .map(|projects| {
+            projects.iter().any(|project| {
+                project
+                    .get("workspacePath")
+                    .and_then(Value::as_str)
+                    .map(|wp| workspace_paths_match(candidate, wp))
+                    .unwrap_or(false)
+            })
+        })
+        .unwrap_or(false)
+}
+
+fn project_spaces_response_contains(resp: &Value, candidate: &std::path::Path) -> bool {
+    resp.get("projects")
+        .and_then(Value::as_array)
+        .map(|spaces| {
+            spaces.iter().any(|space| {
+                let primary_matches = space
+                    .get("primaryPath")
+                    .and_then(Value::as_str)
+                    .map(|p| workspace_paths_match(candidate, p))
+                    .unwrap_or(false);
+                let any_workspace_matches = space
+                    .get("workspacePaths")
+                    .and_then(Value::as_array)
+                    .map(|paths| {
+                        paths
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .any(|p| workspace_paths_match(candidate, p))
+                    })
+                    .unwrap_or(false);
+                primary_matches || any_workspace_matches
+            })
+        })
+        .unwrap_or(false)
+}
+
+fn repo_roots_response_contains(resp: &Value, candidate: &std::path::Path) -> bool {
+    resp.get("roots")
+        .and_then(Value::as_array)
+        .map(|roots| {
+            roots.iter().any(|root| {
+                root.get("path")
+                    .and_then(Value::as_str)
+                    .map(|p| workspace_paths_match(candidate, p))
+                    .unwrap_or(false)
+            })
+        })
+        .unwrap_or(false)
+}
+
+async fn is_core_known_workspace_path(
+    sidecar: &SidecarManager,
+    candidate: &std::path::Path,
+) -> Result<bool, InvokeError> {
+    let mut first_transport_error: Option<RpcErrorPayload> = None;
+
+    if let Some(scan_id) = sidecar.latest_scan_id() {
+        let (projects_res, spaces_res, roots_res) = tokio::join!(
+            sidecar.request(
+                "projects.list",
+                json!({ "scanId": scan_id, "includeAllClients": true }),
+            ),
+            sidecar.request("projectSpace.list", json!({ "scanId": scan_id })),
+            sidecar.request("repoRoots.list", json!({})),
+        );
+
+        match projects_res {
+            Ok(resp) if projects_response_contains(&resp, candidate) => return Ok(true),
+            Ok(_) => {}
+            Err(err) if err.code != RPC_SCAN_NOT_FOUND_CODE => {
+                first_transport_error.get_or_insert(err);
+            }
+            Err(_) => {}
+        }
+        match spaces_res {
+            Ok(resp) if project_spaces_response_contains(&resp, candidate) => return Ok(true),
+            Ok(_) => {}
+            Err(err) if err.code != RPC_SCAN_NOT_FOUND_CODE => {
+                first_transport_error.get_or_insert(err);
+            }
+            Err(_) => {}
+        }
+        match roots_res {
+            Ok(resp) if repo_roots_response_contains(&resp, candidate) => return Ok(true),
+            Ok(_) => {}
+            Err(err) => {
+                first_transport_error.get_or_insert(err);
+            }
+        }
+    } else {
+        match sidecar.request("repoRoots.list", json!({})).await {
+            Ok(resp) if repo_roots_response_contains(&resp, candidate) => return Ok(true),
+            Ok(_) => {}
+            Err(err) => {
+                first_transport_error = Some(err);
+            }
+        }
+    }
+
+    if let Some(err) = first_transport_error {
+        return Err(err.into());
+    }
+
+    Ok(false)
+}
+
+/// 打开核心数据（扫描/项目分组 DTO 或仓库根目录）携带的工作区目录（AICL-69）。
+/// 宿主先向核心复核该路径确属当前扫描工作区或已配置仓库根目录，拒绝前端传入任意路径。
 #[tauri::command]
-async fn reveal_workspace_path(path: String) -> Result<(), InvokeError> {
+async fn reveal_workspace_path(
+    state: tauri::State<'_, HostState>,
+    path: String,
+) -> Result<(), InvokeError> {
     let safe_path = validate_existing_path_from_core(&path)?;
+    if !is_core_known_workspace_path(&state.sidecar, &safe_path).await? {
+        return Err(HostError::new(
+            "host.reveal.untrustedWorkspacePath",
+            "仅允许打开核心扫描工作区或已配置仓库根目录",
+        )
+        .into());
+    }
     reveal::reveal_in_file_manager(&safe_path)?;
     Ok(())
 }
@@ -235,6 +407,9 @@ pub fn run_with_extensions(
     mut context: tauri::Context<tauri::Wry>,
     extension_methods: &'static [&'static str],
 ) {
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
     normalize_window_configs_for_platform(
         &mut context.config_mut().app.windows,
         cfg!(target_os = "macos"),
@@ -363,5 +538,23 @@ mod window_scheme_tests {
         assert_eq!(value["code"], "host.updater.checkFailed");
         assert_eq!(value["params"]["detail"], "timeout");
         assert_eq!(value["message"], "检查更新失败：timeout");
+    }
+
+    #[test]
+    fn blocks_host_only_resolve_path_methods_from_webview() {
+        assert!(super::is_host_only_method("items.resolvePath"));
+        assert!(super::is_host_only_method("inventory.resolvePath"));
+        assert!(super::is_host_only_method("devCache.resolvePath"));
+        assert!(!super::is_host_only_method("items.query"));
+        assert!(!super::is_host_only_method("scan.start"));
+    }
+
+    #[test]
+    fn workspace_path_matcher_rejects_unmatched_or_relative_paths() {
+        let tmp = std::env::temp_dir();
+        let tmp_str = tmp.to_string_lossy().to_string();
+        assert!(super::workspace_paths_match(&tmp, &tmp_str));
+        assert!(!super::workspace_paths_match(&tmp, "relative/path"));
+        assert!(!super::workspace_paths_match(&tmp, "/nonexistent/other/workspace"));
     }
 }

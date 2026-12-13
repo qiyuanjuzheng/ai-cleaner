@@ -97,6 +97,7 @@ pub struct SidecarManager {
     notification_sink: Arc<Mutex<Option<NotificationSink>>>,
     last_handshake_params: Arc<Mutex<Option<Value>>>,
     active_scan_id: Arc<Mutex<Option<String>>>,
+    latest_scan_id: Arc<Mutex<Option<String>>>,
 }
 
 impl SidecarManager {
@@ -111,7 +112,12 @@ impl SidecarManager {
             notification_sink: Arc::new(Mutex::new(None)),
             last_handshake_params: Arc::new(Mutex::new(None)),
             active_scan_id: Arc::new(Mutex::new(None)),
+            latest_scan_id: Arc::new(Mutex::new(None)),
         }
+    }
+
+    pub fn latest_scan_id(&self) -> Option<String> {
+        self.latest_scan_id.lock().ok().and_then(|g| g.clone())
     }
 
     /// Adds individual method names from the distribution's build configuration.
@@ -273,6 +279,7 @@ impl SidecarManager {
         let process_ref = Arc::clone(&self.process);
         let sink_ref = Arc::clone(&self.notification_sink);
         let active_scan_ref = Arc::clone(&self.active_scan_id);
+        let latest_scan_ref = Arc::clone(&self.latest_scan_id);
 
         std::thread::Builder::new()
             .name("aicleaner-sidecar-stdout".into())
@@ -307,6 +314,9 @@ impl SidecarManager {
                                 if let Some(scan_id) = result.get("scanId").and_then(Value::as_str) {
                                     if let Ok(mut active) = active_scan_ref.lock() {
                                         *active = Some(scan_id.to_string());
+                                    }
+                                    if let Ok(mut latest) = latest_scan_ref.lock() {
+                                        *latest = Some(scan_id.to_string());
                                     }
                                 }
                                 let _ = tx.send(Ok(result));
@@ -343,6 +353,9 @@ impl SidecarManager {
                     }
                 }
                 let orphaned_scan = active_scan_ref.lock().ok().and_then(|mut active| active.take());
+                if let Ok(mut latest) = latest_scan_ref.lock() {
+                    *latest = None;
+                }
                 if let Some(scan_id) = orphaned_scan {
                     let failure = json!({
                         "jsonrpc": "2.0",

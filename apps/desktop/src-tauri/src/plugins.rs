@@ -1449,28 +1449,32 @@ impl PluginManager {
         }
 
         let fetch_result: Result<PluginRegistry, String> = async {
-            let bytes = self
-                .fetch_bytes_bounded(&self.registry_url, MAX_REGISTRY_BYTES)
-                .await
-                .map_err(|e| match e {
-                    FetchError::TooLarge { max_bytes } => {
-                        format!("插件市场索引超过大小上限（{max_bytes} 字节）")
-                    }
-                    FetchError::Transport(detail) => detail,
-                })?;
-            if let Some(public_key) = &self.registry_public_key {
+            let map_registry_err = |e: FetchError| match e {
+                FetchError::TooLarge { max_bytes } => {
+                    format!("插件市场索引超过大小上限（{max_bytes} 字节）")
+                }
+                FetchError::Transport(detail) => detail,
+            };
+            let bytes = if let Some(public_key) = &self.registry_public_key {
                 let sig_url = format!("{}.sig", self.registry_url);
-                let sig_bytes = self
-                    .fetch_bytes_bounded(&sig_url, MAX_SIGNATURE_BYTES)
-                    .await
-                    .map_err(|e| match e {
-                        FetchError::TooLarge { .. } => "插件市场索引签名过大".to_string(),
-                        FetchError::Transport(detail) => format!("获取插件市场索引签名失败：{detail}"),
-                    })?;
+                let (reg_res, sig_res) = tokio::join!(
+                    self.fetch_bytes_bounded(&self.registry_url, MAX_REGISTRY_BYTES),
+                    self.fetch_bytes_bounded(&sig_url, MAX_SIGNATURE_BYTES),
+                );
+                let bytes = reg_res.map_err(map_registry_err)?;
+                let sig_bytes = sig_res.map_err(|e| match e {
+                    FetchError::TooLarge { .. } => "插件市场索引签名过大".to_string(),
+                    FetchError::Transport(detail) => format!("获取插件市场索引签名失败：{detail}"),
+                })?;
                 let sig_text = String::from_utf8(sig_bytes)
                     .map_err(|_| "插件市场索引签名格式无效".to_string())?;
                 verify_registry_signature(&bytes, &sig_text, public_key)?;
-            }
+                bytes
+            } else {
+                self.fetch_bytes_bounded(&self.registry_url, MAX_REGISTRY_BYTES)
+                    .await
+                    .map_err(map_registry_err)?
+            };
             let registry: PluginRegistry = serde_json::from_slice(&bytes)
                 .map_err(|e| format!("解析插件市场索引失败：{e}"))?;
             self.validate_registry(&registry)?;

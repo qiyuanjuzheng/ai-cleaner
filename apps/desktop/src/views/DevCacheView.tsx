@@ -6,7 +6,7 @@ import {
   Terminal,
   Trash2,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { DevToolIcon } from '../components/DevToolIcon';
 import { MiddleEllipsisPath } from '../components/MiddleEllipsisPath';
 import { ModalPortal } from '../components/ModalPortal';
@@ -672,7 +672,7 @@ function DevCachePreviewModal({
 }: DevCachePreviewModalProps) {
   const { t } = useI18n();
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !executing) {
         event.preventDefault();

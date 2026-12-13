@@ -34,7 +34,7 @@ import type {
   ProjectSpaceKind,
   ProjectSpaceSummaryDTO,
 } from '../rpc/types';
-import { classifyWorktreeStatus, type WorktreeStatusKind } from './WorktreesView';
+import { classifyWorktreeStatus, type WorktreeStatusKind } from '../lib/worktreeStatus';
 
 export interface ProjectSpaceCache {
   scanKey: string;

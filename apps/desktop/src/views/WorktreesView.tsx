@@ -16,31 +16,13 @@ import { RepoRootsPopover } from '../components/RepoRootsPopover';
 import { useI18n } from '../i18n';
 import { abbreviatePath, formatBytes, formatShortDateTime, revealActionTitle } from '../lib/format';
 import { observeNonEmptyRect } from '../lib/virtualRows';
+import { classifyWorktreeStatus, type WorktreeStatusKind } from '../lib/worktreeStatus';
 import { ScanNotFoundError, type CoreClient } from '../rpc/client';
 import type { CleanableItemDTO, PlatformKind, RepoRootDTO } from '../rpc/types';
 
+export { classifyWorktreeStatus, type WorktreeStatusKind };
 export type WorktreeGroupMode = 'client' | 'repo';
 export type WorktreeStatusFilter = 'all' | 'clean' | 'attention';
-export type WorktreeStatusKind = 'clean' | 'dirty' | 'unmerged' | 'dirtyAndUnmerged' | 'unknown' | 'protected';
-
-export function classifyWorktreeStatus(item: CleanableItemDTO): WorktreeStatusKind {
-  if (item.hardProtectionReason) return 'protected';
-  switch (item.safetyNoteMessage?.key) {
-    case 'core.workspace.uncommittedChanges':
-    case 'core.workspace.repoUncommittedChanges':
-      return 'dirty';
-    case 'core.workspace.unmergedCommits':
-    case 'core.workspace.repoUnmergedCommits':
-      return 'unmerged';
-    case 'core.workspace.dirtyAndUnmerged':
-    case 'core.workspace.repoDirtyAndUnmerged':
-      return 'dirtyAndUnmerged';
-    case 'core.workspace.repoStatusUnknown':
-      return 'unknown';
-    default:
-      return 'clean';
-  }
-}
 
 export interface WorktreesCache {
   scanKey: string;

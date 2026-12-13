@@ -41,6 +41,7 @@ import {
 import { DEFAULT_THEME_ID, type ThemeState } from './lib/themeState';
 import { themeDefinitionForKey, themeOptionLabel, type ThemeChoice } from './lib/themes';
 import { useInventory } from './lib/useInventory';
+import type { CheckupDomainId } from './lib/checkupSummary';
 import { useWindowVisibility } from './lib/useWindowVisibility';
 import {
   applyItemToggle,
@@ -417,6 +418,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     data: inventoryData,
     isCached: inventoryIsCached,
     isLoading: loadingInventory,
+    error: inventoryError,
     totalCount: inventoryCount,
     loadInventory,
     refreshInventory,
@@ -763,6 +765,9 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
       setSidebarSelection(OVERVIEW_SELECTION);
     }
     try {
+      // Kick off secondary domain scans in parallel (detached RPCs; never block main scan progress)
+      void loadDevCaches(true);
+      void refreshInventory({ silent: true });
       const res = await core.startScan();
       setActiveScanId(res.scanId);
       if (cancelRequestedRef.current) {
@@ -773,7 +778,17 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
       setActiveScanId(null);
       handleCoreError(err);
     }
-  }, [clearScanResults, core, handleCoreError, isCleaning, isScanning, isUpdating, sidebarSelection.kind]);
+  }, [
+    clearScanResults,
+    core,
+    handleCoreError,
+    isCleaning,
+    isScanning,
+    isUpdating,
+    loadDevCaches,
+    refreshInventory,
+    sidebarSelection.kind,
+  ]);
 
   const handleCancelScan = useCallback(async () => {
     cancelRequestedRef.current = true;
@@ -1488,6 +1503,8 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
           }
         }}
         isScanning={isScanning}
+        loadingDevCache={loadingDevCache}
+        loadingInventory={loadingInventory}
         reportSummary={reportSummary}
         clients={clients}
         historicalFreedBytes={historicalFreedBytes}
@@ -1557,6 +1574,29 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
                   onInspectReviewSuggested={handleInspectReviewSuggested}
                   onSwitchToDetails={() => setOverviewMode('details')}
                   onRescan={() => void handleStartScan()}
+                  devCacheSnapshot={devCacheSnapshot}
+                  loadingDevCache={loadingDevCache}
+                  devCacheError={devCacheError}
+                  inventorySnapshot={inventoryData}
+                  loadingInventory={loadingInventory}
+                  inventoryError={inventoryError}
+                  onOpenCheckupDomain={(domain: CheckupDomainId) => {
+                    if (domain === 'devCache') {
+                      setSidebarSelection({ kind: 'devCache' });
+                      void refreshRepoRoots(true);
+                      void loadDevCaches(false);
+                    } else if (domain === 'inventory') {
+                      setSidebarSelection({ kind: 'inventory' });
+                      loadInventory();
+                    } else {
+                      setSidebarSelection({ kind: 'projectSpace' });
+                    }
+                  }}
+                  onRetryCheckupDomain={(domain: CheckupDomainId) => {
+                    if (domain === 'devCache') void loadDevCaches(true);
+                    else if (domain === 'inventory') void refreshInventory({ silent: true });
+                    else void handleStartScan();
+                  }}
                 />
               )}
               {isListPage && !showSafeOverview && (

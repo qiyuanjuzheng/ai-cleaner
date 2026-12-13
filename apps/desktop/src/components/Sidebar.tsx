@@ -24,6 +24,8 @@ interface SidebarProps {
   onSelect: (selection: AppSelection) => void;
   extensionPages?: readonly AppExtensionPage[];
   isScanning: boolean;
+  loadingDevCache?: boolean;
+  loadingInventory?: boolean;
   reportSummary: ReportSummaryDTO | null;
   clients: ClientSummaryDTO[];
   historicalFreedBytes: number;
@@ -54,6 +56,8 @@ export function Sidebar({
   onSelect,
   extensionPages,
   isScanning,
+  loadingDevCache = false,
+  loadingInventory = false,
   reportSummary,
   clients,
   historicalFreedBytes,
@@ -122,7 +126,9 @@ export function Sidebar({
         >
           <Sparkles size={16} style={{ color: 'var(--fill-recommended)', flexShrink: 0 }} />
           <span className="sidebar-tile-title">{t('sidebar.nav.allClients')}</span>
-          {overviewProtectedOnly ? (
+          {isScanning ? (
+            <Loader2 size={13} className="spin-icon sidebar-tile-spinner" aria-hidden="true" data-testid="nav-all-clients-loading" />
+          ) : overviewProtectedOnly ? (
             <Shield size={13} style={{ color: 'var(--fill-risk)' }} aria-label={t('sidebar.nav.protectedOnlyAria')} />
           ) : overviewBytesText ? (
             <span className="sidebar-tile-meta mono-num">{overviewBytesText}</span>
@@ -143,7 +149,9 @@ export function Sidebar({
         >
           <FolderGit2 size={16} style={{ color: 'var(--cat-sessions)', flexShrink: 0 }} />
           <span className="sidebar-tile-title">{t('sidebar.nav.projectSpace')}</span>
-          {reportSummary && (reportSummary.projectSpaceSizeBytes ?? 0) > 0 ? (
+          {isScanning ? (
+            <Loader2 size={13} className="spin-icon sidebar-tile-spinner" aria-hidden="true" data-testid="nav-project-space-loading" />
+          ) : reportSummary && (reportSummary.projectSpaceSizeBytes ?? 0) > 0 ? (
             <span className="sidebar-tile-meta mono-num" data-testid="nav-project-space-meta">
               {formatBytes(reportSummary.projectSpaceSizeBytes ?? 0)}
             </span>
@@ -160,7 +168,9 @@ export function Sidebar({
         >
           <Wrench size={16} style={{ color: 'var(--chart-1)', flexShrink: 0 }} />
           <span className="sidebar-tile-title">{t('sidebar.nav.devCache')}</span>
-          {devCacheTotalBytes > 0 ? (
+          {loadingDevCache ? (
+            <Loader2 size={13} className="spin-icon sidebar-tile-spinner" aria-hidden="true" data-testid="nav-dev-cache-loading" />
+          ) : devCacheTotalBytes > 0 ? (
             <span className="sidebar-tile-meta mono-num" data-testid="nav-dev-cache-meta">
               {formatBytes(devCacheTotalBytes)}
             </span>
@@ -177,7 +187,9 @@ export function Sidebar({
         >
           <Blocks size={16} style={{ color: 'var(--chart-4)', flexShrink: 0 }} />
           <span className="sidebar-tile-title">{t('sidebar.nav.inventory')}</span>
-          {inventoryCount > 0 ? (
+          {loadingInventory ? (
+            <Loader2 size={13} className="spin-icon sidebar-tile-spinner" aria-hidden="true" data-testid="nav-inventory-loading" />
+          ) : inventoryCount > 0 ? (
             <span className="sidebar-tile-meta mono-num" data-testid="nav-inventory-badge">
               {inventoryCount}
             </span>

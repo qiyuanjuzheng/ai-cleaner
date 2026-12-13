@@ -39,6 +39,7 @@ export function useInventory(core: CoreClient, onError: (error: unknown) => void
   });
   const [isCached, setIsCached] = useState<boolean>(() => data !== null);
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const liveSnapshotLoaded = useRef(false);
   const hasDataRef = useRef(data !== null);
   const requestSeqRef = useRef(0);
@@ -55,13 +56,23 @@ export function useInventory(core: CoreClient, onError: (error: unknown) => void
     };
   }, []);
 
-  const refreshInventory = useCallback(async () => {
+  const refreshInventory = useCallback(async (options?: { silent?: boolean }) => {
     if (typeof core.listInventory !== 'function') return;
     const seq = ++requestSeqRef.current;
     setIsLoading(true);
+    setError(null);
     try {
       const res = await core.listInventory();
       if (!mountedRef.current || requestSeqRef.current !== seq) return;
+      if (
+        !res ||
+        !Array.isArray(res.skillEntities) ||
+        !Array.isArray(res.mcpServers) ||
+        !Array.isArray(res.groups) ||
+        !Array.isArray(res.unlinkedMounts)
+      ) {
+        return;
+      }
       setData(res);
       setIsCached(false);
       liveSnapshotLoaded.current = true;
@@ -72,7 +83,10 @@ export function useInventory(core: CoreClient, onError: (error: unknown) => void
       }
     } catch (err) {
       if (!mountedRef.current || requestSeqRef.current !== seq) return;
-      onError(err);
+      setError(err instanceof Error ? err.message : String(err));
+      if (!options?.silent) {
+        onError(err);
+      }
     } finally {
       if (mountedRef.current && requestSeqRef.current === seq) {
         setIsLoading(false);
@@ -93,8 +107,8 @@ export function useInventory(core: CoreClient, onError: (error: unknown) => void
 
   const totalCount = useMemo(() => {
     if (!data) return 0;
-    return data.skillEntities.length + data.mcpServers.length;
+    return (data.skillEntities?.length ?? 0) + (data.mcpServers?.length ?? 0);
   }, [data]);
 
-  return { data, isCached, isLoading, totalCount, loadInventory, refreshInventory, invalidateInventory };
+  return { data, isCached, isLoading, error, totalCount, loadInventory, refreshInventory, invalidateInventory };
 }

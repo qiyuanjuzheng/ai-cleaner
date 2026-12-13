@@ -1,9 +1,11 @@
 import { Check, Lock, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
 import { type CSSProperties, useMemo } from 'react';
+import { CheckupDomainsGrid } from '../components/CheckupDomainsGrid';
 import { ClientLogo } from '../components/ClientLogo';
 import { CountUp } from '../components/CountUp';
 import { SafeCleanModeSwitch } from '../components/SafeCleanModeSwitch';
 import { useI18n } from '../i18n';
+import { buildUnifiedCheckupSummary, type CheckupDomainId } from '../lib/checkupSummary';
 import { formatBytes, trashName } from '../lib/format';
 import {
   SAFE_BUCKET_ORDER,
@@ -14,6 +16,8 @@ import {
 import { RECOMMENDATION_FILL, RECOMMENDATION_TEXT } from '../lib/theme';
 import type {
   ClientSummaryDTO,
+  DevCacheSnapshotDTO,
+  InventoryListResponse,
   PlatformKind,
   ReportSummaryDTO,
   ScanCategory,
@@ -33,6 +37,14 @@ export interface SafeCleanViewProps {
   onInspectReviewSuggested: () => void;
   onSwitchToDetails: () => void;
   onRescan: () => void;
+  devCacheSnapshot?: DevCacheSnapshotDTO | null;
+  loadingDevCache?: boolean;
+  devCacheError?: string | null;
+  inventorySnapshot?: InventoryListResponse | null;
+  loadingInventory?: boolean;
+  inventoryError?: string | null;
+  onOpenCheckupDomain?: (domain: CheckupDomainId) => void;
+  onRetryCheckupDomain?: (domain: CheckupDomainId) => void;
 }
 
 export function SafeCleanView({
@@ -49,6 +61,14 @@ export function SafeCleanView({
   onInspectReviewSuggested,
   onSwitchToDetails,
   onRescan,
+  devCacheSnapshot = null,
+  loadingDevCache = false,
+  devCacheError = null,
+  inventorySnapshot = null,
+  loadingInventory = false,
+  inventoryError = null,
+  onOpenCheckupDomain,
+  onRetryCheckupDomain,
 }: SafeCleanViewProps) {
   const { locale, t, localizeClientName } = useI18n();
   const isBusy = isScanning || isCleaning;
@@ -71,6 +91,32 @@ export function SafeCleanView({
     [nonEmptyBuckets, enabledCategories]
   );
 
+  const checkupSummary = useMemo(
+    () =>
+      buildUnifiedCheckupSummary({
+        aiSelectedBytes: selectedSummary.totalBytes,
+        reportSummary,
+        isMainScanning: isScanning,
+        devCacheSnapshot,
+        loadingDevCache,
+        devCacheError,
+        inventorySnapshot,
+        loadingInventory,
+        inventoryError,
+      }),
+    [
+      selectedSummary.totalBytes,
+      reportSummary,
+      isScanning,
+      devCacheSnapshot,
+      loadingDevCache,
+      devCacheError,
+      inventorySnapshot,
+      loadingInventory,
+      inventoryError,
+    ],
+  );
+
   const clientById = useMemo(() => {
     const map = new Map<string, ClientSummaryDTO>();
     for (const client of clients) {
@@ -78,6 +124,32 @@ export function SafeCleanView({
     }
     return map;
   }, [clients]);
+
+  const isUnifiedMode = Boolean(onOpenCheckupDomain);
+  const heroTotalBytes = isUnifiedMode
+    ? checkupSummary.totalReclaimableBytes
+    : selectedSummary.totalBytes;
+  const hasAnyReclaimable = isUnifiedMode
+    ? checkupSummary.totalReclaimableBytes > 0 || nonEmptyBuckets.length > 0 || checkupSummary.otherDomainsActionableCount > 0
+    : nonEmptyBuckets.length > 0;
+
+  const breakdownSegments = useMemo(() => {
+    if (!isUnifiedMode) return [];
+    const total = checkupSummary.totalReclaimableBytes;
+    if (total <= 0) return [];
+    const raw = [
+      { id: 'ai' as const, label: t('checkup.hero.legend.ai', { size: formatBytes(selectedSummary.totalBytes) }), bytes: selectedSummary.totalBytes },
+      ...checkupSummary.domains.map((d) => ({
+        id: d.id,
+        label: `${t(`checkup.domain.${d.id}.title`)} ${formatBytes(d.reclaimableBytes)}`,
+        bytes: d.reclaimableBytes,
+      })),
+    ].filter((seg) => seg.bytes > 0);
+    return raw.map((seg) => ({
+      ...seg,
+      pct: Math.max(3, (seg.bytes / total) * 100),
+    }));
+  }, [isUnifiedMode, checkupSummary, selectedSummary.totalBytes, t]);
 
   return (
     <div
@@ -92,12 +164,14 @@ export function SafeCleanView({
       />
 
       <div className="safe-clean-page">
-        {nonEmptyBuckets.length > 0 ? (
-          <section className="safe-clean-hero" aria-label={t('safeClean.hero.eyebrow')}>
+        {hasAnyReclaimable ? (
+          <section className="safe-clean-hero" aria-label={isUnifiedMode ? t('checkup.hero.eyebrow') : t('safeClean.hero.eyebrow')}>
             <div className="safe-clean-hero-copy">
-              <span className="safe-clean-hero-eyebrow">{t('safeClean.hero.eyebrow')}</span>
+              <span className="safe-clean-hero-eyebrow">
+                {isUnifiedMode ? t('checkup.hero.eyebrow') : t('safeClean.hero.eyebrow')}
+              </span>
               <h1 className="safe-clean-hero-amount">
-                <CountUp value={selectedSummary.totalBytes} data-testid="safe-clean-hero-amount" />
+                <CountUp value={heroTotalBytes} data-testid="safe-clean-hero-amount" />
               </h1>
               <p className="safe-clean-hero-subtitle">
                 {t('safeClean.hero.subtitle', {
@@ -106,20 +180,58 @@ export function SafeCleanView({
                   trash,
                 })}
               </p>
+              {breakdownSegments.length > 0 && (
+                <div className="checkup-hero-breakdown" aria-label={t('checkup.hero.breakdownAria')} data-testid="checkup-hero-breakdown">
+                  <div className="checkup-breakdown-bar">
+                    {breakdownSegments.map((seg) => (
+                      <span
+                        key={seg.id}
+                        className={`checkup-breakdown-seg is-${seg.id}`}
+                        style={{ flexGrow: seg.pct }}
+                        title={seg.label}
+                      />
+                    ))}
+                  </div>
+                  <div className="checkup-breakdown-legend">
+                    {breakdownSegments.map((seg) => (
+                      <span key={seg.id} className="checkup-legend-item">
+                        <span className={`checkup-legend-dot is-${seg.id}`} aria-hidden="true" />
+                        <span className="mono-num">{seg.label}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
             <div className="safe-clean-hero-actions">
-              <button
-                type="button"
-                className="btn-glow-primary"
-                disabled={isBusy || selectedSummary.itemCount === 0}
-                onClick={onStartSafeClean}
-                data-testid="safe-clean-primary-btn"
-              >
-                <Sparkles size={14} />
-                <span className="mono-num">
-                  {t('safeClean.hero.cta', { size: formatBytes(selectedSummary.totalBytes) })}
-                </span>
-              </button>
+              {nonEmptyBuckets.length > 0 && (
+                <button
+                  type="button"
+                  className="btn-glow-primary"
+                  disabled={isBusy || selectedSummary.itemCount === 0}
+                  onClick={onStartSafeClean}
+                  data-testid="safe-clean-primary-btn"
+                >
+                  <Sparkles size={14} />
+                  <span className="mono-num">
+                    {isUnifiedMode
+                      ? t('checkup.hero.aiCta', { size: formatBytes(selectedSummary.totalBytes) })
+                      : t('safeClean.hero.cta', { size: formatBytes(selectedSummary.totalBytes) })}
+                  </span>
+                </button>
+              )}
+              {isUnifiedMode && (
+                <button
+                  type="button"
+                  className="btn-subtle-pill"
+                  disabled={isBusy}
+                  onClick={onRescan}
+                  data-testid="checkup-rescan-btn"
+                >
+                  <RefreshCw size={13} />
+                  <span>{t('checkup.hero.rescan')}</span>
+                </button>
+              )}
             </div>
           </section>
         ) : (
@@ -168,6 +280,14 @@ export function SafeCleanView({
               </button>
             </div>
           </section>
+        )}
+
+        {onOpenCheckupDomain && (
+          <CheckupDomainsGrid
+            summary={checkupSummary}
+            onOpenDomain={onOpenCheckupDomain}
+            onRetryDomain={onRetryCheckupDomain}
+          />
         )}
 
         {nonEmptyBuckets.length > 0 && (

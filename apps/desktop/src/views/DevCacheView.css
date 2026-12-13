@@ -615,13 +615,13 @@
 .devcache-modal-overlay {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: 100;
   display: flex;
   align-items: center;
   justify-content: center;
   background: var(--backdrop);
   opacity: 0;
-  animation: devcache-fade-in 160ms ease-out forwards;
+  animation: devcache-fade-in var(--dur-exit) var(--ease-enter) forwards;
 }
 
 .devcache-modal-dialog {
@@ -640,7 +640,7 @@
   gap: 14px;
   min-width: 0;
   transform: translateY(8px);
-  animation: devcache-rise 160ms ease-out forwards;
+  animation: devcache-rise var(--dur-exit) var(--ease-enter) forwards;
 }
 
 .devcache-modal-title {

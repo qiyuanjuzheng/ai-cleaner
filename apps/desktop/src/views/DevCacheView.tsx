@@ -9,6 +9,8 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { DevToolIcon } from '../components/DevToolIcon';
 import { MiddleEllipsisPath } from '../components/MiddleEllipsisPath';
+import { ModalPortal } from '../components/ModalPortal';
+import { RepoRootsPopover } from '../components/RepoRootsPopover';
 import { useToast, type ToastTone } from '../components/ToastNotice';
 import {
   localizeDevCacheStatusReason,
@@ -29,6 +31,7 @@ import type {
   DevCacheScanItemDTO,
   DevCacheSnapshotDTO,
   PlatformKind,
+  RepoRootDTO,
 } from '../rpc/types';
 import './DevCacheView.css';
 
@@ -52,6 +55,11 @@ export interface DevCacheViewProps {
   onExecute: (snapshotID: string, itemIDs: string[]) => Promise<DevCacheExecuteResultDTO | null>;
   onRevealPath: (snapshotID: string, itemID: string) => void | Promise<void>;
   onAddRepoRoot: () => void | Promise<void>;
+  repoRoots?: RepoRootDTO[];
+  repoRootStatuses?: Record<string, boolean>;
+  onAddRepoRootPath?: (path: string) => Promise<void>;
+  onRemoveRepoRoot?: (id: string) => Promise<void>;
+  onPickDirectory?: (title: string) => Promise<string | null>;
   onNotify?: (message: string) => void;
 }
 
@@ -65,6 +73,11 @@ export function DevCacheView({
   onExecute,
   onRevealPath,
   onAddRepoRoot,
+  repoRoots,
+  repoRootStatuses,
+  onAddRepoRootPath,
+  onRemoveRepoRoot,
+  onPickDirectory,
   onNotify,
 }: DevCacheViewProps) {
   const { locale, t, translator } = useI18n();
@@ -552,6 +565,21 @@ export function DevCacheView({
                       {t('devCache.section.projectCount', { count: filteredProjectItems.length })}
                     </span>
                   </div>
+                  {repoRoots && repoRootStatuses && onAddRepoRootPath && onRemoveRepoRoot && onPickDirectory ? (
+                    <RepoRootsPopover
+                      repoRoots={repoRoots}
+                      repoRootStatuses={repoRootStatuses}
+                      platform={platform}
+                      disabled={loading || executing}
+                      onAddRepoRoot={onAddRepoRootPath}
+                      onRemoveRepoRoot={onRemoveRepoRoot}
+                      onPickDirectory={onPickDirectory}
+                      buttonTestId="devcache-scan-folders-btn"
+                      popoverTestId="devcache-scan-folders-popover"
+                      addButtonTestId="devcache-add-folder-btn"
+                      errorTestId="devcache-folder-error"
+                    />
+                  ) : null}
                 </div>
 
                 {snapshot.configuredRepoRootCount === 0 ? (
@@ -667,18 +695,19 @@ function DevCachePreviewModal({
   const executableCount = preview?.executableItems.length ?? 0;
 
   return (
-    <div
-      className="devcache-modal-overlay"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="devcache-preview-title"
-      data-testid="devcache-preview-modal"
-      onClick={(event) => {
-        if (event.target === event.currentTarget && !executing) {
-          onCancel();
-        }
-      }}
-    >
+    <ModalPortal>
+      <div
+        className="devcache-modal-overlay"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="devcache-preview-title"
+        data-testid="devcache-preview-modal"
+        onClick={(event) => {
+          if (event.target === event.currentTarget && !executing) {
+            onCancel();
+          }
+        }}
+      >
       <div className="devcache-modal-dialog">
         <h3 id="devcache-preview-title" className="devcache-modal-title">
           {t('devCache.preview.title')}
@@ -826,6 +855,7 @@ function DevCachePreviewModal({
           </button>
         </div>
       </div>
-    </div>
+      </div>
+    </ModalPortal>
   );
 }

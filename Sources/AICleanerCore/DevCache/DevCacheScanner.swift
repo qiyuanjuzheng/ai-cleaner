@@ -83,7 +83,11 @@ public struct DevCacheScanner: Sendable {
         now: Date = Date(),
         isCancelled: @escaping @Sendable () -> Bool = { Task.isCancelled }
     ) -> DevCacheScannedSnapshot {
-        let globalCandidates = DevCacheCatalog.resolveGlobalCandidates(platform: platform, launcher: launcher)
+        let globalCandidates = DevCacheCatalog.resolveGlobalCandidates(
+            platform: platform,
+            launcher: launcher,
+            executableSearchDirectories: executableSearchDirectories
+        )
         let repoRoots = repoRootStore.load()
         let repoRootURLs = repoRoots.map { URL(fileURLWithPath: $0.path, isDirectory: true) }
         let cargoTargetCandidates = DevCacheCatalog.discoverCargoTargets(in: repoRootURLs, platform: platform)

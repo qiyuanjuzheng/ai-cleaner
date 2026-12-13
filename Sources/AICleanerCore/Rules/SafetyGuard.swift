@@ -81,28 +81,45 @@ public struct SafetyGuard: Sendable {
         // also used by tests running macOS-style layouts on Linux/Windows hosts).
         var systemCachePrefixes = Set<String>(self.cachesPathPrefixes)
         var localAppDataPrefixes = Set<String>()
+        let caseInsensitive = platform.pathsAreCaseInsensitive
+        let homeVariants = self.homePathVariants
+        func isSafeCacheRoot(_ root: String) -> Bool {
+            guard !root.isEmpty, !PlatformPath.isRoot(root) else { return false }
+            // Never treat an ancestor of `homeDirectory` (e.g. Windows %LOCALAPPDATA%\Temp
+            // when a sandboxed home lives under Temp) as a rebuildable cache root.
+            return !homeVariants.contains { home in
+                PlatformPath.isEqualOrDescendant(home, of: root, caseInsensitive: caseInsensitive)
+            }
+        }
         switch platform.platform {
         case .macos:
             break
         case .linux:
-            for home in self.homePathVariants {
+            for home in homeVariants {
                 systemCachePrefixes.insert("\(home)/.cache/")
             }
             if let xdgCache = platform.resolve(.xdgCache) {
                 let raw = PlatformPath.normalize(xdgCache)
                 let resolved = PlatformPath.normalize(platform.resolveSymlinks(at: xdgCache))
-                for root in [raw, resolved] where !root.isEmpty && !PlatformPath.isRoot(root) {
+                for root in [raw, resolved] where isSafeCacheRoot(root) {
                     systemCachePrefixes.insert(root.hasSuffix("/") ? root : "\(root)/")
                 }
             }
         case .windows:
+            for home in homeVariants {
+                localAppDataPrefixes.insert("\(home)/appdata/local/".lowercased())
+                systemCachePrefixes.insert("\(home)/AppData/Local/Temp/")
+            }
             if let localAppData = platform.resolve(.localAppData) {
                 let raw = PlatformPath.normalize(localAppData)
                 let resolved = PlatformPath.normalize(platform.resolveSymlinks(at: localAppData))
-                for root in [raw, resolved] where !root.isEmpty && !PlatformPath.isRoot(root) {
+                for root in [raw, resolved] where isSafeCacheRoot(root) {
                     let prefix = root.hasSuffix("/") ? root : "\(root)/"
                     localAppDataPrefixes.insert(prefix.lowercased())
-                    systemCachePrefixes.insert("\(prefix)Temp/")
+                    let tempRoot = "\(prefix)Temp"
+                    if isSafeCacheRoot(tempRoot) {
+                        systemCachePrefixes.insert("\(tempRoot)/")
+                    }
                 }
             }
         }

@@ -86,7 +86,8 @@ public enum DevCacheCatalog {
     /// Resolves all applicable global cache candidates for the given platform.
     public static func resolveGlobalCandidates(
         platform: any PlatformAdapter,
-        launcher: any ProcessLaunching = SystemProcessLauncher()
+        launcher: any ProcessLaunching = SystemProcessLauncher(),
+        executableSearchDirectories: [URL]? = nil
     ) -> [DevCacheCandidateSpec] {
         var specs: [DevCacheCandidateSpec] = []
 
@@ -110,7 +111,11 @@ public enum DevCacheCatalog {
         )
 
         // 2. pnpm (cliPrune)
-        let pnpmResolved = resolvePnpmStoreURL(platform: platform, launcher: launcher)
+        let pnpmResolved = resolvePnpmStoreURL(
+            platform: platform,
+            launcher: launcher,
+            executableSearchDirectories: executableSearchDirectories
+        )
         specs.append(
             DevCacheCandidateSpec(
                 id: "devcache:pnpm:store",
@@ -408,12 +413,17 @@ public enum DevCacheCatalog {
 
     private static func resolvePnpmStoreURL(
         platform: any PlatformAdapter,
-        launcher: any ProcessLaunching
+        launcher: any ProcessLaunching,
+        executableSearchDirectories: [URL]? = nil
     ) -> (url: URL, rawEnvPath: String?) {
         if let override = nonEmptyEnv("PNPM_STORE_DIR", platform: platform) {
             return (URL(fileURLWithPath: override, isDirectory: true), override)
         }
-        if let probed = probePnpmStorePath(platform: platform, launcher: launcher) {
+        if let probed = probePnpmStorePath(
+            platform: platform,
+            launcher: launcher,
+            executableSearchDirectories: executableSearchDirectories
+        ) {
             return probed
         }
         let url: URL
@@ -430,9 +440,14 @@ public enum DevCacheCatalog {
 
     private static func probePnpmStorePath(
         platform: any PlatformAdapter,
-        launcher: any ProcessLaunching
+        launcher: any ProcessLaunching,
+        executableSearchDirectories: [URL]? = nil
     ) -> (url: URL, rawEnvPath: String)? {
-        let runner = PackageManagerRunner(platform: platform, launcher: launcher)
+        let runner = PackageManagerRunner(
+            platform: platform,
+            launcher: launcher,
+            searchDirectories: executableSearchDirectories
+        )
         guard let command = runner.resolveCommand(.pnpm) else {
             return nil
         }

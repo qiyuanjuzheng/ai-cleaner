@@ -917,13 +917,13 @@
 .inventory-cleanup-overlay {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: 100;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: color-mix(in srgb, var(--text-primary) 20%, transparent);
+  background: var(--backdrop);
   opacity: 0;
-  animation: inventory-cleanup-fade-in 160ms ease-out forwards;
+  animation: inventory-cleanup-fade-in var(--dur-exit) var(--ease-enter) forwards;
 }
 
 .inventory-cleanup-dialog {
@@ -941,7 +941,7 @@
   gap: 12px;
   min-width: 0;
   transform: translateY(8px);
-  animation: inventory-cleanup-rise 160ms ease-out forwards;
+  animation: inventory-cleanup-rise var(--dur-exit) var(--ease-enter) forwards;
 }
 
 .inventory-cleanup-dialog-title {

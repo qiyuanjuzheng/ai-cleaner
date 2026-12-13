@@ -1,7 +1,17 @@
+import CPlatformSupport
 #if canImport(FoundationEssentials)
 import FoundationEssentials
 #else
 import Foundation
+#endif
+#if os(Windows)
+import WinSDK
+#elseif canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
 #endif
 
 /// Manages local client-pack storage (`plugins/installed/` and `plugins/plugins-state.json`)
@@ -18,6 +28,10 @@ public struct ClientPackStore: Sendable {
 
     public var stateFileURL: URL {
         pluginsRoot.appendingPathComponent("plugins-state.json")
+    }
+
+    public var stateLockFileURL: URL {
+        pluginsRoot.appendingPathComponent("plugins-state.lock")
     }
 
     public init(
@@ -46,22 +60,50 @@ public struct ClientPackStore: Sendable {
     }
 
     /// Updates a plugin's enabled flag while preserving existing trust/hash/install metadata, then persists atomically.
+    /// Acquires the shared cross-process `plugins-state.lock` to serialize against host install/remove mutations.
     @discardableResult
     public func setEnabled(pluginID: String, enabled: Bool) throws -> PluginStateFile {
-        var state = loadState()
-        if var existing = state.plugins[pluginID] {
-            existing.enabled = enabled
-            state.plugins[pluginID] = existing
-        } else {
-            state.plugins[pluginID] = PluginStateRecord(
-                enabled: enabled,
-                trustTier: .localUnverified,
-                manifestSha256: nil,
-                installedAt: nil
-            )
+        try withStateFileLock {
+            var state = loadState()
+            if var existing = state.plugins[pluginID] {
+                existing.enabled = enabled
+                state.plugins[pluginID] = existing
+            } else {
+                state.plugins[pluginID] = PluginStateRecord(
+                    enabled: enabled,
+                    trustTier: .localUnverified,
+                    manifestSha256: nil,
+                    installedAt: nil
+                )
+            }
+            try saveState(state)
+            return state
         }
-        try saveState(state)
-        return state
+    }
+
+    /// Acquires the cross-process advisory lock file (`plugins-state.lock`) shared with the Rust host.
+    private func withStateFileLock<T>(_ body: () throws -> T) throws -> T {
+        try FileManager.default.createDirectory(at: pluginsRoot, withIntermediateDirectories: true)
+        let lockPath = PlatformPath.fileSystemPath(for: stateLockFileURL)
+        var handle: UnsafeMutableRawPointer?
+        for attempt in 0..<200 {
+            if let acquired = aicl_data_directory_lock(lockPath) {
+                handle = acquired
+                break
+            }
+            if attempt < 199 {
+                #if os(Windows)
+                Sleep(10)
+                #else
+                usleep(10_000)
+                #endif
+            }
+        }
+        guard let handle else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        defer { aicl_data_directory_unlock(handle) }
+        return try body()
     }
 
     /// Lists direct child directories under `installed/` sorted by directory name.

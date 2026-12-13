@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import type {
   CleanableItemDTO,
   ClientSummaryDTO,
@@ -122,7 +123,7 @@ function normalizeRpcError(err: unknown): CoreRpcError {
   }
   return new CoreRpcError({
     code: -32603,
-    message: typeof err === 'string' ? err : err instanceof Error ? err.message : '未知核心错误',
+    message: typeof err === 'string' ? err : err instanceof Error ? err.message : 'Unknown core error',
   });
 }
 
@@ -142,10 +143,9 @@ class TauriCoreTransport implements CoreTransport {
   onNotification(listener: (notification: CoreNotification) => void): () => void {
     let unlisten: (() => void) | null = null;
     let disposed = false;
-    void import('@tauri-apps/api/event').then(async ({ listen }) => {
-      const fn = await listen<CoreNotification>('core://notification', (event) => {
-        listener(event.payload);
-      });
+    void listen<CoreNotification>('core://notification', (event) => {
+      listener(event.payload);
+    }).then((fn) => {
       if (disposed) {
         fn();
       } else {
@@ -161,12 +161,11 @@ class TauriCoreTransport implements CoreTransport {
   onMenuAction(listener: (action: MenuActionId) => void): () => void {
     let unlisten: (() => void) | null = null;
     let disposed = false;
-    void import('@tauri-apps/api/event').then(async ({ listen }) => {
-      const fn = await listen<{ action: MenuActionId }>('menu://action', (event) => {
-        if (event.payload?.action) {
-          listener(event.payload.action);
-        }
-      });
+    void listen<{ action: MenuActionId }>('menu://action', (event) => {
+      if (event.payload?.action) {
+        listener(event.payload.action);
+      }
+    }).then((fn) => {
       if (disposed) {
         fn();
       } else {
@@ -188,7 +187,6 @@ class TauriCoreTransport implements CoreTransport {
   }
 
   async revealWorkspacePath(path: string): Promise<void> {
-    const { invoke } = await import('@tauri-apps/api/core');
     try {
       await invoke('reveal_workspace_path', { path });
     } catch (err) {
@@ -225,7 +223,7 @@ class TauriCoreTransport implements CoreTransport {
     const selected = await open({
       directory: true,
       multiple: false,
-      title: title || '选择要扫描的文件夹',
+      ...(title ? { title } : {}),
     });
     return typeof selected === 'string' ? selected : null;
   }
@@ -257,10 +255,14 @@ export class CoreClient {
   private handshakePromise: Promise<HandshakeResult> | null = null;
 
   /**
-   * 每个 CoreClient 只握手一次：启动序列（`bootTheme`）与 App 的启动加载共用同一个结果，
-   * 失败时两者拿到同一个错误，App 仍据此显示握手失败横幅。
+   * 每个 CoreClient 默认共享单次握手结果：启动序列（`bootTheme`）与 App 的启动加载
+   * 共用同一个结果，避免启动失败时重复发两次握手；如需在故障恢复后重试，传入 `forceRetry = true`
+   * 或先调用 `resetHandshake()`。
    */
-  handshake(): Promise<HandshakeResult> {
+  handshake(forceRetry = false): Promise<HandshakeResult> {
+    if (forceRetry) {
+      this.handshakePromise = null;
+    }
     if (!this.handshakePromise) {
       this.handshakePromise = this.transport.request<HandshakeResult>('core.handshake', {
         protocolVersion: PROTOCOL_VERSION,
@@ -269,6 +271,10 @@ export class CoreClient {
       });
     }
     return this.handshakePromise;
+  }
+
+  resetHandshake(): void {
+    this.handshakePromise = null;
   }
 
   /** 同步原生窗口明暗（macOS 毛玻璃）。失败时忽略，下一次应用主题会重新同步。从不抛出。 */

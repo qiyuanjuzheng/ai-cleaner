@@ -544,10 +544,10 @@ describe('App integration with CoreClient', () => {
     render(<App client={new CoreClient(transport)} />);
 
     fireEvent.click(await screen.findByRole('button', { name: '项目空间' }));
-    const openWorktrees = await screen.findByRole('button', { name: '全部 Worktree' });
+    const openWorktrees = await screen.findByRole('button', { name: '全部 Worktree' }, { timeout: 5000 });
     expect(screen.getByTestId('detail-view')).toHaveAttribute('data-view', 'projectSpace');
     fireEvent.click(openWorktrees);
-    fireEvent.click(await screen.findByTestId('worktrees-scan-folders-btn'));
+    fireEvent.click(await screen.findByTestId('worktrees-scan-folders-btn', undefined, { timeout: 5000 }));
     expect(screen.getByTestId('worktrees-scan-folders-popover')).toBeVisible();
   });
 

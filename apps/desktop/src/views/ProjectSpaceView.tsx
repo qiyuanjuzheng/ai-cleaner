@@ -34,7 +34,7 @@ import type {
   ProjectSpaceKind,
   ProjectSpaceSummaryDTO,
 } from '../rpc/types';
-import { classifyWorktreeStatus, type WorktreeStatusKind } from './WorktreesView';
+import { classifyWorktreeStatus, type WorktreeStatusKind } from '../lib/worktreeStatus';
 
 export interface ProjectSpaceCache {
   scanKey: string;
@@ -66,6 +66,7 @@ interface ProjectSpaceViewProps {
   onInspectFullTitle: (item: CleanableItemDTO) => void;
   onRevealItem: (item: CleanableItemDTO) => void;
   onScanNotFound: (error: ScanNotFoundError) => void;
+  onError?: (error: unknown) => void;
 }
 
 type SpaceFilter = 'all' | 'gitRepo' | 'hasWorktrees' | 'workspace' | 'ephemeral';
@@ -135,6 +136,7 @@ export function ProjectSpaceView({
   onInspectFullTitle,
   onRevealItem,
   onScanNotFound,
+  onError,
 }: ProjectSpaceViewProps) {
   const { t, locale, translator } = useI18n();
   const currentScanKey = scanId ? `${scanId}:${reportRevision}` : null;
@@ -170,6 +172,8 @@ export function ProjectSpaceView({
   const itemsRequestSeq = useRef(0);
   const loadedProjectIdRef = useRef<string | null>(null);
   const loadedScanIdRef = useRef<string | null>(null);
+  const filterSnapshotRef = useRef({ spaceFilter, searchQuery, clientFilter });
+  filterSnapshotRef.current = { spaceFilter, searchQuery, clientFilter };
 
   const isBusy = isScanning || isCleaning;
 
@@ -235,9 +239,9 @@ export function ProjectSpaceView({
           cacheRef.current = {
             scanKey: currentScanKey,
             projects: nextProjects,
-            filter: spaceFilter,
-            search: searchQuery,
-            clientFilter,
+            filter: filterSnapshotRef.current.spaceFilter,
+            search: filterSnapshotRef.current.searchQuery,
+            clientFilter: filterSnapshotRef.current.clientFilter,
           };
         }
         setProjects(nextProjects);
@@ -245,8 +249,12 @@ export function ProjectSpaceView({
           prev && nextProjects.some((p) => p.projectId === prev) ? prev : null
         );
       } catch (err) {
-        if (!cancelled && listRequestSeq.current === seq && err instanceof ScanNotFoundError) {
-          onScanNotFound(err);
+        if (!cancelled && listRequestSeq.current === seq) {
+          if (err instanceof ScanNotFoundError) {
+            onScanNotFound(err);
+          } else {
+            onError?.(err);
+          }
         }
       } finally {
         if (!cancelled && listRequestSeq.current === seq) {
@@ -257,7 +265,7 @@ export function ProjectSpaceView({
     return () => {
       cancelled = true;
     };
-  }, [cacheRef, core, currentScanKey, onScanNotFound, scanId, visible]);
+  }, [cacheRef, core, currentScanKey, onError, onScanNotFound, scanId, visible]);
 
   useEffect(() => {
     setDetailKindFilter('all');
@@ -297,8 +305,12 @@ export function ProjectSpaceView({
         setItems(res.items);
         setTotalItems(res.total);
       } catch (err) {
-        if (!cancelled && itemsRequestSeq.current === seq && err instanceof ScanNotFoundError) {
-          onScanNotFound(err);
+        if (!cancelled && itemsRequestSeq.current === seq) {
+          if (err instanceof ScanNotFoundError) {
+            onScanNotFound(err);
+          } else {
+            onError?.(err);
+          }
         }
       } finally {
         if (!cancelled && itemsRequestSeq.current === seq) {
@@ -309,7 +321,7 @@ export function ProjectSpaceView({
     return () => {
       cancelled = true;
     };
-  }, [core, onScanNotFound, reportRevision, scanId, selectedProjectId, selectionRevision, visible]);
+  }, [core, onError, onScanNotFound, reportRevision, scanId, selectedProjectId, selectionRevision, visible]);
 
   const handleToggleItemOptimistic = useCallback(
     (item: CleanableItemDTO, projectId: string) => {
@@ -366,11 +378,15 @@ export function ProjectSpaceView({
       });
       setTotalItems(res.total);
     } catch (err) {
-      if (err instanceof ScanNotFoundError) onScanNotFound(err);
+      if (err instanceof ScanNotFoundError) {
+        onScanNotFound(err);
+      } else {
+        onError?.(err);
+      }
     } finally {
       setLoadingMore(false);
     }
-  }, [core, items.length, loadingMore, onScanNotFound, scanId, selectedProjectId, totalItems]);
+  }, [core, items.length, loadingMore, onError, onScanNotFound, scanId, selectedProjectId, totalItems]);
 
   const localizeProjectName = useCallback(
     (project: ProjectSpaceSummaryDTO) =>

@@ -21,12 +21,14 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
 import { ClientLogo } from '../components/ClientLogo';
 import { MiddleEllipsisPath } from '../components/MiddleEllipsisPath';
+import { ModalPortal } from '../components/ModalPortal';
 import { Presence } from '../components/Presence';
 import { useI18n } from '../i18n';
 import {
@@ -1619,7 +1621,7 @@ function InventoryCleanupModal({
   onConfirm: () => void;
 }) {
   const { t, translator } = useI18n();
-  useEffect(() => {
+  useLayoutEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !busy) {
         event.preventDefault();
@@ -1630,12 +1632,18 @@ function InventoryCleanupModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [busy, onCancel]);
   return (
-    <div
-      className="inventory-cleanup-overlay"
-      role="dialog"
-      aria-modal="true"
-      data-testid="inventory-cleanup-modal"
-    >
+    <ModalPortal>
+      <div
+        className="inventory-cleanup-overlay"
+        role="dialog"
+        aria-modal="true"
+        data-testid="inventory-cleanup-modal"
+        onClick={(event) => {
+          if (event.target === event.currentTarget && !busy) {
+            onCancel();
+          }
+        }}
+      >
       <div className="inventory-cleanup-dialog">
         <h3 className="inventory-cleanup-dialog-title">{t('inventory.cleanup.confirmTitle')}</h3>
         <p className="inventory-cleanup-hint">{t('inventory.cleanup.dependencyHint')}</p>
@@ -1688,6 +1696,7 @@ function InventoryCleanupModal({
           </button>
         </div>
       </div>
-    </div>
+      </div>
+    </ModalPortal>
   );
 }

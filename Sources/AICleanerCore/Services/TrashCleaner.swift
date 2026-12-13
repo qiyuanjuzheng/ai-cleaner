@@ -83,14 +83,36 @@ public struct TrashCleaner: Sendable {
         var runningLockBlockedCount = 0
 
         let catalog = projectCatalog ?? ProjectSessionCatalog(items: items)
-        var checkedProjectPaths: Set<String> = []
-        var checkedProjectSpaces: [String: Set<String>] = [:]
-        var projectProtection = catalog.protection(
-            for: checkedProjectPaths,
+        var projectProtectionLoadError = false
+        var initialProjectPaths: Set<String> = []
+        var initialProjectSpaces: [String: Set<String>] = [:]
+        do {
+            initialProjectPaths = try projectProtectionStore?.load() ?? []
+            initialProjectSpaces = try projectProtectionStore?.loadProjectSpaces() ?? [:]
+        } catch {
+            initialProjectPaths = []
+            initialProjectSpaces = [:]
+            projectProtectionLoadError = true
+        }
+        let projectProtection = catalog.protection(
+            for: initialProjectPaths,
             projectSpaceIndex: projectSpaceIndex,
-            protectedProjectSpaces: checkedProjectSpaces,
+            protectedProjectSpaces: initialProjectSpaces,
             platform: platform
         )
+        var excludedLoadError = false
+        let excludedMatcher: ExcludedItemMatcher?
+        do {
+            if let excludedItemStore {
+                let records = try excludedItemStore.loadChecked()
+                excludedMatcher = ExcludedItemMatcher(records: records, caseInsensitive: platform.pathsAreCaseInsensitive)
+            } else {
+                excludedMatcher = nil
+            }
+        } catch {
+            excludedMatcher = nil
+            excludedLoadError = true
+        }
         let sorted = items.sorted {
             PlatformPath.normalize(SafetyGuard.normalizeTempPath($0.url, platform: platform)).count
                 < PlatformPath.normalize(SafetyGuard.normalizeTempPath($1.url, platform: platform)).count
@@ -222,20 +244,7 @@ public struct TrashCleaner: Sendable {
             }
             let liveSize = configuredSize ?? liveBytes ?? item.sizeBytes
 
-            do {
-                let currentProjectPaths = try projectProtectionStore?.load() ?? []
-                let currentProjectSpaces = try projectProtectionStore?.loadProjectSpaces() ?? [:]
-                if currentProjectPaths != checkedProjectPaths || currentProjectSpaces != checkedProjectSpaces {
-                    projectProtection = catalog.protection(
-                        for: currentProjectPaths,
-                        projectSpaceIndex: projectSpaceIndex,
-                        protectedProjectSpaces: currentProjectSpaces,
-                        platform: platform
-                    )
-                    checkedProjectPaths = currentProjectPaths
-                    checkedProjectSpaces = currentProjectSpaces
-                }
-            } catch {
+            if projectProtectionLoadError {
                 failed.append(CleanupFailure(
                     item: item,
                     reason: "无法读取项目保护设置，请检查设置后重试",
@@ -262,27 +271,24 @@ public struct TrashCleaner: Sendable {
                 continue
             }
 
-            do {
-                if let excludedItemStore {
-                    let records = try excludedItemStore.loadChecked()
-                    let matcher = ExcludedItemMatcher(records: records, caseInsensitive: platform.pathsAreCaseInsensitive)
-                    let isDirectory = (try? platform.identity(at: url))?.kind == .directory
-                    if matcher.blocksCleanup(at: url, isDirectory: isDirectory) {
-                        skippedProtected.append(CleanupFailure(
-                            item: item,
-                            reason: "此条目已排除，或包含已排除的条目",
-                            reasonMessage: LocalizedMessage(key: "core.cleanup.excluded")
-                        ))
-                        continue
-                    }
-                }
-            } catch {
+            if excludedLoadError {
                 failed.append(CleanupFailure(
                     item: item,
                     reason: "无法读取清理排除列表，请检查设置后重试",
                     reasonMessage: LocalizedMessage(key: "core.cleanup.exclusionsUnreadable")
                 ))
                 continue
+            }
+            if let excludedMatcher {
+                let isDirectory = (try? platform.identity(at: url))?.kind == .directory
+                if excludedMatcher.blocksCleanup(at: url, isDirectory: isDirectory) {
+                    skippedProtected.append(CleanupFailure(
+                        item: item,
+                        reason: "此条目已排除，或包含已排除的条目",
+                        reasonMessage: LocalizedMessage(key: "core.cleanup.excluded")
+                    ))
+                    continue
+                }
             }
 
             if isRepoWorktree || verifyProjectSelection || scannedSnapshots != nil {

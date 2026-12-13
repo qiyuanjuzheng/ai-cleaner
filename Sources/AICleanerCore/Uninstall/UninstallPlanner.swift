@@ -134,8 +134,12 @@ public struct UninstallPlanner: Sendable {
             case .protectedData: tier = .credentials
             case .custom: continue
             }
-            candidates.append(Candidate(id: "rule:\(rule.id)", kind: .data, tier: tier, displayName: rule.displayName,
-                                        url: rule.resolveURL(homeDirectory: platform.homeDirectory)))
+            let resolvedURLs = rule.resolveURLs(homeDirectory: platform.homeDirectory, platform: platform)
+            for (index, url) in resolvedURLs.enumerated() {
+                let candidateID = resolvedURLs.count == 1 ? "rule:\(rule.id)" : "rule:\(rule.id):\(index)"
+                candidates.append(Candidate(id: candidateID, kind: .data, tier: tier, displayName: rule.displayName,
+                                            url: url))
+            }
         }
 
         var protectedProjects: Set<String> = []

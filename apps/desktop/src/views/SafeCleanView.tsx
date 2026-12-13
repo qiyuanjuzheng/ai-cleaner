@@ -2,6 +2,7 @@ import { Check, Lock, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
 import { type CSSProperties, useMemo } from 'react';
 import { ClientLogo } from '../components/ClientLogo';
 import { CountUp } from '../components/CountUp';
+import { SafeCleanModeSwitch } from '../components/SafeCleanModeSwitch';
 import { useI18n } from '../i18n';
 import { formatBytes, trashName } from '../lib/format';
 import {
@@ -83,29 +84,12 @@ export function SafeCleanView({
       style={{ display: 'flex', flexDirection: 'column', flex: '1 1 0px', minHeight: 0, minWidth: 0 }}
       data-testid="safe-clean-view"
     >
-      <div className="safe-clean-mode-switch">
-        <div className="segmented-track" role="tablist" aria-label={t('safeClean.mode.overview')}>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={true}
-            className="segmented-btn active"
-            data-testid="safe-clean-mode-overview"
-          >
-            {t('safeClean.mode.overview')}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={false}
-            className="segmented-btn"
-            onClick={onSwitchToDetails}
-            data-testid="safe-clean-mode-details"
-          >
-            {t('safeClean.mode.details')}
-          </button>
-        </div>
-      </div>
+      <SafeCleanModeSwitch
+        mode="safe"
+        onChangeMode={(next) => {
+          if (next === 'details') onSwitchToDetails();
+        }}
+      />
 
       <div className="safe-clean-page">
         {nonEmptyBuckets.length > 0 ? (

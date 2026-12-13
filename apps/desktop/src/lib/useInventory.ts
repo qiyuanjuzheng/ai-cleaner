@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CoreClient } from '../rpc/client';
 import type { InventoryListResponse, MCPServerDTO, SkillEntityDTO } from '../rpc/types';
 
@@ -40,12 +40,28 @@ export function useInventory(core: CoreClient, onError: (error: unknown) => void
   const [isCached, setIsCached] = useState<boolean>(() => data !== null);
   const [isLoading, setIsLoading] = useState(false);
   const liveSnapshotLoaded = useRef(false);
+  const hasDataRef = useRef(data !== null);
+  const requestSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    hasDataRef.current = data !== null;
+  }, [data]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const refreshInventory = useCallback(async () => {
     if (typeof core.listInventory !== 'function') return;
+    const seq = ++requestSeqRef.current;
     setIsLoading(true);
     try {
       const res = await core.listInventory();
+      if (!mountedRef.current || requestSeqRef.current !== seq) return;
       setData(res);
       setIsCached(false);
       liveSnapshotLoaded.current = true;
@@ -55,9 +71,12 @@ export function useInventory(core: CoreClient, onError: (error: unknown) => void
         // Ignore quota / private-mode storage errors
       }
     } catch (err) {
+      if (!mountedRef.current || requestSeqRef.current !== seq) return;
       onError(err);
     } finally {
-      setIsLoading(false);
+      if (mountedRef.current && requestSeqRef.current === seq) {
+        setIsLoading(false);
+      }
     }
   }, [core, onError]);
 
@@ -67,6 +86,9 @@ export function useInventory(core: CoreClient, onError: (error: unknown) => void
 
   const invalidateInventory = useCallback(() => {
     liveSnapshotLoaded.current = false;
+    if (hasDataRef.current) {
+      setIsCached(true);
+    }
   }, []);
 
   const totalCount = useMemo(() => {

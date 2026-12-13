@@ -1,4 +1,3 @@
-import { invoke } from '@tauri-apps/api/core';
 import { AlertTriangle, X } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { AppExtensions, AppSelection } from './appExtensions';
@@ -8,36 +7,29 @@ import { resolveCelebration } from './components/CelebrationBurst';
 import { FullTitleModal } from './components/FullTitleModal';
 import { Presence, useRetainedValue } from './components/Presence';
 import { RiskConfirmDialog } from './components/RiskConfirmDialog';
+import { SafeCleanModeSwitch } from './components/SafeCleanModeSwitch';
 import { SeasonalInvitationDialog } from './components/SeasonalInvitationDialog';
 import { Sidebar } from './components/Sidebar';
 import { Toolbar } from './components/Toolbar';
 import { TrashConfirmationModal } from './components/TrashConfirmationModal';
 import { ToastProvider, useToast } from './components/ToastNotice';
-import type { UpdateAvailableResult, UpdateCheckStatus } from './components/UpdateModal';
+import { AUTO_UPDATE_CHECK_DELAY_MS, useAppUpdater } from './hooks/useAppUpdater';
+import { useDevCachesManager } from './hooks/useDevCachesManager';
+import { usePluginsManager } from './hooks/usePluginsManager';
+import { useRepoRoots } from './hooks/useRepoRoots';
 import {
   DEFAULT_LANGUAGE_PREFERENCE,
   LocaleProvider,
   buildLocalizedSearchHints,
-  setPluginLocaleCatalog,
   useI18n,
 } from './i18n';
 import { formatTimeShort } from './lib/format';
-import {
-  fetchPluginRegistry,
-  importLocalPlugin,
-  installRegistryPlugin,
-  pickLocalPluginSource,
-  removeInstalledPlugin,
-  type PluginRegistryEntry,
-  type RegistryFetchResponse,
-} from './lib/pluginHost';
 import { matchShortcutEvent } from './lib/shortcuts';
 import { resolveToolbarRefresh } from './lib/toolbarRefresh';
 import {
   accentColorForToken,
   clientAccentById,
   EXCLUDED_ACCENT_FILL,
-  setPluginBrandingCatalog,
 } from './lib/theme';
 import type { BootThemeResult } from './lib/bootTheme';
 import {
@@ -57,16 +49,12 @@ import {
   ITEMS_PAGE_SIZE,
   type ItemPage,
 } from './lib/virtualRows';
-import { CoreClient, CoreRpcError, isTauriRuntime, ScanNotFoundError } from './rpc/client';
+import { CoreClient, CoreRpcError, ScanNotFoundError } from './rpc/client';
 import type {
-  BuiltInClientPackDTO,
   CleanableItemDTO,
   CleanupHistoryRecordDTO,
   CleanupResultDTO,
   ClientSummaryDTO,
-  DevCacheExecuteResultDTO,
-  DevCachePreviewResultDTO,
-  DevCacheSnapshotDTO,
   DiskCapacityDTO,
   ExcludedItemRecordDTO,
   FilterDTO,
@@ -79,7 +67,6 @@ import type {
   PlatformKind,
   ProjectItemGroupDTO,
   ProjectSpaceSummaryDTO,
-  RepoRootDTO,
   ReportSummaryDTO,
   ScanCategory,
   ScanProgressNotification,
@@ -89,6 +76,8 @@ import type {
 } from './rpc/types';
 import { ItemListView } from './views/ItemListView';
 import { SafeCleanView } from './views/SafeCleanView';
+
+export { AUTO_UPDATE_CHECK_DELAY_MS };
 
 const CleanupHistoryView = lazy(() => import('./views/CleanupHistoryView').then((module) => ({ default: module.CleanupHistoryView })));
 const DevCacheView = lazy(() => import('./views/DevCacheView').then((module) => ({ default: module.DevCacheView })));
@@ -108,9 +97,6 @@ const EMPTY_SELECTION: SelectionSummaryDTO = {
   selectedBytes: 0,
   hasNotRecommended: false,
 };
-
-/** 启动后延迟自动检查更新的等待时长：让首帧与 Kiroween 邀请弹窗先落定，避免弹窗叠加。 */
-export const AUTO_UPDATE_CHECK_DELAY_MS = 4000;
 
 type ItemQueryParams = Omit<Parameters<CoreClient['queryItems']>[0], 'offset' | 'limit'>;
 
@@ -239,9 +225,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   const ExtensionToolbarAction = extensions?.ToolbarAction;
   const updatesEnabled = extensions?.updatesEnabled ?? true;
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
-  const [isUpdating, setIsUpdating] = useState(false);
-  const [updateInfo, setUpdateInfo] = useState<UpdateAvailableResult | null>(null);
-  const [isInstallingUpdate, setIsInstallingUpdate] = useState(false);
 
   // Scan state
   const [scanId, setScanId] = useState<string | null>(null);
@@ -287,26 +270,8 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   const [historyRecords, setHistoryRecords] = useState<CleanupHistoryRecordDTO[]>([]);
   const [excludedRecords, setExcludedRecords] = useState<ExcludedItemRecordDTO[]>([]);
   const [excludedStatuses, setExcludedStatuses] = useState<Record<string, boolean>>({});
-  const [repoRoots, setRepoRoots] = useState<RepoRootDTO[]>([]);
-  const [repoRootStatuses, setRepoRootStatuses] = useState<Record<string, boolean>>({});
   const [diskCapacity, setDiskCapacity] = useState<DiskCapacityDTO | null>(null);
   const [diskUnavailable, setDiskUnavailable] = useState(false);
-
-  // Client plugins state
-  const [plugins, setPlugins] = useState<InstalledPluginDTO[]>([]);
-  const [builtInClients, setBuiltInClients] = useState<BuiltInClientPackDTO[]>([]);
-  const [loadingPlugins, setLoadingPlugins] = useState(false);
-  const [registryResponse, setRegistryResponse] = useState<RegistryFetchResponse | null>(null);
-  const [loadingRegistry, setLoadingRegistry] = useState(false);
-  const [registryError, setRegistryError] = useState<unknown>(null);
-  const [busyPluginId, setBusyPluginId] = useState<string | null>(null);
-  const registryFetchedOnceRef = useRef(false);
-
-  // Dev Caches state
-  const [devCacheSnapshot, setDevCacheSnapshot] = useState<DevCacheSnapshotDTO | null>(null);
-  const [loadingDevCache, setLoadingDevCache] = useState(false);
-  const [devCacheError, setDevCacheError] = useState<string | null>(null);
-  const devCacheLoadedRef = useRef(false);
 
   const projectSpacesCacheRef = useRef<{
     scanKey: string;
@@ -408,23 +373,16 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     }
   }, [core, handleCoreError]);
 
-  const refreshRepoRoots = useCallback(
-    async (silent = false) => {
-      if (typeof core.listRepoRoots !== 'function') return;
-      try {
-        const res = await core.listRepoRoots();
-        if (res && Array.isArray(res.roots)) {
-          setRepoRoots(res.roots);
-          setRepoRootStatuses(res.statuses ?? {});
-        }
-      } catch (err) {
-        if (!silent) {
-          handleCoreError(err);
-        }
-      }
-    },
-    [core, handleCoreError]
-  );
+  const {
+    repoRoots,
+    repoRootStatuses,
+    refreshRepoRoots,
+    handleAddRepoRoot: addRepoRootRecord,
+    handleRemoveRepoRoot: removeRepoRootRecord,
+  } = useRepoRoots({
+    core,
+    onError: handleCoreError,
+  });
 
   const refreshDiskCapacity = useCallback(async () => {
     try {
@@ -435,12 +393,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
       setDiskUnavailable(true);
     }
   }, [core]);
-
-  const applyPluginCatalogs = useCallback((nextPlugins: InstalledPluginDTO[]) => {
-    setPlugins(nextPlugins);
-    setPluginBrandingCatalog(nextPlugins);
-    setPluginLocaleCatalog(nextPlugins);
-  }, []);
 
   const clearSidebarIfPluginInactive = useCallback(
     (nextPlugins: InstalledPluginDTO[], removedOrDisabledId?: string) => {
@@ -461,29 +413,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     []
   );
 
-  const refreshPlugins = useCallback(
-    async (silent = false) => {
-      if (typeof core.listPlugins !== 'function') return;
-      setLoadingPlugins(true);
-      try {
-        const res = await core.listPlugins();
-        if (res && Array.isArray(res.plugins)) {
-          applyPluginCatalogs(res.plugins);
-        }
-        if (res && Array.isArray(res.builtInClients)) {
-          setBuiltInClients(res.builtInClients);
-        }
-      } catch (err) {
-        if (!silent) {
-          handleCoreError(err);
-        }
-      } finally {
-        setLoadingPlugins(false);
-      }
-    },
-    [applyPluginCatalogs, core, handleCoreError]
-  );
-
   const {
     data: inventoryData,
     isCached: inventoryIsCached,
@@ -493,6 +422,28 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     refreshInventory,
     invalidateInventory,
   } = useInventory(core, handleCoreError);
+
+  const {
+    plugins,
+    builtInClients,
+    loadingPlugins,
+    registryResponse,
+    loadingRegistry,
+    registryError,
+    busyPluginId,
+    refreshPlugins,
+    handleRefreshRegistry,
+    handleReloadPlugins,
+    handleTogglePluginEnabled,
+    handleInstallFromRegistry,
+    handleImportLocalPlugin,
+    handleRemovePlugin,
+  } = usePluginsManager({
+    core,
+    onError: handleCoreError,
+    onPluginInactive: clearSidebarIfPluginInactive,
+    onInvalidateInventory: invalidateInventory,
+  });
 
   const handleRevealInventoryItem = useCallback(
     async (entryId: string) => {
@@ -506,262 +457,38 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     [core, handleCoreError]
   );
 
-  const loadDevCaches = useCallback(
-    async (forceRefresh: boolean) => {
-      if (typeof core.scanDevCaches !== 'function') return;
-      if (!forceRefresh && devCacheLoadedRef.current) return;
-      setLoadingDevCache(true);
-      setDevCacheError(null);
-      try {
-        const snap = await core.scanDevCaches(forceRefresh);
-        setDevCacheSnapshot(snap);
-        devCacheLoadedRef.current = true;
-      } catch (err) {
-        setDevCacheError(localizeError(err));
-      } finally {
-        setLoadingDevCache(false);
-      }
-    },
-    [core, localizeError]
-  );
+  const {
+    devCacheSnapshot,
+    loadingDevCache,
+    devCacheError,
+    loadDevCaches,
+    handlePreviewDevCache,
+    handleExecuteDevCache,
+    handleRevealDevCachePath,
+    handleAddDevCacheRepoRoot,
+    handleAddDevCacheRepoRootPath,
+    handleRemoveDevCacheRepoRoot,
+  } = useDevCachesManager({
+    core,
+    onError: handleCoreError,
+    refreshHistory,
+    refreshDiskCapacity,
+    refreshRepoRoots,
+  });
 
-  const handlePreviewDevCache = useCallback(
-    async (snapshotID: string, itemIDs: string[]): Promise<DevCachePreviewResultDTO | null> => {
-      try {
-        return await core.previewDevCacheCleanup(snapshotID, itemIDs);
-      } catch (err) {
-        handleCoreError(err);
-        return null;
-      }
-    },
-    [core, handleCoreError]
-  );
-
-  const handleExecuteDevCache = useCallback(
-    async (snapshotID: string, itemIDs: string[]): Promise<DevCacheExecuteResultDTO | null> => {
-      try {
-        const res = await core.executeDevCacheCleanup(snapshotID, itemIDs);
-        setDevCacheSnapshot(res.snapshot);
-        devCacheLoadedRef.current = true;
-        void refreshHistory();
-        void refreshDiskCapacity();
-        return res;
-      } catch (err) {
-        handleCoreError(err);
-        return null;
-      }
-    },
-    [core, handleCoreError, refreshDiskCapacity, refreshHistory]
-  );
-
-  const handleRevealDevCachePath = useCallback(
-    async (snapshotID: string, itemID: string) => {
-      try {
-        await core.revealDevCacheItem(snapshotID, itemID);
-      } catch (err) {
-        handleCoreError(err);
-      }
-    },
-    [core, handleCoreError]
-  );
-
-  const handleAddDevCacheRepoRoot = useCallback(async () => {
-    try {
-      const picked = await core.transport.pickDirectory(t('worktrees.scanFolders.pickTitle'));
-      if (!picked) return;
-      await core.addRepoRoot({ path: picked });
-      await refreshRepoRoots(true);
-      await loadDevCaches(true);
-    } catch (err) {
-      handleCoreError(err);
-    }
-  }, [core, handleCoreError, loadDevCaches, refreshRepoRoots, t]);
-
-  const handleRefreshRegistry = useCallback(async (forceRefresh: boolean) => {
-    if (!forceRefresh && registryFetchedOnceRef.current) return;
-    registryFetchedOnceRef.current = true;
-    setLoadingRegistry(true);
-    setRegistryError(null);
-    try {
-      const res = await fetchPluginRegistry(forceRefresh);
-      setRegistryResponse(res);
-    } catch (err) {
-      if (!isTauriRuntime() && !(typeof err === 'object' && err !== null && 'code' in err)) {
-        setRegistryError({
-          code: 'plugins.hostUnavailable',
-          message: 'Community registry and local import are only available in the desktop app.',
-        });
-      } else {
-        setRegistryError(err);
-      }
-    } finally {
-      setLoadingRegistry(false);
-    }
-  }, []);
-
-  const handleReloadPlugins = useCallback(async () => {
-    if (typeof core.reloadPlugins !== 'function') return;
-    setLoadingPlugins(true);
-    try {
-      const res = await core.reloadPlugins();
-      if (res && Array.isArray(res.plugins)) {
-        applyPluginCatalogs(res.plugins);
-        clearSidebarIfPluginInactive(res.plugins);
-      }
-      if (res && Array.isArray(res.builtInClients)) {
-        setBuiltInClients(res.builtInClients);
-      }
-      invalidateInventory();
-    } catch (err) {
-      handleCoreError(err);
-    } finally {
-      setLoadingPlugins(false);
-    }
-  }, [applyPluginCatalogs, clearSidebarIfPluginInactive, core, handleCoreError, invalidateInventory]);
-
-  const handleTogglePluginEnabled = useCallback(
-    async (id: string, enabled: boolean) => {
-      if (typeof core.setPluginEnabled !== 'function') return;
-      setBusyPluginId(id);
-      try {
-        const res = await core.setPluginEnabled(id, enabled);
-        let nextPlugins: InstalledPluginDTO[] | null = null;
-        let nextBuiltIn: BuiltInClientPackDTO[] | null = null;
-        if (typeof core.listPlugins === 'function') {
-          const listRes = await core.listPlugins();
-          if (listRes && Array.isArray(listRes.plugins)) {
-            nextPlugins = listRes.plugins;
-          }
-          if (listRes && Array.isArray(listRes.builtInClients)) {
-            nextBuiltIn = listRes.builtInClients;
-          }
-        }
-        if (nextPlugins) {
-          applyPluginCatalogs(nextPlugins);
-          if (!enabled && res?.plugin) {
-            clearSidebarIfPluginInactive(nextPlugins, id);
-          }
-        } else if (res?.plugin) {
-          const updatedPlugin = res.plugin;
-          setPlugins((prev) => {
-            const updated = prev.map((p) => (p.id === id ? updatedPlugin : p));
-            setPluginBrandingCatalog(updated);
-            setPluginLocaleCatalog(updated);
-            return updated;
-          });
-          if (!enabled) {
-            clearSidebarIfPluginInactive([updatedPlugin], id);
-          }
-        }
-        if (nextBuiltIn) {
-          setBuiltInClients(nextBuiltIn);
-        } else if (res?.builtInClient) {
-          const updatedBuiltIn = res.builtInClient;
-          setBuiltInClients((prev) => prev.map((c) => (c.id === id ? updatedBuiltIn : c)));
-        }
-        invalidateInventory();
-      } catch (err) {
-        handleCoreError(err);
-        throw err;
-      } finally {
-        setBusyPluginId(null);
-      }
-    },
-    [applyPluginCatalogs, clearSidebarIfPluginInactive, core, handleCoreError, invalidateInventory]
-  );
-
-  const handleInstallFromRegistry = useCallback(
-    async (entry: PluginRegistryEntry) => {
-      setBusyPluginId(entry.id);
-      try {
-        if (!isTauriRuntime()) {
-          throw {
-            code: 'plugins.hostUnavailable',
-            message: 'Community registry and local import are only available in the desktop app.',
-          };
-        }
-        await installRegistryPlugin(entry.id);
-        if (typeof core.reloadPlugins === 'function') {
-          const res = await core.reloadPlugins();
-          if (res && Array.isArray(res.plugins)) {
-            applyPluginCatalogs(res.plugins);
-          }
-        }
-        invalidateInventory();
-      } catch (err) {
-        handleCoreError(err);
-        throw err;
-      } finally {
-        setBusyPluginId(null);
-      }
-    },
-    [applyPluginCatalogs, core, handleCoreError, invalidateInventory]
-  );
-
-  const handleImportLocalPlugin = useCallback(
-    async (mode: 'directory' | 'file'): Promise<boolean> => {
-      try {
-        if (!isTauriRuntime()) {
-          handleCoreError({
-            code: 'plugins.hostUnavailable',
-            message: 'Community registry and local import are only available in the desktop app.',
-          });
-          return false;
-        }
-        const title = mode === 'directory' ? t('plugins.importDir') : t('plugins.importFile');
-        const sourcePath = await pickLocalPluginSource(mode, title);
-        if (!sourcePath) {
-          return false;
-        }
-        setLoadingPlugins(true);
-        await importLocalPlugin(sourcePath);
-        if (typeof core.reloadPlugins === 'function') {
-          const res = await core.reloadPlugins();
-          if (res && Array.isArray(res.plugins)) {
-            applyPluginCatalogs(res.plugins);
-          }
-        }
-        invalidateInventory();
-        return true;
-      } catch (err) {
-        handleCoreError(err);
-        return false;
-      } finally {
-        setLoadingPlugins(false);
-      }
-    },
-    [applyPluginCatalogs, core, handleCoreError, invalidateInventory, t]
-  );
-
-  const handleRemovePlugin = useCallback(
-    async (id: string) => {
-      setBusyPluginId(id);
-      try {
-        if (!isTauriRuntime()) {
-          throw {
-            code: 'plugins.hostUnavailable',
-            message: 'Community registry and local import are only available in the desktop app.',
-          };
-        }
-        await removeInstalledPlugin(id);
-        if (typeof core.reloadPlugins === 'function') {
-          const res = await core.reloadPlugins();
-          const nextPlugins = res && Array.isArray(res.plugins) ? res.plugins : [];
-          applyPluginCatalogs(nextPlugins);
-          clearSidebarIfPluginInactive(nextPlugins, id);
-        } else {
-          clearSidebarIfPluginInactive([], id);
-        }
-        invalidateInventory();
-      } catch (err) {
-        handleCoreError(err);
-        throw err;
-      } finally {
-        setBusyPluginId(null);
-      }
-    },
-    [applyPluginCatalogs, clearSidebarIfPluginInactive, core, handleCoreError, invalidateInventory]
-  );
+  const {
+    isUpdating,
+    updateInfo,
+    setUpdateInfo,
+    isInstallingUpdate,
+    handleCheckUpdates,
+    handleInstallUpdate,
+  } = useAppUpdater({
+    updatesEnabled,
+    isBusy: isScanning || isCleaning,
+    setErrorBanner,
+    showToast,
+  });
 
   const refreshReportSnapshot = useCallback(
     async (targetScanId: string) => {
@@ -1019,74 +746,6 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   }, [itemQuery, selectionRevision, fetchPage]);
 
   // Actions
-  const handleCheckUpdates = useCallback(
-    async ({ silent = false }: { silent?: boolean } = {}) => {
-      if (!updatesEnabled || isScanning || isCleaning || isUpdating || isInstallingUpdate) return;
-      setErrorBanner(null);
-      setIsUpdating(true);
-      try {
-        const result = await invoke<UpdateCheckStatus>('check_for_updates');
-        if (result.status === 'update-available') {
-          setUpdateInfo(result);
-        } else if (result.status === 'up-to-date') {
-          // 启动自动检查走静默路径：无新版本时不打扰用户。
-          if (!silent) showToast(t('app.update.upToDate', { version: result.currentVersion }));
-        } else if (!silent) {
-          showToast(t('app.update.noEndpoints'));
-        }
-      } catch (error) {
-        if (silent) return;
-        setErrorBanner(
-          typeof error === 'object' && error !== null && 'code' in error
-            ? localizeError(error)
-            : typeof error === 'string'
-              ? error
-              : t('app.update.checkFailedFallback')
-        );
-      } finally {
-        setIsUpdating(false);
-      }
-    },
-    [isCleaning, isInstallingUpdate, isScanning, isUpdating, localizeError, showToast, t, updatesEnabled]
-  );
-
-  // 启动后静默检查一次更新：有新版本才弹窗，其余结果（含失败）不打扰用户。
-  const autoUpdateCheckFiredRef = useRef(false);
-  useEffect(() => {
-    if (!updatesEnabled || autoUpdateCheckFiredRef.current) return;
-    const timer = setTimeout(() => {
-      if (autoUpdateCheckFiredRef.current) return;
-      autoUpdateCheckFiredRef.current = true;
-      void handleCheckUpdates({ silent: true });
-    }, AUTO_UPDATE_CHECK_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [handleCheckUpdates, updatesEnabled]);
-
-  const handleInstallUpdate = useCallback(async () => {
-    if (!updateInfo || isInstallingUpdate) return;
-    setErrorBanner(null);
-    setIsInstallingUpdate(true);
-    try {
-      if (updateInfo.manualDownload) {
-        await invoke('open_releases_page');
-        setUpdateInfo(null);
-      } else {
-        // 成功时应用会自动重启，不会走到这里之后。
-        await invoke('install_update');
-      }
-    } catch (error) {
-      setErrorBanner(
-        typeof error === 'object' && error !== null && 'code' in error
-          ? localizeError(error)
-          : typeof error === 'string'
-            ? error
-            : t('app.update.installFailedFallback')
-      );
-    } finally {
-      setIsInstallingUpdate(false);
-    }
-  }, [isInstallingUpdate, localizeError, t, updateInfo]);
-
   const handleStartScan = useCallback(async () => {
     if (isScanning || isCleaning || isUpdating) return;
     setErrorBanner(null);
@@ -1454,24 +1113,22 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
 
   const handleAddRepoRoot = useCallback(
     async (path: string) => {
-      await core.addRepoRoot({ path });
-      await refreshRepoRoots();
+      await addRepoRootRecord(path);
       if (!isScanning && !isCleaning) {
         void handleStartScan();
       }
     },
-    [core, handleStartScan, isCleaning, isScanning, refreshRepoRoots]
+    [addRepoRootRecord, handleStartScan, isCleaning, isScanning]
   );
 
   const handleRemoveRepoRoot = useCallback(
     async (id: string) => {
-      await core.removeRepoRoot(id);
-      await refreshRepoRoots();
+      await removeRepoRootRecord(id);
       if (scanIdRef.current && !isScanning && !isCleaning) {
         void handleStartScan();
       }
     },
-    [core, handleStartScan, isCleaning, isScanning, refreshRepoRoots]
+    [handleStartScan, isCleaning, isScanning, removeRepoRootRecord]
   );
 
   const handleToggleWorktreeItem = useCallback(
@@ -1545,7 +1202,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         void navigator.clipboard.writeText(text).then(() => showToast(t('app.copiedToast')));
       }
     },
-    [showToast]
+    [showToast, t]
   );
 
   const handleToggleProjectSpaceItem = useCallback(
@@ -1784,31 +1441,17 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     return map;
   }, [builtInClients, plugins]);
 
+  const projectSpaceClientDisplayNames = useMemo(() => {
+    const map: Record<string, string> = { ...inventoryClientDisplayNames };
+    for (const c of clients) {
+      map[c.id] = c.name;
+    }
+    return map;
+  }, [clients, inventoryClientDisplayNames]);
+
   const overviewModeSwitch =
     sidebarSelection.kind === 'allClients' && hasSafeBuckets ? (
-      <div className="safe-clean-mode-switch">
-        <div className="segmented-track" role="tablist" aria-label={t('safeClean.mode.overview')}>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={false}
-            className="segmented-btn"
-            onClick={() => setOverviewMode('safe')}
-            data-testid="safe-clean-mode-overview"
-          >
-            {t('safeClean.mode.overview')}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={true}
-            className="segmented-btn active"
-            data-testid="safe-clean-mode-details"
-          >
-            {t('safeClean.mode.details')}
-          </button>
-        </div>
-      </div>
+      <SafeCleanModeSwitch mode="details" onChangeMode={setOverviewMode} />
     ) : undefined;
 
   const showBottomActionBar =
@@ -1824,8 +1467,17 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         extensionPages={extensions?.pages}
         selection={sidebarSelection}
         onSelect={(next) => {
+          const scopeChanged =
+            sidebarSelection.kind !== next.kind ||
+            (sidebarSelection.kind === 'client' &&
+              next.kind === 'client' &&
+              sidebarSelection.clientId !== next.clientId);
+          if (scopeChanged && (next.kind === 'client' || next.kind === 'allClients')) {
+            setFilter({ age: 'all' });
+            setSearchInput('');
+          }
           setSidebarSelection(next);
-          if (next.kind === 'worktrees') void refreshRepoRoots(true);
+          if (next.kind === 'worktrees' || next.kind === 'devCache') void refreshRepoRoots(true);
           if (next.kind === 'excluded') void refreshExcluded();
           if (next.kind === 'history') void refreshHistory();
           if (next.kind === 'inventory') loadInventory();
@@ -1882,14 +1534,13 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
           )}
 
           <Suspense
-            key={viewKey}
             fallback={
               <div className="detail-view">
                 <div className="hero-center-stage" role="status">{t('common.loading')}</div>
               </div>
             }
           >
-            <div className="detail-view motion-view-enter" data-view={sidebarSelection.kind} data-testid="detail-view">
+            <div key={viewKey} className="detail-view motion-view-enter" data-view={sidebarSelection.kind} data-testid="detail-view">
               {ExtensionPage && <ExtensionPage core={core} platform={platform} />}
               {showSafeOverview && reportSummary && (
                 <SafeCleanView
@@ -1908,9 +1559,10 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
                   onRescan={() => void handleStartScan()}
                 />
               )}
-              <ItemListView
-                visible={isListPage && !showSafeOverview}
-                selection={sidebarSelection.kind === 'extension' ? OVERVIEW_SELECTION : sidebarSelection}
+              {isListPage && !showSafeOverview && (
+                <ItemListView
+                  visible
+                  selection={sidebarSelection}
                 reportSummary={reportSummary}
                 activeClient={activeClient}
                 scopeStats={scopeStats}
@@ -1964,6 +1616,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
                 onCopyPath={handleCopyText}
                 onInspectFullTitle={handleInspectFullTitle}
               />
+              )}
 
               {sidebarSelection.kind === 'projectSpace' && (
                 <ProjectSpaceView
@@ -1977,10 +1630,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
                   platform={platform}
                   effectiveTheme={effectiveTheme}
                   initialClientId={sidebarSelection.clientId ?? null}
-                  clientDisplayNames={{
-                    ...inventoryClientDisplayNames,
-                    ...Object.fromEntries(clients.map((c) => [c.id, c.name])),
-                  }}
+                  clientDisplayNames={projectSpaceClientDisplayNames}
                   onClientFilterChange={(nextClientId) => {
                     if (!nextClientId && sidebarSelection.clientId) {
                       setSidebarSelection({ kind: 'projectSpace' });
@@ -1998,6 +1648,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
                   onInspectFullTitle={(item) => void handleInspectFullTitle(item)}
                   onRevealItem={handleRevealItem}
                   onScanNotFound={handleCoreError}
+                  onError={handleCoreError}
                 />
               )}
 
@@ -2023,6 +1674,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
                   onStartScan={() => void handleStartScan()}
                   onBackToProjectSpace={() => setSidebarSelection({ kind: 'projectSpace' })}
                   onScanNotFound={handleCoreError}
+                  onError={handleCoreError}
                 />
               )}
 
@@ -2122,6 +1774,11 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
                   onExecute={handleExecuteDevCache}
                   onRevealPath={handleRevealDevCachePath}
                   onAddRepoRoot={handleAddDevCacheRepoRoot}
+                  repoRoots={repoRoots}
+                  repoRootStatuses={repoRootStatuses}
+                  onAddRepoRootPath={handleAddDevCacheRepoRootPath}
+                  onRemoveRepoRoot={handleRemoveDevCacheRepoRoot}
+                  onPickDirectory={(title) => core.transport.pickDirectory(title)}
                 />
               )}
 

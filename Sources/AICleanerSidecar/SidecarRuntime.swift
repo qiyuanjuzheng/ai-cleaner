@@ -78,6 +78,19 @@ private struct SandboxOverridePlatformAdapter: PlatformAdapter {
 /// Validate each method's fields and keep handlers short so the request loop stays responsive.
 public typealias SidecarExtensionHandler = @Sendable ([String: RPCValue], any PlatformAdapter) throws -> RPCValue
 
+private final class SafeStdoutWriter: @unchecked Sendable {
+    private let lock = NSLock()
+    private let encoder = JSONEncoder()
+
+    func write(_ message: RPCValue) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard var data = try? encoder.encode(message) else { return }
+        data.append(0x0a)
+        try? FileHandle.standardOutput.write(contentsOf: data)
+    }
+}
+
 public enum SidecarRuntime {
     static func writeDiagnostic(_ message: String) {
         try? FileHandle.standardError.write(contentsOf: Data("\(message)\n".utf8))
@@ -107,17 +120,20 @@ public enum SidecarRuntime {
             writeDiagnostic("aicleaner-core: failed to acquire core.lock: \(error)")
             exit(1)
         }
+        let stdoutWriter = SafeStdoutWriter()
         let server = SidecarServer(platform: platform, extensionMethods: extensionMethods) { message in
-            guard var data = try? JSONEncoder().encode(message) else { return }
-            data.append(0x0a)
-            try? FileHandle.standardOutput.write(contentsOf: data)
+            stdoutWriter.write(message)
         }
-        let input = AsyncStream<String>.makeStream(bufferingPolicy: .bufferingOldest(1))
-        let consumed = DispatchSemaphore(value: 0)
+        let maxConcurrentRequests = 16
+        let input = AsyncStream<String>.makeStream(bufferingPolicy: .bufferingOldest(maxConcurrentRequests))
+        let inFlightSlots = DispatchSemaphore(value: maxConcurrentRequests)
         DispatchQueue.global(qos: .userInitiated).async {
             while let line = readLine() {
-                if case .terminated = input.continuation.yield(line) { break }
-                consumed.wait()
+                inFlightSlots.wait()
+                if case .terminated = input.continuation.yield(line) {
+                    inFlightSlots.signal()
+                    break
+                }
             }
             input.continuation.finish()
         }
@@ -130,11 +146,19 @@ public enum SidecarRuntime {
                 }
             }
         }
+        var shutdownRequested = false
         for await line in input.stream {
-            let keepRunning = await server.receive(line)
-            if !keepRunning { input.continuation.finish() }
-            consumed.signal()
-            if !keepRunning { break }
+            let keepRunning = await server.dispatch(line) {
+                inFlightSlots.signal()
+            }
+            if !keepRunning {
+                shutdownRequested = true
+                input.continuation.finish()
+                break
+            }
+        }
+        if !shutdownRequested {
+            await server.waitForInFlightTasks()
         }
         timeout.cancel()
         await server.stop()

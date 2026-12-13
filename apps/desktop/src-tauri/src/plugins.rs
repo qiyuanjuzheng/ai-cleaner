@@ -21,6 +21,7 @@ pub const ALLOWED_PACK_FILES: &[&str] = &[
     "logo-dark.png",
     "i18n/en.json",
     "i18n/zh-CN.json",
+    "i18n/ja.json",
 ];
 
 pub const MAX_MANIFEST_BYTES: usize = 256 * 1024;
@@ -28,6 +29,8 @@ pub const MAX_ASSET_BYTES: usize = 128 * 1024;
 const MAX_REGISTRY_BYTES: usize = 4 * 1024 * 1024;
 const MAX_STATE_BYTES: usize = 4 * 1024 * 1024;
 const HTTP_TIMEOUT: Duration = Duration::from_secs(15);
+const ICON_HYDRATION_BUDGET: Duration = Duration::from_secs(15);
+const ICON_HYDRATION_CONCURRENCY: usize = 6;
 const REGISTRY_CACHE_TTL: Duration = Duration::from_secs(300);
 const PNG_MAGIC: [u8; 8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
@@ -455,14 +458,123 @@ fn validate_url_scheme(url: &str, allow_loopback_http: bool) -> bool {
     false
 }
 
-fn validate_base_url(base_url: &str, allow_loopback_http: bool) -> Result<(), String> {
+fn extract_url_origin(url: &str) -> Option<String> {
+    let (scheme, rest) = url.split_once("://")?;
+    let scheme_lower = scheme.to_ascii_lowercase();
+    if scheme_lower != "https" && scheme_lower != "http" {
+        return None;
+    }
+    let authority = rest.split(['/', '?', '#']).next()?;
+    if authority.is_empty() || authority.contains('@') {
+        return None;
+    }
+    Some(format!("{scheme_lower}://{}", authority.to_ascii_lowercase()))
+}
+
+fn normalize_url_with_lowercase_origin(url: &str) -> Option<String> {
+    let origin = extract_url_origin(url)?;
+    let (_, rest) = url.split_once("://")?;
+    let path_and_rest = match rest.find(['/', '?', '#']) {
+        Some(idx) => &rest[idx..],
+        None => "",
+    };
+    Some(format!("{origin}{path_and_rest}"))
+}
+
+fn extract_url_directory_prefix(url: &str) -> Option<String> {
+    let normalized = normalize_url_with_lowercase_origin(url)?;
+    let without_query = normalized.split(['?', '#']).next()?;
+    let last_slash = without_query.rfind('/')?;
+    // Ensure the slash is after the `scheme://authority` part.
+    let scheme_end = without_query.find("://")? + 3;
+    if last_slash < scheme_end {
+        return Some(format!("{without_query}/"));
+    }
+    Some(without_query[..=last_slash].to_string())
+}
+
+fn url_matches_trusted_prefix(candidate: &str, expected_prefix: &str) -> bool {
+    let Some(normalized) = normalize_url_with_lowercase_origin(candidate) else {
+        return false;
+    };
+    let path_only = normalized.split(['?', '#']).next().unwrap_or("");
+    if path_only.split('/').any(|seg| seg == "..") {
+        return false;
+    }
+    path_only.starts_with(expected_prefix)
+}
+
+fn validate_base_url(
+    base_url: &str,
+    registry_url: &str,
+    allow_loopback_http: bool,
+) -> Result<(), String> {
     if !validate_url_scheme(base_url, allow_loopback_http) {
         return Err(format!("不允许的插件仓库地址协议：{base_url}"));
     }
     if !base_url.ends_with('/') {
         return Err(format!("插件仓库 baseUrl 必须以 / 结尾：{base_url}"));
     }
+    let expected_prefix = extract_url_directory_prefix(registry_url)
+        .ok_or_else(|| format!("无效的插件市场索引地址：{registry_url}"))?;
+    if !url_matches_trusted_prefix(base_url, &expected_prefix) {
+        return Err(format!(
+            "插件仓库 baseUrl 不在受信任的仓库路径前缀下：{base_url}"
+        ));
+    }
     Ok(())
+}
+
+fn assign_icon_slot(
+    icons: &mut RegistryPluginIcons,
+    rel_path: &str,
+    data_url: Option<String>,
+) {
+    match rel_path {
+        "logo.png" => icons.logo_data_url = data_url,
+        "logo-light.png" => icons.logo_light_data_url = data_url,
+        "logo-dark.png" => icons.logo_dark_data_url = data_url,
+        _ => {}
+    }
+}
+
+async fn download_bytes_bounded(
+    client: &reqwest::Client,
+    url: &str,
+    max_bytes: usize,
+) -> Result<Vec<u8>, FetchError> {
+    let mut response = client
+        .get(url)
+        .header("User-Agent", "ai-cleaner-desktop")
+        .send()
+        .await
+        .map_err(|e| FetchError::Transport(e.to_string()))?;
+
+    if !response.status().is_success() {
+        return Err(FetchError::Transport(format!(
+            "HTTP 状态码 {}",
+            response.status()
+        )));
+    }
+
+    if let Some(content_len) = response.content_length() {
+        if content_len > max_bytes as u64 {
+            return Err(FetchError::TooLarge { max_bytes });
+        }
+    }
+
+    let mut buf = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|e| FetchError::Transport(e.to_string()))?
+    {
+        if buf.len().saturating_add(chunk.len()) > max_bytes {
+            return Err(FetchError::TooLarge { max_bytes });
+        }
+        buf.extend_from_slice(&chunk);
+    }
+    Ok(buf)
 }
 
 fn format_unix_secs_rfc3339(secs: u64) -> String {
@@ -717,13 +829,17 @@ pub struct PluginManager {
 
 impl PluginManager {
     pub fn for_host() -> Result<Self, HostError> {
-        Ok(Self {
-            plugins_root: plugins_root_for_host()?,
+        Ok(Self::for_local_storage(plugins_root_for_host()?))
+    }
+
+    fn for_local_storage(plugins_root: PathBuf) -> Self {
+        Self {
+            plugins_root,
             registry_url: OFFICIAL_REGISTRY_URL.to_string(),
             allow_loopback_http: false,
             #[cfg(test)]
             mock_responder: None,
-        })
+        }
     }
 
     #[cfg(test)]
@@ -758,6 +874,63 @@ impl PluginManager {
         self.plugins_root.join("plugins-state.json")
     }
 
+    fn state_lock_path(&self) -> PathBuf {
+        self.plugins_root.join("plugins-state.lock")
+    }
+
+    /// Acquires the cross-process advisory file lock (`plugins-state.lock`) shared with
+    /// Swift Core's `ClientPackStore` to prevent lost-update races on `plugins-state.json`.
+    fn lock_state_file(&self) -> Result<fs::File, HostError> {
+        fs::create_dir_all(&self.plugins_root).map_err(|e| {
+            HostError::with_params(
+                "host.plugins.ioError",
+                json!({ "detail": e.to_string() }),
+                format!("无法创建插件目录：{e}"),
+            )
+        })?;
+        let lock_path = self.state_lock_path();
+        if let Ok(meta) = fs::symlink_metadata(&lock_path) {
+            if is_symlink_or_reparse(&meta) || !meta.is_file() {
+                return Err(HostError::with_params(
+                    "host.plugins.symlinkRejected",
+                    json!({ "path": lock_path.to_string_lossy() }),
+                    "插件状态锁文件异常，已拒绝访问",
+                ));
+            }
+        }
+        let file = fs::OpenOptions::new()
+            .create(true)
+            .read(true)
+            .write(true)
+            .open(&lock_path)
+            .map_err(|e| {
+                HostError::with_params(
+                    "host.plugins.ioError",
+                    json!({ "detail": e.to_string() }),
+                    format!("无法打开插件状态锁文件：{e}"),
+                )
+            })?;
+        for attempt in 0..200 {
+            match file.try_lock() {
+                Ok(()) => return Ok(file),
+                Err(fs::TryLockError::WouldBlock) if attempt < 199 => {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(e) => {
+                    return Err(HostError::with_params(
+                        "host.plugins.ioError",
+                        json!({ "detail": e.to_string() }),
+                        format!("无法获取插件状态文件锁：{e}"),
+                    ));
+                }
+            }
+        }
+        Err(HostError::new(
+            "host.plugins.ioError",
+            "等待插件状态文件锁超时",
+        ))
+    }
+
     fn registry_cache_path(&self) -> PathBuf {
         self.plugins_root.join("registry-cache.json")
     }
@@ -771,12 +944,19 @@ impl PluginManager {
             let _ = rustls::crypto::ring::default_provider().install_default();
         }
         let allow_loopback = self.allow_loopback_http;
+        let expected_prefix = extract_url_directory_prefix(&self.registry_url);
         let policy = reqwest::redirect::Policy::custom(move |attempt| {
             if attempt.previous().len() >= 5 {
                 return attempt.error("too many redirects");
             }
-            if !validate_url_scheme(attempt.url().as_str(), allow_loopback) {
+            let target = attempt.url().as_str();
+            if !validate_url_scheme(target, allow_loopback) {
                 return attempt.error("redirect to disallowed URL scheme");
+            }
+            if let Some(ref prefix) = expected_prefix {
+                if !url_matches_trusted_prefix(target, prefix) {
+                    return attempt.error("redirect outside trusted registry prefix");
+                }
             }
             attempt.follow()
         });
@@ -822,38 +1002,7 @@ impl PluginManager {
                 &owned_client
             }
         };
-        let mut response = client
-            .get(url)
-            .header("User-Agent", "ai-cleaner-desktop")
-            .send()
-            .await
-            .map_err(|e| FetchError::Transport(e.to_string()))?;
-
-        if !response.status().is_success() {
-            return Err(FetchError::Transport(format!(
-                "HTTP 状态码 {}",
-                response.status()
-            )));
-        }
-
-        if let Some(content_len) = response.content_length() {
-            if content_len > max_bytes as u64 {
-                return Err(FetchError::TooLarge { max_bytes });
-            }
-        }
-
-        let mut buf = Vec::new();
-        while let Some(chunk) = response
-            .chunk()
-            .await
-            .map_err(|e| FetchError::Transport(e.to_string()))?
-        {
-            if buf.len().saturating_add(chunk.len()) > max_bytes {
-                return Err(FetchError::TooLarge { max_bytes });
-            }
-            buf.extend_from_slice(&chunk);
-        }
-        Ok(buf)
+        download_bytes_bounded(client, url, max_bytes).await
     }
 
     fn is_valid_icon_digest(digest: &FileDigest) -> bool {
@@ -952,25 +1101,48 @@ impl PluginManager {
         registry: &PluginRegistry,
         allow_network: bool,
     ) -> BTreeMap<String, RegistryPluginIcons> {
-        let shared_client = if allow_network {
-            #[cfg(test)]
-            {
-                if self.mock_responder.is_some() {
-                    None
-                } else {
-                    self.build_http_client().ok()
+        let mut active_hashes = std::collections::BTreeSet::new();
+        let mut icons_by_id: BTreeMap<String, RegistryPluginIcons> = BTreeMap::new();
+
+        #[cfg(test)]
+        let use_mock_responder = self.mock_responder.is_some();
+        #[cfg(not(test))]
+        let use_mock_responder = false;
+
+        if use_mock_responder || !allow_network {
+            for entry in &registry.plugins {
+                let mut icons = RegistryPluginIcons::default();
+                for rel_path in ["logo.png", "logo-light.png", "logo-dark.png"] {
+                    let Some(digest) = entry.files.get(rel_path) else {
+                        continue;
+                    };
+                    if is_valid_sha256_hex(&digest.sha256) {
+                        active_hashes.insert(digest.sha256.clone());
+                    }
+                    let data_url = self
+                        .resolve_registry_icon(
+                            None,
+                            &registry.base_url,
+                            &entry.id,
+                            rel_path,
+                            digest,
+                            allow_network,
+                        )
+                        .await;
+                    assign_icon_slot(&mut icons, rel_path, data_url);
+                }
+                if !icons.is_empty() {
+                    icons_by_id.insert(entry.id.clone(), icons);
                 }
             }
-            #[cfg(not(test))]
-            {
-                self.build_http_client().ok()
+            if allow_network {
+                self.prune_unused_icon_cache(&active_hashes);
             }
-        } else {
-            None
-        };
+            return icons_by_id;
+        }
 
-        let mut active_hashes = std::collections::BTreeSet::new();
-        let mut icons_by_id = BTreeMap::new();
+        let shared_client = self.build_http_client().ok();
+        let mut pending_downloads: Vec<(String, &'static str, FileDigest)> = Vec::new();
 
         for entry in &registry.plugins {
             let mut icons = RegistryPluginIcons::default();
@@ -981,21 +1153,13 @@ impl PluginManager {
                 if is_valid_sha256_hex(&digest.sha256) {
                     active_hashes.insert(digest.sha256.clone());
                 }
-                let data_url = self
-                    .resolve_registry_icon(
-                        shared_client.as_ref(),
-                        &registry.base_url,
-                        &entry.id,
-                        rel_path,
-                        digest,
-                        allow_network,
-                    )
-                    .await;
-                match rel_path {
-                    "logo.png" => icons.logo_data_url = data_url,
-                    "logo-light.png" => icons.logo_light_data_url = data_url,
-                    "logo-dark.png" => icons.logo_dark_data_url = data_url,
-                    _ => {}
+                if validate_plugin_id(&entry.id).is_err() || !Self::is_valid_icon_digest(digest) {
+                    continue;
+                }
+                if let Some(cached) = self.load_cached_icon_png(digest) {
+                    assign_icon_slot(&mut icons, rel_path, Some(png_to_data_url(&cached)));
+                } else {
+                    pending_downloads.push((entry.id.clone(), rel_path, digest.clone()));
                 }
             }
             if !icons.is_empty() {
@@ -1003,10 +1167,55 @@ impl PluginManager {
             }
         }
 
-        if allow_network {
-            self.prune_unused_icon_cache(&active_hashes);
+        if let Some(client) = shared_client {
+            if !pending_downloads.is_empty() {
+                let semaphore = std::sync::Arc::new(tokio::sync::Semaphore::new(
+                    ICON_HYDRATION_CONCURRENCY,
+                ));
+                let cache_dir = self.icon_cache_dir();
+                let base_url = registry.base_url.clone();
+                let allow_loopback = self.allow_loopback_http;
+                let mut join_set = tokio::task::JoinSet::new();
+
+                for (plugin_id, rel_path, digest) in pending_downloads {
+                    let permit_sem = std::sync::Arc::clone(&semaphore);
+                    let client = client.clone();
+                    let cache_dir = cache_dir.clone();
+                    let base_url = base_url.clone();
+                    join_set.spawn(async move {
+                        let Ok(_permit) = permit_sem.acquire_owned().await else {
+                            return None;
+                        };
+                        let file_url = format!("{base_url}{plugin_id}/{rel_path}");
+                        if !validate_url_scheme(&file_url, allow_loopback) {
+                            return None;
+                        }
+                        let bytes = download_bytes_bounded(&client, &file_url, MAX_ASSET_BYTES)
+                            .await
+                            .ok()?;
+                        if !PluginManager::matches_png_digest(&bytes, &digest) {
+                            return None;
+                        }
+                        let cache_path = cache_dir.join(format!("{}.png", digest.sha256));
+                        let _ = write_file_atomic(&cache_path, &bytes);
+                        Some((plugin_id, rel_path, png_to_data_url(&bytes)))
+                    });
+                }
+
+                let _ = tokio::time::timeout(ICON_HYDRATION_BUDGET, async {
+                    while let Some(joined) = join_set.join_next().await {
+                        if let Ok(Some((plugin_id, rel_path, data_url))) = joined {
+                            let icons = icons_by_id.entry(plugin_id).or_default();
+                            assign_icon_slot(icons, rel_path, Some(data_url));
+                        }
+                    }
+                })
+                .await;
+                join_set.abort_all();
+            }
         }
 
+        self.prune_unused_icon_cache(&active_hashes);
         icons_by_id
     }
 
@@ -1017,7 +1226,11 @@ impl PluginManager {
                 registry.registry_version
             ));
         }
-        validate_base_url(&registry.base_url, self.allow_loopback_http)?;
+        validate_base_url(
+            &registry.base_url,
+            &self.registry_url,
+            self.allow_loopback_http,
+        )?;
         Ok(())
     }
 
@@ -1300,7 +1513,7 @@ impl PluginManager {
             }
         }
 
-        let mut staging = StagingDir::create(&self.plugins_root, plugin_id)?;
+        let staging = StagingDir::create(&self.plugins_root, plugin_id)?;
         let mut manifest_sha256: Option<String> = None;
         let mut manifest_version: Option<String> = None;
 
@@ -1390,27 +1603,42 @@ impl PluginManager {
         })?;
         let version = manifest_version.unwrap_or(entry.version);
 
-        {
+        let plugins_root = self.plugins_root.clone();
+        let plugin_id_owned = plugin_id.to_string();
+        let manifest_sha_owned = manifest_sha256.clone();
+        tokio::task::spawn_blocking(move || -> Result<(), HostError> {
+            let manager = PluginManager::for_local_storage(plugins_root);
+            let mut staging = staging;
             let _guard = lock_plugin_mutations();
-            let mut state = self.load_state_lenient()?;
-            self.replace_installed_dir_atomic(plugin_id, &mut staging)?;
+            let _file_lock = manager.lock_state_file()?;
+            let mut state = manager.load_state_lenient()?;
+            manager.replace_installed_dir_atomic(&plugin_id_owned, &mut staging)?;
 
             let enabled = state
                 .plugins
-                .get(plugin_id)
+                .get(&plugin_id_owned)
                 .map(|existing| existing.enabled)
                 .unwrap_or(true);
             state.plugins.insert(
-                plugin_id.to_string(),
+                plugin_id_owned,
                 PluginStateRecord {
                     enabled,
                     trust_tier: "officialRegistry".to_string(),
-                    manifest_sha256: Some(manifest_sha256.clone()),
+                    manifest_sha256: Some(manifest_sha_owned),
                     installed_at: Some(now_rfc3339_utc()),
                 },
             );
-            self.save_state_atomic(&state)?;
-        }
+            manager.save_state_atomic(&state)?;
+            Ok(())
+        })
+        .await
+        .map_err(|e| {
+            HostError::with_params(
+                "host.plugins.installFailed",
+                json!({ "detail": e.to_string() }),
+                format!("插件安装任务异常中止：{e}"),
+            )
+        })??;
 
         Ok(PluginInstallResult {
             id: plugin_id.to_string(),
@@ -1578,6 +1806,7 @@ impl PluginManager {
 
         {
             let _guard = lock_plugin_mutations();
+            let _file_lock = self.lock_state_file()?;
             let mut state = self.load_state_lenient()?;
             self.replace_installed_dir_atomic(&header.id, &mut staging)?;
 
@@ -1605,6 +1834,7 @@ impl PluginManager {
         validate_plugin_id(plugin_id)?;
 
         let _guard = lock_plugin_mutations();
+        let _file_lock = self.lock_state_file()?;
         let mut state = self.load_state_lenient()?;
         let target_dir = self.installed_root().join(plugin_id);
         remove_path_safely(&target_dir)?;
@@ -2835,5 +3065,36 @@ mod tests {
             offline_icons.logo_dark_data_url.as_deref(),
             Some(png_to_data_url(&dark_png).as_str())
         );
+    }
+
+    #[test]
+    fn allows_japanese_locale_pack_file_and_pins_registry_origin() {
+        assert!(ALLOWED_PACK_FILES.contains(&"i18n/ja.json"));
+        assert!(max_bytes_for_file("i18n/ja.json").is_some());
+        assert!(validate_base_url(
+            "https://raw.githubusercontent.com/qiyuanjuzheng/ai-cleaner-plugins/main/packs/",
+            OFFICIAL_REGISTRY_URL,
+            false
+        )
+        .is_ok());
+        assert!(validate_base_url(
+            "https://evil.example.com/packs/",
+            OFFICIAL_REGISTRY_URL,
+            false
+        )
+        .is_err());
+        assert!(validate_base_url(
+            "https://raw.githubusercontent.com/attacker/evil-repo/main/packs/",
+            OFFICIAL_REGISTRY_URL,
+            false
+        )
+        .is_err());
+        assert!(validate_base_url(
+            "https://raw.githubusercontent.com/qiyuanjuzheng/ai-cleaner-plugins/main/../../../attacker/evil/",
+            OFFICIAL_REGISTRY_URL,
+            false
+        )
+        .is_err());
+        assert!(extract_url_origin("https://user@raw.githubusercontent.com/a").is_none());
     }
 }

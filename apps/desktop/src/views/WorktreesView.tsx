@@ -1,6 +1,5 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
-  AlertTriangle,
   ArrowLeft,
   Check,
   Folder,
@@ -8,41 +7,22 @@ import {
   FolderPlus,
   GitBranch,
   Lock,
-  Plus,
   Search,
   Sparkles,
-  X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ClientLogo } from '../components/ClientLogo';
+import { RepoRootsPopover } from '../components/RepoRootsPopover';
 import { useI18n } from '../i18n';
 import { abbreviatePath, formatBytes, formatShortDateTime, revealActionTitle } from '../lib/format';
 import { observeNonEmptyRect } from '../lib/virtualRows';
+import { classifyWorktreeStatus, type WorktreeStatusKind } from '../lib/worktreeStatus';
 import { ScanNotFoundError, type CoreClient } from '../rpc/client';
 import type { CleanableItemDTO, PlatformKind, RepoRootDTO } from '../rpc/types';
 
+export { classifyWorktreeStatus, type WorktreeStatusKind };
 export type WorktreeGroupMode = 'client' | 'repo';
 export type WorktreeStatusFilter = 'all' | 'clean' | 'attention';
-export type WorktreeStatusKind = 'clean' | 'dirty' | 'unmerged' | 'dirtyAndUnmerged' | 'unknown' | 'protected';
-
-export function classifyWorktreeStatus(item: CleanableItemDTO): WorktreeStatusKind {
-  if (item.hardProtectionReason) return 'protected';
-  switch (item.safetyNoteMessage?.key) {
-    case 'core.workspace.uncommittedChanges':
-    case 'core.workspace.repoUncommittedChanges':
-      return 'dirty';
-    case 'core.workspace.unmergedCommits':
-    case 'core.workspace.repoUnmergedCommits':
-      return 'unmerged';
-    case 'core.workspace.dirtyAndUnmerged':
-    case 'core.workspace.repoDirtyAndUnmerged':
-      return 'dirtyAndUnmerged';
-    case 'core.workspace.repoStatusUnknown':
-      return 'unknown';
-    default:
-      return 'clean';
-  }
-}
 
 export interface WorktreesCache {
   scanKey: string;
@@ -71,6 +51,7 @@ interface WorktreesViewProps {
   onStartScan: () => void;
   onBackToProjectSpace?: () => void;
   onScanNotFound: (error: ScanNotFoundError) => void;
+  onError?: (error: unknown) => void;
 }
 
 type FlatRow =
@@ -110,8 +91,9 @@ export function WorktreesView({
   onStartScan,
   onBackToProjectSpace,
   onScanNotFound,
+  onError,
 }: WorktreesViewProps) {
-  const { t, locale, localizeClientName, localizeError, localizeItem } = useI18n();
+  const { t, locale, localizeClientName, localizeItem } = useI18n();
   const currentScanKey = scanId ? `${scanId}:${reportRevision}` : null;
   const cachedForCurrentScan =
     currentScanKey && cacheRef?.current?.scanKey === currentScanKey ? cacheRef.current : null;
@@ -125,9 +107,6 @@ export function WorktreesView({
   const [clientFilter, setClientFilter] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [foldersOpen, setFoldersOpen] = useState(false);
-  const [folderBusy, setFolderBusy] = useState(false);
-  const [folderError, setFolderError] = useState<string | null>(null);
-  const popoverAnchorRef = useRef<HTMLDivElement | null>(null);
   const listScrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -179,8 +158,12 @@ export function WorktreesView({
           setItems(collected);
         }
       } catch (err) {
-        if (!cancelled && err instanceof ScanNotFoundError) {
-          onScanNotFound(err);
+        if (!cancelled) {
+          if (err instanceof ScanNotFoundError) {
+            onScanNotFound(err);
+          } else {
+            onError?.(err);
+          }
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -189,26 +172,7 @@ export function WorktreesView({
     return () => {
       cancelled = true;
     };
-  }, [cacheRef, core, currentScanKey, onScanNotFound, scanId, selectionRevision, visible]);
-
-  useEffect(() => {
-    if (!foldersOpen) return;
-    const onPointerDown = (event: MouseEvent) => {
-      const target = event.target as Node | null;
-      if (popoverAnchorRef.current && target && !popoverAnchorRef.current.contains(target)) {
-        setFoldersOpen(false);
-      }
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setFoldersOpen(false);
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [foldersOpen]);
+  }, [cacheRef, core, currentScanKey, onError, onScanNotFound, scanId, selectionRevision, visible]);
 
   const totalBytes = useMemo(() => items.reduce((sum, item) => sum + item.sizeBytes, 0), [items]);
 
@@ -320,32 +284,6 @@ export function WorktreesView({
 
   if (!visible) return null;
 
-  const handleAddFolderClick = async () => {
-    setFolderError(null);
-    setFolderBusy(true);
-    try {
-      const picked = await onPickDirectory(t('worktrees.scanFolders.pickTitle'));
-      if (!picked) return;
-      await onAddRepoRoot(picked);
-    } catch (err) {
-      setFolderError(localizeError(err));
-    } finally {
-      setFolderBusy(false);
-    }
-  };
-
-  const handleRemoveFolderClick = async (id: string) => {
-    setFolderError(null);
-    setFolderBusy(true);
-    try {
-      await onRemoveRepoRoot(id);
-    } catch (err) {
-      setFolderError(localizeError(err));
-    } finally {
-      setFolderBusy(false);
-    }
-  };
-
   const statusLabel = (status: WorktreeStatusKind): string => {
     switch (status) {
       case 'clean':
@@ -384,7 +322,7 @@ export function WorktreesView({
           )}
         </div>
 
-        <div className="worktrees-header-actions" ref={popoverAnchorRef}>
+        <div className="worktrees-header-actions">
           {onBackToProjectSpace && (
             <button
               type="button"
@@ -396,83 +334,17 @@ export function WorktreesView({
               <span>{t('worktrees.backToProjectSpace')}</span>
             </button>
           )}
-          <button
-            type="button"
-            className={`toolbar-btn worktrees-folders-btn ${foldersOpen ? 'active' : ''}`}
-            onClick={() => {
-              setFolderError(null);
-              setFoldersOpen((open) => !open);
-            }}
-            data-testid="worktrees-scan-folders-btn"
-            aria-expanded={foldersOpen}
-          >
-            <FolderPlus size={14} />
-            <span>{t('worktrees.scanFolders.button')}</span>
-            {repoRoots.length > 0 && (
-              <span className="worktrees-folders-count mono-num">{repoRoots.length}</span>
-            )}
-          </button>
-
-          {foldersOpen && (
-            <div className="worktrees-folders-popover" role="dialog" data-testid="worktrees-scan-folders-popover">
-              <div className="worktrees-popover-head">
-                <span className="worktrees-popover-title">{t('worktrees.scanFolders.title')}</span>
-                <button
-                  type="button"
-                  className="toolbar-btn worktrees-popover-add"
-                  onClick={() => void handleAddFolderClick()}
-                  disabled={folderBusy || isScanning || isCleaning}
-                  data-testid="worktrees-add-folder-btn"
-                >
-                  <Plus size={13} />
-                  <span>{t('worktrees.scanFolders.add')}</span>
-                </button>
-              </div>
-
-              {folderError && (
-                <div className="worktrees-popover-error" role="alert" data-testid="worktrees-folder-error">
-                  <AlertTriangle size={13} style={{ flexShrink: 0 }} />
-                  <span>{folderError}</span>
-                </div>
-              )}
-
-              {repoRoots.length === 0 ? (
-                <div className="worktrees-popover-empty">{t('worktrees.scanFolders.empty')}</div>
-              ) : (
-                <div className="worktrees-popover-list">
-                  {repoRoots.map((root) => {
-                    const missing = repoRootStatuses[root.id] === false;
-                    return (
-                      <div key={root.id} className="worktrees-popover-item" data-testid={`repo-root-${root.id}`}>
-                        <Folder size={14} style={{ color: 'var(--cat-sessions)', flexShrink: 0 }} />
-                        <div className="worktrees-popover-item-text">
-                          <div className="worktrees-popover-item-name">
-                            <span>{root.displayName}</span>
-                            {missing && (
-                              <span className="worktrees-missing-tag">{t('worktrees.scanFolders.missing')}</span>
-                            )}
-                          </div>
-                          <div className="worktrees-popover-item-path mono-path" title={root.path}>
-                            {abbreviatePath(root.path, platform)}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          className="row-action-btn"
-                          onClick={() => void handleRemoveFolderClick(root.id)}
-                          disabled={folderBusy || isScanning || isCleaning}
-                          aria-label={t('worktrees.scanFolders.removeAria', { name: root.displayName })}
-                          data-testid={`remove-repo-root-${root.id}`}
-                        >
-                          <X size={13} />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
+          <RepoRootsPopover
+            repoRoots={repoRoots}
+            repoRootStatuses={repoRootStatuses}
+            platform={platform}
+            disabled={isScanning || isCleaning}
+            open={foldersOpen}
+            onOpenChange={setFoldersOpen}
+            onAddRepoRoot={onAddRepoRoot}
+            onRemoveRepoRoot={onRemoveRepoRoot}
+            onPickDirectory={onPickDirectory}
+          />
         </div>
       </header>
 

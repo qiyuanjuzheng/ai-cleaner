@@ -540,14 +540,14 @@ actor SidecarServer {
 
     private func reloadPluginCatalogAsync() async {
         let safetyGuard = scanner.safetyGuard
-        let platform = self.platform
-        let settings = self.settings
-        let pluginLoader = self.pluginLoader
+        let targetPlatform = self.platform
+        let settingsStore = self.settings
+        let loader = self.pluginLoader
         let (disabledBuiltInIDs, builtInProfiles, builtInInstallSpecs, catalog) = await Task.detached(priority: .userInitiated) {
-            let disabledBuiltInIDs = Set((try? settings.load().disabledBuiltInClientIds) ?? [])
-            let builtInProfiles = BuiltInClientRules.profiles(for: platform, safetyGuard: safetyGuard)
-            let builtInInstallSpecs = InstallRuleCatalog.specs(for: platform)
-            let catalog = pluginLoader.loadAndMerge(
+            let disabledBuiltInIDs = Set((try? settingsStore.load().disabledBuiltInClientIds) ?? [])
+            let builtInProfiles = BuiltInClientRules.profiles(for: targetPlatform, safetyGuard: safetyGuard)
+            let builtInInstallSpecs = InstallRuleCatalog.specs(for: targetPlatform)
+            let catalog = loader.loadAndMerge(
                 builtInProfiles: builtInProfiles,
                 builtInInstallSpecs: builtInInstallSpecs
             )
@@ -666,10 +666,10 @@ actor SidecarServer {
             return .object(["plugin": RPCWire.plugin(updated)])
         }
         if builtInClientStates.contains(where: { $0.profile.id == id }) {
-            let settings = self.settings
+            let settingsStore = self.settings
             do {
                 _ = try await Task.detached(priority: .userInitiated) {
-                    try settings.setBuiltInClientEnabled(clientID: id, enabled: enabled)
+                    try settingsStore.setBuiltInClientEnabled(clientID: id, enabled: enabled)
                 }.value
             } catch let error as RPCError {
                 throw error
@@ -1105,19 +1105,19 @@ actor SidecarServer {
         }
 
         self.preview = nil
-        let cleaner = self.cleaner
-        let projectProtection = self.projectProtection
-        let exclusions = self.exclusions
+        let trashCleaner = self.cleaner
+        let protectionStore = self.projectProtection
+        let exclusionStore = self.exclusions
         let itemsToTrash = preview.summary.items
         let scanCatalog = scan.catalog
         let scanSpaceIndex = scan.rawReport.projectSpaceIndex
         let scanSnapshots = scan.snapshots
         let result = await Task.detached(priority: .userInitiated) {
-            cleaner.trash(items: itemsToTrash, allowNotRecommendedOverride: acknowledged,
-                          projectCatalog: scanCatalog, projectSpaceIndex: scanSpaceIndex,
-                          projectProtectionStore: projectProtection,
-                          verifyProjectSelection: true, scannedSnapshots: scanSnapshots,
-                          excludedItemStore: exclusions)
+            trashCleaner.trash(items: itemsToTrash, allowNotRecommendedOverride: acknowledged,
+                               projectCatalog: scanCatalog, projectSpaceIndex: scanSpaceIndex,
+                               projectProtectionStore: protectionStore,
+                               verifyProjectSelection: true, scannedSnapshots: scanSnapshots,
+                               excludedItemStore: exclusionStore)
         }.value
         if !result.trashedItems.isEmpty, let activeScan = session, activeScan.id == scan.id {
             let report = activeScan.rawReport.removing(trashedRecords: result.trashedItems)

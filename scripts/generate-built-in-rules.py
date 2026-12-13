@@ -265,6 +265,62 @@ def build_inventory_catalog(packs):
     return compiled
 
 
+# Explicit allowlist for clients with genuinely OS-exclusive inventory/package specs:
+# maps (client_id, platform) -> set of skipped check kinds ("inventory.skillsRoot", "inventory.mcpConfig", "uninstall.packages").
+CROSS_PLATFORM_PARITY_ALLOWLIST = {}
+
+
+def validate_cross_platform_parity(packs):
+    """Fail CI if a built-in client declares inventory or non-Homebrew CLI uninstall
+    packages on one supported platform while omitting parity on another."""
+    errors = []
+    for cid, manifest, _, _ in packs:
+        platforms = manifest.get("platforms", {})
+        supported = [p for p in ("macos", "windows", "linux") if p in platforms]
+        if len(supported) < 2:
+            continue
+
+        # 1. Bidirectional inventory parity across all supported platforms
+        inventory = manifest.get("inventory") or {}
+        union_kinds = set()
+        for plat in supported:
+            for entry in inventory.get(plat) or []:
+                union_kinds.add(entry["kind"])
+        for plat in supported:
+            allowed = CROSS_PLATFORM_PARITY_ALLOWLIST.get((cid, plat), set())
+            plat_kinds = {entry["kind"] for entry in (inventory.get(plat) or [])}
+            for kind in sorted(union_kinds):
+                if f"inventory.{kind}" in allowed:
+                    continue
+                if kind not in plat_kinds:
+                    errors.append(
+                        f"clients/{cid}/manifest.json: inventory.{plat} is missing {kind!r} (present on another supported platform)"
+                    )
+
+        # 2. Bidirectional non-Homebrew CLI uninstall.packages parity across all supported platforms
+        union_portable_pkgs = set()
+        for plat in supported:
+            for pkg in (platforms[plat].get("uninstall") or {}).get("packages") or []:
+                if pkg.get("manager") != "brew":
+                    union_portable_pkgs.add((pkg["manager"], pkg["name"]))
+        if union_portable_pkgs:
+            for plat in supported:
+                allowed = CROSS_PLATFORM_PARITY_ALLOWLIST.get((cid, plat), set())
+                if "uninstall.packages" in allowed:
+                    continue
+                plat_pkgs = (platforms[plat].get("uninstall") or {}).get("packages") or []
+                plat_pairs = {(pkg["manager"], pkg["name"]) for pkg in plat_pkgs}
+                missing = sorted(union_portable_pkgs - plat_pairs)
+                if missing:
+                    formatted = ", ".join(f"{mgr}:{name}" for mgr, name in missing)
+                    errors.append(
+                        f"clients/{cid}/manifest.json: platforms.{plat}.uninstall.packages is missing {formatted}"
+                    )
+
+    if errors:
+        raise ValueError("cross-platform parity check failed:\n  - " + "\n  - ".join(errors))
+
+
 def compile_rule(rule, platform):
     if "path" in rule:
         paths = [rule["path"]]
@@ -960,6 +1016,7 @@ def main():
         client_pack_validator, template_validator = build_schema_validators()
         templates, i18n_templates_en, i18n_templates_ja = load_templates(template_validator)
         packs = load_built_in_packs(client_pack_validator)
+        validate_cross_platform_parity(packs)
         catalogs = build_catalog(packs, templates)
         inventory_entries = build_inventory_catalog(packs)
         tokens = client_token_map(catalogs)

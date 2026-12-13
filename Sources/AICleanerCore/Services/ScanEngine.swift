@@ -236,6 +236,16 @@ public struct ScanEngine: ScanPerforming, Sendable {
         )
     }
 
+    /// 根据客户端数量与 CPU 核心数计算有界并发工作线程数（2...8，且不超过任务总数）。
+    static func boundedScanConcurrency(
+        for taskCount: Int,
+        processorCount: Int = ProcessInfo.processInfo.activeProcessorCount
+    ) -> Int {
+        guard taskCount > 0 else { return 0 }
+        let cap = max(2, min(8, processorCount))
+        return min(taskCount, cap)
+    }
+
     /// 执行全量只读扫描（支持用户显式配置的代码根目录与跨线程取消回调）
     public func scan(
         repoRoots: [RepoRoot],
@@ -252,23 +262,35 @@ public struct ScanEngine: ScanPerforming, Sendable {
         )
         let shouldDiscoverRepoWorktrees = !builtInProfiles.isEmpty || !repoRoots.isEmpty
 
-        // 1. 并发扫描所有内置 AI 客户端（每线程使用独立 FileManager 实例保证线程安全）
+        // 1. 有界并发扫描所有内置 AI 客户端（限制最大并发工作线程数，避免机械盘/低配机 I/O 饱和）
         progress?.update(stage: .scanningClients)
         let profiles = builtInProfiles
-        DispatchQueue.concurrentPerform(iterations: profiles.count) { index in
-            if isCancelled() { return }
-            let localFM = FileManager()
-            let outcome = scanProfile(
-                profiles[index],
-                referenceNow: referenceNow,
-                excludedMatcher: excludedMatcher,
-                fileManager: localFM,
-                progress: progress,
-                collectWorkspaceHints: shouldDiscoverRepoWorktrees,
-                isCancelled: isCancelled
-            )
-            resultsLock.withLock { state in
-                state[index] = outcome
+        let workerCount = Self.boundedScanConcurrency(for: profiles.count)
+        let nextIndex = CoreLock(initialState: 0)
+        if workerCount > 0 {
+            DispatchQueue.concurrentPerform(iterations: workerCount) { _ in
+                let localFM = FileManager()
+                while !isCancelled() {
+                    let index: Int? = nextIndex.withLock { cursor in
+                        guard cursor < profiles.count else { return nil }
+                        let current = cursor
+                        cursor += 1
+                        return current
+                    }
+                    guard let index else { break }
+                    let outcome = scanProfile(
+                        profiles[index],
+                        referenceNow: referenceNow,
+                        excludedMatcher: excludedMatcher,
+                        fileManager: localFM,
+                        progress: progress,
+                        collectWorkspaceHints: shouldDiscoverRepoWorktrees,
+                        isCancelled: isCancelled
+                    )
+                    resultsLock.withLock { state in
+                        state[index] = outcome
+                    }
+                }
             }
         }
 

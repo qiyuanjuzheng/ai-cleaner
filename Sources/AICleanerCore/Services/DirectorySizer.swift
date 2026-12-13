@@ -83,6 +83,12 @@ public struct DirectorySizer: Sendable {
         return (inspection, checks.decision)
     }
 
+    private struct HardLinkKey: Hashable {
+        let volumeID: UInt64
+        let fileID: UInt64
+        let fileIDHigh: UInt64
+    }
+
     private struct OverrideChecks {
         let guardPolicy: SafetyGuard
         var decision: SafetyDecision
@@ -138,6 +144,7 @@ public struct DirectorySizer: Sendable {
         var totalBytes: Int64 = 0
         var totalFiles = 0
         var protectedReason: String?
+        var seenHardLinks: Set<HardLinkKey> = []
 
         var dirStack: [(url: URL, prefix: String)] = [(url, "")]
         while let current = dirStack.popLast(), (continueSizingWhenProtected || protectedReason == nil) {
@@ -254,7 +261,21 @@ public struct DirectorySizer: Sendable {
                 }
 
                 if identity.kind == .regular {
-                    totalBytes += max(0, identity.size)
+                    let shouldCountBytes: Bool
+                    if let linkCount = identity.linkCount, linkCount > 1,
+                       (identity.fileID != 0 || identity.fileIDHigh != 0) {
+                        let key = HardLinkKey(
+                            volumeID: identity.volumeID,
+                            fileID: identity.fileID,
+                            fileIDHigh: identity.fileIDHigh
+                        )
+                        shouldCountBytes = seenHardLinks.insert(key).inserted
+                    } else {
+                        shouldCountBytes = true
+                    }
+                    if shouldCountBytes {
+                        totalBytes += max(0, identity.size)
+                    }
                     totalFiles += 1
                 } else if childIsDir {
                     dirStack.append((childURL, relativePath))

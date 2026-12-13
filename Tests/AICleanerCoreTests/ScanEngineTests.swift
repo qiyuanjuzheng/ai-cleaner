@@ -149,6 +149,14 @@ final class ScanEngineTests: XCTestCase {
         XCTAssertFalse(contentsRead.withLock { $0 })
     }
 
+    func testBoundedScanConcurrencyRespectsFloorAndCeiling() {
+        XCTAssertEqual(ScanEngine.boundedScanConcurrency(for: 0, processorCount: 8), 0)
+        XCTAssertEqual(ScanEngine.boundedScanConcurrency(for: 1, processorCount: 8), 1)
+        XCTAssertEqual(ScanEngine.boundedScanConcurrency(for: 10, processorCount: 1), 2)
+        XCTAssertEqual(ScanEngine.boundedScanConcurrency(for: 10, processorCount: 4), 4)
+        XCTAssertEqual(ScanEngine.boundedScanConcurrency(for: 41, processorCount: 32), 8)
+    }
+
 }
 
 struct IdentityReadCounter: Sendable {

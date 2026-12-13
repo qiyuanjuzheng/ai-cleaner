@@ -1,4 +1,4 @@
-import { GitBranch, HardDrive, Layers, Sparkles } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import { useI18n } from '../i18n';
@@ -132,24 +132,6 @@ export function ScanReadyHero({
       <div className="ready-hero-head">
         <h1 className="ready-hero-title">{t('hero.ready.title')}</h1>
         <p className="ready-hero-desc">{t('hero.ready.subtitle', { trash })}</p>
-        <div className="ready-domains-strip" aria-label={t('hero.ready.domainsAria')} data-testid="ready-domains-strip">
-          <span className="ready-domain-pill">
-            <Sparkles size={12} aria-hidden="true" />
-            <span>{t('hero.ready.domain.clients')}</span>
-          </span>
-          <span className="ready-domain-pill">
-            <HardDrive size={12} aria-hidden="true" />
-            <span>{t('hero.ready.domain.devCache')}</span>
-          </span>
-          <span className="ready-domain-pill">
-            <Layers size={12} aria-hidden="true" />
-            <span>{t('hero.ready.domain.inventory')}</span>
-          </span>
-          <span className="ready-domain-pill">
-            <GitBranch size={12} aria-hidden="true" />
-            <span>{t('hero.ready.domain.worktrees')}</span>
-          </span>
-        </div>
       </div>
 
       {kiroween ? (

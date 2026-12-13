@@ -61,14 +61,9 @@ export const en = {
   'disk.lastScan': 'Last scan {time}',
 
   // Hero / Scanning / Ticker / Ring
-  'hero.ready.title': 'Full AI & Dev Space Checkup',
-  'hero.ready.subtitle': 'Scan AI clients, dev tool caches, Skills & MCP, and Git worktrees in parallel. High-risk items stay unchecked, and cleanup only moves files to {trash}.',
+  'hero.ready.title': 'Scan AI Client Disk Usage',
+  'hero.ready.subtitle': 'Detect caches, logs, chat sessions, and temp files. High-risk items stay unchecked, and cleanup only moves files to {trash}.',
   'hero.ready.cta': 'Start Scan',
-  'hero.ready.domainsAria': 'Four cleanup domains covered by this checkup',
-  'hero.ready.domain.clients': 'AI Clients',
-  'hero.ready.domain.devCache': 'Dev Tool Caches',
-  'hero.ready.domain.inventory': 'Skills & MCP',
-  'hero.ready.domain.worktrees': 'Git Worktrees',
   'hero.ready.highlightsAria': 'Key features',
   'hero.ready.highlight.clients': 'Covers dozens of built-in AI clients',
   'hero.ready.highlight.tiers': '3-tier safety classification',
@@ -1089,7 +1084,12 @@ export const en = {
   'safeClean.review.cta': 'Review',
 
   // Unified 4-Domain Space Checkup
-  'checkup.section.heading': 'Full Space Checkup',
+  'checkup.hero.eyebrow': 'Full Space Checkup · 4 Domains',
+  'checkup.hero.aiCta': 'Clean AI Caches {size}',
+  'checkup.hero.rescan': 'Recheck',
+  'checkup.hero.breakdownAria': 'Reclaimable space breakdown across 4 domains',
+  'checkup.hero.legend.ai': 'AI Caches {size}',
+  'checkup.section.heading': 'Other Cleanup Domains',
   'checkup.section.totalBill': '4-domain reclaimable total: {size}',
   'checkup.section.scanning': 'Scanning other cleanup domains in parallel…',
   'checkup.domain.devCache.title': 'Dev Tool Caches',

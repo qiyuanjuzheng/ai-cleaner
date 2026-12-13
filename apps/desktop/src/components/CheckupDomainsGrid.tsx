@@ -64,7 +64,7 @@ export function CheckupDomainsGrid({
         <div className="checkup-domain-metric">
           {card.status === 'loading' ? (
             <span className="checkup-domain-pill is-loading">
-              <Loader2 size={12} className="spin" />
+              <Loader2 size={12} className="spin-icon" />
               <span>{t('checkup.status.loading')}</span>
             </span>
           ) : card.status === 'error' ? (
@@ -140,7 +140,7 @@ export function CheckupDomainsGrid({
         <div className="checkup-section-meta">
           {summary.isAnyDomainLoading && (
             <span className="checkup-scanning-badge" data-testid="checkup-scanning-badge">
-              <Loader2 size={11} className="spin" />
+              <Loader2 size={11} className="spin-icon" />
               <span>{t('checkup.section.scanning')}</span>
             </span>
           )}

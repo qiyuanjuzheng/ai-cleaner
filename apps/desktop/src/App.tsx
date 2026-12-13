@@ -1503,6 +1503,8 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
           }
         }}
         isScanning={isScanning}
+        loadingDevCache={loadingDevCache}
+        loadingInventory={loadingInventory}
         reportSummary={reportSummary}
         clients={clients}
         historicalFreedBytes={historicalFreedBytes}

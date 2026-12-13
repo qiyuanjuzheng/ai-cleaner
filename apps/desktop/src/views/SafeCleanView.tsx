@@ -125,6 +125,32 @@ export function SafeCleanView({
     return map;
   }, [clients]);
 
+  const isUnifiedMode = Boolean(onOpenCheckupDomain);
+  const heroTotalBytes = isUnifiedMode
+    ? checkupSummary.totalReclaimableBytes
+    : selectedSummary.totalBytes;
+  const hasAnyReclaimable = isUnifiedMode
+    ? checkupSummary.totalReclaimableBytes > 0 || nonEmptyBuckets.length > 0 || checkupSummary.otherDomainsActionableCount > 0
+    : nonEmptyBuckets.length > 0;
+
+  const breakdownSegments = useMemo(() => {
+    if (!isUnifiedMode) return [];
+    const total = checkupSummary.totalReclaimableBytes;
+    if (total <= 0) return [];
+    const raw = [
+      { id: 'ai' as const, label: t('checkup.hero.legend.ai', { size: formatBytes(selectedSummary.totalBytes) }), bytes: selectedSummary.totalBytes },
+      ...checkupSummary.domains.map((d) => ({
+        id: d.id,
+        label: `${t(`checkup.domain.${d.id}.title`)} ${formatBytes(d.reclaimableBytes)}`,
+        bytes: d.reclaimableBytes,
+      })),
+    ].filter((seg) => seg.bytes > 0);
+    return raw.map((seg) => ({
+      ...seg,
+      pct: Math.max(3, (seg.bytes / total) * 100),
+    }));
+  }, [isUnifiedMode, checkupSummary, selectedSummary.totalBytes, t]);
+
   return (
     <div
       style={{ display: 'flex', flexDirection: 'column', flex: '1 1 0px', minHeight: 0, minWidth: 0 }}
@@ -138,12 +164,14 @@ export function SafeCleanView({
       />
 
       <div className="safe-clean-page">
-        {nonEmptyBuckets.length > 0 ? (
-          <section className="safe-clean-hero" aria-label={t('safeClean.hero.eyebrow')}>
+        {hasAnyReclaimable ? (
+          <section className="safe-clean-hero" aria-label={isUnifiedMode ? t('checkup.hero.eyebrow') : t('safeClean.hero.eyebrow')}>
             <div className="safe-clean-hero-copy">
-              <span className="safe-clean-hero-eyebrow">{t('safeClean.hero.eyebrow')}</span>
+              <span className="safe-clean-hero-eyebrow">
+                {isUnifiedMode ? t('checkup.hero.eyebrow') : t('safeClean.hero.eyebrow')}
+              </span>
               <h1 className="safe-clean-hero-amount">
-                <CountUp value={selectedSummary.totalBytes} data-testid="safe-clean-hero-amount" />
+                <CountUp value={heroTotalBytes} data-testid="safe-clean-hero-amount" />
               </h1>
               <p className="safe-clean-hero-subtitle">
                 {t('safeClean.hero.subtitle', {
@@ -152,20 +180,58 @@ export function SafeCleanView({
                   trash,
                 })}
               </p>
+              {breakdownSegments.length > 0 && (
+                <div className="checkup-hero-breakdown" aria-label={t('checkup.hero.breakdownAria')} data-testid="checkup-hero-breakdown">
+                  <div className="checkup-breakdown-bar">
+                    {breakdownSegments.map((seg) => (
+                      <span
+                        key={seg.id}
+                        className={`checkup-breakdown-seg is-${seg.id}`}
+                        style={{ flexGrow: seg.pct }}
+                        title={seg.label}
+                      />
+                    ))}
+                  </div>
+                  <div className="checkup-breakdown-legend">
+                    {breakdownSegments.map((seg) => (
+                      <span key={seg.id} className="checkup-legend-item">
+                        <span className={`checkup-legend-dot is-${seg.id}`} aria-hidden="true" />
+                        <span className="mono-num">{seg.label}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
             <div className="safe-clean-hero-actions">
-              <button
-                type="button"
-                className="btn-glow-primary"
-                disabled={isBusy || selectedSummary.itemCount === 0}
-                onClick={onStartSafeClean}
-                data-testid="safe-clean-primary-btn"
-              >
-                <Sparkles size={14} />
-                <span className="mono-num">
-                  {t('safeClean.hero.cta', { size: formatBytes(selectedSummary.totalBytes) })}
-                </span>
-              </button>
+              {nonEmptyBuckets.length > 0 && (
+                <button
+                  type="button"
+                  className="btn-glow-primary"
+                  disabled={isBusy || selectedSummary.itemCount === 0}
+                  onClick={onStartSafeClean}
+                  data-testid="safe-clean-primary-btn"
+                >
+                  <Sparkles size={14} />
+                  <span className="mono-num">
+                    {isUnifiedMode
+                      ? t('checkup.hero.aiCta', { size: formatBytes(selectedSummary.totalBytes) })
+                      : t('safeClean.hero.cta', { size: formatBytes(selectedSummary.totalBytes) })}
+                  </span>
+                </button>
+              )}
+              {isUnifiedMode && (
+                <button
+                  type="button"
+                  className="btn-subtle-pill"
+                  disabled={isBusy}
+                  onClick={onRescan}
+                  data-testid="checkup-rescan-btn"
+                >
+                  <RefreshCw size={13} />
+                  <span>{t('checkup.hero.rescan')}</span>
+                </button>
+              )}
             </div>
           </section>
         ) : (
@@ -214,6 +280,14 @@ export function SafeCleanView({
               </button>
             </div>
           </section>
+        )}
+
+        {onOpenCheckupDomain && (
+          <CheckupDomainsGrid
+            summary={checkupSummary}
+            onOpenDomain={onOpenCheckupDomain}
+            onRetryDomain={onRetryCheckupDomain}
+          />
         )}
 
         {nonEmptyBuckets.length > 0 && (
@@ -291,14 +365,6 @@ export function SafeCleanView({
               })}
             </div>
           </section>
-        )}
-
-        {onOpenCheckupDomain && (
-          <CheckupDomainsGrid
-            summary={checkupSummary}
-            onOpenDomain={onOpenCheckupDomain}
-            onRetryDomain={onRetryCheckupDomain}
-          />
         )}
 
         <section className="safe-promise-strip" data-testid="safe-promise-strip">

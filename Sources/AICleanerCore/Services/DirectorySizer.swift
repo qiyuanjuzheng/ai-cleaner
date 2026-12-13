@@ -262,7 +262,8 @@ public struct DirectorySizer: Sendable {
 
                 if identity.kind == .regular {
                     let shouldCountBytes: Bool
-                    if let linkCount = identity.linkCount, linkCount > 1, identity.fileID != 0 {
+                    if let linkCount = identity.linkCount, linkCount > 1,
+                       (identity.fileID != 0 || identity.fileIDHigh != 0) {
                         let key = HardLinkKey(
                             volumeID: identity.volumeID,
                             fileID: identity.fileID,

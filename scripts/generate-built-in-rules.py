@@ -271,49 +271,50 @@ CROSS_PLATFORM_PARITY_ALLOWLIST = {}
 
 
 def validate_cross_platform_parity(packs):
-    """Fail CI if a built-in client declares macOS inventory or non-Homebrew CLI uninstall
-    packages while omitting parity on other supported platforms (windows/linux)."""
+    """Fail CI if a built-in client declares inventory or non-Homebrew CLI uninstall
+    packages on one supported platform while omitting parity on another."""
     errors = []
     for cid, manifest, _, _ in packs:
         platforms = manifest.get("platforms", {})
-        supported = [p for p in ("windows", "linux") if p in platforms]
-        if not supported or "macos" not in platforms:
+        supported = [p for p in ("macos", "windows", "linux") if p in platforms]
+        if len(supported) < 2:
             continue
 
-        # 1. Inventory parity across supported platforms
+        # 1. Bidirectional inventory parity across all supported platforms
         inventory = manifest.get("inventory") or {}
-        mac_inv = inventory.get("macos") or []
-        mac_kinds = {entry["kind"] for entry in mac_inv}
-        for other in supported:
-            allowed = CROSS_PLATFORM_PARITY_ALLOWLIST.get((cid, other), set())
-            other_kinds = {entry["kind"] for entry in (inventory.get(other) or [])}
-            for kind in sorted(mac_kinds):
+        union_kinds = set()
+        for plat in supported:
+            for entry in inventory.get(plat) or []:
+                union_kinds.add(entry["kind"])
+        for plat in supported:
+            allowed = CROSS_PLATFORM_PARITY_ALLOWLIST.get((cid, plat), set())
+            plat_kinds = {entry["kind"] for entry in (inventory.get(plat) or [])}
+            for kind in sorted(union_kinds):
                 if f"inventory.{kind}" in allowed:
                     continue
-                if kind not in other_kinds:
+                if kind not in plat_kinds:
                     errors.append(
-                        f"clients/{cid}/manifest.json: inventory.{other} is missing {kind!r} (present on macos)"
+                        f"clients/{cid}/manifest.json: inventory.{plat} is missing {kind!r} (present on another supported platform)"
                     )
 
-        # 2. Non-Homebrew CLI uninstall.packages parity across supported platforms
-        mac_pkgs = (platforms["macos"].get("uninstall") or {}).get("packages") or []
-        mac_portable_pkgs = {
-            (pkg["manager"], pkg["name"])
-            for pkg in mac_pkgs
-            if pkg.get("manager") != "brew"
-        }
-        if mac_portable_pkgs:
-            for other in supported:
-                allowed = CROSS_PLATFORM_PARITY_ALLOWLIST.get((cid, other), set())
+        # 2. Bidirectional non-Homebrew CLI uninstall.packages parity across all supported platforms
+        union_portable_pkgs = set()
+        for plat in supported:
+            for pkg in (platforms[plat].get("uninstall") or {}).get("packages") or []:
+                if pkg.get("manager") != "brew":
+                    union_portable_pkgs.add((pkg["manager"], pkg["name"]))
+        if union_portable_pkgs:
+            for plat in supported:
+                allowed = CROSS_PLATFORM_PARITY_ALLOWLIST.get((cid, plat), set())
                 if "uninstall.packages" in allowed:
                     continue
-                other_pkgs = (platforms[other].get("uninstall") or {}).get("packages") or []
-                other_pairs = {(pkg["manager"], pkg["name"]) for pkg in other_pkgs}
-                missing = sorted(mac_portable_pkgs - other_pairs)
+                plat_pkgs = (platforms[plat].get("uninstall") or {}).get("packages") or []
+                plat_pairs = {(pkg["manager"], pkg["name"]) for pkg in plat_pkgs}
+                missing = sorted(union_portable_pkgs - plat_pairs)
                 if missing:
                     formatted = ", ".join(f"{mgr}:{name}" for mgr, name in missing)
                     errors.append(
-                        f"clients/{cid}/manifest.json: platforms.{other}.uninstall.packages is missing {formatted}"
+                        f"clients/{cid}/manifest.json: platforms.{plat}.uninstall.packages is missing {formatted}"
                     )
 
     if errors:

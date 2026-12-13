@@ -265,6 +265,61 @@ def build_inventory_catalog(packs):
     return compiled
 
 
+# Explicit allowlist for clients with genuinely OS-exclusive inventory/package specs:
+# maps (client_id, platform) -> set of skipped check kinds ("inventory.skillsRoot", "inventory.mcpConfig", "uninstall.packages").
+CROSS_PLATFORM_PARITY_ALLOWLIST = {}
+
+
+def validate_cross_platform_parity(packs):
+    """Fail CI if a built-in client declares macOS inventory or non-Homebrew CLI uninstall
+    packages while omitting parity on other supported platforms (windows/linux)."""
+    errors = []
+    for cid, manifest, _, _ in packs:
+        platforms = manifest.get("platforms", {})
+        supported = [p for p in ("windows", "linux") if p in platforms]
+        if not supported or "macos" not in platforms:
+            continue
+
+        # 1. Inventory parity across supported platforms
+        inventory = manifest.get("inventory") or {}
+        mac_inv = inventory.get("macos") or []
+        mac_kinds = {entry["kind"] for entry in mac_inv}
+        for other in supported:
+            allowed = CROSS_PLATFORM_PARITY_ALLOWLIST.get((cid, other), set())
+            other_kinds = {entry["kind"] for entry in (inventory.get(other) or [])}
+            for kind in sorted(mac_kinds):
+                if f"inventory.{kind}" in allowed:
+                    continue
+                if kind not in other_kinds:
+                    errors.append(
+                        f"clients/{cid}/manifest.json: inventory.{other} is missing {kind!r} (present on macos)"
+                    )
+
+        # 2. Non-Homebrew CLI uninstall.packages parity across supported platforms
+        mac_pkgs = (platforms["macos"].get("uninstall") or {}).get("packages") or []
+        mac_portable_pkgs = {
+            (pkg["manager"], pkg["name"])
+            for pkg in mac_pkgs
+            if pkg.get("manager") != "brew"
+        }
+        if mac_portable_pkgs:
+            for other in supported:
+                allowed = CROSS_PLATFORM_PARITY_ALLOWLIST.get((cid, other), set())
+                if "uninstall.packages" in allowed:
+                    continue
+                other_pkgs = (platforms[other].get("uninstall") or {}).get("packages") or []
+                other_pairs = {(pkg["manager"], pkg["name"]) for pkg in other_pkgs}
+                missing = sorted(mac_portable_pkgs - other_pairs)
+                if missing:
+                    formatted = ", ".join(f"{mgr}:{name}" for mgr, name in missing)
+                    errors.append(
+                        f"clients/{cid}/manifest.json: platforms.{other}.uninstall.packages is missing {formatted}"
+                    )
+
+    if errors:
+        raise ValueError("cross-platform parity check failed:\n  - " + "\n  - ".join(errors))
+
+
 def compile_rule(rule, platform):
     if "path" in rule:
         paths = [rule["path"]]
@@ -960,6 +1015,7 @@ def main():
         client_pack_validator, template_validator = build_schema_validators()
         templates, i18n_templates_en, i18n_templates_ja = load_templates(template_validator)
         packs = load_built_in_packs(client_pack_validator)
+        validate_cross_platform_parity(packs)
         catalogs = build_catalog(packs, templates)
         inventory_entries = build_inventory_catalog(packs)
         tokens = client_token_map(catalogs)

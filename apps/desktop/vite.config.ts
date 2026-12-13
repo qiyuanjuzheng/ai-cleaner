@@ -41,6 +41,9 @@ export default defineConfig(({ mode }) => {
           manualChunks: {
             'react-vendor': ['react', 'react-dom/client', 'react/jsx-runtime'],
             'tauri-api': ['@tauri-apps/api/core', '@tauri-apps/api/event'],
+            'i18n-zh': ['./src/i18n/messages/zh-CN.ts'],
+            'i18n-en': ['./src/i18n/messages/en.ts', './src/i18n/rules.en.generated.ts'],
+            'i18n-ja': ['./src/i18n/messages/ja.ts', './src/i18n/rules.ja.generated.ts'],
           },
         },
       },

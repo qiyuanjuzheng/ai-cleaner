@@ -98,4 +98,16 @@ final class DirectorySizerTests: XCTestCase {
         let afterAdd = try XCTUnwrap(FileCleanupSnapshot.capture(at: rootDir))
         XCTAssertNotEqual(afterModify, afterAdd)
     }
+
+    func testHardLinkedFilesCountPhysicalBytesOnceWhilePreservingFileCount() throws {
+        let dir = try sandbox.createDirectory(relativeToHome: "hardlink-cache")
+        let original = try sandbox.createFile(relativeToHome: "hardlink-cache/a.bin", byteCount: 4096)
+        let linkCopy = dir.appendingPathComponent("b.bin")
+        try sandbox.createHardLink(at: linkCopy, to: original)
+        _ = try sandbox.createFile(relativeToHome: "hardlink-cache/unique.bin", byteCount: 1024)
+
+        let inspected = try XCTUnwrap(DirectorySizer().inspect(url: dir))
+        XCTAssertEqual(inspected.fileCount, 3)
+        XCTAssertEqual(inspected.sizeBytes, 4096 + 1024, "Hard-linked copies inside the same tree must not double-count bytes")
+    }
 }

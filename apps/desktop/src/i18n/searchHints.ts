@@ -9,6 +9,7 @@ import {
 } from '../rpc/types';
 import type { MessageKey } from './messages/zh-CN';
 import { EN_RULE_COPY } from './rules.en.generated';
+import { JA_RULE_COPY } from './rules.ja.generated';
 import type { Translator } from './translator';
 
 const ALL_CATEGORIES: readonly ScanCategory[] = [
@@ -48,8 +49,9 @@ export function buildLocalizedSearchHints(
     return {};
   }
 
+  const ruleTable = locale === 'ja' ? JA_RULE_COPY : EN_RULE_COPY;
   const matchingRuleIds: string[] = [];
-  for (const [ruleId, copy] of Object.entries(EN_RULE_COPY)) {
+  for (const [ruleId, copy] of Object.entries(ruleTable)) {
     if (
       copy.displayName.toLowerCase().includes(query) ||
       copy.explanation.toLowerCase().includes(query)

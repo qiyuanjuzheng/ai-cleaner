@@ -139,21 +139,31 @@ public struct DevCacheScanner: Sendable {
         let resultsLock = CoreLock(initialState: [DevCacheResolvedEntry?](repeating: nil, count: candidates.count))
 
         if !candidates.isEmpty {
-            DispatchQueue.concurrentPerform(iterations: candidates.count) { index in
-                if isCancelled() { return }
-                let candidate = candidates[index]
-                let entry = evaluateCandidate(
-                    candidate,
-                    runningExecutables: runningExecutables,
-                    protectedPathVariants: protectedPathVariants,
-                    projectProtectionUnreadable: projectProtectionUnreadable,
-                    excludedMatcher: excludedMatcher,
-                    exclusionsUnreadable: exclusionsUnreadable,
-                    searchDirectories: searchDirs,
-                    isCancelled: isCancelled
-                )
-                resultsLock.withLock { state in
-                    state[index] = entry
+            let workerCount = ScanEngine.boundedScanConcurrency(for: candidates.count)
+            let nextIndex = CoreLock(initialState: 0)
+            DispatchQueue.concurrentPerform(iterations: workerCount) { _ in
+                while !isCancelled() {
+                    let index: Int? = nextIndex.withLock { cursor in
+                        guard cursor < candidates.count else { return nil }
+                        let current = cursor
+                        cursor += 1
+                        return current
+                    }
+                    guard let index else { break }
+                    let candidate = candidates[index]
+                    let entry = evaluateCandidate(
+                        candidate,
+                        runningExecutables: runningExecutables,
+                        protectedPathVariants: protectedPathVariants,
+                        projectProtectionUnreadable: projectProtectionUnreadable,
+                        excludedMatcher: excludedMatcher,
+                        exclusionsUnreadable: exclusionsUnreadable,
+                        searchDirectories: searchDirs,
+                        isCancelled: isCancelled
+                    )
+                    resultsLock.withLock { state in
+                        state[index] = entry
+                    }
                 }
             }
         }

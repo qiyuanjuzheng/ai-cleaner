@@ -14,6 +14,46 @@ use crate::HostError;
 pub const OFFICIAL_REGISTRY_URL: &str =
     "https://raw.githubusercontent.com/qiyuanjuzheng/ai-cleaner-plugins/main/registry.json";
 
+/// Raw Ed25519 public key (hex) that signs `registry.json` in `ai-cleaner-plugins`
+/// (`registry.json.sig`, produced by `scripts/sign-registry.py`).
+pub const REGISTRY_PUBLIC_KEY_HEX: &str =
+    "db5a3cffdc3dea3f63e3b309136f1118a53d2c5e20c54e5b05086a9a95ee7701";
+const MAX_SIGNATURE_BYTES: usize = 1024;
+
+fn decode_hex(input: &str) -> Option<Vec<u8>> {
+    let bytes = input.trim().as_bytes();
+    if bytes.len() % 2 != 0 {
+        return None;
+    }
+    bytes
+        .chunks(2)
+        .map(|pair| {
+            let hi = (pair[0] as char).to_digit(16)?;
+            let lo = (pair[1] as char).to_digit(16)?;
+            Some((hi * 16 + lo) as u8)
+        })
+        .collect()
+}
+
+/// Verifies `signature_hex` (64-byte Ed25519 signature, hex) over the exact registry bytes.
+pub fn verify_registry_signature(
+    registry_bytes: &[u8],
+    signature_hex: &str,
+    public_key: &[u8; 32],
+) -> Result<(), String> {
+    let signature = decode_hex(signature_hex)
+        .filter(|sig| sig.len() == 64)
+        .ok_or_else(|| "插件市场索引签名格式无效".to_string())?;
+    ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, public_key)
+        .verify(registry_bytes, &signature)
+        .map_err(|_| "插件市场索引签名校验失败".to_string())
+}
+
+fn pinned_registry_public_key() -> [u8; 32] {
+    let decoded = decode_hex(REGISTRY_PUBLIC_KEY_HEX).expect("valid pinned registry key");
+    decoded.try_into().expect("32-byte pinned registry key")
+}
+
 pub const ALLOWED_PACK_FILES: &[&str] = &[
     "manifest.json",
     "logo.png",
@@ -823,6 +863,8 @@ pub struct PluginManager {
     plugins_root: PathBuf,
     registry_url: String,
     allow_loopback_http: bool,
+    /// When set, `registry.json` must carry a valid detached Ed25519 signature at `<url>.sig`.
+    registry_public_key: Option<[u8; 32]>,
     #[cfg(test)]
     mock_responder: Option<MockResponder>,
 }
@@ -837,6 +879,7 @@ impl PluginManager {
             plugins_root,
             registry_url: OFFICIAL_REGISTRY_URL.to_string(),
             allow_loopback_http: false,
+            registry_public_key: Some(pinned_registry_public_key()),
             #[cfg(test)]
             mock_responder: None,
         }
@@ -848,6 +891,7 @@ impl PluginManager {
             plugins_root,
             registry_url,
             allow_loopback_http: true,
+            registry_public_key: None,
             mock_responder: None,
         }
     }
@@ -862,6 +906,7 @@ impl PluginManager {
             plugins_root,
             registry_url,
             allow_loopback_http: false,
+            registry_public_key: None,
             mock_responder: Some(responder),
         }
     }
@@ -1407,6 +1452,19 @@ impl PluginManager {
                     }
                     FetchError::Transport(detail) => detail,
                 })?;
+            if let Some(public_key) = &self.registry_public_key {
+                let sig_url = format!("{}.sig", self.registry_url);
+                let sig_bytes = self
+                    .fetch_bytes_bounded(&sig_url, MAX_SIGNATURE_BYTES)
+                    .await
+                    .map_err(|e| match e {
+                        FetchError::TooLarge { .. } => "插件市场索引签名过大".to_string(),
+                        FetchError::Transport(detail) => format!("获取插件市场索引签名失败：{detail}"),
+                    })?;
+                let sig_text = String::from_utf8(sig_bytes)
+                    .map_err(|_| "插件市场索引签名格式无效".to_string())?;
+                verify_registry_signature(&bytes, &sig_text, public_key)?;
+            }
             let registry: PluginRegistry = serde_json::from_slice(&bytes)
                 .map_err(|e| format!("解析插件市场索引失败：{e}"))?;
             self.validate_registry(&registry)?;
@@ -2919,6 +2977,21 @@ mod tests {
             .expect_err("remove must reject symlinked plugins-state.json");
         assert_eq!(remove_err.code, "host.plugins.symlinkRejected");
         assert_eq!(fs::read(&outside_target).unwrap(), b"do-not-overwrite");
+    }
+
+    #[test]
+    fn verifies_registry_signature_and_rejects_tampering() {
+        // RFC 8032 test vector 1 (empty message).
+        let key = decode_hex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")
+            .unwrap()
+            .try_into()
+            .unwrap();
+        let sig = "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b";
+        assert!(verify_registry_signature(b"", sig, &key).is_ok());
+        assert!(verify_registry_signature(b"x", sig, &key).is_err());
+        assert!(verify_registry_signature(b"", "zz", &key).is_err());
+        assert!(verify_registry_signature(b"", &sig[2..], &key).is_err());
+        assert_eq!(decode_hex(REGISTRY_PUBLIC_KEY_HEX).unwrap().len(), 32);
     }
 
     #[test]

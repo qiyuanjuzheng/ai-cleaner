@@ -61,9 +61,14 @@ export const en = {
   'disk.lastScan': 'Last scan {time}',
 
   // Hero / Scanning / Ticker / Ring
-  'hero.ready.title': 'Scan AI Client Disk Usage',
-  'hero.ready.subtitle': 'Detect caches, logs, chat sessions, and temp files. High-risk items stay unchecked, and cleanup only moves files to {trash}.',
+  'hero.ready.title': 'Full AI & Dev Space Checkup',
+  'hero.ready.subtitle': 'Scan AI clients, dev tool caches, Skills & MCP, and Git worktrees in parallel. High-risk items stay unchecked, and cleanup only moves files to {trash}.',
   'hero.ready.cta': 'Start Scan',
+  'hero.ready.domainsAria': 'Four cleanup domains covered by this checkup',
+  'hero.ready.domain.clients': 'AI Clients',
+  'hero.ready.domain.devCache': 'Dev Tool Caches',
+  'hero.ready.domain.inventory': 'Skills & MCP',
+  'hero.ready.domain.worktrees': 'Git Worktrees',
   'hero.ready.highlightsAria': 'Key features',
   'hero.ready.highlight.clients': 'Covers dozens of built-in AI clients',
   'hero.ready.highlight.tiers': '3-tier safety classification',

@@ -57,9 +57,14 @@ export const zhCN = {
   'disk.lastScan': '上次扫描 {time}',
 
   // Hero / Scanning / Ticker / Ring
-  'hero.ready.title': '扫描本机 AI 客户端空间',
-  'hero.ready.subtitle': '识别缓存、日志、会话记录与临时文件，高风险项默认不勾选，清理仅移入系统{trash}。',
+  'hero.ready.title': '一键体检本机 AI 与开发空间',
+  'hero.ready.subtitle': '并行扫描 AI 客户端、开发工具缓存、Skills & MCP 与 Git Worktrees，高风险项默认不勾选，清理仅移入系统{trash}。',
   'hero.ready.cta': '开始扫描',
+  'hero.ready.domainsAria': '本次体检覆盖的四个空间域',
+  'hero.ready.domain.clients': 'AI 客户端',
+  'hero.ready.domain.devCache': '开发工具缓存',
+  'hero.ready.domain.inventory': 'Skills & MCP',
+  'hero.ready.domain.worktrees': 'Git Worktrees',
   'hero.ready.highlightsAria': '核心特性',
   'hero.ready.highlight.clients': '覆盖数十款内置客户端',
   'hero.ready.highlight.tiers': '三级风险智能分级',

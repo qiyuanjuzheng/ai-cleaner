@@ -58,9 +58,14 @@ export const ja = {
   'disk.lastScan': '前回のスキャン {time}',
 
   // Hero / Scanning / Ticker / Ring
-  'hero.ready.title': 'AI クライアントのディスク使用量をスキャン',
-  'hero.ready.subtitle': 'キャッシュ、ログ、セッション記録、一時ファイルを検出します。高リスク項目はデフォルトで未選択のまま、クリーンアップは {trash} への移動のみ行います。',
+  'hero.ready.title': 'AI・開発スペースを一括診断',
+  'hero.ready.subtitle': 'AI クライアント・開発ツールキャッシュ・Skills & MCP・Git Worktrees を並列スキャン。高リスク項目は既定で未選択、{trash} への移動のみ行います。',
   'hero.ready.cta': 'スキャン開始',
+  'hero.ready.domainsAria': '一括診断の対象となる 4 つの領域',
+  'hero.ready.domain.clients': 'AI クライアント',
+  'hero.ready.domain.devCache': '開発ツールキャッシュ',
+  'hero.ready.domain.inventory': 'Skills & MCP',
+  'hero.ready.domain.worktrees': 'Git Worktrees',
   'hero.ready.highlightsAria': '主な機能',
   'hero.ready.highlight.clients': '数十種類の内蔵クライアントに対応',
   'hero.ready.highlight.tiers': '3 段階リスク自動分類',

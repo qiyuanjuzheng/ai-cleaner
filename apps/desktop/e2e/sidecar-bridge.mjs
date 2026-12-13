@@ -226,6 +226,17 @@ export async function startE2EBridge({ repoRoot, stressFileCount = 0, setupSandb
   const revealedPaths = [];
   let nextId = 1;
   let stderrLog = '';
+  let closing = false;
+
+  // Prevent late writes during sidecar teardown from surfacing as uncaught EPIPE errors.
+  child.stdin.on('error', () => {});
+
+  child.on('exit', () => {
+    for (const [, waiter] of pending) {
+      waiter.reject({ code: -32099, message: 'Sidecar exited before replying' });
+    }
+    pending.clear();
+  });
 
   child.stderr.on('data', (chunk) => {
     stderrLog += chunk.toString('utf8');
@@ -269,11 +280,32 @@ export async function startE2EBridge({ repoRoot, stressFileCount = 0, setupSandb
         data: { name: 'METHOD_NOT_ALLOWED' },
       });
     }
+    if (
+      (closing && method !== 'core.shutdown') ||
+      child.exitCode !== null ||
+      child.signalCode !== null ||
+      child.killed ||
+      child.stdin.destroyed ||
+      !child.stdin.writable
+    ) {
+      return Promise.reject({
+        code: -32099,
+        message: 'Sidecar is closing or has exited',
+      });
+    }
     const id = nextId++;
     const payload = JSON.stringify({ jsonrpc: '2.0', id, method, params });
     return new Promise((resolve, reject) => {
       pending.set(id, { resolve, reject });
-      child.stdin.write(`${payload}\n`);
+      child.stdin.write(`${payload}\n`, (err) => {
+        if (err) {
+          const waiter = pending.get(id);
+          if (waiter) {
+            pending.delete(id);
+            waiter.reject({ code: -32099, message: err.message });
+          }
+        }
+      });
     });
   }
 
@@ -403,6 +435,7 @@ export async function startE2EBridge({ repoRoot, stressFileCount = 0, setupSandb
   const baseUrl = `http://127.0.0.1:${address.port}`;
 
   async function close() {
+    closing = true;
     for (const res of sseClients) {
       try {
         res.end();

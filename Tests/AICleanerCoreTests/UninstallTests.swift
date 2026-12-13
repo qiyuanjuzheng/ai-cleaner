@@ -661,4 +661,46 @@ final class UninstallTests: XCTestCase {
         XCTAssertTrue(summary.trashed.isEmpty, "Cancelled recursive check must never trash the target")
         XCTAssertTrue(FileManager.default.fileExists(atPath: residueDir.path))
     }
+
+    func testUninstallPlannerExpandsWildcardRules() throws {
+        _ = try sandbox.createFile(relativeToHome: "Library/Caches/wildcard-demo-a/cache.bin", byteCount: 64)
+        _ = try sandbox.createFile(relativeToHome: "Library/Caches/wildcard-demo-b/cache.bin", byteCount: 128)
+        let rule = ScanRule(
+            id: "wildcard-cache",
+            displayName: "Wildcard Cache",
+            path: "Library/Caches/wildcard-demo-*",
+            category: .cache,
+            recommendation: .recommended,
+            explanation: "Wildcard cache",
+            includeInUninstall: true
+        )
+        let profile = AIClientProfile(
+            id: "wildcard-client",
+            name: "Wildcard Client",
+            symbolName: "sparkles",
+            accentToken: "default",
+            description: "Wildcard uninstall test",
+            protectedSummary: "",
+            rules: [rule]
+        )
+        let spec = ClientInstallSpec(
+            profileID: "wildcard-client",
+            apps: [],
+            packages: [],
+            binaries: [],
+            residues: [],
+            dataRoots: []
+        )
+        let planner = UninstallPlanner(
+            platform: platform,
+            safetyGuard: SafetyGuard(platform: platform),
+            profiles: [profile],
+            specs: ["wildcard-client": spec],
+            runner: PackageManagerRunner(platform: platform, searchDirectories: []),
+            processLister: FakeProcessLister()
+        )
+        let plan = try planner.plan(clientID: "wildcard-client", includeUserData: false, includeCredentials: false)
+        let names = Set(plan.entries.compactMap { $0.url?.lastPathComponent })
+        XCTAssertEqual(names, ["wildcard-demo-a", "wildcard-demo-b"])
+    }
 }

@@ -279,4 +279,95 @@ final class PlatformSafetyGuardTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(result.skippedProtectedCount, 1)
         #endif
     }
+
+    func testMacOSPlatformSafetyPolicyProtectsOwnUserDataDirectory() throws {
+        let fixture = try TestSandbox()
+        defer { fixture.cleanup() }
+        let ownDataDir = try fixture.createDirectory(relativeToHome: "Library/Application Support/AICleaner")
+        let ownHistoryFile = try fixture.createFile(
+            relativeToHome: "Library/Application Support/AICleaner/cleanup-history.json",
+            byteCount: 16
+        )
+        let platform = SandboxPlatformAdapter(
+            wrapping: HostPlatformAdapter.shared,
+            platform: .macos,
+            homeDirectory: fixture.homeURL,
+            userDataDirectory: ownDataDir
+        )
+        let guardrail = SafetyGuard(platform: platform)
+        XCTAssertFalse(guardrail.validateTarget(ownDataDir).isAllowed)
+        XCTAssertFalse(guardrail.validateUserOverrideTarget(ownHistoryFile).isAllowed)
+    }
+
+    func testSafetyGuardFailsClosedOnIdentityAccessDeniedError() throws {
+        struct AccessDeniedPlatform: PlatformAdapter {
+            let base: SandboxPlatformAdapter
+            let deniedName: String
+
+            var platform: PlatformKind { base.platform }
+            var homeDirectory: URL { base.homeDirectory }
+            var currentPrincipal: Principal { base.currentPrincipal }
+            var selfIdentifiers: [String] { base.selfIdentifiers }
+            var pathsAreCaseInsensitive: Bool { base.pathsAreCaseInsensitive }
+            var protectedUserDirectories: [URL] { base.protectedUserDirectories }
+            var currentExecutableURL: URL? { base.currentExecutableURL }
+            var startupVolumeURL: URL { base.startupVolumeURL }
+
+            func resolve(_ placeholder: PathPlaceholder) -> URL? { base.resolve(placeholder) }
+            func userDataDirectory() -> URL { base.userDataDirectory() }
+            func temporaryRoots() -> TemporaryRoots { base.temporaryRoots() }
+            func diskCapacity(for url: URL) -> DiskCapacity? { base.diskCapacity(for: url) }
+            func contentsOfDirectory(at url: URL) throws -> [URL] { try base.contentsOfDirectory(at: url) }
+            func environmentVariable(_ name: String) -> String? { base.environmentVariable(name) }
+            func hasActiveFileLock(at url: URL) -> Bool { base.hasActiveFileLock(at: url) }
+            func resolveSymlinks(at url: URL) -> URL { base.resolveSymlinks(at: url) }
+            func readLink(at url: URL) -> String? { base.readLink(at: url) }
+            func volumeIsCaseSensitive(at url: URL) -> Bool { base.volumeIsCaseSensitive(at: url) }
+            func moveToTrash(_ url: URL) throws -> TrashOutcome { try base.moveToTrash(url) }
+
+            func identity(at url: URL) throws -> FileIdentity {
+                if url.lastPathComponent == deniedName {
+                    throw PlatformFileError.accessDenied(url.path)
+                }
+                return try base.identity(at: url)
+            }
+        }
+
+        let fixture = try TestSandbox()
+        defer { fixture.cleanup() }
+        let deniedFile = try fixture.createFile(relativeToHome: "Library/Caches/demo/denied.log", byteCount: 8)
+        let base = SandboxPlatformAdapter(
+            wrapping: HostPlatformAdapter.shared,
+            platform: .macos,
+            homeDirectory: fixture.homeURL
+        )
+        let guardrail = SafetyGuard(platform: AccessDeniedPlatform(base: base, deniedName: "denied.log"))
+        XCTAssertFalse(guardrail.validateTarget(deniedFile).isAllowed)
+        XCTAssertFalse(guardrail.validateTargetRecursively(deniedFile).isAllowed)
+        XCTAssertFalse(guardrail.validateUninstallTarget(deniedFile).isAllowed)
+    }
+
+    func testRootIdentityChangeReasonAllowsDescendantMutationButBlocksRootReplacement() throws {
+        let fixture = try TestSandbox()
+        defer { fixture.cleanup() }
+        let activeDir = try fixture.createDirectory(relativeToHome: "active-session")
+        _ = try fixture.createFile(relativeToHome: "active-session/a.log", byteCount: 16)
+        let platform = SandboxPlatformAdapter(
+            wrapping: HostPlatformAdapter.shared,
+            homeDirectory: fixture.homeURL
+        )
+
+        let snapshot = try XCTUnwrap(FileCleanupSnapshot.capture(at: activeDir, platform: platform))
+
+        // Mutating descendants must NOT fail rootIdentityChangeReason.
+        _ = try fixture.createFile(relativeToHome: "active-session/b.log", byteCount: 32)
+        XCTAssertNil(snapshot.rootIdentityChangeReason(at: activeDir, platform: platform))
+
+        // Replacing the root directory itself MUST be blocked.
+        let backup = fixture.homeURL.appendingPathComponent("active-session-old", isDirectory: true)
+        try FileManager.default.moveItem(at: activeDir, to: backup)
+        _ = try fixture.createDirectory(relativeToHome: "active-session")
+        let replaced = snapshot.rootIdentityChangeReason(at: activeDir, platform: platform)
+        XCTAssertEqual(replaced?.localized.key, "core.cleanup.itemReplaced")
+    }
 }

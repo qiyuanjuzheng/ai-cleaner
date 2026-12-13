@@ -230,13 +230,14 @@ public struct FileCleanupSnapshot: Hashable, Sendable {
         at url: URL,
         platform: any PlatformAdapter
     ) -> (reason: String, localized: LocalizedMessage)? {
-        guard let current = Self.capture(at: url, platform: platform) else {
+        let normalizedURL = SafetyGuard.normalizeTempPath(url, platform: platform).standardizedFileURL
+        guard let currentRoot = Entry(at: normalizedURL, platform: platform) else {
             return (
                 "无法重新验证条目的文件身份或修改时间，请重新扫描",
                 LocalizedMessage(key: "core.cleanup.snapshotReverifyFailed")
             )
         }
-        if current.root.identity != root.identity {
+        if currentRoot.identity != root.identity {
             return (
                 "条目已被替换，请重新扫描",
                 LocalizedMessage(key: "core.cleanup.itemReplaced")

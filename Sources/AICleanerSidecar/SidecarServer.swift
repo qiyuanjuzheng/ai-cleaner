@@ -132,7 +132,23 @@ actor SidecarServer {
     private var activeScanID: String?
     private var activeScanCancelFlag: CoreLock<Bool>?
     private var scanTask: Task<Void, Never>?
+    private var inFlightTasks: [UUID: Task<Void, Never>] = [:]
     private var session: Session?
+
+    private static let detachedMethods: Set<String> = [
+        "clients.list",
+        "trash.execute",
+        "uninstall.preview",
+        "uninstall.execute",
+        "plugins.setEnabled",
+        "plugins.reload",
+        "inventory.list",
+        "inventory.preview",
+        "inventory.execute",
+        "devCache.scan",
+        "devCache.preview",
+        "devCache.execute",
+    ]
     private var cachedQueries: [CachedQuery] = []
     private var reportRevision = 0
     private var selectionRevision = 0
@@ -219,6 +235,48 @@ actor SidecarServer {
         self.emit = emit
     }
 
+    /// Dispatches a JSON-RPC line in strict stdin FIFO order for fast requests while
+    /// detaching heavy I/O / subprocess methods so they never head-of-line block stdin.
+    func dispatch(_ line: String, onComplete: @escaping @Sendable () -> Void) async -> Bool {
+        let payload: RPCValue
+        do {
+            payload = try JSONDecoder().decode(RPCValue.self, from: Data(line.utf8))
+        } catch {
+            fail(RPCError(-32700, "Parse error"), id: .null)
+            onComplete()
+            return true
+        }
+        if let object = payload.object,
+           let method = object["method"]?.string,
+           Self.detachedMethods.contains(method) {
+            let taskID = UUID()
+            inFlightTasks[taskID] = Task { [weak self] in
+                defer { onComplete() }
+                guard let self else { return }
+                if let reply = await self.handle(payload) {
+                    self.emit(reply)
+                }
+                await self.clearInFlightTask(taskID)
+            }
+            return true
+        }
+        defer { onComplete() }
+        return await receivePayload(payload)
+    }
+
+    private func clearInFlightTask(_ id: UUID) {
+        inFlightTasks.removeValue(forKey: id)
+    }
+
+    func waitForInFlightTasks() async {
+        while !inFlightTasks.isEmpty {
+            let pending = Array(inFlightTasks.values)
+            for task in pending {
+                await task.value
+            }
+        }
+    }
+
     /// Returns false after the shutdown response has been written.
     func receive(_ line: String) async -> Bool {
         let payload: RPCValue
@@ -228,6 +286,10 @@ actor SidecarServer {
             fail(RPCError(-32700, "Parse error"), id: .null)
             return true
         }
+        return await receivePayload(payload)
+    }
+
+    private func receivePayload(_ payload: RPCValue) async -> Bool {
         if let batch = payload.array {
             guard !batch.isEmpty else {
                 fail(.invalidRequest, id: .null)
@@ -249,7 +311,7 @@ actor SidecarServer {
 
     func isIdle(now: ContinuousClock.Instant = .now) -> Bool {
         // The desktop still needs the completed report, selection, cleanup preview, inventory snapshot, and dev cache snapshot.
-        scanTask == nil && session == nil && inventorySnapshot == nil && inventoryPreview == nil && latestDevCacheSnapshot == nil && lastRequestAt.duration(to: now) >= Self.idleTimeout
+        scanTask == nil && inFlightTasks.isEmpty && session == nil && inventorySnapshot == nil && inventoryPreview == nil && latestDevCacheSnapshot == nil && lastRequestAt.duration(to: now) >= Self.idleTimeout
     }
 
     func stop() {
@@ -258,6 +320,10 @@ actor SidecarServer {
         activeScanCancelFlag = nil
         scanTask?.cancel()
         scanTask = nil
+        for task in inFlightTasks.values {
+            task.cancel()
+        }
+        inFlightTasks.removeAll()
     }
 
     private func handle(_ payload: RPCValue) async -> RPCValue? {
@@ -317,7 +383,10 @@ actor SidecarServer {
         case "report.summary": return RPCWire.summary(try requiredSession(params).report, platform: platform)
         case "clients.list":
             let scan = try requiredSession(params)
-            let statuses = uninstallPlanner.installStatuses()
+            let planner = uninstallPlanner
+            let statuses = await Task.detached(priority: .userInitiated) {
+                planner.installStatuses()
+            }.value
             return .object(["clients": .array(scan.report.clientSummaries.map { client in
                 RPCWire.client(client, installStatus: statuses[client.id])
             })])
@@ -347,9 +416,9 @@ actor SidecarServer {
             replaceSelection(selectedIDs.union([item.id]))
             return selectionResult(scan)
         case "trash.preview": return try makePreview(requiredSession(params))
-        case "trash.execute": return try executeTrash(params, scan: requiredSession(params))
-        case "uninstall.preview": return try previewUninstall(params)
-        case "uninstall.execute": return try executeUninstall(params)
+        case "trash.execute": return try await executeTrash(params, scan: requiredSession(params))
+        case "uninstall.preview": return try await previewUninstall(params)
+        case "uninstall.execute": return try await executeUninstall(params)
         case "history.list": return try .object(["records": .model(withStorage { try history.loadChecked() })])
         case "history.delete":
             let id = try requiredUUID("id", in: params)
@@ -380,10 +449,10 @@ actor SidecarServer {
             guard params.isEmpty else { throw RPCError.invalidParams }
             return pluginsListPayload()
         case "plugins.setEnabled":
-            return try setPluginEnabled(params)
+            return try await setPluginEnabled(params)
         case "plugins.reload":
             guard params.isEmpty else { throw RPCError.invalidParams }
-            reloadPluginCatalog()
+            await reloadPluginCatalogAsync()
             return pluginsListPayload()
         case "inventory.list":
             guard params.isEmpty else { throw RPCError.invalidParams }
@@ -391,9 +460,9 @@ actor SidecarServer {
         case "inventory.resolvePath":
             return try resolveInventoryPath(params)
         case "inventory.preview":
-            return try previewInventoryCleanup(params)
+            return try await previewInventoryCleanup(params)
         case "inventory.execute":
-            return try executeInventoryCleanup(params)
+            return try await executeInventoryCleanup(params)
         case "devCache.scan":
             return try await scanDevCaches(params)
         case "devCache.preview":
@@ -469,6 +538,30 @@ actor SidecarServer {
         [MulticaSessionActivityGuard.clientID: MulticaSessionActivityGuard(platform: platform)]
     }
 
+    private func reloadPluginCatalogAsync() async {
+        let safetyGuard = scanner.safetyGuard
+        let platform = self.platform
+        let settings = self.settings
+        let pluginLoader = self.pluginLoader
+        let (disabledBuiltInIDs, builtInProfiles, builtInInstallSpecs, catalog) = await Task.detached(priority: .userInitiated) {
+            let disabledBuiltInIDs = Set((try? settings.load().disabledBuiltInClientIds) ?? [])
+            let builtInProfiles = BuiltInClientRules.profiles(for: platform, safetyGuard: safetyGuard)
+            let builtInInstallSpecs = InstallRuleCatalog.specs(for: platform)
+            let catalog = pluginLoader.loadAndMerge(
+                builtInProfiles: builtInProfiles,
+                builtInInstallSpecs: builtInInstallSpecs
+            )
+            return (disabledBuiltInIDs, builtInProfiles, builtInInstallSpecs, catalog)
+        }.value
+        applyReloadedPluginCatalog(
+            safetyGuard: safetyGuard,
+            disabledBuiltInIDs: disabledBuiltInIDs,
+            builtInProfiles: builtInProfiles,
+            builtInInstallSpecs: builtInInstallSpecs,
+            catalog: catalog
+        )
+    }
+
     private func reloadPluginCatalog() {
         let safetyGuard = scanner.safetyGuard
         let disabledBuiltInIDs = Set((try? settings.load().disabledBuiltInClientIds) ?? [])
@@ -478,6 +571,22 @@ actor SidecarServer {
             builtInProfiles: builtInProfiles,
             builtInInstallSpecs: builtInInstallSpecs
         )
+        applyReloadedPluginCatalog(
+            safetyGuard: safetyGuard,
+            disabledBuiltInIDs: disabledBuiltInIDs,
+            builtInProfiles: builtInProfiles,
+            builtInInstallSpecs: builtInInstallSpecs,
+            catalog: catalog
+        )
+    }
+
+    private func applyReloadedPluginCatalog(
+        safetyGuard: SafetyGuard,
+        disabledBuiltInIDs: Set<String>,
+        builtInProfiles: [AIClientProfile],
+        builtInInstallSpecs: [String: ClientInstallSpec],
+        catalog: LoadedPluginCatalog
+    ) {
         let activeScanProfiles = catalog.mergedProfiles.filter { !disabledBuiltInIDs.contains($0.id) }
         pluginSnapshots = catalog.snapshots
         builtInClientStates = builtInProfiles.map { profile in
@@ -532,7 +641,7 @@ actor SidecarServer {
         }
     }
 
-    private func setPluginEnabled(_ params: [String: RPCValue]) throws -> RPCValue {
+    private func setPluginEnabled(_ params: [String: RPCValue]) async throws -> RPCValue {
         guard Set(params.keys) == ["id", "enabled"] else { throw RPCError.invalidParams }
         let id = try requiredString("id", in: params)
         guard let enabled = params["enabled"]?.bool else { throw RPCError.invalidParams }
@@ -540,20 +649,34 @@ actor SidecarServer {
             throw RPCError.invalidParams
         }
         if pluginSnapshots.contains(where: { $0.id == id }) {
-            try withStorage {
-                _ = try pluginStore.setEnabled(pluginID: id, enabled: enabled)
+            let store = pluginStore
+            do {
+                _ = try await Task.detached(priority: .userInitiated) {
+                    try store.setEnabled(pluginID: id, enabled: enabled)
+                }.value
+            } catch let error as RPCError {
+                throw error
+            } catch {
+                throw RPCError.storage(error)
             }
-            reloadPluginCatalog()
+            await reloadPluginCatalogAsync()
             guard let updated = pluginSnapshots.first(where: { $0.id == id }) else {
                 throw RPCError.invalidParams
             }
             return .object(["plugin": RPCWire.plugin(updated)])
         }
         if builtInClientStates.contains(where: { $0.profile.id == id }) {
-            try withStorage {
-                _ = try settings.setBuiltInClientEnabled(clientID: id, enabled: enabled)
+            let settings = self.settings
+            do {
+                _ = try await Task.detached(priority: .userInitiated) {
+                    try settings.setBuiltInClientEnabled(clientID: id, enabled: enabled)
+                }.value
+            } catch let error as RPCError {
+                throw error
+            } catch {
+                throw RPCError.storage(error)
             }
-            reloadPluginCatalog()
+            await reloadPluginCatalogAsync()
             guard let updated = builtInClientStates.first(where: { $0.profile.id == id }) else {
                 throw RPCError.invalidParams
             }
@@ -958,7 +1081,7 @@ actor SidecarServer {
                         "items": .array(summary.items.map { RPCWire.item($0, selected: selectedIDs) })])
     }
 
-    private func executeTrash(_ params: [String: RPCValue], scan: Session) throws -> RPCValue {
+    private func executeTrash(_ params: [String: RPCValue], scan: Session) async throws -> RPCValue {
         let token = try requiredString("confirmationToken", in: params)
         guard let preview, preview.token == token, preview.scanID == scan.id,
               preview.reportRevision == reportRevision, preview.selectionRevision == selectionRevision else {
@@ -982,14 +1105,23 @@ actor SidecarServer {
         }
 
         self.preview = nil
-        let result = cleaner.trash(items: preview.summary.items, allowNotRecommendedOverride: acknowledged,
-                                   projectCatalog: scan.catalog, projectSpaceIndex: scan.rawReport.projectSpaceIndex,
-                                   projectProtectionStore: projectProtection,
-                                   verifyProjectSelection: true, scannedSnapshots: scan.snapshots,
-                                   excludedItemStore: exclusions)
-        if !result.trashedItems.isEmpty {
-            let report = scan.rawReport.removing(trashedRecords: result.trashedItems)
-            refreshSession(scan, report: report, protectedPaths: protectedPaths,
+        let cleaner = self.cleaner
+        let projectProtection = self.projectProtection
+        let exclusions = self.exclusions
+        let itemsToTrash = preview.summary.items
+        let scanCatalog = scan.catalog
+        let scanSpaceIndex = scan.rawReport.projectSpaceIndex
+        let scanSnapshots = scan.snapshots
+        let result = await Task.detached(priority: .userInitiated) {
+            cleaner.trash(items: itemsToTrash, allowNotRecommendedOverride: acknowledged,
+                          projectCatalog: scanCatalog, projectSpaceIndex: scanSpaceIndex,
+                          projectProtectionStore: projectProtection,
+                          verifyProjectSelection: true, scannedSnapshots: scanSnapshots,
+                          excludedItemStore: exclusions)
+        }.value
+        if !result.trashedItems.isEmpty, let activeScan = session, activeScan.id == scan.id {
+            let report = activeScan.rawReport.removing(trashedRecords: result.trashedItems)
+            refreshSession(activeScan, report: report, protectedPaths: protectedPaths,
                            protectedProjectSpaces: protectedProjectSpaces, excludedItems: excludedItems)
         }
         var reply: [String: RPCValue] = ["result": RPCWire.cleanup(result), "reportRevision": .count(reportRevision)]
@@ -997,17 +1129,20 @@ actor SidecarServer {
         return .object(reply)
     }
 
-    private func previewUninstall(_ params: [String: RPCValue]) throws -> RPCValue {
+    private func previewUninstall(_ params: [String: RPCValue]) async throws -> RPCValue {
         let clientID = try requiredString("clientId", in: params)
         let includeUserData = try optionalBool("includeUserData", in: params) ?? false
         let includeCredentials = try optionalBool("includeCredentials", in: params) ?? false
+        let planner = uninstallPlanner
         let plan: UninstallPlan
         do {
-            plan = try uninstallPlanner.plan(
-                clientID: clientID,
-                includeUserData: includeUserData,
-                includeCredentials: includeCredentials
-            )
+            plan = try await Task.detached(priority: .userInitiated) {
+                try planner.plan(
+                    clientID: clientID,
+                    includeUserData: includeUserData,
+                    includeCredentials: includeCredentials
+                )
+            }.value
         } catch UninstallError.unknownClient {
             throw RPCError.invalidParams
         }
@@ -1026,7 +1161,7 @@ actor SidecarServer {
         ])
     }
 
-    private func executeUninstall(_ params: [String: RPCValue]) throws -> RPCValue {
+    private func executeUninstall(_ params: [String: RPCValue]) async throws -> RPCValue {
         let token = try requiredString("confirmationToken", in: params)
         guard let current = uninstallPreview, current.token == token else {
             throw RPCError.invalidConfirmation
@@ -1036,12 +1171,16 @@ actor SidecarServer {
             throw RPCError.riskConfirmation
         }
         uninstallPreview = nil
-        let result = uninstallExecutor.execute(plan: current.plan)
+        let executor = uninstallExecutor
+        let plan = current.plan
+        let result = await Task.detached(priority: .userInitiated) {
+            executor.execute(plan: plan)
+        }.value
         let cleanupResult = result.asCleanupResult()
         if let scan = session, !cleanupResult.trashedItems.isEmpty {
             let protectedPaths = (try? withStorage { try projectProtection.load() }) ?? scan.protectedPaths
             let protectedProjectSpaces = (try? withStorage { try projectProtection.loadProjectSpaces() }) ?? scan.protectedProjectSpaces
-            let excludedItems = (try? withStorage { try exclusions.loadChecked() }) ?? []
+            let excludedItems = (try? withStorage { try exclusions.loadChecked() }) ?? scan.excludedItems
             let report = scan.rawReport.removing(trashedRecords: cleanupResult.trashedItems)
             refreshSession(scan, report: report, protectedPaths: protectedPaths,
                            protectedProjectSpaces: protectedProjectSpaces, excludedItems: excludedItems)
@@ -1438,7 +1577,7 @@ actor SidecarServer {
         return .object(["path": .string(path)])
     }
 
-    private func previewInventoryCleanup(_ params: [String: RPCValue]) throws -> RPCValue {
+    private func previewInventoryCleanup(_ params: [String: RPCValue]) async throws -> RPCValue {
         guard Set(params.keys) == ["entryIds"] else { throw RPCError.invalidParams }
         guard case .array(let rawIDs) = params["entryIds"] else { throw RPCError.invalidParams }
         let entryIDs = rawIDs.compactMap { value -> String? in
@@ -1450,9 +1589,14 @@ actor SidecarServer {
         let sources = inventorySources
         let prepared: PreparedInventoryCleanup
         do {
-            prepared = try cleaner.preview(entryIDs: entryIDs, snapshot: snapshot, sources: sources)
+            prepared = try await Task.detached(priority: .userInitiated) {
+                try cleaner.preview(entryIDs: entryIDs, snapshot: snapshot, sources: sources)
+            }.value
         } catch InventoryCleanerError.invalidEntryIDs {
             throw RPCError.invalidParams
+        }
+        guard inventorySnapshot?.revision == snapshot.revision else {
+            throw RPCError.invalidConfirmation
         }
         inventoryPreview = InventoryPreview(token: prepared.token, prepared: prepared, sources: sources, cleaner: cleaner)
         return .object([
@@ -1463,7 +1607,7 @@ actor SidecarServer {
         ])
     }
 
-    private func executeInventoryCleanup(_ params: [String: RPCValue]) throws -> RPCValue {
+    private func executeInventoryCleanup(_ params: [String: RPCValue]) async throws -> RPCValue {
         guard Set(params.keys) == ["token"] else { throw RPCError.invalidParams }
         let token = try requiredString("token", in: params)
         guard let current = inventoryPreview, current.token == token,
@@ -1474,7 +1618,9 @@ actor SidecarServer {
 
         let result: CleanupResult
         do {
-            result = try current.cleaner.execute(current.prepared, snapshot: snapshot, sources: current.sources)
+            result = try await Task.detached(priority: .userInitiated) {
+                try current.cleaner.execute(current.prepared, snapshot: snapshot, sources: current.sources)
+            }.value
         } catch InventoryCleanerError.premiseFailed(let reason, let message) {
             throw RPCError(
                 RPCError.invalidConfirmation.code,

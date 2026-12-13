@@ -53,7 +53,7 @@ struct PlatformSafetyPolicy: Sendable {
         var containerRoots: [URL] = []
         switch kind {
         case .macos:
-            break
+            sensitive.append(platform.userDataDirectory())
         case .windows:
             sensitive = directories(Self.windowsUserFolders, under: home)
             sensitive += platform.protectedUserDirectories
@@ -137,7 +137,6 @@ struct PlatformSafetyPolicy: Sendable {
         allowClientDataOverride: Bool = false,
         allowUninstallClientRoots: Bool = false
     ) -> (reason: String, localized: LocalizedMessage)? {
-        if kind == .macos { return nil }
         let key = kind == .windows ? path.lowercased() : path
         if alwaysBlockedExactRoots.contains(key) || protectedSubtrees.contains(where: { isWithin(key, root: $0) }) {
             return (

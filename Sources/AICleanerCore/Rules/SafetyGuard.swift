@@ -312,10 +312,16 @@ public struct SafetyGuard: Sendable {
             return validateSkillCopyTarget(url)
         }
 
-        let identity = try? platform.identity(at: url)
-        if let identity {
-            let inspection = validateNode(at: url, identity: identity)
+        let identity: FileIdentity?
+        switch inspectIdentityForSafety(at: url) {
+        case .found(let info):
+            identity = info
+            let inspection = validateNode(at: url, identity: info)
             guard inspection.isAllowed else { return inspection }
+        case .missing:
+            identity = nil
+        case .blocked(let decision):
+            return decision
         }
 
         let isLinkOrReparse = identity?.kind.isLinkOrReparsePoint ?? false
@@ -607,7 +613,15 @@ public struct SafetyGuard: Sendable {
         }
         let baseDecision = validateTarget(url, allowUserOverride: allowUserOverride, safetyProfile: safetyProfile)
         guard baseDecision.isAllowed else { return baseDecision }
-        guard let rootIdentity = try? platform.identity(at: url) else { return .allowed }
+        let rootIdentity: FileIdentity
+        switch inspectIdentityForSafety(at: url) {
+        case .found(let info):
+            rootIdentity = info
+        case .missing:
+            return .allowed
+        case .blocked(let decision):
+            return decision
+        }
         observeEntry?(rootIdentity, true)
 
         let lockCutoff = tempLockPolicy.map { Date().addingTimeInterval(-Double($0.cooldownHours) * 3600) }
@@ -664,9 +678,34 @@ public struct SafetyGuard: Sendable {
     }
 
     func isNestedMount(_ identity: FileIdentity, in root: FileIdentity, safetyProfile: RuleSafetyProfile) -> Bool {
-        identity.kind == .directory
-            && (platform.platform == .linux || safetyProfile == .repoWorktree || safetyProfile == .devCache)
-            && identity.volumeID != root.volumeID
+        identity.kind == .directory && identity.volumeID != root.volumeID
+    }
+
+    private enum IdentityInspection {
+        case found(FileIdentity)
+        case missing
+        case blocked(SafetyDecision)
+    }
+
+    private func inspectIdentityForSafety(at url: URL) -> IdentityInspection {
+        do {
+            return .found(try platform.identity(at: url))
+        } catch let error as PlatformFileError {
+            if case .notFound = error {
+                return .missing
+            }
+            return .blocked(.blocked(
+                "无法检查条目权限或文件信息：\(url.lastPathComponent)",
+                key: "safety.cannotInspectDirEntry",
+                params: ["name": .string(url.lastPathComponent)]
+            ))
+        } catch {
+            return .blocked(.blocked(
+                "无法检查条目权限或文件信息：\(url.lastPathComponent)",
+                key: "safety.cannotInspectDirEntry",
+                params: ["name": .string(url.lastPathComponent)]
+            ))
+        }
     }
 
     /// Shared by scan-time inspection and live cleanup using the identity from the current walk.
@@ -1337,11 +1376,18 @@ extension SafetyGuard {
             }
         }
 
-        guard let identity = try? platform.identity(at: url) else { return .allowed }
-        return Self.validateSpecialNode(identity: identity, url: url)
+        switch inspectIdentityForSafety(at: url) {
+        case .found(let identity):
+            return Self.validateSpecialNode(identity: identity, url: url)
+        case .missing:
+            return .allowed
+        case .blocked(let decision):
+            return decision
+        }
     }
 
-    /// 移入前复核目标及目录后代：绝不进入符号链接或重解析点，后代中出现系统凭据目录（`.ssh` 等）即拒绝。
+    /// 移入前复核目标及目录后代：绝不进入符号链接或重解析点，后代中出现系统凭据目录（`.ssh` 等）、
+    /// 特殊节点或跨卷嵌套挂载点即拒绝。
     /// 与普通清理不同，客户端自身的凭据与主库属于用户显式勾选的卸载内容，不在此拦截。
     public func validateUninstallTargetRecursively(
         _ url: URL,
@@ -1349,8 +1395,15 @@ extension SafetyGuard {
     ) -> SafetyDecision {
         let base = validateUninstallTarget(url)
         guard base.isAllowed else { return base }
-        guard let rootIdentity = try? platform.identity(at: url), rootIdentity.kind == .directory else {
+        let rootIdentity: FileIdentity
+        switch inspectIdentityForSafety(at: url) {
+        case .found(let info):
+            guard info.kind == .directory else { return .allowed }
+            rootIdentity = info
+        case .missing:
             return .allowed
+        case .blocked(let decision):
+            return decision
         }
         var stack: [URL] = [url]
         while let directory = stack.popLast() {
@@ -1370,6 +1423,11 @@ extension SafetyGuard {
                 }
                 guard let identity = try? platform.identity(at: child) else {
                     return .blocked("无法检查目录内的条目：\(child.lastPathComponent)", key: "safety.cannotInspectDirEntry", params: ["name": .string(child.lastPathComponent)])
+                }
+                let specialCheck = Self.validateSpecialNode(identity: identity, url: child)
+                guard specialCheck.isAllowed else { return specialCheck }
+                if identity.kind == .directory && identity.volumeID != rootIdentity.volumeID {
+                    return .blocked("跳过跨文件系统或嵌套挂载目录", key: "safety.nestedMount")
                 }
                 if platform.platform == .windows, identity.kind.isLinkOrReparsePoint {
                     return .blocked("Windows 符号链接或重解析点受保护", key: "safety.windows.reparseProtected")

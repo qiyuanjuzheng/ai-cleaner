@@ -165,11 +165,23 @@ pub struct ProjectSpaceHint {
     #[serde(rename = "type")]
     pub kind: ProjectSpaceHintKind,
     pub component: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::utilities::deserialize_non_null_option"
+    )]
     pub bare_repository_component: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::utilities::deserialize_non_null_option"
+    )]
     pub container_depth: Option<usize>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::utilities::deserialize_non_null_option"
+    )]
     pub strip_trailing_hex_hash: Option<bool>,
 }
 
@@ -320,15 +332,35 @@ pub struct IndexedFileRule {
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionMetadataRule {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::utilities::deserialize_non_null_option"
+    )]
     pub artifact: Option<SessionArtifactKind>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::utilities::deserialize_non_null_option"
+    )]
     pub directory: Option<SessionDirectoryKind>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::utilities::deserialize_non_null_option"
+    )]
     pub indexed_file: Option<IndexedFileRule>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::utilities::deserialize_non_null_option"
+    )]
     pub directory_adapter: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::utilities::deserialize_non_null_option"
+    )]
     pub artifact_adapter: Option<String>,
 }
 

@@ -6,7 +6,8 @@ use crate::models::{CleanableItem, CleanupRecommendation, TrashedItemRecord};
 use crate::platform::{FileTimestamp, HostPlatformAdapter, PlatformAdapter, PlatformPath};
 use crate::rules::{AIClientProfile, ProfileKind};
 use crate::safety::SafetyGuard;
-use crate::storage::ExcludedItemMatcher;
+use crate::scan::project::{ProjectLocationMatcher, ProjectSessionCatalog, ProjectSpaceIndex};
+use crate::storage::{ExcludedItemMatcher, ExcludedItemRecord};
 use crate::utilities::CoreTextCompare;
 
 /// 单个 AI 客户端（或系统临时目录分组）的扫描汇总结果（1:1 port of Swift `ClientScanSummary`）
@@ -89,6 +90,7 @@ pub struct ScanReport {
     pub scanned_at: FileTimestamp,
     pub client_summaries: Vec<ClientScanSummary>,
     pub project_items: Vec<CleanableItem>,
+    pub project_space_index: ProjectSpaceIndex,
     pub total_built_in_profiles_count: usize,
     pub detected_built_in_clients_count: usize,
     pub skipped_protected_count: usize,
@@ -148,6 +150,7 @@ impl ScanReport {
             scanned_at,
             client_summaries,
             project_items,
+            project_space_index: ProjectSpaceIndex::empty(),
             total_built_in_profiles_count,
             detected_built_in_clients_count,
             skipped_protected_count,
@@ -161,6 +164,11 @@ impl ScanReport {
             total_review_suggested_count: rev_count,
             total_protected_item_count: pro_count,
         }
+    }
+
+    pub fn with_project_space_index(mut self, project_space_index: ProjectSpaceIndex) -> Self {
+        self.project_space_index = project_space_index;
+        self
     }
 
     pub fn all_items(&self) -> Vec<CleanableItem> {
@@ -189,6 +197,114 @@ impl ScanReport {
             return self.clone();
         }
         self.rebuilding(None, |item| !matcher.blocks_cleanup(&item.path, item.is_directory))
+    }
+
+    pub fn filtering_excluded_records(
+        &self,
+        excluded_items: &[ExcludedItemRecord],
+        catalog: Option<&ProjectSessionCatalog>,
+        platform: Option<&dyn PlatformAdapter>,
+    ) -> Self {
+        let paths = ExcludedItemMatcher::from_records(
+            excluded_items,
+            platform.map(|p| p.paths_are_case_insensitive()),
+        );
+        let mut clients_by_workspace: HashMap<String, HashSet<String>> = HashMap::new();
+        for record in excluded_items {
+            if record.is_project == Some(true) {
+                clients_by_workspace
+                    .entry(record.normalized_path.clone())
+                    .or_default()
+                    .insert(record.client_id.clone());
+            }
+        }
+        if clients_by_workspace.is_empty() {
+            return self.filtering_excluding(&paths);
+        }
+
+        let owned_catalog;
+        let catalog_ref = match catalog {
+            Some(c) => c,
+            None => {
+                owned_catalog = ProjectSessionCatalog::from_items(&self.project_items);
+                &owned_catalog
+            }
+        };
+
+        let mut sessions: Vec<&CleanableItem> = Vec::new();
+        for project in &catalog_ref.projects {
+            if let Some(ws) = project.id.workspace_path() {
+                if let Some(client_ids) = clients_by_workspace.get(ws) {
+                    for session in &project.sessions {
+                        if client_ids.contains(&session.client_id) {
+                            sessions.push(session);
+                        }
+                    }
+                }
+            }
+        }
+        if sessions.is_empty() {
+            return self.filtering_excluding(&paths);
+        }
+
+        let excluded_ids: HashSet<&str> = sessions.iter().map(|s| s.id.as_str()).collect();
+        let session_paths: Vec<std::path::PathBuf> =
+            sessions.iter().map(|s| s.path.clone()).collect();
+        let locations = ProjectLocationMatcher::new(&session_paths, platform, &[], HashSet::new());
+
+        self.rebuilding(None, |item| {
+            !excluded_ids.contains(item.id.as_str())
+                && !paths.blocks_cleanup(&item.path, item.is_directory)
+                && !(item.is_directory && locations.contains_at_or_below(&item.path, platform))
+        })
+    }
+
+    pub fn applying_project_protection(
+        &self,
+        protection: &ProjectLocationMatcher,
+        platform: Option<&dyn PlatformAdapter>,
+    ) -> Self {
+        let summaries: Vec<ClientScanSummary> = self
+            .client_summaries
+            .iter()
+            .map(|summary| {
+                let mut cleanable = Vec::new();
+                let mut locked: Vec<CleanableItem> = summary
+                    .protected_items
+                    .iter()
+                    .map(|item| {
+                        if protection.blocks(item, platform) {
+                            item.applying_project_protection()
+                        } else {
+                            item.clone()
+                        }
+                    })
+                    .collect();
+                for item in &summary.items {
+                    if protection.blocks(item, platform) {
+                        locked.push(item.applying_project_protection());
+                    } else {
+                        cleanable.push(item.clone());
+                    }
+                }
+                ClientScanSummary::new(
+                    summary.profile.clone(),
+                    cleanable,
+                    locked,
+                    summary.skipped_protected_count,
+                )
+            })
+            .collect();
+
+        Self::new(
+            self.scanned_at,
+            summaries,
+            self.total_built_in_profiles_count,
+            self.detected_built_in_clients_count,
+            self.skipped_protected_count,
+            Some(self.project_items.clone()),
+        )
+        .with_project_space_index(self.project_space_index.clone())
     }
 
     pub fn removing_trashed_items(&self, trashed_items: &[CleanableItem]) -> Self {
@@ -267,6 +383,7 @@ impl ScanReport {
             self.skipped_protected_count,
             remaining_project_items.or_else(|| Some(self.project_items.clone())),
         )
+        .with_project_space_index(self.project_space_index.clone())
     }
 
     pub fn compare_built_in_summaries(

@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::models::{CleanableItem, CleanupRecommendation, ScanCategory};
 use crate::platform::{FileTimestamp, PlatformPath};
+use crate::scan::project::{ProjectSessionCatalog, SessionProjectID};
 use crate::utilities::CoreTextCompare;
 
 pub const REPO_WORKTREE_BADGE_KEY: &str = "repoWorktree";
@@ -258,4 +259,65 @@ pub enum ScanItemGroupBy {
     #[default]
     Recommendation,
     Project,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScanItemProjectBucketSection {
+    pub project: SessionProjectID,
+    pub items: Vec<CleanableItem>,
+    pub total_bytes: i64,
+    pub bulk_selectable_count: usize,
+    pub individual_only_count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScanItemProjectBuckets {
+    pub sections: Vec<ScanItemProjectBucketSection>,
+}
+
+impl ScanItemProjectBuckets {
+    /// Groups items by resolved project identity in order of first appearance under the current sort,
+    /// placing `Unidentified` last while preserving each item's relative order within its project group.
+    pub fn from_items(items: &[CleanableItem], catalog: &ProjectSessionCatalog) -> Self {
+        let mut order: Vec<SessionProjectID> = Vec::new();
+        let mut groups: HashMap<SessionProjectID, (Vec<CleanableItem>, i64, usize, usize)> =
+            HashMap::new();
+
+        for item in items {
+            let project = catalog.project_id_for(item);
+            if project != SessionProjectID::Unidentified && !groups.contains_key(&project) {
+                order.push(project.clone());
+            }
+            let entry = groups
+                .entry(project)
+                .or_insert_with(|| (Vec::new(), 0, 0, 0));
+            entry.0.push(item.clone());
+            entry.1 += item.size_bytes;
+            if item.is_bulk_selectable() {
+                entry.2 += 1;
+            } else if item.is_cleanable() && item.requires_individual_selection {
+                entry.3 += 1;
+            }
+        }
+        if groups.contains_key(&SessionProjectID::Unidentified) {
+            order.push(SessionProjectID::Unidentified);
+        }
+
+        let sections = order
+            .into_iter()
+            .filter_map(|project| {
+                let (bucket_items, total_bytes, bulk_selectable_count, individual_only_count) =
+                    groups.remove(&project)?;
+                Some(ScanItemProjectBucketSection {
+                    project,
+                    items: bucket_items,
+                    total_bytes,
+                    bulk_selectable_count,
+                    individual_only_count,
+                })
+            })
+            .collect();
+
+        Self { sections }
+    }
 }

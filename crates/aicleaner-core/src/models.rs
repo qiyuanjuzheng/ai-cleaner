@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::platform::{FileTimestamp, PlatformPath};
+use crate::platform::{FileTimestamp, PlatformAdapter, PlatformPath};
 use crate::safety::{FileCleanupSnapshot, TempLockPolicy};
 
 /// Structured additive localization payload mirroring Swift `LocalizedMessage`.
@@ -167,6 +167,28 @@ impl SessionProjectEvidence {
             Self::Reported(p) | Self::ExactIndex(p) => Some(p.as_str()),
             Self::Conflict => None,
         }
+    }
+
+    pub fn merging(first: Option<&Self>, second: Option<&Self>) -> Option<Self> {
+        match (first, second) {
+            (None, None) => None,
+            (Some(a), None) => Some(a.clone()),
+            (None, Some(b)) => Some(b.clone()),
+            (Some(a), Some(b)) => {
+                if a.path().is_some() && a.path() == b.path() {
+                    Some(a.clone())
+                } else {
+                    Some(Self::Conflict)
+                }
+            }
+        }
+    }
+
+    pub fn workspace_path(
+        raw: Option<&str>,
+        platform: Option<&dyn PlatformAdapter>,
+    ) -> Option<String> {
+        PlatformPath::normalize_workspace_path(raw, platform)
     }
 }
 

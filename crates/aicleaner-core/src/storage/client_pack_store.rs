@@ -47,9 +47,17 @@ pub enum McpConfigFormat {
 pub struct DeclaredInventorySource {
     pub kind: InventorySourceKind,
     pub path: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::utilities::deserialize_non_null_option"
+    )]
     pub format: Option<McpConfigFormat>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::utilities::deserialize_non_null_option"
+    )]
     pub servers: Option<Vec<String>>,
 }
 

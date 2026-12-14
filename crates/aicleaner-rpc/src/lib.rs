@@ -2,6 +2,7 @@ pub mod error;
 mod handlers_plugins;
 mod handlers_scan;
 mod handlers_stores;
+mod handlers_uninstall;
 pub mod multica_guard;
 mod params;
 pub mod state;
@@ -302,6 +303,8 @@ impl RpcServer {
                 let scan = handlers_scan::required_session(&state, params)?;
                 handlers_scan::execute_trash(&mut state, params, &scan)
             }
+            "uninstall.preview" => handlers_uninstall::preview_uninstall(&mut state, params),
+            "uninstall.execute" => handlers_uninstall::execute_uninstall(&mut state, params),
             "history.list" => handlers_stores::history_list(&state),
             "history.delete" => handlers_stores::history_delete(&state, params),
             "history.clear" => handlers_stores::history_clear(&state),

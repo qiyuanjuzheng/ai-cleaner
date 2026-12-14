@@ -104,6 +104,8 @@ def normalize_value(
                 out[k] = "<TIMESTAMP>"
             elif k == "scanId" and isinstance(v, str):
                 out[k] = "<SCAN_ID>"
+            elif k == "confirmationToken" and isinstance(v, str):
+                out[k] = "<TOKEN>"
             else:
                 out[k] = normalize_value(v, sandbox_str=sandbox_str, scan_id=scan_id)
         return out
@@ -242,6 +244,7 @@ def run_profile(
                     (111, "settings.set", lambda _: {"themeId": "kiroween", "language": "en"}),
                     (112, "settings.get", lambda _: {}),
                     (113, "plugins.reload", lambda _: {}),
+                    (114, "uninstall.preview", lambda _: {"clientId": "cursor", "includeUserData": False}),
                 ]:
                     swift_proc.send_rpc(req_id, method, make_params(s_scan_id))
                     rust_proc.send_rpc(req_id, method, make_params(r_scan_id))

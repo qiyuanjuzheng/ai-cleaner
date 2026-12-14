@@ -87,6 +87,7 @@ pub fn start_scan(
     state.cached_queries.clear();
     state.replace_selection(HashSet::new());
     state.preview = None;
+    state.uninstall_preview = None;
 
     let state_bg = Arc::clone(state_arc);
     let emit_bg = Arc::clone(emit);
@@ -252,27 +253,15 @@ pub fn report_summary(state: &ServerState, params: &Map<String, Value>) -> Resul
 
 pub fn clients_list(state: &ServerState, params: &Map<String, Value>) -> Result<Value, RpcError> {
     let scan = required_session(state, params)?;
+    let statuses = state.uninstall_planner.install_statuses();
     let clients: Vec<Value> = scan
         .report
         .client_summaries
         .iter()
         .map(|client| {
-            let install_status = state
-                .merged_install_specs
+            let install_status = statuses
                 .get(client.id())
-                .map(|spec| {
-                    // Cheap local artifact existence check; full package manager & process
-                    // detection is wired in Phase 3 via `UninstallPlanner`.
-                    let installed = spec
-                        .apps
-                        .iter()
-                        .any(|app| app.paths.iter().any(|p| state.platform.identity(p).is_ok()))
-                        || spec
-                            .binaries
-                            .iter()
-                            .any(|bin| bin.paths.iter().any(|p| state.platform.identity(p).is_ok()));
-                    (installed, false)
-                });
+                .map(|s| (s.installed, s.running));
             wire::client(client, install_status)
         })
         .collect();

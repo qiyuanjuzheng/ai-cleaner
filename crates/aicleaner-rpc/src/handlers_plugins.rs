@@ -6,7 +6,7 @@ use serde_json::{json, Map, Value};
 use aicleaner_core::rules::{AIClientProfile, BuiltInClientRules};
 use aicleaner_core::scan::ScanEngine;
 use aicleaner_core::storage::ClientPackValidation;
-use aicleaner_core::uninstall::InstallRuleCatalog;
+use aicleaner_core::uninstall::{InstallRuleCatalog, UninstallPlanner};
 
 use crate::error::RpcError;
 use crate::params::required_string;
@@ -51,7 +51,7 @@ pub fn reload_plugin_catalog(state: &mut ServerState) {
         .collect();
 
     state.plugin_snapshots = catalog.snapshots;
-    state.merged_install_specs = catalog.merged_install_specs;
+    state.merged_install_specs = catalog.merged_install_specs.clone();
     state.built_in_client_states = built_in_profiles
         .into_iter()
         .map(|profile| {
@@ -70,11 +70,22 @@ pub fn reload_plugin_catalog(state: &mut ServerState) {
             Arc::clone(&state.platform),
             Some(state.platform.home_directory()),
             Some(active_scan_profiles),
-            Some(safety_guard),
+            Some(safety_guard.clone()),
         );
         engine.session_activity_guards = built_in_session_activity_guards(&state.platform);
         state.scanner = Arc::new(engine);
     }
+
+    state.uninstall_planner = UninstallPlanner::new(
+        Arc::clone(&state.platform),
+        Some(safety_guard),
+        Some(catalog.merged_profiles),
+        Some(catalog.merged_install_specs),
+        None,
+        None,
+        Some(state.project_protection.clone()),
+    );
+    state.uninstall_preview = None;
 }
 
 pub fn set_plugin_enabled(

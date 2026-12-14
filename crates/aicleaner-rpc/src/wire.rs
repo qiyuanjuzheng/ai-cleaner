@@ -11,6 +11,9 @@ use aicleaner_core::platform::{FileTimestamp, PlatformAdapter, PlatformPath};
 use aicleaner_core::storage::{
     DroppedPluginRule, InstalledPluginSnapshot, PluginLocaleBundle, PluginLocaleRuleCopy,
 };
+use aicleaner_core::uninstall::{
+    UninstallBlocker, UninstallEntry, UninstallFailure, UninstallPlan, UninstallResult,
+};
 use aicleaner_core::rules::AIClientProfile;
 use aicleaner_core::scan::{
     CleanupSelectionSummary, ClientScanSummary, ProjectSpaceItemKind, ScanItemSelection,
@@ -383,6 +386,144 @@ pub fn session_guard(summary: &SessionGuardSummary) -> Value {
         "guardedActiveSessionNames": summary.guarded_active_session_names,
         "overriddenActiveSessionNames": summary.overridden_active_session_names,
     })
+}
+
+pub fn uninstall_plan(plan: &UninstallPlan) -> Value {
+    let entries: Vec<Value> = plan.entries.iter().map(uninstall_entry).collect();
+    let skipped: Vec<Value> = plan
+        .skipped
+        .iter()
+        .map(|s| {
+            let mut fields = Map::new();
+            fields.insert("displayName".to_string(), json!(s.display_name));
+            fields.insert("path".to_string(), json!(s.path));
+            fields.insert("reason".to_string(), json!(s.reason));
+            if let Some(ref msg) = s.reason_message {
+                fields.insert("reasonMessage".to_string(), localized_message(msg));
+            }
+            Value::Object(fields)
+        })
+        .collect();
+    let blockers: Vec<Value> = plan.blockers.iter().map(uninstall_blocker).collect();
+    let warning_messages: Vec<Value> = plan
+        .warning_messages
+        .iter()
+        .map(localized_message)
+        .collect();
+    json!({
+        "clientId": plan.client_id,
+        "clientName": plan.client_name,
+        "includeUserData": plan.include_user_data,
+        "includeCredentials": plan.include_credentials,
+        "totalBytes": plan.total_bytes(),
+        "isExecutable": plan.is_executable(),
+        "entries": entries,
+        "skipped": skipped,
+        "blockers": blockers,
+        "warnings": plan.warnings,
+        "warningMessages": warning_messages,
+    })
+}
+
+pub fn uninstall_result(result: &UninstallResult) -> Value {
+    let trashed: Vec<Value> = result
+        .trashed
+        .iter()
+        .map(|record| {
+            let trash_path = record
+                .resulting_trash_path
+                .as_ref()
+                .map(|p| Value::String(PlatformPath::file_system_path(p)))
+                .unwrap_or(Value::Null);
+            json!({
+                "entry": uninstall_entry(&record.entry),
+                "resultingTrashPath": trash_path,
+                "trashedBytes": record.trashed_bytes,
+            })
+        })
+        .collect();
+    let package_outcomes: Vec<Value> = result
+        .package_outcomes
+        .iter()
+        .map(|outcome| {
+            let mut fields = Map::new();
+            fields.insert("entry".to_string(), uninstall_entry(&outcome.entry));
+            fields.insert("commandLine".to_string(), json!(outcome.command_line));
+            fields.insert("success".to_string(), json!(outcome.success));
+            fields.insert("message".to_string(), json!(outcome.message));
+            if let Some(ref detail) = outcome.message_detail {
+                fields.insert("messageDetail".to_string(), localized_message(detail));
+            }
+            Value::Object(fields)
+        })
+        .collect();
+    let skipped: Vec<Value> = result.skipped.iter().map(uninstall_failure).collect();
+    let failed: Vec<Value> = result.failed.iter().map(uninstall_failure).collect();
+
+    json!({
+        "clientId": result.client_id,
+        "clientName": result.client_name,
+        "trashed": trashed,
+        "packageOutcomes": package_outcomes,
+        "skipped": skipped,
+        "failed": failed,
+        "freedBytes": result.freed_bytes,
+        "hasFailures": result.has_failures(),
+        "completedAt": timestamp(result.completed_at),
+    })
+}
+
+fn uninstall_entry(entry: &UninstallEntry) -> Value {
+    let path_val = entry
+        .path
+        .as_ref()
+        .map(|p| Value::String(PlatformPath::file_system_path(p)))
+        .unwrap_or(Value::Null);
+    let cmd_val = entry
+        .package_step
+        .as_ref()
+        .map(|step| Value::String(step.command_line()))
+        .unwrap_or(Value::Null);
+    json!({
+        "id": entry.id,
+        "kind": entry.kind.as_str(),
+        "tier": entry.tier.as_str(),
+        "displayName": entry.display_name,
+        "path": path_val,
+        "commandLine": cmd_val,
+        "sizeBytes": entry.size_bytes,
+        "fileCount": entry.file_count,
+        "isDirectory": entry.is_directory,
+        "isPackage": entry.is_package(),
+    })
+}
+
+fn uninstall_blocker(blocker: &UninstallBlocker) -> Value {
+    match blocker {
+        UninstallBlocker::Running { process } => json!({
+            "kind": "running",
+            "process": process,
+            "message": blocker.message(),
+        }),
+        UninstallBlocker::NothingToUninstall => json!({
+            "kind": "nothingToUninstall",
+            "message": blocker.message(),
+        }),
+        UninstallBlocker::ProtectionUnreadable => json!({
+            "kind": "protectionUnreadable",
+            "message": blocker.message(),
+        }),
+    }
+}
+
+fn uninstall_failure(failure: &UninstallFailure) -> Value {
+    let mut fields = Map::new();
+    fields.insert("entry".to_string(), uninstall_entry(&failure.entry));
+    fields.insert("reason".to_string(), json!(failure.reason));
+    if let Some(ref msg) = failure.reason_message {
+        fields.insert("reasonMessage".to_string(), localized_message(msg));
+    }
+    Value::Object(fields)
 }
 
 pub fn built_in_client_pack(

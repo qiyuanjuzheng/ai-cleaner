@@ -21,6 +21,26 @@ pub enum UninstallTier {
     Credentials,
 }
 
+impl UninstallTier {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::App => "app",
+            Self::Residual => "residual",
+            Self::UserData => "userData",
+            Self::Credentials => "credentials",
+        }
+    }
+
+    pub const fn sort_rank(self) -> u8 {
+        match self {
+            Self::App => 0,
+            Self::Residual => 1,
+            Self::UserData => 2,
+            Self::Credentials => 3,
+        }
+    }
+}
+
 /// 受控的包管理器集合。命令模板固定在 `PackageManagerRunner`，规则只能选择其中之一。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -34,11 +54,34 @@ pub enum PackageManagerKind {
     Uv,
 }
 
+impl PackageManagerKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Npm => "npm",
+            Self::Pnpm => "pnpm",
+            Self::Yarn => "yarn",
+            Self::Bun => "bun",
+            Self::Brew => "brew",
+            Self::Pipx => "pipx",
+            Self::Uv => "uv",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum BrewPackageKind {
     Formula,
     Cask,
+}
+
+impl BrewPackageKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Formula => "formula",
+            Self::Cask => "cask",
+        }
+    }
 }
 
 /// 规则声明的包管理器包。包名在加载时校验，非法条目被丢弃。

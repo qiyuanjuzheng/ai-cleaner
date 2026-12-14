@@ -193,7 +193,7 @@ public struct HostPlatformAdapter: PlatformAdapter {
         // Windows reparse buffers store targets with `\` separators (e.g. `..\..\.agents\skills\demo`).
         // Normalize to `/` so downstream single-hop resolution and content hashes are platform-stable.
         #if os(Windows)
-        return raw.replacingOccurrences(of: "\\", with: "/")
+        return raw.replacingLiteral("\\", with: "/")
         #else
         return raw
         #endif

@@ -679,7 +679,7 @@ public struct DevCacheCleaner: Sendable {
     }
 
     private func nonEmptyEnv(_ key: String) -> String? {
-        guard let value = platform.environmentVariable(key)?.trimmingCharacters(in: .whitespacesAndNewlines),
+        guard let value = platform.environmentVariable(key)?.trimmedWhitespaceAndNewlines(),
               !value.isEmpty else {
             return nil
         }
@@ -719,7 +719,7 @@ public struct DevCacheCleaner: Sendable {
             : (result.standardError.isEmpty ? result.standardOutput : result.standardError)
         let lines = raw
             .split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .map { String($0).trimmedHorizontalWhitespace() }
             .filter { !$0.isEmpty }
         let tail = lines.suffix(3).joined(separator: " | ")
         guard !tail.isEmpty else { return nil }
@@ -779,10 +779,10 @@ public struct DevCacheCleaner: Sendable {
             try historyStore.append(record)
             return nil
         } catch {
-            let message = error.localizedDescription
+            let message = String(describing: error)
             CoreLogger.shared.warning(
                 "写入开发工具缓存清理历史失败",
-                metadata: ["error": .string(String(describing: error))]
+                metadata: ["error": .string(message)]
             )
             return message
         }

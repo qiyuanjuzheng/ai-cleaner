@@ -671,8 +671,8 @@ public enum SkillInventoryScanner {
         if text.hasPrefix("\u{FEFF}") {
             text.removeFirst()
         }
-        text = text.replacingOccurrences(of: "\r\n", with: "\n")
-            .replacingOccurrences(of: "\r", with: "\n")
+        text = text.replacingLiteral("\r\n", with: "\n")
+            .replacingLiteral("\r", with: "\n")
 
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
         guard let firstLine = lines.first,

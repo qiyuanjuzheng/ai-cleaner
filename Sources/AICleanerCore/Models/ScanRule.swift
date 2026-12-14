@@ -230,7 +230,7 @@ public struct ScanRule: Identifiable, Codable, Hashable, Sendable {
 
     /// 基于给定的用户主目录解析静态代表路径（含受控后缀通配符 `*` 时剥离 `*` 用于静态安全校验）
     public func resolveURL(homeDirectory: URL) -> URL {
-        let staticPath = path.replacingOccurrences(of: "*", with: "")
+        let staticPath = path.replacingLiteral("*", with: "")
         return Self.resolveLiteralPath(staticPath, homeDirectory: homeDirectory)
     }
 

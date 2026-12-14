@@ -1,4 +1,9 @@
+#if canImport(FoundationEssentials)
+import FoundationEssentials
+#else
 import Foundation
+#endif
+import CPlatformSupport
 
 /// 单个 linked Git worktree 的只读状态快照。
 public struct GitWorktreeInfo: Equatable, Sendable {
@@ -261,22 +266,22 @@ public struct GitWorktreeService: Sendable {
         guard let data = reader.read(upToCount: maxConfigBytes + 1),
               data.count == identity.size,
               (try? platform.identity(at: configURL)) == identity,
-              let content = String(data: data, encoding: .utf8) else {
+              let content = String.decodeStrictUTF8(data) else {
             return nil
         }
         var inCoreSection = false
         for rawLine in content.split(whereSeparator: \.isNewline) {
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            let line = String(rawLine).trimmedHorizontalWhitespace()
             if line.isEmpty || line.hasPrefix("#") || line.hasPrefix(";") { continue }
             if line.hasPrefix("["), let close = line.firstIndex(of: "]") {
-                let header = line[line.index(after: line.startIndex)..<close].trimmingCharacters(in: .whitespaces).lowercased()
+                let header = String(line[line.index(after: line.startIndex)..<close]).trimmedHorizontalWhitespace().lowercased()
                 inCoreSection = (header == "core")
                 continue
             }
             guard inCoreSection, let eq = line.firstIndex(of: "=") else { continue }
-            let key = line[..<eq].trimmingCharacters(in: .whitespaces).lowercased()
+            let key = String(line[..<eq]).trimmedHorizontalWhitespace().lowercased()
             if key == "worktree" {
-                let value = line[line.index(after: eq)...].trimmingCharacters(in: .whitespaces)
+                let value = String(line[line.index(after: eq)...]).trimmedHorizontalWhitespace()
                 guard !value.isEmpty else { return nil }
                 return value
             }
@@ -391,11 +396,12 @@ public struct GitWorktreeService: Sendable {
         guard let data = reader.read(upToCount: Self.maxPointerBytes + 1),
               data.count == identity.size,
               (try? platform.identity(at: url)) == identity,
-              let content = String(data: data, encoding: .utf8) else {
+              let content = String.decodeStrictUTF8(data) else {
             return nil
         }
-        let text = content.trimmingCharacters(in: .newlines)
-        guard !text.isEmpty, !text.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),
+        let text = content.trimmedNewlines()
+        guard !text.isEmpty,
+              !text.unicodeScalars.contains(where: { $0.value <= 0x1F || ($0.value >= 0x7F && $0.value <= 0x9F) }),
               content.first != "\n", content.first != "\r" else {
             return nil
         }
@@ -409,7 +415,7 @@ public struct GitWorktreeService: Sendable {
     }
 
     private func resolveGitPath(_ rawPath: String, relativeTo baseDirectory: URL, isDirectory: Bool = false) -> URL? {
-        let path = platform.platform == .windows ? rawPath.replacingOccurrences(of: "\\", with: "/") : rawPath
+        let path = platform.platform == .windows ? rawPath.replacingLiteral("\\", with: "/") : rawPath
         let isAbsolute = platform.platform == .windows ? PlatformPath.isAbsolute(path) : path.hasPrefix("/")
         // Git's relative pointers use leading `..` components. Reject `dir/..` so
         // normalizing a path cannot erase an unchecked symlink or junction.
@@ -484,7 +490,7 @@ public struct GitWorktreeService: Sendable {
               result.succeeded, (try? platform.identity(at: headURL)) == head.identity else {
             return (dirty, nil)
         }
-        return (dirty, !result.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        return (dirty, !result.standardOutput.trimmedWhitespaceAndNewlines().isEmpty)
     }
 
     private static func localBranchExclusion(for head: String) -> [String]? {
@@ -526,8 +532,7 @@ public struct GitWorktreeService: Sendable {
                 "C:\\Program Files (x86)\\Git\\bin\\git.exe"
             ]
         }
-        let fm = FileManager.default
-        for path in candidates where fm.isExecutableFile(atPath: path) {
+        for path in candidates where aicl_is_executable_file(path) {
             return URL(fileURLWithPath: path)
         }
         return nil

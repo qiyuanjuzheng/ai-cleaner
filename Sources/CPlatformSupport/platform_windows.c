@@ -1305,4 +1305,504 @@ void aicl_windows_unlock_file(void *handle) {
     }
 }
 
+int32_t aicl_processor_count(void) {
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    return si.dwNumberOfProcessors > 0 ? (int32_t)si.dwNumberOfProcessors : 1;
+}
+
+bool aicl_is_executable_file(const char *utf8_path) {
+    if (!utf8_path || utf8_path[0] == '\0') return false;
+    wchar_t *wpath = utf8_to_wide_path(utf8_path, true, false);
+    if (!wpath) return false;
+    DWORD attrs = GetFileAttributesW(wpath);
+    free(wpath);
+    return attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0;
+}
+
+static bool win_write_std_handle(DWORD std_id, const uint8_t *buf, size_t len) {
+    if (len == 0) return true;
+    if (!buf) return false;
+    HANDLE h = GetStdHandle(std_id);
+    if (h == NULL || h == INVALID_HANDLE_VALUE) return false;
+    size_t offset = 0;
+    while (offset < len) {
+        DWORD chunk = (len - offset > 0x7FFFFFFFu) ? 0x7FFFFFFFu : (DWORD)(len - offset);
+        DWORD written = 0;
+        if (!WriteFile(h, buf + offset, chunk, &written, NULL) || written == 0) {
+            return false;
+        }
+        offset += (size_t)written;
+    }
+    return true;
+}
+
+bool aicl_write_stdout(const uint8_t *buf, size_t len) {
+    return win_write_std_handle(STD_OUTPUT_HANDLE, buf, len);
+}
+
+bool aicl_write_stderr(const uint8_t *buf, size_t len) {
+    return win_write_std_handle(STD_ERROR_HANDLE, buf, len);
+}
+
+static wchar_t *utf8_to_wide_raw(const char *utf8) {
+    if (!utf8) utf8 = "";
+    if (utf8[0] == '\0') {
+        wchar_t *empty = (wchar_t *)malloc(sizeof(wchar_t));
+        if (empty) empty[0] = L'\0';
+        return empty;
+    }
+    int wlen = MultiByteToWideChar(CP_UTF8, 0, utf8, -1, NULL, 0);
+    if (wlen <= 0) return NULL;
+    wchar_t *out = (wchar_t *)malloc((size_t)wlen * sizeof(wchar_t));
+    if (!out) return NULL;
+    if (MultiByteToWideChar(CP_UTF8, 0, utf8, -1, out, wlen) <= 0) {
+        free(out);
+        return NULL;
+    }
+    return out;
+}
+
+typedef struct {
+    wchar_t *data;
+    size_t len;
+    size_t cap;
+} win_wstr_builder_t;
+
+static bool win_wstr_reserve(win_wstr_builder_t *b, size_t extra) {
+    if (b->len + extra + 1 <= b->cap) return true;
+    size_t next_cap = b->cap == 0 ? 256 : b->cap * 2;
+    while (next_cap < b->len + extra + 1) {
+        next_cap *= 2;
+    }
+    wchar_t *grown = (wchar_t *)realloc(b->data, next_cap * sizeof(wchar_t));
+    if (!grown) return false;
+    b->data = grown;
+    b->cap = next_cap;
+    return true;
+}
+
+static bool win_wstr_push(win_wstr_builder_t *b, wchar_t ch) {
+    if (!win_wstr_reserve(b, 1)) return false;
+    b->data[b->len++] = ch;
+    b->data[b->len] = L'\0';
+    return true;
+}
+
+static bool win_wstr_append_n(win_wstr_builder_t *b, wchar_t ch, size_t count) {
+    if (count == 0) return true;
+    if (!win_wstr_reserve(b, count)) return false;
+    for (size_t i = 0; i < count; ++i) {
+        b->data[b->len++] = ch;
+    }
+    b->data[b->len] = L'\0';
+    return true;
+}
+
+static bool win_append_quoted_arg(win_wstr_builder_t *b, const wchar_t *arg) {
+    bool needs_quote = (arg[0] == L'\0');
+    if (!needs_quote) {
+        for (const wchar_t *p = arg; *p != L'\0'; ++p) {
+            if (*p == L' ' || *p == L'\t' || *p == L'\n' || *p == L'\v' || *p == L'"') {
+                needs_quote = true;
+                break;
+            }
+        }
+    }
+    if (!needs_quote) {
+        size_t n = wcslen(arg);
+        if (!win_wstr_reserve(b, n)) return false;
+        memcpy(b->data + b->len, arg, n * sizeof(wchar_t));
+        b->len += n;
+        b->data[b->len] = L'\0';
+        return true;
+    }
+
+    if (!win_wstr_push(b, L'"')) return false;
+    size_t backslashes = 0;
+    for (const wchar_t *p = arg; *p != L'\0'; ++p) {
+        if (*p == L'\\') {
+            backslashes += 1;
+        } else if (*p == L'"') {
+            if (!win_wstr_append_n(b, L'\\', backslashes * 2 + 1)) return false;
+            if (!win_wstr_push(b, L'"')) return false;
+            backslashes = 0;
+        } else {
+            if (!win_wstr_append_n(b, L'\\', backslashes)) return false;
+            backslashes = 0;
+            if (!win_wstr_push(b, *p)) return false;
+        }
+    }
+    if (!win_wstr_append_n(b, L'\\', backslashes * 2)) return false;
+    return win_wstr_push(b, L'"');
+}
+
+static wchar_t *win_build_cmdline(const wchar_t *wexec, const char *const *args_utf8, size_t argc) {
+    win_wstr_builder_t b = {NULL, 0, 0};
+    if (!win_append_quoted_arg(&b, wexec)) {
+        free(b.data);
+        return NULL;
+    }
+    for (size_t i = 0; i < argc; ++i) {
+        wchar_t *warg = utf8_to_wide_raw(args_utf8 && args_utf8[i] ? args_utf8[i] : "");
+        if (!warg) {
+            free(b.data);
+            return NULL;
+        }
+        bool ok = win_wstr_push(&b, L' ') && win_append_quoted_arg(&b, warg);
+        free(warg);
+        if (!ok) {
+            free(b.data);
+            return NULL;
+        }
+    }
+    return b.data;
+}
+
+static int win_compare_env_entry(const void *lhs_ptr, const void *rhs_ptr) {
+    const wchar_t *lhs = *(const wchar_t *const *)lhs_ptr;
+    const wchar_t *rhs = *(const wchar_t *const *)rhs_ptr;
+    const wchar_t *leq = wcschr(lhs, L'=');
+    const wchar_t *req = wcschr(rhs, L'=');
+    size_t llen = leq ? (size_t)(leq - lhs) : wcslen(lhs);
+    size_t rlen = req ? (size_t)(req - rhs) : wcslen(rhs);
+    size_t common = llen < rlen ? llen : rlen;
+    int cmp = _wcsnicmp(lhs, rhs, common);
+    if (cmp != 0) return cmp;
+    if (llen != rlen) return llen < rlen ? -1 : 1;
+    return _wcsicmp(lhs, rhs);
+}
+
+static wchar_t *win_build_env_block(const char *const *env_utf8, size_t envc) {
+    if (envc == 0 || !env_utf8) {
+        wchar_t *empty = (wchar_t *)calloc(2, sizeof(wchar_t));
+        return empty;
+    }
+    wchar_t **entries = (wchar_t **)calloc(envc, sizeof(wchar_t *));
+    if (!entries) return NULL;
+
+    size_t total_chars = 1;
+    for (size_t i = 0; i < envc; ++i) {
+        entries[i] = utf8_to_wide_raw(env_utf8[i] ? env_utf8[i] : "");
+        if (!entries[i]) {
+            for (size_t j = 0; j < i; ++j) free(entries[j]);
+            free(entries);
+            return NULL;
+        }
+        total_chars += wcslen(entries[i]) + 1;
+    }
+
+    qsort(entries, envc, sizeof(wchar_t *), win_compare_env_entry);
+
+    wchar_t *block = (wchar_t *)malloc(total_chars * sizeof(wchar_t));
+    if (!block) {
+        for (size_t i = 0; i < envc; ++i) free(entries[i]);
+        free(entries);
+        return NULL;
+    }
+
+    size_t offset = 0;
+    for (size_t i = 0; i < envc; ++i) {
+        size_t len = wcslen(entries[i]);
+        memcpy(block + offset, entries[i], (len + 1) * sizeof(wchar_t));
+        offset += len + 1;
+        free(entries[i]);
+    }
+    block[offset] = L'\0';
+    free(entries);
+    return block;
+}
+
+typedef struct {
+    HANDLE read_handle;
+    size_t output_limit;
+    uint8_t *buf;
+    size_t len;
+    size_t cap;
+} win_pipe_reader_t;
+
+static DWORD WINAPI win_pipe_reader_thread(LPVOID param) {
+    win_pipe_reader_t *ctx = (win_pipe_reader_t *)param;
+    uint8_t chunk[4096];
+    DWORD got = 0;
+    while (ReadFile(ctx->read_handle, chunk, (DWORD)sizeof(chunk), &got, NULL) && got > 0) {
+        size_t n = (size_t)got;
+        if (ctx->len < ctx->output_limit) {
+            size_t room = ctx->output_limit - ctx->len;
+            size_t take = n < room ? n : room;
+            if (ctx->len + take > ctx->cap) {
+                size_t next_cap = ctx->cap == 0 ? 4096 : ctx->cap * 2;
+                while (next_cap < ctx->len + take) {
+                    if (next_cap > ctx->output_limit / 2) {
+                        next_cap = ctx->output_limit;
+                        break;
+                    }
+                    next_cap *= 2;
+                }
+                if (next_cap > ctx->output_limit) next_cap = ctx->output_limit;
+                uint8_t *grown = (uint8_t *)realloc(ctx->buf, next_cap);
+                if (grown) {
+                    ctx->buf = grown;
+                    ctx->cap = next_cap;
+                } else {
+                    take = 0;
+                }
+            }
+            if (take > 0) {
+                memcpy(ctx->buf + ctx->len, chunk, take);
+                ctx->len += take;
+            }
+        }
+    }
+    return 0;
+}
+
+void aicl_run_process(
+    const char *executable_utf8,
+    const char *const *args_utf8,
+    size_t argc,
+    const char *const *env_utf8,
+    size_t envc,
+    int64_t timeout_ms,
+    size_t output_limit,
+    aicl_process_result_t *out_result
+) {
+    if (!out_result) return;
+    memset(out_result, 0, sizeof(*out_result));
+    out_result->exit_code = -1;
+
+    if (!executable_utf8 || executable_utf8[0] == '\0') return;
+    if (!aicl_is_executable_file(executable_utf8)) return;
+
+    wchar_t *wexec = utf8_to_wide_path(executable_utf8, false, true);
+    if (!wexec) return;
+    wchar_t *wcmdline = win_build_cmdline(wexec, args_utf8, argc);
+    wchar_t *wenv = win_build_env_block(env_utf8, envc);
+    if (!wcmdline || !wenv) {
+        free(wexec);
+        free(wcmdline);
+        free(wenv);
+        return;
+    }
+
+    SECURITY_ATTRIBUTES sa_inherit;
+    memset(&sa_inherit, 0, sizeof(sa_inherit));
+    sa_inherit.nLength = sizeof(sa_inherit);
+    sa_inherit.bInheritHandle = TRUE;
+
+    HANDLE hNullIn = CreateFileW(
+        L"NUL",
+        GENERIC_READ,
+        FILE_SHARE_READ | FILE_SHARE_WRITE,
+        &sa_inherit,
+        OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL,
+        NULL
+    );
+    HANDLE hOutRead = NULL, hOutWrite = NULL;
+    HANDLE hErrRead = NULL, hErrWrite = NULL;
+
+    bool pipes_ok = (hNullIn != INVALID_HANDLE_VALUE)
+        && CreatePipe(&hOutRead, &hOutWrite, &sa_inherit, 0)
+        && CreatePipe(&hErrRead, &hErrWrite, &sa_inherit, 0)
+        && SetHandleInformation(hOutRead, HANDLE_FLAG_INHERIT, 0)
+        && SetHandleInformation(hErrRead, HANDLE_FLAG_INHERIT, 0);
+
+    if (!pipes_ok) {
+        if (hNullIn != INVALID_HANDLE_VALUE) CloseHandle(hNullIn);
+        if (hOutRead) CloseHandle(hOutRead);
+        if (hOutWrite) CloseHandle(hOutWrite);
+        if (hErrRead) CloseHandle(hErrRead);
+        if (hErrWrite) CloseHandle(hErrWrite);
+        free(wexec);
+        free(wcmdline);
+        free(wenv);
+        return;
+    }
+
+    HANDLE inherited_handles[3] = {hNullIn, hOutWrite, hErrWrite};
+    STARTUPINFOEXW siex;
+    memset(&siex, 0, sizeof(siex));
+    siex.StartupInfo.cb = sizeof(siex);
+    siex.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    siex.StartupInfo.hStdInput = hNullIn;
+    siex.StartupInfo.hStdOutput = hOutWrite;
+    siex.StartupInfo.hStdError = hErrWrite;
+
+    SIZE_T attr_size = 0;
+    LPPROC_THREAD_ATTRIBUTE_LIST attr_list = NULL;
+    bool attr_ok = false;
+    InitializeProcThreadAttributeList(NULL, 1, 0, &attr_size);
+    if (attr_size > 0) {
+        attr_list = (LPPROC_THREAD_ATTRIBUTE_LIST)malloc(attr_size);
+        if (attr_list && InitializeProcThreadAttributeList(attr_list, 1, 0, &attr_size)) {
+            if (UpdateProcThreadAttribute(
+                    attr_list,
+                    0,
+                    PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+                    inherited_handles,
+                    sizeof(inherited_handles),
+                    NULL,
+                    NULL)) {
+                siex.lpAttributeList = attr_list;
+                attr_ok = true;
+            } else {
+                DeleteProcThreadAttributeList(attr_list);
+            }
+        }
+    }
+
+    DWORD creation_flags = CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | CREATE_SUSPENDED;
+    if (attr_ok) {
+        creation_flags |= EXTENDED_STARTUPINFO_PRESENT;
+    } else {
+        siex.StartupInfo.cb = sizeof(STARTUPINFOW);
+    }
+
+    PROCESS_INFORMATION pi;
+    memset(&pi, 0, sizeof(pi));
+    BOOL created = CreateProcessW(
+        wexec,
+        wcmdline,
+        NULL,
+        NULL,
+        TRUE,
+        creation_flags,
+        wenv,
+        NULL,
+        &siex.StartupInfo,
+        &pi
+    );
+
+    if (attr_ok) {
+        DeleteProcThreadAttributeList(attr_list);
+    }
+    free(attr_list);
+    free(wexec);
+    free(wcmdline);
+    free(wenv);
+    CloseHandle(hNullIn);
+    CloseHandle(hOutWrite);
+    CloseHandle(hErrWrite);
+
+    if (!created) {
+        CloseHandle(hOutRead);
+        CloseHandle(hErrRead);
+        return;
+    }
+
+    HANDLE hJob = CreateJobObjectW(NULL, NULL);
+    if (hJob) {
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION jeli;
+        memset(&jeli, 0, sizeof(jeli));
+        jeli.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        if (SetInformationJobObject(hJob, JobObjectExtendedLimitInformation, &jeli, sizeof(jeli))) {
+            if (!AssignProcessToJobObject(hJob, pi.hProcess)) {
+                CloseHandle(hJob);
+                hJob = NULL;
+            }
+        } else {
+            CloseHandle(hJob);
+            hJob = NULL;
+        }
+    }
+
+    ResumeThread(pi.hThread);
+    CloseHandle(pi.hThread);
+    out_result->launched = true;
+
+    win_pipe_reader_t *out_ctx = (win_pipe_reader_t *)calloc(1, sizeof(win_pipe_reader_t));
+    win_pipe_reader_t *err_ctx = (win_pipe_reader_t *)calloc(1, sizeof(win_pipe_reader_t));
+    HANDLE hOutThread = NULL;
+    HANDLE hErrThread = NULL;
+    if (out_ctx) {
+        out_ctx->read_handle = hOutRead;
+        out_ctx->output_limit = output_limit;
+        hOutThread = CreateThread(NULL, 0, win_pipe_reader_thread, out_ctx, 0, NULL);
+    }
+    if (err_ctx) {
+        err_ctx->read_handle = hErrRead;
+        err_ctx->output_limit = output_limit;
+        hErrThread = CreateThread(NULL, 0, win_pipe_reader_thread, err_ctx, 0, NULL);
+    }
+
+    DWORD wait_ms = 0;
+    if (timeout_ms > 0) {
+        wait_ms = timeout_ms > (int64_t)0x7FFFFFFF ? 0x7FFFFFFFu : (DWORD)timeout_ms;
+    }
+    bool timed_out = false;
+    int32_t exit_code = -1;
+    DWORD wr = WaitForSingleObject(pi.hProcess, wait_ms);
+    if (wr == WAIT_TIMEOUT) {
+        timed_out = true;
+        if (hJob) {
+            TerminateJobObject(hJob, 1);
+        }
+        TerminateProcess(pi.hProcess, 1);
+        WaitForSingleObject(pi.hProcess, 2000);
+    } else if (wr == WAIT_OBJECT_0) {
+        DWORD code = 0;
+        if (GetExitCodeProcess(pi.hProcess, &code)) {
+            exit_code = (int32_t)code;
+        }
+    }
+    CloseHandle(pi.hProcess);
+    if (hJob) {
+        CloseHandle(hJob);
+    }
+
+    HANDLE threads[2];
+    DWORD thread_count = 0;
+    if (hOutThread) threads[thread_count++] = hOutThread;
+    if (hErrThread) threads[thread_count++] = hErrThread;
+    if (thread_count > 0) {
+        if (WaitForMultipleObjects(thread_count, threads, TRUE, 50) == WAIT_TIMEOUT) {
+            if (hOutThread) CancelSynchronousIo(hOutThread);
+            if (hErrThread) CancelSynchronousIo(hErrThread);
+            WaitForMultipleObjects(thread_count, threads, TRUE, 200);
+        }
+    }
+
+    if (hOutThread) {
+        bool joined = (WaitForSingleObject(hOutThread, 0) == WAIT_OBJECT_0);
+        CloseHandle(hOutThread);
+        if (joined) {
+            CloseHandle(hOutRead);
+            out_result->stdout_buf = out_ctx->buf;
+            out_result->stdout_len = out_ctx->len;
+            free(out_ctx);
+        }
+    } else {
+        CloseHandle(hOutRead);
+        free(out_ctx);
+    }
+
+    if (hErrThread) {
+        bool joined = (WaitForSingleObject(hErrThread, 0) == WAIT_OBJECT_0);
+        CloseHandle(hErrThread);
+        if (joined) {
+            CloseHandle(hErrRead);
+            out_result->stderr_buf = err_ctx->buf;
+            out_result->stderr_len = err_ctx->len;
+            free(err_ctx);
+        }
+    } else {
+        CloseHandle(hErrRead);
+        free(err_ctx);
+    }
+
+    out_result->timed_out = timed_out;
+    out_result->exit_code = timed_out ? -1 : exit_code;
+}
+
+void aicl_process_result_free(aicl_process_result_t *result) {
+    if (!result) return;
+    free(result->stdout_buf);
+    free(result->stderr_buf);
+    result->stdout_buf = NULL;
+    result->stdout_len = 0;
+    result->stderr_buf = NULL;
+    result->stderr_len = 0;
+}
+
 #endif

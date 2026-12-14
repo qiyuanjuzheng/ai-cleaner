@@ -1,4 +1,9 @@
+#if canImport(FoundationEssentials)
+import FoundationEssentials
+#else
 import Foundation
+#endif
+import CPlatformSupport
 
 // MARK: - 进程启动抽象
 
@@ -19,7 +24,7 @@ public struct ProcessRunResult: Sendable, Equatable {
     public var succeeded: Bool { exitCode == 0 && !timedOut }
 }
 
-/// 外部进程启动器。生产实现使用 `Foundation.Process`，测试注入替身以验证 argv 与环境。
+/// 外部进程启动器。生产实现直接通过 `CPlatformSupport`（POSIX `posix_spawn` / Win32 `CreateProcessW`）启动，测试注入替身以验证 argv 与环境。
 public protocol ProcessLaunching: Sendable {
     /// 以 argv 直接启动可执行文件（绝不经过 shell）。无法启动时返回 `nil`。
     func run(
@@ -41,74 +46,85 @@ public struct SystemProcessLauncher: ProcessLaunching {
         timeout: TimeInterval,
         outputLimit: Int
     ) -> ProcessRunResult? {
-        let process = Process()
-        process.executableURL = executable
-        process.arguments = arguments
-        process.environment = environment
-        process.standardInput = FileHandle.nullDevice
+        let executablePath = PlatformPath.fileSystemPath(for: executable)
+        let envStrings = environment.map { "\($0.key)=\($0.value)" }
+        let timeoutMs: Int64
+        if timeout.isNaN || timeout <= 0 {
+            timeoutMs = 0
+        } else if !timeout.isFinite || timeout >= Double(Int64.max / 1000) {
+            timeoutMs = Int64.max
+        } else {
+            timeoutMs = Int64((timeout * 1000.0).rounded(.up))
+        }
+        let clampedLimit = max(0, outputLimit)
 
-        let stdout = Pipe()
-        let stderr = Pipe()
-        process.standardOutput = stdout
-        process.standardError = stderr
-
-        let outBuffer = CoreLock(initialState: Data())
-        let errBuffer = CoreLock(initialState: Data())
-        func attach(_ pipe: Pipe, _ buffer: CoreLock<Data>) -> DispatchSemaphore {
-            let drained = DispatchSemaphore(value: 0)
-            pipe.fileHandleForReading.readabilityHandler = { handle in
-                let chunk = handle.availableData
-                if chunk.isEmpty {
-                    handle.readabilityHandler = nil
-                    drained.signal()
-                    return
-                }
-                buffer.withLock { data in
-                    if data.count < outputLimit { data.append(chunk.prefix(outputLimit - data.count)) }
+        var rawResult = aicl_process_result_t()
+        Self.withCStringArray(arguments) { argPtrs in
+            Self.withCStringArray(envStrings) { envPtrs in
+                executablePath.withCString { execCStr in
+                    aicl_run_process(
+                        execCStr,
+                        argPtrs,
+                        arguments.count,
+                        envPtrs,
+                        envStrings.count,
+                        timeoutMs,
+                        clampedLimit,
+                        &rawResult
+                    )
                 }
             }
-            return drained
         }
-        let stdoutDrained = attach(stdout, outBuffer)
-        let stderrDrained = attach(stderr, errBuffer)
+        defer { aicl_process_result_free(&rawResult) }
 
-        let finished = DispatchSemaphore(value: 0)
-        process.terminationHandler = { _ in finished.signal() }
-        do {
-            try process.run()
-        } catch {
-            stdout.fileHandleForReading.readabilityHandler = nil
-            stderr.fileHandleForReading.readabilityHandler = nil
-            return nil
+        guard rawResult.launched else { return nil }
+        let stdoutText: String
+        if let buf = rawResult.stdout_buf, rawResult.stdout_len > 0 {
+            stdoutText = String(decoding: UnsafeBufferPointer(start: buf, count: rawResult.stdout_len), as: UTF8.self)
+        } else {
+            stdoutText = ""
         }
-
-        var timedOut = false
-        if finished.wait(timeout: .now() + timeout) == .timedOut {
-            timedOut = true
-            process.terminate()
-            if finished.wait(timeout: .now() + 3) == .timedOut {
-                #if !os(Windows)
-                kill(process.processIdentifier, SIGKILL)
-                #endif
-                _ = finished.wait(timeout: .now() + 2)
-            }
-        }
-        // 后代进程可能仍持有管道写端，所以两根管道共享一个有界的 EOF 等待时间。
-        let drainDeadline = DispatchTime.now() + .milliseconds(50)
-        _ = stdoutDrained.wait(timeout: drainDeadline)
-        _ = stderrDrained.wait(timeout: drainDeadline)
-        stdout.fileHandleForReading.readabilityHandler = nil
-        stderr.fileHandleForReading.readabilityHandler = nil
-
-        func text(_ buffer: CoreLock<Data>) -> String {
-            String(decoding: buffer.withLock { $0 }, as: UTF8.self)
+        let stderrText: String
+        if let buf = rawResult.stderr_buf, rawResult.stderr_len > 0 {
+            stderrText = String(decoding: UnsafeBufferPointer(start: buf, count: rawResult.stderr_len), as: UTF8.self)
+        } else {
+            stderrText = ""
         }
         return ProcessRunResult(
-            exitCode: timedOut ? -1 : process.terminationStatus,
-            standardOutput: text(outBuffer),
-            standardError: text(errBuffer),
-            timedOut: timedOut
+            exitCode: rawResult.timed_out ? -1 : rawResult.exit_code,
+            standardOutput: stdoutText,
+            standardError: stderrText,
+            timedOut: rawResult.timed_out
         )
+    }
+
+    private static func withCStringArray<R>(
+        _ strings: [String],
+        _ body: (UnsafePointer<UnsafePointer<CChar>?>?) -> R
+    ) -> R {
+        if strings.isEmpty {
+            return body(nil)
+        }
+        var storage: [ContiguousArray<CChar>] = strings.map { $0.utf8CString }
+        var pointers: [UnsafePointer<CChar>?] = Array(repeating: nil, count: storage.count)
+        return Self.pinCStringArray(&storage, index: 0, pointers: &pointers, body)
+    }
+
+    private static func pinCStringArray<R>(
+        _ storage: inout [ContiguousArray<CChar>],
+        index: Int,
+        pointers: inout [UnsafePointer<CChar>?],
+        _ body: (UnsafePointer<UnsafePointer<CChar>?>?) -> R
+    ) -> R {
+        if index == storage.count {
+            return pointers.withUnsafeBufferPointer { buf in
+                body(buf.baseAddress)
+            }
+        }
+        return storage[index].withUnsafeBufferPointer { elem in
+            pointers[index] = elem.baseAddress
+            return pinCStringArray(&storage, index: index + 1, pointers: &pointers, body)
+        }
     }
 }
 
@@ -139,8 +155,8 @@ public struct SystemRunningProcessLister: RunningProcessListing {
             }
             return Self.extractExecutableTokens(from: lines(from: "/bin/ps", ["-eo", "args="]))
         case .windows:
-            let root = ProcessInfo.processInfo.environment["SystemRoot"]
-                ?? ProcessInfo.processInfo.environment["WINDIR"]
+            let root = HostPlatformAdapter.shared.environmentVariable("SystemRoot")
+                ?? HostPlatformAdapter.shared.environmentVariable("WINDIR")
                 ?? "C:\\Windows"
             return lines(from: root + "\\System32\\tasklist.exe", ["/FO", "CSV", "/NH"]).compactMap { line in
                 // "Image Name","PID",...
@@ -154,22 +170,20 @@ public struct SystemRunningProcessLister: RunningProcessListing {
     /// from a Linux procfs root so names longer than 15 chars (`TASK_COMM_LEN - 1`) and full install paths match.
     static func linuxProcExecutables(procRoot: URL = URL(fileURLWithPath: "/proc", isDirectory: true)) -> [String] {
         let fm = FileManager.default
-        guard let entries = try? fm.contentsOfDirectory(
-            at: procRoot,
-            includingPropertiesForKeys: nil,
-            options: [.skipsHiddenFiles]
-        ) else {
+        let procPath = PlatformPath.fileSystemPath(for: procRoot)
+        guard let names = try? fm.contentsOfDirectory(atPath: procPath) else {
             return []
         }
 
         var results: [String] = []
-        for entry in entries {
-            let pidName = entry.lastPathComponent
-            guard !pidName.isEmpty, pidName.unicodeScalars.allSatisfy({ $0 >= "0" && $0 <= "9" }) else {
+        for pidName in names {
+            guard !pidName.isEmpty, !pidName.hasPrefix("."),
+                  pidName.unicodeScalars.allSatisfy({ $0 >= "0" && $0 <= "9" }) else {
                 continue
             }
+            let entry = procRoot.appendingPathComponent(pidName, isDirectory: true)
             let exeURL = entry.appendingPathComponent("exe")
-            if let rawTarget = try? fm.destinationOfSymbolicLink(atPath: exeURL.path), !rawTarget.isEmpty {
+            if let rawTarget = try? fm.destinationOfSymbolicLink(atPath: PlatformPath.fileSystemPath(for: exeURL)), !rawTarget.isEmpty {
                 let cleaned = rawTarget.hasSuffix(" (deleted)")
                     ? String(rawTarget.dropLast(" (deleted)".count))
                     : rawTarget
@@ -180,11 +194,11 @@ public struct SystemRunningProcessLister: RunningProcessListing {
             let cmdlineURL = entry.appendingPathComponent("cmdline")
             if let data = try? Data(contentsOf: cmdlineURL), !data.isEmpty {
                 let firstChunk = data.split(separator: 0, maxSplits: 1, omittingEmptySubsequences: true).first
-                if let firstChunk,
-                   let argv0 = String(data: Data(firstChunk), encoding: .utf8)?
-                       .trimmingCharacters(in: .whitespacesAndNewlines),
-                   !argv0.isEmpty {
-                    results.append(argv0)
+                if let firstChunk {
+                    let argv0 = String(decoding: firstChunk, as: UTF8.self).trimmedWhitespaceAndNewlines()
+                    if !argv0.isEmpty {
+                        results.append(argv0)
+                    }
                 }
             }
         }
@@ -193,7 +207,7 @@ public struct SystemRunningProcessLister: RunningProcessListing {
 
     static func extractExecutableTokens(from commandLines: [String]) -> [String] {
         commandLines.compactMap { line in
-            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmed = line.trimmedWhitespaceAndNewlines()
             guard !trimmed.isEmpty else { return nil }
             if let firstSpace = trimmed.firstIndex(where: \.isWhitespace) {
                 return String(trimmed[..<firstSpace])
@@ -205,8 +219,8 @@ public struct SystemRunningProcessLister: RunningProcessListing {
     private func lines(from executable: String, _ arguments: [String]) -> [String] {
         let environment: [String: String]
         if platform == .windows {
-            let systemRoot = ProcessInfo.processInfo.environment["SystemRoot"]
-                ?? ProcessInfo.processInfo.environment["WINDIR"]
+            let systemRoot = HostPlatformAdapter.shared.environmentVariable("SystemRoot")
+                ?? HostPlatformAdapter.shared.environmentVariable("WINDIR")
                 ?? "C:\\Windows"
             environment = [
                 "PATH": "\(systemRoot)\\System32;\(systemRoot)",
@@ -222,7 +236,7 @@ public struct SystemRunningProcessLister: RunningProcessListing {
             environment: environment, timeout: 10, outputLimit: 4_000_000
         ), result.succeeded else { return [] }
         return result.standardOutput.split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .map { String($0).trimmedHorizontalWhitespace() }
             .filter { !$0.isEmpty }
     }
 }
@@ -386,31 +400,38 @@ public struct PackageManagerRunner: Sendable {
         let name = package.name
         switch package.manager {
         case .npm:
-            guard let data = output.data(using: .utf8),
-                  let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            guard let root = CoreJSONValue.decodeObject(from: Data(output.utf8)),
                   let dependencies = root["dependencies"] as? [String: Any] else {
                 return false
             }
             return dependencies[name] != nil
         case .pnpm:
-            guard let data = output.data(using: .utf8),
-                  let parsed = try? JSONSerialization.jsonObject(with: data) else {
+            guard let parsed = try? JSONDecoder().decode(CoreJSONValue.self, from: Data(output.utf8)) else {
                 return false
             }
-            if let list = parsed as? [[String: Any]] {
-                return list.contains { ($0["dependencies"] as? [String: Any])?[name] != nil }
-            }
-            if let root = parsed as? [String: Any],
-               let dependencies = root["dependencies"] as? [String: Any] {
+            switch parsed {
+            case let .array(list):
+                return list.contains { item in
+                    guard case let .object(obj) = item,
+                          case let .object(dependencies)? = obj["dependencies"] else {
+                        return false
+                    }
+                    return dependencies[name] != nil
+                }
+            case let .object(root):
+                guard case let .object(dependencies)? = root["dependencies"] else {
+                    return false
+                }
                 return dependencies[name] != nil
+            default:
+                return false
             }
-            return false
         case .yarn:
             let quotedPrefix = "\"\(name)@"
             return output.split(whereSeparator: \.isNewline).contains { rawLine in
                 let line = String(rawLine)
                 var searchRange = line.startIndex..<line.endIndex
-                while let range = line.range(of: quotedPrefix, range: searchRange) {
+                while let range = line.firstRange(ofLiteral: quotedPrefix, in: searchRange) {
                     let validStart = range.lowerBound == line.startIndex
                         || line[line.index(before: range.lowerBound)].isWhitespace
                     if validStart {
@@ -424,14 +445,14 @@ public struct PackageManagerRunner: Sendable {
                 return false
             }
         case .bun:
-            let treePrefixes = CharacterSet(charactersIn: " \t├└─│|+\\-")
+            let treePrefixes: Set<Character> = Set(" \t├└─│|+\\-")
             let targetPrefix = "\(name)@"
             return output.split(whereSeparator: \.isNewline).contains { rawLine in
-                let trimmed = String(rawLine).trimmingCharacters(in: treePrefixes)
+                let trimmed = String(rawLine).trimmed(charactersIn: treePrefixes)
                 return trimmed.hasPrefix(targetPrefix) && trimmed.count > targetPrefix.count
             }
         case .brew:
-            return !output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            return !output.trimmedWhitespaceAndNewlines().isEmpty
         case .pipx, .uv:
             return output.split(whereSeparator: \.isNewline).contains { line in
                 line.split(separator: " ", maxSplits: 1).first.map(String.init) == name
@@ -482,7 +503,7 @@ public struct PackageManagerRunner: Sendable {
         let nvmVersions = home.appendingPathComponent(".nvm/versions/node", isDirectory: true)
         if let versions = try? platform.contentsOfDirectory(at: nvmVersions) {
             directories += versions
-                .sorted { $0.lastPathComponent.compare($1.lastPathComponent, options: .numeric) == .orderedDescending }
+                .sorted { CoreTextCompare.naturalAscending($1.lastPathComponent, $0.lastPathComponent) }
                 .map { $0.appendingPathComponent("bin", isDirectory: true) }
         }
         return directories
@@ -603,12 +624,12 @@ public struct PackageManagerRunner: Sendable {
             var pathEntries = [PlatformPath.fileSystemPath(for: executable.deletingLastPathComponent())]
             for directory in searchDirectories() {
                 let path = PlatformPath.fileSystemPath(for: directory)
-                if !pathEntries.contains(where: { $0.caseInsensitiveCompare(path) == .orderedSame }) {
+                if !pathEntries.contains(where: { $0.lowercased() == path.lowercased() }) {
                     pathEntries.append(path)
                 }
             }
             for sysDir in ["\(systemRoot)\\System32", systemRoot] {
-                if !pathEntries.contains(where: { $0.caseInsensitiveCompare(sysDir) == .orderedSame }) {
+                if !pathEntries.contains(where: { $0.lowercased() == sysDir.lowercased() }) {
                     pathEntries.append(sysDir)
                 }
             }
@@ -775,7 +796,7 @@ public struct PackageManagerRunner: Sendable {
 
     static func summarize(_ text: String) -> String {
         let lines = text.split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .map { String($0).trimmedHorizontalWhitespace() }
             .filter { !$0.isEmpty }
         let tail = lines.suffix(3).joined(separator: " | ")
         return tail.isEmpty ? "无输出" : String(tail.prefix(400))

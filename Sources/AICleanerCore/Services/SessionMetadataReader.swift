@@ -1603,8 +1603,7 @@ public struct SessionMetadataReader: Sendable {
         guard let raw = nonBlank(raw) else { return (nil, nil, false) }
         var uriStrings: [String] = []
         if raw.hasPrefix("["),
-           let data = raw.data(using: .utf8),
-           let parsed = try? JSONDecoder().decode([String].self, from: data) {
+           let parsed = try? JSONDecoder().decode([String].self, from: Data(raw.utf8)) {
             uriStrings = parsed
         } else {
             uriStrings = [raw]
@@ -1952,8 +1951,7 @@ public struct SessionMetadataReader: Sendable {
             return nil
         }
         let slice = String(text[startIdx...endIdx])
-        guard let data = slice.data(using: .utf8),
-              let obj = parseJSON(data) else {
+        guard let obj = parseJSON(Data(slice.utf8)) else {
             return nil
         }
         for field in rule.toolResultTitleFields {

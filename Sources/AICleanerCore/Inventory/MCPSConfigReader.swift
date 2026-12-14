@@ -294,8 +294,8 @@ public enum MCPSConfigReader {
         let normalized = raw
             .drop(while: { $0 == "-" })
             .lowercased()
-            .replacingOccurrences(of: "_", with: "")
-            .replacingOccurrences(of: "-", with: "")
+            .replacingLiteral("_", with: "")
+            .replacingLiteral("-", with: "")
         return sensitiveKeyFragments.contains { normalized.contains($0) }
     }
 
@@ -312,7 +312,7 @@ public enum MCPSConfigReader {
         // `URLComponents.string` 会把掩码的尖括号百分号编码为 %3C / %3E；仅还原掩码本身，其余转义保持不变。
         // 同样 fail closed：`string` 为 nil 时不得回退到原始输入。
         guard let string = components.string else { return "<redacted>" }
-        return string.replacingOccurrences(of: "%3Credacted%3E", with: "<redacted>")
+        return string.replacingLiteral("%3Credacted%3E", with: "<redacted>")
     }
 
     private static func maskBareSecret(_ s: String) -> String? {
@@ -502,7 +502,7 @@ public enum MCPSConfigReader {
                 tables[server]?.values[key] = true
             } else if rawValue == "false" {
                 tables[server]?.values[key] = false
-            } else if Double(rawValue.replacingOccurrences(of: "_", with: "")) != nil {
+            } else if Double(rawValue.replacingLiteral("_", with: "")) != nil {
                 // 整数/浮点：读到后忽略
             } else {
                 tables[server]?.malformed = true
@@ -558,7 +558,7 @@ public enum MCPSConfigReader {
         segments.append(current.trimmedHorizontalWhitespace())
         guard segments.first == prefix, segments.count >= 2 else { return nil }
 
-        let rest = segments.dropFirst().map { $0.replacingOccurrences(of: "\"", with: "") }
+        let rest = segments.dropFirst().map { $0.replacingLiteral("\"", with: "") }
         let subtableNames: Set<String> = ["env", "headers"]
         if rest.count >= 2, let last = rest.last, subtableNames.contains(last) {
             return TOMLTableHeader(server: rest.dropLast().joined(separator: "."), subtable: last)
@@ -593,7 +593,7 @@ public enum MCPSConfigReader {
         let t = raw.trimmedHorizontalWhitespace()
         if t.hasPrefix("\""), t.hasSuffix("\""), t.count >= 2 {
             let inner = String(t.dropFirst().dropLast())
-            return inner.replacingOccurrences(of: "\\\"", with: "\"").replacingOccurrences(of: "\\\\", with: "\\")
+            return inner.replacingLiteral("\\\"", with: "\"").replacingLiteral("\\\\", with: "\\")
         }
         if t.hasPrefix("'"), t.hasSuffix("'"), t.count >= 2 {
             return String(t.dropFirst().dropLast())

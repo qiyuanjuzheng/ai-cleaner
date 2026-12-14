@@ -452,7 +452,7 @@ public struct DevCacheScanner: Sendable {
     /// Validates that a raw environment path override is non-empty, absolute, free of NUL bytes,
     /// and contains no `..` traversal components.
     public static func isSafeRawEnvPath(_ raw: String) -> Bool {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = raw.trimmedWhitespaceAndNewlines()
         guard !trimmed.isEmpty, !trimmed.contains("\0"), PlatformPath.isAbsolute(trimmed) else {
             return false
         }
@@ -511,7 +511,7 @@ public struct DevCacheScanner: Sendable {
         let nvmVersions = home.appendingPathComponent(".nvm/versions/node", isDirectory: true)
         if let versions = try? platform.contentsOfDirectory(at: nvmVersions) {
             directories += versions
-                .sorted { $0.lastPathComponent.compare($1.lastPathComponent, options: .numeric) == .orderedDescending }
+                .sorted { CoreTextCompare.naturalAscending($1.lastPathComponent, $0.lastPathComponent) }
                 .map { $0.appendingPathComponent("bin", isDirectory: true) }
         }
 

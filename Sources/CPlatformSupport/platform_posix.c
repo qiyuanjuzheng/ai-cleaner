@@ -10,7 +10,10 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <poll.h>
 #include <pwd.h>
+#include <signal.h>
+#include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,6 +21,8 @@
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/types.h>
+#include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 #if defined(__APPLE__)
@@ -398,6 +403,381 @@ int32_t aicl_volume_case_sensitive(const char *utf8_path) {
 #else
     return 1;
 #endif
+}
+
+int32_t aicl_processor_count(void) {
+    long count = sysconf(_SC_NPROCESSORS_ONLN);
+    return count > 0 ? (int32_t)count : 1;
+}
+
+bool aicl_is_executable_file(const char *utf8_path) {
+    if (!utf8_path || utf8_path[0] == '\0') return false;
+    struct stat st;
+    if (stat(utf8_path, &st) != 0 || !S_ISREG(st.st_mode)) return false;
+    return access(utf8_path, X_OK) == 0;
+}
+
+static bool posix_write_all(int fd, const uint8_t *buf, size_t len) {
+    if (len == 0) return true;
+    if (!buf) return false;
+    size_t offset = 0;
+    while (offset < len) {
+        ssize_t n = write(fd, buf + offset, len - offset);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return false;
+        }
+        if (n == 0) return false;
+        offset += (size_t)n;
+    }
+    return true;
+}
+
+bool aicl_write_stdout(const uint8_t *buf, size_t len) {
+    return posix_write_all(STDOUT_FILENO, buf, len);
+}
+
+bool aicl_write_stderr(const uint8_t *buf, size_t len) {
+    return posix_write_all(STDERR_FILENO, buf, len);
+}
+
+static int64_t posix_monotonic_ms(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0;
+    return (int64_t)ts.tv_sec * 1000LL + (int64_t)(ts.tv_nsec / 1000000L);
+}
+
+static bool posix_set_cloexec(int fd) {
+    int flags = fcntl(fd, F_GETFD);
+    if (flags < 0) return false;
+    return fcntl(fd, F_SETFD, flags | FD_CLOEXEC) == 0;
+}
+
+static bool posix_set_nonblock(int fd) {
+    int flags = fcntl(fd, F_GETFL);
+    if (flags < 0) return false;
+    return fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0;
+}
+
+static void posix_drain_pipe(
+    int *fd_ptr,
+    uint8_t **buf_ptr,
+    size_t *len_ptr,
+    size_t *cap_ptr,
+    size_t limit
+) {
+    if (!fd_ptr || *fd_ptr < 0) return;
+    uint8_t chunk[4096];
+    while (true) {
+        ssize_t n = read(*fd_ptr, chunk, sizeof(chunk));
+        if (n > 0) {
+            size_t got = (size_t)n;
+            if (*len_ptr < limit) {
+                size_t room = limit - *len_ptr;
+                size_t take = got < room ? got : room;
+                if (*len_ptr + take > *cap_ptr) {
+                    size_t next_cap = *cap_ptr == 0 ? 4096 : *cap_ptr * 2;
+                    while (next_cap < *len_ptr + take) {
+                        if (next_cap > limit / 2) {
+                            next_cap = limit;
+                            break;
+                        }
+                        next_cap *= 2;
+                    }
+                    if (next_cap > limit) next_cap = limit;
+                    uint8_t *grown = (uint8_t *)realloc(*buf_ptr, next_cap);
+                    if (grown) {
+                        *buf_ptr = grown;
+                        *cap_ptr = next_cap;
+                    } else {
+                        take = 0;
+                    }
+                }
+                if (take > 0) {
+                    memcpy(*buf_ptr + *len_ptr, chunk, take);
+                    *len_ptr += take;
+                }
+            }
+            continue;
+        }
+        if (n == 0) {
+            close(*fd_ptr);
+            *fd_ptr = -1;
+            return;
+        }
+        if (errno == EINTR) continue;
+        if (errno == EAGAIN || errno == EWOULDBLOCK) return;
+        close(*fd_ptr);
+        *fd_ptr = -1;
+        return;
+    }
+}
+
+void aicl_run_process(
+    const char *executable_utf8,
+    const char *const *args_utf8,
+    size_t argc,
+    const char *const *env_utf8,
+    size_t envc,
+    int64_t timeout_ms,
+    size_t output_limit,
+    aicl_process_result_t *out_result
+) {
+    if (!out_result) return;
+    memset(out_result, 0, sizeof(*out_result));
+    out_result->exit_code = -1;
+
+    if (!executable_utf8 || executable_utf8[0] == '\0') return;
+    if (!aicl_is_executable_file(executable_utf8)) return;
+
+    int stdout_pipe[2] = {-1, -1};
+    int stderr_pipe[2] = {-1, -1};
+    int devnull = -1;
+
+    if (pipe(stdout_pipe) != 0) return;
+    if (pipe(stderr_pipe) != 0) {
+        close(stdout_pipe[0]);
+        close(stdout_pipe[1]);
+        return;
+    }
+
+    if (!posix_set_cloexec(stdout_pipe[0]) || !posix_set_cloexec(stdout_pipe[1])
+        || !posix_set_cloexec(stderr_pipe[0]) || !posix_set_cloexec(stderr_pipe[1])
+        || !posix_set_nonblock(stdout_pipe[0]) || !posix_set_nonblock(stderr_pipe[0])) {
+        close(stdout_pipe[0]);
+        close(stdout_pipe[1]);
+        close(stderr_pipe[0]);
+        close(stderr_pipe[1]);
+        return;
+    }
+
+    devnull = open("/dev/null", O_RDONLY | O_CLOEXEC);
+    if (devnull < 0) {
+        close(stdout_pipe[0]);
+        close(stdout_pipe[1]);
+        close(stderr_pipe[0]);
+        close(stderr_pipe[1]);
+        return;
+    }
+
+    char **argv = (char **)calloc(argc + 2, sizeof(char *));
+    char **envp = (char **)calloc(envc + 1, sizeof(char *));
+    if (!argv || !envp) {
+        free(argv);
+        free(envp);
+        close(devnull);
+        close(stdout_pipe[0]);
+        close(stdout_pipe[1]);
+        close(stderr_pipe[0]);
+        close(stderr_pipe[1]);
+        return;
+    }
+    argv[0] = (char *)executable_utf8;
+    for (size_t i = 0; i < argc; ++i) {
+        argv[i + 1] = (char *)(args_utf8 && args_utf8[i] ? args_utf8[i] : "");
+    }
+    argv[argc + 1] = NULL;
+    for (size_t i = 0; i < envc; ++i) {
+        envp[i] = (char *)(env_utf8 && env_utf8[i] ? env_utf8[i] : "");
+    }
+    envp[envc] = NULL;
+
+    posix_spawn_file_actions_t actions;
+    posix_spawnattr_t attr;
+    bool actions_init = (posix_spawn_file_actions_init(&actions) == 0);
+    bool attr_init = (posix_spawnattr_init(&attr) == 0);
+    int spawn_rc = -1;
+    pid_t pid = -1;
+
+    if (actions_init && attr_init) {
+        int fa_rc = 0;
+        fa_rc |= posix_spawn_file_actions_adddup2(&actions, devnull, STDIN_FILENO);
+        fa_rc |= posix_spawn_file_actions_adddup2(&actions, stdout_pipe[1], STDOUT_FILENO);
+        fa_rc |= posix_spawn_file_actions_adddup2(&actions, stderr_pipe[1], STDERR_FILENO);
+#if !(defined(__APPLE__) && defined(POSIX_SPAWN_CLOEXEC_DEFAULT))
+        if (devnull > 2) fa_rc |= posix_spawn_file_actions_addclose(&actions, devnull);
+        if (stdout_pipe[0] > 2) fa_rc |= posix_spawn_file_actions_addclose(&actions, stdout_pipe[0]);
+        if (stdout_pipe[1] > 2) fa_rc |= posix_spawn_file_actions_addclose(&actions, stdout_pipe[1]);
+        if (stderr_pipe[0] > 2) fa_rc |= posix_spawn_file_actions_addclose(&actions, stderr_pipe[0]);
+        if (stderr_pipe[1] > 2) fa_rc |= posix_spawn_file_actions_addclose(&actions, stderr_pipe[1]);
+#endif
+        short flags = POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGDEF;
+#if defined(__APPLE__) && defined(POSIX_SPAWN_CLOEXEC_DEFAULT)
+        flags |= POSIX_SPAWN_CLOEXEC_DEFAULT;
+#endif
+        sigset_t sigdef;
+        sigemptyset(&sigdef);
+        sigaddset(&sigdef, SIGPIPE);
+        int attr_rc = 0;
+        attr_rc |= posix_spawnattr_setflags(&attr, flags);
+        attr_rc |= posix_spawnattr_setpgroup(&attr, 0);
+        attr_rc |= posix_spawnattr_setsigdefault(&attr, &sigdef);
+
+        if (fa_rc == 0 && attr_rc == 0) {
+            spawn_rc = posix_spawn(&pid, executable_utf8, &actions, &attr, argv, envp);
+        }
+    }
+
+    if (actions_init) posix_spawn_file_actions_destroy(&actions);
+    if (attr_init) posix_spawnattr_destroy(&attr);
+    free(argv);
+    free(envp);
+    close(devnull);
+    close(stdout_pipe[1]);
+    close(stderr_pipe[1]);
+
+    if (spawn_rc != 0 || pid <= 0) {
+        close(stdout_pipe[0]);
+        close(stderr_pipe[0]);
+        return;
+    }
+
+    out_result->launched = true;
+
+    int out_fd = stdout_pipe[0];
+    int err_fd = stderr_pipe[0];
+    uint8_t *out_buf = NULL;
+    size_t out_len = 0;
+    size_t out_cap = 0;
+    uint8_t *err_buf = NULL;
+    size_t err_len = 0;
+    size_t err_cap = 0;
+
+    int64_t start_ms = posix_monotonic_ms();
+    int64_t clamped_timeout = timeout_ms > 0 ? timeout_ms : 0;
+    int64_t deadline_ms = start_ms + clamped_timeout;
+    int64_t kill_deadline_ms = 0;
+    int64_t abandon_deadline_ms = 0;
+    int64_t drain_deadline_ms = 0;
+
+    bool child_exited = false;
+    bool timed_out = false;
+    bool sent_term = false;
+    bool sent_kill = false;
+    int32_t exit_code = -1;
+
+    while (true) {
+        if (!child_exited) {
+            int status = 0;
+            pid_t waited = waitpid(pid, &status, WNOHANG);
+            if (waited == pid) {
+                child_exited = true;
+                if (WIFEXITED(status)) {
+                    exit_code = (int32_t)WEXITSTATUS(status);
+                } else if (WIFSIGNALED(status)) {
+                    exit_code = 128 + (int32_t)WTERMSIG(status);
+                } else {
+                    exit_code = -1;
+                }
+                drain_deadline_ms = posix_monotonic_ms() + 50;
+            } else if (waited < 0 && errno != EINTR) {
+                child_exited = true;
+                drain_deadline_ms = posix_monotonic_ms() + 50;
+            }
+        }
+
+        int64_t now = posix_monotonic_ms();
+        if (!child_exited) {
+            if (!sent_term && now >= deadline_ms) {
+                timed_out = true;
+                sent_term = true;
+                (void)kill(-pid, SIGTERM);
+                (void)kill(pid, SIGTERM);
+                kill_deadline_ms = now + 3000;
+            } else if (sent_term && !sent_kill && now >= kill_deadline_ms) {
+                sent_kill = true;
+                (void)kill(-pid, SIGKILL);
+                (void)kill(pid, SIGKILL);
+                abandon_deadline_ms = now + 2000;
+            } else if (sent_kill && now >= abandon_deadline_ms) {
+                break;
+            }
+        }
+
+        if (child_exited) {
+            if (out_fd >= 0) posix_drain_pipe(&out_fd, &out_buf, &out_len, &out_cap, output_limit);
+            if (err_fd >= 0) posix_drain_pipe(&err_fd, &err_buf, &err_len, &err_cap, output_limit);
+            if (out_fd < 0 && err_fd < 0) break;
+            if (now >= drain_deadline_ms) break;
+        }
+
+        struct pollfd pfds[2];
+        nfds_t nfds = 0;
+        int out_idx = -1;
+        int err_idx = -1;
+        if (out_fd >= 0) {
+            out_idx = (int)nfds;
+            pfds[nfds].fd = out_fd;
+            pfds[nfds].events = POLLIN;
+            pfds[nfds].revents = 0;
+            nfds += 1;
+        }
+        if (err_fd >= 0) {
+            err_idx = (int)nfds;
+            pfds[nfds].fd = err_fd;
+            pfds[nfds].events = POLLIN;
+            pfds[nfds].revents = 0;
+            nfds += 1;
+        }
+
+        int64_t next_target = child_exited
+            ? drain_deadline_ms
+            : (!sent_term ? deadline_ms : (!sent_kill ? kill_deadline_ms : abandon_deadline_ms));
+        int64_t rem = next_target - now;
+        if (rem < 0) rem = 0;
+        int poll_ms = (int)(rem > 25 ? 25 : rem);
+        if (!child_exited && poll_ms == 0 && nfds == 0) {
+            poll_ms = 5;
+        }
+
+        if (nfds > 0) {
+            int pr = poll(pfds, nfds, poll_ms);
+            if (pr > 0) {
+                if (out_idx >= 0 && pfds[out_idx].revents != 0) {
+                    posix_drain_pipe(&out_fd, &out_buf, &out_len, &out_cap, output_limit);
+                }
+                if (err_idx >= 0 && pfds[err_idx].revents != 0) {
+                    posix_drain_pipe(&err_fd, &err_buf, &err_len, &err_cap, output_limit);
+                }
+            }
+        } else {
+            struct timespec ts;
+            ts.tv_sec = poll_ms / 1000;
+            ts.tv_nsec = (long)(poll_ms % 1000) * 1000000L;
+            (void)nanosleep(&ts, NULL);
+        }
+    }
+
+    if (!child_exited) {
+        int status = 0;
+        if (waitpid(pid, &status, WNOHANG) == pid) {
+            if (WIFEXITED(status)) {
+                exit_code = (int32_t)WEXITSTATUS(status);
+            } else if (WIFSIGNALED(status)) {
+                exit_code = 128 + (int32_t)WTERMSIG(status);
+            }
+        }
+    }
+
+    if (out_fd >= 0) close(out_fd);
+    if (err_fd >= 0) close(err_fd);
+
+    out_result->timed_out = timed_out;
+    out_result->exit_code = timed_out ? -1 : exit_code;
+    out_result->stdout_buf = out_buf;
+    out_result->stdout_len = out_len;
+    out_result->stderr_buf = err_buf;
+    out_result->stderr_len = err_len;
+}
+
+void aicl_process_result_free(aicl_process_result_t *result) {
+    if (!result) return;
+    free(result->stdout_buf);
+    free(result->stderr_buf);
+    result->stdout_buf = NULL;
+    result->stdout_len = 0;
+    result->stderr_buf = NULL;
+    result->stderr_len = 0;
 }
 
 #endif

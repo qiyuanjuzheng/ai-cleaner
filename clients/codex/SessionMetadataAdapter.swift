@@ -210,8 +210,7 @@ extension SessionMetadataReader {
 
     private static func extractParentThreadID(fromSourceJSON raw: String) -> String? {
         guard raw.contains("parent_thread_id"),
-              let data = raw.data(using: .utf8),
-              let json = parseJSON(data) else {
+              let json = parseJSON(Data(raw.utf8)) else {
             return nil
         }
         return extractParentThreadID(fromSourceObject: json)

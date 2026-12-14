@@ -196,7 +196,7 @@ public struct MulticaSessionActivityGuard: SessionActivityGuard {
         normalizedRoot: String,
         caseInsensitive: Bool
     ) -> URL? {
-        let trimmed = relativePath.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = relativePath.trimmedWhitespaceAndNewlines()
         guard !trimmed.isEmpty,
               !trimmed.hasPrefix("/"),
               !trimmed.hasPrefix("\\"),

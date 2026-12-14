@@ -1,13 +1,13 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { readCssWithImports } from '../test/readCss';
 import { DURATION, EASING, motionDuration, onReducedMotionChange, prefersReducedMotion } from './motion';
 
 const stylesDir = path.resolve(__dirname, '../styles');
-const motionCss = fs.readFileSync(path.join(stylesDir, 'motion.css'), 'utf8');
+const motionCss = readCssWithImports(path.join(stylesDir, 'motion.css'));
 const componentCss = ['app.css', 'themePanel.css'].map((f) => ({
   file: f,
-  css: fs.readFileSync(path.join(stylesDir, f), 'utf8')
+  css: readCssWithImports(path.join(stylesDir, f))
 }));
 
 function rootBlock(css: string): string {

@@ -1,0 +1,614 @@
+/* Scan Ready & Orbital Scanner Heroes */
+.hero-center-stage {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 24px 36px;
+  gap: 24px;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* 精密微点阵光学台面背景：仅在舞台中央柔和可见，边缘自然融入画布。 */
+.ready-backdrop-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--text-tertiary) 30%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 24px 24px;
+  -webkit-mask-image: radial-gradient(ellipse 58% 58% at 50% 48%, black 8%, transparent 74%);
+  mask-image: radial-gradient(ellipse 58% 58% at 50% 48%, black 8%, transparent 74%);
+  opacity: 0.52;
+}
+
+:root[data-theme='dark'] .ready-backdrop-grid {
+  opacity: 0.36;
+}
+
+.ready-hero-head {
+  position: relative;
+  z-index: 1;
+  text-align: center;
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: hero-fade-rise var(--dur-emphasis) var(--ease-enter) backwards;
+}
+
+.ready-hero-title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+}
+
+.ready-hero-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.ready-orb-stage {
+  position: relative;
+  z-index: 1;
+  width: 284px;
+  height: 284px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: hero-orb-enter var(--dur-emphasis) var(--ease-spring) backwards;
+  animation-delay: 0.05s;
+}
+
+.ready-orb-stage.is-kiroween {
+  width: auto;
+  height: auto;
+}
+
+.ready-orb-magnet {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ready-orb-btn {
+  position: relative;
+  width: 164px;
+  height: 164px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, #fff 36%, var(--orb-border));
+  background: var(--orb-gradient);
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  box-shadow:
+    0 12px 30px -4px var(--orb-glow),
+    0 3px 10px rgba(15, 23, 42, 0.14),
+    inset 0 2px 3px rgba(255, 255, 255, 0.56),
+    inset 0 -8px 18px rgba(10, 22, 48, 0.22);
+  transition: transform var(--dur-enter) var(--ease-spring);
+}
+
+.ready-orb-btn:not([data-kiro-ghost]) {
+  overflow: hidden;
+}
+
+.ready-orb-btn[data-kiro-ghost]::after {
+  display: none;
+}
+
+.ready-orb-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    0 18px 46px var(--orb-glow),
+    0 6px 18px var(--orb-glow),
+    inset 0 2px 4px rgba(255, 255, 255, 0.72);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-enter) var(--ease-standard);
+}
+
+.ready-orb-btn:hover {
+  transform: scale(1.045);
+}
+
+.ready-orb-btn:hover::after {
+  opacity: 1;
+}
+
+.ready-orb-btn:active {
+  transform: scale(0.945);
+  transition: transform var(--dur-press) var(--ease-standard);
+}
+
+/* 真实 AI 客户端玻璃徽章列（macOS Dock 风格微放大与品牌色光晕） */
+.ready-ecosystem {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.ready-client-dock {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--card-bg) 72%, transparent);
+  border: 1px solid color-mix(in srgb, #fff 48%, var(--border-rim));
+  box-shadow:
+    var(--shadow-card),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+:root[data-theme='dark'] .ready-client-dock {
+  background: color-mix(in srgb, var(--surface-1) 74%, transparent);
+  border-color: var(--border-rim);
+  box-shadow:
+    var(--shadow-card),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.ready-client-chip {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--elevated-bg);
+  border: 1px solid var(--border-subtle);
+  box-shadow:
+    var(--shadow-pill),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  cursor: default;
+  transition:
+    transform var(--dur-enter) var(--ease-spring),
+    background-color var(--dur-hover) var(--ease-standard);
+  animation: hero-fade-rise var(--dur-enter) var(--ease-enter) backwards;
+  animation-delay: calc(0.12s + var(--chip-order, 0) * 0.032s);
+}
+
+:root[data-theme='dark'] .ready-client-chip {
+  background: color-mix(in srgb, var(--surface-2) 92%, transparent);
+  box-shadow:
+    var(--shadow-pill),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.ready-client-chip:hover {
+  z-index: 3;
+  transform: translateY(-6px) scale(1.15);
+}
+
+.ready-client-chip-glow {
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    circle at 50% 60%,
+    color-mix(in srgb, var(--chip-tint, var(--fill-link)) 34%, transparent),
+    transparent 74%
+  );
+  box-shadow: 0 6px 16px -2px color-mix(in srgb, var(--chip-tint, var(--fill-link)) 42%, transparent);
+  transition: opacity var(--dur-hover) var(--ease-standard);
+}
+
+.ready-client-chip:hover .ready-client-chip-glow {
+  opacity: 1;
+}
+
+.ready-client-chip.is-more {
+  width: auto;
+  padding: 0 9px;
+  background: var(--surface-muted);
+}
+
+.ready-client-more-num {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.ready-client-tooltip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: var(--elevated-bg);
+  border: 1px solid var(--border-rim);
+  box-shadow: var(--shadow-elevated);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 4px) scale(0.92);
+  transition:
+    opacity var(--dur-hover) var(--ease-standard),
+    transform var(--dur-enter) var(--ease-spring);
+}
+
+.ready-client-chip:hover .ready-client-tooltip {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
+.ready-footnote {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+  animation: hero-fade-rise var(--dur-enter) var(--ease-enter) backwards;
+  animation-delay: 0.24s;
+}
+
+.ready-footnote-dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text-tertiary) 55%, transparent);
+}
+
+.orbital-ring-wrap {
+  position: relative;
+  width: 156px;
+  height: 156px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.orbital-ring-wrap.logo-scan-wrap {
+  width: 176px;
+  height: 176px;
+}
+
+/* 官方 Logo 3D 轻点探扫舞台与「等待扫描 ⇄ 扫描中」统一布局 */
+.logo-hero-stage {
+  gap: 12px;
+  padding: 24px 24px 28px;
+}
+
+.logo-hero-top {
+  position: relative;
+  z-index: 1;
+  min-height: 68px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.logo-hero-bottom {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 620px;
+  min-height: 156px;
+  margin-top: -18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.logo-hero-panel {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+.logo-hero-copy-enter {
+  animation: motion-view-in var(--dur-enter) var(--ease-enter) backwards;
+}
+
+.logo-scan-title {
+  margin: 0 0 4px;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.logo-scan-metrics {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.logo-ready-trigger-wrap {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+}
+
+.logo-ready-trigger-wrap .logo-ready-cta-btn {
+  position: relative;
+  z-index: 2;
+  margin-top: -10px;
+}
+
+.logo-hero-stage-anchor {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: 50%;
+}
+
+.logo-hero-stage-anchor.is-scanning {
+  cursor: default;
+}
+
+.logo-broom-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  perspective: 680px;
+}
+
+.logo-broom-3d-shell {
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+}
+
+.logo-broom-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  display: block;
+}
+
+.logo-broom-blend {
+  mix-blend-mode: var(--logo-blend-mode);
+  opacity: var(--logo-blend-opacity);
+}
+
+.logo-ready-cta-btn {
+  appearance: none;
+  border: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 22px;
+  border-radius: 999px;
+  background: var(--brand-gradient);
+  color: var(--brand-on);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  box-shadow: 0 8px 22px -6px var(--brand-glow), var(--shadow-pill);
+  transition: transform var(--dur-hover) var(--ease-standard), opacity var(--dur-hover) var(--ease-standard);
+}
+
+.logo-ready-cta-btn:hover {
+  transform: translateY(-1px) scale(1.025);
+}
+
+.logo-ready-cta-btn:active {
+  transform: scale(0.97);
+}
+
+.logo-ready-cta-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+.logo-ready-kbd {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--brand-on) 20%, transparent);
+  color: var(--brand-on);
+}
+
+.orbital-radar-sweep {
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 245deg,
+    color-mix(in srgb, var(--fill-recommended) 24%, transparent) 335deg,
+    color-mix(in srgb, var(--fill-link) 42%, transparent) 360deg
+  );
+  -webkit-mask-image: radial-gradient(circle, transparent 36%, black 38%, black 100%);
+  mask-image: radial-gradient(circle, transparent 36%, black 38%, black 100%);
+  animation: spin-orbital 2.4s linear infinite;
+  pointer-events: none;
+}
+
+.orbital-ring-outer {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid var(--border-subtle);
+  border-top-color: var(--fill-recommended);
+  border-right-color: var(--fill-link);
+  animation: spin-orbital 2.2s linear infinite;
+}
+
+.orbital-ring-inner {
+  position: absolute;
+  inset: 16px;
+  border-radius: 50%;
+  border: 2px dashed color-mix(in srgb, var(--fill-excluded) 45%, transparent);
+  animation: spin-orbital-reverse 5.5s linear infinite;
+}
+
+.orbital-core-pulse {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--fill-recommended) 30%, transparent), transparent 70%);
+  animation: ready-aura-breathe 2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.orbital-core-badge {
+  position: relative;
+  z-index: 1;
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--brand-glow) 50%, transparent),
+    color-mix(in srgb, var(--fill-link) 18%, transparent)
+  );
+  border: 1px solid var(--border-rim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fill-recommended);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--brand-glow) 45%, transparent);
+  animation: pulse-emblem 2.2s ease-in-out infinite;
+}
+
+.stage-link {
+  position: relative;
+  flex-shrink: 0;
+  width: 24px;
+  height: 2px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--border-subtle);
+}
+
+.stage-link-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 2px;
+  background: var(--brand-gradient);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform var(--dur-emphasis) var(--ease-enter);
+}
+
+.stage-link-fill.done {
+  transform: scaleX(1);
+}
+
+.stage-link-fill.active {
+  transform: scaleX(0.55);
+  animation: stage-link-pulse 1.5s ease-in-out infinite;
+}
+
+.stage-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.stage-capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+}
+
+.stage-capsule.active {
+  background: color-mix(in srgb, var(--fill-link) 14%, transparent);
+  color: var(--text-link);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fill-link) 32%, transparent);
+}
+
+.stage-capsule.done {
+  background: color-mix(in srgb, var(--fill-recommended) 12%, transparent);
+  color: var(--text-recommended);
+  font-weight: 600;
+}
+
+.ticker-row {
+  position: relative;
+  width: 670px;
+  max-width: 100%;
+  height: 94px;
+  overflow: hidden;
+  /* 两侧静态渐隐遮罩：靠边的卡片柔和淡出，不依赖主题背景色。 */
+  -webkit-mask-image: linear-gradient(to right, transparent 0, black 68px, black calc(100% - 68px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, black 68px, black calc(100% - 68px), transparent 100%);
+}
+.ticker-track {
+  position: absolute;
+  inset: 0;
+  transition: transform var(--dur-glide) var(--ease-standard);
+}
+.ticker-card {
+  position: absolute;
+  top: 0;
+  box-sizing: border-box;
+  width: 128px;
+  height: 94px;
+  padding: 10px 8px;
+  border-radius: 13px;
+  border: 1px solid var(--border-rim);
+  background: var(--card-bg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition: opacity var(--dur-fade) var(--ease-standard);
+  animation:
+    slide-in-card var(--dur-glide) var(--ease-enter) backwards,
+    fade-in-card var(--dur-fade) var(--ease-standard) backwards;
+}
+.ticker-card[data-leaving] {
+  opacity: 0;
+}

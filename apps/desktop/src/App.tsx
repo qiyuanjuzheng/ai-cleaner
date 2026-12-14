@@ -1,37 +1,29 @@
 import { AlertTriangle, X } from 'lucide-react';
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppExtensions, AppSelection } from './appExtensions';
+import { AppDetailViews } from './components/AppDetailViews';
+import { AppModals } from './components/AppModals';
 import { AuroraBackdrop } from './components/AuroraBackdrop';
 import { BottomActionBar } from './components/BottomActionBar';
 import { resolveCelebration } from './components/CelebrationBurst';
-import { FullTitleModal } from './components/FullTitleModal';
-import { Presence, useRetainedValue } from './components/Presence';
-import { RiskConfirmDialog } from './components/RiskConfirmDialog';
 import { SafeCleanModeSwitch } from './components/SafeCleanModeSwitch';
-import { SeasonalInvitationDialog } from './components/SeasonalInvitationDialog';
 import { Sidebar } from './components/Sidebar';
 import { Toolbar } from './components/Toolbar';
-import { TrashConfirmationModal } from './components/TrashConfirmationModal';
 import { ToastProvider, useToast } from './components/ToastNotice';
 import { AUTO_UPDATE_CHECK_DELAY_MS, useAppUpdater } from './hooks/useAppUpdater';
 import { useDevCachesManager } from './hooks/useDevCachesManager';
+import { useMenuAndShortcuts } from './hooks/useMenuAndShortcuts';
+import { usePersistedStores } from './hooks/usePersistedStores';
 import { usePluginsManager } from './hooks/usePluginsManager';
 import { useRepoRoots } from './hooks/useRepoRoots';
-import {
-  DEFAULT_LANGUAGE_PREFERENCE,
-  LocaleProvider,
-  buildLocalizedSearchHints,
-  useI18n,
-} from './i18n';
-import { formatTimeShort } from './lib/format';
-import { matchShortcutEvent } from './lib/shortcuts';
-import { resolveToolbarRefresh } from './lib/toolbarRefresh';
-import {
-  accentColorForToken,
-  clientAccentById,
-  EXCLUDED_ACCENT_FILL,
-} from './lib/theme';
+import { useScanItemPagination } from './hooks/useScanItemPagination';
+import { useScanOrchestration } from './hooks/useScanOrchestration';
+import { EMPTY_SELECTION, useSelectionAndCleanup } from './hooks/useSelectionAndCleanup';
+import { DEFAULT_LANGUAGE_PREFERENCE, LocaleProvider, useI18n } from './i18n';
 import type { BootThemeResult } from './lib/bootTheme';
+import type { CheckupDomainId } from './lib/checkupSummary';
+import { formatTimeShort } from './lib/format';
+import { accentColorForToken, clientAccentById, EXCLUDED_ACCENT_FILL } from './lib/theme';
 import {
   SYSTEM_DARK_QUERY,
   ThemeProvider,
@@ -41,74 +33,22 @@ import {
 import { DEFAULT_THEME_ID, type ThemeState } from './lib/themeState';
 import { themeDefinitionForKey, themeOptionLabel, type ThemeChoice } from './lib/themes';
 import { useInventory } from './lib/useInventory';
-import type { CheckupDomainId } from './lib/checkupSummary';
 import { useWindowVisibility } from './lib/useWindowVisibility';
-import {
-  applyItemToggle,
-  areItemGroupsEqual,
-  areProjectGroupsEqual,
-  ITEMS_PAGE_SIZE,
-  type ItemPage,
-} from './lib/virtualRows';
 import { CoreClient, CoreRpcError, ScanNotFoundError } from './rpc/client';
 import type {
   CleanableItemDTO,
-  CleanupHistoryRecordDTO,
-  CleanupResultDTO,
   ClientSummaryDTO,
-  DiskCapacityDTO,
-  ExcludedItemRecordDTO,
-  FilterDTO,
   InstalledPluginDTO,
-  ItemGroupBy,
-  ItemGroupDTO,
-  ItemSortOrder,
   LanguagePreference,
-  MenuActionId,
   PlatformKind,
-  ProjectItemGroupDTO,
   ProjectSpaceSummaryDTO,
   ReportSummaryDTO,
-  ScanCategory,
-  ScanProgressNotification,
-  ScopeDTO,
   SelectionSummaryDTO,
-  TrashPreviewResponse,
 } from './rpc/types';
-import { ItemListView } from './views/ItemListView';
-import { SafeCleanView } from './views/SafeCleanView';
 
 export { AUTO_UPDATE_CHECK_DELAY_MS };
 
-const CleanupHistoryView = lazy(() => import('./views/CleanupHistoryView').then((module) => ({ default: module.CleanupHistoryView })));
-const DevCacheView = lazy(() => import('./views/DevCacheView').then((module) => ({ default: module.DevCacheView })));
-const ExcludedItemsView = lazy(() => import('./views/ExcludedItemsView').then((module) => ({ default: module.ExcludedItemsView })));
-const InventoryView = lazy(() => import('./views/InventoryView').then((module) => ({ default: module.InventoryView })));
-const PluginsView = lazy(() => import('./views/PluginsView').then((module) => ({ default: module.PluginsView })));
-const ProjectSpaceView = lazy(() => import('./views/ProjectSpaceView').then((module) => ({ default: module.ProjectSpaceView })));
-const WorktreesView = lazy(() => import('./views/WorktreesView').then((module) => ({ default: module.WorktreesView })));
-const UninstallDialog = lazy(() => import('./components/UninstallDialog').then((module) => ({ default: module.UninstallDialog })));
-const UpdateModal = lazy(() => import('./components/UpdateModal').then((module) => ({ default: module.UpdateModal })));
-
 const OVERVIEW_SELECTION = { kind: 'allClients' } as const;
-
-const EMPTY_SELECTION: SelectionSummaryDTO = {
-  selectionRevision: 0,
-  selectedCount: 0,
-  selectedBytes: 0,
-  hasNotRecommended: false,
-};
-
-type ItemQueryParams = Omit<Parameters<CoreClient['queryItems']>[0], 'offset' | 'limit'>;
-
-interface ItemPageRequest {
-  params: ItemQueryParams;
-  selectionRevision: number;
-  requestedPages: Set<number>;
-  hasLayout: boolean;
-  hasGroupSummary: boolean;
-  groupSummaryPending: boolean;
-}
 
 interface AppProps {
   client?: CoreClient;
@@ -129,16 +69,6 @@ function readSystemDark(): boolean {
 /** 矩形中心（视口坐标），作为主题过渡的原点。 */
 function rectCenter(rect: DOMRect): { x: number; y: number } {
   return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-}
-
-function defaultEnabledSafeCategories(summary: ReportSummaryDTO | null): Set<ScanCategory> {
-  const next = new Set<ScanCategory>();
-  for (const bucket of summary?.safeBuckets ?? []) {
-    if (bucket.itemCount > 0) {
-      next.add(bucket.category);
-    }
-  }
-  return next;
 }
 
 export function App({ client, boot, extensions }: AppProps) {
@@ -209,12 +139,11 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   const toast = useToast();
   // 窗口隐藏时在根元素设置 data-window-hidden，暂停循环与装饰动画（需求 6.14、9.16）。
   useWindowVisibility();
-  const { selectTheme } = theme;
+  const { selectTheme, setInvitationBusy } = theme;
   const effectiveTheme = theme.resolved.scheme;
   const themeChoice = theme.choice;
 
   const [platform, setPlatform] = useState<PlatformKind>(() => initialPlatform ?? 'macos');
-
   const [selection, setSidebarSelection] = useState<AppSelection>(OVERVIEW_SELECTION);
   const extensionPage = selection.kind === 'extension'
     ? extensions?.pages?.find((page) => page.id === selection.pageId)
@@ -227,52 +156,16 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   const updatesEnabled = extensions?.updatesEnabled ?? true;
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
-  // Scan state
+  // Core scan & cross-hook shared state
   const [scanId, setScanId] = useState<string | null>(null);
   const scanIdRef = useRef<string | null>(null);
-  const [activeScanId, setActiveScanId] = useState<string | null>(null);
-  const cancelRequestedRef = useRef(false);
   const [isScanning, setIsScanning] = useState(false);
-  const [scanProgress, setScanProgress] = useState<ScanProgressNotification | null>(null);
+  const [isCleaning, setIsCleaning] = useState(false);
   const [reportRevision, setReportRevision] = useState(0);
   const [reportSummary, setReportSummary] = useState<ReportSummaryDTO | null>(null);
   const [clients, setClients] = useState<ClientSummaryDTO[]>([]);
   const [overviewMode, setOverviewMode] = useState<'safe' | 'details'>('safe');
-  const [enabledSafeCategories, setEnabledSafeCategories] = useState<Set<ScanCategory>>(() => new Set());
-  const previewOriginRef = useRef<'safeOverview' | 'manual'>('manual');
-
-  // Items query & virtual pagination state
-  const [filter, setFilter] = useState<FilterDTO>({ age: 'all' });
-  const [searchInput, setSearchInput] = useState('');
-  const [sortOrder, setSortOrder] = useState<ItemSortOrder>('sizeDesc');
-  const [groupsSessionsByProject, setGroupsSessionsByProject] = useState(true);
-  const [groups, setGroups] = useState<ItemGroupDTO[]>([]);
-  const [projectGroups, setProjectGroups] = useState<ProjectItemGroupDTO[] | undefined>(undefined);
-  const [totalItems, setTotalItems] = useState(0);
-  const [pageItems, setPageItems] = useState<ReadonlyMap<number, ItemPage>>(() => new Map());
-  const [scopeUnfilteredGroups, setScopeUnfilteredGroups] = useState<ItemGroupDTO[] | null>(null);
-  const pageRequestRef = useRef<ItemPageRequest | null>(null);
-
-  // Selection & Cleanup state
   const [selectionSummary, setSelectionSummary] = useState<SelectionSummaryDTO>(EMPTY_SELECTION);
-  const [pendingRiskItem, setPendingRiskItem] = useState<CleanableItemDTO | null>(null);
-  const [trashPreview, setTrashPreview] = useState<TrashPreviewResponse | null>(null);
-  const [trashStaleError, setTrashStaleError] = useState<string | null>(null);
-  const [isCleaning, setIsCleaning] = useState(false);
-  // 扫描或清理进行中时推迟季节邀请（需求 7.10）。
-  const { setInvitationBusy } = theme;
-  useEffect(() => {
-    setInvitationBusy(isScanning || isCleaning);
-  }, [isCleaning, isScanning, setInvitationBusy]);
-  const [lastCleanupResult, setLastCleanupResult] = useState<CleanupResultDTO | null>(null);
-  const [celebrationKey, setCelebrationKey] = useState(0);
-
-  // Persisted domain data
-  const [historyRecords, setHistoryRecords] = useState<CleanupHistoryRecordDTO[]>([]);
-  const [excludedRecords, setExcludedRecords] = useState<ExcludedItemRecordDTO[]>([]);
-  const [excludedStatuses, setExcludedStatuses] = useState<Record<string, boolean>>({});
-  const [diskCapacity, setDiskCapacity] = useState<DiskCapacityDTO | null>(null);
-  const [diskUnavailable, setDiskUnavailable] = useState(false);
 
   const projectSpacesCacheRef = useRef<{
     scanKey: string;
@@ -286,14 +179,14 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     items: CleanableItemDTO[];
   } | null>(null);
 
-  // Modals
   const [inspectedItem, setInspectedItem] = useState<CleanableItemDTO | null>(null);
   const [uninstallTargetClient, setUninstallTargetClient] = useState<ClientSummaryDTO | null>(null);
-  // 模态框关闭时数据立即清空；保留最后的内容供退出动画期间显示。
-  const retainedRiskItem = useRetainedValue(pendingRiskItem);
-  const retainedTrashPreview = useRetainedValue(trashPreview);
-  const retainedInspectedItem = useRetainedValue(inspectedItem);
-  const retainedUninstallClient = useRetainedValue(uninstallTargetClient);
+  const resetSubHooksRef = useRef<() => void>(() => {});
+
+  // 扫描或清理进行中时推迟季节邀请（需求 7.10）。
+  useEffect(() => {
+    setInvitationBusy(isScanning || isCleaning);
+  }, [isCleaning, isScanning, setInvitationBusy]);
 
   useEffect(() => {
     document.documentElement.dataset.platform = platform;
@@ -308,25 +201,13 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
 
   const clearScanResults = useCallback(() => {
     scanIdRef.current = null;
-    pageRequestRef.current = null;
     projectSpacesCacheRef.current = null;
     worktreesCacheRef.current = null;
     setScanId(null);
     setReportSummary(null);
     setClients([]);
-    setGroups([]);
-    setProjectGroups(undefined);
-    setTotalItems(0);
-    setPageItems(new Map());
-    setScopeUnfilteredGroups(null);
-    setSelectionSummary(EMPTY_SELECTION);
-    setPendingRiskItem(null);
-    setTrashPreview(null);
-    setTrashStaleError(null);
     setInspectedItem(null);
-    setLastCleanupResult(null);
-    setEnabledSafeCategories(new Set());
-    previewOriginRef.current = 'manual';
+    resetSubHooksRef.current();
   }, []);
 
   const handleCoreError = useCallback((err: unknown) => {
@@ -355,24 +236,32 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     setErrorBanner(err instanceof Error || hasStructuredCode ? localizeError(err) : t('app.operationFailed'));
   }, [clearScanResults, localizeError, t]);
 
-  const refreshHistory = useCallback(async () => {
-    try {
-      const res = await core.listHistory();
-      setHistoryRecords(res.records);
-    } catch (err) {
-      handleCoreError(err);
-    }
-  }, [core, handleCoreError]);
+  const refreshReportSnapshot = useCallback(
+    async (targetScanId: string) => {
+      const [summary, clientList] = await Promise.all([
+        core.getReportSummary(targetScanId),
+        core.listClients(targetScanId),
+      ]);
+      if (scanIdRef.current !== targetScanId) return;
+      setReportSummary(summary);
+      setClients(clientList.clients);
+    },
+    [core],
+  );
 
-  const refreshExcluded = useCallback(async () => {
-    try {
-      const res = await core.listExcluded();
-      setExcludedRecords(res.records);
-      setExcludedStatuses(res.statuses);
-    } catch (err) {
-      handleCoreError(err);
-    }
-  }, [core, handleCoreError]);
+  const persisted = usePersistedStores({
+    core,
+    scanId,
+    scanIdRef,
+    sidebarSelection,
+    setReportRevision,
+    setSelectionSummary,
+    refreshReportSnapshot,
+    showToast,
+    localizeItem,
+    t,
+    onError: handleCoreError,
+  });
 
   const {
     repoRoots,
@@ -380,20 +269,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     refreshRepoRoots,
     handleAddRepoRoot: addRepoRootRecord,
     handleRemoveRepoRoot: removeRepoRootRecord,
-  } = useRepoRoots({
-    core,
-    onError: handleCoreError,
-  });
-
-  const refreshDiskCapacity = useCallback(async () => {
-    try {
-      const cap = await core.getDiskCapacity();
-      setDiskCapacity(cap);
-      setDiskUnavailable(cap.total === null || cap.available === null);
-    } catch {
-      setDiskUnavailable(true);
-    }
-  }, [core]);
+  } = useRepoRoots({ core, onError: handleCoreError });
 
   const clearSidebarIfPluginInactive = useCallback(
     (nextPlugins: InstalledPluginDTO[], removedOrDisabledId?: string) => {
@@ -411,200 +287,32 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         return current;
       });
     },
-    []
+    [],
   );
 
-  const {
-    data: inventoryData,
-    isCached: inventoryIsCached,
-    isLoading: loadingInventory,
-    error: inventoryError,
-    totalCount: inventoryCount,
-    loadInventory,
-    refreshInventory,
-    invalidateInventory,
-  } = useInventory(core, handleCoreError);
+  const inventory = useInventory(core, handleCoreError);
 
-  const {
-    plugins,
-    builtInClients,
-    loadingPlugins,
-    registryResponse,
-    loadingRegistry,
-    registryError,
-    busyPluginId,
-    refreshPlugins,
-    handleRefreshRegistry,
-    handleReloadPlugins,
-    handleTogglePluginEnabled,
-    handleInstallFromRegistry,
-    handleImportLocalPlugin,
-    handleRemovePlugin,
-  } = usePluginsManager({
+  const pluginsManager = usePluginsManager({
     core,
     onError: handleCoreError,
     onPluginInactive: clearSidebarIfPluginInactive,
-    onInvalidateInventory: invalidateInventory,
+    onInvalidateInventory: inventory.invalidateInventory,
   });
 
-  const handleRevealInventoryItem = useCallback(
-    async (entryId: string) => {
-      if (typeof core.revealInventoryItem !== 'function') return;
-      try {
-        await core.revealInventoryItem(entryId);
-      } catch (err) {
-        handleCoreError(err);
-      }
-    },
-    [core, handleCoreError]
-  );
-
-  const {
-    devCacheSnapshot,
-    loadingDevCache,
-    devCacheError,
-    loadDevCaches,
-    handlePreviewDevCache,
-    handleExecuteDevCache,
-    handleRevealDevCachePath,
-    handleAddDevCacheRepoRoot,
-    handleAddDevCacheRepoRootPath,
-    handleRemoveDevCacheRepoRoot,
-  } = useDevCachesManager({
+  const devCaches = useDevCachesManager({
     core,
     onError: handleCoreError,
-    refreshHistory,
-    refreshDiskCapacity,
+    refreshHistory: persisted.refreshHistory,
+    refreshDiskCapacity: persisted.refreshDiskCapacity,
     refreshRepoRoots,
   });
 
-  const {
-    isUpdating,
-    updateInfo,
-    setUpdateInfo,
-    isInstallingUpdate,
-    handleCheckUpdates,
-    handleInstallUpdate,
-  } = useAppUpdater({
+  const updater = useAppUpdater({
     updatesEnabled,
     isBusy: isScanning || isCleaning,
     setErrorBanner,
     showToast,
   });
-
-  const refreshReportSnapshot = useCallback(
-    async (targetScanId: string) => {
-      const [summary, clientList] = await Promise.all([
-        core.getReportSummary(targetScanId),
-        core.listClients(targetScanId),
-      ]);
-      if (scanIdRef.current !== targetScanId) return;
-      setReportSummary(summary);
-      setClients(clientList.clients);
-    },
-    [core]
-  );
-
-  // Initial handshake and bootstrap
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const hello = await core.handshake();
-        if (cancelled) return;
-        setPlatform(hello.platform);
-
-        // 已保存的主题设置由启动序列与 ThemeProvider 处理，这里不再读取。
-        await Promise.allSettled([
-          refreshHistory(),
-          refreshExcluded(),
-          refreshRepoRoots(true),
-          refreshDiskCapacity(),
-          refreshPlugins(true),
-        ]);
-      } catch (err) {
-        if (!cancelled) {
-          handleCoreError(err);
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    core,
-    handleCoreError,
-    refreshDiskCapacity,
-    refreshExcluded,
-    refreshHistory,
-    refreshPlugins,
-    refreshRepoRoots,
-  ]);
-
-  // 60s heartbeat + disk refresh while visible (ADR 0001 §6.4)
-  useEffect(() => {
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        void core.ping().catch(() => {});
-        void refreshDiskCapacity();
-      }
-    }, 60_000);
-    return () => window.clearInterval(interval);
-  }, [core, refreshDiskCapacity]);
-
-  // Subscribe to sidecar scan notifications
-  useEffect(() => {
-    return core.transport.onNotification((note) => {
-      if (note.method === 'scan.progress') {
-        setScanProgress(note.params);
-      } else if (note.method === 'scan.completed') {
-        const { scanId: completedScanId, status, reportRevision: nextRev, summary, error } = note.params;
-        setIsScanning(false);
-        setActiveScanId(null);
-        setScanProgress(null);
-
-        if (status === 'completed' && summary) {
-          scanIdRef.current = completedScanId;
-          setScanId(completedScanId);
-          setReportSummary(summary);
-          setReportRevision(nextRev);
-          setEnabledSafeCategories(defaultEnabledSafeCategories(summary));
-          previewOriginRef.current = 'manual';
-          setSelectionSummary(EMPTY_SELECTION);
-          setLastCleanupResult(null);
-          void core
-            .listClients(completedScanId)
-            .then((res) => {
-              if (scanIdRef.current === completedScanId) setClients(res.clients);
-            })
-            .catch(handleCoreError);
-          void refreshDiskCapacity();
-        } else if (status === 'failed' && error) {
-          handleCoreError(new CoreRpcError(error));
-        }
-      }
-    });
-  }, [core, handleCoreError, refreshDiskCapacity]);
-
-  // Debounce search input -> filter.search
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setFilter((prev) => {
-        const nextSearch = searchInput.trim() || null;
-        if ((prev.search ?? null) === nextSearch) return prev;
-        return { ...prev, search: nextSearch };
-      });
-    }, 120);
-    return () => window.clearTimeout(timer);
-  }, [searchInput]);
-
-  const currentScope: ScopeDTO = useMemo(() => {
-    if (sidebarSelection.kind === 'client') {
-      return { kind: 'client', clientId: sidebarSelection.clientId };
-    }
-    return { kind: 'all' };
-  }, [sidebarSelection]);
 
   const isListPage = sidebarSelection.kind === 'allClients' || sidebarSelection.kind === 'client';
   const hasSafeBuckets = Array.isArray(reportSummary?.safeBuckets);
@@ -613,198 +321,100 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     reportSummary !== null &&
     overviewMode === 'safe' &&
     hasSafeBuckets;
-  const activeGroupBy: ItemGroupBy =
-    filter.category === 'sessions' && groupsSessionsByProject ? 'project' : 'recommendation';
-  const effectiveFilter: FilterDTO = useMemo(
-    () => ({ ...filter, ...buildLocalizedSearchHints(filter.search, locale, t) }),
-    [filter, locale, t]
-  );
 
-  // Only a change to the report or query can change which item belongs at an offset.
-  const itemQuery = useMemo<ItemQueryParams | null>(() => {
-    if (!scanId || !reportSummary || !isListPage || showSafeOverview) return null;
-    return {
-      scanId,
-      scope: currentScope,
-      filter: effectiveFilter,
-      sort: sortOrder,
-      ...(activeGroupBy === 'project' ? { groupBy: activeGroupBy } : {}),
-    };
-  }, [scanId, reportSummary, isListPage, showSafeOverview, currentScope, effectiveFilter, sortOrder, activeGroupBy, reportRevision]);
-  const { selectionRevision } = selectionSummary;
-
-  const fetchPage = useCallback(async (request: ItemPageRequest, pageIndex: number, groupsOnly = false) => {
-    if (groupsOnly) {
-      if (request.hasGroupSummary || request.groupSummaryPending || request.requestedPages.size > 0) return;
-      request.groupSummaryPending = true;
-    } else {
-      if (request.requestedPages.has(pageIndex)) return;
-      request.requestedPages.add(pageIndex);
-    }
-    const queryPage = () => core.queryItems({
-      ...request.params,
-      offset: pageIndex * ITEMS_PAGE_SIZE,
-      limit: groupsOnly ? 1 : ITEMS_PAGE_SIZE,
-    });
-    try {
-      const res = await queryPage().catch((err: unknown) => {
-        const transient = err instanceof TypeError || (err instanceof CoreRpcError && (
-          err.errorName === 'SIDECAR_TIMEOUT' ||
-          err.errorName === 'SIDECAR_CHANNEL_CLOSED' ||
-          err.errorName === 'SIDECAR_WRITE_FAILED'
-        ));
-        if (!transient || pageRequestRef.current !== request) throw err;
-        return queryPage();
-      });
-      if (pageRequestRef.current !== request) return;
-      if (!request.hasGroupSummary) {
-        request.hasLayout = true;
-        request.hasGroupSummary = true;
-        setGroups((prev) => (areItemGroupsEqual(prev, res.groups) ? prev : res.groups));
-        setProjectGroups((prev) => {
-          const next = request.params.groupBy === 'project' ? res.projectGroups : undefined;
-          return areProjectGroupsEqual(prev, next) ? prev : next;
-        });
-        setTotalItems(res.total);
-      }
-      if (!groupsOnly) {
-        setPageItems((prev) => {
-          const previousItems = prev.get(pageIndex)?.items;
-          const items = res.items.map((item, index) => {
-            const previous = previousItems?.[index];
-            // Selection is the only mutable item field within the same scan report and query.
-            if (previous?.id === item.id && previous.selected === item.selected) return previous;
-            return item;
-          });
-          return new Map(prev).set(pageIndex, { items, selectionRevision: request.selectionRevision });
-        });
-      }
-    } catch (err) {
-      if (!groupsOnly) request.requestedPages.delete(pageIndex);
-      if (err instanceof ScanNotFoundError || pageRequestRef.current === request) {
-        handleCoreError(err);
-      }
-    } finally {
-      if (groupsOnly) request.groupSummaryPending = false;
-    }
-  }, [core, handleCoreError]);
-
-  // Set up the generation before the list requests pages for its visible range.
-  useLayoutEffect(() => {
-    const previous = pageRequestRef.current;
-    if (!itemQuery) {
-      pageRequestRef.current = null;
-      setGroups([]);
-      setProjectGroups(undefined);
-      setTotalItems(0);
-      setPageItems(new Map());
-      return;
-    }
-    const sameQuery = previous?.params === itemQuery;
-    const request: ItemPageRequest = {
-      params: itemQuery,
-      selectionRevision,
-      requestedPages: new Set(),
-      hasLayout: sameQuery && previous.hasLayout,
-      hasGroupSummary: false,
-      groupSummaryPending: false,
-    };
-    pageRequestRef.current = request;
-    if (!sameQuery) setPageItems(new Map());
-    // Selection refreshes keep the row bodies mounted and fetch the current viewport first.
-    if (!request.hasLayout) void fetchPage(request, 0);
-  }, [itemQuery, selectionRevision, fetchPage]);
-
-  // Keep scope-level unfiltered counts accurate for client dashboard headers
-  useEffect(() => {
-    if (!scanId || !reportSummary || sidebarSelection.kind !== 'client') {
-      setScopeUnfilteredGroups(null);
-      return;
-    }
-    let cancelled = false;
-    void core
-      .queryItems({
-        scanId,
-        scope: { kind: 'client', clientId: sidebarSelection.clientId },
-        offset: 0,
-        limit: 1,
-      })
-      .then((res) => {
-        if (!cancelled) setScopeUnfilteredGroups(res.groups);
-      })
-      .catch((err) => {
-        if (err instanceof ScanNotFoundError) handleCoreError(err);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [core, handleCoreError, scanId, reportSummary, sidebarSelection, reportRevision]);
-
-  const handleRequestPage = useCallback((pageIndex: number, hasCurrentItems: boolean) => {
-    const request = pageRequestRef.current;
-    if (request?.params === itemQuery && request.selectionRevision === selectionRevision && request.hasLayout) {
-      void fetchPage(request, pageIndex, hasCurrentItems);
-    }
-  }, [itemQuery, selectionRevision, fetchPage]);
-
-  // Actions
-  const handleStartScan = useCallback(async () => {
-    if (isScanning || isCleaning || isUpdating) return;
-    setErrorBanner(null);
-    clearScanResults();
-    cancelRequestedRef.current = false;
-    setIsScanning(true);
-    setScanProgress(null);
-    if (
-      sidebarSelection.kind === 'projectSpace' ||
-      sidebarSelection.kind === 'history' ||
-      sidebarSelection.kind === 'excluded' ||
-      sidebarSelection.kind === 'plugins' ||
-      sidebarSelection.kind === 'extension'
-    ) {
-      setSidebarSelection(OVERVIEW_SELECTION);
-    }
-    try {
-      // Kick off secondary domain scans in parallel (detached RPCs; never block main scan progress)
-      void loadDevCaches(true);
-      void refreshInventory({ silent: true });
-      const res = await core.startScan();
-      setActiveScanId(res.scanId);
-      if (cancelRequestedRef.current) {
-        void core.cancelScan(res.scanId).catch(() => {});
-      }
-    } catch (err) {
-      setIsScanning(false);
-      setActiveScanId(null);
-      handleCoreError(err);
-    }
-  }, [
-    clearScanResults,
+  const pagination = useScanItemPagination({
     core,
-    handleCoreError,
-    isCleaning,
-    isScanning,
-    isUpdating,
-    loadDevCaches,
-    refreshInventory,
-    sidebarSelection.kind,
-  ]);
+    scanId,
+    reportSummary,
+    reportRevision,
+    selectionRevision: selectionSummary.selectionRevision,
+    sidebarSelection,
+    isListPage,
+    showSafeOverview,
+    locale,
+    t,
+    onError: handleCoreError,
+  });
 
-  const handleCancelScan = useCallback(async () => {
-    cancelRequestedRef.current = true;
-    if (!activeScanId) return;
-    try {
-      await core.cancelScan(activeScanId);
-    } catch (err) {
-      if (err instanceof CoreRpcError && err.errorName === 'SCAN_NOT_FOUND') {
-        setIsScanning(false);
-        setActiveScanId(null);
-        setScanProgress(null);
-        return;
-      }
-      handleCoreError(err);
-    }
-  }, [activeScanId, core, handleCoreError]);
+  const cleanup = useSelectionAndCleanup({
+    core,
+    scanId,
+    scanIdRef,
+    isScanning,
+    isCleaning,
+    setIsCleaning,
+    isUpdating: updater.isUpdating,
+    selectionSummary,
+    setSelectionSummary,
+    currentScope: pagination.currentScope,
+    effectiveFilter: pagination.effectiveFilter,
+    pageRequestRef: pagination.pageRequestRef,
+    patchItemToggleIfCurrent: pagination.patchItemToggleIfCurrent,
+    setOverviewMode,
+    setSearchInput: pagination.setSearchInput,
+    setFilter: pagination.setFilter,
+    setReportRevision,
+    refreshReportSnapshot,
+    refreshHistory: persisted.refreshHistory,
+    refreshDiskCapacity: persisted.refreshDiskCapacity,
+    onError: handleCoreError,
+    t,
+  });
+
+  resetSubHooksRef.current = () => {
+    pagination.resetPagination();
+    cleanup.resetSelectionAndCleanup();
+  };
+
+  const { scanProgress, handleStartScan, handleCancelScan } = useScanOrchestration({
+    core,
+    scanIdRef,
+    isScanning,
+    setIsScanning,
+    isCleaning,
+    isUpdating: updater.isUpdating,
+    sidebarSelectionKind: sidebarSelection.kind,
+    setSidebarSelection,
+    setPlatform,
+    setErrorBanner,
+    setScanId,
+    setReportSummary,
+    setReportRevision,
+    setClients,
+    clearScanResults,
+    applyCompletedScanSummary: cleanup.applyCompletedScanSummary,
+    refreshHistory: persisted.refreshHistory,
+    refreshExcluded: persisted.refreshExcluded,
+    refreshRepoRoots,
+    refreshDiskCapacity: persisted.refreshDiskCapacity,
+    refreshPlugins: pluginsManager.refreshPlugins,
+    loadDevCaches: devCaches.loadDevCaches,
+    refreshInventory: inventory.refreshInventory,
+    onError: handleCoreError,
+  });
+
+  const { toolbarRefreshAction } = useMenuAndShortcuts({
+    core,
+    sidebarSelection,
+    setSidebarSelection,
+    reportSummary,
+    isListPage,
+    showSafeOverview,
+    isScanning,
+    isCleaning,
+    isUpdating: updater.isUpdating,
+    loadingDevCache: devCaches.loadingDevCache,
+    loadingInventory: inventory.isLoading,
+    loadingPlugins: pluginsManager.loadingPlugins,
+    platform,
+    t,
+    onStartScan: handleStartScan,
+    onRefreshDevCache: () => devCaches.loadDevCaches(true),
+    onRefreshInventory: () => inventory.refreshInventory(),
+    onReloadPlugins: pluginsManager.handleReloadPlugins,
+    onCheckUpdates: () => updater.handleCheckUpdates(),
+    onApplySelectionOp: cleanup.handleApplySelectionOp,
+  });
 
   // 持久化与失败处理由 ThemeController 负责（需求 3.6、3.13）。
   // ThemePanel：以被点击卡片的中心为过渡原点，面板由 Toolbar 随即关闭。
@@ -812,319 +422,8 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     (choice: ThemeChoice, originRect: DOMRect) => {
       selectTheme(choice, { source: 'panel', origin: rectCenter(originRect) });
     },
-    [selectTheme]
+    [selectTheme],
   );
-
-  const handleToggleItem = useCallback(
-    async (item: CleanableItemDTO) => {
-      if (!scanId || item.hardProtectionReason) return;
-      if (!item.selected && item.recommendation === 'notRecommended') {
-        setPendingRiskItem(item);
-        return;
-      }
-      const previousParams = pageRequestRef.current?.params;
-      try {
-        const nextSel = await core.applySelection({
-          scanId,
-          op: 'toggle',
-          scope: currentScope,
-          filter: effectiveFilter,
-          itemIds: [item.id],
-        });
-        if (scanIdRef.current !== scanId) return;
-        if (
-          previousParams &&
-          pageRequestRef.current?.params === previousParams &&
-          nextSel.selectionRevision > 0
-        ) {
-          // Each acknowledged toggle advances the sidecar by +1; patch pages at rev - 1 so
-          // consecutive rapid clicks stay incremental and never mark sibling rows pending.
-          setPageItems((current) =>
-            applyItemToggle(current, item.id, nextSel.selectionRevision - 1, nextSel.selectionRevision),
-          );
-        }
-        setSelectionSummary((current) => (nextSel.selectionRevision > current.selectionRevision ? nextSel : current));
-      } catch (err) {
-        if (err instanceof CoreRpcError && err.code === -32005) {
-          if (scanIdRef.current === scanId) setPendingRiskItem(item);
-        } else {
-          handleCoreError(err);
-        }
-      }
-    },
-    [core, currentScope, effectiveFilter, handleCoreError, scanId]
-  );
-
-  const handleConfirmRisk = useCallback(async () => {
-    if (!scanId || !pendingRiskItem) return;
-    const target = pendingRiskItem;
-    const previousParams = pageRequestRef.current?.params;
-    setPendingRiskItem(null);
-    try {
-      const nextSel = await core.confirmRisk(scanId, target.id);
-      if (scanIdRef.current !== scanId) return;
-      if (
-        previousParams &&
-        pageRequestRef.current?.params === previousParams &&
-        nextSel.selectionRevision > 0
-      ) {
-        setPageItems((current) =>
-          applyItemToggle(current, target.id, nextSel.selectionRevision - 1, nextSel.selectionRevision, true),
-        );
-      }
-      setSelectionSummary((current) => (nextSel.selectionRevision > current.selectionRevision ? nextSel : current));
-    } catch (err) {
-      handleCoreError(err);
-    }
-  }, [core, handleCoreError, pendingRiskItem, scanId]);
-
-  const handleApplySelectionOp = useCallback(
-    async (
-      op:
-        | 'selectRecommendedInScope'
-        | 'toggleSection'
-        | 'selectAllVisible'
-        | 'invertVisible'
-        | 'clearVisible'
-        | 'clearAll',
-      recommendation?: 'recommended' | 'reviewSuggested'
-    ) => {
-      if (!scanId) return;
-      try {
-        const nextSel = await core.applySelection({
-          scanId,
-          op,
-          scope: op === 'clearAll' ? null : currentScope,
-          filter: op === 'clearAll' || op === 'selectRecommendedInScope' ? null : effectiveFilter,
-          recommendation,
-        });
-        if (scanIdRef.current === scanId) setSelectionSummary(nextSel);
-      } catch (err) {
-        handleCoreError(err);
-      }
-    },
-    [core, currentScope, effectiveFilter, handleCoreError, scanId]
-  );
-
-  const handleToggleProjectGroup = useCallback(
-    async (projectId: string) => {
-      if (!scanId) return;
-      try {
-        const nextSel = await core.applySelection({
-          scanId,
-          op: 'toggleProjectGroup',
-          scope: currentScope,
-          filter: effectiveFilter,
-          projectId,
-        });
-        if (scanIdRef.current === scanId) setSelectionSummary(nextSel);
-      } catch (err) {
-        handleCoreError(err);
-      }
-    },
-    [core, currentScope, effectiveFilter, handleCoreError, scanId]
-  );
-
-  const handleToggleSafeCategory = useCallback((category: ScanCategory) => {
-    setEnabledSafeCategories((prev) => {
-      const next = new Set(prev);
-      if (next.has(category)) {
-        next.delete(category);
-      } else {
-        next.add(category);
-      }
-      return next;
-    });
-  }, []);
-
-  const handleInspectBucket = useCallback((category: ScanCategory) => {
-    setSearchInput('');
-    setFilter({ age: 'all', recommendation: 'recommended', category });
-    setOverviewMode('details');
-  }, []);
-
-  const handleInspectReviewSuggested = useCallback(() => {
-    setSearchInput('');
-    setFilter({ age: 'all', recommendation: 'reviewSuggested', category: null });
-    setOverviewMode('details');
-  }, []);
-
-  const handleStartSafeClean = useCallback(async () => {
-    if (!scanId || isScanning || isCleaning || isUpdating) return;
-    const categories = Array.from(enabledSafeCategories);
-    if (categories.length === 0) return;
-    setTrashStaleError(null);
-    previewOriginRef.current = 'safeOverview';
-    let appliedSafeSelection = false;
-    try {
-      const nextSel = await core.applySelection({
-        scanId,
-        op: 'selectSafeBuckets',
-        scope: { kind: 'all' },
-        categories,
-      });
-      if (scanIdRef.current !== scanId) {
-        previewOriginRef.current = 'manual';
-        return;
-      }
-      appliedSafeSelection = nextSel.selectedCount > 0;
-      setSelectionSummary(nextSel);
-      if (nextSel.selectedCount === 0) {
-        previewOriginRef.current = 'manual';
-        return;
-      }
-      const preview = await core.previewTrash(scanId);
-      if (scanIdRef.current !== scanId) {
-        previewOriginRef.current = 'manual';
-        return;
-      }
-      setTrashPreview(preview);
-    } catch (err) {
-      if (appliedSafeSelection && scanIdRef.current === scanId) {
-        try {
-          const cleared = await core.applySelection({ scanId, op: 'clearAll', scope: { kind: 'all' } });
-          if (scanIdRef.current === scanId) {
-            setSelectionSummary(cleared);
-          }
-        } catch {
-          // Best-effort rollback of temporary safe-clean selection
-        }
-      }
-      previewOriginRef.current = 'manual';
-      handleCoreError(err);
-    }
-  }, [core, enabledSafeCategories, handleCoreError, isCleaning, isScanning, isUpdating, scanId]);
-
-  const handleCancelTrashPreview = useCallback(() => {
-    setTrashPreview(null);
-    setTrashStaleError(null);
-    if (previewOriginRef.current === 'safeOverview') {
-      previewOriginRef.current = 'manual';
-      void handleApplySelectionOp('clearAll');
-    }
-  }, [handleApplySelectionOp]);
-
-  const handleRequestTrash = useCallback(async () => {
-    if (!scanId || selectionSummary.selectedCount === 0 || isUpdating) return;
-    setTrashStaleError(null);
-    try {
-      const preview = await core.previewTrash(scanId);
-      if (scanIdRef.current === scanId) setTrashPreview(preview);
-    } catch (err) {
-      handleCoreError(err);
-    }
-  }, [core, handleCoreError, isUpdating, scanId, selectionSummary.selectedCount]);
-
-  const handleExecuteTrash = useCallback(
-    async (acknowledgedRisk: boolean) => {
-      if (!scanId || !trashPreview || isUpdating) return;
-      setIsCleaning(true);
-      setTrashStaleError(null);
-      try {
-        const res = await core.executeTrash({
-          scanId,
-          confirmationToken: trashPreview.confirmationToken,
-          acknowledgedNotRecommendedRisk: acknowledgedRisk,
-        });
-        previewOriginRef.current = 'manual';
-        setTrashPreview(null);
-        setReportRevision(res.reportRevision);
-        setSelectionSummary(EMPTY_SELECTION);
-        setLastCleanupResult(res.result);
-        if (res.result.trashedCount > 0 && res.result.failedItems.length === 0 && res.result.skippedProtectedItems.length === 0) {
-          setCelebrationKey((k) => k + 1);
-        }
-        if (res.historyError) {
-          handleCoreError(new CoreRpcError(res.historyError));
-        }
-        await Promise.all([refreshReportSnapshot(scanId), refreshHistory(), refreshDiskCapacity()]);
-      } catch (err) {
-        if (err instanceof CoreRpcError && (err.code === -32006 || err.errorName === 'CONFIRMATION_TOKEN_INVALID')) {
-          setTrashStaleError(t('app.trashStale'));
-        } else {
-          const shouldRollbackSafeSelection = previewOriginRef.current === 'safeOverview';
-          previewOriginRef.current = 'manual';
-          setTrashPreview(null);
-          if (shouldRollbackSafeSelection && scanIdRef.current === scanId) {
-            try {
-              const cleared = await core.applySelection({ scanId, op: 'clearAll', scope: { kind: 'all' } });
-              if (scanIdRef.current === scanId) {
-                setSelectionSummary(cleared);
-              }
-            } catch {
-              // Best-effort rollback of temporary safe-clean selection
-            }
-          }
-          handleCoreError(err);
-        }
-      } finally {
-        setIsCleaning(false);
-      }
-    },
-    [core, handleCoreError, isUpdating, refreshDiskCapacity, refreshHistory, refreshReportSnapshot, scanId, t, trashPreview]
-  );
-
-  const handleExcludeItem = useCallback(
-    async (item: CleanableItemDTO) => {
-      if (!scanId) return;
-      try {
-        const res = await core.addExcluded(scanId, item.id);
-        setReportRevision(res.reportRevision);
-        await Promise.all([refreshReportSnapshot(scanId), refreshExcluded()]);
-        showToast(t('app.excludedToast', { name: localizeItem(item).preferredTitle }));
-      } catch (err) {
-        handleCoreError(err);
-      }
-    },
-    [core, handleCoreError, localizeItem, refreshExcluded, refreshReportSnapshot, scanId, showToast, t]
-  );
-
-  const handleExcludeProjectGroup = useCallback(
-    async (projectId: string, name: string) => {
-      if (!scanId || sidebarSelection.kind !== 'client') return;
-      try {
-        const res = await core.addExcludedProject(scanId, sidebarSelection.clientId, projectId);
-        if (scanIdRef.current === scanId) {
-          setReportRevision(res.reportRevision);
-          setSelectionSummary(res.selection);
-        }
-        await Promise.all([refreshReportSnapshot(scanId), refreshExcluded()]);
-        showToast(t('app.excludedToast', { name }));
-      } catch (err) {
-        handleCoreError(err);
-      }
-    },
-    [core, handleCoreError, refreshExcluded, refreshReportSnapshot, scanId, showToast, sidebarSelection, t]
-  );
-
-  const handleRestoreExcluded = useCallback(
-    async (id: string) => {
-      try {
-        await core.restoreExcluded(id);
-        await refreshExcluded();
-        if (scanId) {
-          setReportRevision((r) => r + 1);
-          await refreshReportSnapshot(scanId);
-        }
-      } catch (err) {
-        handleCoreError(err);
-      }
-    },
-    [core, handleCoreError, refreshExcluded, refreshReportSnapshot, scanId]
-  );
-
-  const handleRestoreAllExcluded = useCallback(async () => {
-    try {
-      await core.restoreAllExcluded();
-      await refreshExcluded();
-      if (scanId) {
-        setReportRevision((r) => r + 1);
-        await refreshReportSnapshot(scanId);
-      }
-    } catch (err) {
-      handleCoreError(err);
-    }
-  }, [core, handleCoreError, refreshExcluded, refreshReportSnapshot, scanId]);
 
   const handleAddRepoRoot = useCallback(
     async (path: string) => {
@@ -1133,7 +432,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         void handleStartScan();
       }
     },
-    [addRepoRootRecord, handleStartScan, isCleaning, isScanning]
+    [addRepoRootRecord, handleStartScan, isCleaning, isScanning],
   );
 
   const handleRemoveRepoRoot = useCallback(
@@ -1143,33 +442,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         void handleStartScan();
       }
     },
-    [handleStartScan, isCleaning, isScanning, removeRepoRootRecord]
-  );
-
-  const handleToggleWorktreeItem = useCallback(
-    async (item: CleanableItemDTO) => {
-      if (!scanId || item.hardProtectionReason) return;
-      if (!item.selected && item.recommendation === 'notRecommended') {
-        setPendingRiskItem(item);
-        return;
-      }
-      try {
-        const nextSel = await core.applySelection({
-          scanId,
-          op: 'toggle',
-          scope: { kind: 'worktrees' },
-          itemIds: [item.id],
-        });
-        if (scanIdRef.current === scanId) setSelectionSummary(nextSel);
-      } catch (err) {
-        if (err instanceof CoreRpcError && err.code === -32005) {
-          if (scanIdRef.current === scanId) setPendingRiskItem(item);
-        } else {
-          handleCoreError(err);
-        }
-      }
-    },
-    [core, handleCoreError, scanId]
+    [handleStartScan, isCleaning, isScanning, removeRepoRootRecord],
   );
 
   const handleInspectFullTitle = useCallback(
@@ -1185,7 +458,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         if (err instanceof ScanNotFoundError) handleCoreError(err);
       }
     },
-    [core, handleCoreError, scanId]
+    [core, handleCoreError, scanId],
   );
 
   const handleRevealItem = useCallback(
@@ -1193,7 +466,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
       if (!scanId) return;
       void core.revealScanItem(scanId, item.id).catch(handleCoreError);
     },
-    [core, handleCoreError, scanId]
+    [core, handleCoreError, scanId],
   );
 
   // AICL-69：项目分组头部不再展示工作区路径，文件夹图标点击后用核心 DTO 携带的路径打开目录。
@@ -1201,14 +474,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     (workspacePath: string) => {
       void core.revealWorkspacePath(workspacePath).catch(handleCoreError);
     },
-    [core, handleCoreError]
-  );
-
-  const handleRevealExcluded = useCallback(
-    (rec: ExcludedItemRecordDTO) => {
-      void core.transport.revealExcludedItem(rec.id).catch(handleCoreError);
-    },
-    [core, handleCoreError]
+    [core, handleCoreError],
   );
 
   const handleCopyText = useCallback(
@@ -1217,179 +483,9 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         void navigator.clipboard.writeText(text).then(() => showToast(t('app.copiedToast')));
       }
     },
-    [showToast, t]
+    [showToast, t],
   );
 
-  const handleToggleProjectSpaceItem = useCallback(
-    async (item: CleanableItemDTO, projectId: string) => {
-      if (!scanId || item.hardProtectionReason) return;
-      if (!item.selected && item.recommendation === 'notRecommended') {
-        setPendingRiskItem(item);
-        return;
-      }
-      try {
-        const nextSel = await core.applySelection({
-          scanId,
-          op: 'toggle',
-          scope: { kind: 'projectSpace', projectId },
-          itemIds: [item.id],
-        });
-        if (scanIdRef.current === scanId) setSelectionSummary(nextSel);
-      } catch (err) {
-        if (err instanceof CoreRpcError && err.code === -32005) {
-          if (scanIdRef.current === scanId) setPendingRiskItem(item);
-        } else {
-          handleCoreError(err);
-        }
-      }
-    },
-    [core, handleCoreError, scanId]
-  );
-
-  const handleToggleProjectSpaceSessions = useCallback(
-    async (sessions: CleanableItemDTO[], selectAll: boolean) => {
-      if (!scanId) return;
-      const targetIds = sessions
-        .filter(
-          (s) =>
-            s.bulkSelectable &&
-            !s.hardProtectionReason &&
-            s.recommendation !== 'notRecommended' &&
-            (selectAll ? !s.selected : s.selected)
-        )
-        .map((s) => s.id);
-      if (targetIds.length === 0) return;
-      try {
-        let latest = selectionSummary;
-        for (let i = 0; i < targetIds.length; i += 500) {
-          if (scanIdRef.current !== scanId) return;
-          latest = await core.applySelection({
-            scanId,
-            op: 'toggle',
-            scope: { kind: 'all' },
-            itemIds: targetIds.slice(i, i + 500),
-          });
-        }
-        if (scanIdRef.current === scanId) setSelectionSummary(latest);
-      } catch (err) {
-        handleCoreError(err);
-      }
-    },
-    [core, handleCoreError, scanId, selectionSummary]
-  );
-
-  const handleToggleProjectSpaceProtection = useCallback(
-    async (projectId: string, nextProtected: boolean) => {
-      if (!scanId) return;
-      try {
-        const res = await core.setProjectSpaceProtection(scanId, projectId, nextProtected);
-        if (scanIdRef.current !== scanId) return;
-        setSelectionSummary(res.selection);
-        setReportRevision(res.reportRevision);
-        await refreshReportSnapshot(scanId);
-      } catch (err) {
-        handleCoreError(err);
-      }
-    },
-    [core, handleCoreError, refreshReportSnapshot, scanId]
-  );
-
-  const toolbarRefreshAction = useMemo(
-    () =>
-      resolveToolbarRefresh({
-        selection: sidebarSelection,
-        hasScanResults: reportSummary !== null,
-        isScanning,
-        isCleaning,
-        isUpdating,
-        loadingDevCache,
-        loadingInventory,
-        loadingPlugins,
-        platform,
-        t,
-        onStartScan: () => void handleStartScan(),
-        onRefreshDevCache: () => void loadDevCaches(true),
-        onRefreshInventory: () => void refreshInventory(),
-        onReloadPlugins: () => void handleReloadPlugins(),
-      }),
-    [
-      handleReloadPlugins,
-      handleStartScan,
-      isCleaning,
-      isScanning,
-      isUpdating,
-      loadDevCaches,
-      loadingDevCache,
-      loadingInventory,
-      loadingPlugins,
-      platform,
-      refreshInventory,
-      reportSummary,
-      sidebarSelection,
-      t,
-    ],
-  );
-
-  // Unified menu & keyboard shortcut dispatch
-  const handleMenuAction = useCallback(
-    (action: MenuActionId) => {
-      switch (action) {
-        case 'app.checkForUpdates':
-          void handleCheckUpdates();
-          break;
-        case 'scan.start':
-          if (toolbarRefreshAction) {
-            if (!toolbarRefreshAction.disabled) toolbarRefreshAction.onRefresh();
-          } else {
-            void handleStartScan();
-          }
-          break;
-        case 'nav.history':
-          setSidebarSelection({ kind: 'history' });
-          break;
-        case 'nav.excluded':
-          setSidebarSelection({ kind: 'excluded' });
-          break;
-        case 'selection.recommended':
-          if (isListPage && !showSafeOverview) void handleApplySelectionOp('selectRecommendedInScope');
-          break;
-        case 'selection.selectAll':
-          if (isListPage && !showSafeOverview) void handleApplySelectionOp('selectAllVisible');
-          break;
-        case 'selection.invert':
-          if (isListPage && !showSafeOverview) void handleApplySelectionOp('invertVisible');
-          break;
-        case 'selection.clear':
-          void handleApplySelectionOp('clearAll');
-          break;
-      }
-    },
-    [
-      handleApplySelectionOp,
-      handleCheckUpdates,
-      handleStartScan,
-      isListPage,
-      showSafeOverview,
-      sidebarSelection.kind,
-      toolbarRefreshAction,
-    ]
-  );
-
-  useEffect(() => core.transport.onMenuAction(handleMenuAction), [core, handleMenuAction]);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      const matched = matchShortcutEvent(event, platform);
-      if (matched) {
-        event.preventDefault();
-        handleMenuAction(matched);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleMenuAction, platform]);
-
-  // Derived display values
   const activeClient = useMemo(() => {
     if (sidebarSelection.kind === 'client') {
       return clients.find((c) => c.id === sidebarSelection.clientId) ?? null;
@@ -1399,9 +495,9 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
 
   const scopeStats = useMemo(() => {
     if (activeClient) {
-      const recGroup = scopeUnfilteredGroups?.find((g) => g.recommendation === 'recommended');
-      const revGroup = scopeUnfilteredGroups?.find((g) => g.recommendation === 'reviewSuggested');
-      const protGroup = scopeUnfilteredGroups?.find((g) => g.recommendation === 'notRecommended');
+      const recGroup = pagination.scopeUnfilteredGroups?.find((g) => g.recommendation === 'recommended');
+      const revGroup = pagination.scopeUnfilteredGroups?.find((g) => g.recommendation === 'reviewSuggested');
+      const protGroup = pagination.scopeUnfilteredGroups?.find((g) => g.recommendation === 'notRecommended');
       return {
         recommendedBytes: activeClient.recommendedSizeBytes,
         recommendedCount: recGroup?.itemCount ?? (activeClient.recommendedSizeBytes > 0 ? 1 : 0),
@@ -1419,11 +515,11 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
       protectedBytes: reportSummary?.protectedSizeBytes ?? 0,
       protectedCount: reportSummary?.totalProtectedItemCount ?? 0,
     };
-  }, [activeClient, reportSummary, scopeUnfilteredGroups]);
+  }, [activeClient, pagination.scopeUnfilteredGroups, reportSummary]);
 
   const historicalFreedBytes = useMemo(
-    () => historyRecords.reduce((sum, r) => sum + Math.max(0, r.freedBytes), 0),
-    [historyRecords]
+    () => persisted.historyRecords.reduce((sum, r) => sum + Math.max(0, r.freedBytes), 0),
+    [persisted.historyRecords],
   );
 
   const activeAccent = useMemo(() => {
@@ -1440,21 +536,20 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   // 侧边栏视图标识（需求 9.4）：只随侧边栏选择变化，不随筛选/排序变化，
   // 详情视图容器以它为 key 重新挂载以播放进入动画。
   const viewKey = `${sidebarSelection.kind}:${extensionPage?.id ?? ('clientId' in sidebarSelection ? sidebarSelection.clientId : '')}`;
-
-  const viewportKey = `${sidebarSelection.kind}-${'clientId' in sidebarSelection ? sidebarSelection.clientId : ''}-${filter.category ?? ''}-${filter.recommendation ?? ''}-${filter.age ?? ''}-${filter.search ?? ''}-${sortOrder}-${activeGroupBy}`;
+  const viewportKey = `${sidebarSelection.kind}-${'clientId' in sidebarSelection ? sidebarSelection.clientId : ''}-${pagination.filter.category ?? ''}-${pagination.filter.recommendation ?? ''}-${pagination.filter.age ?? ''}-${pagination.filter.search ?? ''}-${pagination.sortOrder}-${pagination.activeGroupBy}`;
 
   const inventoryClientDisplayNames = useMemo(() => {
     const map: Record<string, string> = {};
-    for (const client of builtInClients) {
+    for (const client of pluginsManager.builtInClients) {
       map[client.id] = client.name;
     }
-    for (const plugin of plugins) {
+    for (const plugin of pluginsManager.plugins) {
       if (plugin.kind === 'client' && plugin.name) {
         map[plugin.id] = plugin.name;
       }
     }
     return map;
-  }, [builtInClients, plugins]);
+  }, [pluginsManager.builtInClients, pluginsManager.plugins]);
 
   const projectSpaceClientDisplayNames = useMemo(() => {
     const map: Record<string, string> = { ...inventoryClientDisplayNames };
@@ -1470,56 +565,87 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     ) : undefined;
 
   const showBottomActionBar =
-    (isListPage && (!showSafeOverview || lastCleanupResult !== null))
+    (isListPage && (!showSafeOverview || cleanup.lastCleanupResult !== null))
     || sidebarSelection.kind === 'projectSpace'
     || sidebarSelection.kind === 'worktrees';
 
   const ThemeDecoration = themeDefinitionForKey(theme.resolved.key)?.decoration;
+
+  const handleSelectSidebar = useCallback(
+    (next: AppSelection) => {
+      const scopeChanged =
+        sidebarSelection.kind !== next.kind ||
+        (sidebarSelection.kind === 'client' &&
+          next.kind === 'client' &&
+          sidebarSelection.clientId !== next.clientId);
+      if (scopeChanged && (next.kind === 'client' || next.kind === 'allClients')) {
+        pagination.setFilter({ age: 'all' });
+        pagination.setSearchInput('');
+      }
+      setSidebarSelection(next);
+      if (next.kind === 'worktrees' || next.kind === 'devCache') void refreshRepoRoots(true);
+      if (next.kind === 'excluded') void persisted.refreshExcluded();
+      if (next.kind === 'history') void persisted.refreshHistory();
+      if (next.kind === 'inventory') inventory.loadInventory();
+      if (next.kind === 'devCache') void devCaches.loadDevCaches(false);
+      if (next.kind === 'plugins') {
+        void pluginsManager.refreshPlugins();
+        void pluginsManager.handleRefreshRegistry(false);
+      }
+    },
+    [devCaches, inventory, pagination, persisted, pluginsManager, refreshRepoRoots, sidebarSelection],
+  );
+
+  const handleOpenCheckupDomain = useCallback(
+    (domain: CheckupDomainId) => {
+      if (domain === 'devCache') {
+        setSidebarSelection({ kind: 'devCache' });
+        void refreshRepoRoots(true);
+        void devCaches.loadDevCaches(false);
+      } else if (domain === 'inventory') {
+        setSidebarSelection({ kind: 'inventory' });
+        inventory.loadInventory();
+      } else {
+        setSidebarSelection({ kind: 'projectSpace' });
+      }
+    },
+    [devCaches, inventory, refreshRepoRoots],
+  );
+
+  const handleRetryCheckupDomain = useCallback(
+    (domain: CheckupDomainId) => {
+      if (domain === 'devCache') void devCaches.loadDevCaches(true);
+      else if (domain === 'inventory') void inventory.refreshInventory({ silent: true });
+      else void handleStartScan();
+    },
+    [devCaches, handleStartScan, inventory],
+  );
+
   return (
     <div className="app-shell">
       {ThemeDecoration ? <ThemeDecoration key={theme.resolved.key} /> : null}
       <Sidebar
         extensionPages={extensions?.pages}
         selection={sidebarSelection}
-        onSelect={(next) => {
-          const scopeChanged =
-            sidebarSelection.kind !== next.kind ||
-            (sidebarSelection.kind === 'client' &&
-              next.kind === 'client' &&
-              sidebarSelection.clientId !== next.clientId);
-          if (scopeChanged && (next.kind === 'client' || next.kind === 'allClients')) {
-            setFilter({ age: 'all' });
-            setSearchInput('');
-          }
-          setSidebarSelection(next);
-          if (next.kind === 'worktrees' || next.kind === 'devCache') void refreshRepoRoots(true);
-          if (next.kind === 'excluded') void refreshExcluded();
-          if (next.kind === 'history') void refreshHistory();
-          if (next.kind === 'inventory') loadInventory();
-          if (next.kind === 'devCache') void loadDevCaches(false);
-          if (next.kind === 'plugins') {
-            void refreshPlugins();
-            void handleRefreshRegistry(false);
-          }
-        }}
+        onSelect={handleSelectSidebar}
         isScanning={isScanning}
-        loadingDevCache={loadingDevCache}
-        loadingInventory={loadingInventory}
+        loadingDevCache={devCaches.loadingDevCache}
+        loadingInventory={inventory.isLoading}
         reportSummary={reportSummary}
         clients={clients}
         historicalFreedBytes={historicalFreedBytes}
-        excludedCount={excludedRecords.length}
-        inventoryCount={inventoryCount}
-        devCacheTotalBytes={devCacheSnapshot?.totalBytes ?? 0}
-        pluginCount={plugins.length}
-        diskCapacity={diskCapacity}
-        diskUnavailable={diskUnavailable}
+        excludedCount={persisted.excludedRecords.length}
+        inventoryCount={inventory.totalCount}
+        devCacheTotalBytes={devCaches.devCacheSnapshot?.totalBytes ?? 0}
+        pluginCount={pluginsManager.plugins.length}
+        diskCapacity={persisted.diskCapacity}
+        diskUnavailable={persisted.diskUnavailable}
         lastScanTime={formatTimeShort(reportSummary?.scannedAt, locale)}
         platform={platform}
         effectiveTheme={effectiveTheme}
-        onCheckUpdates={updatesEnabled ? () => void handleCheckUpdates() : undefined}
-        isCheckingUpdates={isUpdating || isInstallingUpdate}
-        checkUpdatesDisabled={isScanning || isCleaning || isUpdating || isInstallingUpdate}
+        onCheckUpdates={updatesEnabled ? () => void updater.handleCheckUpdates() : undefined}
+        isCheckingUpdates={updater.isUpdating || updater.isInstallingUpdate}
+        checkUpdatesDisabled={isScanning || isCleaning || updater.isUpdating || updater.isInstallingUpdate}
       />
 
       <main className="detail-pane">
@@ -1550,301 +676,129 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
             </div>
           )}
 
-          <Suspense
-            fallback={
-              <div className="detail-view">
-                <div className="hero-center-stage" role="status">{t('common.loading')}</div>
-              </div>
-            }
-          >
-            <div key={viewKey} className="detail-view motion-view-enter" data-view={sidebarSelection.kind} data-testid="detail-view">
-              {ExtensionPage && <ExtensionPage core={core} platform={platform} />}
-              {showSafeOverview && reportSummary && (
-                <SafeCleanView
-                  reportSummary={reportSummary}
-                  clients={clients}
-                  enabledCategories={enabledSafeCategories}
-                  isScanning={isScanning}
-                  isCleaning={isCleaning}
-                  platform={platform}
-                  effectiveTheme={effectiveTheme}
-                  onToggleCategory={handleToggleSafeCategory}
-                  onStartSafeClean={() => void handleStartSafeClean()}
-                  onInspectBucket={handleInspectBucket}
-                  onInspectReviewSuggested={handleInspectReviewSuggested}
-                  onSwitchToDetails={() => setOverviewMode('details')}
-                  onRescan={() => void handleStartScan()}
-                  devCacheSnapshot={devCacheSnapshot}
-                  loadingDevCache={loadingDevCache}
-                  devCacheError={devCacheError}
-                  inventorySnapshot={inventoryData}
-                  loadingInventory={loadingInventory}
-                  inventoryError={inventoryError}
-                  onOpenCheckupDomain={(domain: CheckupDomainId) => {
-                    if (domain === 'devCache') {
-                      setSidebarSelection({ kind: 'devCache' });
-                      void refreshRepoRoots(true);
-                      void loadDevCaches(false);
-                    } else if (domain === 'inventory') {
-                      setSidebarSelection({ kind: 'inventory' });
-                      loadInventory();
-                    } else {
-                      setSidebarSelection({ kind: 'projectSpace' });
-                    }
-                  }}
-                  onRetryCheckupDomain={(domain: CheckupDomainId) => {
-                    if (domain === 'devCache') void loadDevCaches(true);
-                    else if (domain === 'inventory') void refreshInventory({ silent: true });
-                    else void handleStartScan();
-                  }}
-                />
-              )}
-              {isListPage && !showSafeOverview && (
-                <ItemListView
-                  visible
-                  selection={sidebarSelection}
-                reportSummary={reportSummary}
-                activeClient={activeClient}
-                scopeStats={scopeStats}
-                isScanning={isScanning}
-                isCleaning={isCleaning}
-                scanProgress={scanProgress}
-                excludedCount={excludedRecords.length}
-                filter={filter}
-                searchInput={searchInput}
-                sortOrder={sortOrder}
-                groupsSessionsByProject={groupsSessionsByProject}
-                groups={groups}
-                projectGroups={projectGroups}
-                total={totalItems}
-                pageItems={pageItems}
-                selectionRevision={selectionRevision}
-                platform={platform}
-                effectiveTheme={effectiveTheme}
-                themeKey={theme.resolved.key}
-                viewportKey={viewportKey}
-                overviewModeSwitch={overviewModeSwitch}
-                onStartScan={() => void handleStartScan()}
-                onCancelScan={() => void handleCancelScan()}
-                onOpenExcluded={() => {
-                  setSidebarSelection({ kind: 'excluded' });
-                  void refreshExcluded();
-                }}
-                onOpenClientProjects={(clientId) => setSidebarSelection({ kind: 'projectSpace', clientId })}
-                onRequestUninstall={(client) => setUninstallTargetClient(client)}
-                onSelectRecommendedInScope={() => void handleApplySelectionOp('selectRecommendedInScope')}
-                onSelectAllVisible={() => void handleApplySelectionOp('selectAllVisible')}
-                onInvertVisible={() => void handleApplySelectionOp('invertVisible')}
-                onChangeFilter={(patch) => setFilter((prev) => ({ ...prev, ...patch }))}
-                onChangeSearchInput={setSearchInput}
-                onChangeSortOrder={setSortOrder}
-                onChangeGroupsSessionsByProject={setGroupsSessionsByProject}
-                onResetFilters={() => {
-                  setSearchInput('');
-                  setFilter({ age: 'all' });
-                  setSortOrder('sizeDesc');
-                  setGroupsSessionsByProject(true);
-                }}
-                onRequestPage={handleRequestPage}
-                onToggleItem={handleToggleItem}
-                onToggleSection={(rec) => void handleApplySelectionOp('toggleSection', rec)}
-                onToggleProjectGroup={(projectId) => void handleToggleProjectGroup(projectId)}
-                onExcludeProjectGroup={sidebarSelection.kind === 'client' ? handleExcludeProjectGroup : undefined}
-                onExcludeItem={handleExcludeItem}
-                onRevealItem={handleRevealItem}
-                onRevealWorkspace={handleRevealWorkspace}
-                onCopyPath={handleCopyText}
-                onInspectFullTitle={handleInspectFullTitle}
-              />
-              )}
-
-              {sidebarSelection.kind === 'projectSpace' && (
-                <ProjectSpaceView
-                  visible
-                  core={core}
-                  scanId={scanId}
-                  reportRevision={reportRevision}
-                  selectionRevision={selectionSummary.selectionRevision}
-                  isScanning={isScanning}
-                  isCleaning={isCleaning}
-                  platform={platform}
-                  effectiveTheme={effectiveTheme}
-                  initialClientId={sidebarSelection.clientId ?? null}
-                  clientDisplayNames={projectSpaceClientDisplayNames}
-                  onClientFilterChange={(nextClientId) => {
-                    if (!nextClientId && sidebarSelection.clientId) {
-                      setSidebarSelection({ kind: 'projectSpace' });
-                    }
-                  }}
-                  cacheRef={projectSpacesCacheRef}
-                  onOpenAllWorktrees={() => {
-                    setSidebarSelection({ kind: 'worktrees' });
-                    void refreshRepoRoots(true);
-                  }}
-                  onStartScan={() => void handleStartScan()}
-                  onToggleItem={handleToggleProjectSpaceItem}
-                  onToggleSessionBatch={handleToggleProjectSpaceSessions}
-                  onToggleProtection={handleToggleProjectSpaceProtection}
-                  onInspectFullTitle={(item) => void handleInspectFullTitle(item)}
-                  onRevealItem={handleRevealItem}
-                  onScanNotFound={handleCoreError}
-                  onError={handleCoreError}
-                />
-              )}
-
-              {sidebarSelection.kind === 'worktrees' && (
-                <WorktreesView
-                  visible
-                  core={core}
-                  scanId={scanId}
-                  reportRevision={reportRevision}
-                  selectionRevision={selectionSummary.selectionRevision}
-                  isScanning={isScanning}
-                  isCleaning={isCleaning}
-                  platform={platform}
-                  effectiveTheme={effectiveTheme}
-                  cacheRef={worktreesCacheRef}
-                  repoRoots={repoRoots}
-                  repoRootStatuses={repoRootStatuses}
-                  onAddRepoRoot={handleAddRepoRoot}
-                  onRemoveRepoRoot={handleRemoveRepoRoot}
-                  onPickDirectory={(title) => core.transport.pickDirectory(title)}
-                  onToggleItem={(item) => void handleToggleWorktreeItem(item)}
-                  onRevealItem={handleRevealItem}
-                  onStartScan={() => void handleStartScan()}
-                  onBackToProjectSpace={() => setSidebarSelection({ kind: 'projectSpace' })}
-                  onScanNotFound={handleCoreError}
-                  onError={handleCoreError}
-                />
-              )}
-
-              {sidebarSelection.kind === 'history' && (
-                <CleanupHistoryView
-                  visible
-                  records={historyRecords}
-                  platform={platform}
-                  effectiveTheme={effectiveTheme}
-                  onDeleteRecord={async (id) => {
-                    try {
-                      await core.deleteHistory(id);
-                      await refreshHistory();
-                    } catch (err) {
-                      handleCoreError(err);
-                    }
-                  }}
-                  onClearAll={async () => {
-                    try {
-                      await core.clearHistory();
-                      await refreshHistory();
-                    } catch (err) {
-                      handleCoreError(err);
-                    }
-                  }}
-                />
-              )}
-
-              {sidebarSelection.kind === 'excluded' && (
-                <ExcludedItemsView
-                  visible
-                  records={excludedRecords}
-                  statuses={excludedStatuses}
-                  platform={platform}
-                  effectiveTheme={effectiveTheme}
-                  onRestore={handleRestoreExcluded}
-                  onRestoreAll={handleRestoreAllExcluded}
-                  onReveal={handleRevealExcluded}
-                  onCopyPath={handleCopyText}
-                />
-              )}
-
-              {sidebarSelection.kind === 'inventory' && (
-                <InventoryView
-                  visible
-                  data={inventoryData}
-                  loading={loadingInventory}
-                  isCached={inventoryIsCached}
-                  platform={platform}
-                  effectiveTheme={effectiveTheme}
-                  clientDisplayNames={inventoryClientDisplayNames}
-                  onRefresh={() => void refreshInventory()}
-                  onReveal={(entryId) => void handleRevealInventoryItem(entryId)}
-                  onCopyPath={handleCopyText}
-                  onNotify={(message) => showToast(message, 4500)}
-                  onPreviewCleanup={async (entryIds) => {
-                    try {
-                      return await core.previewInventoryCleanup(entryIds);
-                    } catch (err) {
-                      if (err instanceof CoreRpcError && (err.code === -32602 || err.code === -32006)) {
-                        return null;
-                      }
-                      handleCoreError(err);
-                      throw err;
-                    }
-                  }}
-                  onExecuteCleanup={async (token) => {
-                    try {
-                      const res = await core.executeInventoryCleanup(token);
-                      if (res.historyError) {
-                        handleCoreError(new CoreRpcError(res.historyError));
-                      }
-                      if (res.result.trashedItems.length > 0 || res.historyRecord) {
-                        void refreshHistory();
-                        void refreshDiskCapacity();
-                      }
-                      return res;
-                    } catch (err) {
-                      if (err instanceof CoreRpcError && (err.code === -32602 || err.code === -32006)) {
-                        return null;
-                      }
-                      handleCoreError(err);
-                      throw err;
-                    }
-                  }}
-                />
-              )}
-
-              {sidebarSelection.kind === 'devCache' && (
-                <DevCacheView
-                  snapshot={devCacheSnapshot}
-                  loading={loadingDevCache}
-                  error={devCacheError}
-                  platform={platform}
-                  onRescan={() => void loadDevCaches(true)}
-                  onPreview={handlePreviewDevCache}
-                  onExecute={handleExecuteDevCache}
-                  onRevealPath={handleRevealDevCachePath}
-                  onAddRepoRoot={handleAddDevCacheRepoRoot}
-                  repoRoots={repoRoots}
-                  repoRootStatuses={repoRootStatuses}
-                  onAddRepoRootPath={handleAddDevCacheRepoRootPath}
-                  onRemoveRepoRoot={handleRemoveDevCacheRepoRoot}
-                  onPickDirectory={(title) => core.transport.pickDirectory(title)}
-                />
-              )}
-
-              {sidebarSelection.kind === 'plugins' && (
-                <PluginsView
-                  visible
-                  effectiveTheme={effectiveTheme}
-                  hostPlatform={platform}
-                  plugins={plugins}
-                  builtInClients={builtInClients}
-                  loadingPlugins={loadingPlugins}
-                  registryResponse={registryResponse}
-                  loadingRegistry={loadingRegistry}
-                  registryError={registryError}
-                  busyPluginId={busyPluginId}
-                  onToggleEnabled={handleTogglePluginEnabled}
-                  onReloadPlugins={handleReloadPlugins}
-                  onRefreshRegistry={handleRefreshRegistry}
-                  onInstallFromRegistry={handleInstallFromRegistry}
-                  onImportLocal={handleImportLocalPlugin}
-                  onRemovePlugin={handleRemovePlugin}
-                  onRequestRescan={() => void handleStartScan()}
-                />
-              )}
-            </div>
-          </Suspense>
+          <AppDetailViews
+            core={core}
+            t={t}
+            viewKey={viewKey}
+            viewportKey={viewportKey}
+            sidebarSelection={sidebarSelection}
+            onSelectSidebar={setSidebarSelection}
+            ExtensionPage={ExtensionPage}
+            showSafeOverview={showSafeOverview}
+            overviewModeSwitch={overviewModeSwitch}
+            onSwitchToDetails={() => setOverviewMode('details')}
+            scanId={scanId}
+            reportRevision={reportRevision}
+            selectionRevision={selectionSummary.selectionRevision}
+            reportSummary={reportSummary}
+            clients={clients}
+            activeClient={activeClient}
+            scopeStats={scopeStats}
+            enabledSafeCategories={cleanup.enabledSafeCategories}
+            isScanning={isScanning}
+            isCleaning={isCleaning}
+            scanProgress={scanProgress}
+            platform={platform}
+            effectiveTheme={effectiveTheme}
+            themeKey={theme.resolved.key}
+            filter={pagination.filter}
+            searchInput={pagination.searchInput}
+            sortOrder={pagination.sortOrder}
+            groupsSessionsByProject={pagination.groupsSessionsByProject}
+            groups={pagination.groups}
+            projectGroups={pagination.projectGroups}
+            totalItems={pagination.totalItems}
+            pageItems={pagination.pageItems}
+            historyRecords={persisted.historyRecords}
+            excludedRecords={persisted.excludedRecords}
+            excludedStatuses={persisted.excludedStatuses}
+            repoRoots={repoRoots}
+            repoRootStatuses={repoRootStatuses}
+            projectSpacesCacheRef={projectSpacesCacheRef}
+            worktreesCacheRef={worktreesCacheRef}
+            inventoryData={inventory.data}
+            inventoryIsCached={inventory.isCached}
+            loadingInventory={inventory.isLoading}
+            inventoryError={inventory.error}
+            inventoryClientDisplayNames={inventoryClientDisplayNames}
+            projectSpaceClientDisplayNames={projectSpaceClientDisplayNames}
+            devCacheSnapshot={devCaches.devCacheSnapshot}
+            loadingDevCache={devCaches.loadingDevCache}
+            devCacheError={devCaches.devCacheError}
+            plugins={pluginsManager.plugins}
+            builtInClients={pluginsManager.builtInClients}
+            loadingPlugins={pluginsManager.loadingPlugins}
+            registryResponse={pluginsManager.registryResponse}
+            loadingRegistry={pluginsManager.loadingRegistry}
+            registryError={pluginsManager.registryError}
+            busyPluginId={pluginsManager.busyPluginId}
+            onToggleSafeCategory={cleanup.handleToggleSafeCategory}
+            onStartSafeClean={() => void cleanup.handleStartSafeClean()}
+            onInspectBucket={cleanup.handleInspectBucket}
+            onInspectReviewSuggested={cleanup.handleInspectReviewSuggested}
+            onStartScan={() => void handleStartScan()}
+            onCancelScan={() => void handleCancelScan()}
+            onOpenCheckupDomain={handleOpenCheckupDomain}
+            onRetryCheckupDomain={handleRetryCheckupDomain}
+            onOpenExcluded={() => {
+              setSidebarSelection({ kind: 'excluded' });
+              void persisted.refreshExcluded();
+            }}
+            onOpenClientProjects={(clientId) => setSidebarSelection({ kind: 'projectSpace', clientId })}
+            onRequestUninstall={(client) => setUninstallTargetClient(client)}
+            onSelectRecommendedInScope={() => void cleanup.handleApplySelectionOp('selectRecommendedInScope')}
+            onSelectAllVisible={() => void cleanup.handleApplySelectionOp('selectAllVisible')}
+            onInvertVisible={() => void cleanup.handleApplySelectionOp('invertVisible')}
+            onChangeFilter={(patch) => pagination.setFilter((prev) => ({ ...prev, ...patch }))}
+            onChangeSearchInput={pagination.setSearchInput}
+            onChangeSortOrder={pagination.setSortOrder}
+            onChangeGroupsSessionsByProject={pagination.setGroupsSessionsByProject}
+            onResetFilters={pagination.resetFilters}
+            onRequestPage={pagination.handleRequestPage}
+            onToggleItem={cleanup.handleToggleItem}
+            onToggleSection={(rec) => void cleanup.handleApplySelectionOp('toggleSection', rec)}
+            onToggleProjectGroup={(projectId) => void cleanup.handleToggleProjectGroup(projectId)}
+            onExcludeProjectGroup={sidebarSelection.kind === 'client' ? persisted.handleExcludeProjectGroup : undefined}
+            onExcludeItem={persisted.handleExcludeItem}
+            onRevealItem={handleRevealItem}
+            onRevealWorkspace={handleRevealWorkspace}
+            onCopyPath={handleCopyText}
+            onInspectFullTitle={(item) => void handleInspectFullTitle(item)}
+            onOpenAllWorktrees={() => {
+              setSidebarSelection({ kind: 'worktrees' });
+              void refreshRepoRoots(true);
+            }}
+            onToggleProjectSpaceItem={cleanup.handleToggleProjectSpaceItem}
+            onToggleProjectSpaceSessions={cleanup.handleToggleProjectSpaceSessions}
+            onToggleProjectSpaceProtection={cleanup.handleToggleProjectSpaceProtection}
+            onAddRepoRoot={handleAddRepoRoot}
+            onRemoveRepoRoot={handleRemoveRepoRoot}
+            onToggleWorktreeItem={(item) => void cleanup.handleToggleWorktreeItem(item)}
+            onDeleteHistoryRecord={persisted.handleDeleteHistoryRecord}
+            onClearHistory={persisted.handleClearHistory}
+            onRestoreExcluded={persisted.handleRestoreExcluded}
+            onRestoreAllExcluded={persisted.handleRestoreAllExcluded}
+            onRevealExcluded={persisted.handleRevealExcluded}
+            onRefreshInventory={() => void inventory.refreshInventory()}
+            onRevealInventoryItem={(entryId) => void persisted.handleRevealInventoryItem(entryId)}
+            onNotify={(message) => showToast(message, 4500)}
+            onPreviewInventoryCleanup={persisted.handlePreviewInventoryCleanup}
+            onExecuteInventoryCleanup={persisted.handleExecuteInventoryCleanup}
+            onRescanDevCache={() => void devCaches.loadDevCaches(true)}
+            onPreviewDevCache={devCaches.handlePreviewDevCache}
+            onExecuteDevCache={devCaches.handleExecuteDevCache}
+            onRevealDevCachePath={devCaches.handleRevealDevCachePath}
+            onAddDevCacheRepoRoot={devCaches.handleAddDevCacheRepoRoot}
+            onAddDevCacheRepoRootPath={devCaches.handleAddDevCacheRepoRootPath}
+            onRemoveDevCacheRepoRoot={devCaches.handleRemoveDevCacheRepoRoot}
+            onTogglePluginEnabled={pluginsManager.handleTogglePluginEnabled}
+            onReloadPlugins={pluginsManager.handleReloadPlugins}
+            onRefreshRegistry={pluginsManager.handleRefreshRegistry}
+            onInstallFromRegistry={pluginsManager.handleInstallFromRegistry}
+            onImportLocalPlugin={pluginsManager.handleImportLocalPlugin}
+            onRemovePlugin={pluginsManager.handleRemovePlugin}
+            onCoreError={handleCoreError}
+          />
         </div>
 
         <BottomActionBar
@@ -1852,109 +806,53 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
           selection={showSafeOverview ? EMPTY_SELECTION : selectionSummary}
           isScanning={isScanning}
           isCleaning={isCleaning}
-          lastCleanupResult={lastCleanupResult}
-          celebrationKey={celebrationKey}
+          lastCleanupResult={cleanup.lastCleanupResult}
+          celebrationKey={cleanup.celebrationKey}
           celebration={resolveCelebration(themeDefinitionForKey(theme.resolved.key))}
           platform={platform}
-          onClearSelection={() => void handleApplySelectionOp('clearAll')}
+          onClearSelection={() => void cleanup.handleApplySelectionOp('clearAll')}
           onRequestTrash={() => {
-            previewOriginRef.current = 'manual';
-            void handleRequestTrash();
+            cleanup.previewOriginRef.current = 'manual';
+            void cleanup.handleRequestTrash();
           }}
-          onDismissResult={() => setLastCleanupResult(null)}
+          onDismissResult={() => cleanup.setLastCleanupResult(null)}
           onOpenHistory={() => setSidebarSelection({ kind: 'history' })}
         />
       </main>
 
-      {/* 模态框经 Presence 先播放退出动画再卸载；退出期间用保留的数据继续显示原内容（需求 9.5、9.6）。 */}
-      <Presence present={pendingRiskItem !== null}>
-        {retainedRiskItem && (
-          <RiskConfirmDialog
-            item={retainedRiskItem}
-            platform={platform}
-            onCancel={() => setPendingRiskItem(null)}
-            onConfirm={() => void handleConfirmRisk()}
-          />
-        )}
-      </Presence>
-
-      <Presence present={trashPreview !== null}>
-        {retainedTrashPreview && (
-          <TrashConfirmationModal
-            preview={retainedTrashPreview}
-            platform={platform}
-            isExecuting={isCleaning}
-            staleError={trashStaleError}
-            onCancel={handleCancelTrashPreview}
-            onConfirm={(ack) => void handleExecuteTrash(ack)}
-            onRefreshPreview={() => void handleRequestTrash()}
-          />
-        )}
-      </Presence>
-
-      <Presence present={inspectedItem !== null}>
-        {retainedInspectedItem && (
-          <FullTitleModal
-            item={retainedInspectedItem}
-            platform={platform}
-            onClose={() => setInspectedItem(null)}
-            onCopyText={handleCopyText}
-            onReveal={handleRevealItem}
-          />
-        )}
-      </Presence>
-
-      <Suspense fallback={null}>
-        <Presence present={uninstallTargetClient !== null}>
-          {retainedUninstallClient && (
-            <UninstallDialog
-              client={retainedUninstallClient}
-              platform={platform}
-              onPreview={(params) => core.previewUninstall(params)}
-              onExecute={async (params) => {
-                const res = await core.executeUninstall(params);
-                if (typeof res.reportRevision === 'number') {
-                  setReportRevision(res.reportRevision);
-                }
-                if (res.historyError) {
-                  handleCoreError(new CoreRpcError(res.historyError));
-                }
-                if (scanId) {
-                  void refreshReportSnapshot(scanId);
-                }
-                void refreshHistory();
-                void refreshDiskCapacity();
-                return res;
-              }}
-              onCopyText={handleCopyText}
-              onClose={() => {
-                setUninstallTargetClient(null);
-              }}
-            />
-          )}
-        </Presence>
-      </Suspense>
-
-      <Suspense fallback={null}>
-        <Presence present={updatesEnabled && updateInfo !== null}>
-          {updateInfo && (
-            <UpdateModal
-              info={updateInfo}
-              isInstalling={isInstallingUpdate}
-              onInstall={() => void handleInstallUpdate()}
-              onClose={() => setUpdateInfo(null)}
-            />
-          )}
-        </Presence>
-      </Suspense>
-
-      {/* Kiroween 季节邀请：状态机在 ThemeController 中，扫描/清理期间推迟（需求 7.10、7.14）。 */}
-      <Presence present={theme.invitation === 'shown'}>
-        <SeasonalInvitationDialog
-          onAccept={(origin) => theme.acceptInvitation({ origin })}
-          onDismiss={theme.dismissInvitation}
-        />
-      </Presence>
+      <AppModals
+        core={core}
+        scanId={scanId}
+        platform={platform}
+        pendingRiskItem={cleanup.pendingRiskItem}
+        onCancelRisk={() => cleanup.setPendingRiskItem(null)}
+        onConfirmRisk={() => void cleanup.handleConfirmRisk()}
+        trashPreview={cleanup.trashPreview}
+        isCleaning={isCleaning}
+        trashStaleError={cleanup.trashStaleError}
+        onCancelTrashPreview={cleanup.handleCancelTrashPreview}
+        onExecuteTrash={(ack) => void cleanup.handleExecuteTrash(ack)}
+        onRefreshTrashPreview={() => void cleanup.handleRequestTrash()}
+        inspectedItem={inspectedItem}
+        onCloseInspectedItem={() => setInspectedItem(null)}
+        onCopyText={handleCopyText}
+        onRevealItem={handleRevealItem}
+        uninstallTargetClient={uninstallTargetClient}
+        onCloseUninstall={() => setUninstallTargetClient(null)}
+        onUninstallRevision={setReportRevision}
+        onRefreshReportSnapshot={refreshReportSnapshot}
+        onRefreshHistory={persisted.refreshHistory}
+        onRefreshDiskCapacity={persisted.refreshDiskCapacity}
+        onCoreError={handleCoreError}
+        updatesEnabled={updatesEnabled}
+        updateInfo={updater.updateInfo}
+        isInstallingUpdate={updater.isInstallingUpdate}
+        onInstallUpdate={() => void updater.handleInstallUpdate()}
+        onCloseUpdate={() => updater.setUpdateInfo(null)}
+        seasonalInvitationShown={theme.invitation === 'shown'}
+        onAcceptSeasonalInvitation={(origin) => theme.acceptInvitation({ origin })}
+        onDismissSeasonalInvitation={theme.dismissInvitation}
+      />
     </div>
   );
 }

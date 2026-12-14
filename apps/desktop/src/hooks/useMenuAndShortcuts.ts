@@ -1,0 +1,159 @@
+import { useCallback, useEffect, useMemo, type Dispatch, type SetStateAction } from 'react';
+import type { AppSelection } from '../appExtensions';
+import type { I18nContextValue } from '../i18n';
+import { matchShortcutEvent } from '../lib/shortcuts';
+import { resolveToolbarRefresh } from '../lib/toolbarRefresh';
+import { CoreClient } from '../rpc/client';
+import type { MenuActionId, PlatformKind, ReportSummaryDTO } from '../rpc/types';
+
+interface UseMenuAndShortcutsOptions {
+  core: CoreClient;
+  sidebarSelection: AppSelection;
+  setSidebarSelection: Dispatch<SetStateAction<AppSelection>>;
+  reportSummary: ReportSummaryDTO | null;
+  isListPage: boolean;
+  showSafeOverview: boolean;
+  isScanning: boolean;
+  isCleaning: boolean;
+  isUpdating: boolean;
+  loadingDevCache: boolean;
+  loadingInventory: boolean;
+  loadingPlugins: boolean;
+  platform: PlatformKind;
+  t: I18nContextValue['t'];
+  onStartScan: () => Promise<void>;
+  onRefreshDevCache: () => Promise<void>;
+  onRefreshInventory: () => Promise<void>;
+  onReloadPlugins: () => Promise<void>;
+  onCheckUpdates: () => Promise<void>;
+  onApplySelectionOp: (
+    op:
+      | 'selectRecommendedInScope'
+      | 'toggleSection'
+      | 'selectAllVisible'
+      | 'invertVisible'
+      | 'clearVisible'
+      | 'clearAll',
+    recommendation?: 'recommended' | 'reviewSuggested',
+  ) => Promise<void>;
+}
+
+export function useMenuAndShortcuts({
+  core,
+  sidebarSelection,
+  setSidebarSelection,
+  reportSummary,
+  isListPage,
+  showSafeOverview,
+  isScanning,
+  isCleaning,
+  isUpdating,
+  loadingDevCache,
+  loadingInventory,
+  loadingPlugins,
+  platform,
+  t,
+  onStartScan,
+  onRefreshDevCache,
+  onRefreshInventory,
+  onReloadPlugins,
+  onCheckUpdates,
+  onApplySelectionOp,
+}: UseMenuAndShortcutsOptions) {
+  const toolbarRefreshAction = useMemo(
+    () =>
+      resolveToolbarRefresh({
+        selection: sidebarSelection,
+        hasScanResults: reportSummary !== null,
+        isScanning,
+        isCleaning,
+        isUpdating,
+        loadingDevCache,
+        loadingInventory,
+        loadingPlugins,
+        platform,
+        t,
+        onStartScan: () => void onStartScan(),
+        onRefreshDevCache: () => void onRefreshDevCache(),
+        onRefreshInventory: () => void onRefreshInventory(),
+        onReloadPlugins: () => void onReloadPlugins(),
+      }),
+    [
+      isCleaning,
+      isScanning,
+      isUpdating,
+      loadingDevCache,
+      loadingInventory,
+      loadingPlugins,
+      onRefreshDevCache,
+      onRefreshInventory,
+      onReloadPlugins,
+      onStartScan,
+      platform,
+      reportSummary,
+      sidebarSelection,
+      t,
+    ],
+  );
+
+  // Unified menu & keyboard shortcut dispatch
+  const handleMenuAction = useCallback(
+    (action: MenuActionId) => {
+      switch (action) {
+        case 'app.checkForUpdates':
+          void onCheckUpdates();
+          break;
+        case 'scan.start':
+          if (toolbarRefreshAction) {
+            if (!toolbarRefreshAction.disabled) toolbarRefreshAction.onRefresh();
+          } else {
+            void onStartScan();
+          }
+          break;
+        case 'nav.history':
+          setSidebarSelection({ kind: 'history' });
+          break;
+        case 'nav.excluded':
+          setSidebarSelection({ kind: 'excluded' });
+          break;
+        case 'selection.recommended':
+          if (isListPage && !showSafeOverview) void onApplySelectionOp('selectRecommendedInScope');
+          break;
+        case 'selection.selectAll':
+          if (isListPage && !showSafeOverview) void onApplySelectionOp('selectAllVisible');
+          break;
+        case 'selection.invert':
+          if (isListPage && !showSafeOverview) void onApplySelectionOp('invertVisible');
+          break;
+        case 'selection.clear':
+          void onApplySelectionOp('clearAll');
+          break;
+      }
+    },
+    [
+      isListPage,
+      onApplySelectionOp,
+      onCheckUpdates,
+      onStartScan,
+      setSidebarSelection,
+      showSafeOverview,
+      toolbarRefreshAction,
+    ],
+  );
+
+  useEffect(() => core.transport.onMenuAction(handleMenuAction), [core, handleMenuAction]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const matched = matchShortcutEvent(event, platform);
+      if (matched) {
+        event.preventDefault();
+        handleMenuAction(matched);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleMenuAction, platform]);
+
+  return { toolbarRefreshAction };
+}

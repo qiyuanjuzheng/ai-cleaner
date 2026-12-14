@@ -1,6 +1,6 @@
 import { DURATION } from '../lib/motion';
-import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { readCssWithImports } from '../test/readCss';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
@@ -224,7 +224,7 @@ describe('OrbitalScannerHero client ticker', () => {
   });
 
   it('keeps the viewport edge mask in CSS', () => {
-    const css = readFileSync(resolve(__dirname, '../styles/app.css'), 'utf8');
+    const css = readCssWithImports(resolve(__dirname, '../styles/app.css'));
     const rule = css.slice(css.indexOf('.ticker-row {'), css.indexOf('.ticker-track {'));
     expect(rule).toMatch(/overflow: hidden/);
     expect(rule).toMatch(/-webkit-mask-image: linear-gradient\(to right, transparent/);

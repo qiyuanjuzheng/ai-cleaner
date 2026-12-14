@@ -1,11 +1,11 @@
-import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { readCssWithImports } from '../test/readCss';
 
 // 布局防回归（需求 11.1、11.13–11.15）：断言 app.css 中的关键声明。
 // 统一折叠 \r\n，避免 Windows 检出 CRLF 导致多行选择器匹配失败。
-const appCss = readFileSync(resolve(__dirname, 'app.css'), 'utf8').replace(/\r\n/g, '\n');
-const decorationsCss = readFileSync(resolve(__dirname, 'decorations.css'), 'utf8').replace(/\r\n/g, '\n');
+const appCss = readCssWithImports(resolve(__dirname, 'app.css'));
+const decorationsCss = readCssWithImports(resolve(__dirname, 'decorations.css'));
 
 function ruleBody(css: string, selector: string): string {
   const start = css.indexOf(`\n${selector} {`);

@@ -1,0 +1,437 @@
+/* Virtualized Item List */
+/* min-width: 0 让列表与行随详情面板收缩，Minimum_Window 下不出现水平滚动条（需求 11.15）。 */
+.virtual-list-viewport {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.virtual-list-content {
+  position: relative;
+  flex-shrink: 0;
+  min-width: 0;
+  /* 底部留白不小于 Bottom_Dock 占用高度，最后一行不被遮挡（需求 11.7）。
+     --dock-height 由 BottomActionBar 测量写入 .detail-pane；变化是瞬时的，不做动画。 */
+  margin: 0 20px calc(var(--dock-height, 0px) + 28px);
+}
+
+/* The rows keep their layout positions while scrolling, without a transform per row. */
+.virtual-row {
+  position: absolute;
+  inset-inline: 0;
+}
+
+.section-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  height: 38px;
+  padding: 8px 4px 4px;
+}
+
+.section-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.project-group-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color var(--dur-hover) var(--ease-standard), color var(--dur-hover) var(--ease-standard);
+}
+
+.project-group-collapse-btn:hover {
+  background: var(--surface-muted);
+  color: var(--text-primary);
+}
+
+/* AICL-69：头部不再展示工作区路径，文件夹图标承担「打开目录」入口。 */
+.project-header-reveal-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color var(--dur-hover) var(--ease-standard), color var(--dur-hover) var(--ease-standard);
+}
+
+.project-header-reveal-btn:hover {
+  background: var(--surface-muted);
+  color: var(--text-primary);
+}
+
+.project-header-title {
+  font-weight: 700;
+  font-size: 12.5px;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 项目组头：加深底色 + 圆角，与子项卡片（36px 缩进）拉开层级（AICL-48）。 */
+.section-header-row.project-header-row {
+  padding: 0 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface-muted) 55%, transparent);
+}
+
+.project-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* 跳过提示是状态徽标而非操作：弱化底色、无描边，悬停给出原因说明（AICL-48）。 */
+.project-group-skipped {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--text-tertiary);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: help;
+}
+
+.item-row-card.project-child-row {
+  margin-inline-start: 36px;
+}
+
+.project-group-exclude-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color var(--dur-hover) var(--ease-standard), color var(--dur-hover) var(--ease-standard);
+}
+
+.project-group-exclude-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fill-risk) 14%, transparent);
+  color: var(--text-risk);
+}
+
+.project-group-exclude-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* 固定列位：不可整组排除（如项目视图或无工作区路径）时占住同一宽度，体积列才能在各组头严格成列。 */
+.project-group-action-slot {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+/* 体积是组头唯一的信息列：固定宽度、右对齐，不随左侧操作数量漂移（AICL-48）。 */
+.project-header-size {
+  min-width: 64px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.item-row-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 62px;
+  min-width: 0;
+  padding: 0 12px;
+  background: var(--card-bg);
+  border-left: 1px solid var(--border-rim);
+  border-right: 1px solid var(--border-rim);
+  border-bottom: 1px solid var(--divider);
+  transition: background-color var(--dur-hover) var(--ease-standard);
+}
+
+.item-row-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 14px;
+  bottom: 14px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--fill-link);
+  opacity: 0;
+  transform: scaleY(0.25);
+  transition:
+    transform var(--dur-hover) var(--ease-spring),
+    opacity var(--dur-hover) var(--ease-standard);
+}
+
+.item-row-card:hover::before,
+.item-row-card.is-selected::before {
+  opacity: 0.85;
+  transform: scaleY(1);
+}
+
+.item-row-card.selected-recommended::before {
+  background: var(--fill-recommended);
+}
+
+.item-row-card.selected-reviewSuggested::before {
+  background: var(--fill-review);
+}
+
+.item-row-card.selected-notRecommended::before {
+  background: var(--fill-risk);
+}
+
+.item-row-card.first {
+  border-top: 1px solid var(--border-rim);
+  border-top-left-radius: 12px;
+  border-top-right-radius: 12px;
+}
+
+.item-row-card.last {
+  border-bottom: 1px solid var(--border-rim);
+  border-bottom-left-radius: 12px;
+  border-bottom-right-radius: 12px;
+}
+
+.item-row-card:hover {
+  background: var(--row-hover);
+}
+
+.item-row-card.selected-recommended {
+  background: var(--row-selected-recommended);
+}
+
+.item-row-card.selected-reviewSuggested {
+  background: var(--row-selected-review);
+}
+
+.item-row-card.selected-notRecommended {
+  background: var(--row-selected-risk);
+}
+
+.item-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.item-row-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* 标题用满可用宽度（AICL-69）：不加人为 max-width 上限，只有真正放不下才截断（title
+   属性仍提供全文）。空间不足时先压缩项目名、来源等次要徽标（badge-shrink 的
+   flex-shrink 更大，先到 2.5em 下限），标题最后截断（需求 11.6：窗口变宽变窄都
+   保持主标题与安全标记可见）。 */
+.item-row-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 次要徽标（项目名、来源）是行内最先让位的信息：高收缩权重让它在标题
+   截断前先压到 2.5em 下限（AICL-69 的截断优先级：徽标 → 标题）。 */
+.badge-pill.badge-shrink {
+  display: inline-block;
+  flex-shrink: 8;
+  min-width: 2.5em;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item-row-detail {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* 路径中间省略（需求 11.4）：路径由 MiddleEllipsisPath 计算后不再收缩，安全说明占剩余宽度并可截断。 */
+.middle-ellipsis {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.middle-ellipsis-path {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.middle-ellipsis-suffix {
+  flex: 1 1 0;
+  min-width: 3em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.badge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.row-action-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition:
+    transform var(--dur-press) var(--ease-spring),
+    background-color var(--dur-hover) var(--ease-standard),
+    color var(--dur-hover) var(--ease-standard);
+}
+
+.row-action-btn:hover {
+  background: var(--surface-muted);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+  transform: scale(1.06);
+}
+
+.row-action-btn:active {
+  transform: scale(0.92);
+}
+
+/*
+ * 行内操作（需求 11.9、11.10）：默认只用 opacity 隐藏，不用 visibility/display，
+ * 按钮始终留在 DOM 与 Tab 顺序中，屏幕阅读器可读；悬停、行内聚焦或已选中时滑入显示。
+ * 无悬停能力的设备（触控）上始终可见。
+ */
+.row-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  opacity: 0;
+  transform: translateX(6px);
+  transition:
+    opacity var(--dur-hover) var(--ease-standard),
+    transform var(--dur-enter) var(--ease-enter);
+}
+
+.item-row-card:hover .row-actions,
+.item-row-card:focus-within .row-actions,
+.item-row-card.is-selected .row-actions {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+@media (hover: none) {
+  .row-actions {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Custom Checkbox */
+.check-btn {
+  width: 19px;
+  height: 19px;
+  border-radius: 6px;
+  border: 1.5px solid var(--border-rim);
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  flex-shrink: 0;
+  transition:
+    background-color var(--dur-hover) var(--ease-standard),
+    transform var(--dur-hover) var(--ease-spring);
+}
+
+.check-btn:hover:not(:disabled):not(.locked) {
+  transform: scale(1.08);
+}
+
+.check-btn:active:not(:disabled) {
+  transform: scale(0.9);
+  transition: transform var(--dur-press) var(--ease-standard);
+}
+
+.check-btn.checked {
+  border-color: transparent;
+  background: var(--check-color, var(--fill-recommended));
+  animation: check-btn-pop var(--dur-enter) var(--ease-spring) both;
+}
+
+.check-btn.checked svg {
+  animation: check-glyph-draw var(--dur-hover) var(--ease-enter) both;
+}
+
+.check-btn.locked {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--fill-risk) 14%, transparent);
+  color: var(--text-risk);
+  cursor: default;
+}
+

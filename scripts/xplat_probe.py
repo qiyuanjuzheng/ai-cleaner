@@ -54,7 +54,7 @@ def manifest(with_csqlite: bool, with_probes: bool) -> str:
         if with_csqlite
         else ""
     )
-    deps = '["CSQLite"]' if with_csqlite else "[]"
+    deps = '["CSQLite", "CZstd"]' if with_csqlite else '["CZstd"]'
     test_deps = '["AICleanerCore", "CSQLite"]' if with_csqlite else '["AICleanerCore"]'
     probe_targets = (
         """        .executableTarget(name: "aicleaner-core-probe", dependencies: ["AICleanerCore"], path: "Probes/aicleaner-core-probe"),
@@ -77,7 +77,8 @@ let package = Package(
         .library(name: "AICleanerCore", targets: ["AICleanerCore"]),
     ],
     targets: [
-{csqlite_target}        .target(name: "AICleanerCore", dependencies: {deps}, path: "Sources/AICleanerCore"),
+{csqlite_target}        .target(name: "CZstd", path: "Sources/CZstd"),
+        .target(name: "AICleanerCore", dependencies: {deps}, path: "Sources/AICleanerCore"),
 {probe_targets}        .testTarget(
             name: "AICleanerCoreTests",
             dependencies: {test_deps},
@@ -204,7 +205,7 @@ def prepare(work: Path, shim: bool, cache: Path) -> int:
     if work.exists():
         shutil.rmtree(work)
     work.mkdir(parents=True)
-    for sub in ("Sources/AICleanerCore", "Tests/AICleanerCoreTests"):
+    for sub in ("Sources/AICleanerCore", "Sources/CZstd", "Tests/AICleanerCoreTests"):
         shutil.copytree(REPO / sub, work / sub)
     # Apple platforms keep the system SQLite3 module; elsewhere the amalgamation is vendored.
     csqlite = shim and sys.platform != "darwin"

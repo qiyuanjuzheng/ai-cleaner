@@ -9,8 +9,9 @@ import Foundation
 /// 面向 Codex（`.jsonl.zst`）与 DeepSeek Harness（`.jsonl.zstd`）等压缩会话归档，
 /// 限制读取、解压字节与窗口上限，不落盘、不修改原文件，遇到损坏/截断/带外部字典的数据时优雅降级。
 public enum ZstandardDecoder {
-    /// 限制单帧解压窗口为 2^25（32 MiB），兼容常规 Zstandard 压缩级别并防御超大窗口解压炸弹。
-    private static let maxWindowLog: Int32 = 25
+    /// 限制单帧解压窗口为 2^27（128 MiB，与 libzstd `ZSTD_WINDOWLOG_LIMIT_DEFAULT` 对齐），
+    /// 兼顾大体积单段归档兼容与超大窗口解压炸弹防御。
+    private static let maxWindowLog: Int32 = 27
     /// 每次流式吐出的临时块上限，兼顾吞吐与 `shouldStop` 提前终止响应速度。
     private static let streamChunkSize = 32 * 1024
 

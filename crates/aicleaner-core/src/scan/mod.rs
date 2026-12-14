@@ -1,6 +1,7 @@
 pub mod activity_guard;
 pub mod disk;
 pub mod progress;
+pub mod project;
 pub mod query;
 pub mod report;
 pub mod selection;
@@ -16,9 +17,14 @@ pub use progress::{
     ScanClientDetectionState, ScanProgressClient, ScanProgressEmitter, ScanProgressEvent,
     ScanProgressHandler, ScanStage,
 };
+pub use project::{
+    ProjectLocationMatcher, ProjectSessionCatalog, ProjectSpaceID, ProjectSpaceIndex,
+    ProjectSpaceItemKind, ProjectSpaceKind, ProjectSpaceMetadata, ProjectSpaceProtectionState,
+    ProjectSpaceResolution, ProjectSpaceSummary, SessionProject, SessionProjectID,
+};
 pub use query::{
     ScanItemAge, ScanItemBucketSection, ScanItemBuckets, ScanItemFilter, ScanItemGroupBy,
-    ScanItemSort, REPO_WORKTREE_BADGE_KEY,
+    ScanItemProjectBucketSection, ScanItemProjectBuckets, ScanItemSort, REPO_WORKTREE_BADGE_KEY,
 };
 pub use report::{ClientScanSummary, ScanReport, TrashedItemMatcher};
 pub use selection::{

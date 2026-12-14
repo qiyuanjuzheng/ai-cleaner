@@ -35,6 +35,8 @@ TS_OUTPUT = REPO / "apps/desktop/src/lib/client-branding.generated.ts"
 TS_RULES_EN_OUTPUT = REPO / "apps/desktop/src/i18n/rules.en.generated.ts"
 TS_RULES_JA_OUTPUT = REPO / "apps/desktop/src/i18n/rules.ja.generated.ts"
 INSTALL_OUTPUT = REPO / "Sources/AICleanerCore/Uninstall/EmbeddedInstallRules.swift"
+RUST_BUILT_IN_OUTPUT = REPO / "crates/aicleaner-core/generated/built-in-catalog.json"
+RUST_INSTALL_OUTPUT = REPO / "crates/aicleaner-core/generated/install-catalog.json"
 SYSTEM_TOKENS = {"custom", "tempAI", "tempUnattributed"}
 ROOTS = {
     "macos": {"home", "appSupport", "caches", "logs", "tmp"},
@@ -1008,6 +1010,27 @@ def rules_i18n_ts_source(packs, templates, i18n_templates_by_locale, catalogs, c
     return sources
 
 
+def rust_built_in_json(catalogs, packs, inventory_entries):
+    protections = [
+        entry
+        for _, manifest, _, _ in packs
+        for entry in manifest.get("clientDataProtection", [])
+    ]
+    payload = {
+        "platforms": {platform: catalogs[platform] for platform in ("macos", "windows", "linux")},
+        "clientDataProtection": protections,
+        "inventory": inventory_entries,
+    }
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n"
+
+
+def rust_install_json(compiled_install):
+    payload = {
+        "platforms": {platform: compiled_install[platform] for platform in ("macos", "windows", "linux")},
+    }
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="verify the committed generated catalogs are current")
@@ -1031,6 +1054,8 @@ def main():
             TS_RULES_EN_OUTPUT: rules_sources["en"],
             TS_RULES_JA_OUTPUT: rules_sources["ja"],
             INSTALL_OUTPUT: install_swift_source(compiled_install),
+            RUST_BUILT_IN_OUTPUT: rust_built_in_json(catalogs, packs, inventory_entries),
+            RUST_INSTALL_OUTPUT: rust_install_json(compiled_install),
         }
         if args.check:
             for path, expected in outputs.items():

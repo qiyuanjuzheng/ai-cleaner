@@ -44,6 +44,9 @@ Icon?
 /promo-video/
 /.kiro/specs/theme-system-and-motion-redesign/tasks.meta.json
 
+# Rust Core Workspace Build Artifacts
+/target/
+
 # Tauri / Frontend Build & Test Artifacts
 apps/desktop/node_modules/
 apps/desktop/dist/

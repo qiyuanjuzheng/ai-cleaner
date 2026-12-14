@@ -172,7 +172,7 @@ fn full_scan_query_selection_preview_trash_and_history_flow() {
         )
         .as_bytes(),
     );
-    let _claude_log = env.write_file(".claude/debug/agent.log", &[b'a'; 2048]);
+    let _codex_log = env.write_file(".codex/log/agent.log", &[b'a'; 2048]);
     let _codex_session = env.write_file(
         ".codex/sessions/2026/01/10/rollout-2026-01-10T10-00-00-bbb.jsonl",
         format!(

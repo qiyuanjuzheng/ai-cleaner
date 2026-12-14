@@ -6,6 +6,7 @@ use std::time::Instant;
 
 use serde_json::Value;
 
+use aicleaner_core::dev_cache::DevCacheScannedSnapshot;
 use aicleaner_core::models::CleanableItem;
 use aicleaner_core::platform::PlatformAdapter;
 use aicleaner_core::plugins::ClientPackLoader;
@@ -150,6 +151,12 @@ pub struct UninstallPreview {
 }
 
 #[derive(Clone)]
+pub struct DevCachePreview {
+    pub snapshot_id: String,
+    pub requested_item_ids: HashSet<String>,
+}
+
+#[derive(Clone)]
 pub struct BuiltInClientState {
     pub profile: AIClientProfile,
     pub enabled: bool,
@@ -199,6 +206,8 @@ pub struct ServerState {
     pub selected_ids: HashSet<String>,
     pub preview: Option<CleanupPreview>,
     pub uninstall_preview: Option<UninstallPreview>,
+    pub latest_dev_cache_snapshot: Option<DevCacheScannedSnapshot>,
+    pub latest_dev_cache_preview: Option<DevCachePreview>,
 }
 
 impl ServerState {
@@ -321,6 +330,8 @@ impl ServerState {
             selected_ids: HashSet::new(),
             preview: None,
             uninstall_preview: None,
+            latest_dev_cache_snapshot: None,
+            latest_dev_cache_preview: None,
         }
     }
 

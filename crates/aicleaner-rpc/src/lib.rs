@@ -1,4 +1,5 @@
 pub mod error;
+mod handlers_dev_cache;
 mod handlers_plugins;
 mod handlers_scan;
 mod handlers_stores;
@@ -357,6 +358,10 @@ impl RpcServer {
             "repoRoots.validate" => handlers_stores::validate_repo_root(&state, params),
             "repoRoots.add" => handlers_stores::add_repo_root(&state, params),
             "repoRoots.remove" => handlers_stores::remove_repo_root(&state, params),
+            "devCache.scan" => handlers_dev_cache::scan_dev_caches(&mut state, params),
+            "devCache.preview" => handlers_dev_cache::preview_dev_cache_cleanup(&mut state, params),
+            "devCache.execute" => handlers_dev_cache::execute_dev_cache_cleanup(&mut state, params),
+            "devCache.resolvePath" => handlers_dev_cache::resolve_dev_cache_path(&state, params),
             "disk.capacity" => Ok(handlers_stores::disk_capacity(&state)),
             _ => {
                 if let Some(handler) = self.extensions.get(method) {

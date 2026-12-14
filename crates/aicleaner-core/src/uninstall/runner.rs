@@ -525,7 +525,7 @@ impl PackageManagerRunner {
         }
     }
 
-    fn resolve_command(&self, manager: PackageManagerKind) -> Option<(PathBuf, Vec<String>)> {
+    pub(crate) fn resolve_command(&self, manager: PackageManagerKind) -> Option<(PathBuf, Vec<String>)> {
         let directories = self.search_directories();
         if self.platform.platform() == PlatformKind::Windows {
             if manager == PackageManagerKind::Brew {
@@ -635,7 +635,7 @@ impl PackageManagerRunner {
         false
     }
 
-    fn environment_for(&self, executable: &Path) -> BTreeMap<String, String> {
+    pub(crate) fn environment_for(&self, executable: &Path) -> BTreeMap<String, String> {
         let mut env = BTreeMap::new();
         if self.platform.platform() == PlatformKind::Windows {
             let system_root = self

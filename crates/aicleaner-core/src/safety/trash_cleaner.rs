@@ -153,6 +153,10 @@ impl TrashCleaner {
         self.performer.as_ref()
     }
 
+    pub fn performer_arc(&self) -> Arc<dyn TrashPerforming> {
+        Arc::clone(&self.performer)
+    }
+
     /// 将选中的条目批量安全移入系统回收站（默认严格模式）。
     pub fn trash(&self, items: &[CleanableItem]) -> CleanupResult {
         self.trash_with_options(items, TrashOptions::default())

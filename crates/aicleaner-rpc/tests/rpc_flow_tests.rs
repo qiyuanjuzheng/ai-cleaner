@@ -1,0 +1,723 @@
+use std::collections::{BTreeMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::Duration;
+
+use serde_json::{json, Value};
+
+use aicleaner_core::models::{CleanableItem, CleanupRecommendation, ScanCategory};
+use aicleaner_core::platform::{
+    FileTimestamp, PlatformAdapter, PlatformKind, PlatformPath, SandboxPlatformAdapter,
+    TemporaryRoots,
+};
+use aicleaner_core::rules::BuiltInClientRules;
+use aicleaner_core::safety::{PlatformTrashPerformer, SafetyGuard, TrashCleaner};
+use aicleaner_core::scan::{
+    ClientScanSummary, ScanPerforming, ScanReport, ScanRequest, SessionActivityGuard,
+};
+use aicleaner_core::utilities::generate_uuid_v4;
+use aicleaner_rpc::multica_guard::MulticaSessionActivityGuard;
+use aicleaner_rpc::RpcServer;
+
+struct TestEnv {
+    root: PathBuf,
+    home: PathBuf,
+    trash_dir: PathBuf,
+}
+
+impl TestEnv {
+    fn new(tag: &str) -> Self {
+        let root = std::env::temp_dir().join(format!(
+            "aicleaner-rpc-flow-{tag}-{}",
+            generate_uuid_v4()
+        ));
+        let home = root.join("home");
+        let trash_dir = root.join("mock-trash");
+        fs::create_dir_all(&home).unwrap();
+        fs::create_dir_all(&trash_dir).unwrap();
+        Self {
+            root,
+            home,
+            trash_dir,
+        }
+    }
+
+    fn platform(&self) -> Arc<dyn PlatformAdapter> {
+        let mut sb = SandboxPlatformAdapter::new(self.home.clone());
+        sb.custom_user_data_directory = Some(self.home.join(".aicleaner-data"));
+        sb.custom_temporary_roots = Some(TemporaryRoots {
+            shared: Some(self.home.join(".system-tmp")),
+            user: self.home.join(".aicleaner-tmp"),
+        });
+        sb.protected_user_directories = Vec::new();
+        sb.mock_trash_directory = Some(self.trash_dir.clone());
+        Arc::new(sb)
+    }
+
+    fn write_file(&self, rel: &str, bytes: &[u8]) -> PathBuf {
+        let p = self.home.join(rel);
+        if let Some(parent) = p.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        fs::write(&p, bytes).unwrap();
+        p
+    }
+}
+
+impl Drop for TestEnv {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+struct MessageQueue {
+    inner: Mutex<Vec<Value>>,
+    cv: Condvar,
+}
+
+impl MessageQueue {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            inner: Mutex::new(Vec::new()),
+            cv: Condvar::new(),
+        })
+    }
+
+    fn push(&self, msg: Value) {
+        let mut q = self.inner.lock().unwrap();
+        q.push(msg);
+        self.cv.notify_all();
+    }
+
+    fn take_by_id(&self, id: i64) -> Value {
+        let mut q = self.inner.lock().unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Some(pos) = q.iter().position(|m| m.get("id").and_then(Value::as_i64) == Some(id))
+            {
+                return q.remove(pos);
+            }
+            let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+            assert!(!remaining.is_zero(), "timed out waiting for response id={id}");
+            let (guard, _) = self.cv.wait_timeout(q, remaining).unwrap();
+            q = guard;
+        }
+    }
+
+    fn take_notification(&self, method: &str) -> Value {
+        let mut q = self.inner.lock().unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Some(pos) = q
+                .iter()
+                .position(|m| m.get("method").and_then(Value::as_str) == Some(method))
+            {
+                return q.remove(pos);
+            }
+            let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+            assert!(
+                !remaining.is_zero(),
+                "timed out waiting for notification method={method}"
+            );
+            let (guard, _) = self.cv.wait_timeout(q, remaining).unwrap();
+            q = guard;
+        }
+    }
+}
+
+fn rpc_call(server: &mut RpcServer, q: &MessageQueue, id: i64, method: &str, params: Value) -> Value {
+    let req = json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "method": method,
+        "params": params,
+    });
+    assert!(server.receive_payload(req));
+    q.take_by_id(id)
+}
+
+fn handshake(server: &mut RpcServer, q: &MessageQueue) {
+    let rep = rpc_call(
+        server,
+        q,
+        1,
+        "core.handshake",
+        json!({ "protocolVersion": "1.0", "clientVersion": "2.0.0" }),
+    );
+    assert_eq!(rep["result"]["protocolVersion"], "1.0");
+}
+
+#[test]
+fn full_scan_query_selection_preview_trash_and_history_flow() {
+    let env = TestEnv::new("scan-clean");
+    let platform = env.platform();
+
+    // Seed Claude Code debug log + project session, plus Codex session under the same project.
+    let proj_path = if platform.platform() == PlatformKind::Windows {
+        "C:/Users/demo/workspace/alpha".to_string()
+    } else {
+        "/Users/demo/workspace/alpha".to_string()
+    };
+
+    let claude_session = env.write_file(
+        ".claude/projects/-alpha/11111111-1111-4111-8111-111111111111.jsonl",
+        format!(
+            "{}\n",
+            json!({
+                "cwd": proj_path,
+                "type": "user",
+                "message": { "role": "user", "content": "Build Rust RPC server" }
+            })
+        )
+        .as_bytes(),
+    );
+    let _codex_log = env.write_file(".codex/log/agent.log", &[b'a'; 2048]);
+    let _codex_session = env.write_file(
+        ".codex/sessions/2026/01/10/rollout-2026-01-10T10-00-00-bbb.jsonl",
+        format!(
+            "{}\n{}\n",
+            json!({ "type": "session_meta", "payload": { "cwd": proj_path, "id": "bbb" } }),
+            json!({ "type": "event_msg", "payload": { "type": "user_message", "message": "Audit safety guard" } })
+        )
+        .as_bytes(),
+    );
+
+    let q = MessageQueue::new();
+    let q_emit = Arc::clone(&q);
+    let mut server = RpcServer::with_platform(
+        Arc::clone(&platform),
+        Arc::new(move |msg| q_emit.push(msg)),
+    );
+    handshake(&mut server, &q);
+
+    // 1. Start scan and wait for completion
+    let start = rpc_call(&mut server, &q, 10, "scan.start", json!({}));
+    let scan_id = start["result"]["scanId"].as_str().unwrap().to_string();
+    let completed = q.take_notification("scan.completed");
+    assert_eq!(completed["params"]["scanId"], scan_id);
+    assert_eq!(completed["params"]["status"], "completed");
+    assert!(completed["params"]["reportRevision"].as_u64().unwrap() >= 1);
+
+    // 2. Summary & clients.list
+    let summary = rpc_call(&mut server, &q, 11, "report.summary", json!({ "scanId": scan_id }));
+    assert!(summary["result"]["totalItemCount"].as_u64().unwrap() >= 3);
+
+    let clients = rpc_call(&mut server, &q, 12, "clients.list", json!({ "scanId": scan_id }));
+    let client_ids: HashSet<String> = clients["result"]["clients"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["id"].as_str().unwrap().to_string())
+        .collect();
+    assert!(client_ids.contains("claude-code"));
+    assert!(client_ids.contains("codex"));
+
+    // 3. items.query with groupBy=project and items.get / items.resolvePath
+    let queried = rpc_call(
+        &mut server,
+        &q,
+        13,
+        "items.query",
+        json!({
+            "scanId": scan_id,
+            "scope": { "kind": "all" },
+            "groupBy": "project",
+            "sort": "sizeDescending",
+            "offset": 0,
+            "limit": 50
+        }),
+    );
+    assert!(queried["result"]["projectGroups"].as_array().is_some());
+    let items = queried["result"]["items"].as_array().unwrap();
+    let log_item = items
+        .iter()
+        .find(|i| i["fileName"] == "agent.log")
+        .expect("agent.log should be discovered");
+    let log_id = log_item["id"].as_str().unwrap().to_string();
+
+    let fetched = rpc_call(
+        &mut server,
+        &q,
+        14,
+        "items.get",
+        json!({ "scanId": scan_id, "ids": [log_id] }),
+    );
+    assert_eq!(fetched["result"]["items"][0]["fileName"], "agent.log");
+
+    let resolved = rpc_call(
+        &mut server,
+        &q,
+        15,
+        "items.resolvePath",
+        json!({ "scanId": scan_id, "itemId": log_id }),
+    );
+    assert!(resolved["result"]["path"]
+        .as_str()
+        .unwrap()
+        .ends_with("agent.log"));
+
+    // 4. Projects & project spaces
+    let projects = rpc_call(&mut server, &q, 16, "projects.list", json!({ "scanId": scan_id }));
+    let alpha_proj = projects["result"]["projects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["name"] == "alpha")
+        .expect("alpha project should be grouped");
+    let alpha_id = alpha_proj["projectId"].as_str().unwrap().to_string();
+
+    let proj_sessions = rpc_call(
+        &mut server,
+        &q,
+        17,
+        "projects.sessions",
+        json!({ "scanId": scan_id, "projectId": alpha_id }),
+    );
+    assert_eq!(proj_sessions["result"]["total"], 2);
+
+    let spaces = rpc_call(
+        &mut server,
+        &q,
+        18,
+        "projectSpace.list",
+        json!({ "scanId": scan_id }),
+    );
+    assert!(!spaces["result"]["projects"].as_array().unwrap().is_empty());
+
+    // Protect project space -> sessions become protected, then unprotect
+    let space_id = spaces["result"]["projects"][0]["projectId"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let prot_on = rpc_call(
+        &mut server,
+        &q,
+        19,
+        "projectSpace.setProtection",
+        json!({ "scanId": scan_id, "projectId": space_id, "enabled": true }),
+    );
+    assert!(prot_on["result"]["reportRevision"].as_u64().unwrap() >= 2);
+    let prot_off = rpc_call(
+        &mut server,
+        &q,
+        20,
+        "projectSpace.setProtection",
+        json!({ "scanId": scan_id, "projectId": space_id, "enabled": false }),
+    );
+    assert!(prot_off["result"]["reportRevision"].as_u64().unwrap() >= 3);
+
+    // 5. Exclude claude session & restore it
+    let claude_item_id = items
+        .iter()
+        .find(|i| i["fileName"] == "11111111-1111-4111-8111-111111111111.jsonl")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let excluded = rpc_call(
+        &mut server,
+        &q,
+        21,
+        "excluded.add",
+        json!({ "scanId": scan_id, "itemId": claude_item_id }),
+    );
+    let excl_record_id = excluded["result"]["record"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(claude_session.exists());
+
+    let excl_list = rpc_call(&mut server, &q, 22, "excluded.list", json!({}));
+    assert_eq!(excl_list["result"]["records"].as_array().unwrap().len(), 1);
+    assert_eq!(excl_list["result"]["statuses"][&excl_record_id], true);
+
+    let _ = rpc_call(
+        &mut server,
+        &q,
+        23,
+        "excluded.restore",
+        json!({ "id": excl_record_id }),
+    );
+    let excl_after = rpc_call(&mut server, &q, 24, "excluded.list", json!({}));
+    assert!(excl_after["result"]["records"].as_array().unwrap().is_empty());
+
+    // 6. Select recommended log, preview, stale token check, then execute trash
+    let sel = rpc_call(
+        &mut server,
+        &q,
+        25,
+        "selection.apply",
+        json!({ "scanId": scan_id, "op": "selectRecommendedInScope" }),
+    );
+    assert!(sel["result"]["selectedCount"].as_u64().unwrap() >= 1);
+
+    let preview = rpc_call(
+        &mut server,
+        &q,
+        26,
+        "trash.preview",
+        json!({ "scanId": scan_id }),
+    );
+    let token = preview["result"]["confirmationToken"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(preview["result"]["totalBytes"].as_i64().unwrap() >= 2048);
+
+    // Wrong token must fail with CONFIRMATION_TOKEN_INVALID (-32006)
+    let bad_exec = rpc_call(
+        &mut server,
+        &q,
+        27,
+        "trash.execute",
+        json!({ "scanId": scan_id, "confirmationToken": "00000000-0000-4000-8000-000000000000" }),
+    );
+    assert_eq!(bad_exec["error"]["code"], -32006);
+    assert_eq!(bad_exec["error"]["data"]["name"], "CONFIRMATION_TOKEN_INVALID");
+
+    // Valid token executes trash into mock trash dir and records cleanup history
+    let exec = rpc_call(
+        &mut server,
+        &q,
+        28,
+        "trash.execute",
+        json!({ "scanId": scan_id, "confirmationToken": token }),
+    );
+    assert_eq!(exec["result"]["result"]["trashedCount"], 1);
+    assert!(exec["result"]["result"]["freedBytes"].as_i64().unwrap() >= 2048);
+    let hist_id = exec["result"]["historyRecord"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    // 7. History list, delete, clear
+    let hist_list = rpc_call(&mut server, &q, 29, "history.list", json!({}));
+    assert_eq!(hist_list["result"]["records"].as_array().unwrap().len(), 1);
+    let _ = rpc_call(&mut server, &q, 30, "history.delete", json!({ "id": hist_id }));
+    let hist_empty = rpc_call(&mut server, &q, 31, "history.list", json!({}));
+    assert!(hist_empty["result"]["records"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn settings_plugins_repo_roots_and_disk_capacity_flows() {
+    let env = TestEnv::new("stores-plugins");
+    let platform = env.platform();
+    let repo_dir = env.home.join("repos/my-service");
+    fs::create_dir_all(&repo_dir).unwrap();
+
+    let q = MessageQueue::new();
+    let q_emit = Arc::clone(&q);
+    let mut server = RpcServer::with_platform(
+        Arc::clone(&platform),
+        Arc::new(move |msg| q_emit.push(msg)),
+    );
+    handshake(&mut server, &q);
+
+    // Settings partial patch & validation
+    let bad_set = rpc_call(&mut server, &q, 10, "settings.set", json!({}));
+    assert_eq!(bad_set["error"]["code"], -32602);
+    let bad_year = rpc_call(
+        &mut server,
+        &q,
+        11,
+        "settings.set",
+        json!({ "seasonalPromptYear": 1999 }),
+    );
+    assert_eq!(bad_year["error"]["code"], -32602);
+
+    let updated = rpc_call(
+        &mut server,
+        &q,
+        12,
+        "settings.set",
+        json!({
+            "appearanceMode": "dark",
+            "themeId": "kiroween",
+            "seasonalPromptYear": 2026,
+            "language": "ja"
+        }),
+    );
+    assert_eq!(updated["result"]["appearanceMode"], "dark");
+    assert_eq!(updated["result"]["themeId"], "kiroween");
+    assert_eq!(updated["result"]["seasonalPromptYear"], 2026);
+    assert_eq!(updated["result"]["language"], "ja");
+
+    // Plugins list, disable built-in client, verify persisted, re-enable
+    let plugins = rpc_call(&mut server, &q, 13, "plugins.list", json!({}));
+    assert!(plugins["result"]["builtInClients"].as_array().unwrap().len() >= 10);
+
+    let disabled = rpc_call(
+        &mut server,
+        &q,
+        14,
+        "plugins.setEnabled",
+        json!({ "id": "cursor", "enabled": false }),
+    );
+    assert_eq!(disabled["result"]["builtInClient"]["id"], "cursor");
+    assert_eq!(disabled["result"]["builtInClient"]["enabled"], false);
+
+    let settings_after = rpc_call(&mut server, &q, 15, "settings.get", json!({}));
+    assert_eq!(
+        settings_after["result"]["disabledBuiltInClientIds"],
+        json!(["cursor"])
+    );
+
+    let reenabled = rpc_call(
+        &mut server,
+        &q,
+        16,
+        "plugins.setEnabled",
+        json!({ "id": "cursor", "enabled": true }),
+    );
+    assert_eq!(reenabled["result"]["builtInClient"]["enabled"], true);
+
+    // Repo roots validate, add, list, remove, plus home-root safety block
+    let home_str = PlatformPath::file_system_path(&env.home);
+    let val_home = rpc_call(
+        &mut server,
+        &q,
+        17,
+        "repoRoots.validate",
+        json!({ "path": home_str }),
+    );
+    assert_eq!(val_home["result"]["allowed"], false);
+
+    let add_home = rpc_call(
+        &mut server,
+        &q,
+        18,
+        "repoRoots.add",
+        json!({ "path": home_str }),
+    );
+    assert_eq!(add_home["error"]["code"], -32010);
+    assert_eq!(add_home["error"]["data"]["name"], "SAFETY_BLOCKED");
+
+    let repo_str = PlatformPath::file_system_path(&repo_dir);
+    let val_ok = rpc_call(
+        &mut server,
+        &q,
+        19,
+        "repoRoots.validate",
+        json!({ "path": repo_str }),
+    );
+    assert_eq!(val_ok["result"]["allowed"], true);
+
+    let added = rpc_call(
+        &mut server,
+        &q,
+        20,
+        "repoRoots.add",
+        json!({ "path": repo_str, "displayName": "My Service" }),
+    );
+    let root_id = added["result"]["root"]["id"].as_str().unwrap().to_string();
+    assert_eq!(added["result"]["root"]["displayName"], "My Service");
+
+    let roots = rpc_call(&mut server, &q, 21, "repoRoots.list", json!({}));
+    assert_eq!(roots["result"]["roots"].as_array().unwrap().len(), 1);
+    assert_eq!(roots["result"]["statuses"][&root_id], true);
+
+    let removed = rpc_call(
+        &mut server,
+        &q,
+        22,
+        "repoRoots.remove",
+        json!({ "id": root_id }),
+    );
+    assert!(removed["result"]["roots"].as_array().unwrap().is_empty());
+
+    // Disk capacity returns valid total & available bytes
+    let cap = rpc_call(&mut server, &q, 23, "disk.capacity", json!({}));
+    assert!(cap["result"]["total"].as_i64().unwrap() > 0);
+}
+
+#[test]
+fn risk_confirmation_and_scan_cancel_and_multica_guard_semantics() {
+    let env = TestEnv::new("risk-cancel");
+    let platform = env.platform();
+
+    // 1. Test MulticaSessionActivityGuard directly on registry + completion marker + recency
+    let ws_root = env.home.join("multica_workspaces");
+    let task_active = ws_root.join("proj-a/task-1");
+    let task_done = ws_root.join("proj-a/task-2");
+    fs::create_dir_all(&task_active).unwrap();
+    fs::create_dir_all(&task_done).unwrap();
+    fs::write(task_active.join(".task_lock"), b"1").unwrap();
+    fs::write(task_done.join(".managed_env.json"), b"{}").unwrap();
+    fs::write(task_done.join(".gc_meta.json"), b"{}").unwrap();
+    let reg_dir1 = ws_root.join(".task_roots/h1");
+    let reg_dir2 = ws_root.join(".task_roots/h2");
+    fs::create_dir_all(&reg_dir1).unwrap();
+    fs::create_dir_all(&reg_dir2).unwrap();
+    fs::write(
+        reg_dir1.join("root.json"),
+        br#"{"relative_path":"proj-a/task-1"}"#,
+    )
+    .unwrap();
+    fs::write(
+        reg_dir2.join("root.json"),
+        br#"{"relative_path":"proj-a/task-2"}"#,
+    )
+    .unwrap();
+
+    let guard = MulticaSessionActivityGuard::new(Arc::clone(&platform));
+    let now = FileTimestamp::from_secs(1_800_000_000);
+    let old = FileTimestamp::from_secs(1_800_000_000 - 48 * 3600);
+    let verdict_active = guard.evaluate_activity(&task_active, Some(old), now);
+    assert!(verdict_active.is_active());
+    assert!(verdict_active
+        .reasons
+        .iter()
+        .any(|r| r.key == "ownershipRegistryActive"));
+
+    let verdict_done = guard.evaluate_activity(&task_done, Some(old), now);
+    assert!(!verdict_done.is_active());
+
+    // 2. Custom slow/cancellable scanner + NotRecommended risk confirmation flow
+    let risk_file = env.write_file(".claude/custom-risk.dat", b"risky-data");
+    let safety_guard = SafetyGuard::new(Arc::clone(&platform), None, HashSet::new());
+
+    struct StubScanner {
+        home: PathBuf,
+        safety: SafetyGuard,
+        risk_path: PathBuf,
+        delay: Duration,
+    }
+
+    impl ScanPerforming for StubScanner {
+        fn home_directory(&self) -> &Path {
+            &self.home
+        }
+        fn safety_guard(&self) -> &SafetyGuard {
+            &self.safety
+        }
+        fn scan_with_request(&self, request: ScanRequest<'_>) -> ScanReport {
+            let steps = 20;
+            for _ in 0..steps {
+                if (request.is_cancelled)() {
+                    return ScanReport::new(FileTimestamp::now(), Vec::new(), 1, 0, 0, None);
+                }
+                std::thread::sleep(self.delay / steps);
+            }
+            let item = CleanableItem::new(
+                "claude-code",
+                "Claude Code",
+                "risk-rule",
+                "Risk File",
+                "custom-risk.dat",
+                self.risk_path.clone(),
+                ScanCategory::Sessions,
+                Some(CleanupRecommendation::NotRecommended),
+                "Active risk item",
+                10,
+                1,
+                FileTimestamp::now(),
+                false,
+            );
+            let profile = BuiltInClientRules::profiles_for(self.safety.platform(), Some(&self.safety))
+                .into_iter()
+                .find(|p| p.id == "claude-code")
+                .expect("claude-code profile");
+            let summary = ClientScanSummary::new(profile, vec![item], Vec::new(), 0);
+            ScanReport::new(FileTimestamp::now(), vec![summary], 1, 1, 0, None)
+        }
+    }
+
+    let q = MessageQueue::new();
+    let q_emit = Arc::clone(&q);
+    let cleaner = Arc::new(TrashCleaner::new(
+        safety_guard.clone(),
+        Some(Arc::new(PlatformTrashPerformer::new(Arc::clone(&platform)))),
+    ));
+    let mut server = RpcServer::with_components(
+        Arc::clone(&platform),
+        Some(Arc::new(StubScanner {
+            home: env.home.clone(),
+            safety: safety_guard.clone(),
+            risk_path: risk_file.clone(),
+            delay: Duration::from_millis(300),
+        })),
+        Some(cleaner),
+        BTreeMap::new(),
+        Arc::new(move |msg| q_emit.push(msg)),
+    );
+    handshake(&mut server, &q);
+
+    // Start & immediately cancel scan
+    let start1 = rpc_call(&mut server, &q, 10, "scan.start", json!({}));
+    let scan_id1 = start1["result"]["scanId"].as_str().unwrap().to_string();
+    let _ = rpc_call(
+        &mut server,
+        &q,
+        11,
+        "scan.cancel",
+        json!({ "scanId": scan_id1 }),
+    );
+    let done1 = q.take_notification("scan.completed");
+    assert_eq!(done1["params"]["status"], "cancelled");
+
+    // Run full scan and test RISK_CONFIRMATION_REQUIRED -> selection.confirmRisk -> trash.execute
+    let start2 = rpc_call(&mut server, &q, 20, "scan.start", json!({}));
+    let scan_id2 = start2["result"]["scanId"].as_str().unwrap().to_string();
+    let done2 = q.take_notification("scan.completed");
+    assert_eq!(done2["params"]["status"], "completed");
+
+    let queried = rpc_call(
+        &mut server,
+        &q,
+        21,
+        "items.query",
+        json!({ "scanId": scan_id2 }),
+    );
+    let risk_id = queried["result"]["items"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    // Toggling NotRecommended item without confirmation must return -32005
+    let toggle_err = rpc_call(
+        &mut server,
+        &q,
+        22,
+        "selection.apply",
+        json!({ "scanId": scan_id2, "op": "toggle", "itemIds": [risk_id] }),
+    );
+    assert_eq!(toggle_err["error"]["code"], -32005);
+    assert_eq!(
+        toggle_err["error"]["data"]["name"],
+        "RISK_CONFIRMATION_REQUIRED"
+    );
+
+    // Explicit risk confirmation selects it
+    let confirmed = rpc_call(
+        &mut server,
+        &q,
+        23,
+        "selection.confirmRisk",
+        json!({ "scanId": scan_id2, "itemId": risk_id }),
+    );
+    assert_eq!(confirmed["result"]["selectedCount"], 1);
+    assert_eq!(confirmed["result"]["hasNotRecommended"], true);
+
+    let preview = rpc_call(
+        &mut server,
+        &q,
+        24,
+        "trash.preview",
+        json!({ "scanId": scan_id2 }),
+    );
+    let token = preview["result"]["confirmationToken"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    // Executing without acknowledgedNotRecommendedRisk must fail with -32005
+    let unack = rpc_call(
+        &mut server,
+        &q,
+        25,
+        "trash.execute",
+        json!({ "scanId": scan_id2, "confirmationToken": token }),
+    );
+    assert_eq!(unack["error"]["code"], -32005);
+}

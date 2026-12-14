@@ -237,12 +237,14 @@ mod unix_impl {
                         }
                     }
                 }
-                let mut flags: libc::c_short =
-                    (libc::POSIX_SPAWN_SETPGROUP | libc::POSIX_SPAWN_SETSIGDEF) as libc::c_short;
                 #[cfg(target_os = "macos")]
-                {
-                    flags |= libc::POSIX_SPAWN_CLOEXEC_DEFAULT as libc::c_short;
-                }
+                let flags: libc::c_short = (libc::POSIX_SPAWN_SETPGROUP
+                    | libc::POSIX_SPAWN_SETSIGDEF
+                    | libc::POSIX_SPAWN_CLOEXEC_DEFAULT)
+                    as libc::c_short;
+                #[cfg(not(target_os = "macos"))]
+                let flags: libc::c_short =
+                    (libc::POSIX_SPAWN_SETPGROUP | libc::POSIX_SPAWN_SETSIGDEF) as libc::c_short;
                 let mut sigdef: libc::sigset_t = std::mem::zeroed();
                 libc::sigemptyset(&mut sigdef);
                 libc::sigaddset(&mut sigdef, libc::SIGPIPE);

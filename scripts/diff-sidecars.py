@@ -111,6 +111,8 @@ def normalize_value(
         return [normalize_value(item, sandbox_str=sandbox_str, scan_id=scan_id) for item in value]
     if isinstance(value, str):
         normalized = value.replace(sandbox_str, "<SANDBOX>")
+        if sandbox_str.startswith("/private/"):
+            normalized = normalized.replace(sandbox_str[len("/private"):], "<SANDBOX>")
         if scan_id:
             normalized = normalized.replace(scan_id, "<SCAN_ID>")
         return normalized
@@ -232,6 +234,14 @@ def run_profile(
                     (103, "items.query", lambda sid: {"scanId": sid, "offset": 0, "limit": 200}),
                     (104, "settings.get", lambda _: {}),
                     (105, "plugins.list", lambda _: {}),
+                    (106, "projects.list", lambda sid: {"scanId": sid}),
+                    (107, "projectSpace.list", lambda sid: {"scanId": sid}),
+                    (108, "excluded.list", lambda _: {}),
+                    (109, "history.list", lambda _: {}),
+                    (110, "repoRoots.list", lambda _: {}),
+                    (111, "settings.set", lambda _: {"themeId": "kiroween", "language": "en"}),
+                    (112, "settings.get", lambda _: {}),
+                    (113, "plugins.reload", lambda _: {}),
                 ]:
                     swift_proc.send_rpc(req_id, method, make_params(s_scan_id))
                     rust_proc.send_rpc(req_id, method, make_params(r_scan_id))

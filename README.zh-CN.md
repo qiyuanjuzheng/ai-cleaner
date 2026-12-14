@@ -2,9 +2,9 @@
 
 # AI Cleaner
 
-**面向 macOS、Windows 与 Linux 的跨平台 AI 客户端空间清理与安全卸载工具** —— 基于 Tauri 2、Swift 6 与 React 19 构建。
+**AI 时代的清理工具** —— 面向 **macOS、Windows 与 Linux** 的跨平台空间体检、安全清理与分级卸载工具，基于 Tauri 2、Swift 6 与 React 19 构建。
 
-只读扫描 **数十款内置 AI 客户端**（并支持声明式社区插件扩展）的缓存、日志、聊天会话、动态代理任务工作区、`/tmp` 临时残留。所有文件清理与基于文件的卸载操作均统一移入系统废纸篓 / 回收站，绝不执行永久删除。
+一次只读并行空间体检，覆盖 AI 时代的四大磁盘增长热点：**主流 AI 客户端与社区插件**、**项目空间与 Agent Git Worktrees**、**开发者工具链缓存（Dev Caches）** 以及 **Skills & MCP 生态资产**。所有文件清理与基于文件的卸载操作均统一移入系统废纸篓 / 回收站，绝不执行永久删除。
 
 [下载最新版](https://github.com/qiyuanjuzheng/ai-cleaner/releases/latest) · [官方网站](https://qiyuanjuzheng.github.io/ai-cleaner/) · [支持的客户端](#支持的客户端) · [客户端插件](#5-客户端插件与扩展) · [源码构建与开发](#源码构建与开发)
 
@@ -12,11 +12,12 @@
 
 ## 核心特性
 
-- **数十款内置 AI 客户端 + 插件生态**：开箱覆盖 macOS、Windows 与 Linux，另可通过官方社区插件市场（`qiyuanjuzheng/ai-cleaner-plugins`）一键安装 WorkDaddy、Cline、Roo Code 等客户端插件，并支持零代码的声明式 JSON **Client Pack v1** 规则扩展。
+- **四大领域联合空间体检 & 一键安全清理（Safe Clean）**：首页一次扫描并行体检 **AI 客户端**、**项目空间 / Git Worktrees**、**开发者工具链缓存** 与 **Skills & MCP 清单**，清晰呈现跨领域可释放账单，支持安全桶一键移入废纸篓，并可随时切入明细核对。
+- **内置主流 AI 客户端 + 持续扩展的验签插件生态**：开箱覆盖国际、国内与开源主流 AI 客户端（macOS / Windows / Linux），并可通过 **Ed25519 签名校验** 的官方社区插件市场（`qiyuanjuzheng/ai-cleaner-plugins`）一键扩展更多新工具，支持零代码声明式 JSON **Client Pack v1** 规则扩展。
 - **三档安全分级 & 仅移入废纸篓**：自动划分为 **建议清理 / 按需清理 / 不建议清理**。凭据、登录态与主数据库默认硬锁定；所有文件移除均走系统废纸篓 / 回收站，并在执行前进行 TOCTOU 文件身份与修改时间复核。
-- **按项目管理会话 & 动态任务工作区**：会话默认按工作区项目分组并支持**项目保护锁**；安全扫描动态代理工作区与 Git Worktree（Cursor、Codex、Windsurf、OpenCode、Multica、T3 Code），并支持将 Codex `Documents/Codex` 聊天工作区与会话关联。
-- **白名单分级安全卸载**：默认仅移走应用本体 / CLI 包与缓存、日志及系统残留，会话与凭据均默认保留；运行时自动阻断（不强杀进程），包管理器卸载采用固定参数模板执行（不经过 shell、不使用 `sudo`）。
-- **实时双语界面 & 自适应主题**：支持 **跟随系统 / 简体中文 / English** 无重启实时切换（含原生系统菜单热重建），提供 **浅色磨砂**、**深色极光**、**跟随系统** 及限时 **Kiroween** 节日主题。
+- **项目空间、Agent Worktrees 与开发者缓存**：会话按工作区项目分组并支持 **项目保护锁**；安全扫描动态代理工作区与 Git Worktree（Cursor、Codex、Windsurf、OpenCode、Multica、T3 Code）；清理 Python / JS / Rust / Homebrew 全局开发缓存与项目 Cargo `target/`。
+- **Skills & MCP 资产体检 + 白名单分级卸载**：跨客户端盘点 Skills 重复副本、悬空软链与异常 MCP 配置；分级安全卸载默认仅移走应用本体 / CLI 包与系统残留，保留会话与凭据，运行中自动阻断，包管理器执行不经 shell、不使用 `sudo`。
+- **实时三语界面 & 自适应主题**：支持 **跟随系统 / 简体中文 / English / 日本語** 无重启实时切换（含原生系统菜单热重建），提供 **浅色磨砂**、**深色极光**、**跟随系统** 及限时 **Kiroween** 节日主题。
 
 ---
 
@@ -78,9 +79,9 @@
 
 ### 界面布局
 
-- **顶部工具栏**：实时语言切换（`中文` / `EN` / 跟随系统）、带预览卡片的主题切换面板，以及 **重新扫描**（`⌘R` / `Ctrl+R`）。
+- **顶部工具栏**：实时语言切换（`中文` / `EN` / `日本語` / 跟随系统）、带预览卡片的主题切换面板，以及 **重新扫描**（`⌘R` / `Ctrl+R`）。
 - **左侧导航栏**：
-  - **总览**：**空间总览**、**清理记录**（`⌘2` / `Ctrl+2`）、**已排除**（`⌘3` / `Ctrl+3`）、**客户端插件**。
+  - **总览**：**空间总览**（四大领域联合体检与一键安全清理）、**项目空间**、**Worktrees**、**开发缓存**、**Skills & MCP**、**清理记录**（`⌘2` / `Ctrl+2`）、**已排除**（`⌘3` / `Ctrl+3`）、**客户端插件**。
   - **AI 客户端**：扫描检测到的内置与插件客户端，实时展示可清理大小与适配明暗主题的官方图标。
   - **系统临时目录**：扫描命中时展示「其他 AI 临时文件（`/tmp`）」与「`/tmp` 未归属临时项」。
   - **底部磁盘栏**：常驻显示当前系统磁盘可用空间进度条与上次扫描时间。
@@ -147,7 +148,7 @@
 除内置客户端外，AI Cleaner 支持通过纯声明式 JSON **Client Pack v1** 插件新增独立客户端（`kind: "client"`）或为现有客户端补充扫描规则与 `/tmp` 归属特征（`kind: "extension"`），无需等待主应用发版：
 
 - **应用内管理**：在左侧栏打开 **客户端插件**，切换 **已安装**、**内置**（支持对内置客户端按需启停）与 **社区市场**（`qiyuanjuzheng/ai-cleaner-plugins`，内置 WorkDaddy、Cline、Roo Code 等插件）。支持社区插件一键安装/更新、点击 **导入插件目录… / 导入 manifest.json…** 导入本地插件，以及重新加载与诊断信息查看。
-- **两级信任与安全边界**：插件不含任何可执行脚本，所有规则均受 `SafetyGuard` 与废纸篓不变量约束。本地导入插件（`localUnverified`）自动禁用卸载规则；官方社区市场插件安装时逐文件 SHA-256 验签，每次加载期均进行防篡改校验。
+- **两级信任与安全边界**：插件不含任何可执行脚本，所有规则均受 `SafetyGuard` 与废纸篓不变量约束。本地导入插件（`localUnverified`）自动禁用卸载规则；官方社区市场索引强制 **Ed25519 公钥验签**（`registry.json.sig`），插件包安装时逐文件 SHA-256 校验，每次加载期均进行防篡改检查。
 - **编写指南与可运行示例**：
   - 完整编写与字段参考指南：[`community-plugins/README.md`](community-plugins/README.md)
   - 独立客户端示例：[`community-plugins/examples/sample-ai-client/`](community-plugins/examples/sample-ai-client/)
@@ -155,9 +156,14 @@
   - 静态校验命令：`python3 scripts/validate-client-pack.py <your-plugin-dir>`
 - **规则自动巡检**：`qiyuanjuzheng/ai-cleaner-plugins` 里的每日 GitHub Actions 机器人轮询 `clients/<id>/manifest.json` 声明的所有 npm / Homebrew / PyPI 包及对应 GitHub Releases，标记已弃用或 formula/cask 标错的包，并发现新的 AI 客户端候选。需要处理的项汇总到**一个常驻 Issue**（「[rules-bot] 待处理的规则变更」），附带证据与 Client Pack 骨架。详见 [`community-plugins/README.md` §12](community-plugins/README.md#12-规则巡检机器人-rules-bot)。
 
-### 6. 主题、动效与多语言
+### 6. 开发者工具链缓存与 Skills / MCP 清单体检
 
-- **实时双语（i18n）**：支持 **跟随系统**（默认）、**简体中文** 与 **English**，切换即时生效无需重启或重扫；原生操作系统菜单实时重建，平台术语（废纸篓/回收站、Finder/文件资源管理器/文件管理器）自动本地化，搜索框跨语言标签自动联动匹配。
+- **开发者工具链缓存（Dev Caches）**：扫描 Python（`uv`、`pip`）、JavaScript（`npm`、`pnpm`、`yarn`、`bun`）、Rust 与系统包管理器（`Homebrew`）等 8 类全局开发缓存，并在已登记仓库根目录下有界扫描 Cargo `target/` 目录；支持系统废纸篓移入与无 shell 拼接的受控 CLI prune 清理。
+- **Skills & MCP 资产体检**：跨内置与插件 AI 客户端统一盘点本地 Skills 根目录与 MCP 配置文件，自动识别重复 Skill 副本、悬空软链、依赖缺失与不可用 MCP 命令（`commandNotFound`、`packageNotCached`、`remoteTransport` 等），预览确认后安全去重并移入废纸篓。
+
+### 7. 主题、动效与多语言
+
+- **实时三语（i18n）**：支持 **跟随系统**（默认）、**简体中文**、**English** 与 **日本語**，切换即时生效无需重启或重扫；原生操作系统菜单实时重建，平台术语（废纸篓/回收站、Finder/文件资源管理器/文件管理器）自动本地化，搜索框跨语言标签自动联动匹配。
 - **主题体系**：内置 **浅色磨砂**、**深色极光**、**跟随系统** 与限时 **Kiroween**（每年 10 月 25 日至 12 月 15 日自动开放，季节内最多弹出一次可关闭的邀请）。工具栏主题面板提供预览卡片，macOS 窗口材质随主题同步并持久化保存。
 - **动效与响应式布局**：切换主题播放圆形扩散揭示过渡（Kiroween 为专属召唤 / 破晓过渡），不支持时降级为交叉淡入淡出，开启系统「减少动态效果」时直接切换；窗口隐藏时自动暂停循环动效。列表采用虚拟化渲染支持 5,000+ 条目流畅滚动，长路径居中省略，悬停显示行操作，`1020×660` 最小窗口尺寸下无溢出。
 
@@ -226,22 +232,23 @@
 
 AI Cleaner 采用三层跨平台桌面架构（详见 [`docs/adr/0001-cross-platform-architecture.md`](docs/adr/0001-cross-platform-architecture.md)）：
 
-1. **Swift 6 Core 与 Sidecar（`Sources/`）**：纯领域扫描与安全引擎（`AICleanerCore`）+ 基于 `stdin`/`stdout` 的 NDJSON **JSON-RPC 2.0** 服务（`aicleaner-core`），内置 `CSQLite` 与平台底层垫片 `CPlatformSupport`。
-2. **Tauri 2 Rust 宿主（`apps/desktop/src-tauri/`）**：管理 sidecar 生命周期与严格 RPC 方法白名单、原生多语言菜单实时重建、社区插件市场拉取与 SHA-256 安装器、文件定位以及签名自动更新。
-3. **React 19 + TypeScript 桌面界面（`apps/desktop/src/`）**：强类型 RPC 客户端、`@tanstack/react-virtual` 列表虚拟化、语义令牌主题与动效引擎，以及零依赖多语言运行时。
+1. **Swift 6 Core 与 Sidecar（`Sources/`）**：纯领域扫描与安全引擎（`AICleanerCore`）+ 基于 `stdin`/`stdout` 的 NDJSON **JSON-RPC 2.0** 服务（`aicleaner-core`），内置 `CSQLite`、官方单文件 Zstandard 解码器 `CZstd` 与平台底层垫片 `CPlatformSupport`。
+2. **Tauri 2 Rust 宿主（`apps/desktop/src-tauri/`）**：管理 sidecar 生命周期与严格 RPC 方法白名单、原生多语言菜单实时重建、Ed25519 验签的社区插件市场拉取与 SHA-256 安装器（`src/plugins/`）、文件定位以及签名自动更新。
+3. **React 19 + TypeScript 桌面界面（`apps/desktop/src/`）**：强类型 RPC 客户端、`@tanstack/react-virtual` 列表虚拟化、语义令牌主题与动效引擎、按域拆分样式表（`src/styles/app/`），以及零依赖三语多语言运行时。
 
 ```text
 ai-cleaner/
 ├── Package.swift                 # Swift 6 包与 sidecar 构建目标
 ├── Sources/
-│   ├── AICleanerCore/            # 扫描、规则、SafetyGuard、TrashCleaner、卸载与本地存储
-│   ├── AICleanerSidecar/         # aicleaner-core JSON-RPC 2.0 服务
+│   ├── AICleanerCore/            # 扫描、规则、SafetyGuard、TrashCleaner、卸载、DevCache、Inventory
+│   ├── AICleanerSidecar/         # aicleaner-core JSON-RPC 2.0 服务与按域 Handler 扩展
 │   ├── CPlatformSupport/         # 原生 OS 平台系统调用封装
-│   └── CSQLite/                  # 随包构建的 SQLite（禁用可加载扩展）
+│   ├── CSQLite/                  # 随包构建的 SQLite（启用 FTS5、禁用可加载扩展）
+│   └── CZstd/                    # 随包构建的官方单文件 Zstandard 解码器
 ├── Tests/                        # Swift Core 与 sidecar 的隔离单测/集成测试
 ├── apps/desktop/
-│   ├── src/                      # React 19 + TypeScript UI、i18n、主题系统与 Vitest 测试
-│   ├── src-tauri/                # Tauri 2 Rust 宿主、原生菜单、插件宿主桥接与自动更新
+│   ├── src/                      # React 19 + TypeScript UI、hooks、i18n、主题系统与 Vitest 测试
+│   ├── src-tauri/                # Tauri 2 Rust 宿主、原生菜单、plugins/ 宿主桥接与自动更新
 │   └── e2e/                      # 基于真实 aicleaner-core 的 Playwright 端到端测试
 ├── clients/                      # 内置客户端 Client Pack 规则包、翻译与共享模板
 ├── community-plugins/            # 社区插件编写指南、示例插件与市场发布 CI 模板

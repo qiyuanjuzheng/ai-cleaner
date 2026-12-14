@@ -4,18 +4,18 @@ Guidance for AI coding agents working in the **AI Cleaner** repository.
 
 ## 1. Project Overview
 
-**AI Cleaner** is a cross-platform desktop application (macOS, Windows, Linux) for scanning, safely cleaning, and uninstalling **dozens of built-in AI clients** (plus declarative community client packs), accompanied by a static marketing website in `site/`.
+**AI Cleaner** — the cleaner for the AI era — is a cross-platform desktop application (macOS, Windows, Linux) for unified 4-domain space checkup and safe cleanup across **built-in AI clients & Ed25519-verified community plugins**, **project space & Agent Git worktrees**, **developer toolchain caches (`DevCache`)**, and **Skills & MCP inventory**, accompanied by a static marketing website in `site/`.
 
 ### Architecture (3-Layer Desktop Stack)
 
 1. **Swift Core & Sidecar (`Sources/`)**
-   - `AICleanerCore`: Pure Swift 6 domain engine — built-in rule loading, filesystem scanning, `/tmp` tiered scanning, session metadata parsing, `SafetyGuard` & platform policies, snapshot-verified `TrashCleaner`, tiered uninstaller (`Uninstall/`), additive `LocalizedMessage` structured payloads, and local JSON stores.
-   - `AICleanerSidecar` (`aicleaner-core` executable): NDJSON **JSON-RPC 2.0** server over `stdin`/`stdout`.
-   - `CPlatformSupport` / `CSQLite`: OS-specific native shims (POSIX/macOS/Windows) and bundled SQLite (no loadable extensions).
+   - `AICleanerCore`: Pure Swift 6 domain engine — built-in rule loading, filesystem scanning, `/tmp` tiered scanning, session metadata parsing, `SafetyGuard` & platform policies, snapshot-verified `TrashCleaner`, tiered uninstaller (`Uninstall/`), developer cache scanner/cleaner (`DevCache/`), Skills & MCP inventory (`Inventory/`), additive `LocalizedMessage` structured payloads, and local JSON stores.
+   - `AICleanerSidecar` (`aicleaner-core` executable): NDJSON **JSON-RPC 2.0** server over `stdin`/`stdout`, split into domain handler extensions (`SidecarServer+*.swift`).
+   - `CPlatformSupport` / `CSQLite` / `CZstd`: OS-specific native shims (POSIX/macOS/Windows), bundled SQLite (FTS5 enabled, no loadable extensions), and vendored single-file Zstandard decoder.
 2. **Tauri 2 Rust Host (`apps/desktop/src-tauri/`)**
-   - Manages the `aicleaner-core` sidecar lifecycle, enforces the strict RPC method whitelist (`ALLOWED_METHODS` in `src/sidecar.rs`), builds and live-rebuilds localized native OS menus (`src/menu.rs`, `set_app_locale`), reveals files in Finder/Explorer/File Manager (`src/reveal.rs`), returns structured `HostError` payloads, and handles signed auto-updates (`src/updater.rs`).
+   - Manages the `aicleaner-core` sidecar lifecycle, enforces the strict RPC method whitelist (`ALLOWED_METHODS` in `src/sidecar.rs`), manages Ed25519-verified community plugin installation (`src/plugins/`), builds and live-rebuilds localized native OS menus (`src/menu.rs`, `set_app_locale`), reveals files in Finder/Explorer/File Manager (`src/reveal.rs`), returns structured `HostError` payloads, and handles signed auto-updates (`src/updater.rs`).
 3. **React + TypeScript UI (`apps/desktop/src/`)**
-   - React 19 + TypeScript + Vite, typed RPC client (`src/rpc/`), virtualized list (`@tanstack/react-virtual`), semantic-token theme & motion system (`src/styles/tokens.css`, `src/lib/themeController.ts`), and zero-dependency typed i18n runtime (`src/i18n/`).
+   - React 19 + TypeScript + Vite, typed RPC client (`src/rpc/`), domain hooks (`src/hooks/`), virtualized list (`@tanstack/react-virtual`), semantic-token theme & motion system (`src/styles/tokens.css`, `src/styles/app/`, `src/lib/themeController.ts`), and zero-dependency typed trilingual i18n runtime (`src/i18n/`).
 
 ### Repository Map
 
@@ -23,10 +23,11 @@ Guidance for AI coding agents working in the **AI Cleaner** repository.
 ai-cleaner/
 ├── Package.swift                  # Swift 6 package (AICleanerCore, aicleaner-core)
 ├── Sources/
-│   ├── AICleanerCore/             # Models, Platform, Rules, Services, Uninstall, Utilities
-│   ├── AICleanerSidecar/          # JSON-RPC 2.0 stdio server & SettingsStore
+│   ├── AICleanerCore/             # Models, Platform, Rules, Services, Uninstall, DevCache, Inventory, Plugins
+│   ├── AICleanerSidecar/          # JSON-RPC 2.0 stdio server, domain extensions & SettingsStore
 │   ├── CPlatformSupport/          # Native C/OS platform helpers
-│   └── CSQLite/                   # Bundled SQLite
+│   ├── CSQLite/                   # Bundled SQLite
+│   └── CZstd/                     # Vendored single-file Zstandard decoder
 ├── Tests/                         # AICleanerCoreTests & AICleanerSidecarTests
 ├── apps/desktop/
 │   ├── src/                       # React + TypeScript UI, src/i18n/, and Vitest tests
@@ -157,22 +158,22 @@ A daily bot in `qiyuanjuzheng/ai-cleaner-plugins` opens a single tracker issue (
 
 ## 6. Internationalization (i18n) Conventions
 
-The desktop app supports **`system` (default)**, **`zh-CN`**, and **`en`** with live switching (no restart, no rescan). OS language tags starting with `zh` resolve to `zh-CN`; all others resolve to `en`.
+The desktop app supports **`system` (default)**, **`zh-CN`**, **`en`**, and **`ja`** with live switching (no restart, no rescan). OS language tags starting with `zh` resolve to `zh-CN`, `ja` resolve to `ja`, and all others resolve to `en`.
 
 1. **No hardcoded UI strings in React components or views**
-   - Store all UI copy in `apps/desktop/src/i18n/messages/zh-CN.ts` and `apps/desktop/src/i18n/messages/en.ts` (type-checked via `MessageKey`). Never add raw Chinese or English UI literals in `App.tsx`, `components/`, or `views/`.
+   - Store all UI copy in `apps/desktop/src/i18n/messages/zh-CN.ts`, `apps/desktop/src/i18n/messages/en.ts`, and `apps/desktop/src/i18n/messages/ja.ts` (type-checked via `MessageKey`). Never add raw UI literals in `App.tsx`, `components/`, `views/`, or `hooks/`.
    - Pass the active `locale` from `useI18n()` into formatting and platform-term helpers in `apps/desktop/src/lib/format.ts` (`formatDateTime`, `formatShortDateTime`, `formatShortMonthDay`, `formatFullDate`, `trashName`, `trashRestoreHint`, `revealActionTitle`, `diskLabel`, `categoryDisplayName`, `recommendationDisplayName`, etc.).
    - Always render backend DTO text through `apps/desktop/src/i18n/dtoLocalizers.ts` (`localizeItem`, `localizeClientName`, `localizeUninstallEntryName`, `localizeUninstallBlocker`, `localizeUninstallWarnings`, `localizeFailureReason`, `localizePackageOutcome`, `localizeError`).
 2. **External rule & install translations (codegen-enforced)**
-   - Keep built-in English rule and uninstall labels in `clients/<id>/i18n/en.json` (shared template copy in `clients/_templates.json`; never duplicate English copy inside `manifest.json`).
-   - Run `python3 scripts/generate-built-in-rules.py` to compile `apps/desktop/src/i18n/rules.en.generated.ts`; `--check` fails if any profile, rule, or install entry is missing or orphaned.
+   - Keep built-in English and Japanese rule and uninstall labels in `clients/<id>/i18n/en.json` and `clients/<id>/i18n/ja.json` (shared template copy in `clients/_templates.json`; never duplicate non-Chinese copy inside `manifest.json`).
+   - Run `python3 scripts/generate-built-in-rules.py` to compile `apps/desktop/src/i18n/rules.en.generated.ts` and `apps/desktop/src/i18n/rules.ja.generated.ts`; `--check` fails if any profile, rule, or install entry is missing or orphaned.
 3. **Structured backend messages & live native menus**
    - Swift Core (`Sources/AICleanerCore/Models/LocalizedMessage.swift`) and Sidecar keep existing Chinese strings as fallback and emit additive `LocalizedMessage { key, params }` payloads for dynamic notes, safety blocks, failures, and uninstall warnings.
    - Tauri Rust host returns structured `HostError { code, params, message }` payloads and rebuilds native menus live via `set_app_locale` (`apps/desktop/src-tauri/src/menu.rs`) without restarting the app.
    - Non-`zh-CN` searches must forward localized matching hints (`apps/desktop/src/i18n/searchHints.ts`) into `items.query` and `selection.apply` so searching English labels matches underlying rules/categories.
-   - Inventory MCP `statusReason` is a **machine-readable stable key** (`commandNotFound`, `packageNotCached`, `remoteTransport`, …; full list in `docs/superpowers/specs/2026-12-04-skills-mcp-inventory-design.md` §6), never display copy. The frontend maps it to `inventory.reason.<key>` via `localizeMCPStatusReason`; `statusReasonMessage` is only the fallback. Adding a new key requires both `zh-CN.ts` and `en.ts` entries plus a `MCPHealthEvaluator` reason string.
+   - Inventory MCP `statusReason` is a **machine-readable stable key** (`commandNotFound`, `packageNotCached`, `remoteTransport`, …; full list in `docs/superpowers/specs/2026-12-04-skills-mcp-inventory-design.md` §6), never display copy. The frontend maps it to `inventory.reason.<key>` via `localizeMCPStatusReason`; `statusReasonMessage` is only the fallback. Adding a new key requires `zh-CN.ts`, `en.ts`, and `ja.ts` entries plus a `MCPHealthEvaluator` reason string.
 4. **Testing & persistence**
-   - `SettingsStore.swift` persists `language` (`system` / `zh-CN` / `en`) and leniently defaults missing or unknown values to `system`.
+   - `SettingsStore.swift` persists `language` (`system` / `zh-CN` / `en` / `ja`) and leniently defaults missing or unknown values to `system`.
    - `apps/desktop/src/test/setup.ts` pins default jsdom `navigator.languages` to `['zh-CN']` so legacy tests stay deterministic; cover new views/modals in `apps/desktop/src/i18n/bilingualViews.test.tsx` to verify zero residual CJK characters in English mode.
 
 ---

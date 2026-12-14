@@ -2,9 +2,9 @@
 
 # AI Cleaner
 
-**Cross-platform desktop cleaner and safe uninstaller for AI clients** — built with Tauri 2, Swift 6, and React 19 for **macOS, Windows, and Linux**.
+**The Cleaner for the AI Era** — a cross-platform desktop space checkup, safe cleaner, and uninstaller for **macOS, Windows, and Linux**, built with Tauri 2, Swift 6, and React 19.
 
-Read-only scanning for **dozens of built-in AI clients** (plus declarative community plugins) across caches, logs, chat sessions, dynamic agent task workspaces, and `/tmp` leftovers. Every cleanup and file-based uninstall moves targets to the OS Trash / Recycle Bin — never permanent deletion.
+One parallel read-only checkup across the four storage hotspots of the AI era: **AI clients & community plugins**, **project sessions & Agent Git worktrees**, **developer toolchain caches (Dev Caches)**, and **Skills & MCP inventory**. Every file cleanup and file-based uninstall moves targets to the OS Trash / Recycle Bin — never permanent deletion.
 
 [Download Latest Release](https://github.com/qiyuanjuzheng/ai-cleaner/releases/latest) · [Website](https://qiyuanjuzheng.github.io/ai-cleaner/) · [Supported Clients](#supported-clients) · [Client Plugins](#5-client-plugins--extensions) · [Development & Build](#development--build)
 
@@ -12,11 +12,12 @@ Read-only scanning for **dozens of built-in AI clients** (plus declarative commu
 
 ## Highlights
 
-- **Dozens of Built-in AI Clients + Plugin Ecosystem**: Covers macOS, Windows, and Linux out of the box, with official community plugins (including WorkDaddy, Cline, Roo Code, and more via `qiyuanjuzheng/ai-cleaner-plugins`) and zero-code JSON **Client Pack v1** extensions.
-- **Three-Tier Safety & Trash-Only Recovery**: Classifies items into **Recommended**, **Review Suggested**, and **Not Recommended**. Credentials, login state, and primary databases are locked; every file removal goes through the system Trash / Recycle Bin with TOCTOU re-verification.
-- **Project Sessions & Task Workspaces**: Groups sessions by workspace project with **Protect Project** locks, safely scans dynamic agent workspaces and Git worktrees (Cursor, Codex, Windsurf, OpenCode, Multica, T3 Code), and links Codex `Documents/Codex` chat workspaces.
-- **Allowlist Tiered Uninstaller**: Removes app binaries / CLI packages and system leftovers by default while keeping sessions and credentials opt-in, blocking while running, and running package managers without shell interpolation or `sudo`.
-- **Live Bilingual UI & Adaptive Themes**: Instant switching between **Follow System**, **English**, and **简体中文** (including live native menus) without restart or rescan, paired with **Frosted Light**, **Aurora Dark**, **Follow System**, and seasonal **Kiroween** themes.
+- **Unified 4-Domain Space Checkup & Safe One-Click Clean**: Scans **AI Clients**, **Project Space / Git Worktrees**, **Dev Caches**, and **Skills & MCP Inventory** in parallel on a single scan, surfacing a cross-domain reclaimable bill with one-click safe bucket cleanup and instant drill-down into details.
+- **Built-in AI Clients + Growing Signed Plugin Ecosystem**: Covers mainstream international, China-market, and open-source AI clients out of the box across macOS, Windows, and Linux, plus dozens more installable in one click via the **Ed25519-verified** Community Registry (`qiyuanjuzheng/ai-cleaner-plugins`) and zero-code JSON **Client Pack v1** extensions.
+- **Three-Tier Safety & Trash-Only Recovery**: Classifies items into **Recommended**, **Review Suggested**, and **Not Recommended**. Credentials, login state, and primary databases are hard-locked; every file removal goes through the system Trash / Recycle Bin with TOCTOU re-verification.
+- **Project Space, Agent Worktrees & Dev Caches**: Groups sessions by workspace project with **Protect Project** locks, safely scans dynamic agent workspaces and Git worktrees (Cursor, Codex, Windsurf, OpenCode, Multica, T3 Code), and reclaims Python / JS / Rust / Homebrew developer caches and Cargo `target/` directories.
+- **Skills & MCP Inventory + Allowlist Uninstaller**: Audits Skills and MCP configurations across AI clients to dedupe redundant copies, clear dangling symlinks, and diagnose broken MCP commands; tiered uninstaller removes app binaries / CLI packages and leftovers safely without shell interpolation or `sudo`.
+- **Live Trilingual UI & Adaptive Themes**: Instant switching between **Follow System**, **English**, **简体中文**, and **日本語** (including live native menus) without restart or rescan, paired with **Frosted Light**, **Aurora Dark**, **Follow System**, and seasonal **Kiroween** themes.
 
 ---
 
@@ -78,9 +79,9 @@ Download the installer for your OS from [GitHub Releases](https://github.com/qiy
 
 ### Navigation & Controls
 
-- **Top Toolbar**: Live language switcher (`EN` / `中文` / Follow System), Theme panel with preview cards, and **Rescan** (`⌘R` / `Ctrl+R`).
+- **Top Toolbar**: Live language switcher (`EN` / `中文` / `日本語` / Follow System), Theme panel with preview cards, and **Rescan** (`⌘R` / `Ctrl+R`).
 - **Sidebar**:
-  - **Overview**: **Space Overview**, **Cleanup History** (`⌘2` / `Ctrl+2`), **Excluded** (`⌘3` / `Ctrl+3`), and **Client Plugins**.
+  - **Overview**: **Space Overview** (Unified 4-Domain Checkup & Safe Clean), **Project Space**, **Worktrees**, **Dev Caches**, **Skills & MCP**, **Cleanup History** (`⌘2` / `Ctrl+2`), **Excluded** (`⌘3` / `Ctrl+3`), and **Client Plugins**.
   - **AI Clients**: Detected built-in and plugin clients with live reclaimable sizes and themed brand logos.
   - **System Temp**: *Other AI Temp Files (`/tmp`)* and *Unattributed `/tmp` Temp Items* (shown when entries are found).
   - **Bottom Status Bar**: Docked Startup Disk / System Drive free space gauge and last scan timestamp.
@@ -147,7 +148,7 @@ Available for installed built-in AI clients and official-registry verified clien
 In addition to the built-in clients, AI Cleaner supports declarative JSON **Client Pack v1** bundles to add standalone clients (`kind: "client"`) or append scan rules and `/tmp` attribution signatures to existing clients (`kind: "extension"`) without waiting for an app release:
 
 - **In-app management**: Open **Client Plugins** in the sidebar to switch across **Installed**, **Built-in** (toggle any built-in client pack on or off), and **Community Registry** (`qiyuanjuzheng/ai-cleaner-plugins`, featuring WorkDaddy, Cline, Roo Code, and more). You can install/update community packs in one click, import a local plugin folder or `manifest.json`, reload packs, and inspect diagnostics.
-- **Two-tier trust & safety**: Packs contain **no executable code** and remain strictly bounded by `SafetyGuard` and Trash-only invariants. Locally imported (`localUnverified`) packs automatically disable uninstall rules; official registry packs are SHA-256 verified file-by-file on install and tamper-checked on every load.
+- **Two-tier trust & safety**: Packs contain **no executable code** and remain strictly bounded by `SafetyGuard` and Trash-only invariants. Locally imported (`localUnverified`) packs automatically disable uninstall rules; the official Community Registry index is verified with a pinned **Ed25519** signature (`registry.json.sig`), and every pack is SHA-256 verified file-by-file on install and tamper-checked on every load.
 - **Authoring guide & examples**:
   - Full authoring guide & field reference: [`community-plugins/README.md`](community-plugins/README.md)
   - Standalone client example: [`community-plugins/examples/sample-ai-client/`](community-plugins/examples/sample-ai-client/)
@@ -155,9 +156,14 @@ In addition to the built-in clients, AI Cleaner supports declarative JSON **Clie
   - Static validator: `python3 scripts/validate-client-pack.py <your-plugin-dir>`
 - **Automated rule watch**: A daily GitHub Actions bot in `qiyuanjuzheng/ai-cleaner-plugins` polls npm / Homebrew / PyPI / GitHub Releases for every package declared in `clients/<id>/manifest.json`, flags deprecated or mislabelled packages, and surfaces new AI-client candidates. Actionable findings roll into a single tracker issue (**「[rules-bot] 待处理的规则变更」**) with evidence and a Client Pack skeleton. See [`community-plugins/README.md` §12](community-plugins/README.md#12-规则巡检机器人-rules-bot).
 
-### 6. Themes, Motion & Internationalization
+### 6. Developer Caches & Skills / MCP Inventory
 
-- **Bilingual i18n**: Supports **Follow System** (default), **English**, and **简体中文**. Language changes apply immediately without restarting or rescanning, rebuild native OS menus live, format platform-native terms (`Trash` / `Recycle Bin`, `Finder` / `File Explorer` / `File Manager`), and keep search matching across localized rule/category labels.
+- **Developer Tool Caches (`Dev Caches`)**: Scans 8 built-in global developer caches across Python (`uv`, `pip`), JavaScript (`npm`, `pnpm`, `yarn`, `bun`), Rust, and system package managers (`Homebrew`), plus bounded Cargo `target/` discovery under configured repo roots. Supports Trash-only file cleanup and allowlist CLI prune templates without shell interpolation.
+- **Skills & MCP Inventory**: Scans Skills roots and MCP config files across built-in and plugin AI clients to surface duplicate Skill copies, dangling symlinks, dependency issues, and unhealthy MCP server commands (`commandNotFound`, `packageNotCached`, `remoteTransport`, etc.), with preview-confirmed dedupe and Trash-only cleanup.
+
+### 7. Themes, Motion & Internationalization
+
+- **Trilingual i18n**: Supports **Follow System** (default), **English**, **简体中文**, and **日本語**. Language changes apply immediately without restarting or rescanning, rebuild native OS menus live, format platform-native terms (`Trash` / `Recycle Bin`, `Finder` / `File Explorer` / `File Manager`), and keep search matching across localized rule/category labels.
 - **Themes**: **Frosted Light**, **Aurora Dark**, **Follow System**, and seasonal **Kiroween** (automatically open Oct 25 – Dec 15, with at most one dismissible seasonal invitation per year). The toolbar theme panel renders live preview cards; macOS window vibrancy syncs automatically and persists locally.
 - **Motion & Responsive Layout**: Theme changes play circular reveal transitions (or dedicated Kiroween summon / dawn transitions), gracefully degrading to cross-fade when unsupported and switching instantly under OS **Reduce Motion**. Ambient animations pause automatically while the window is hidden. Virtualized lists keep 5,000+ items smooth, and all views fit cleanly without overflow down to the `1020×660` minimum window size.
 
@@ -226,22 +232,23 @@ Dozens of built-in AI clients across macOS, Windows, and Linux, plus official co
 
 AI Cleaner uses a 3-layer cross-platform desktop stack (see [`docs/adr/0001-cross-platform-architecture.md`](docs/adr/0001-cross-platform-architecture.md)):
 
-1. **Swift 6 Core & Sidecar (`Sources/`)**: Pure domain engine (`AICleanerCore`) + NDJSON **JSON-RPC 2.0** stdio server (`aicleaner-core`) with bundled SQLite (`CSQLite`) and OS shims (`CPlatformSupport`).
-2. **Tauri 2 Rust Host (`apps/desktop/src-tauri/`)**: Sidecar lifecycle & strict RPC whitelist, localized live-rebuilding native menus, plugin registry fetcher & SHA-256 installer, Finder/Explorer reveal, and signed auto-updater.
-3. **React 19 + TypeScript UI (`apps/desktop/src/`)**: Typed RPC client, `@tanstack/react-virtual` list virtualization, semantic-token theme & motion engine, and zero-dependency typed i18n runtime.
+1. **Swift 6 Core & Sidecar (`Sources/`)**: Pure domain engine (`AICleanerCore`) + NDJSON **JSON-RPC 2.0** stdio server (`aicleaner-core`) with bundled SQLite (`CSQLite`), single-file Zstandard decoder (`CZstd`), and OS shims (`CPlatformSupport`).
+2. **Tauri 2 Rust Host (`apps/desktop/src-tauri/`)**: Sidecar lifecycle & strict RPC whitelist, localized live-rebuilding native menus, Ed25519-verified plugin registry fetcher & SHA-256 installer (`src/plugins/`), Finder/Explorer reveal, and signed auto-updater.
+3. **React 19 + TypeScript UI (`apps/desktop/src/`)**: Typed RPC client, `@tanstack/react-virtual` list virtualization, semantic-token theme & motion engine, modular domain stylesheets (`src/styles/app/`), and zero-dependency typed i18n runtime.
 
 ```text
 ai-cleaner/
 ├── Package.swift                 # Swift 6 package (AICleanerCore, aicleaner-core)
 ├── Sources/
-│   ├── AICleanerCore/            # Scanning, rules, SafetyGuard, TrashCleaner, Uninstall, stores
-│   ├── AICleanerSidecar/         # JSON-RPC 2.0 stdio server (aicleaner-core)
+│   ├── AICleanerCore/            # Scanning, rules, SafetyGuard, TrashCleaner, Uninstall, DevCache, Inventory
+│   ├── AICleanerSidecar/         # JSON-RPC 2.0 stdio server & domain handler extensions
 │   ├── CPlatformSupport/         # Native C/OS platform shims
-│   └── CSQLite/                  # Bundled SQLite (no loadable extensions)
+│   ├── CSQLite/                  # Bundled SQLite (FTS5, no loadable extensions)
+│   └── CZstd/                    # Vendored single-file Zstandard decoder
 ├── Tests/                        # Isolated Swift Core & Sidecar unit/integration tests
 ├── apps/desktop/
-│   ├── src/                      # React 19 + TypeScript UI, i18n, themes, Vitest tests
-│   ├── src-tauri/                # Tauri 2 Rust host, native menus, plugin bridge, updater
+│   ├── src/                      # React 19 + TypeScript UI, hooks, i18n, themes, Vitest tests
+│   ├── src-tauri/                # Tauri 2 Rust host, native menus, plugins/ host bridge, updater
 │   └── e2e/                      # Playwright E2E tests against real aicleaner-core
 ├── clients/                      # built-in Client Pack manifests, i18n, templates & order
 ├── community-plugins/            # Plugin authoring guide, runnable examples & registry CI template

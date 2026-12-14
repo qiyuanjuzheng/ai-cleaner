@@ -9,8 +9,10 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
 
 export default defineConfig(({ mode }) => {
   const isE2E = mode === 'e2e';
+  const isDemo = mode === 'demo';
 
   return {
+    base: isDemo ? './' : '/',
     plugins: [
       react(),
       isE2E && {
@@ -19,6 +21,18 @@ export default defineConfig(({ mode }) => {
           order: 'pre',
           handler(html) {
             return html.replace('src="/src/main.tsx"', 'src="/e2e/main.tsx"');
+          },
+        },
+      },
+      isDemo && {
+        name: 'demo-entry',
+        transformIndexHtml: {
+          order: 'pre',
+          handler(html) {
+            return html
+              .replace('src="/src/main.tsx"', 'src="/demo/main.tsx"')
+              .replace('href="/app-icon.png"', 'href="./app-icon.png"')
+              .replace('src="/boot-platform.js"', 'src="./boot-platform.js"');
           },
         },
       },
@@ -33,7 +47,8 @@ export default defineConfig(({ mode }) => {
       host: '127.0.0.1',
     },
     build: {
-      outDir: isE2E ? 'dist-e2e' : 'dist',
+      outDir: isDemo ? '../../site/demo' : isE2E ? 'dist-e2e' : 'dist',
+      emptyOutDir: true,
       target: ['es2022', 'chrome105', 'safari15'],
       sourcemap: false,
       rollupOptions: {

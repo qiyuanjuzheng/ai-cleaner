@@ -254,6 +254,7 @@ fn scan_engine_task_workspaces_activity_guard_temp_scanner_and_exclusions() {
             is_locked: false,
             has_uncommitted_changes: Some(false),
             has_unmerged_commits: Some(false),
+            registration_identity: None,
         },
     );
     hook_map.insert(
@@ -265,6 +266,7 @@ fn scan_engine_task_workspaces_activity_guard_temp_scanner_and_exclusions() {
             is_locked: false,
             has_uncommitted_changes: Some(true),
             has_unmerged_commits: Some(true),
+            registration_identity: None,
         },
     );
     hook_map.insert(
@@ -276,6 +278,7 @@ fn scan_engine_task_workspaces_activity_guard_temp_scanner_and_exclusions() {
             is_locked: true,
             has_uncommitted_changes: Some(false),
             has_unmerged_commits: Some(false),
+            registration_identity: None,
         },
     );
     hook_map.insert(
@@ -287,6 +290,7 @@ fn scan_engine_task_workspaces_activity_guard_temp_scanner_and_exclusions() {
             is_locked: false,
             has_uncommitted_changes: Some(false),
             has_unmerged_commits: Some(false),
+            registration_identity: None,
         },
     );
 

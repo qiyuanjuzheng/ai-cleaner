@@ -26,6 +26,7 @@ use crate::scan::session_metadata::{
 };
 use crate::scan::sizer::{DirectorySizer, InspectOptions, PathInspectionResult};
 use crate::scan::temp_scanner::{OwnerResolverFn, TempDirectoryScanResult, TempDirectoryScanner};
+use crate::scan::worktree::{DefaultWorktreeScanHook, GitWorktreeService};
 use crate::storage::{ExcludedItemMatcher, ExcludedItemRecord, RepoRoot};
 use crate::utilities::CoreTextCompare;
 
@@ -57,7 +58,7 @@ pub trait WorktreeScanHook: Send + Sync {
         _repo_roots: &[RepoRoot],
         _existing_items: &[CleanableItem],
         _exclusions: &ExcludedItemMatcher,
-        _is_cancelled: &dyn Fn() -> bool,
+        _is_cancelled: &(dyn Fn() -> bool + Send + Sync),
     ) -> RepoWorktreeScanResult {
         RepoWorktreeScanResult::default()
     }
@@ -208,6 +209,13 @@ impl ScanEngine {
         let sizer = DirectorySizer::new(Arc::clone(&base_platform));
         let session_reader = SessionMetadataReader::new(Some(Arc::clone(&base_platform)));
         let current_principal = base_platform.current_principal();
+        let git_service = GitWorktreeService::new(Arc::clone(&base_platform), None, None);
+        let worktree_hook: Arc<dyn WorktreeScanHook> = Arc::new(DefaultWorktreeScanHook::new(
+            home_directory.clone(),
+            guard_to_use.clone(),
+            sizer.clone(),
+            git_service,
+        ));
 
         Self {
             home_directory,
@@ -227,7 +235,7 @@ impl ScanEngine {
             fixed_now: None,
             session_activity_guards: HashMap::new(),
             owner_resolver: None,
-            worktree_hook: Arc::new(NoopWorktreeScanHook),
+            worktree_hook,
         }
     }
 
@@ -1394,6 +1402,7 @@ impl ScanEngine {
                                         is_locked: false,
                                         has_uncommitted_changes: any_dirty,
                                         has_unmerged_commits: any_unmerged,
+                                        registration_identity: primary.registration_identity.clone(),
                                     });
                                     resolved_worktree_subpath = Some(subpath.clone());
                                 }

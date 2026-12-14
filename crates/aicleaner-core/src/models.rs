@@ -153,8 +153,41 @@ pub enum RuleSafetyProfile {
     DevCache,
 }
 
-/// 单个 linked Git worktree 的只读状态快照（1:1 port of Swift `GitWorktreeInfo`）。
+/// Stable directory identity for TOCTOU worktree registration verification.
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorktreeDirectoryIdentity {
+    pub volume_id: u64,
+    pub file_id: u64,
+    pub file_id_high: u64,
+    pub created_timestamp: Option<FileTimestamp>,
+}
+
+impl WorktreeDirectoryIdentity {
+    pub fn from_identity(identity: &crate::platform::FileIdentity) -> Option<Self> {
+        if identity.file_id == 0 && identity.file_id_high == 0 {
+            return None;
+        }
+        Some(Self {
+            volume_id: identity.volume_id,
+            file_id: identity.file_id,
+            file_id_high: identity.file_id_high,
+            created_timestamp: identity.created_timestamp,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorktreeRegistrationIdentity {
+    pub common_directory: WorktreeDirectoryIdentity,
+    pub worktrees_directory: WorktreeDirectoryIdentity,
+    pub git_directory: WorktreeDirectoryIdentity,
+    pub checkout_parent: WorktreeDirectoryIdentity,
+    pub common_pointer: crate::platform::FileIdentity,
+    pub backlink: crate::platform::FileIdentity,
+}
+
+/// 单个 linked Git worktree 的只读状态快照（1:1 port of Swift `GitWorktreeInfo`）。
+#[derive(Debug, Clone)]
 pub struct GitWorktreeInfo {
     /// worktree 工作目录（包含 `.git` 指针文件）
     pub worktree_path: PathBuf,
@@ -168,7 +201,21 @@ pub struct GitWorktreeInfo {
     pub has_uncommitted_changes: Option<bool>,
     /// `HEAD` 上不在其他本地分支或远端跟踪分支中的提交，无法确认时为 `None`
     pub has_unmerged_commits: Option<bool>,
+    pub registration_identity: Option<WorktreeRegistrationIdentity>,
 }
+
+impl PartialEq for GitWorktreeInfo {
+    fn eq(&self, other: &Self) -> bool {
+        self.worktree_path == other.worktree_path
+            && self.git_dir_path == other.git_dir_path
+            && self.common_git_dir_path == other.common_git_dir_path
+            && self.is_locked == other.is_locked
+            && self.has_uncommitted_changes == other.has_uncommitted_changes
+            && self.has_unmerged_commits == other.has_unmerged_commits
+    }
+}
+
+impl Eq for GitWorktreeInfo {}
 
 impl GitWorktreeInfo {
     /// 提炼关联主仓库名称（去掉 `.git` 后缀），用于展示项目归属。

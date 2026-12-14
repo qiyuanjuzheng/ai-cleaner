@@ -229,11 +229,9 @@
 
       "clients.title": "Built-In Rules + Signed Plugins for the Entire AI Ecosystem",
       "clients.subHtml":
-        "Ships with dozens of built-in international, China-market, and open-source AI clients, plus dozens more installable in one click from the <a class=\"inline-link\" href=\"https://github.com/qiyuanjuzheng/ai-cleaner-plugins\" target=\"_blank\" rel=\"noopener noreferrer\">Ed25519-verified Community Plugin Registry</a> — no app update required.",
+        "Ships with dozens of built-in AI clients, plus dozens more installable in one click from the <a class=\"inline-link\" href=\"https://github.com/qiyuanjuzheng/ai-cleaner-plugins\" target=\"_blank\" rel=\"noopener noreferrer\">Ed25519-verified Community Plugin Registry</a> — no app update required.",
       "clients.searchPlaceholder": "Search client or type, e.g. Cursor, Codex, CLI, Local Model…",
       "clients.region.all": "All",
-      "clients.region.intl": "Global & OSS (30)",
-      "clients.region.cn": "China Market (11)",
       "clients.os.all": "All OS",
       "clients.legend.full": "Scan, clean & safe uninstall",
       "clients.legend.scan": "Scan & clean only (IDE plugins / system packages / data dirs)",
@@ -339,8 +337,6 @@
       "clients.sub":
         "Search AI IDEs, CLI Agents, desktop apps, and local runtimes across macOS, Windows, and Linux.",
       "clients.filter.all": "All",
-      "clients.filter.intl": "Global & OSS",
-      "clients.filter.cn": "China Ecosystem",
       "clients.filter.allOs": "All OS",
       "clients.expandDefault": "Show all built-in clients",
       "clients.morePlugins": "Looking for more? Browse signed community Client Packs ↗",
@@ -592,11 +588,9 @@
 
       "clients.title": "内置规则 + 社区插件，持续覆盖主流 AI 客户端",
       "clients.subHtml":
-        "开箱内置国内外及开源主流 AI 客户端规则，更可通过官方 <a class=\"inline-link\" href=\"https://github.com/qiyuanjuzheng/ai-cleaner-plugins\" target=\"_blank\" rel=\"noopener noreferrer\">社区插件市场（Ed25519 验签）</a> 一键扩展更多新工具，无需等待主程序发版。",
+        "开箱内置数十款主流 AI 客户端规则，更可通过官方 <a class=\"inline-link\" href=\"https://github.com/qiyuanjuzheng/ai-cleaner-plugins\" target=\"_blank\" rel=\"noopener noreferrer\">社区插件市场（Ed25519 验签）</a> 一键扩展更多新工具，无需等待主程序发版。",
       "clients.searchPlaceholder": "搜索客户端名称或形态，例如 Cursor、豆包、CLI、本地模型…",
       "clients.region.all": "全部",
-      "clients.region.intl": "国际与开源 30",
-      "clients.region.cn": "国内客户端 11",
       "clients.os.all": "全平台",
       "clients.legend.full": "支持扫描与安全卸载",
       "clients.legend.scan": "仅扫描清理（IDE 插件 / 系统包 / 纯数据目录）",
@@ -702,8 +696,6 @@
       "clients.sub":
         "搜索主流 AI IDE、CLI Agent、桌面端与本地模型引擎，查看三端支持。",
       "clients.filter.all": "全部",
-      "clients.filter.intl": "国际与开源",
-      "clients.filter.cn": "国内生态",
       "clients.filter.allOs": "全部平台",
       "clients.expandDefault": "展开全部内置客户端",
       "clients.morePlugins": "还想看更多客户端？浏览官方验签插件仓库 ↗",
@@ -955,11 +947,9 @@
 
       "clients.title": "内蔵ルール + 署名付きプラグインで広がる AI エコシステム",
       "clients.subHtml":
-        "国内外および OSS の主要 AI クライアントを標準内蔵し、さらに <a class=\"inline-link\" href=\"https://github.com/qiyuanjuzheng/ai-cleaner-plugins\" target=\"_blank\" rel=\"noopener noreferrer\">Ed25519 署名検証済みプラグイン市場</a> から新しいツールをワンクリックで追加できます。",
+        "主要な AI クライアントを標準内蔵し、さらに <a class=\"inline-link\" href=\"https://github.com/qiyuanjuzheng/ai-cleaner-plugins\" target=\"_blank\" rel=\"noopener noreferrer\">Ed25519 署名検証済みプラグイン市場</a> から新しいツールをワンクリックで追加できます。",
       "clients.searchPlaceholder": "クライアント名や種別で検索（例: Cursor、Codex、CLI、Local）…",
       "clients.region.all": "すべて",
-      "clients.region.intl": "グローバル & OSS (30)",
-      "clients.region.cn": "中国系 (11)",
       "clients.os.all": "全 OS",
       "clients.legend.full": "スキャン・クリーン・安全アンインストール対応",
       "clients.legend.scan": "スキャン・クリーンのみ（IDE 拡張 / システム管理 / データ領域）",
@@ -1065,8 +1055,6 @@
       "clients.sub":
         "AI IDE・CLI Agent・デスクトップ・ローカルモデルを検索し、3 OS 対応を確認。",
       "clients.filter.all": "すべて",
-      "clients.filter.intl": "グローバル・OSS",
-      "clients.filter.cn": "中国エコシステム",
       "clients.filter.allOs": "全 OS",
       "clients.expandDefault": "内蔵クライアントをすべて表示",
       "clients.morePlugins": "さらに探す？署名済みコミュニティプラグイン一覧 ↗",

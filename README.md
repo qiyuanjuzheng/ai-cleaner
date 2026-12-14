@@ -13,7 +13,7 @@ One parallel read-only checkup across the four storage hotspots of the AI era: *
 ## Highlights
 
 - **Unified 4-Domain Space Checkup & Safe One-Click Clean**: Scans **AI Clients**, **Project Space / Git Worktrees**, **Dev Caches**, and **Skills & MCP Inventory** in parallel on a single scan, surfacing a cross-domain reclaimable bill with one-click safe bucket cleanup and instant drill-down into details.
-- **Built-in AI Clients + Growing Signed Plugin Ecosystem**: Covers mainstream international, China-market, and open-source AI clients out of the box across macOS, Windows, and Linux, plus dozens more installable in one click via the **Ed25519-verified** Community Registry (`qiyuanjuzheng/ai-cleaner-plugins`) and zero-code JSON **Client Pack v1** extensions.
+- **Built-in AI Clients + Growing Signed Plugin Ecosystem**: Covers mainstream AI IDEs, CLI Agents, desktop apps, and local model runtimes out of the box across macOS, Windows, and Linux, plus dozens more installable in one click via the **Ed25519-verified** Community Registry (`qiyuanjuzheng/ai-cleaner-plugins`) and zero-code JSON **Client Pack v1** extensions.
 - **Three-Tier Safety & Trash-Only Recovery**: Classifies items into **Recommended**, **Review Suggested**, and **Not Recommended**. Credentials, login state, and primary databases are hard-locked; every file removal goes through the system Trash / Recycle Bin with TOCTOU re-verification.
 - **Project Space, Agent Worktrees & Dev Caches**: Groups sessions by workspace project with **Protect Project** locks, safely scans dynamic agent workspaces and Git worktrees (Cursor, Codex, Windsurf, OpenCode, Multica, T3 Code), and reclaims Python / JS / Rust / Homebrew developer caches and Cargo `target/` directories.
 - **Skills & MCP Inventory + Allowlist Uninstaller**: Audits Skills and MCP configurations across AI clients to dedupe redundant copies, clear dangling symlinks, and diagnose broken MCP commands; tiered uninstaller removes app binaries / CLI packages and leftovers safely without shell interpolation or `sudo`.
@@ -175,7 +175,7 @@ Dozens of built-in AI clients across macOS, Windows, and Linux, plus official co
 
 > **Legend**: **Full** supports both storage scanning/cleanup and app or CLI uninstall; **Scan Only** covers IDE plugins, system-managed packages, or data-directory-only installations; **—** means no official client exists on that OS yet or rules are not added yet. Windows uninstall targets user-level install directories (e.g. `%LOCALAPPDATA%\Programs`); Linux uninstall targets user-level AppImage / `~/.local` and user-level package-manager installs.
 
-### International & Open-Source Clients (30)
+### Built-In Clients
 
 | Client | Type | macOS | Windows | Linux |
 | --- | --- | :---: | :---: | :---: |
@@ -209,11 +209,6 @@ Dozens of built-in AI clients across macOS, Windows, and Linux, plus official co
 | Chatbox | Desktop | Full | Full | Full |
 | Jan | Local Model Desktop | Full | Full | Scan Only |
 | Zed | AI Editor | Full | Full | Full |
-
-### China-Market Clients (11)
-
-| Client | Type | macOS | Windows | Linux |
-| --- | --- | :---: | :---: | :---: |
 | WorkBuddy (Tencent WorkBuddy / CodeBuddy) | Desktop Agent | Full | Full | Scan Only |
 | Doubao Work Companion / Doubao (DoubaoWork) | Desktop Agent | Full | Full | — |
 | DeepSeek Harness | Desktop / CLI | Full | Full | Scan Only |

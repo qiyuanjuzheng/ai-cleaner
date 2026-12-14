@@ -216,7 +216,24 @@ describe('RPC v1 schema and cross-language contract conformance', () => {
   it('keeps public Swift dispatch and frontend method names aligned with the schema', () => {
     const schemaMethods: string[] = [...schema.$defs.method.enum].sort();
     const swift = fs.readFileSync(swiftSidecarPath, 'utf8');
-    const route = swift.slice(swift.indexOf('private func route('), swift.indexOf('private func setSettings('));
+    const routeStart = swift.indexOf('private func route(');
+    expect(routeStart).toBeGreaterThanOrEqual(0);
+    const bodyOpen = swift.indexOf('{', routeStart);
+    expect(bodyOpen).toBeGreaterThan(routeStart);
+    let depth = 0;
+    let routeEnd = -1;
+    for (let i = bodyOpen; i < swift.length; i += 1) {
+      if (swift[i] === '{') depth += 1;
+      else if (swift[i] === '}') {
+        depth -= 1;
+        if (depth === 0) {
+          routeEnd = i + 1;
+          break;
+        }
+      }
+    }
+    expect(routeEnd).toBeGreaterThan(bodyOpen);
+    const route = swift.slice(routeStart, routeEnd);
     const swiftMethods = Array.from(route.matchAll(/(?:case|if method ==) "([a-zA-Z]+\.[a-zA-Z]+)"/g), (m) => m[1]);
     expect(swiftMethods.sort()).toEqual(schemaMethods);
 

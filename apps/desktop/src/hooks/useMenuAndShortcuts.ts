@@ -22,10 +22,10 @@ interface UseMenuAndShortcutsOptions {
   platform: PlatformKind;
   t: I18nContextValue['t'];
   onStartScan: () => Promise<void>;
-  onRefreshDevCache: () => Promise<void>;
-  onRefreshInventory: () => Promise<void>;
+  loadDevCaches: (forceRefresh: boolean) => Promise<void>;
+  refreshInventory: (options?: { silent?: boolean }) => Promise<void>;
   onReloadPlugins: () => Promise<void>;
-  onCheckUpdates: () => Promise<void>;
+  handleCheckUpdates: (options?: { silent?: boolean }) => Promise<void>;
   onApplySelectionOp: (
     op:
       | 'selectRecommendedInScope'
@@ -54,10 +54,10 @@ export function useMenuAndShortcuts({
   platform,
   t,
   onStartScan,
-  onRefreshDevCache,
-  onRefreshInventory,
+  loadDevCaches,
+  refreshInventory,
   onReloadPlugins,
-  onCheckUpdates,
+  handleCheckUpdates,
   onApplySelectionOp,
 }: UseMenuAndShortcutsOptions) {
   const toolbarRefreshAction = useMemo(
@@ -74,22 +74,22 @@ export function useMenuAndShortcuts({
         platform,
         t,
         onStartScan: () => void onStartScan(),
-        onRefreshDevCache: () => void onRefreshDevCache(),
-        onRefreshInventory: () => void onRefreshInventory(),
+        onRefreshDevCache: () => void loadDevCaches(true),
+        onRefreshInventory: () => void refreshInventory(),
         onReloadPlugins: () => void onReloadPlugins(),
       }),
     [
       isCleaning,
       isScanning,
       isUpdating,
+      loadDevCaches,
       loadingDevCache,
       loadingInventory,
       loadingPlugins,
-      onRefreshDevCache,
-      onRefreshInventory,
       onReloadPlugins,
       onStartScan,
       platform,
+      refreshInventory,
       reportSummary,
       sidebarSelection,
       t,
@@ -101,7 +101,7 @@ export function useMenuAndShortcuts({
     (action: MenuActionId) => {
       switch (action) {
         case 'app.checkForUpdates':
-          void onCheckUpdates();
+          void handleCheckUpdates();
           break;
         case 'scan.start':
           if (toolbarRefreshAction) {
@@ -131,9 +131,9 @@ export function useMenuAndShortcuts({
       }
     },
     [
+      handleCheckUpdates,
       isListPage,
       onApplySelectionOp,
-      onCheckUpdates,
       onStartScan,
       setSidebarSelection,
       showSafeOverview,

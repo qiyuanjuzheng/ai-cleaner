@@ -332,8 +332,9 @@ fn scan_engine_task_workspaces_activity_guard_temp_scanner_and_exclusions() {
         session_index_adapter: None,
     };
 
-    // Temp root with an aged `demo-agent-cache` entry (older than 24h cooldown).
-    let sys_tmp = sb.root.join("sys_tmp");
+    // Temp root inside sandbox home so Windows `otherUserProfile` policy allows it
+    // when `std::env::temp_dir()` lives under `C:\Users\<runner>\AppData\Local\Temp`.
+    let sys_tmp = sb.home().join("sys_tmp");
     std::fs::create_dir_all(&sys_tmp).unwrap();
     let tmp_entry = sys_tmp.join("demo-agent-old.tmp");
     std::fs::write(&tmp_entry, b"temp-payload").unwrap();

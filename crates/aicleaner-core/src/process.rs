@@ -463,8 +463,8 @@ mod win_impl {
 
     use windows::core::{w, PCWSTR, PWSTR};
     use windows::Win32::Foundation::{
-        CloseHandle, SetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT, WAIT_OBJECT_0,
-        WAIT_TIMEOUT,
+        CloseHandle, SetHandleInformation, HANDLE, HANDLE_FLAGS, HANDLE_FLAG_INHERIT,
+        WAIT_OBJECT_0, WAIT_TIMEOUT,
     };
     use windows::Win32::Security::SECURITY_ATTRIBUTES;
     use windows::Win32::Storage::FileSystem::{
@@ -557,14 +557,11 @@ mod win_impl {
         block
     }
 
-    struct SendHandle(HANDLE);
-    unsafe impl Send for SendHandle {}
-
     fn spawn_pipe_reader(handle: HANDLE, limit: usize) -> (thread::JoinHandle<Vec<u8>>, mpsc::Receiver<()>) {
-        let send_h = SendHandle(handle);
+        let raw_handle = handle.0 as usize;
         let (done_tx, done_rx) = mpsc::channel();
         let join = thread::spawn(move || {
-            let h = send_h.0;
+            let h = HANDLE(raw_handle as *mut core::ffi::c_void);
             let mut out = Vec::new();
             let mut chunk = [0u8; 4096];
             loop {
@@ -626,9 +623,9 @@ mod win_impl {
         let pipes_ok = unsafe {
             CreatePipe(&mut h_out_read, &mut h_out_write, Some(&sa_inherit), 0).is_ok()
                 && CreatePipe(&mut h_err_read, &mut h_err_write, Some(&sa_inherit), 0).is_ok()
-                && SetHandleInformation(h_out_read, HANDLE_FLAG_INHERIT.0, HANDLE_FLAG_INHERIT(0))
+                && SetHandleInformation(h_out_read, HANDLE_FLAG_INHERIT.0, HANDLE_FLAGS(0))
                     .is_ok()
-                && SetHandleInformation(h_err_read, HANDLE_FLAG_INHERIT.0, HANDLE_FLAG_INHERIT(0))
+                && SetHandleInformation(h_err_read, HANDLE_FLAG_INHERIT.0, HANDLE_FLAGS(0))
                     .is_ok()
         };
         if !pipes_ok {

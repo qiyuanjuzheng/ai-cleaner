@@ -8,7 +8,7 @@ use windows::core::{implement, w, HRESULT, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{
     CloseHandle, GetLastError, LocalFree, SetHandleInformation, E_ABORT, ERROR_ACCESS_DENIED,
     ERROR_LOCK_VIOLATION, ERROR_PATH_NOT_FOUND, ERROR_SHARING_VIOLATION, ERROR_FILE_NOT_FOUND,
-    HANDLE, HANDLE_FLAG_INHERIT, HLOCAL, INVALID_HANDLE_VALUE, MAX_PATH, RPC_E_CHANGED_MODE,
+    HANDLE, HANDLE_FLAGS, HANDLE_FLAG_INHERIT, HLOCAL, INVALID_HANDLE_VALUE, MAX_PATH, RPC_E_CHANGED_MODE,
     S_FALSE, S_OK,
 };
 use windows::Win32::Security::Authorization::{
@@ -29,7 +29,8 @@ use windows::Win32::Storage::FileSystem::{
     FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_GENERIC_READ,
     FILE_GENERIC_WRITE, FILE_ID_INFO, FILE_NAME_NORMALIZED, FILE_READ_ATTRIBUTES,
     FILE_SHARE_DELETE, FILE_SHARE_MODE, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_STANDARD_INFO,
-    FILE_TYPE_CHAR, FILE_TYPE_DISK, FILE_TYPE_PIPE, INVALID_FILE_ATTRIBUTES, OPEN_ALWAYS,
+    FILE_TYPE_CHAR, FILE_TYPE_DISK, FILE_TYPE_PIPE, GETFINALPATHNAMEBYHANDLE_FLAGS,
+    INVALID_FILE_ATTRIBUTES, OPEN_ALWAYS,
     OPEN_EXISTING, READ_CONTROL, VOLUME_NAME_DOS, WIN32_FIND_DATAW,
 };
 use windows::Win32::System::Com::{
@@ -574,18 +575,15 @@ pub fn resolve_real_path(path: &Path) -> Option<PathBuf> {
         )
         .ok()?
     };
+    let final_flags = GETFINALPATHNAMEBYHANDLE_FLAGS(FILE_NAME_NORMALIZED.0 | VOLUME_NAME_DOS.0);
     let mut empty = [];
-    let needed = unsafe {
-        GetFinalPathNameByHandleW(h, &mut empty, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS)
-    };
+    let needed = unsafe { GetFinalPathNameByHandleW(h, &mut empty, final_flags) };
     if needed == 0 {
         let _ = unsafe { CloseHandle(h) };
         return None;
     }
     let mut buf = vec![0u16; needed as usize + 2];
-    let written = unsafe {
-        GetFinalPathNameByHandleW(h, &mut buf, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS)
-    };
+    let written = unsafe { GetFinalPathNameByHandleW(h, &mut buf, final_flags) };
     let _ = unsafe { CloseHandle(h) };
     if written == 0 || written as usize > buf.len() {
         return None;
@@ -844,7 +842,7 @@ pub fn acquire_data_directory_lock(lock_path: &Path) -> Result<WinLockHandle, Pl
     }
     .map_err(|_| map_win_error(lock_path, unsafe { GetLastError().0 }))?;
 
-    let _ = unsafe { SetHandleInformation(h, HANDLE_FLAG_INHERIT.0, HANDLE_FLAG_INHERIT(0)) };
+    let _ = unsafe { SetHandleInformation(h, HANDLE_FLAG_INHERIT.0, HANDLE_FLAGS(0)) };
 
     let mut basic = FILE_BASIC_INFO::default();
     let valid = unsafe {

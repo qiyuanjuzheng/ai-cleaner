@@ -21,7 +21,9 @@ use aicleaner_core::storage::{
     CleanupHistoryStore, ClientPackStore, ExcludedItemRecord, ExcludedItemStore,
     InstalledPluginSnapshot, ProjectProtectionStore, RepoRootStore, SettingsStore,
 };
-use aicleaner_core::uninstall::{ClientInstallSpec, InstallRuleCatalog};
+use aicleaner_core::uninstall::{
+    ClientInstallSpec, InstallRuleCatalog, UninstallExecutor, UninstallPlan, UninstallPlanner,
+};
 
 use crate::multica_guard::MulticaSessionActivityGuard;
 
@@ -142,6 +144,12 @@ pub struct CleanupPreview {
 }
 
 #[derive(Clone)]
+pub struct UninstallPreview {
+    pub token: String,
+    pub plan: UninstallPlan,
+}
+
+#[derive(Clone)]
 pub struct BuiltInClientState {
     pub profile: AIClientProfile,
     pub enabled: bool,
@@ -164,6 +172,8 @@ pub struct ServerState {
     pub safety_guard: SafetyGuard,
     pub scanner: Arc<dyn ScanPerforming>,
     pub cleaner: Arc<TrashCleaner>,
+    pub uninstall_planner: UninstallPlanner,
+    pub uninstall_executor: UninstallExecutor,
     pub repo_roots: RepoRootStore,
     pub exclusions: ExcludedItemStore,
     pub history: CleanupHistoryStore,
@@ -188,6 +198,7 @@ pub struct ServerState {
     pub selection_revision: usize,
     pub selected_ids: HashSet<String>,
     pub preview: Option<CleanupPreview>,
+    pub uninstall_preview: Option<UninstallPreview>,
 }
 
 impl ServerState {
@@ -261,11 +272,31 @@ impl ServerState {
             Arc::new(engine)
         });
 
+        let uninstall_planner = UninstallPlanner::new(
+            Arc::clone(&platform),
+            Some(safety_guard.clone()),
+            Some(catalog.merged_profiles.clone()),
+            Some(catalog.merged_install_specs.clone()),
+            None,
+            None,
+            Some(project_protection.clone()),
+        );
+        let uninstall_executor = UninstallExecutor::new(
+            Arc::clone(&platform),
+            Some(safety_guard.clone()),
+            None,
+            None,
+            None,
+            Some(project_protection.clone()),
+        );
+
         Self {
             platform,
             safety_guard,
             scanner,
             cleaner,
+            uninstall_planner,
+            uninstall_executor,
             repo_roots,
             exclusions,
             history,
@@ -289,6 +320,7 @@ impl ServerState {
             selection_revision: 0,
             selected_ids: HashSet::new(),
             preview: None,
+            uninstall_preview: None,
         }
     }
 

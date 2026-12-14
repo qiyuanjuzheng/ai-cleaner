@@ -721,3 +721,87 @@ fn risk_confirmation_and_scan_cancel_and_multica_guard_semantics() {
     );
     assert_eq!(unack["error"]["code"], -32005);
 }
+
+#[test]
+fn uninstall_preview_risk_gate_and_execute_rpc_flow() {
+    let env = TestEnv::new("uninstall-rpc");
+    let platform = env.platform();
+    // `continue` is file-only (`~/.continue`) across all 3 platforms (no packages or GUI app),
+    // keeping this test 100% isolated from host package managers and running apps.
+    let cfg_file = env.write_file(".continue/config.json", b"{\"apiKey\":\"secret\"}");
+    let cache_file = env.write_file(".continue/index/cache.bin", &[b'z'; 1024]);
+    assert!(cfg_file.exists());
+    assert!(cache_file.exists());
+
+    let q = MessageQueue::new();
+    let q_emit = Arc::clone(&q);
+    let mut server = RpcServer::with_platform(
+        Arc::clone(&platform),
+        Arc::new(move |msg| q_emit.push(msg)),
+    );
+    handshake(&mut server, &q);
+
+    // Unknown client fails with Invalid params (-32602)
+    let bad = rpc_call(
+        &mut server,
+        &q,
+        10,
+        "uninstall.preview",
+        json!({ "clientId": "nonexistent-client" }),
+    );
+    assert_eq!(bad["error"]["code"], -32602);
+
+    // Preview `continue` with credentials=true -> issues confirmationToken
+    let prev = rpc_call(
+        &mut server,
+        &q,
+        11,
+        "uninstall.preview",
+        json!({ "clientId": "continue", "includeCredentials": true }),
+    );
+    assert_eq!(prev["result"]["plan"]["clientId"], "continue");
+    assert_eq!(prev["result"]["plan"]["includeCredentials"], true);
+    assert_eq!(prev["result"]["plan"]["isExecutable"], true);
+    let token = prev["result"]["confirmationToken"]
+        .as_str()
+        .expect("executable plan should issue token")
+        .to_string();
+
+    // Executing credentials uninstall without acknowledgedDataLoss fails with -32005
+    let unack = rpc_call(
+        &mut server,
+        &q,
+        12,
+        "uninstall.execute",
+        json!({ "confirmationToken": token }),
+    );
+    assert_eq!(unack["error"]["code"], -32005);
+    assert_eq!(unack["error"]["data"]["name"], "RISK_CONFIRMATION_REQUIRED");
+
+    // Wrong token fails with CONFIRMATION_TOKEN_INVALID (-32006)
+    let bad_tok = rpc_call(
+        &mut server,
+        &q,
+        13,
+        "uninstall.execute",
+        json!({
+            "confirmationToken": "00000000-0000-4000-8000-000000000000",
+            "acknowledgedDataLoss": true
+        }),
+    );
+    assert_eq!(bad_tok["error"]["code"], -32006);
+
+    // Valid token + acknowledgedDataLoss executes into mock trash and records uninstall history!
+    let exec = rpc_call(
+        &mut server,
+        &q,
+        14,
+        "uninstall.execute",
+        json!({ "confirmationToken": token, "acknowledgedDataLoss": true }),
+    );
+    assert_eq!(exec["result"]["result"]["clientId"], "continue");
+    assert!(!exec["result"]["result"]["trashed"].as_array().unwrap().is_empty());
+    assert_eq!(exec["result"]["historyRecord"]["kind"], "uninstall");
+    assert!(!cfg_file.exists());
+    assert!(!cache_file.exists());
+}

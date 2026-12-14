@@ -316,15 +316,24 @@ impl DataDirectoryLock {
             path: PlatformPath::file_system_path(directory),
             code: e.raw_os_error().unwrap_or(-1),
         })?;
-        let lock_path = directory.join("core.lock");
+        Self::acquire_at(&directory.join("core.lock"))
+    }
+
+    pub fn acquire_at(lock_path: &Path) -> Result<Self, PlatformFileError> {
+        if let Some(parent) = lock_path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| PlatformFileError::IoError {
+                path: PlatformPath::file_system_path(parent),
+                code: e.raw_os_error().unwrap_or(-1),
+            })?;
+        }
         #[cfg(unix)]
         {
-            let _inner = posix::acquire_data_directory_lock(&lock_path)?;
+            let _inner = posix::acquire_data_directory_lock(lock_path)?;
             Ok(Self { _inner })
         }
         #[cfg(windows)]
         {
-            let _inner = windows::acquire_data_directory_lock(&lock_path)?;
+            let _inner = windows::acquire_data_directory_lock(lock_path)?;
             Ok(Self { _inner })
         }
     }

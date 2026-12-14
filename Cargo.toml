@@ -22,6 +22,8 @@ publish = false
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ring = "0.17"
+rusqlite = { version = "0.37", features = ["bundled"] }
+zstd-safe = { version = "7", default-features = false, features = ["std"] }
 libc = "0.2"
 aicleaner-core = { path = "crates/aicleaner-core" }
 aicleaner-rpc = { path = "crates/aicleaner-rpc" }

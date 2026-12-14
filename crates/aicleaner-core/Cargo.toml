@@ -10,6 +10,8 @@ publish.workspace = true
 serde = { workspace = true }
 serde_json = { workspace = true }
 ring = { workspace = true }
+rusqlite = { workspace = true }
+zstd-safe = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true }

@@ -1,0 +1,32 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/aicleaner-core",
+    "crates/aicleaner-rpc",
+    "crates/aicleaner-sidecar",
+]
+# Keep the Tauri desktop host and xplat probe isolated with their own Cargo.lock
+# during Phases 0-5 so existing desktop CI and packaging workflows stay untouched.
+exclude = [
+    "apps/desktop/src-tauri",
+    "scripts/xplat-probe/tauri-shell/src-tauri",
+]
+
+[workspace.package]
+version = "2.0.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+aicleaner-core = { path = "crates/aicleaner-core" }
+aicleaner-rpc = { path = "crates/aicleaner-rpc" }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

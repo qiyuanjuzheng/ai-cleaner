@@ -1,0 +1,12 @@
+[package]
+name = "aicleaner-rpc"
+description = "JSON-RPC 2.0 protocol server and state engine for AI Cleaner"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aicleaner-core = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

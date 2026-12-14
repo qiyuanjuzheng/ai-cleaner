@@ -1,0 +1,261 @@
+use std::collections::{HashMap, HashSet};
+
+use serde::{Deserialize, Serialize};
+
+use crate::models::{CleanableItem, CleanupRecommendation, ScanCategory};
+use crate::platform::{FileTimestamp, PlatformPath};
+use crate::utilities::CoreTextCompare;
+
+pub const REPO_WORKTREE_BADGE_KEY: &str = "repoWorktree";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ScanItemAge {
+    #[default]
+    All,
+    OlderThan7Days,
+    OlderThan30Days,
+    OlderThan90Days,
+}
+
+impl ScanItemAge {
+    pub const fn cutoff_timestamp(self, now: FileTimestamp) -> Option<FileTimestamp> {
+        let days = match self {
+            Self::All => return None,
+            Self::OlderThan7Days => 7,
+            Self::OlderThan30Days => 30,
+            Self::OlderThan90Days => 90,
+        };
+        Some(now.adding_secs(-days * 86_400))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum ScanItemSort {
+    #[default]
+    #[serde(rename = "sizeDesc")]
+    SizeDescending,
+    #[serde(rename = "sizeAsc")]
+    SizeAscending,
+    #[serde(rename = "modifiedDesc")]
+    ModifiedDescending,
+    #[serde(rename = "modifiedAsc")]
+    ModifiedAscending,
+    #[serde(rename = "nameAsc")]
+    NameAscending,
+}
+
+impl ScanItemSort {
+    pub fn sort_items(self, items: &[CleanableItem]) -> Vec<CleanableItem> {
+        let mut sorted = items.to_vec();
+        match self {
+            Self::SizeDescending => sorted.sort_by(|lhs, rhs| {
+                rhs.size_bytes
+                    .cmp(&lhs.size_bytes)
+                    .then_with(|| rhs.modified_at.cmp(&lhs.modified_at))
+            }),
+            Self::SizeAscending => sorted.sort_by(|lhs, rhs| {
+                lhs.size_bytes
+                    .cmp(&rhs.size_bytes)
+                    .then_with(|| lhs.modified_at.cmp(&rhs.modified_at))
+            }),
+            Self::ModifiedDescending => sorted.sort_by(|lhs, rhs| {
+                rhs.modified_at
+                    .cmp(&lhs.modified_at)
+                    .then_with(|| rhs.size_bytes.cmp(&lhs.size_bytes))
+            }),
+            Self::ModifiedAscending => sorted.sort_by(|lhs, rhs| {
+                lhs.modified_at
+                    .cmp(&rhs.modified_at)
+                    .then_with(|| rhs.size_bytes.cmp(&lhs.size_bytes))
+            }),
+            Self::NameAscending => {
+                let mut keyed: Vec<(usize, String)> = items
+                    .iter()
+                    .enumerate()
+                    .map(|(idx, item)| (idx, item.preferred_display_title()))
+                    .collect();
+                keyed.sort_by(|(_, a), (_, b)| CoreTextCompare::natural_cmp(a, b));
+                return keyed.into_iter().map(|(idx, _)| items[idx].clone()).collect();
+            }
+        }
+        sorted
+    }
+}
+
+/// 扫描条目过滤器（1:1 port of Swift `ScanItemFilter`）
+#[derive(Debug, Clone, Default)]
+pub struct ScanItemFilter {
+    pub search: String,
+    pub category: Option<ScanCategory>,
+    pub recommendation: Option<CleanupRecommendation>,
+    pub age: ScanItemAge,
+    pub matching_rule_ids: HashSet<String>,
+    pub matching_client_ids: HashSet<String>,
+    pub matching_categories: HashSet<ScanCategory>,
+    pub matching_recommendations: HashSet<CleanupRecommendation>,
+    pub match_recently_modified: bool,
+}
+
+impl ScanItemFilter {
+    pub fn with_search(mut self, raw: &str) -> Self {
+        self.search = raw.trim().to_lowercase();
+        self
+    }
+
+    pub fn apply(
+        &self,
+        items: &[CleanableItem],
+        now: FileTimestamp,
+        search_index: Option<&dyn Fn(&str) -> Option<&str>>,
+    ) -> Vec<CleanableItem> {
+        let search = self.search.trim().to_lowercase();
+        let cutoff = self.age.cutoff_timestamp(now);
+        if search.is_empty()
+            && self.category.is_none()
+            && self.recommendation.is_none()
+            && cutoff.is_none()
+        {
+            return items.to_vec();
+        }
+
+        items
+            .iter()
+            .filter(|item| {
+                if let Some(rec) = self.recommendation {
+                    if item.recommendation != rec {
+                        return false;
+                    }
+                }
+                if let Some(cat) = self.category {
+                    if item.category != cat {
+                        return false;
+                    }
+                }
+                if let Some(cutoff_ts) = cutoff {
+                    if !item.is_cleanable() || item.modified_at >= cutoff_ts {
+                        return false;
+                    }
+                }
+                if search.is_empty() {
+                    return true;
+                }
+                let matched_text = match search_index.and_then(|f| f(&item.id)) {
+                    Some(indexed) => indexed.contains(&search),
+                    None => Self::searchable_text(item).contains(&search),
+                };
+                if matched_text {
+                    return true;
+                }
+                if self.matching_rule_ids.contains(&item.rule_id) {
+                    return true;
+                }
+                if self.matching_client_ids.contains(&item.client_id) {
+                    return true;
+                }
+                if self.matching_categories.contains(&item.category) {
+                    return true;
+                }
+                if self.matching_recommendations.contains(&item.recommendation) {
+                    return true;
+                }
+                if self.match_recently_modified && item.is_recently_modified {
+                    return true;
+                }
+                false
+            })
+            .cloned()
+            .collect()
+    }
+
+    pub fn searchable_text(item: &CleanableItem) -> String {
+        let mut fields: Vec<String> = Vec::with_capacity(13);
+        fields.push(item.preferred_display_title());
+        if let Some(ref s) = item.session_title {
+            fields.push(s.clone());
+        }
+        if let Some(ref p) = item.session_project_name {
+            fields.push(p.clone());
+        }
+        fields.push(item.display_name.clone());
+        fields.push(item.file_name.clone());
+        fields.push(PlatformPath::normalize_path(&item.path));
+        fields.push(item.client_name.clone());
+        fields.push(item.category.display_name().to_string());
+        fields.push(item.recommendation.display_name().to_string());
+        fields.push(item.safety_note.clone());
+        if let Some(ref badge) = item.source_badge {
+            fields.push(badge.clone());
+        }
+        if item.is_recently_modified {
+            fields.push("近期修改".to_string());
+        }
+        if item.source_badge_key.as_deref() == Some(REPO_WORKTREE_BADGE_KEY) {
+            fields.push("repo worktree".to_string());
+        }
+        fields.join("\u{1F}").to_lowercase()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScanItemBucketSection {
+    pub recommendation: CleanupRecommendation,
+    pub items: Vec<CleanableItem>,
+    pub total_bytes: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScanItemBuckets {
+    pub sections: Vec<ScanItemBucketSection>,
+    pub bulk_selectable: Vec<CleanableItem>,
+    pub maximum_bytes: i64,
+}
+
+impl ScanItemBuckets {
+    pub fn from_items(items: &[CleanableItem]) -> Self {
+        let mut buckets: HashMap<CleanupRecommendation, (Vec<CleanableItem>, i64)> = HashMap::new();
+        let mut bulk_selectable = Vec::with_capacity(items.len());
+        let mut maximum_bytes: i64 = 0;
+
+        for item in items {
+            maximum_bytes = maximum_bytes.max(item.size_bytes);
+            if item.is_bulk_selectable() {
+                bulk_selectable.push(item.clone());
+            }
+            let entry = buckets.entry(item.recommendation).or_insert_with(|| (Vec::new(), 0));
+            entry.0.push(item.clone());
+            entry.1 += item.size_bytes;
+        }
+
+        let order = [
+            CleanupRecommendation::Recommended,
+            CleanupRecommendation::ReviewSuggested,
+            CleanupRecommendation::NotRecommended,
+        ];
+        let sections = order
+            .into_iter()
+            .filter_map(|rec| {
+                let (bucket_items, total_bytes) = buckets.remove(&rec)?;
+                Some(ScanItemBucketSection {
+                    recommendation: rec,
+                    items: bucket_items,
+                    total_bytes,
+                })
+            })
+            .collect();
+
+        Self {
+            sections,
+            bulk_selectable,
+            maximum_bytes,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ScanItemGroupBy {
+    #[default]
+    Recommendation,
+    Project,
+}

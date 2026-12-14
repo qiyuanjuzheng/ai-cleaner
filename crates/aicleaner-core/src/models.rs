@@ -153,6 +153,53 @@ pub enum RuleSafetyProfile {
     DevCache,
 }
 
+/// 单个 linked Git worktree 的只读状态快照（1:1 port of Swift `GitWorktreeInfo`）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitWorktreeInfo {
+    /// worktree 工作目录（包含 `.git` 指针文件）
+    pub worktree_path: PathBuf,
+    /// 主仓库内该 worktree 的管理目录（`<commonGitDir>/worktrees/<name>`）
+    pub git_dir_path: PathBuf,
+    /// 主仓库或裸仓的公共 Git 目录（`<repo>/.git` 或 `<bare>.git`）
+    pub common_git_dir_path: PathBuf,
+    /// 是否被 `git worktree lock` 锁定（`<gitDirURL>/locked` 存在）
+    pub is_locked: bool,
+    /// 是否存在未提交修改或未跟踪文件；当本机未安装 git 或检测超时/失败时为 `None`
+    pub has_uncommitted_changes: Option<bool>,
+    /// `HEAD` 上不在其他本地分支或远端跟踪分支中的提交，无法确认时为 `None`
+    pub has_unmerged_commits: Option<bool>,
+}
+
+impl GitWorktreeInfo {
+    /// 提炼关联主仓库名称（去掉 `.git` 后缀），用于展示项目归属。
+    pub fn repository_name(&self) -> Option<String> {
+        let normalized = PlatformPath::normalize_path(&self.common_git_dir_path);
+        let last = PlatformPath::last_path_component(&normalized);
+        if last == ".git" {
+            let parent = PlatformPath::parent(&normalized)?;
+            let parent_name = PlatformPath::last_path_component(&parent);
+            return if parent_name.is_empty() || parent_name == "/" {
+                None
+            } else {
+                Some(parent_name)
+            };
+        }
+        if last.to_lowercase().ends_with(".git") {
+            let stripped = &last[..last.len() - 4];
+            return if stripped.is_empty() {
+                None
+            } else {
+                Some(stripped.to_string())
+            };
+        }
+        if last.is_empty() {
+            None
+        } else {
+            Some(last)
+        }
+    }
+}
+
 /// 关联项目证据（mirrors Swift `SessionProjectEvidence`）
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum SessionProjectEvidence {

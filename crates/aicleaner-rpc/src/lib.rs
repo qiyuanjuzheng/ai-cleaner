@@ -1,12 +1,25 @@
-use std::collections::{BTreeMap, HashMap};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+pub mod error;
+mod handlers_plugins;
+mod handlers_scan;
+mod handlers_stores;
+pub mod multica_guard;
+mod params;
+pub mod state;
+pub mod wire;
 
-use aicleaner_core::models::LocalizedMessage;
-use aicleaner_core::platform::PlatformKind;
-use aicleaner_core::rules::BuiltInCatalog;
-use aicleaner_core::CORE_VERSION;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
 use serde_json::{json, Map, Value};
+
+use aicleaner_core::platform::{HostPlatformAdapter, PlatformAdapter, PlatformKind, SandboxPlatformAdapter};
+use aicleaner_core::safety::TrashCleaner;
+use aicleaner_core::scan::ScanPerforming;
+use aicleaner_core::CORE_VERSION;
+
+pub use error::RpcError;
+use params::{optional_string, reject_unknown_fields, required_string, required_uuid, validate_query_objects};
+use state::ServerState;
 
 pub const PROTOCOL_VERSION: &str = "1.0";
 
@@ -28,133 +41,94 @@ pub const CAPABILITIES: &[&str] = &[
     "devCache",
 ];
 
-/// Optional build-time extension handler for `pro.*` methods (ADR-0001 §4.3).
+/// Thread-safe emitter for JSON-RPC responses and server-initiated notifications.
+pub type EmitFn = Arc<dyn Fn(Value) + Send + Sync>;
+
+/// Optional build-time `pro.*` extension method handler.
 pub type ExtensionHandler =
     Arc<dyn Fn(&Map<String, Value>, PlatformKind) -> Result<Value, RpcError> + Send + Sync>;
 
-/// Outbound JSON-RPC message sink (responses and notifications).
-pub type MessageEmitter = Arc<dyn Fn(Value) + Send + Sync>;
+pub(crate) type PostEmitAction = Box<dyn FnOnce() + Send>;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RpcError {
-    pub code: i64,
-    pub message: String,
-    pub name: Option<String>,
-    pub reason: Option<String>,
-    pub localized_message: Option<LocalizedMessage>,
-}
-
-impl RpcError {
-    pub fn new(code: i64, message: impl Into<String>) -> Self {
-        Self {
-            code,
-            message: message.into(),
-            name: None,
-            reason: None,
-            localized_message: None,
-        }
-    }
-
-    pub fn with_name(code: i64, message: impl Into<String>, name: impl Into<String>) -> Self {
-        Self {
-            code,
-            message: message.into(),
-            name: Some(name.into()),
-            reason: None,
-            localized_message: None,
-        }
-    }
-
-    pub fn parse_error() -> Self {
-        Self::new(-32700, "Parse error")
-    }
-
-    pub fn invalid_request() -> Self {
-        Self::new(-32600, "Invalid Request")
-    }
-
-    pub fn method_not_found() -> Self {
-        Self::new(-32601, "Method not found")
-    }
-
-    pub fn invalid_params() -> Self {
-        Self::new(-32602, "Invalid params")
-    }
-
-    pub fn internal_error() -> Self {
-        Self::new(-32603, "Internal error")
-    }
-
-    pub fn version_mismatch() -> Self {
-        Self::with_name(
-            -32000,
-            "Protocol version mismatch",
-            "PROTOCOL_VERSION_MISMATCH",
-        )
-    }
-
-    pub fn to_json(&self) -> Value {
-        let mut obj = Map::new();
-        obj.insert("code".to_string(), json!(self.code));
-        obj.insert("message".to_string(), json!(self.message));
-        if let Some(name) = &self.name {
-            let mut data = Map::new();
-            data.insert("name".to_string(), json!(name));
-            if let Some(reason) = &self.reason {
-                data.insert("reason".to_string(), json!(reason));
-            }
-            if let Some(msg) = &self.localized_message {
-                if let Ok(val) = serde_json::to_value(msg) {
-                    data.insert("localizedMessage".to_string(), val);
-                }
-            }
-            obj.insert("data".to_string(), Value::Object(data));
-        }
-        Value::Object(obj)
-    }
-}
-
+/// Stateful JSON-RPC 2.0 protocol server (`protocolVersion: "1.0"`).
+///
+/// Transport-agnostic: wrapped by `aicleaner-sidecar` (NDJSON stdio) during Phases 0–5
+/// and embedded directly in `apps/desktop/src-tauri` in Phase 6.
 pub struct RpcServer {
-    platform: PlatformKind,
-    built_in_profiles_count: usize,
-    extensions: HashMap<String, ExtensionHandler>,
-    emit: MessageEmitter,
-    handshaken: bool,
-    should_shutdown: bool,
-    report_revision: u64,
-    next_scan_seq: AtomicU64,
+    state: Arc<Mutex<ServerState>>,
+    extensions: BTreeMap<String, ExtensionHandler>,
+    emit: EmitFn,
 }
 
 impl RpcServer {
-    pub fn new(platform: PlatformKind, emit: MessageEmitter) -> Self {
-        Self::with_extensions(platform, BTreeMap::new(), emit)
+    /// Creates a server bound to a specific `PlatformKind` (for tests or lightweight invocations).
+    pub fn new(platform_kind: PlatformKind, emit: EmitFn) -> Self {
+        Self::with_extensions(platform_kind, BTreeMap::new(), emit)
     }
 
     pub fn with_extensions(
-        platform: PlatformKind,
+        platform_kind: PlatformKind,
         extensions: BTreeMap<String, ExtensionHandler>,
-        emit: MessageEmitter,
+        emit: EmitFn,
     ) -> Self {
-        let built_in_profiles_count = BuiltInCatalog::load_embedded()
-            .map(|c| c.profiles_for(platform).len())
-            .unwrap_or(0);
-        let validated_extensions = extensions
+        let host = HostPlatformAdapter::new();
+        let platform: Arc<dyn PlatformAdapter> = if host.platform() == platform_kind {
+            Arc::new(host)
+        } else {
+            let mut sb = SandboxPlatformAdapter::new(host.home_directory()).with_platform(platform_kind);
+            sb.custom_user_data_directory = Some(host.user_data_directory());
+            Arc::new(sb)
+        };
+        Self::with_platform_and_extensions(platform, extensions, emit)
+    }
+
+    pub fn with_platform(platform: Arc<dyn PlatformAdapter>, emit: EmitFn) -> Self {
+        Self::with_platform_and_extensions(platform, BTreeMap::new(), emit)
+    }
+
+    pub fn with_platform_and_extensions(
+        platform: Arc<dyn PlatformAdapter>,
+        extensions: BTreeMap<String, ExtensionHandler>,
+        emit: EmitFn,
+    ) -> Self {
+        Self::with_components(platform, None, None, extensions, emit)
+    }
+
+    /// Full dependency-injection constructor for unit/integration tests and custom host wiring.
+    pub fn with_components(
+        platform: Arc<dyn PlatformAdapter>,
+        custom_scanner: Option<Arc<dyn ScanPerforming>>,
+        custom_cleaner: Option<Arc<TrashCleaner>>,
+        extensions: BTreeMap<String, ExtensionHandler>,
+        emit: EmitFn,
+    ) -> Self {
+        let filtered_exts = extensions
             .into_iter()
-            .filter(|(k, _)| k.starts_with("pro.") && k.len() > 4)
+            .filter(|(k, _)| k.starts_with("pro.") && k.len() > 4 && !k.contains('*'))
             .collect();
+        let state = ServerState::new(platform, custom_scanner, custom_cleaner);
         Self {
-            platform,
-            built_in_profiles_count,
-            extensions: validated_extensions,
+            state: Arc::new(Mutex::new(state)),
+            extensions: filtered_exts,
             emit,
-            handshaken: false,
-            should_shutdown: false,
-            report_revision: 0,
-            next_scan_seq: AtomicU64::new(1),
         }
     }
 
-    /// Processes a single NDJSON line. Returns `false` after `core.shutdown` completes.
+    /// Waits for any background scan thread to finish (cancelling it first if requested).
+    pub fn shutdown(&mut self, cancel_active: bool) {
+        let handle = {
+            let mut state = self.state.lock().unwrap();
+            if cancel_active {
+                state.cancel_active_scan();
+            }
+            state.scan_thread.take()
+        };
+        if let Some(handle) = handle {
+            let _ = handle.join();
+        }
+    }
+
+    /// Processes a single NDJSON line. Returns `false` after `core.shutdown` has been answered.
     pub fn receive_line(&mut self, line: &str) -> bool {
         let payload: Value = match serde_json::from_str(line) {
             Ok(v) => v,
@@ -167,6 +141,7 @@ impl RpcServer {
     }
 
     pub fn receive_payload(&mut self, payload: Value) -> bool {
+        let mut post_actions: Vec<PostEmitAction> = Vec::new();
         match payload {
             Value::Array(batch) => {
                 if batch.is_empty() {
@@ -175,7 +150,7 @@ impl RpcServer {
                 }
                 let mut replies = Vec::with_capacity(batch.len());
                 for item in batch {
-                    if let Some(reply) = self.handle_single(item) {
+                    if let Some(reply) = self.handle_single(item, &mut post_actions) {
                         replies.push(reply);
                     }
                 }
@@ -183,64 +158,63 @@ impl RpcServer {
                     (self.emit)(Value::Array(replies));
                 }
             }
-            single => {
-                let mut post_notifications = Vec::new();
-                if let Some(reply) = self.handle_single_with_notifications(single, &mut post_notifications) {
+            other => {
+                if let Some(reply) = self.handle_single(other, &mut post_actions) {
                     (self.emit)(reply);
-                }
-                for note in post_notifications {
-                    (self.emit)(note);
                 }
             }
         }
-        !self.should_shutdown
-    }
 
-    fn handle_single(&mut self, payload: Value) -> Option<Value> {
-        let mut post_notifications = Vec::new();
-        let reply = self.handle_single_with_notifications(payload, &mut post_notifications);
-        for note in post_notifications {
-            (self.emit)(note);
+        for action in post_actions {
+            action();
         }
-        reply
+
+        let should_shutdown = self.state.lock().unwrap().should_shutdown;
+        if should_shutdown {
+            self.shutdown(true);
+        }
+        !should_shutdown
     }
 
-    fn handle_single_with_notifications(
+    fn handle_single(
         &mut self,
         payload: Value,
-        post_notifications: &mut Vec<Value>,
+        post_actions: &mut Vec<PostEmitAction>,
     ) -> Option<Value> {
         let obj = match payload.as_object() {
-            Some(o) => o,
+            Some(map) => map,
             None => return Some(error_envelope(Value::Null, &RpcError::invalid_request())),
         };
-        if obj.get("jsonrpc").and_then(Value::as_str) != Some("2.0") {
-            return Some(error_envelope(Value::Null, &RpcError::invalid_request()));
-        }
+
+        let is_v2 = obj.get("jsonrpc").and_then(Value::as_str) == Some("2.0");
         let method = match obj.get("method").and_then(Value::as_str) {
-            Some(m) => m,
-            None => return Some(error_envelope(Value::Null, &RpcError::invalid_request())),
+            Some(m) if is_v2 => m,
+            _ => return Some(error_envelope(Value::Null, &RpcError::invalid_request())),
         };
+
         let id = match obj.get("id") {
             None => None,
             Some(v) if is_valid_request_id(v) => Some(v.clone()),
             Some(_) => return Some(error_envelope(Value::Null, &RpcError::invalid_request())),
         };
 
-        if self.should_shutdown {
-            return id.map(|id| error_envelope(id, &RpcError::invalid_request()));
+        let already_shutting_down = self.state.lock().unwrap().should_shutdown;
+        if already_shutting_down {
+            return id.map(|req_id| error_envelope(req_id, &RpcError::invalid_request()));
         }
 
         let empty_params = Map::new();
         let params = match obj.get("params") {
             None => &empty_params,
             Some(Value::Object(map)) => map,
-            Some(_) => return id.map(|id| error_envelope(id, &RpcError::invalid_params())),
+            Some(_) => {
+                return id.map(|req_id| error_envelope(req_id, &RpcError::invalid_params()));
+            }
         };
 
-        match self.route(method, params, post_notifications) {
-            Ok(result) => id.map(|id| result_envelope(id, result)),
-            Err(err) => id.map(|id| error_envelope(id, &err)),
+        match self.route(method, params, post_actions) {
+            Ok(result) => id.map(|req_id| result_envelope(req_id, result)),
+            Err(err) => id.map(|req_id| error_envelope(req_id, &err)),
         }
     }
 
@@ -248,7 +222,7 @@ impl RpcServer {
         &mut self,
         method: &str,
         params: &Map<String, Value>,
-        post_notifications: &mut Vec<Value>,
+        post_actions: &mut Vec<PostEmitAction>,
     ) -> Result<Value, RpcError> {
         if method == "core.handshake" {
             reject_unknown_fields(params, &["protocolVersion", "clientVersion", "locale"])?;
@@ -258,63 +232,142 @@ impl RpcServer {
             if !is_supported_protocol_version(version) {
                 return Err(RpcError::version_mismatch());
             }
-            self.handshaken = true;
+            let mut state = self.state.lock().unwrap();
+            state.handshaken = true;
             return Ok(json!({
                 "protocolVersion": PROTOCOL_VERSION,
                 "coreVersion": CORE_VERSION,
-                "platform": self.platform.as_str(),
+                "platform": state.platform.platform().as_str(),
                 "capabilities": CAPABILITIES,
             }));
         }
 
-        if !self.handshaken {
-            return Err(RpcError::version_mismatch());
+        {
+            let state = self.state.lock().unwrap();
+            if !state.handshaken {
+                return Err(RpcError::version_mismatch());
+            }
         }
 
+        if method == "scan.start" {
+            return handlers_scan::start_scan(&self.state, &self.emit, post_actions);
+        }
+
+        let mut state = self.state.lock().unwrap();
         match method {
             "core.ping" => Ok(json!({})),
             "core.shutdown" => {
-                self.should_shutdown = true;
+                state.should_shutdown = true;
+                state.cancel_active_scan();
                 Ok(json!({}))
             }
-            // Phase 0 smoke-compatible stub; replaced by real ScanEngine in Phase 2.
-            "scan.start" => {
-                let seq = self.next_scan_seq.fetch_add(1, Ordering::Relaxed);
-                let scan_id = format!("rust-phase0-scan-{seq}");
-                self.report_revision += 1;
-                post_notifications.push(json!({
-                    "jsonrpc": "2.0",
-                    "method": "scan.completed",
-                    "params": {
-                        "scanId": scan_id,
-                        "status": "completed",
-                        "reportRevision": self.report_revision,
-                        "summary": {
-                            "scannedAt": "1970-01-01T00:00:00Z",
-                            "totalBuiltInProfilesCount": self.built_in_profiles_count,
-                            "detectedBuiltInClientsCount": 0,
-                            "skippedProtectedCount": 0,
-                            "totalSizeBytes": 0,
-                            "recommendedSizeBytes": 0,
-                            "reviewSuggestedSizeBytes": 0,
-                            "protectedSizeBytes": 0,
-                            "totalDiskFootprintBytes": 0,
-                            "totalItemCount": 0,
-                            "totalRecommendedCount": 0,
-                            "totalReviewSuggestedCount": 0,
-                            "totalProtectedItemCount": 0
-                        }
-                    }
-                }));
-                Ok(json!({ "scanId": scan_id }))
+            "scan.cancel" => handlers_scan::cancel_scan(&mut state, params),
+            "report.summary" => handlers_scan::report_summary(&state, params),
+            "clients.list" => handlers_scan::clients_list(&state, params),
+            "items.query" => {
+                reject_unknown_fields(
+                    params,
+                    &["scanId", "scope", "filter", "sort", "groupBy", "offset", "limit"],
+                )?;
+                validate_query_objects(params)?;
+                let scan = handlers_scan::required_session(&state, params)?;
+                handlers_scan::query_items(&mut state, params, &scan, None)
             }
+            "items.get" => handlers_scan::items_get(&state, params),
+            "items.resolvePath" => handlers_scan::items_resolve_path(&state, params),
+            "selection.apply" => {
+                reject_unknown_fields(
+                    params,
+                    &[
+                        "scanId",
+                        "op",
+                        "scope",
+                        "filter",
+                        "itemIds",
+                        "recommendation",
+                        "projectId",
+                        "categories",
+                    ],
+                )?;
+                validate_query_objects(params)?;
+                let scan = handlers_scan::required_session(&state, params)?;
+                handlers_scan::apply_selection(&mut state, params, &scan)
+            }
+            "selection.confirmRisk" => handlers_scan::confirm_risk(&mut state, params),
+            "trash.preview" => {
+                let scan = handlers_scan::required_session(&state, params)?;
+                handlers_scan::make_preview(&mut state, &scan)
+            }
+            "trash.execute" => {
+                let scan = handlers_scan::required_session(&state, params)?;
+                handlers_scan::execute_trash(&mut state, params, &scan)
+            }
+            "history.list" => handlers_stores::history_list(&state),
+            "history.delete" => handlers_stores::history_delete(&state, params),
+            "history.clear" => handlers_stores::history_clear(&state),
+            "excluded.list" => handlers_stores::list_exclusions(&state),
+            "excluded.add" => {
+                let scan = handlers_scan::required_session(&state, params)?;
+                handlers_stores::exclude_item(&mut state, params, &scan)
+            }
+            "excluded.addProject" => {
+                let scan = handlers_scan::required_session(&state, params)?;
+                handlers_stores::exclude_project(&mut state, params, &scan)
+            }
+            "excluded.restore" => {
+                let id = required_uuid(params, "id")?;
+                handlers_stores::restore_exclusions(&mut state, Some(id))
+            }
+            "excluded.restoreAll" => handlers_stores::restore_exclusions(&mut state, None),
+            "projects.list" => {
+                let scan = handlers_scan::required_session(&state, params)?;
+                handlers_stores::list_projects(params, &scan)
+            }
+            "projects.sessions" => handlers_stores::projects_sessions(&mut state, params),
+            "projects.setProtection" => handlers_stores::set_project_protection(&mut state, params),
+            "projectSpace.list" => handlers_stores::list_project_spaces(&state, params),
+            "projectSpace.setProtection" => {
+                handlers_stores::set_project_space_protection(&mut state, params)
+            }
+            "settings.get" => handlers_stores::settings_get(&state),
+            "settings.set" => handlers_stores::settings_set(&state, params),
+            "plugins.list" => {
+                if !params.is_empty() {
+                    return Err(RpcError::invalid_params());
+                }
+                Ok(handlers_plugins::plugins_list_payload(&state))
+            }
+            "plugins.setEnabled" => handlers_plugins::set_plugin_enabled(&mut state, params),
+            "plugins.reload" => {
+                if !params.is_empty() {
+                    return Err(RpcError::invalid_params());
+                }
+                handlers_plugins::reload_plugin_catalog(&mut state);
+                Ok(handlers_plugins::plugins_list_payload(&state))
+            }
+            "repoRoots.list" => {
+                if !params.is_empty() {
+                    return Err(RpcError::invalid_params());
+                }
+                handlers_stores::list_repo_roots(&state)
+            }
+            "repoRoots.validate" => handlers_stores::validate_repo_root(&state, params),
+            "repoRoots.add" => handlers_stores::add_repo_root(&state, params),
+            "repoRoots.remove" => handlers_stores::remove_repo_root(&state, params),
+            "disk.capacity" => Ok(handlers_stores::disk_capacity(&state)),
             _ => {
                 if let Some(handler) = self.extensions.get(method) {
-                    return handler(params, self.platform);
+                    return handler(params, state.platform.platform());
                 }
                 Err(RpcError::method_not_found())
             }
         }
+    }
+}
+
+impl Drop for RpcServer {
+    fn drop(&mut self) {
+        self.shutdown(true);
     }
 }
 
@@ -327,32 +380,6 @@ fn is_supported_protocol_version(version: &str) -> bool {
     match (parts.next(), parts.next(), parts.next()) {
         (Some("1"), Some(minor), None) => minor.parse::<u32>().is_ok(),
         _ => false,
-    }
-}
-
-fn reject_unknown_fields(params: &Map<String, Value>, allowed: &[&str]) -> Result<(), RpcError> {
-    if params.keys().all(|k| allowed.contains(&k.as_str())) {
-        Ok(())
-    } else {
-        Err(RpcError::invalid_params())
-    }
-}
-
-fn required_string<'a>(params: &'a Map<String, Value>, key: &str) -> Result<&'a str, RpcError> {
-    params
-        .get(key)
-        .and_then(Value::as_str)
-        .ok_or_else(RpcError::invalid_params)
-}
-
-fn optional_string<'a>(
-    params: &'a Map<String, Value>,
-    key: &str,
-) -> Result<Option<&'a str>, RpcError> {
-    match params.get(key) {
-        None => Ok(None),
-        Some(Value::String(s)) => Ok(Some(s.as_str())),
-        Some(_) => Err(RpcError::invalid_params()),
     }
 }
 

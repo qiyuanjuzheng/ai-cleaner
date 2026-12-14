@@ -147,13 +147,22 @@ pub struct SettingsPatch {
 #[derive(Debug, Clone)]
 pub struct SettingsStore {
     path: PathBuf,
+    use_legacy_macos_appearance: bool,
 }
 
 impl SettingsStore {
     pub fn new(directory: &Path) -> Self {
         Self {
             path: directory.join("settings.json"),
+            use_legacy_macos_appearance: false,
         }
+    }
+
+    /// Enables one-time migration from legacy macOS v1 UserDefaults (`com.qiyuanjuzheng.ai-cleaner`)
+    /// when `settings.json` does not exist yet (mirrors Swift `SettingsStore.installedAppearance`).
+    pub fn with_legacy_macos_appearance(mut self) -> Self {
+        self.use_legacy_macos_appearance = true;
+        self
     }
 
     pub fn path(&self) -> &Path {
@@ -161,7 +170,103 @@ impl SettingsStore {
     }
 
     pub fn load(&self) -> Result<SidecarSettings, CoreStorageError> {
-        self.load_with_legacy(|| None)
+        let use_legacy = self.use_legacy_macos_appearance;
+        self.load_with_legacy(|| {
+            if use_legacy {
+                Self::installed_macos_appearance()
+            } else {
+                None
+            }
+        })
+    }
+
+    /// Reads the legacy macOS v1 UserDefaults appearance preference, if set.
+    #[cfg(target_os = "macos")]
+    pub fn installed_macos_appearance() -> Option<AppearanceMode> {
+        use std::ffi::{c_char, c_void, CStr};
+
+        const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
+
+        #[link(name = "CoreFoundation", kind = "framework")]
+        extern "C" {
+            fn CFStringCreateWithCString(
+                alloc: *const c_void,
+                c_str: *const c_char,
+                encoding: u32,
+            ) -> *const c_void;
+            fn CFPreferencesCopyAppValue(
+                key: *const c_void,
+                application_id: *const c_void,
+            ) -> *const c_void;
+            fn CFGetTypeID(cf: *const c_void) -> usize;
+            fn CFStringGetTypeID() -> usize;
+            fn CFStringGetCString(
+                the_string: *const c_void,
+                buffer: *mut c_char,
+                buffer_size: isize,
+                encoding: u32,
+            ) -> u8;
+            fn CFRelease(cf: *const c_void);
+        }
+
+        unsafe {
+            let key = CFStringCreateWithCString(
+                std::ptr::null(),
+                c"aiCleaner.appearanceMode.v2".as_ptr(),
+                K_CF_STRING_ENCODING_UTF8,
+            );
+            let app_id = CFStringCreateWithCString(
+                std::ptr::null(),
+                c"com.qiyuanjuzheng.ai-cleaner".as_ptr(),
+                K_CF_STRING_ENCODING_UTF8,
+            );
+            if key.is_null() || app_id.is_null() {
+                if !key.is_null() {
+                    CFRelease(key);
+                }
+                if !app_id.is_null() {
+                    CFRelease(app_id);
+                }
+                return None;
+            }
+            let val = CFPreferencesCopyAppValue(key, app_id);
+            CFRelease(key);
+            CFRelease(app_id);
+            if val.is_null() {
+                return None;
+            }
+            let parsed = if CFGetTypeID(val) == CFStringGetTypeID() {
+                let mut buf = [0u8; 128];
+                let ok = CFStringGetCString(
+                    val,
+                    buf.as_mut_ptr().cast::<c_char>(),
+                    buf.len() as isize,
+                    K_CF_STRING_ENCODING_UTF8,
+                );
+                if ok != 0 {
+                    CStr::from_ptr(buf.as_ptr().cast::<c_char>())
+                        .to_str()
+                        .ok()
+                        .and_then(|s| match s {
+                            "浅色磨砂" => Some(AppearanceMode::Light),
+                            "深色极光" => Some(AppearanceMode::Dark),
+                            "跟随系统" => Some(AppearanceMode::System),
+                            _ => None,
+                        })
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            CFRelease(val);
+            parsed
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    pub fn installed_macos_appearance() -> Option<AppearanceMode> {
+        None
     }
 
     pub fn load_with_legacy(

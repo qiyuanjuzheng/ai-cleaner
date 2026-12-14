@@ -146,4 +146,4 @@ jobs:
           python3 scripts/diff-sidecars.py \
             --swift "$(swift build --show-bin-path)/aicleaner-core" \
             --rust target/debug/aicleaner-core \
-            --profile phase0
+            --profile scan

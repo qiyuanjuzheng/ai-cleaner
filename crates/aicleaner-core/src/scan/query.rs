@@ -104,12 +104,30 @@ impl ScanItemFilter {
         self
     }
 
-    pub fn apply(
+    pub fn apply<'a>(
         &self,
         items: &[CleanableItem],
         now: FileTimestamp,
-        search_index: Option<&dyn Fn(&str) -> Option<&str>>,
+        search_index: Option<&'a dyn Fn(&str) -> Option<&'a str>>,
     ) -> Vec<CleanableItem> {
+        self.apply_with_modification_date(
+            items,
+            now,
+            |item| item.is_cleanable().then_some(item.modified_at),
+            search_index,
+        )
+    }
+
+    pub fn apply_with_modification_date<'a, F>(
+        &self,
+        items: &[CleanableItem],
+        now: FileTimestamp,
+        modification_date: F,
+        search_index: Option<&'a dyn Fn(&str) -> Option<&'a str>>,
+    ) -> Vec<CleanableItem>
+    where
+        F: Fn(&CleanableItem) -> Option<FileTimestamp>,
+    {
         let search = self.search.trim().to_lowercase();
         let cutoff = self.age.cutoff_timestamp(now);
         if search.is_empty()
@@ -134,7 +152,10 @@ impl ScanItemFilter {
                     }
                 }
                 if let Some(cutoff_ts) = cutoff {
-                    if !item.is_cleanable() || item.modified_at >= cutoff_ts {
+                    let Some(mod_date) = modification_date(item) else {
+                        return false;
+                    };
+                    if mod_date >= cutoff_ts {
                         return false;
                     }
                 }

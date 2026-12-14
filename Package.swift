@@ -24,9 +24,10 @@ let targets: [Target] = [
         .define("SQLITE_OMIT_LOAD_EXTENSION"),
         .define("SQLITE_ENABLE_FTS5")
     ]),
+    .target(name: "CZstd"),
     .target(
         name: "AICleanerCore",
-        dependencies: ["CPlatformSupport", "CSQLite", .product(name: "Logging", package: "swift-log")]
+        dependencies: ["CPlatformSupport", "CSQLite", "CZstd", .product(name: "Logging", package: "swift-log")]
     ),
     .target(
         name: "AICleanerMulticaClient",

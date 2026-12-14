@@ -109,6 +109,45 @@ impl FileTimestamp {
         }
     }
 
+    pub const fn from_secs(seconds: i64) -> Self {
+        Self {
+            seconds,
+            nanoseconds: 0,
+        }
+    }
+
+    pub fn now() -> Self {
+        match std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
+            Ok(d) => Self {
+                seconds: d.as_secs() as i64,
+                nanoseconds: d.subsec_nanos() as i32,
+            },
+            Err(err) => {
+                let d = err.duration();
+                let secs = d.as_secs() as i64;
+                let nanos = d.subsec_nanos() as i32;
+                if nanos == 0 {
+                    Self {
+                        seconds: -secs,
+                        nanoseconds: 0,
+                    }
+                } else {
+                    Self {
+                        seconds: -secs - 1,
+                        nanoseconds: 1_000_000_000 - nanos,
+                    }
+                }
+            }
+        }
+    }
+
+    pub const fn adding_secs(self, delta_seconds: i64) -> Self {
+        Self {
+            seconds: self.seconds.saturating_add(delta_seconds),
+            nanoseconds: self.nanoseconds,
+        }
+    }
+
     pub fn as_secs_f64(self) -> f64 {
         self.seconds as f64 + (self.nanoseconds as f64 / 1_000_000_000.0)
     }

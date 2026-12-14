@@ -2,6 +2,7 @@ pub mod models;
 pub mod platform;
 pub mod process;
 pub mod rules;
+pub mod safety;
 pub mod utilities;
 
 /// Build-time core version string (mirrors `aicl_core_build_version()`).

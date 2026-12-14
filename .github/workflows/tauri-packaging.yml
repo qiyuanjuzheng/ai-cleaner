@@ -25,6 +25,7 @@ on:
       - Sources/AICleanerSidecar/**
       - Sources/CPlatformSupport/**
       - Sources/CSQLite/**
+      - Sources/CZstd/**
       - scripts/build-tauri-macos-assets.sh
       - scripts/smoke-packaged-sidecar.py
       - scripts/stage-windows-sidecar.py

@@ -190,6 +190,7 @@ impl PlatformSafetyPolicy {
         let keys = |path: &Path| -> Vec<String> {
             let ancestor_resolved = PlatformPath::resolve_existing_ancestors(path, Some(platform));
             let symlink_resolved = platform.resolve_symlinks(path);
+            #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
             let mut results: Vec<String> = [path.to_path_buf(), ancestor_resolved, symlink_resolved]
                 .into_iter()
                 .map(|p| PlatformPath::comparison_key(&PlatformPath::normalize_path(&p), case_insensitive))

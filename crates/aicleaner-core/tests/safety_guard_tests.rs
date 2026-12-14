@@ -1018,9 +1018,20 @@ fn repo_scan_root_validation_remaps_reasons_and_blocks_cloud_sync() {
             .map(|m| m.key.as_str()),
         Some("safety.repoRoot.homeDir")
     );
+    #[cfg(windows)]
+    let expected_documents_key = Some("safety.platform.systemOrSyncProtected");
+    #[cfg(not(windows))]
+    let expected_documents_key = Some("safety.repoRoot.topLevelUserDir");
     assert_eq!(
         guard
             .validate_repo_scan_root(&sandbox.create_dir("Documents"))
+            .localized_reason()
+            .map(|m| m.key.as_str()),
+        expected_documents_key
+    );
+    assert_eq!(
+        guard
+            .validate_repo_scan_root(&sandbox.create_dir("Library"))
             .localized_reason()
             .map(|m| m.key.as_str()),
         Some("safety.repoRoot.topLevelUserDir")

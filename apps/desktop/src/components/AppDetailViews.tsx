@@ -2,8 +2,8 @@ import { lazy, Suspense, type MutableRefObject, type ReactNode } from 'react';
 import type { AppExtensionPage, AppSelection } from '../appExtensions';
 import type { I18nContextValue } from '../i18n';
 import type { CheckupDomainId } from '../lib/checkupSummary';
-import type { ThemeKey } from '../lib/themes';
 import type { PluginRegistryEntry, RegistryFetchResponse } from '../lib/pluginHost';
+import type { ThemeKey } from '../lib/themes';
 import type { ItemPage } from '../lib/virtualRows';
 import { CoreClient } from '../rpc/client';
 import type {
@@ -55,17 +55,7 @@ const WorktreesView = lazy(() =>
   import('../views/WorktreesView').then((module) => ({ default: module.WorktreesView })),
 );
 
-export interface AppDetailViewsProps {
-  core: CoreClient;
-  t: I18nContextValue['t'];
-  viewKey: string;
-  viewportKey: string;
-  sidebarSelection: AppSelection;
-  onSelectSidebar: (next: AppSelection) => void;
-  ExtensionPage?: AppExtensionPage['Component'];
-  showSafeOverview: boolean;
-  overviewModeSwitch: ReactNode;
-  onSwitchToDetails: () => void;
+export interface AppDetailScanSlice {
   scanId: string | null;
   reportRevision: number;
   selectionRevision: number;
@@ -80,13 +70,12 @@ export interface AppDetailViewsProps {
     protectedBytes: number;
     protectedCount: number;
   };
+  showSafeOverview: boolean;
+  overviewModeSwitch: ReactNode;
   enabledSafeCategories: Set<ScanCategory>;
   isScanning: boolean;
   isCleaning: boolean;
   scanProgress: ScanProgressNotification | null;
-  platform: PlatformKind;
-  effectiveTheme: 'light' | 'dark';
-  themeKey: ThemeKey;
   filter: FilterDTO;
   searchInput: string;
   sortOrder: ItemSortOrder;
@@ -95,38 +84,7 @@ export interface AppDetailViewsProps {
   projectGroups: ProjectItemGroupDTO[] | undefined;
   totalItems: number;
   pageItems: ReadonlyMap<number, ItemPage>;
-  historyRecords: CleanupHistoryRecordDTO[];
-  excludedRecords: ExcludedItemRecordDTO[];
-  excludedStatuses: Record<string, boolean>;
-  repoRoots: RepoRootDTO[];
-  repoRootStatuses: Record<string, boolean>;
-  projectSpacesCacheRef: MutableRefObject<{
-    scanKey: string;
-    projects: ProjectSpaceSummaryDTO[];
-    filter: string;
-    search: string;
-  } | null>;
-  worktreesCacheRef: MutableRefObject<{
-    scanKey: string;
-    selectionRevision: number;
-    items: CleanableItemDTO[];
-  } | null>;
-  inventoryData: InventoryListResponse | null;
-  inventoryIsCached: boolean;
-  loadingInventory: boolean;
-  inventoryError: string | null;
-  inventoryClientDisplayNames: Record<string, string>;
-  projectSpaceClientDisplayNames: Record<string, string>;
-  devCacheSnapshot: DevCacheSnapshotDTO | null;
-  loadingDevCache: boolean;
-  devCacheError: string | null;
-  plugins: InstalledPluginDTO[];
-  builtInClients: BuiltInClientPackDTO[];
-  loadingPlugins: boolean;
-  registryResponse: RegistryFetchResponse | null;
-  loadingRegistry: boolean;
-  registryError: unknown;
-  busyPluginId: string | null;
+  onSwitchToDetails: () => void;
   onToggleSafeCategory: (category: ScanCategory) => void;
   onStartSafeClean: () => void;
   onInspectBucket: (category: ScanCategory) => void;
@@ -154,8 +112,24 @@ export interface AppDetailViewsProps {
   onExcludeItem: (item: CleanableItemDTO) => void;
   onRevealItem: (item: CleanableItemDTO) => void;
   onRevealWorkspace: (workspacePath: string) => void;
-  onCopyPath: (text: string) => void;
   onInspectFullTitle: (item: CleanableItemDTO) => void;
+}
+
+export interface AppDetailWorkspaceSlice {
+  repoRoots: RepoRootDTO[];
+  repoRootStatuses: Record<string, boolean>;
+  projectSpaceClientDisplayNames: Record<string, string>;
+  projectSpacesCacheRef: MutableRefObject<{
+    scanKey: string;
+    projects: ProjectSpaceSummaryDTO[];
+    filter: string;
+    search: string;
+  } | null>;
+  worktreesCacheRef: MutableRefObject<{
+    scanKey: string;
+    selectionRevision: number;
+    items: CleanableItemDTO[];
+  } | null>;
   onOpenAllWorktrees: () => void;
   onToggleProjectSpaceItem: (item: CleanableItemDTO, projectId: string) => Promise<void>;
   onToggleProjectSpaceSessions: (sessions: CleanableItemDTO[], selectAll: boolean) => Promise<void>;
@@ -163,91 +137,108 @@ export interface AppDetailViewsProps {
   onAddRepoRoot: (path: string) => Promise<void>;
   onRemoveRepoRoot: (id: string) => Promise<void>;
   onToggleWorktreeItem: (item: CleanableItemDTO) => void;
-  onDeleteHistoryRecord: (id: string) => Promise<void>;
-  onClearHistory: () => Promise<void>;
-  onRestoreExcluded: (id: string) => Promise<void>;
-  onRestoreAllExcluded: () => Promise<void>;
-  onRevealExcluded: (rec: ExcludedItemRecordDTO) => void;
-  onRefreshInventory: () => void;
-  onRevealInventoryItem: (entryId: string) => void;
-  onNotify: (message: string) => void;
-  onPreviewInventoryCleanup: (entryIds: string[]) => Promise<InventoryPreviewResponse | null>;
-  onExecuteInventoryCleanup: (token: string) => Promise<InventoryExecuteResponse | null>;
-  onRescanDevCache: () => void;
-  onPreviewDevCache: (snapshotID: string, itemIDs: string[]) => Promise<DevCachePreviewResultDTO | null>;
-  onExecuteDevCache: (snapshotID: string, itemIDs: string[]) => Promise<DevCacheExecuteResultDTO | null>;
-  onRevealDevCachePath: (snapshotID: string, itemID: string) => Promise<void>;
-  onAddDevCacheRepoRoot: () => Promise<void>;
-  onAddDevCacheRepoRootPath: (path: string) => Promise<void>;
-  onRemoveDevCacheRepoRoot: (id: string) => Promise<void>;
-  onTogglePluginEnabled: (id: string, enabled: boolean) => Promise<void>;
+}
+
+export interface AppDetailHistorySlice {
+  records: CleanupHistoryRecordDTO[];
+  onDeleteRecord: (id: string) => Promise<void>;
+  onClearAll: () => Promise<void>;
+}
+
+export interface AppDetailExcludedSlice {
+  records: ExcludedItemRecordDTO[];
+  statuses: Record<string, boolean>;
+  onRestore: (id: string) => Promise<void>;
+  onRestoreAll: () => Promise<void>;
+  onReveal: (rec: ExcludedItemRecordDTO) => void;
+}
+
+export interface AppDetailInventorySlice {
+  data: InventoryListResponse | null;
+  isCached: boolean;
+  loading: boolean;
+  error: string | null;
+  clientDisplayNames: Record<string, string>;
+  onRefresh: () => void;
+  onReveal: (entryId: string) => void;
+  onPreviewCleanup: (entryIds: string[]) => Promise<InventoryPreviewResponse | null>;
+  onExecuteCleanup: (token: string) => Promise<InventoryExecuteResponse | null>;
+}
+
+export interface AppDetailDevCacheSlice {
+  snapshot: DevCacheSnapshotDTO | null;
+  loading: boolean;
+  error: string | null;
+  onRescan: () => void;
+  onPreview: (snapshotID: string, itemIDs: string[]) => Promise<DevCachePreviewResultDTO | null>;
+  onExecute: (snapshotID: string, itemIDs: string[]) => Promise<DevCacheExecuteResultDTO | null>;
+  onRevealPath: (snapshotID: string, itemID: string) => Promise<void>;
+  onAddRepoRoot: () => Promise<void>;
+  onAddRepoRootPath: (path: string) => Promise<void>;
+  onRemoveRepoRoot: (id: string) => Promise<void>;
+}
+
+export interface AppDetailPluginsSlice {
+  plugins: InstalledPluginDTO[];
+  builtInClients: BuiltInClientPackDTO[];
+  loadingPlugins: boolean;
+  registryResponse: RegistryFetchResponse | null;
+  loadingRegistry: boolean;
+  registryError: unknown;
+  busyPluginId: string | null;
+  onToggleEnabled: (id: string, enabled: boolean) => Promise<void>;
   onReloadPlugins: () => Promise<void>;
   onRefreshRegistry: (force: boolean) => Promise<void>;
   onInstallFromRegistry: (entry: PluginRegistryEntry) => Promise<void>;
-  onImportLocalPlugin: (mode: 'directory' | 'file') => Promise<boolean | void>;
+  onImportLocal: (mode: 'directory' | 'file') => Promise<boolean | void>;
   onRemovePlugin: (pluginId: string) => Promise<void>;
-  onCoreError: (err: unknown) => void;
 }
 
-export function AppDetailViews(props: AppDetailViewsProps) {
-  const {
-    core,
-    t,
-    viewKey,
-    viewportKey,
-    sidebarSelection,
-    onSelectSidebar,
-    ExtensionPage,
-    showSafeOverview,
-    overviewModeSwitch,
-    onSwitchToDetails,
-    scanId,
-    reportRevision,
-    selectionRevision,
-    reportSummary,
-    clients,
-    activeClient,
-    scopeStats,
-    enabledSafeCategories,
-    isScanning,
-    isCleaning,
-    scanProgress,
-    platform,
-    effectiveTheme,
-    themeKey,
-    filter,
-    searchInput,
-    sortOrder,
-    groupsSessionsByProject,
-    groups,
-    projectGroups,
-    totalItems,
-    pageItems,
-    historyRecords,
-    excludedRecords,
-    excludedStatuses,
-    repoRoots,
-    repoRootStatuses,
-    projectSpacesCacheRef,
-    worktreesCacheRef,
-    inventoryData,
-    inventoryIsCached,
-    loadingInventory,
-    inventoryError,
-    inventoryClientDisplayNames,
-    projectSpaceClientDisplayNames,
-    devCacheSnapshot,
-    loadingDevCache,
-    devCacheError,
-    plugins,
-    builtInClients,
-    loadingPlugins,
-    registryResponse,
-    loadingRegistry,
-    registryError,
-    busyPluginId,
-  } = props;
+export interface AppDetailViewsProps {
+  core: CoreClient;
+  t: I18nContextValue['t'];
+  viewKey: string;
+  viewportKey: string;
+  sidebarSelection: AppSelection;
+  onSelectSidebar: (next: AppSelection) => void;
+  ExtensionPage?: AppExtensionPage['Component'];
+  platform: PlatformKind;
+  effectiveTheme: 'light' | 'dark';
+  themeKey: ThemeKey;
+  onCopyPath: (text: string) => void;
+  onNotify: (message: string) => void;
+  onCoreError: (err: unknown) => void;
+  scan: AppDetailScanSlice;
+  workspace: AppDetailWorkspaceSlice;
+  history: AppDetailHistorySlice;
+  excluded: AppDetailExcludedSlice;
+  inventory: AppDetailInventorySlice;
+  devCache: AppDetailDevCacheSlice;
+  plugins: AppDetailPluginsSlice;
+}
 
+export function AppDetailViews({
+  core,
+  t,
+  viewKey,
+  viewportKey,
+  sidebarSelection,
+  onSelectSidebar,
+  ExtensionPage,
+  platform,
+  effectiveTheme,
+  themeKey,
+  onCopyPath,
+  onNotify,
+  onCoreError,
+  scan,
+  workspace,
+  history,
+  excluded,
+  inventory,
+  devCache,
+  plugins,
+}: AppDetailViewsProps) {
   return (
     <Suspense
       fallback={
@@ -258,79 +249,79 @@ export function AppDetailViews(props: AppDetailViewsProps) {
     >
       <div key={viewKey} className="detail-view motion-view-enter" data-view={sidebarSelection.kind} data-testid="detail-view">
         {ExtensionPage && <ExtensionPage core={core} platform={platform} />}
-        {showSafeOverview && reportSummary && (
+        {scan.showSafeOverview && scan.reportSummary && (
           <SafeCleanView
-            reportSummary={reportSummary}
-            clients={clients}
-            enabledCategories={enabledSafeCategories}
-            isScanning={isScanning}
-            isCleaning={isCleaning}
+            reportSummary={scan.reportSummary}
+            clients={scan.clients}
+            enabledCategories={scan.enabledSafeCategories}
+            isScanning={scan.isScanning}
+            isCleaning={scan.isCleaning}
             platform={platform}
             effectiveTheme={effectiveTheme}
-            onToggleCategory={props.onToggleSafeCategory}
-            onStartSafeClean={props.onStartSafeClean}
-            onInspectBucket={props.onInspectBucket}
-            onInspectReviewSuggested={props.onInspectReviewSuggested}
-            onSwitchToDetails={onSwitchToDetails}
-            onRescan={props.onStartScan}
-            devCacheSnapshot={devCacheSnapshot}
-            loadingDevCache={loadingDevCache}
-            devCacheError={devCacheError}
-            inventorySnapshot={inventoryData}
-            loadingInventory={loadingInventory}
-            inventoryError={inventoryError}
-            onOpenCheckupDomain={props.onOpenCheckupDomain}
-            onRetryCheckupDomain={props.onRetryCheckupDomain}
+            onToggleCategory={scan.onToggleSafeCategory}
+            onStartSafeClean={scan.onStartSafeClean}
+            onInspectBucket={scan.onInspectBucket}
+            onInspectReviewSuggested={scan.onInspectReviewSuggested}
+            onSwitchToDetails={scan.onSwitchToDetails}
+            onRescan={scan.onStartScan}
+            devCacheSnapshot={devCache.snapshot}
+            loadingDevCache={devCache.loading}
+            devCacheError={devCache.error}
+            inventorySnapshot={inventory.data}
+            loadingInventory={inventory.loading}
+            inventoryError={inventory.error}
+            onOpenCheckupDomain={scan.onOpenCheckupDomain}
+            onRetryCheckupDomain={scan.onRetryCheckupDomain}
           />
         )}
-        {(sidebarSelection.kind === 'allClients' || sidebarSelection.kind === 'client') && !showSafeOverview && (
+        {(sidebarSelection.kind === 'allClients' || sidebarSelection.kind === 'client') && !scan.showSafeOverview && (
           <ItemListView
             visible
             selection={sidebarSelection}
-            reportSummary={reportSummary}
-            activeClient={activeClient}
-            scopeStats={scopeStats}
-            isScanning={isScanning}
-            isCleaning={isCleaning}
-            scanProgress={scanProgress}
-            excludedCount={excludedRecords.length}
-            filter={filter}
-            searchInput={searchInput}
-            sortOrder={sortOrder}
-            groupsSessionsByProject={groupsSessionsByProject}
-            groups={groups}
-            projectGroups={projectGroups}
-            total={totalItems}
-            pageItems={pageItems}
-            selectionRevision={selectionRevision}
+            reportSummary={scan.reportSummary}
+            activeClient={scan.activeClient}
+            scopeStats={scan.scopeStats}
+            isScanning={scan.isScanning}
+            isCleaning={scan.isCleaning}
+            scanProgress={scan.scanProgress}
+            excludedCount={excluded.records.length}
+            filter={scan.filter}
+            searchInput={scan.searchInput}
+            sortOrder={scan.sortOrder}
+            groupsSessionsByProject={scan.groupsSessionsByProject}
+            groups={scan.groups}
+            projectGroups={scan.projectGroups}
+            total={scan.totalItems}
+            pageItems={scan.pageItems}
+            selectionRevision={scan.selectionRevision}
             platform={platform}
             effectiveTheme={effectiveTheme}
             themeKey={themeKey}
             viewportKey={viewportKey}
-            overviewModeSwitch={overviewModeSwitch}
-            onStartScan={props.onStartScan}
-            onCancelScan={props.onCancelScan}
-            onOpenExcluded={props.onOpenExcluded}
-            onOpenClientProjects={props.onOpenClientProjects}
-            onRequestUninstall={props.onRequestUninstall}
-            onSelectRecommendedInScope={props.onSelectRecommendedInScope}
-            onSelectAllVisible={props.onSelectAllVisible}
-            onInvertVisible={props.onInvertVisible}
-            onChangeFilter={props.onChangeFilter}
-            onChangeSearchInput={props.onChangeSearchInput}
-            onChangeSortOrder={props.onChangeSortOrder}
-            onChangeGroupsSessionsByProject={props.onChangeGroupsSessionsByProject}
-            onResetFilters={props.onResetFilters}
-            onRequestPage={props.onRequestPage}
-            onToggleItem={props.onToggleItem}
-            onToggleSection={props.onToggleSection}
-            onToggleProjectGroup={props.onToggleProjectGroup}
-            onExcludeProjectGroup={props.onExcludeProjectGroup}
-            onExcludeItem={props.onExcludeItem}
-            onRevealItem={props.onRevealItem}
-            onRevealWorkspace={props.onRevealWorkspace}
-            onCopyPath={props.onCopyPath}
-            onInspectFullTitle={props.onInspectFullTitle}
+            overviewModeSwitch={scan.overviewModeSwitch}
+            onStartScan={scan.onStartScan}
+            onCancelScan={scan.onCancelScan}
+            onOpenExcluded={scan.onOpenExcluded}
+            onOpenClientProjects={scan.onOpenClientProjects}
+            onRequestUninstall={scan.onRequestUninstall}
+            onSelectRecommendedInScope={scan.onSelectRecommendedInScope}
+            onSelectAllVisible={scan.onSelectAllVisible}
+            onInvertVisible={scan.onInvertVisible}
+            onChangeFilter={scan.onChangeFilter}
+            onChangeSearchInput={scan.onChangeSearchInput}
+            onChangeSortOrder={scan.onChangeSortOrder}
+            onChangeGroupsSessionsByProject={scan.onChangeGroupsSessionsByProject}
+            onResetFilters={scan.onResetFilters}
+            onRequestPage={scan.onRequestPage}
+            onToggleItem={scan.onToggleItem}
+            onToggleSection={scan.onToggleSection}
+            onToggleProjectGroup={scan.onToggleProjectGroup}
+            onExcludeProjectGroup={scan.onExcludeProjectGroup}
+            onExcludeItem={scan.onExcludeItem}
+            onRevealItem={scan.onRevealItem}
+            onRevealWorkspace={scan.onRevealWorkspace}
+            onCopyPath={onCopyPath}
+            onInspectFullTitle={scan.onInspectFullTitle}
           />
         )}
 
@@ -338,30 +329,30 @@ export function AppDetailViews(props: AppDetailViewsProps) {
           <ProjectSpaceView
             visible
             core={core}
-            scanId={scanId}
-            reportRevision={reportRevision}
-            selectionRevision={selectionRevision}
-            isScanning={isScanning}
-            isCleaning={isCleaning}
+            scanId={scan.scanId}
+            reportRevision={scan.reportRevision}
+            selectionRevision={scan.selectionRevision}
+            isScanning={scan.isScanning}
+            isCleaning={scan.isCleaning}
             platform={platform}
             effectiveTheme={effectiveTheme}
             initialClientId={sidebarSelection.clientId ?? null}
-            clientDisplayNames={projectSpaceClientDisplayNames}
+            clientDisplayNames={workspace.projectSpaceClientDisplayNames}
             onClientFilterChange={(nextClientId) => {
               if (!nextClientId && sidebarSelection.clientId) {
                 onSelectSidebar({ kind: 'projectSpace' });
               }
             }}
-            cacheRef={projectSpacesCacheRef}
-            onOpenAllWorktrees={props.onOpenAllWorktrees}
-            onStartScan={props.onStartScan}
-            onToggleItem={props.onToggleProjectSpaceItem}
-            onToggleSessionBatch={props.onToggleProjectSpaceSessions}
-            onToggleProtection={props.onToggleProjectSpaceProtection}
-            onInspectFullTitle={props.onInspectFullTitle}
-            onRevealItem={props.onRevealItem}
-            onScanNotFound={props.onCoreError}
-            onError={props.onCoreError}
+            cacheRef={workspace.projectSpacesCacheRef}
+            onOpenAllWorktrees={workspace.onOpenAllWorktrees}
+            onStartScan={scan.onStartScan}
+            onToggleItem={workspace.onToggleProjectSpaceItem}
+            onToggleSessionBatch={workspace.onToggleProjectSpaceSessions}
+            onToggleProtection={workspace.onToggleProjectSpaceProtection}
+            onInspectFullTitle={scan.onInspectFullTitle}
+            onRevealItem={scan.onRevealItem}
+            onScanNotFound={onCoreError}
+            onError={onCoreError}
           />
         )}
 
@@ -369,86 +360,86 @@ export function AppDetailViews(props: AppDetailViewsProps) {
           <WorktreesView
             visible
             core={core}
-            scanId={scanId}
-            reportRevision={reportRevision}
-            selectionRevision={selectionRevision}
-            isScanning={isScanning}
-            isCleaning={isCleaning}
+            scanId={scan.scanId}
+            reportRevision={scan.reportRevision}
+            selectionRevision={scan.selectionRevision}
+            isScanning={scan.isScanning}
+            isCleaning={scan.isCleaning}
             platform={platform}
             effectiveTheme={effectiveTheme}
-            cacheRef={worktreesCacheRef}
-            repoRoots={repoRoots}
-            repoRootStatuses={repoRootStatuses}
-            onAddRepoRoot={props.onAddRepoRoot}
-            onRemoveRepoRoot={props.onRemoveRepoRoot}
+            cacheRef={workspace.worktreesCacheRef}
+            repoRoots={workspace.repoRoots}
+            repoRootStatuses={workspace.repoRootStatuses}
+            onAddRepoRoot={workspace.onAddRepoRoot}
+            onRemoveRepoRoot={workspace.onRemoveRepoRoot}
             onPickDirectory={(title) => core.transport.pickDirectory(title)}
-            onToggleItem={props.onToggleWorktreeItem}
-            onRevealItem={props.onRevealItem}
-            onStartScan={props.onStartScan}
+            onToggleItem={workspace.onToggleWorktreeItem}
+            onRevealItem={scan.onRevealItem}
+            onStartScan={scan.onStartScan}
             onBackToProjectSpace={() => onSelectSidebar({ kind: 'projectSpace' })}
-            onScanNotFound={props.onCoreError}
-            onError={props.onCoreError}
+            onScanNotFound={onCoreError}
+            onError={onCoreError}
           />
         )}
 
         {sidebarSelection.kind === 'history' && (
           <CleanupHistoryView
             visible
-            records={historyRecords}
+            records={history.records}
             platform={platform}
             effectiveTheme={effectiveTheme}
-            onDeleteRecord={props.onDeleteHistoryRecord}
-            onClearAll={props.onClearHistory}
+            onDeleteRecord={history.onDeleteRecord}
+            onClearAll={history.onClearAll}
           />
         )}
 
         {sidebarSelection.kind === 'excluded' && (
           <ExcludedItemsView
             visible
-            records={excludedRecords}
-            statuses={excludedStatuses}
+            records={excluded.records}
+            statuses={excluded.statuses}
             platform={platform}
             effectiveTheme={effectiveTheme}
-            onRestore={props.onRestoreExcluded}
-            onRestoreAll={props.onRestoreAllExcluded}
-            onReveal={props.onRevealExcluded}
-            onCopyPath={props.onCopyPath}
+            onRestore={excluded.onRestore}
+            onRestoreAll={excluded.onRestoreAll}
+            onReveal={excluded.onReveal}
+            onCopyPath={onCopyPath}
           />
         )}
 
         {sidebarSelection.kind === 'inventory' && (
           <InventoryView
             visible
-            data={inventoryData}
-            loading={loadingInventory}
-            isCached={inventoryIsCached}
+            data={inventory.data}
+            loading={inventory.loading}
+            isCached={inventory.isCached}
             platform={platform}
             effectiveTheme={effectiveTheme}
-            clientDisplayNames={inventoryClientDisplayNames}
-            onRefresh={props.onRefreshInventory}
-            onReveal={props.onRevealInventoryItem}
-            onCopyPath={props.onCopyPath}
-            onNotify={props.onNotify}
-            onPreviewCleanup={props.onPreviewInventoryCleanup}
-            onExecuteCleanup={props.onExecuteInventoryCleanup}
+            clientDisplayNames={inventory.clientDisplayNames}
+            onRefresh={inventory.onRefresh}
+            onReveal={inventory.onReveal}
+            onCopyPath={onCopyPath}
+            onNotify={onNotify}
+            onPreviewCleanup={inventory.onPreviewCleanup}
+            onExecuteCleanup={inventory.onExecuteCleanup}
           />
         )}
 
         {sidebarSelection.kind === 'devCache' && (
           <DevCacheView
-            snapshot={devCacheSnapshot}
-            loading={loadingDevCache}
-            error={devCacheError}
+            snapshot={devCache.snapshot}
+            loading={devCache.loading}
+            error={devCache.error}
             platform={platform}
-            onRescan={props.onRescanDevCache}
-            onPreview={props.onPreviewDevCache}
-            onExecute={props.onExecuteDevCache}
-            onRevealPath={props.onRevealDevCachePath}
-            onAddRepoRoot={props.onAddDevCacheRepoRoot}
-            repoRoots={repoRoots}
-            repoRootStatuses={repoRootStatuses}
-            onAddRepoRootPath={props.onAddDevCacheRepoRootPath}
-            onRemoveRepoRoot={props.onRemoveDevCacheRepoRoot}
+            onRescan={devCache.onRescan}
+            onPreview={devCache.onPreview}
+            onExecute={devCache.onExecute}
+            onRevealPath={devCache.onRevealPath}
+            onAddRepoRoot={devCache.onAddRepoRoot}
+            repoRoots={workspace.repoRoots}
+            repoRootStatuses={workspace.repoRootStatuses}
+            onAddRepoRootPath={devCache.onAddRepoRootPath}
+            onRemoveRepoRoot={devCache.onRemoveRepoRoot}
             onPickDirectory={(title) => core.transport.pickDirectory(title)}
           />
         )}
@@ -458,20 +449,20 @@ export function AppDetailViews(props: AppDetailViewsProps) {
             visible
             effectiveTheme={effectiveTheme}
             hostPlatform={platform}
-            plugins={plugins}
-            builtInClients={builtInClients}
-            loadingPlugins={loadingPlugins}
-            registryResponse={registryResponse}
-            loadingRegistry={loadingRegistry}
-            registryError={registryError}
-            busyPluginId={busyPluginId}
-            onToggleEnabled={props.onTogglePluginEnabled}
-            onReloadPlugins={props.onReloadPlugins}
-            onRefreshRegistry={props.onRefreshRegistry}
-            onInstallFromRegistry={props.onInstallFromRegistry}
-            onImportLocal={props.onImportLocalPlugin}
-            onRemovePlugin={props.onRemovePlugin}
-            onRequestRescan={props.onStartScan}
+            plugins={plugins.plugins}
+            builtInClients={plugins.builtInClients}
+            loadingPlugins={plugins.loadingPlugins}
+            registryResponse={plugins.registryResponse}
+            loadingRegistry={plugins.loadingRegistry}
+            registryError={plugins.registryError}
+            busyPluginId={plugins.busyPluginId}
+            onToggleEnabled={plugins.onToggleEnabled}
+            onReloadPlugins={plugins.onReloadPlugins}
+            onRefreshRegistry={plugins.onRefreshRegistry}
+            onInstallFromRegistry={plugins.onInstallFromRegistry}
+            onImportLocal={plugins.onImportLocal}
+            onRemovePlugin={plugins.onRemovePlugin}
+            onRequestRescan={scan.onStartScan}
           />
         )}
       </div>

@@ -409,10 +409,10 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
     platform,
     t,
     onStartScan: handleStartScan,
-    onRefreshDevCache: () => devCaches.loadDevCaches(true),
-    onRefreshInventory: () => inventory.refreshInventory(),
+    loadDevCaches: devCaches.loadDevCaches,
+    refreshInventory: inventory.refreshInventory,
     onReloadPlugins: pluginsManager.handleReloadPlugins,
-    onCheckUpdates: () => updater.handleCheckUpdates(),
+    handleCheckUpdates: updater.handleCheckUpdates,
     onApplySelectionOp: cleanup.handleApplySelectionOp,
   });
 
@@ -571,6 +571,12 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
 
   const ThemeDecoration = themeDefinitionForKey(theme.resolved.key)?.decoration;
 
+  const { setFilter, setSearchInput } = pagination;
+  const { refreshExcluded, refreshHistory } = persisted;
+  const { loadInventory, refreshInventory } = inventory;
+  const { loadDevCaches } = devCaches;
+  const { refreshPlugins, handleRefreshRegistry } = pluginsManager;
+
   const handleSelectSidebar = useCallback(
     (next: AppSelection) => {
       const scopeChanged =
@@ -579,21 +585,32 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
           next.kind === 'client' &&
           sidebarSelection.clientId !== next.clientId);
       if (scopeChanged && (next.kind === 'client' || next.kind === 'allClients')) {
-        pagination.setFilter({ age: 'all' });
-        pagination.setSearchInput('');
+        setFilter({ age: 'all' });
+        setSearchInput('');
       }
       setSidebarSelection(next);
       if (next.kind === 'worktrees' || next.kind === 'devCache') void refreshRepoRoots(true);
-      if (next.kind === 'excluded') void persisted.refreshExcluded();
-      if (next.kind === 'history') void persisted.refreshHistory();
-      if (next.kind === 'inventory') inventory.loadInventory();
-      if (next.kind === 'devCache') void devCaches.loadDevCaches(false);
+      if (next.kind === 'excluded') void refreshExcluded();
+      if (next.kind === 'history') void refreshHistory();
+      if (next.kind === 'inventory') loadInventory();
+      if (next.kind === 'devCache') void loadDevCaches(false);
       if (next.kind === 'plugins') {
-        void pluginsManager.refreshPlugins();
-        void pluginsManager.handleRefreshRegistry(false);
+        void refreshPlugins();
+        void handleRefreshRegistry(false);
       }
     },
-    [devCaches, inventory, pagination, persisted, pluginsManager, refreshRepoRoots, sidebarSelection],
+    [
+      handleRefreshRegistry,
+      loadDevCaches,
+      loadInventory,
+      refreshExcluded,
+      refreshHistory,
+      refreshPlugins,
+      refreshRepoRoots,
+      setFilter,
+      setSearchInput,
+      sidebarSelection,
+    ],
   );
 
   const handleOpenCheckupDomain = useCallback(
@@ -601,24 +618,24 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
       if (domain === 'devCache') {
         setSidebarSelection({ kind: 'devCache' });
         void refreshRepoRoots(true);
-        void devCaches.loadDevCaches(false);
+        void loadDevCaches(false);
       } else if (domain === 'inventory') {
         setSidebarSelection({ kind: 'inventory' });
-        inventory.loadInventory();
+        loadInventory();
       } else {
         setSidebarSelection({ kind: 'projectSpace' });
       }
     },
-    [devCaches, inventory, refreshRepoRoots],
+    [loadDevCaches, loadInventory, refreshRepoRoots],
   );
 
   const handleRetryCheckupDomain = useCallback(
     (domain: CheckupDomainId) => {
-      if (domain === 'devCache') void devCaches.loadDevCaches(true);
-      else if (domain === 'inventory') void inventory.refreshInventory({ silent: true });
+      if (domain === 'devCache') void loadDevCaches(true);
+      else if (domain === 'inventory') void refreshInventory({ silent: true });
       else void handleStartScan();
     },
-    [devCaches, handleStartScan, inventory],
+    [handleStartScan, loadDevCaches, refreshInventory],
   );
 
   return (
@@ -684,120 +701,134 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
             sidebarSelection={sidebarSelection}
             onSelectSidebar={setSidebarSelection}
             ExtensionPage={ExtensionPage}
-            showSafeOverview={showSafeOverview}
-            overviewModeSwitch={overviewModeSwitch}
-            onSwitchToDetails={() => setOverviewMode('details')}
-            scanId={scanId}
-            reportRevision={reportRevision}
-            selectionRevision={selectionSummary.selectionRevision}
-            reportSummary={reportSummary}
-            clients={clients}
-            activeClient={activeClient}
-            scopeStats={scopeStats}
-            enabledSafeCategories={cleanup.enabledSafeCategories}
-            isScanning={isScanning}
-            isCleaning={isCleaning}
-            scanProgress={scanProgress}
             platform={platform}
             effectiveTheme={effectiveTheme}
             themeKey={theme.resolved.key}
-            filter={pagination.filter}
-            searchInput={pagination.searchInput}
-            sortOrder={pagination.sortOrder}
-            groupsSessionsByProject={pagination.groupsSessionsByProject}
-            groups={pagination.groups}
-            projectGroups={pagination.projectGroups}
-            totalItems={pagination.totalItems}
-            pageItems={pagination.pageItems}
-            historyRecords={persisted.historyRecords}
-            excludedRecords={persisted.excludedRecords}
-            excludedStatuses={persisted.excludedStatuses}
-            repoRoots={repoRoots}
-            repoRootStatuses={repoRootStatuses}
-            projectSpacesCacheRef={projectSpacesCacheRef}
-            worktreesCacheRef={worktreesCacheRef}
-            inventoryData={inventory.data}
-            inventoryIsCached={inventory.isCached}
-            loadingInventory={inventory.isLoading}
-            inventoryError={inventory.error}
-            inventoryClientDisplayNames={inventoryClientDisplayNames}
-            projectSpaceClientDisplayNames={projectSpaceClientDisplayNames}
-            devCacheSnapshot={devCaches.devCacheSnapshot}
-            loadingDevCache={devCaches.loadingDevCache}
-            devCacheError={devCaches.devCacheError}
-            plugins={pluginsManager.plugins}
-            builtInClients={pluginsManager.builtInClients}
-            loadingPlugins={pluginsManager.loadingPlugins}
-            registryResponse={pluginsManager.registryResponse}
-            loadingRegistry={pluginsManager.loadingRegistry}
-            registryError={pluginsManager.registryError}
-            busyPluginId={pluginsManager.busyPluginId}
-            onToggleSafeCategory={cleanup.handleToggleSafeCategory}
-            onStartSafeClean={() => void cleanup.handleStartSafeClean()}
-            onInspectBucket={cleanup.handleInspectBucket}
-            onInspectReviewSuggested={cleanup.handleInspectReviewSuggested}
-            onStartScan={() => void handleStartScan()}
-            onCancelScan={() => void handleCancelScan()}
-            onOpenCheckupDomain={handleOpenCheckupDomain}
-            onRetryCheckupDomain={handleRetryCheckupDomain}
-            onOpenExcluded={() => {
-              setSidebarSelection({ kind: 'excluded' });
-              void persisted.refreshExcluded();
-            }}
-            onOpenClientProjects={(clientId) => setSidebarSelection({ kind: 'projectSpace', clientId })}
-            onRequestUninstall={(client) => setUninstallTargetClient(client)}
-            onSelectRecommendedInScope={() => void cleanup.handleApplySelectionOp('selectRecommendedInScope')}
-            onSelectAllVisible={() => void cleanup.handleApplySelectionOp('selectAllVisible')}
-            onInvertVisible={() => void cleanup.handleApplySelectionOp('invertVisible')}
-            onChangeFilter={(patch) => pagination.setFilter((prev) => ({ ...prev, ...patch }))}
-            onChangeSearchInput={pagination.setSearchInput}
-            onChangeSortOrder={pagination.setSortOrder}
-            onChangeGroupsSessionsByProject={pagination.setGroupsSessionsByProject}
-            onResetFilters={pagination.resetFilters}
-            onRequestPage={pagination.handleRequestPage}
-            onToggleItem={cleanup.handleToggleItem}
-            onToggleSection={(rec) => void cleanup.handleApplySelectionOp('toggleSection', rec)}
-            onToggleProjectGroup={(projectId) => void cleanup.handleToggleProjectGroup(projectId)}
-            onExcludeProjectGroup={sidebarSelection.kind === 'client' ? persisted.handleExcludeProjectGroup : undefined}
-            onExcludeItem={persisted.handleExcludeItem}
-            onRevealItem={handleRevealItem}
-            onRevealWorkspace={handleRevealWorkspace}
             onCopyPath={handleCopyText}
-            onInspectFullTitle={(item) => void handleInspectFullTitle(item)}
-            onOpenAllWorktrees={() => {
-              setSidebarSelection({ kind: 'worktrees' });
-              void refreshRepoRoots(true);
-            }}
-            onToggleProjectSpaceItem={cleanup.handleToggleProjectSpaceItem}
-            onToggleProjectSpaceSessions={cleanup.handleToggleProjectSpaceSessions}
-            onToggleProjectSpaceProtection={cleanup.handleToggleProjectSpaceProtection}
-            onAddRepoRoot={handleAddRepoRoot}
-            onRemoveRepoRoot={handleRemoveRepoRoot}
-            onToggleWorktreeItem={(item) => void cleanup.handleToggleWorktreeItem(item)}
-            onDeleteHistoryRecord={persisted.handleDeleteHistoryRecord}
-            onClearHistory={persisted.handleClearHistory}
-            onRestoreExcluded={persisted.handleRestoreExcluded}
-            onRestoreAllExcluded={persisted.handleRestoreAllExcluded}
-            onRevealExcluded={persisted.handleRevealExcluded}
-            onRefreshInventory={() => void inventory.refreshInventory()}
-            onRevealInventoryItem={(entryId) => void persisted.handleRevealInventoryItem(entryId)}
             onNotify={(message) => showToast(message, 4500)}
-            onPreviewInventoryCleanup={persisted.handlePreviewInventoryCleanup}
-            onExecuteInventoryCleanup={persisted.handleExecuteInventoryCleanup}
-            onRescanDevCache={() => void devCaches.loadDevCaches(true)}
-            onPreviewDevCache={devCaches.handlePreviewDevCache}
-            onExecuteDevCache={devCaches.handleExecuteDevCache}
-            onRevealDevCachePath={devCaches.handleRevealDevCachePath}
-            onAddDevCacheRepoRoot={devCaches.handleAddDevCacheRepoRoot}
-            onAddDevCacheRepoRootPath={devCaches.handleAddDevCacheRepoRootPath}
-            onRemoveDevCacheRepoRoot={devCaches.handleRemoveDevCacheRepoRoot}
-            onTogglePluginEnabled={pluginsManager.handleTogglePluginEnabled}
-            onReloadPlugins={pluginsManager.handleReloadPlugins}
-            onRefreshRegistry={pluginsManager.handleRefreshRegistry}
-            onInstallFromRegistry={pluginsManager.handleInstallFromRegistry}
-            onImportLocalPlugin={pluginsManager.handleImportLocalPlugin}
-            onRemovePlugin={pluginsManager.handleRemovePlugin}
             onCoreError={handleCoreError}
+            scan={{
+              scanId,
+              reportRevision,
+              selectionRevision: selectionSummary.selectionRevision,
+              reportSummary,
+              clients,
+              activeClient,
+              scopeStats,
+              showSafeOverview,
+              overviewModeSwitch,
+              enabledSafeCategories: cleanup.enabledSafeCategories,
+              isScanning,
+              isCleaning,
+              scanProgress,
+              filter: pagination.filter,
+              searchInput: pagination.searchInput,
+              sortOrder: pagination.sortOrder,
+              groupsSessionsByProject: pagination.groupsSessionsByProject,
+              groups: pagination.groups,
+              projectGroups: pagination.projectGroups,
+              totalItems: pagination.totalItems,
+              pageItems: pagination.pageItems,
+              onSwitchToDetails: () => setOverviewMode('details'),
+              onToggleSafeCategory: cleanup.handleToggleSafeCategory,
+              onStartSafeClean: () => void cleanup.handleStartSafeClean(),
+              onInspectBucket: cleanup.handleInspectBucket,
+              onInspectReviewSuggested: cleanup.handleInspectReviewSuggested,
+              onStartScan: () => void handleStartScan(),
+              onCancelScan: () => void handleCancelScan(),
+              onOpenCheckupDomain: handleOpenCheckupDomain,
+              onRetryCheckupDomain: handleRetryCheckupDomain,
+              onOpenExcluded: () => {
+                setSidebarSelection({ kind: 'excluded' });
+                void persisted.refreshExcluded();
+              },
+              onOpenClientProjects: (clientId) => setSidebarSelection({ kind: 'projectSpace', clientId }),
+              onRequestUninstall: (client) => setUninstallTargetClient(client),
+              onSelectRecommendedInScope: () => void cleanup.handleApplySelectionOp('selectRecommendedInScope'),
+              onSelectAllVisible: () => void cleanup.handleApplySelectionOp('selectAllVisible'),
+              onInvertVisible: () => void cleanup.handleApplySelectionOp('invertVisible'),
+              onChangeFilter: (patch) => pagination.setFilter((prev) => ({ ...prev, ...patch })),
+              onChangeSearchInput: pagination.setSearchInput,
+              onChangeSortOrder: pagination.setSortOrder,
+              onChangeGroupsSessionsByProject: pagination.setGroupsSessionsByProject,
+              onResetFilters: pagination.resetFilters,
+              onRequestPage: pagination.handleRequestPage,
+              onToggleItem: cleanup.handleToggleItem,
+              onToggleSection: (rec) => void cleanup.handleApplySelectionOp('toggleSection', rec),
+              onToggleProjectGroup: (projectId) => void cleanup.handleToggleProjectGroup(projectId),
+              onExcludeProjectGroup: sidebarSelection.kind === 'client' ? persisted.handleExcludeProjectGroup : undefined,
+              onExcludeItem: persisted.handleExcludeItem,
+              onRevealItem: handleRevealItem,
+              onRevealWorkspace: handleRevealWorkspace,
+              onInspectFullTitle: (item) => void handleInspectFullTitle(item),
+            }}
+            workspace={{
+              repoRoots,
+              repoRootStatuses,
+              projectSpaceClientDisplayNames,
+              projectSpacesCacheRef,
+              worktreesCacheRef,
+              onOpenAllWorktrees: () => {
+                setSidebarSelection({ kind: 'worktrees' });
+                void refreshRepoRoots(true);
+              },
+              onToggleProjectSpaceItem: cleanup.handleToggleProjectSpaceItem,
+              onToggleProjectSpaceSessions: cleanup.handleToggleProjectSpaceSessions,
+              onToggleProjectSpaceProtection: cleanup.handleToggleProjectSpaceProtection,
+              onAddRepoRoot: handleAddRepoRoot,
+              onRemoveRepoRoot: handleRemoveRepoRoot,
+              onToggleWorktreeItem: (item) => void cleanup.handleToggleWorktreeItem(item),
+            }}
+            history={{
+              records: persisted.historyRecords,
+              onDeleteRecord: persisted.handleDeleteHistoryRecord,
+              onClearAll: persisted.handleClearHistory,
+            }}
+            excluded={{
+              records: persisted.excludedRecords,
+              statuses: persisted.excludedStatuses,
+              onRestore: persisted.handleRestoreExcluded,
+              onRestoreAll: persisted.handleRestoreAllExcluded,
+              onReveal: persisted.handleRevealExcluded,
+            }}
+            inventory={{
+              data: inventory.data,
+              isCached: inventory.isCached,
+              loading: inventory.isLoading,
+              error: inventory.error,
+              clientDisplayNames: inventoryClientDisplayNames,
+              onRefresh: () => void inventory.refreshInventory(),
+              onReveal: (entryId) => void persisted.handleRevealInventoryItem(entryId),
+              onPreviewCleanup: persisted.handlePreviewInventoryCleanup,
+              onExecuteCleanup: persisted.handleExecuteInventoryCleanup,
+            }}
+            devCache={{
+              snapshot: devCaches.devCacheSnapshot,
+              loading: devCaches.loadingDevCache,
+              error: devCaches.devCacheError,
+              onRescan: () => void devCaches.loadDevCaches(true),
+              onPreview: devCaches.handlePreviewDevCache,
+              onExecute: devCaches.handleExecuteDevCache,
+              onRevealPath: devCaches.handleRevealDevCachePath,
+              onAddRepoRoot: devCaches.handleAddDevCacheRepoRoot,
+              onAddRepoRootPath: devCaches.handleAddDevCacheRepoRootPath,
+              onRemoveRepoRoot: devCaches.handleRemoveDevCacheRepoRoot,
+            }}
+            plugins={{
+              plugins: pluginsManager.plugins,
+              builtInClients: pluginsManager.builtInClients,
+              loadingPlugins: pluginsManager.loadingPlugins,
+              registryResponse: pluginsManager.registryResponse,
+              loadingRegistry: pluginsManager.loadingRegistry,
+              registryError: pluginsManager.registryError,
+              busyPluginId: pluginsManager.busyPluginId,
+              onToggleEnabled: pluginsManager.handleTogglePluginEnabled,
+              onReloadPlugins: pluginsManager.handleReloadPlugins,
+              onRefreshRegistry: pluginsManager.handleRefreshRegistry,
+              onInstallFromRegistry: pluginsManager.handleInstallFromRegistry,
+              onImportLocal: pluginsManager.handleImportLocalPlugin,
+              onRemovePlugin: pluginsManager.handleRemovePlugin,
+            }}
           />
         </div>
 

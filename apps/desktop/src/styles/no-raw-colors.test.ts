@@ -9,7 +9,7 @@ import { join, relative, resolve } from 'node:path';
  */
 
 const SRC = resolve(__dirname, '..');
-const SCAN_ROOTS = ['components', 'views', 'App.tsx'];
+const SCAN_ROOTS = ['components', 'views', 'hooks', 'App.tsx'];
 const SOURCE_RE = /\.(ts|tsx|js|jsx|css)$/;
 const TEST_RE = /\.test\.(ts|tsx)$/;
 

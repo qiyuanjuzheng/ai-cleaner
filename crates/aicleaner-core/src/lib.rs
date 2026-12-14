@@ -4,6 +4,7 @@ pub mod process;
 pub mod readers;
 pub mod rules;
 pub mod safety;
+pub mod scan;
 pub mod storage;
 pub mod utilities;
 

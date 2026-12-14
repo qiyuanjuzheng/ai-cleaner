@@ -100,10 +100,12 @@ def normalize_value(
     if isinstance(value, dict):
         out: dict[str, Any] = {}
         for k, v in sorted(value.items()):
-            if k in ("scannedAt", "modifiedAt", "createdAt", "completedAt", "timestamp") and isinstance(v, str):
+            if k in ("scannedAt", "modifiedAt", "lastModifiedAt", "createdAt", "completedAt", "timestamp") and isinstance(v, str):
                 out[k] = "<TIMESTAMP>"
             elif k == "scanId" and isinstance(v, str):
                 out[k] = "<SCAN_ID>"
+            elif k == "snapshotID" and isinstance(v, str):
+                out[k] = "<SNAPSHOT_ID>"
             elif k == "confirmationToken" and isinstance(v, str):
                 out[k] = "<TOKEN>"
             else:
@@ -245,6 +247,7 @@ def run_profile(
                     (112, "settings.get", lambda _: {}),
                     (113, "plugins.reload", lambda _: {}),
                     (114, "uninstall.preview", lambda _: {"clientId": "cursor", "includeUserData": False}),
+                    (115, "devCache.scan", lambda _: {"forceRefresh": True}),
                 ]:
                     swift_proc.send_rpc(req_id, method, make_params(s_scan_id))
                     rust_proc.send_rpc(req_id, method, make_params(r_scan_id))

@@ -1,3 +1,4 @@
+pub mod dev_cache;
 pub mod models;
 pub mod platform;
 pub mod plugins;

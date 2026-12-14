@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
@@ -804,4 +804,130 @@ fn uninstall_preview_risk_gate_and_execute_rpc_flow() {
     assert_eq!(exec["result"]["historyRecord"]["kind"], "uninstall");
     assert!(!cfg_file.exists());
     assert!(!cache_file.exists());
+}
+
+#[test]
+fn dev_cache_scan_preview_execute_and_resolve_path_rpc_flow() {
+    let env = TestEnv::new("devcache-rpc");
+    let bun_cache = env.home.join("custom-bun-cache");
+    fs::create_dir_all(bun_cache.join("zod@3.23.0@@@1")).unwrap();
+    fs::write(bun_cache.join("zod@3.23.0@@@1/package.json"), &[b'z'; 1536]).unwrap();
+
+    let mut sandbox_env = HashMap::new();
+    sandbox_env.insert(
+        "BUN_INSTALL_CACHE_DIR".to_string(),
+        PlatformPath::file_system_path(&bun_cache),
+    );
+    let mut sb = SandboxPlatformAdapter::new(env.home.clone()).with_platform(PlatformKind::current());
+    sb.environment_overrides = sandbox_env;
+    sb.mock_trash_directory = Some(env.trash_dir.clone());
+    sb.custom_user_data_directory = Some(env.home.join(".aicleaner-data"));
+    let platform: Arc<dyn PlatformAdapter> = Arc::new(sb);
+
+    let q = MessageQueue::new();
+    let q_emit = Arc::clone(&q);
+    let mut server = RpcServer::with_platform(
+        Arc::clone(&platform),
+        Arc::new(move |msg| q_emit.push(msg)),
+    );
+    handshake(&mut server, &q);
+
+    // 1. Scan dev caches
+    let scan1 = rpc_call(&mut server, &q, 10, "devCache.scan", json!({}));
+    let snap1_id = scan1["result"]["snapshotID"]
+        .as_str()
+        .expect("snapshotID")
+        .to_string();
+    let bun_item = scan1["result"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["id"] == "devcache:bun:cache")
+        .expect("devcache:bun:cache item");
+    assert_eq!(bun_item["status"], "ready");
+    assert_eq!(bun_item["sizeBytes"], 1536);
+
+    // Cached scan returns identical snapshotID when forceRefresh is false/omitted
+    let scan_cached = rpc_call(&mut server, &q, 11, "devCache.scan", json!({}));
+    assert_eq!(scan_cached["result"]["snapshotID"], snap1_id);
+
+    // forceRefresh produces a fresh snapshotID
+    let scan2 = rpc_call(
+        &mut server,
+        &q,
+        12,
+        "devCache.scan",
+        json!({ "forceRefresh": true }),
+    );
+    let snap2_id = scan2["result"]["snapshotID"].as_str().unwrap().to_string();
+    assert_ne!(snap1_id, snap2_id);
+
+    // 2. resolvePath returns real filesystem path for current snapshot
+    let resolved = rpc_call(
+        &mut server,
+        &q,
+        13,
+        "devCache.resolvePath",
+        json!({ "snapshotID": snap2_id, "itemID": "devcache:bun:cache" }),
+    );
+    assert_eq!(
+        resolved["result"]["path"],
+        PlatformPath::file_system_path(&bun_cache)
+    );
+
+    // 3. execute without prior preview fails with CONFIRMATION_TOKEN_INVALID (-32006)
+    let unpreviewed = rpc_call(
+        &mut server,
+        &q,
+        14,
+        "devCache.execute",
+        json!({ "snapshotID": snap2_id, "itemIDs": ["devcache:bun:cache"] }),
+    );
+    assert_eq!(unpreviewed["error"]["code"], -32006);
+    assert_eq!(
+        unpreviewed["error"]["data"]["name"],
+        "CONFIRMATION_TOKEN_INVALID"
+    );
+
+    // 4. preview -> execute moves bun cache to mock trash & records devCache history
+    let preview = rpc_call(
+        &mut server,
+        &q,
+        15,
+        "devCache.preview",
+        json!({ "snapshotID": snap2_id, "itemIDs": ["devcache:bun:cache"] }),
+    );
+    assert_eq!(
+        preview["result"]["executableItems"].as_array().unwrap().len(),
+        1
+    );
+    assert_eq!(preview["result"]["trashBytes"], 1536);
+
+    let exec = rpc_call(
+        &mut server,
+        &q,
+        16,
+        "devCache.execute",
+        json!({ "snapshotID": snap2_id, "itemIDs": ["devcache:bun:cache"] }),
+    );
+    assert_eq!(exec["result"]["totalFreedBytes"], 1536);
+    assert_eq!(exec["result"]["succeededCount"], 1);
+    assert!(!bun_cache.exists());
+
+    // 5. Re-executing same snapshot fails with -32602 (snapshot was refreshed)
+    let replay = rpc_call(
+        &mut server,
+        &q,
+        17,
+        "devCache.execute",
+        json!({ "snapshotID": snap2_id, "itemIDs": ["devcache:bun:cache"] }),
+    );
+    assert_eq!(replay["error"]["code"], -32602);
+
+    // 6. History includes devCache record
+    let history = rpc_call(&mut server, &q, 18, "history.list", json!({}));
+    let records = history["result"]["records"].as_array().unwrap();
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0]["kind"], "devCache");
+    assert_eq!(records[0]["freedBytes"], 1536);
 }

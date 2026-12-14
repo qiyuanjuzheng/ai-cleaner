@@ -116,7 +116,7 @@ export function resolveClientLogoSrc(clientId: string, effectiveTheme: 'light' |
   if (Object.prototype.hasOwnProperty.call(CLIENT_LOGOS, clientId)) {
     const spec = CLIENT_LOGOS[clientId];
     const filename = spec.kind === 'themed' ? `${spec.name}-${effectiveTheme}` : spec.name;
-    return `/client-logos/${filename}.png`;
+    return `${import.meta.env.BASE_URL}client-logos/${filename}.png`;
   }
   return resolveThemedPluginLogoSrc(pluginBrandingById.get(clientId), effectiveTheme);
 }

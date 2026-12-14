@@ -1,0 +1,15 @@
+/* Demo iframe surface overrides (tokens-only, preserves desktop themes verbatim) */
+:root[data-demo='true'],
+:root[data-demo='true'] body,
+:root[data-demo='true'] .app-shell {
+  background: var(--canvas-bg);
+}
+
+:root[data-demo='true'] .sidebar {
+  background: var(--sidebar-bg);
+}
+
+:root[data-demo='true'] .sidebar-header {
+  height: 52px;
+  padding: 0 16px 0 20px;
+}

@@ -102,7 +102,7 @@ export function Sidebar({
         <div className={`brand-emblem ${isScanning ? 'scanning' : ''}`} aria-hidden="true" style={{ pointerEvents: 'none' }}>
           <img
             className="brand-emblem-img"
-            src="/app-icon.png"
+            src={`${import.meta.env.BASE_URL}app-icon.png`}
             alt=""
             width={32}
             height={32}

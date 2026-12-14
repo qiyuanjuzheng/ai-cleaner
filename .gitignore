@@ -48,6 +48,7 @@ Icon?
 apps/desktop/node_modules/
 apps/desktop/dist/
 /apps/desktop/dist-e2e/
+/site/demo/
 apps/desktop/src-tauri/target/
 apps/desktop/src-tauri/binaries/
 apps/desktop/src-tauri/gen/schemas/

@@ -1,6 +1,9 @@
 use std::cmp::Ordering;
 
 use ring::digest::{Context, SHA256};
+use ring::rand::{SecureRandom, SystemRandom};
+
+use crate::platform::FileTimestamp;
 
 /// Deterministic, ICU-free text comparators mirroring Swift `CoreTextCompare`.
 pub struct CoreTextCompare;
@@ -90,6 +93,176 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     out
 }
 
+/// Generates an uppercase RFC 4122 v4 UUID string matching Swift `UUID().uuidString`.
+pub fn generate_uuid_v4() -> String {
+    let rng = SystemRandom::new();
+    let mut bytes = [0u8; 16];
+    rng.fill(&mut bytes).expect("OS CSPRNG unavailable");
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    format!(
+        "{:02X}{:02X}{:02X}{:02X}-{:02X}{:02X}-{:02X}{:02X}-{:02X}{:02X}-{:02X}{:02X}{:02X}{:02X}{:02X}{:02X}",
+        bytes[0], bytes[1], bytes[2], bytes[3],
+        bytes[4], bytes[5],
+        bytes[6], bytes[7],
+        bytes[8], bytes[9],
+        bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]
+    )
+}
+
+/// Pure-integer Gregorian calendar conversion (Howard Hinnant's civil algorithm).
+pub fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400) as u64; // [0, 399]
+    let m = u64::from(month);
+    let d = u64::from(day);
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1; // [0, 365]
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy; // [0, 146096]
+    era * 146_097 + doe as i64 - 719_468
+}
+
+/// Converts days since 1970-01-01 to `(year, month, day)`.
+pub fn civil_from_days(z: i64) -> (i64, u32, u32) {
+    let z = z + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097) as u64; // [0, 146096]
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365; // [0, 399]
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); // [0, 365]
+    let mp = (5 * doy + 2) / 153; // [0, 11]
+    let d = doy - (153 * mp + 2) / 5 + 1; // [1, 31]
+    let m = if mp < 10 { mp + 3 } else { mp - 9 }; // [1, 12]
+    let year = if m <= 2 { y + 1 } else { y };
+    (year, m as u32, d as u32)
+}
+
+/// Returns Unix timestamp (seconds) of the start of the calendar day in `tz_offset_secs`.
+pub fn start_of_day_secs(unix_secs: i64, tz_offset_secs: i64) -> i64 {
+    let local = unix_secs + tz_offset_secs;
+    let local_day_start = local.div_euclid(86_400) * 86_400;
+    local_day_start - tz_offset_secs
+}
+
+/// Formats `FileTimestamp` as UTC ISO-8601 (`YYYY-MM-DDTHH:MM:SSZ`), matching Swift `JSONEncoder.dateEncodingStrategy = .iso8601`.
+pub fn format_iso8601_utc(ts: FileTimestamp) -> String {
+    let secs = ts.seconds;
+    let days = secs.div_euclid(86_400);
+    let sod = secs.rem_euclid(86_400);
+    let (year, month, day) = civil_from_days(days);
+    let hour = sod / 3600;
+    let minute = (sod % 3600) / 60;
+    let second = sod % 60;
+    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
+}
+
+/// Formats `FileTimestamp` as compact UTC (`YYYYMMDDTHHMMSSZ`), matching `CoreStorageIO.formatCompactUTCTimestamp`.
+pub fn format_compact_utc(ts: FileTimestamp) -> String {
+    let secs = ts.seconds;
+    let days = secs.div_euclid(86_400);
+    let sod = secs.rem_euclid(86_400);
+    let (year, month, day) = civil_from_days(days);
+    let hour = sod / 3600;
+    let minute = (sod % 3600) / 60;
+    let second = sod % 60;
+    format!("{year:04}{month:02}{day:02}T{hour:02}{minute:02}{second:02}Z")
+}
+
+/// Parses RFC 3339 / ISO-8601 timestamp strings (`YYYY-MM-DDTHH:MM:SS[.fff][Z|±HH:MM|±HHMM]`).
+pub fn parse_iso8601(raw: &str) -> Option<FileTimestamp> {
+    let s = raw.trim();
+    if s.len() < 20 {
+        return None;
+    }
+    let bytes = s.as_bytes();
+    if bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || !matches!(bytes[10], b'T' | b't' | b' ')
+        || bytes[13] != b':'
+        || bytes[16] != b':'
+    {
+        return None;
+    }
+    let year: i64 = s[0..4].parse().ok()?;
+    let month: u32 = s[5..7].parse().ok()?;
+    let day: u32 = s[8..10].parse().ok()?;
+    let hour: i64 = s[11..13].parse().ok()?;
+    let minute: i64 = s[14..16].parse().ok()?;
+    let second: i64 = s[17..19].parse().ok()?;
+
+    if !(1..=12).contains(&month)
+        || !(1..=31).contains(&day)
+        || !(0..=23).contains(&hour)
+        || !(0..=59).contains(&minute)
+        || !(0..=60).contains(&second)
+    {
+        return None;
+    }
+
+    let mut rest = &s[19..];
+    let mut nanos: i32 = 0;
+    if let Some(after_dot) = rest.strip_prefix('.') {
+        let digits_len = after_dot
+            .bytes()
+            .take_while(|b| b.is_ascii_digit())
+            .count();
+        if digits_len == 0 {
+            return None;
+        }
+        let frac_str = &after_dot[..digits_len];
+        let mut scale: i32 = 100_000_000;
+        for b in frac_str.bytes().take(9) {
+            nanos += i32::from(b - b'0') * scale;
+            scale /= 10;
+        }
+        rest = &after_dot[digits_len..];
+    }
+
+    let tz_offset_secs: i64 = if rest.eq_ignore_ascii_case("Z") {
+        0
+    } else if rest.starts_with('+') || rest.starts_with('-') {
+        let sign: i64 = if rest.starts_with('+') { 1 } else { -1 };
+        let tz = &rest[1..];
+        let (tz_h, tz_m) = if tz.len() == 5 && tz.as_bytes()[2] == b':' {
+            (tz[0..2].parse::<i64>().ok()?, tz[3..5].parse::<i64>().ok()?)
+        } else if tz.len() == 4 {
+            (tz[0..2].parse::<i64>().ok()?, tz[2..4].parse::<i64>().ok()?)
+        } else if tz.len() == 2 {
+            (tz[0..2].parse::<i64>().ok()?, 0)
+        } else {
+            return None;
+        };
+        if !(0..=23).contains(&tz_h) || !(0..=59).contains(&tz_m) {
+            return None;
+        }
+        sign * (tz_h * 3600 + tz_m * 60)
+    } else {
+        return None;
+    };
+
+    let days = days_from_civil(year, month, day);
+    let secs = days * 86_400 + hour * 3600 + minute * 60 + second - tz_offset_secs;
+    Some(FileTimestamp::new(secs, nanos))
+}
+
+/// Serde adapter for ISO-8601 UTC `FileTimestamp` fields (matches Swift `JSONEncoder/Decoder .iso8601`).
+pub mod iso8601_timestamp {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    use super::{format_iso8601_utc, parse_iso8601};
+    use crate::platform::FileTimestamp;
+
+    pub fn serialize<S: Serializer>(ts: &FileTimestamp, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&format_iso8601_utc(*ts))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<FileTimestamp, D::Error> {
+        let s = String::deserialize(deserializer)?;
+        parse_iso8601(&s)
+            .ok_or_else(|| serde::de::Error::custom(format!("invalid ISO-8601 timestamp: {s}")))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -98,8 +271,6 @@ mod tests {
     fn natural_sort_handles_numbers_and_leading_zeros() {
         let mut items = vec!["v10.0", "v2.0", "v2.10", "v2.2", "v02.0"];
         items.sort_by(|a, b| CoreTextCompare::natural_cmp(a, b));
-        // Matches Swift CoreTextCompare.naturalAscending: fewer leading zeros sort before more
-        // leading zeros at the numeric segment before advancing to trailing segments.
         assert_eq!(items, vec!["v2.0", "v2.2", "v2.10", "v02.0", "v10.0"]);
     }
 
@@ -125,5 +296,31 @@ mod tests {
             sha256_hex(b"abc"),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
+    }
+
+    #[test]
+    fn iso8601_roundtrips_and_parses_offsets_and_fractions() {
+        let ts = parse_iso8601("2026-04-01T12:00:00Z").expect("valid utc");
+        assert_eq!(format_iso8601_utc(ts), "2026-04-01T12:00:00Z");
+        assert_eq!(format_compact_utc(ts), "20260401T120000Z");
+
+        let offset = parse_iso8601("2026-04-01T20:00:00+08:00").expect("valid offset");
+        assert_eq!(offset.seconds, ts.seconds);
+
+        let frac = parse_iso8601("2026-04-01T12:00:00.25Z").expect("valid frac");
+        assert_eq!(frac.seconds, ts.seconds);
+        assert_eq!(frac.nanoseconds, 250_000_000);
+
+        assert!(parse_iso8601("not-a-date").is_none());
+    }
+
+    #[test]
+    fn uuid_v4_has_canonical_uppercase_format() {
+        let u1 = generate_uuid_v4();
+        let u2 = generate_uuid_v4();
+        assert_eq!(u1.len(), 36);
+        assert_ne!(u1, u2);
+        assert_eq!(u1.as_bytes()[14], b'4');
+        assert!(matches!(u1.as_bytes()[19], b'8' | b'9' | b'A' | b'B'));
     }
 }

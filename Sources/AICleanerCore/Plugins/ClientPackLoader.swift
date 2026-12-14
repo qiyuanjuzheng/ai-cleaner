@@ -455,7 +455,7 @@ public struct ClientPackLoader: Sendable {
             )
         }
 
-        let coreVersionParts = currentCoreVersion.components(separatedBy: "-dev.")
+        let coreVersionParts = currentCoreVersion.splitByLiteral("-dev.")
         let isDevBuild = coreVersionParts.count == 2 && Int(coreVersionParts[1]).map { $0 >= 0 } == true
         let releaseVersion = isDevBuild ? coreVersionParts[0] : currentCoreVersion
         guard let requiredCoreVersion = Self.parseSemVer(manifest.minCoreVersion),

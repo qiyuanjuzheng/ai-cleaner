@@ -285,7 +285,7 @@ public struct SafetyGuard: Sendable {
             let path = pathParam ?? ""
             let stripped = path.hasPrefix("~/") ? String(path.dropFirst(2)) : path
             let isGenericPersonalRoot = Self.uninstallForbiddenUserRoots.contains {
-                $0.caseInsensitiveCompare(stripped) == .orderedSame
+                $0.lowercased() == stripped.lowercased()
             }
             if isGenericPersonalRoot {
                 return .blocked(
@@ -861,8 +861,8 @@ public struct SafetyGuard: Sendable {
             }) {
                 return .blocked("已锁定凭据或客户端存储：~/\(subtree)", key: "safety.lockedCredOrStorage", params: ["path": .string("~/\(subtree)")])
             }
-            let isCodexStateDatabase = baseName.hasPrefix("state") && components.contains(".codex")
-                && baseName.range(of: #"^state(?:_[0-9]+)?\.sqlite$"#, options: .regularExpression) != nil
+            let isCodexStateDatabase = components.contains(".codex")
+                && Self.isCodexStateDatabaseName(baseName)
             if Self.mainDatabaseNames.contains(baseName) || Self.protectedClientDatabaseNames.contains(baseName)
                 || isCodexStateDatabase {
                 return .blocked("已锁定客户端主数据库及附属文件：\(fileName)", key: "safety.lockedMainDatabase", params: ["name": .string(fileName)])
@@ -1525,5 +1525,15 @@ extension SafetyGuard {
             }
         }
         return .allowed
+    }
+
+    /// Matches `^state(?:_[0-9]+)?\.sqlite$` without NSString regular expressions.
+    private static func isCodexStateDatabaseName(_ name: String) -> Bool {
+        guard name.hasPrefix("state"), name.hasSuffix(".sqlite") else { return false }
+        let middle = name.dropFirst("state".count).dropLast(".sqlite".count)
+        if middle.isEmpty { return true }
+        guard middle.first == "_" else { return false }
+        let digits = middle.dropFirst()
+        return !digits.isEmpty && digits.utf8.allSatisfy { $0 >= 48 && $0 <= 57 }
     }
 }

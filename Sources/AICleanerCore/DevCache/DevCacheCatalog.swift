@@ -334,7 +334,7 @@ public enum DevCacheCatalog {
     // MARK: - Global Tool Path Resolvers
 
     private static func nonEmptyEnv(_ key: String, platform: any PlatformAdapter) -> String? {
-        guard let value = platform.environmentVariable(key)?.trimmingCharacters(in: .whitespacesAndNewlines),
+        guard let value = platform.environmentVariable(key)?.trimmedWhitespaceAndNewlines(),
               !value.isEmpty else {
             return nil
         }
@@ -469,7 +469,7 @@ public enum DevCacheCatalog {
         }
         let line = result.standardOutput
             .split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .map { String($0).trimmedWhitespaceAndNewlines() }
             .first(where: { !$0.isEmpty })
         guard let line, PlatformPath.isAbsolute(line) else {
             return nil
@@ -622,10 +622,10 @@ public enum DevCacheCatalog {
                     return kind == .directory && ["content-v2", "index-v5", "tmp"].contains(name)
                 case "_npx":
                     return kind == .directory
-                        && name.range(of: #"^[a-f0-9]{16}$"#, options: .regularExpression) != nil
+                        && isLowerHex16(name)
                         && (try? platform.identity(at: entry.appendingPathComponent("package.json")))?.kind == .regular
                 case "_logs":
-                    return kind == .regular && name.range(of: #"-debug-[0-9]+\.log$"#, options: .regularExpression) != nil
+                    return kind == .regular && isNpmDebugLogName(name)
                 default:
                     return false
                 }
@@ -640,7 +640,7 @@ public enum DevCacheCatalog {
             }
             return isYarnClassicCache(entries, platform: platform) || entries.allSatisfy { entry in
                 let name = entry.lastPathComponent
-                return name.range(of: #"-npm-[0-9].*-[a-f0-9]{10}(?:-[a-z0-9]+)?\.zip$"#, options: .regularExpression) != nil
+                return isYarnBerryArchiveName(name)
                     && (try? platform.identity(at: entry))?.kind == .regular
             }
         case .bun:
@@ -650,8 +650,7 @@ public enum DevCacheCatalog {
                 let kind = (try? platform.identity(at: entry))?.kind
                 if kind == .regular, entry.pathExtension == "npm" { continue }
                 guard kind == .directory,
-                      entry.lastPathComponent.range(of: #"^\S+@[0-9]+\.[0-9]+\.[0-9]+[a-zA-Z0-9@.+_-]*$"#,
-                                                    options: .regularExpression) != nil,
+                      isBunPackageDirectoryName(entry.lastPathComponent),
                       (try? platform.identity(at: entry.appendingPathComponent("package.json")))?.kind == .regular else {
                     return false
                 }
@@ -678,5 +677,100 @@ public enum DevCacheCatalog {
             return entry.lastPathComponent.hasPrefix("npm-")
                 && (try? platform.identity(at: entry.appendingPathComponent("node_modules")))?.kind == .directory
         }
+    }
+
+    private static func isLowerHex16(_ name: String) -> Bool {
+        name.utf8.count == 16 && name.utf8.allSatisfy { ($0 >= 48 && $0 <= 57) || ($0 >= 97 && $0 <= 102) }
+    }
+
+    /// Matches `-debug-[0-9]+\.log$` without NSString regular expressions.
+    private static func isNpmDebugLogName(_ name: String) -> Bool {
+        guard name.hasSuffix(".log") else { return false }
+        let stem = name.dropLast(4)
+        var cursor = stem.endIndex
+        var digitCount = 0
+        while cursor > stem.startIndex {
+            let prev = stem.index(before: cursor)
+            let ch = stem[prev]
+            if ch >= "0" && ch <= "9" {
+                digitCount += 1
+                cursor = prev
+            } else {
+                break
+            }
+        }
+        return digitCount > 0 && stem[..<cursor].hasSuffix("-debug-")
+    }
+
+    /// Matches `-npm-[0-9].*-[a-f0-9]{10}(?:-[a-z0-9]+)?\.zip$` without NSString regular expressions.
+    private static func isYarnBerryArchiveName(_ name: String) -> Bool {
+        guard name.hasSuffix(".zip"), !name.contains("\n") else { return false }
+        let stem = String(name.dropLast(4))
+        var searchStart = stem.startIndex
+        var afterNpmDigit: Substring?
+        while let match = stem.firstRange(ofLiteral: "-npm-", in: searchStart..<stem.endIndex) {
+            if match.upperBound < stem.endIndex {
+                let digitChar = stem[match.upperBound]
+                if digitChar >= "0" && digitChar <= "9" {
+                    afterNpmDigit = stem[stem.index(after: match.upperBound)...]
+                    break
+                }
+            }
+            searchStart = match.upperBound
+        }
+        guard let tail = afterNpmDigit else { return false }
+
+        func endsWithDashHex10(_ sub: Substring) -> Bool {
+            guard sub.utf8.count >= 11 else { return false }
+            let suffix = sub.suffix(11)
+            guard suffix.first == "-" else { return false }
+            return suffix.dropFirst().utf8.allSatisfy { ($0 >= 48 && $0 <= 57) || ($0 >= 97 && $0 <= 102) }
+        }
+
+        if endsWithDashHex10(tail) { return true }
+        guard let lastDash = tail.lastIndex(of: "-") else { return false }
+        let optionalSuffix = tail[tail.index(after: lastDash)...]
+        guard !optionalSuffix.isEmpty,
+              optionalSuffix.utf8.allSatisfy({ ($0 >= 48 && $0 <= 57) || ($0 >= 97 && $0 <= 122) }) else {
+            return false
+        }
+        return endsWithDashHex10(tail[..<lastDash])
+    }
+
+    /// Matches `^\S+@[0-9]+\.[0-9]+\.[0-9]+[a-zA-Z0-9@.+_-]*$` without NSString regular expressions.
+    private static func isBunPackageDirectoryName(_ name: String) -> Bool {
+        guard !name.isEmpty, !name.contains(where: \.isWhitespace) else { return false }
+        func consumeDigits(_ s: Substring, from idx: String.Index) -> String.Index? {
+            var cursor = idx
+            var count = 0
+            while cursor < s.endIndex, s[cursor] >= "0" && s[cursor] <= "9" {
+                cursor = s.index(after: cursor)
+                count += 1
+            }
+            return count > 0 ? cursor : nil
+        }
+
+        var idx = name.index(after: name.startIndex)
+        while idx < name.endIndex {
+            if name[idx] == "@" {
+                let version = name[name.index(after: idx)...]
+                if let afterMajor = consumeDigits(version, from: version.startIndex),
+                   afterMajor < version.endIndex, version[afterMajor] == ".",
+                   let afterMinor = consumeDigits(version, from: version.index(after: afterMajor)),
+                   afterMinor < version.endIndex, version[afterMinor] == ".",
+                   let afterPatch = consumeDigits(version, from: version.index(after: afterMinor)) {
+                    let rest = version[afterPatch...]
+                    let validRest = rest.unicodeScalars.allSatisfy { scalar in
+                        (scalar >= "a" && scalar <= "z")
+                            || (scalar >= "A" && scalar <= "Z")
+                            || (scalar >= "0" && scalar <= "9")
+                            || scalar == "@" || scalar == "." || scalar == "+" || scalar == "_" || scalar == "-"
+                    }
+                    if validRest { return true }
+                }
+            }
+            idx = name.index(after: idx)
+        }
+        return false
     }
 }

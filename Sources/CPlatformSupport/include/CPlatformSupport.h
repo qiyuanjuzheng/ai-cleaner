@@ -115,6 +115,33 @@ bool aicl_windows_create_hard_link(const char *utf8_link_path, const char *utf8_
 int32_t aicl_windows_lock_file_exclusive(const char *utf8_path, void **out_handle);
 void aicl_windows_unlock_file(void *handle);
 
+typedef struct {
+    int32_t exit_code;
+    bool timed_out;
+    bool launched;
+    uint8_t *stdout_buf;
+    size_t stdout_len;
+    uint8_t *stderr_buf;
+    size_t stderr_len;
+} aicl_process_result_t;
+
+void aicl_run_process(
+    const char *executable_utf8,
+    const char *const *args_utf8,
+    size_t argc,
+    const char *const *env_utf8,
+    size_t envc,
+    int64_t timeout_ms,
+    size_t output_limit,
+    aicl_process_result_t *out_result
+);
+void aicl_process_result_free(aicl_process_result_t *result);
+
+int32_t aicl_processor_count(void);
+bool aicl_is_executable_file(const char *utf8_path);
+bool aicl_write_stdout(const uint8_t *buf, size_t len);
+bool aicl_write_stderr(const uint8_t *buf, size_t len);
+
 #ifdef __cplusplus
 }
 #endif

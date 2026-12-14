@@ -169,7 +169,7 @@ public enum CoreTextCompare {
 }
 
 /// 纯 Swift 字符串与字节切片辅助方法（替代 `CharacterSet`、`trimmingCharacters(in:)`、`Data.range(of:)`）。
-extension String {
+public extension String {
     func trimmedWhitespaceAndNewlines() -> String {
         var start = startIndex
         var end = endIndex
@@ -204,6 +204,23 @@ extension String {
         return String(self[start..<end])
     }
 
+    func trimmedNewlines() -> String {
+        var start = startIndex
+        var end = endIndex
+        while start < end && self[start].isNewline {
+            start = index(after: start)
+        }
+        while end > start {
+            let prev = index(before: end)
+            if self[prev].isNewline {
+                end = prev
+            } else {
+                break
+            }
+        }
+        return String(self[start..<end])
+    }
+
     func trimmed(character: Character) -> String {
         var start = startIndex
         var end = endIndex
@@ -219,6 +236,85 @@ extension String {
             }
         }
         return String(self[start..<end])
+    }
+
+    func trimmed(charactersIn allowed: Set<Character>) -> String {
+        var start = startIndex
+        var end = endIndex
+        while start < end && allowed.contains(self[start]) {
+            start = index(after: start)
+        }
+        while end > start {
+            let prev = index(before: end)
+            if allowed.contains(self[prev]) {
+                end = prev
+            } else {
+                break
+            }
+        }
+        return String(self[start..<end])
+    }
+
+    /// 纯 Swift 字面量查找（替代 `NSString.range(of:range:)`，完全运行于 `FoundationEssentials`）。
+    func firstRange(ofLiteral needle: String, in searchRange: Range<String.Index>? = nil) -> Range<String.Index>? {
+        let range = searchRange ?? (startIndex..<endIndex)
+        guard !needle.isEmpty else { return range.lowerBound..<range.lowerBound }
+        var cursor = range.lowerBound
+        while cursor < range.upperBound {
+            if self[cursor..<range.upperBound].hasPrefix(needle) {
+                let end = index(cursor, offsetBy: needle.count)
+                return cursor..<end
+            }
+            cursor = index(after: cursor)
+        }
+        return nil
+    }
+
+    /// 纯 Swift 字面量替换（替代 `NSString.replacingOccurrences(of:with:)`，完全运行于 `FoundationEssentials`）。
+    func replacingLiteral(_ target: String, with replacement: String) -> String {
+        guard !target.isEmpty else { return self }
+        var result = ""
+        result.reserveCapacity(count)
+        var cursor = startIndex
+        while let match = firstRange(ofLiteral: target, in: cursor..<endIndex) {
+            result.append(contentsOf: self[cursor..<match.lowerBound])
+            result.append(contentsOf: replacement)
+            cursor = match.upperBound
+        }
+        if cursor == startIndex { return self }
+        result.append(contentsOf: self[cursor..<endIndex])
+        return result
+    }
+
+    /// 纯 Swift 字面量分割（替代 `NSString.components(separatedBy:)`，完全运行于 `FoundationEssentials`）。
+    func splitByLiteral(_ separator: String) -> [String] {
+        guard !separator.isEmpty else { return [self] }
+        var parts: [String] = []
+        var cursor = startIndex
+        while let match = firstRange(ofLiteral: separator, in: cursor..<endIndex) {
+            parts.append(String(self[cursor..<match.lowerBound]))
+            cursor = match.upperBound
+        }
+        parts.append(String(self[cursor..<endIndex]))
+        return parts
+    }
+
+    /// 纯 Swift 严格 UTF-8 解码（非法字节序列返回 `nil`，兼容 macOS 14 与 `FoundationEssentials`）。
+    static func decodeStrictUTF8(_ data: Data) -> String? {
+        var iterator = data.makeIterator()
+        var codec = UTF8()
+        var scalars = String.UnicodeScalarView()
+        scalars.reserveCapacity(data.count)
+        while true {
+            switch codec.decode(&iterator) {
+            case let .scalarValue(scalar):
+                scalars.append(scalar)
+            case .emptyInput:
+                return String(scalars)
+            case .error:
+                return nil
+            }
+        }
     }
 }
 

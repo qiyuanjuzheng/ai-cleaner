@@ -3,6 +3,7 @@ import FoundationEssentials
 #else
 import Foundation
 #endif
+import CPlatformSupport
 import Dispatch
 
 /// 抽象只读扫描引擎执行器，生产环境默认由 `ScanEngine` 实现，
@@ -239,7 +240,7 @@ public struct ScanEngine: ScanPerforming, Sendable {
     /// 根据客户端数量与 CPU 核心数计算有界并发工作线程数（2...8，且不超过任务总数）。
     static func boundedScanConcurrency(
         for taskCount: Int,
-        processorCount: Int = ProcessInfo.processInfo.activeProcessorCount
+        processorCount: Int = Int(aicl_processor_count())
     ) -> Int {
         guard taskCount > 0 else { return 0 }
         let cap = max(2, min(8, processorCount))

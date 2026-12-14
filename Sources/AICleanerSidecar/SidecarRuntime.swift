@@ -1,6 +1,11 @@
 import AICleanerCore
+import CPlatformSupport
 import Dispatch
+#if canImport(FoundationEssentials)
+import FoundationEssentials
+#else
 import Foundation
+#endif
 #if os(Windows)
 import CRT
 #elseif canImport(Darwin)
@@ -79,32 +84,38 @@ private struct SandboxOverridePlatformAdapter: PlatformAdapter {
 public typealias SidecarExtensionHandler = @Sendable ([String: RPCValue], any PlatformAdapter) throws -> RPCValue
 
 private final class SafeStdoutWriter: @unchecked Sendable {
-    private let lock = NSLock()
+    private let lock = CoreLock(initialState: ())
     private let encoder = JSONEncoder()
 
     func write(_ message: RPCValue) {
-        lock.lock()
-        defer { lock.unlock() }
-        guard var data = try? encoder.encode(message) else { return }
-        data.append(0x0a)
-        try? FileHandle.standardOutput.write(contentsOf: data)
+        lock.withLock { _ in
+            guard var data = try? encoder.encode(message) else { return }
+            data.append(0x0a)
+            data.withUnsafeBytes { raw in
+                guard let base = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }
+                _ = aicl_write_stdout(base, raw.count)
+            }
+        }
     }
 }
 
 public enum SidecarRuntime {
     static func writeDiagnostic(_ message: String) {
-        try? FileHandle.standardError.write(contentsOf: Data("\(message)\n".utf8))
+        let bytes = Array("\(message)\n".utf8)
+        bytes.withUnsafeBufferPointer { buf in
+            guard let base = buf.baseAddress else { return }
+            _ = aicl_write_stderr(base, buf.count)
+        }
     }
 
     /// Runs the standard sidecar with optional, explicitly registered `pro.*` methods.
     public static func run(extensionMethods: [String: SidecarExtensionHandler] = [:]) async {
-        let env = ProcessInfo.processInfo.environment
         let platform: any PlatformAdapter
-        if let rawHome = env["AI_CLEANER_HOME"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+        if let rawHome = HostPlatformAdapter.shared.environmentVariable("AI_CLEANER_HOME")?.trimmedWhitespaceAndNewlines(),
            !rawHome.isEmpty {
             let homeURL = URL(fileURLWithPath: rawHome, isDirectory: true).standardizedFileURL
-            let sharedTmp = env["AI_CLEANER_SYSTEM_TMP"]?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let sharedTmp = HostPlatformAdapter.shared.environmentVariable("AI_CLEANER_SYSTEM_TMP")?
+                .trimmedWhitespaceAndNewlines()
             let sharedTmpURL = (sharedTmp?.isEmpty == false)
                 ? URL(fileURLWithPath: sharedTmp!, isDirectory: true).standardizedFileURL
                 : nil

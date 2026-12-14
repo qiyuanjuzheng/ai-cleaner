@@ -10,6 +10,7 @@ pub mod session_adapters;
 pub mod session_metadata;
 pub mod sizer;
 pub mod temp_scanner;
+pub mod worktree;
 
 pub use activity_guard::{
     session_activity_reason_key, MarkerRecencyActivityDetector, SessionActivityGuard,
@@ -43,3 +44,6 @@ pub use session_metadata::{
 };
 pub use sizer::{DirectorySizer, InspectOptions, PathInspectionResult};
 pub use temp_scanner::{OwnerResolverFn, TempDirectoryScanResult, TempDirectoryScanner};
+pub use worktree::{
+    DefaultWorktreeCleanupHook, DefaultWorktreeScanHook, GitWorktreeService, RepoWorktreeScanner,
+};

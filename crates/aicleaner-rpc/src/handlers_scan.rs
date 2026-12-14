@@ -9,9 +9,10 @@ use aicleaner_core::models::{CleanableItem, CleanupRecommendation, ScanCategory}
 use aicleaner_core::platform::{FileTimestamp, PlatformPath};
 use aicleaner_core::safety::{FileCleanupSnapshot, TrashOptions};
 use aicleaner_core::scan::{
-    CleanupSelectionSummary, ProjectSpaceID, ScanItemAge, ScanItemBuckets, ScanItemFilter,
-    ScanItemGroupBy, ScanItemProjectBuckets, ScanItemSelection, ScanItemSort, ScanProgressEvent,
-    ScanProgressHandler, ScanRequest, SelectionToggle,
+    CleanupSelectionSummary, DefaultWorktreeCleanupHook, GitWorktreeService, ProjectSpaceID,
+    ScanItemAge, ScanItemBuckets, ScanItemFilter, ScanItemGroupBy, ScanItemProjectBuckets,
+    ScanItemSelection, ScanItemSort, ScanProgressEvent, ScanProgressHandler, ScanRequest,
+    SelectionToggle,
 };
 use aicleaner_core::storage::{CleanupOperationKind, ExcludedItemMatcher};
 use aicleaner_core::utilities::generate_uuid_v4;
@@ -937,6 +938,10 @@ pub fn execute_trash(
             .is_some_and(|m| m.is_excluded_path(path))
     };
 
+    let worktree_hook = DefaultWorktreeCleanupHook::new(
+        state.safety_guard.clone(),
+        GitWorktreeService::new(Arc::clone(&state.platform), None, None),
+    );
     let result = state.cleaner.trash_with_options(
         &preview.summary.items,
         TrashOptions {
@@ -949,7 +954,7 @@ pub fn execute_trash(
             excluded_load_error,
             excluded_blocks: Some(&check_excluded),
             sizing_override: None,
-            worktree_hook: None,
+            worktree_hook: Some(&worktree_hook),
         },
     );
 

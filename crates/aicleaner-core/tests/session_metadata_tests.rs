@@ -355,6 +355,7 @@ fn directory_artifact_and_task_workspace_adapters_produce_expected_metadata() {
         is_locked: false,
         has_uncommitted_changes: Some(false),
         has_unmerged_commits: Some(false),
+        registration_identity: None,
     };
     let tw_meta = f.reader.task_workspace_metadata(
         Path::new("/Users/dev/.codex/worktrees/2f46/ai-cleaner"),

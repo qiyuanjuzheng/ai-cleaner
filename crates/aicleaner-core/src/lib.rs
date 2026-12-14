@@ -1,6 +1,8 @@
 pub mod models;
 pub mod platform;
+pub mod process;
 pub mod rules;
+pub mod utilities;
 
 /// Build-time core version string (mirrors `aicl_core_build_version()`).
 pub const CORE_VERSION: &str = match option_env!("AI_CLEANER_CORE_VERSION") {

@@ -1,0 +1,753 @@
+/* Detail Main Pane */
+.detail-pane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0px;
+  height: 100%;
+  max-height: 100%;
+  min-height: 0;
+  min-width: 0;
+  background: var(--canvas-bg);
+  overflow: hidden;
+}
+
+/*
+ * Aurora_Backdrop（需求 2.9、2.10）：三个柔边光斑，颜色取自 --aurora-a/b/c，
+ * 第一个光斑以 --aurora-accent（当前强调色）为主色，第二个少量混入强调色。
+ * 光斑用径向渐变自带柔边，不使用 filter: blur；漂移只动画 transform 与 opacity，
+ * 由合成器完成，不触发重绘。整体强度由容器的 --aurora-opacity 控制。
+ */
+.aurora-backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+  opacity: var(--aurora-opacity);
+}
+
+.aurora-blob {
+  position: absolute;
+  border-radius: 50%;
+  will-change: transform;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+
+.aurora-blob-a {
+  top: -260px;
+  right: -140px;
+  width: 720px;
+  height: 520px;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--aurora-a) 30%, var(--aurora-accent, var(--aurora-a))),
+    transparent
+  );
+  animation-name: aurora-drift-a;
+  animation-duration: 28s;
+}
+
+/* 光斑 B、C 避开工具栏一带：吸顶的 .page-scroll-header 是不透明画布色，顶部染色会在其上沿形成硬边。 */
+.aurora-blob-b {
+  top: 32%;
+  left: -260px;
+  width: 560px;
+  height: 440px;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--aurora-b) 75%, var(--aurora-accent, var(--aurora-b))),
+    transparent
+  );
+  opacity: 0.75;
+  animation-name: aurora-drift-b;
+  animation-duration: 34s;
+  animation-delay: -9s;
+}
+
+.aurora-blob-c {
+  bottom: -280px;
+  right: 12%;
+  width: 620px;
+  height: 460px;
+  background: radial-gradient(closest-side, var(--aurora-c), transparent);
+  opacity: 0.55;
+  animation-name: aurora-drift-c;
+  animation-duration: 40s;
+  animation-delay: -17s;
+}
+
+.detail-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0px;
+  min-height: 0;
+  min-width: 0;
+  /* Control_Bar 按详情面板宽度（而非窗口宽度）自适应（需求 11.2、11.3）。 */
+  container-type: inline-size;
+  container-name: detail;
+}
+
+/* 侧边栏视图容器（进入动画见 motion.css 的 .motion-view-enter），布局上透明地承接各视图。 */
+.detail-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0px;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* Top Toolbar */
+.top-toolbar {
+  height: 48px;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.toolbar-btn {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid var(--border-rim);
+  background: color-mix(in srgb, var(--card-bg) 88%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: var(--shadow-pill), inset 0 1px 0 rgba(255, 255, 255, 0.42);
+  transition: transform var(--dur-hover) var(--ease-standard), background-color var(--dur-hover) var(--ease-standard);
+}
+
+:root[data-theme='dark'] .toolbar-btn {
+  box-shadow: var(--shadow-pill), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+.toolbar-btn:hover:not(:disabled) {
+  background: var(--elevated-bg);
+}
+
+.toolbar-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.toolbar-btn.icon-only {
+  width: 32px;
+  padding: 0;
+  justify-content: center;
+}
+
+.toolbar-btn-quiet {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-secondary);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:root[data-theme='dark'] .toolbar-btn-quiet {
+  box-shadow: none;
+}
+
+.toolbar-btn-quiet:hover:not(:disabled),
+.toolbar-btn-quiet:focus-visible,
+.toolbar-btn-quiet.is-open {
+  border-color: var(--border-rim);
+  background: color-mix(in srgb, var(--card-bg) 88%, transparent);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-pill);
+}
+
+/* 主题切换触发按钮：展开态高亮环、折叠箭头旋转与图标情境动效 */
+.theme-trigger-btn {
+  position: relative;
+  padding: 0 9px 0 10px;
+}
+
+.theme-trigger-btn::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--fill-link) 55%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-hover) var(--ease-standard);
+}
+
+.theme-trigger-btn.is-open {
+  background: var(--elevated-bg);
+}
+
+.theme-trigger-btn.is-open::after {
+  opacity: 1;
+}
+
+.theme-trigger-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.theme-trigger-icon-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform var(--dur-enter) var(--ease-spring);
+}
+
+.theme-trigger-btn:hover .theme-trigger-icon.is-light .theme-trigger-icon-glyph {
+  transform: rotate(28deg) scale(1.08);
+}
+
+.theme-trigger-btn:hover .theme-trigger-icon.is-dark .theme-trigger-icon-glyph {
+  transform: rotate(-16deg) scale(1.06);
+}
+
+.theme-trigger-btn:hover .theme-trigger-icon.is-system .theme-trigger-icon-glyph {
+  transform: rotate(180deg);
+}
+
+.theme-trigger-btn:hover .theme-trigger-icon.is-kiroween .theme-trigger-icon-glyph {
+  transform: translateY(-1.5px) rotate(-6deg) scale(1.08);
+}
+
+.theme-trigger-icon.is-entering.is-light {
+  animation: theme-icon-sun var(--dur-emphasis) var(--ease-spring) both;
+}
+
+.theme-trigger-icon.is-entering.is-dark {
+  animation: theme-icon-moon var(--dur-emphasis) var(--ease-spring) both;
+}
+
+.theme-trigger-icon.is-entering.is-system {
+  animation: theme-icon-system var(--dur-emphasis) var(--ease-enter) both;
+}
+
+.theme-trigger-icon.is-entering.is-kiroween {
+  animation: theme-icon-ghost var(--dur-emphasis) var(--ease-spring) both;
+}
+
+.theme-trigger-chevron {
+  margin-left: -1px;
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+  transition:
+    transform var(--dur-enter) var(--ease-standard),
+    color var(--dur-hover) var(--ease-standard);
+}
+
+.theme-trigger-btn:hover .theme-trigger-chevron,
+.theme-trigger-btn.is-open .theme-trigger-chevron {
+  color: var(--text-secondary);
+}
+
+.theme-trigger-btn.is-open .theme-trigger-chevron {
+  transform: rotate(180deg);
+}
+
+/* Error Banner */
+.error-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 18px;
+  background: var(--elevated-bg);
+  border-top: 1px solid var(--divider);
+  border-bottom: 1px solid var(--divider);
+  font-size: 12.5px;
+}
+
+/* Glass Cards */
+.glass-hero-card {
+  background: linear-gradient(180deg, var(--hero-fill-top), var(--hero-fill-bottom));
+  border: 1px solid var(--border-rim);
+  border-radius: 15px;
+  box-shadow: var(--shadow-card), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  position: relative;
+  overflow: hidden;
+  contain: layout style;
+}
+
+.glass-card {
+  background: var(--card-bg);
+  border: 1px solid var(--border-rim);
+  border-radius: 14px;
+  box-shadow: var(--shadow-card);
+}
+
+/* Glowing Pill Buttons */
+.btn-glow-primary {
+  position: relative;
+  overflow: hidden;
+  border: none;
+  border-radius: 999px;
+  padding: 0 14px;
+  height: 32px;
+  color: var(--brand-on);
+  font-size: 12.5px;
+  font-weight: 600;
+  background: var(--brand-gradient);
+  box-shadow: 0 4px 14px var(--brand-glow);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: transform var(--dur-hover) var(--ease-spring);
+}
+
+.btn-glow-primary::after,
+.btn-glow-danger::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(108deg, transparent 22%, rgba(255, 255, 255, 0.34) 50%, transparent 78%);
+  transform: translateX(-130%);
+  opacity: 0;
+}
+
+.btn-glow-primary:hover:not(:disabled) {
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+}
+
+.btn-glow-primary:hover:not(:disabled)::after,
+.btn-glow-danger:hover:not(:disabled)::after {
+  animation: orb-sheen-sweep 0.72s var(--ease-enter) both;
+}
+
+.btn-glow-primary:active:not(:disabled) {
+  transform: scale(0.965);
+  transition: transform var(--dur-press) var(--ease-standard);
+}
+
+.btn-glow-danger {
+  position: relative;
+  overflow: hidden;
+  border: none;
+  border-radius: 999px;
+  padding: 0 15px;
+  height: 34px;
+  color: var(--danger-on);
+  font-size: 12.5px;
+  font-weight: 600;
+  background: var(--danger-gradient);
+  box-shadow: 0 4px 14px var(--danger-glow);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: transform var(--dur-hover) var(--ease-spring);
+}
+
+.btn-glow-danger:hover:not(:disabled) {
+  filter: brightness(1.05);
+  transform: translateY(-1px);
+}
+
+.btn-glow-danger:active:not(:disabled) {
+  transform: scale(0.965);
+  transition: transform var(--dur-press) var(--ease-standard);
+}
+
+.btn-glow-review {
+  position: relative;
+  overflow: hidden;
+  border: none;
+  border-radius: 999px;
+  padding: 0 15px;
+  height: 34px;
+  color: var(--review-on);
+  font-size: 12.5px;
+  font-weight: 600;
+  background: var(--review-gradient);
+  box-shadow: 0 4px 14px var(--review-glow);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: transform var(--dur-hover) var(--ease-spring);
+}
+
+.btn-glow-review::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    108deg,
+    transparent 22%,
+    color-mix(in srgb, var(--review-on) 34%, transparent) 50%,
+    transparent 78%
+  );
+  transform: translateX(-130%);
+  opacity: 0;
+}
+
+.btn-glow-review:hover:not(:disabled) {
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+}
+
+.btn-glow-review:hover:not(:disabled)::after {
+  animation: orb-sheen-sweep var(--dur-count) var(--ease-enter) both;
+}
+
+.btn-glow-review:active:not(:disabled) {
+  transform: scale(0.965);
+  transition: transform var(--dur-press) var(--ease-standard);
+}
+
+.btn-subtle-pill {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border-rim);
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    transform var(--dur-hover) var(--ease-spring),
+    background-color var(--dur-hover) var(--ease-standard),
+    color var(--dur-hover) var(--ease-standard);
+}
+
+.btn-subtle-pill:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--card-bg);
+  transform: translateY(-1px);
+}
+
+.btn-subtle-pill:active:not(:disabled) {
+  transform: scale(0.965);
+  transition: transform var(--dur-press) var(--ease-standard);
+}
+
+/* Segmented Controls */
+.segmented-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border-subtle);
+}
+
+.segmented-btn {
+  border: none;
+  border-radius: 999px;
+  height: 24px;
+  padding: 0 10px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    background-color var(--dur-hover) var(--ease-standard),
+    color var(--dur-hover) var(--ease-standard),
+    transform var(--dur-press) var(--ease-standard);
+}
+
+.segmented-btn:hover:not(.active) {
+  color: var(--text-primary);
+}
+
+.segmented-btn:active {
+  transform: scale(0.96);
+}
+
+.segmented-btn.active {
+  background: var(--surface-pill-active);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: var(--shadow-pill);
+  animation: pill-active-pop var(--dur-enter) var(--ease-spring) both;
+}
+
+/* Hero Dashboard Header */
+.dashboard-wrap {
+  padding: 2px 20px 8px;
+  flex-shrink: 0;
+}
+
+/* 已移除与环形仪表、三档分段重复的细条；卡片高度约 128 px（需求 11.8、11.12）。 */
+.dashboard-inner {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+}
+
+.dashboard-top {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.dashboard-right {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dashboard-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+}
+
+.dashboard-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dashboard-subtitle {
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tier-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px;
+  height: 46px;
+  border-radius: 10px;
+  background: var(--surface-muted);
+}
+
+.tier-segment {
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  transition:
+    background-color var(--dur-hover) var(--ease-standard),
+    transform var(--dur-hover) var(--ease-spring);
+}
+
+.tier-segment:hover {
+  background: var(--surface-muted);
+  transform: translateY(-1px);
+}
+
+.tier-segment:active {
+  transform: scale(0.985);
+  transition: transform var(--dur-press) var(--ease-standard);
+}
+
+.tier-segment.active {
+  background: color-mix(in srgb, var(--tier-tint) 14%, transparent);
+  border-color: color-mix(in srgb, var(--tier-tint) 42%, transparent);
+}
+
+.tier-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  transition: transform var(--dur-hover) var(--ease-spring);
+}
+
+.tier-segment:hover .tier-dot,
+.tier-segment.active .tier-dot {
+  transform: scale(1.25);
+}
+
+/* Control Bar */
+.control-bar {
+  padding: 0 20px 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+/* 控制栏内所有按钮不折行、不被压缩（需求 11.3）；可收缩的只有分段控件与搜索框。 */
+.control-bar button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* 分类分段控件：空间不足时收缩并横向滚动，隐藏滚动条，两端静态渐隐遮罩。 */
+.control-bar .segmented-track {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, black 12px, black calc(100% - 12px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, black 12px, black calc(100% - 12px), transparent 100%);
+}
+
+.control-bar .segmented-track::-webkit-scrollbar {
+  display: none;
+}
+
+.control-bar-spacer {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.control-bar-link {
+  border: none;
+  background: transparent;
+  color: var(--text-link);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* 选项菜单中的“分类”分组只在窄容器中出现，避免与分段控件同时可见。 */
+.control-menu-category {
+  display: none;
+}
+
+/* 宽容器中将低频分类（其他/受保护数据）收纳在“更多分类”分组中。 */
+.control-menu-more-categories {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tier-clear-icon {
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+  margin-left: 2px;
+}
+
+/* < 760 px：“项目会话”收起为仅图标，标签保留在 aria-label 与 title 中。 */
+@container detail (max-width: 759.98px) {
+  .control-bar .control-bar-collapsible {
+    width: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .control-bar .control-bar-collapsible-label {
+    display: none;
+  }
+}
+
+/* < 640 px：分类分段控件移入选项菜单的“分类”分组。 */
+@container detail (max-width: 639.98px) {
+  .control-bar > .segmented-track {
+    display: none;
+  }
+
+  .control-menu-category {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .control-menu-more-categories {
+    display: none;
+  }
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  flex: 0 1 220px;
+  min-width: 140px;
+  padding: 0 10px;
+  border-radius: 8.5px;
+  border: 1px solid var(--border-rim);
+  background: var(--card-bg);
+}
+
+/* 输入框自身不画轮廓，聚焦环画在整个搜索框上（需求 2.7）。 */
+.search-box:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.search-box input {
+  border: none;
+  outline: none;
+  background: transparent;
+  width: 100%;
+  min-width: 0;
+  font-size: 12.5px;
+}
+
+.search-box input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.scope-notice-banner {
+  margin: 0 20px 10px;
+  padding: 9px 14px;
+  border-radius: 11px;
+  border: 1px solid var(--border-rim);
+  background: var(--card-bg);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.page-scroll {
+  flex: 1 1 0px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.page-scroll-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flow-root;
+  flex-shrink: 0;
+  background: var(--canvas-bg);
+}
+

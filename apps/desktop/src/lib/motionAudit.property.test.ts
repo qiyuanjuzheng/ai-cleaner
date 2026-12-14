@@ -1,6 +1,6 @@
 // Feature: theme-system-and-motion-redesign, Property 13: 动效属性白名单
-import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { readCssWithImports } from '../test/readCss';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { classifyAnimatedProperty, extractAnimatedProperties } from './motionAudit';
@@ -178,7 +178,7 @@ describe('Property 13: 动效属性白名单', () => {
     const styles = resolve(__dirname, '../styles');
     const sheets = ['app.css', 'motion.css', 'tokens.css', 'themePanel.css', 'themeTransition.css', 'decorations.css'];
     const entries = sheets.flatMap((name) =>
-      extractAnimatedProperties(readFileSync(resolve(styles, name), 'utf8')).map((e) => ({ name, e })),
+      extractAnimatedProperties(readCssWithImports(resolve(styles, name))).map((e) => ({ name, e })),
     );
     expect(entries.length).toBeGreaterThan(0);
     fc.assert(

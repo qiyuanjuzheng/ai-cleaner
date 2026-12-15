@@ -1188,15 +1188,32 @@ fn audit_hardening_rejects_relative_paths_skill_parent_traversal_and_wildcard_pr
             .is_allowed(),
         "wildcard prefix matching whole built-in client root .claude must be blocked"
     );
-    // Non-matching safe plugin wildcard remains allowed
+    // Non-matching safe concrete plugin path remains allowed across macOS, Linux, and Windows.
     assert!(
         guard
             .validate_plugin_rule_target(
-                &sandbox.home.join(".my-custom-ai-plugin/cache-*"),
+                &sandbox.home.join(".my-custom-ai-plugin/cache"),
                 ScanTargetMode::Children,
                 RuleSafetyProfile::Standard,
             )
             .is_allowed(),
-        "safe plugin wildcard under its own directory should remain allowed"
+        "safe plugin cache under its own directory should remain allowed"
+    );
+    // On POSIX, a non-matching wildcard under a plugin's own directory remains allowed;
+    // on Windows, `*` is an illegal filename character rejected by WindowsPlatformPolicy.
+    let wildcard_decision = guard.validate_plugin_rule_target(
+        &sandbox.home.join(".my-custom-ai-plugin/cache-*"),
+        ScanTargetMode::Children,
+        RuleSafetyProfile::Standard,
+    );
+    #[cfg(unix)]
+    assert!(
+        wildcard_decision.is_allowed(),
+        "safe plugin wildcard under its own directory should remain allowed on POSIX"
+    );
+    #[cfg(windows)]
+    assert!(
+        !wildcard_decision.is_allowed(),
+        "wildcard character in concrete path must remain blocked by WindowsPlatformPolicy"
     );
 }

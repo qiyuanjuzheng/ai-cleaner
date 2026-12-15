@@ -348,7 +348,11 @@ impl PlatformPath {
     }
 
     /// Component-by-component symlink expansion fallback (max 40 hops to prevent loops).
+    /// On Windows, avoids `std::fs::canonicalize` (`GetFinalPathNameByHandleW`) so 8.3 short
+    /// path components (e.g. `RUNNER~1`) are preserved unless they are actual symlinks,
+    /// matching Swift's `PlatformPath.resolveSymlinksFallback` on Windows 1:1.
     pub fn resolve_symlinks_fallback(path: &Path) -> PathBuf {
+        #[cfg(not(windows))]
         if let Ok(canon) = std::fs::canonicalize(path) {
             let out = Self::to_path_buf(&Self::normalize_path(&canon));
             #[cfg(target_os = "macos")]

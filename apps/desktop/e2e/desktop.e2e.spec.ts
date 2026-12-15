@@ -650,6 +650,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       // Codex view also shows the “项目会话” button, so every Control_Bar control is present.
       await page.getByTestId('nav-client-codex').click();
       await expect(page.getByTestId('open-project-sessions-btn')).toBeVisible();
+      await expect(page.getByTestId('virtual-item-list')).toBeVisible();
       await waitForEntranceAnimations(page);
 
       // 11.15: no horizontal scrolling at the document or main list level.

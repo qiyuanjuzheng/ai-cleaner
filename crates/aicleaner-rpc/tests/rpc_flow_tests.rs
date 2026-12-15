@@ -931,3 +931,115 @@ fn dev_cache_scan_preview_execute_and_resolve_path_rpc_flow() {
     assert_eq!(records[0]["kind"], "devCache");
     assert_eq!(records[0]["freedBytes"], 1536);
 }
+
+#[test]
+fn inventory_list_resolve_preview_and_execute_rpc_flow() {
+    let env = TestEnv::new("inventory-rpc");
+    let platform = env.platform();
+
+    // Create duplicate skill across `.agents/skills/demo` (kept) and `.claude/skills/demo` (removable)
+    let skill_md = "---\nname: demo-skill\ndescription: Demo\n---\nBody content\n";
+    let agents_skill = env.write_file(".agents/skills/demo/SKILL.md", skill_md.as_bytes());
+    let claude_skill = env.write_file(".claude/skills/demo/SKILL.md", skill_md.as_bytes());
+    // Also add an MCP server config in `.claude.json`
+    env.write_file(
+        ".claude.json",
+        br#"{"mcpServers":{"remote-srv":{"url":"https://user:pass@mcp.example.com/sse?key=secret"}}}"#,
+    );
+
+    let q = MessageQueue::new();
+    let q_emit = Arc::clone(&q);
+    let mut server = RpcServer::with_platform(
+        Arc::clone(&platform),
+        Arc::new(move |msg| q_emit.push(msg)),
+    );
+    handshake(&mut server, &q);
+
+    // 1. inventory.list rejects non-empty params
+    let bad_list = rpc_call(&mut server, &q, 10, "inventory.list", json!({ "extra": 1 }));
+    assert_eq!(bad_list["error"]["code"], -32602);
+
+    // 2. inventory.list returns skills, dedupe groups, and redacted MCP server
+    let list = rpc_call(&mut server, &q, 11, "inventory.list", json!({}));
+    assert_eq!(list["result"]["revision"], 1);
+    let mcp_servers = list["result"]["mcpServers"].as_array().unwrap();
+    let remote = mcp_servers
+        .iter()
+        .find(|s| s["name"] == "remote-srv")
+        .expect("remote-srv MCP entry");
+    assert_eq!(
+        remote["url"],
+        "https://<redacted>@mcp.example.com/sse?key=<redacted>"
+    );
+    assert_eq!(remote["statusReason"], "remoteTransport");
+
+    let groups = list["result"]["groups"].as_array().unwrap();
+    let demo_group = groups
+        .iter()
+        .find(|g| g["name"] == "demo-skill")
+        .expect("demo-skill group");
+    assert_eq!(demo_group["kind"], "duplicateCopies");
+    let removable_id = demo_group["removableEntityIds"][0]
+        .as_str()
+        .expect("removable entity id")
+        .to_string();
+
+    // 3. inventory.resolvePath resolves entryId -> real filesystem path
+    let resolved = rpc_call(
+        &mut server,
+        &q,
+        12,
+        "inventory.resolvePath",
+        json!({ "entryId": removable_id }),
+    );
+    assert_eq!(
+        resolved["result"]["path"],
+        PlatformPath::file_system_path(claude_skill.parent().unwrap())
+    );
+
+    // 4. inventory.preview issues single-use token & plan
+    let preview = rpc_call(
+        &mut server,
+        &q,
+        13,
+        "inventory.preview",
+        json!({ "entryIds": [removable_id] }),
+    );
+    let token = preview["result"]["token"].as_str().unwrap().to_string();
+    assert_eq!(preview["result"]["revision"], 1);
+    assert_eq!(preview["result"]["totalBytes"], skill_md.len() as i64);
+
+    // 5. Wrong token fails with CONFIRMATION_TOKEN_INVALID (-32006)
+    let bad_exec = rpc_call(
+        &mut server,
+        &q,
+        14,
+        "inventory.execute",
+        json!({ "token": "wrong-token" }),
+    );
+    assert_eq!(bad_exec["error"]["code"], -32006);
+
+    // 6. Valid token trashes duplicate copy, keeps agents copy, and records history!
+    let exec = rpc_call(
+        &mut server,
+        &q,
+        15,
+        "inventory.execute",
+        json!({ "token": token }),
+    );
+    assert_eq!(exec["result"]["result"]["trashedCount"], 1);
+    assert_eq!(exec["result"]["result"]["freedBytes"], skill_md.len() as i64);
+    assert!(exec["result"]["historyRecord"].is_object());
+    assert!(!claude_skill.exists());
+    assert!(agents_skill.exists());
+
+    // 7. Reusing the same token fails with -32006 (single-use)
+    let replay = rpc_call(
+        &mut server,
+        &q,
+        16,
+        "inventory.execute",
+        json!({ "token": token }),
+    );
+    assert_eq!(replay["error"]["code"], -32006);
+}

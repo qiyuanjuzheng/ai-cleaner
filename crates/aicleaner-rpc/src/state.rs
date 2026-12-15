@@ -7,6 +7,9 @@ use std::time::Instant;
 use serde_json::Value;
 
 use aicleaner_core::dev_cache::DevCacheScannedSnapshot;
+use aicleaner_core::inventory::{
+    InventoryCleaner, InventorySnapshot, PreparedInventoryCleanup, ResolvedInventorySource,
+};
 use aicleaner_core::models::CleanableItem;
 use aicleaner_core::platform::PlatformAdapter;
 use aicleaner_core::plugins::ClientPackLoader;
@@ -157,6 +160,14 @@ pub struct DevCachePreview {
 }
 
 #[derive(Clone)]
+pub struct InventoryPreview {
+    pub token: String,
+    pub prepared: PreparedInventoryCleanup,
+    pub sources: Vec<ResolvedInventorySource>,
+    pub cleaner: InventoryCleaner,
+}
+
+#[derive(Clone)]
 pub struct BuiltInClientState {
     pub profile: AIClientProfile,
     pub enabled: bool,
@@ -208,6 +219,12 @@ pub struct ServerState {
     pub uninstall_preview: Option<UninstallPreview>,
     pub latest_dev_cache_snapshot: Option<DevCacheScannedSnapshot>,
     pub latest_dev_cache_preview: Option<DevCachePreview>,
+    pub inventory_revision: usize,
+    pub inventory_snapshot: Option<InventorySnapshot>,
+    pub inventory_paths_by_id: HashMap<String, String>,
+    pub inventory_sources: Vec<ResolvedInventorySource>,
+    pub inventory_cleaner: Option<InventoryCleaner>,
+    pub inventory_preview: Option<InventoryPreview>,
 }
 
 impl ServerState {
@@ -332,6 +349,12 @@ impl ServerState {
             uninstall_preview: None,
             latest_dev_cache_snapshot: None,
             latest_dev_cache_preview: None,
+            inventory_revision: 0,
+            inventory_snapshot: None,
+            inventory_paths_by_id: HashMap::new(),
+            inventory_sources: Vec::new(),
+            inventory_cleaner: None,
+            inventory_preview: None,
         }
     }
 
@@ -388,5 +411,13 @@ impl ServerState {
         if let Some(flag) = self.active_scan_cancel_flag.take() {
             flag.store(true, std::sync::atomic::Ordering::SeqCst);
         }
+    }
+
+    pub fn clear_inventory_state(&mut self) {
+        self.inventory_snapshot = None;
+        self.inventory_paths_by_id.clear();
+        self.inventory_sources.clear();
+        self.inventory_cleaner = None;
+        self.inventory_preview = None;
     }
 }

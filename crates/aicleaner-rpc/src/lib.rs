@@ -1,5 +1,6 @@
 pub mod error;
 mod handlers_dev_cache;
+mod handlers_inventory;
 mod handlers_plugins;
 mod handlers_scan;
 mod handlers_stores;
@@ -362,6 +363,10 @@ impl RpcServer {
             "devCache.preview" => handlers_dev_cache::preview_dev_cache_cleanup(&mut state, params),
             "devCache.execute" => handlers_dev_cache::execute_dev_cache_cleanup(&mut state, params),
             "devCache.resolvePath" => handlers_dev_cache::resolve_dev_cache_path(&state, params),
+            "inventory.list" => handlers_inventory::list_inventory(&mut state, params),
+            "inventory.resolvePath" => handlers_inventory::resolve_inventory_path(&state, params),
+            "inventory.preview" => handlers_inventory::preview_inventory_cleanup(&mut state, params),
+            "inventory.execute" => handlers_inventory::execute_inventory_cleanup(&mut state, params),
             "disk.capacity" => Ok(handlers_stores::disk_capacity(&state)),
             _ => {
                 if let Some(handler) = self.extensions.get(method) {

@@ -86,6 +86,7 @@ pub fn reload_plugin_catalog(state: &mut ServerState) {
         Some(state.project_protection.clone()),
     );
     state.uninstall_preview = None;
+    state.clear_inventory_state();
 }
 
 pub fn set_plugin_enabled(

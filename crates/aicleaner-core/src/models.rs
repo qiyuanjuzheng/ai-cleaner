@@ -326,7 +326,35 @@ pub enum InventorySourceKind {
     McpConfig,
 }
 
-/// Inventory source trust tier (mirrors Swift `InventorySourceTrust`).
+impl InventorySourceKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::SkillsRoot => "skillsRoot",
+            Self::McpConfig => "mcpConfig",
+        }
+    }
+}
+
+/// MCP config file format (mirrors Swift `MCPConfigFormat`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum McpConfigFormat {
+    Json,
+    Jsonc,
+    Toml,
+}
+
+impl McpConfigFormat {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Json => "json",
+            Self::Jsonc => "jsonc",
+            Self::Toml => "toml",
+        }
+    }
+}
+
+/// Inventory source trust tier (mirrors Swift `InventoryTrustTier`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum InventorySourceTrust {
@@ -335,13 +363,32 @@ pub enum InventorySourceTrust {
     LocalUnverified,
 }
 
-/// Minimal resolved inventory source used by `SafetyGuard::skill_mount_root_keys`.
+impl InventorySourceTrust {
+    pub const fn allows_cleanup(self) -> bool {
+        match self {
+            Self::BuiltIn | Self::OfficialRegistry => true,
+            Self::LocalUnverified => false,
+        }
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::BuiltIn => "builtIn",
+            Self::OfficialRegistry => "officialRegistry",
+            Self::LocalUnverified => "localUnverified",
+        }
+    }
+}
+
+/// Validated inventory source (mirrors Swift `ResolvedInventorySource`).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ResolvedInventorySource {
     pub source_id: String,
     pub client_id: String,
     pub kind: InventorySourceKind,
     pub path: PathBuf,
+    pub format: Option<McpConfigFormat>,
+    pub servers: Vec<String>,
     pub trust: InventorySourceTrust,
     pub allows_cleanup: bool,
 }

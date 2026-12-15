@@ -607,6 +607,32 @@ fn real_git_linked_worktrees_are_discovered_for_codex_and_cursor() {
     ]);
     fs::write(codex_wt.join("scratch.txt"), b"uncommitted work").unwrap();
 
+    // 3. Codex session pointing at `main_repo` so we verify Project Space merges Codex + Cursor
+    // even when Git writes expanded long paths (`runneradmin`) while `home` uses Windows 8.3 short paths (`RUNNER~1`).
+    let codex_session_dir = env
+        .home
+        .join(".codex")
+        .join("sessions")
+        .join("2026")
+        .join("02");
+    fs::create_dir_all(&codex_session_dir).unwrap();
+    let codex_session_id = generate_uuid_v4();
+    let codex_session_file =
+        codex_session_dir.join(format!("rollout-2026-02-01T10-00-00-{codex_session_id}.jsonl"));
+    let meta_json = serde_json::json!({
+        "type": "session_meta",
+        "payload": { "id": codex_session_id, "cwd": main_repo_str }
+    });
+    let msg_json = serde_json::json!({
+        "type": "event_msg",
+        "payload": { "type": "user_message", "message": "Codex root session" }
+    });
+    fs::write(
+        &codex_session_file,
+        format!("{meta_json}\n{msg_json}\n"),
+    )
+    .unwrap();
+
     // Verify each layer directly so any platform-specific mismatch reports exact diagnostics.
     let git_svc = GitWorktreeService::new(Arc::clone(&platform), None, None);
     let guard = SafetyGuard::new(Arc::clone(&platform), Some(env.home.clone()), HashSet::new());
@@ -657,16 +683,18 @@ fn real_git_linked_worktrees_are_discovered_for_codex_and_cursor() {
     let engine = ScanEngine::new(Arc::clone(&platform), Some(env.home.clone()), None, None);
     let report = engine.scan();
     let displayed = report.all_displayed_items();
-    assert!(
-        displayed
-            .iter()
-            .any(|i| i.client_id == "cursor" && i.file_name == "task-wt"),
-        "expected cursor worktree item in scan report, got: {:?}",
-        displayed
-            .iter()
-            .map(|i| (&i.client_id, &i.rule_id, &i.file_name))
-            .collect::<Vec<_>>()
-    );
+    let cursor_item = displayed
+        .iter()
+        .find(|i| i.client_id == "cursor" && i.file_name == "task-wt")
+        .unwrap_or_else(|| {
+            panic!(
+                "expected cursor worktree item in scan report, got: {:?}",
+                displayed
+                    .iter()
+                    .map(|i| (&i.client_id, &i.rule_id, &i.file_name))
+                    .collect::<Vec<_>>()
+            )
+        });
     assert!(
         displayed
             .iter()
@@ -676,5 +704,31 @@ fn real_git_linked_worktrees_are_discovered_for_codex_and_cursor() {
             .iter()
             .map(|i| (&i.client_id, &i.rule_id, &i.file_name))
             .collect::<Vec<_>>()
+    );
+    assert!(
+        !displayed
+            .iter()
+            .any(|i| i.client_id == "_generic-worktrees" && i.file_name == "task-wt"),
+        "cursor worktree must not be duplicated under _generic-worktrees"
+    );
+    let codex_session_item = displayed
+        .iter()
+        .find(|i| i.client_id == "codex" && i.file_name.ends_with(".jsonl"))
+        .expect("expected codex session item at main_repo");
+    let expected_git_id =
+        ProjectSpaceID::Git(format!("{}/.git", env.canonical_norm(&main_repo)));
+    let codex_project = report
+        .project_space_index
+        .project_for_item_id(&codex_session_item.id)
+        .cloned();
+    let cursor_project = report
+        .project_space_index
+        .project_for_item_id(&cursor_item.id)
+        .cloned();
+    assert_eq!(codex_project, Some(expected_git_id.clone()));
+    assert_eq!(
+        cursor_project,
+        Some(expected_git_id),
+        "Cursor worktree must merge into the same ProjectSpaceID::Git as Codex session (codex={codex_project:?}, cursor={cursor_project:?})"
     );
 }

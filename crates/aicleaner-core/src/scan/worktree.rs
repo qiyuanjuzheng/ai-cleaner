@@ -404,7 +404,10 @@ impl GitWorktreeService {
         })
     }
 
-    fn directory_identity(&self, path: &Path) -> Option<WorktreeDirectoryIdentity> {
+    pub(crate) fn directory_identity_for(
+        platform: &dyn PlatformAdapter,
+        path: &Path,
+    ) -> Option<WorktreeDirectoryIdentity> {
         let mut chain = vec![PlatformPath::normalize_path(path)];
         while let Some(parent) = chain.last().and_then(|p| PlatformPath::parent(p)) {
             if chain.last().map(String::as_str) == Some(parent.as_str()) {
@@ -415,13 +418,17 @@ impl GitWorktreeService {
         let mut leaf_identity: Option<FileIdentity> = None;
         for dir_str in chain.iter().rev() {
             let dir_path = PlatformPath::to_path_buf(dir_str);
-            let current = self.platform.identity(&dir_path).ok()?;
+            let current = platform.identity(&dir_path).ok()?;
             if current.kind != FileKind::Directory {
                 return None;
             }
             leaf_identity = Some(current);
         }
         leaf_identity.and_then(|id| WorktreeDirectoryIdentity::from_identity(&id))
+    }
+
+    pub(crate) fn directory_identity(&self, path: &Path) -> Option<WorktreeDirectoryIdentity> {
+        Self::directory_identity_for(self.platform.as_ref(), path)
     }
 
     fn is_missing(&self, path: &Path) -> bool {
@@ -522,7 +529,59 @@ impl GitWorktreeService {
     fn paths_match(&self, lhs: &Path, rhs: &Path, case_insensitive: bool) -> bool {
         let left = PlatformPath::comparison_key(&PlatformPath::normalize_path(lhs), case_insensitive);
         let right = PlatformPath::comparison_key(&PlatformPath::normalize_path(rhs), case_insensitive);
-        left.as_bytes() == right.as_bytes()
+        if left.as_bytes() == right.as_bytes() {
+            return true;
+        }
+        // Git for Windows expands 8.3 short path components (e.g. `RUNNER~1` -> `runneradmin`)
+        // when writing `.git` and `worktrees/<name>/gitdir`, while caller paths from `%TEMP%` or
+        // `AI_CLEANER_HOME` may retain the 8.3 short form. Verify both paths are symlink/reparse-free
+        // and refer to the exact same NTFS object (plus matching parent & leaf name for regular files
+        // so hardlinks cannot spoof a match).
+        if self.platform.platform() == PlatformKind::Windows
+            && (left.contains('~') || right.contains('~'))
+        {
+            return self.windows_short_long_paths_match(lhs, rhs);
+        }
+        false
+    }
+
+    fn windows_short_long_paths_match(&self, lhs: &Path, rhs: &Path) -> bool {
+        let (Ok(lhs_id), Ok(rhs_id)) = (self.platform.identity(lhs), self.platform.identity(rhs))
+        else {
+            return false;
+        };
+        if lhs_id.kind != rhs_id.kind
+            || lhs_id.kind.is_link_or_reparse_point()
+            || lhs_id.volume_id != rhs_id.volume_id
+            || lhs_id.file_id != rhs_id.file_id
+            || lhs_id.file_id_high != rhs_id.file_id_high
+            || (lhs_id.file_id == 0 && lhs_id.file_id_high == 0)
+        {
+            return false;
+        }
+        match lhs_id.kind {
+            FileKind::Directory => {
+                matches!(
+                    (self.directory_identity(lhs), self.directory_identity(rhs)),
+                    (Some(a), Some(b)) if a == b
+                )
+            }
+            FileKind::Regular => {
+                let (Some(lhs_parent), Some(rhs_parent)) = (lhs.parent(), rhs.parent()) else {
+                    return false;
+                };
+                let lhs_name = PlatformPath::last_path_component(&PlatformPath::normalize_path(lhs));
+                let rhs_name = PlatformPath::last_path_component(&PlatformPath::normalize_path(rhs));
+                if !lhs_name.eq_ignore_ascii_case(&rhs_name) {
+                    return false;
+                }
+                matches!(
+                    (self.directory_identity(lhs_parent), self.directory_identity(rhs_parent)),
+                    (Some(a), Some(b)) if a == b
+                )
+            }
+            _ => false,
+        }
     }
 
     fn inspect_git_status(
@@ -810,8 +869,10 @@ impl RepoWorktreeScanner {
             })
             .collect();
 
+        let is_windows = self.platform().platform() == PlatformKind::Windows;
         let mut existing_paths = HashSet::new();
         let mut existing_directories = HashSet::new();
+        let mut existing_dir_identities: HashSet<WorktreeDirectoryIdentity> = HashSet::new();
         for item in existing_items {
             if is_cancelled() {
                 return RepoWorktreeScanResult::default();
@@ -820,10 +881,21 @@ impl RepoWorktreeScanner {
             existing_paths.insert(path.clone());
             if item.is_directory {
                 existing_directories.insert(path);
+                if is_windows {
+                    if let Some(id) = self.git.directory_identity(&item.path) {
+                        existing_dir_identities.insert(id);
+                    }
+                }
             }
             if let Some(ref subpath) = item.worktree_subpath {
                 if subpath != "." {
-                    existing_paths.insert(self.normalize(&item.path.join(subpath)));
+                    let sub = item.path.join(subpath);
+                    existing_paths.insert(self.normalize(&sub));
+                    if is_windows {
+                        if let Some(id) = self.git.directory_identity(&sub) {
+                            existing_dir_identities.insert(id);
+                        }
+                    }
                 }
             }
         }
@@ -836,6 +908,7 @@ impl RepoWorktreeScanner {
 
         let generic = Self::generic_profile();
         let mut seen: HashSet<Vec<u8>> = HashSet::new();
+        let mut seen_dir_identities: HashSet<WorktreeDirectoryIdentity> = HashSet::new();
         let mut candidates: Vec<WorktreeCandidate> = Vec::new();
 
         for common in self.discover_repositories(
@@ -917,7 +990,19 @@ impl RepoWorktreeScanner {
                         already_covered = true;
                     }
                 });
-                if already_covered || !seen.insert(identity_key) {
+                if already_covered {
+                    continue;
+                }
+                if is_windows {
+                    if let Some(dir_id) = self.git.directory_identity(&checkout) {
+                        if existing_dir_identities.contains(&dir_id)
+                            || !seen_dir_identities.insert(dir_id)
+                        {
+                            continue;
+                        }
+                    }
+                }
+                if !seen.insert(identity_key) {
                     continue;
                 }
                 candidates.push(WorktreeCandidate {
@@ -1156,7 +1241,9 @@ impl RepoWorktreeScanner {
         repo_roots: &[PathBuf],
         is_cancelled: &dyn Fn() -> bool,
     ) -> Vec<PathBuf> {
+        let is_windows = self.platform().platform() == PlatformKind::Windows;
         let mut seen: HashSet<Vec<u8>> = HashSet::new();
+        let mut seen_repo_ids: HashSet<WorktreeDirectoryIdentity> = HashSet::new();
         let mut checked_dirs: HashMap<String, bool> = HashMap::new();
         let mut repositories: Vec<PathBuf> = Vec::new();
 
@@ -1188,6 +1275,16 @@ impl RepoWorktreeScanner {
                 return;
             }
             let key = self.path_key(&common).into_bytes();
+            if seen.contains(&key) {
+                return;
+            }
+            if is_windows {
+                if let Some(dir_id) = self.git.directory_identity(&common) {
+                    if !seen_repo_ids.insert(dir_id) {
+                        return;
+                    }
+                }
+            }
             if seen.insert(key) {
                 repositories.push(common);
             }

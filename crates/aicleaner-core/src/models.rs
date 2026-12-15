@@ -154,7 +154,7 @@ pub enum RuleSafetyProfile {
 }
 
 /// Stable directory identity for TOCTOU worktree registration verification.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct WorktreeDirectoryIdentity {
     pub volume_id: u64,
     pub file_id: u64,

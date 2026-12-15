@@ -231,13 +231,15 @@ impl GitWorktreeInfo {
                 Some(parent_name)
             };
         }
-        if last.to_lowercase().ends_with(".git") {
-            let stripped = &last[..last.len() - 4];
-            return if stripped.is_empty() {
-                None
-            } else {
-                Some(stripped.to_string())
-            };
+        if let Some(start) = last.len().checked_sub(4) {
+            if last.is_char_boundary(start) && last[start..].eq_ignore_ascii_case(".git") {
+                let stripped = &last[..start];
+                return if stripped.is_empty() {
+                    None
+                } else {
+                    Some(stripped.to_string())
+                };
+            }
         }
         if last.is_empty() {
             None

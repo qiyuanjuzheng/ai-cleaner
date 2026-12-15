@@ -449,6 +449,8 @@ pub struct ScanRule {
     pub session_metadata: Option<SessionMetadataRule>,
     #[serde(default = "default_true")]
     pub include_in_uninstall: bool,
+    #[serde(default)]
+    pub from_plugin: bool,
 }
 
 const fn default_workspace_max_depth() -> usize {
@@ -477,25 +479,33 @@ impl ScanRule {
         }
 
         let is_absolute = PlatformPath::is_absolute(&self.path);
-        let (normalized_raw, base_path): (String, PathBuf) = if is_absolute {
-            let norm = PlatformPath::normalize(&self.path);
-            let base = if PlatformPath::has_windows_drive_prefix(&norm) {
-                PlatformPath::to_path_buf(&norm[..3])
+        let (normalized_raw, base_path, trimmed_for_split): (String, PathBuf, String) =
+            if is_absolute {
+                let norm = PlatformPath::normalize(&self.path);
+                if PlatformPath::has_windows_drive_prefix(&norm) {
+                    let base = PlatformPath::to_path_buf(&norm[..3]);
+                    let rem = norm[3.min(norm.len())..].to_string();
+                    (norm, base, rem)
+                } else if let Some(body) = norm.strip_prefix("//") {
+                    let mut parts = body.split('/').filter(|s| !s.is_empty());
+                    match (parts.next(), parts.next()) {
+                        (Some(server), Some(share)) => {
+                            let root = format!("//{server}/{share}");
+                            let rem = parts.collect::<Vec<_>>().join("/");
+                            (norm, PlatformPath::to_path_buf(&root), rem)
+                        }
+                        _ => return Vec::new(),
+                    }
+                } else {
+                    let rem = norm.trim_start_matches('/').to_string();
+                    (norm, PathBuf::from("/"), rem)
+                }
+            } else if let Some(rest) = self.path.strip_prefix("~/") {
+                (rest.to_string(), home_directory.to_path_buf(), rest.to_string())
             } else {
-                PathBuf::from("/")
+                (self.path.clone(), home_directory.to_path_buf(), self.path.clone())
             };
-            (norm, base)
-        } else if let Some(rest) = self.path.strip_prefix("~/") {
-            (rest.to_string(), home_directory.to_path_buf())
-        } else {
-            (self.path.clone(), home_directory.to_path_buf())
-        };
-
-        let trimmed_for_split = if is_absolute && PlatformPath::has_windows_drive_prefix(&normalized_raw) {
-            &normalized_raw[3.min(normalized_raw.len())..]
-        } else {
-            normalized_raw.as_str()
-        };
+        let _ = &normalized_raw;
         let segments: Vec<&str> = trimmed_for_split
             .split('/')
             .filter(|s| !s.is_empty())
@@ -808,6 +818,7 @@ impl BuiltInCatalog {
                     prompt_extraction: rule.prompt_extraction.clone(),
                     session_metadata: rule.session_metadata.clone(),
                     include_in_uninstall: true,
+                    from_plugin: false,
                 };
                 if let Some(guard) = safety_guard {
                     if candidate.recommendation != CleanupRecommendation::NotRecommended {
@@ -870,19 +881,65 @@ impl BuiltInClientRules {
         platform: &dyn PlatformAdapter,
         safety_guard: Option<&SafetyGuard>,
     ) -> Vec<AIClientProfile> {
+        Self::profiles_for_with_home(platform, &platform.home_directory(), safety_guard)
+    }
+
+    /// Resolves built-in rules for `platform` anchored to a custom `home_directory`.
+    pub fn profiles_for_with_home(
+        platform: &dyn PlatformAdapter,
+        home_directory: &Path,
+        safety_guard: Option<&SafetyGuard>,
+    ) -> Vec<AIClientProfile> {
         let fallback_guard;
         let guard_ref = match safety_guard {
             Some(g) => g,
             None => {
-                // Build a lightweight SafetyGuard using a clone-free path mapper;
-                // callers with an Arc<dyn PlatformAdapter> should pass their SafetyGuard.
-                fallback_guard = SafetyGuard::for_home(platform.home_directory());
+                let mut sb =
+                    crate::platform::SandboxPlatformAdapter::new(home_directory.to_path_buf())
+                        .with_platform(platform.platform());
+                sb.custom_user_data_directory = Some(platform.user_data_directory());
+                fallback_guard = SafetyGuard::new(
+                    std::sync::Arc::new(sb),
+                    Some(home_directory.to_path_buf()),
+                    std::collections::HashSet::new(),
+                );
                 &fallback_guard
             }
         };
+        let custom_home = PlatformPath::normalize_path(home_directory)
+            != PlatformPath::normalize_path(&platform.home_directory());
         BuiltInCatalog::resolve_profiles(
             platform.platform(),
             |root, rel| {
+                if custom_home && root == "home" {
+                    return Some(PlatformPath::normalize_path(&home_directory.join(rel)));
+                }
+                if custom_home {
+                    let base = match (platform.platform(), root) {
+                        (PlatformKind::Macos, "appSupport") => {
+                            Some(home_directory.join("Library/Application Support"))
+                        }
+                        (PlatformKind::Macos, "caches") => {
+                            Some(home_directory.join("Library/Caches"))
+                        }
+                        (PlatformKind::Macos, "logs") => Some(home_directory.join("Library/Logs")),
+                        (PlatformKind::Linux, "xdgConfig") => Some(home_directory.join(".config")),
+                        (PlatformKind::Linux, "xdgCache") => Some(home_directory.join(".cache")),
+                        (PlatformKind::Linux, "xdgData") => {
+                            Some(home_directory.join(".local/share"))
+                        }
+                        (PlatformKind::Windows, "appData") => {
+                            Some(home_directory.join("AppData/Roaming"))
+                        }
+                        (PlatformKind::Windows, "localAppData") => {
+                            Some(home_directory.join("AppData/Local"))
+                        }
+                        _ => None,
+                    };
+                    if let Some(b) = base {
+                        return Some(PlatformPath::normalize_path(&b.join(rel)));
+                    }
+                }
                 let placeholder = match root {
                     "home" => PathPlaceholder::Home,
                     "tmp" => PathPlaceholder::Tmp,

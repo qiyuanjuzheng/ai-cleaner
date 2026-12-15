@@ -348,6 +348,20 @@ impl HostPlatformAdapter {
         Self
     }
 
+    /// Resolves the raw OS canonical path (`realpath` / `GetFinalPathNameByHandleW`) without
+    /// macOS `/private` stripping — used where OS APIs like `SQLITE_OPEN_NOFOLLOW` require
+    /// symlink-free ancestor components (1:1 with Swift `HostPlatformAdapter.canonicalURL`).
+    pub fn canonical_path(path: &Path) -> Option<PathBuf> {
+        #[cfg(unix)]
+        {
+            posix::resolve_real_path(path)
+        }
+        #[cfg(windows)]
+        {
+            windows::resolve_real_path(path)
+        }
+    }
+
     pub fn processor_count() -> usize {
         #[cfg(unix)]
         {
@@ -529,8 +543,16 @@ impl PlatformAdapter for HostPlatformAdapter {
     fn resolve_symlinks(&self, path: &Path) -> PathBuf {
         #[cfg(unix)]
         {
-            posix::resolve_real_path(path)
-                .unwrap_or_else(|| PlatformPath::resolve_symlinks_fallback(path))
+            let resolved = posix::resolve_real_path(path)
+                .unwrap_or_else(|| PlatformPath::resolve_symlinks_fallback(path));
+            #[cfg(target_os = "macos")]
+            {
+                PlatformPath::standardize_macos_path(resolved)
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                resolved
+            }
         }
         #[cfg(windows)]
         {

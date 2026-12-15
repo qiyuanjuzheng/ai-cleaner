@@ -11,7 +11,9 @@ pub mod state;
 pub mod wire;
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
 
@@ -25,6 +27,26 @@ use params::{optional_string, reject_unknown_fields, required_string, required_u
 use state::ServerState;
 
 pub const PROTOCOL_VERSION: &str = "1.0";
+
+/// Default idle timeout matching Swift `SidecarRuntime` (10 minutes).
+pub const IDLE_TIMEOUT: Duration = Duration::from_secs(600);
+
+/// Heavy methods detached onto worker threads by `aicleaner-sidecar` so `core.ping`,
+/// `scan.cancel`, and `core.shutdown` are never head-of-line blocked (1:1 with Swift `SidecarServer`).
+pub const DETACHED_METHODS: &[&str] = &[
+    "clients.list",
+    "trash.execute",
+    "uninstall.preview",
+    "uninstall.execute",
+    "plugins.setEnabled",
+    "plugins.reload",
+    "inventory.list",
+    "inventory.preview",
+    "inventory.execute",
+    "devCache.scan",
+    "devCache.preview",
+    "devCache.execute",
+];
 
 pub const CAPABILITIES: &[&str] = &[
     "scan",
@@ -117,10 +139,58 @@ impl RpcServer {
         }
     }
 
+    fn lock_state(&self) -> MutexGuard<'_, ServerState> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Returns `true` when `method` is a heavy RPC method eligible for detached worker execution.
+    pub fn is_detached_method(method: &str) -> bool {
+        DETACHED_METHODS.contains(&method)
+    }
+
+    /// Inspects an incoming NDJSON line and returns `true` when it is a single JSON-RPC 2.0
+    /// request invoking one of [`DETACHED_METHODS`]. Batches stay ordered on the main loop.
+    pub fn should_detach_line(line: &str) -> bool {
+        let Ok(Value::Object(obj)) = serde_json::from_str::<Value>(line) else {
+            return false;
+        };
+        if obj.get("jsonrpc").and_then(Value::as_str) != Some("2.0") {
+            return false;
+        }
+        obj.get("method")
+            .and_then(Value::as_str)
+            .is_some_and(Self::is_detached_method)
+    }
+
+    /// Marks the start of an in-flight detached request so the idle watchdog does not fire.
+    pub fn begin_in_flight(&self) {
+        let mut state = self.lock_state();
+        state.in_flight_count = state.in_flight_count.saturating_add(1);
+        state.last_request_at = Instant::now();
+    }
+
+    /// Marks the completion of an in-flight detached request.
+    pub fn end_in_flight(&self) {
+        let mut state = self.lock_state();
+        state.in_flight_count = state.in_flight_count.saturating_sub(1);
+        state.last_request_at = Instant::now();
+    }
+
+    /// Returns `true` when the server has no active scan, no in-flight requests, no cached
+    /// session/snapshots, and has been quiet for at least [`IDLE_TIMEOUT`].
+    pub fn is_idle(&self, now: Instant) -> bool {
+        self.is_idle_with_timeout(now, IDLE_TIMEOUT)
+    }
+
+    /// Like [`Self::is_idle`] with an explicit timeout duration.
+    pub fn is_idle_with_timeout(&self, now: Instant, idle_timeout: Duration) -> bool {
+        self.lock_state().is_idle(now, idle_timeout)
+    }
+
     /// Waits for any background scan thread to finish (cancelling it first if requested).
-    pub fn shutdown(&mut self, cancel_active: bool) {
+    pub fn shutdown(&self, cancel_active: bool) {
         let handle = {
-            let mut state = self.state.lock().unwrap();
+            let mut state = self.lock_state();
             if cancel_active {
                 state.cancel_active_scan();
             }
@@ -133,17 +203,28 @@ impl RpcServer {
 
     /// Processes a single NDJSON line. Returns `false` after `core.shutdown` has been answered.
     pub fn receive_line(&mut self, line: &str) -> bool {
+        self.handle_line(line)
+    }
+
+    /// Concurrent-safe (`&self`) equivalent of [`Self::receive_line`].
+    pub fn handle_line(&self, line: &str) -> bool {
         let payload: Value = match serde_json::from_str(line) {
             Ok(v) => v,
             Err(_) => {
+                self.lock_state().last_request_at = Instant::now();
                 (self.emit)(error_envelope(Value::Null, &RpcError::parse_error()));
                 return true;
             }
         };
-        self.receive_payload(payload)
+        self.handle_payload(payload)
     }
 
     pub fn receive_payload(&mut self, payload: Value) -> bool {
+        self.handle_payload(payload)
+    }
+
+    pub fn handle_payload(&self, payload: Value) -> bool {
+        self.lock_state().last_request_at = Instant::now();
         let mut post_actions: Vec<PostEmitAction> = Vec::new();
         match payload {
             Value::Array(batch) => {
@@ -172,7 +253,7 @@ impl RpcServer {
             action();
         }
 
-        let should_shutdown = self.state.lock().unwrap().should_shutdown;
+        let should_shutdown = self.lock_state().should_shutdown;
         if should_shutdown {
             self.shutdown(true);
         }
@@ -180,7 +261,7 @@ impl RpcServer {
     }
 
     fn handle_single(
-        &mut self,
+        &self,
         payload: Value,
         post_actions: &mut Vec<PostEmitAction>,
     ) -> Option<Value> {
@@ -201,7 +282,7 @@ impl RpcServer {
             Some(_) => return Some(error_envelope(Value::Null, &RpcError::invalid_request())),
         };
 
-        let already_shutting_down = self.state.lock().unwrap().should_shutdown;
+        let already_shutting_down = self.lock_state().should_shutdown;
         if already_shutting_down {
             return id.map(|req_id| error_envelope(req_id, &RpcError::invalid_request()));
         }
@@ -215,14 +296,24 @@ impl RpcServer {
             }
         };
 
-        match self.route(method, params, post_actions) {
+        let outcome = match catch_unwind(AssertUnwindSafe(|| {
+            self.route(method, params, post_actions)
+        })) {
+            Ok(res) => res,
+            Err(_) => {
+                eprintln!("aicleaner-core: handler panic while serving method `{method}`");
+                Err(RpcError::internal_error())
+            }
+        };
+
+        match outcome {
             Ok(result) => id.map(|req_id| result_envelope(req_id, result)),
             Err(err) => id.map(|req_id| error_envelope(req_id, &err)),
         }
     }
 
     fn route(
-        &mut self,
+        &self,
         method: &str,
         params: &Map<String, Value>,
         post_actions: &mut Vec<PostEmitAction>,
@@ -235,7 +326,7 @@ impl RpcServer {
             if !is_supported_protocol_version(version) {
                 return Err(RpcError::version_mismatch());
             }
-            let mut state = self.state.lock().unwrap();
+            let mut state = self.lock_state();
             state.handshaken = true;
             return Ok(json!({
                 "protocolVersion": PROTOCOL_VERSION,
@@ -246,17 +337,46 @@ impl RpcServer {
         }
 
         {
-            let state = self.state.lock().unwrap();
+            let state = self.lock_state();
             if !state.handshaken {
                 return Err(RpcError::version_mismatch());
             }
         }
 
-        if method == "scan.start" {
-            return handlers_scan::start_scan(&self.state, &self.emit, post_actions);
+        // Methods that perform blocking filesystem/subprocess work manage `self.state`
+        // locking internally and release the mutex during I/O so `core.ping`, `scan.cancel`,
+        // and `core.shutdown` are never head-of-line blocked.
+        match method {
+            "scan.start" => return handlers_scan::start_scan(&self.state, &self.emit, post_actions),
+            "clients.list" => return handlers_scan::clients_list(&self.state, params),
+            "trash.execute" => return handlers_scan::execute_trash(&self.state, params),
+            "uninstall.preview" => return handlers_uninstall::preview_uninstall(&self.state, params),
+            "uninstall.execute" => return handlers_uninstall::execute_uninstall(&self.state, params),
+            "plugins.setEnabled" => return handlers_plugins::set_plugin_enabled(&self.state, params),
+            "plugins.reload" => {
+                if !params.is_empty() {
+                    return Err(RpcError::invalid_params());
+                }
+                return Ok(handlers_plugins::reload_plugin_catalog_locked(&self.state));
+            }
+            "devCache.scan" => return handlers_dev_cache::scan_dev_caches(&self.state, params),
+            "devCache.preview" => {
+                return handlers_dev_cache::preview_dev_cache_cleanup(&self.state, params)
+            }
+            "devCache.execute" => {
+                return handlers_dev_cache::execute_dev_cache_cleanup(&self.state, params)
+            }
+            "inventory.list" => return handlers_inventory::list_inventory(&self.state, params),
+            "inventory.preview" => {
+                return handlers_inventory::preview_inventory_cleanup(&self.state, params)
+            }
+            "inventory.execute" => {
+                return handlers_inventory::execute_inventory_cleanup(&self.state, params)
+            }
+            _ => {}
         }
 
-        let mut state = self.state.lock().unwrap();
+        let mut state = self.lock_state();
         match method {
             "core.ping" => Ok(json!({})),
             "core.shutdown" => {
@@ -266,7 +386,6 @@ impl RpcServer {
             }
             "scan.cancel" => handlers_scan::cancel_scan(&mut state, params),
             "report.summary" => handlers_scan::report_summary(&state, params),
-            "clients.list" => handlers_scan::clients_list(&state, params),
             "items.query" => {
                 reject_unknown_fields(
                     params,
@@ -301,12 +420,6 @@ impl RpcServer {
                 let scan = handlers_scan::required_session(&state, params)?;
                 handlers_scan::make_preview(&mut state, &scan)
             }
-            "trash.execute" => {
-                let scan = handlers_scan::required_session(&state, params)?;
-                handlers_scan::execute_trash(&mut state, params, &scan)
-            }
-            "uninstall.preview" => handlers_uninstall::preview_uninstall(&mut state, params),
-            "uninstall.execute" => handlers_uninstall::execute_uninstall(&mut state, params),
             "history.list" => handlers_stores::history_list(&state),
             "history.delete" => handlers_stores::history_delete(&state, params),
             "history.clear" => handlers_stores::history_clear(&state),
@@ -342,14 +455,6 @@ impl RpcServer {
                 }
                 Ok(handlers_plugins::plugins_list_payload(&state))
             }
-            "plugins.setEnabled" => handlers_plugins::set_plugin_enabled(&mut state, params),
-            "plugins.reload" => {
-                if !params.is_empty() {
-                    return Err(RpcError::invalid_params());
-                }
-                handlers_plugins::reload_plugin_catalog(&mut state);
-                Ok(handlers_plugins::plugins_list_payload(&state))
-            }
             "repoRoots.list" => {
                 if !params.is_empty() {
                     return Err(RpcError::invalid_params());
@@ -359,14 +464,8 @@ impl RpcServer {
             "repoRoots.validate" => handlers_stores::validate_repo_root(&state, params),
             "repoRoots.add" => handlers_stores::add_repo_root(&state, params),
             "repoRoots.remove" => handlers_stores::remove_repo_root(&state, params),
-            "devCache.scan" => handlers_dev_cache::scan_dev_caches(&mut state, params),
-            "devCache.preview" => handlers_dev_cache::preview_dev_cache_cleanup(&mut state, params),
-            "devCache.execute" => handlers_dev_cache::execute_dev_cache_cleanup(&mut state, params),
             "devCache.resolvePath" => handlers_dev_cache::resolve_dev_cache_path(&state, params),
-            "inventory.list" => handlers_inventory::list_inventory(&mut state, params),
             "inventory.resolvePath" => handlers_inventory::resolve_inventory_path(&state, params),
-            "inventory.preview" => handlers_inventory::preview_inventory_cleanup(&mut state, params),
-            "inventory.execute" => handlers_inventory::execute_inventory_cleanup(&mut state, params),
             "disk.capacity" => Ok(handlers_stores::disk_capacity(&state)),
             _ => {
                 if let Some(handler) = self.extensions.get(method) {

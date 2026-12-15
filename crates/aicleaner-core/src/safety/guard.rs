@@ -366,6 +366,59 @@ impl SafetyGuard {
                 candidate
             };
             for home in homes_to_check {
+                // Reject wildcard first-level segments under home whose literal prefix could match
+                // any personal, sensitive, exact user root, or built-in client root (e.g. `~/Doc*/...`).
+                if let Some(rel_after_home) = comparable_path.strip_prefix(&format!("{home}/")) {
+                    if let Some(first_seg) = rel_after_home.split('/').next() {
+                        if let Some(prefix) = first_seg.strip_suffix('*') {
+                            let prefix_lower = prefix.to_lowercase();
+                            for &personal in BLOCKED_PERSONAL_USER_SUBTREES {
+                                if personal.to_lowercase().starts_with(&prefix_lower) {
+                                    return SafetyDecision::blocked_param(
+                                        format!("系统或隐私敏感目录受保护，禁止扫描与清理：~/{personal}"),
+                                        "safety.sensitiveUserDir",
+                                        "path",
+                                        LocalizedParam::String(format!("~/{personal}")),
+                                    );
+                                }
+                            }
+                            for &sensitive in BLOCKED_SENSITIVE_USER_SUBTREES {
+                                if sensitive.to_lowercase().starts_with(&prefix_lower) {
+                                    return SafetyDecision::blocked_param(
+                                        format!("系统或隐私敏感目录受保护，禁止扫描与清理：~/{sensitive}"),
+                                        "safety.sensitiveUserDir",
+                                        "path",
+                                        LocalizedParam::String(format!("~/{sensitive}")),
+                                    );
+                                }
+                            }
+                            for &root_name in BLOCKED_EXACT_USER_ROOTS {
+                                if root_name.to_lowercase().starts_with(&prefix_lower) {
+                                    return SafetyDecision::blocked_param(
+                                        format!("不能直接清理整个目录，请仅选择其缓存或日志子目录：~/{root_name}"),
+                                        "safety.wholeUserRootBlocked",
+                                        "path",
+                                        LocalizedParam::String(format!("~/{root_name}")),
+                                    );
+                                }
+                            }
+                            if mode != ScanTargetMode::Directory && !rel_after_home.contains('/') {
+                                for relative_root in &self.built_in_client_home_roots {
+                                    if relative_root.to_lowercase().starts_with(&prefix_lower) {
+                                        return SafetyDecision::blocked_param(
+                                            format!(
+                                                "不能直接清理整个目录，请仅选择其缓存或日志子目录：~/{relative_root}"
+                                            ),
+                                            "safety.wholeUserRootBlocked",
+                                            "path",
+                                            LocalizedParam::String(format!("~/{relative_root}")),
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 for &personal in BLOCKED_PERSONAL_USER_SUBTREES {
                     let rel = if case_insensitive {
                         personal.to_lowercase()
@@ -588,9 +641,13 @@ impl SafetyGuard {
             .is_some_and(|id| id.kind.is_link_or_reparse_point());
         if is_link_or_reparse {
             let resolved = self.platform.resolve_symlinks(path);
-            let parent_path = path.parent().map_or_else(
-                || PlatformPath::normalize_path(path),
-                |p| PlatformPath::normalize_path(&self.platform.resolve_symlinks(p)),
+            let norm_self = PlatformPath::normalize_path(path);
+            let parent_path = PlatformPath::parent(&norm_self).map_or_else(
+                || norm_self.clone(),
+                |p| {
+                    let parent_buf = PlatformPath::to_path_buf(&p);
+                    PlatformPath::normalize_path(&self.platform.resolve_symlinks(&parent_buf))
+                },
             );
             let resolved_path = PlatformPath::normalize_path(&resolved);
             if !PlatformPath::is_equal_or_descendant(
@@ -744,9 +801,7 @@ impl SafetyGuard {
         let normalized_target = if PlatformPath::is_absolute(raw_target) {
             PlatformPath::normalize(raw_target)
         } else {
-            let parent_norm = link_path
-                .parent()
-                .map(PlatformPath::normalize_path)
+            let parent_norm = PlatformPath::parent(&PlatformPath::normalize_path(link_path))
                 .unwrap_or_else(|| "/".to_string());
             let joined = if parent_norm.ends_with('/') {
                 format!("{parent_norm}{raw_target}")
@@ -802,13 +857,14 @@ impl SafetyGuard {
     }
 
     fn parent_in_skill_mount_roots(&self, path: &Path) -> bool {
-        let Some(parent) = path.parent() else {
+        let norm_path = PlatformPath::normalize_path(path);
+        let Some(parent_norm_str) = PlatformPath::parent(&norm_path) else {
             return false;
         };
+        let parent_buf = PlatformPath::to_path_buf(&parent_norm_str);
         let case_insensitive = self.platform.paths_are_case_insensitive();
-        let raw_parent_key =
-            PlatformPath::comparison_key(&PlatformPath::normalize_path(parent), case_insensitive);
-        let norm_parent = Self::normalize_temp_path(parent, self.platform.as_ref());
+        let raw_parent_key = PlatformPath::comparison_key(&parent_norm_str, case_insensitive);
+        let norm_parent = Self::normalize_temp_path(&parent_buf, self.platform.as_ref());
         let norm_parent_key = PlatformPath::comparison_key(
             &PlatformPath::normalize_path(&norm_parent),
             case_insensitive,
@@ -1266,7 +1322,7 @@ impl SafetyGuard {
     /// 校验卸载计划中的单个目标。
     pub fn validate_uninstall_target(&self, path: &Path) -> SafetyDecision {
         let raw = PlatformPath::normalize_path(path);
-        if raw.is_empty() {
+        if raw.is_empty() || !PlatformPath::is_absolute(&raw) {
             return SafetyDecision::blocked_key("无效的路径", "safety.invalidPath");
         }
         if self.platform.platform() == PlatformKind::Windows {
@@ -1650,7 +1706,7 @@ impl SafetyGuard {
 
     fn validate_base_path(&self, path: &Path, allow_home_subdirectory_roots: bool) -> SafetyDecision {
         let raw = PlatformPath::normalize_path(path);
-        if raw.is_empty() {
+        if raw.is_empty() || !PlatformPath::is_absolute(&raw) {
             return SafetyDecision::blocked_key("仅支持本地文件路径", "safety.localFileOnly");
         }
 

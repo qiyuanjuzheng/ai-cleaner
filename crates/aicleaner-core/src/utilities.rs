@@ -241,7 +241,7 @@ pub fn format_compact_utc(ts: FileTimestamp) -> String {
 /// Parses RFC 3339 / ISO-8601 timestamp strings (`YYYY-MM-DDTHH:MM:SS[.fff][Z|±HH:MM|±HHMM]`).
 pub fn parse_iso8601(raw: &str) -> Option<FileTimestamp> {
     let s = raw.trim();
-    if s.len() < 20 {
+    if s.len() < 20 || !s.is_ascii() {
         return None;
     }
     let bytes = s.as_bytes();
@@ -253,12 +253,19 @@ pub fn parse_iso8601(raw: &str) -> Option<FileTimestamp> {
     {
         return None;
     }
-    let year: i64 = s[0..4].parse().ok()?;
-    let month: u32 = s[5..7].parse().ok()?;
-    let day: u32 = s[8..10].parse().ok()?;
-    let hour: i64 = s[11..13].parse().ok()?;
-    let minute: i64 = s[14..16].parse().ok()?;
-    let second: i64 = s[17..19].parse().ok()?;
+    let parse_digits = |slice: &str| -> Option<i64> {
+        if !slice.is_empty() && slice.bytes().all(|b| b.is_ascii_digit()) {
+            slice.parse().ok()
+        } else {
+            None
+        }
+    };
+    let year: i64 = parse_digits(&s[0..4])?;
+    let month: u32 = parse_digits(&s[5..7])? as u32;
+    let day: u32 = parse_digits(&s[8..10])? as u32;
+    let hour: i64 = parse_digits(&s[11..13])?;
+    let minute: i64 = parse_digits(&s[14..16])?;
+    let second: i64 = parse_digits(&s[17..19])?;
 
     if !(1..=12).contains(&month)
         || !(1..=31).contains(&day)
@@ -294,11 +301,11 @@ pub fn parse_iso8601(raw: &str) -> Option<FileTimestamp> {
         let sign: i64 = if rest.starts_with('+') { 1 } else { -1 };
         let tz = &rest[1..];
         let (tz_h, tz_m) = if tz.len() == 5 && tz.as_bytes()[2] == b':' {
-            (tz[0..2].parse::<i64>().ok()?, tz[3..5].parse::<i64>().ok()?)
+            (parse_digits(&tz[0..2])?, parse_digits(&tz[3..5])?)
         } else if tz.len() == 4 {
-            (tz[0..2].parse::<i64>().ok()?, tz[2..4].parse::<i64>().ok()?)
+            (parse_digits(&tz[0..2])?, parse_digits(&tz[2..4])?)
         } else if tz.len() == 2 {
-            (tz[0..2].parse::<i64>().ok()?, 0)
+            (parse_digits(&tz[0..2])?, 0)
         } else {
             return None;
         };
@@ -382,6 +389,11 @@ mod tests {
         assert_eq!(frac.nanoseconds, 250_000_000);
 
         assert!(parse_iso8601("not-a-date").is_none());
+        // Regression tests for non-ASCII byte slicing & signed digits (#13)
+        assert!(parse_iso8601("2026-01-01T00:00:0中Z").is_none());
+        assert!(parse_iso8601("2026-01-01T00:00:00+0中:00").is_none());
+        assert!(parse_iso8601("+202-01-01T00:00:00Z").is_none());
+        assert!(parse_iso8601("2026-01-01T00:00:+5Z").is_none());
     }
 
     #[test]

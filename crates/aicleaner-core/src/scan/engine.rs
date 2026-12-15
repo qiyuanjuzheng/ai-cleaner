@@ -204,7 +204,11 @@ impl ScanEngine {
             )
         });
         let profiles = built_in_profiles.unwrap_or_else(|| {
-            BuiltInClientRules::profiles_for(base_platform.as_ref(), Some(&guard_to_use))
+            BuiltInClientRules::profiles_for_with_home(
+                base_platform.as_ref(),
+                &home_directory,
+                Some(&guard_to_use),
+            )
         });
         let sizer = DirectorySizer::new(Arc::clone(&base_platform));
         let session_reader = SessionMetadataReader::new(Some(Arc::clone(&base_platform)));
@@ -339,7 +343,8 @@ impl ScanPerforming for ScanEngine {
                                 should_discover_repo_worktrees,
                                 request.is_cancelled,
                             );
-                            let mut guard = results_slot.lock().unwrap();
+                            let mut guard =
+                                results_slot.lock().unwrap_or_else(|e| e.into_inner());
                             guard[idx] = Some(outcome);
                         }
                     });
@@ -349,7 +354,7 @@ impl ScanPerforming for ScanEngine {
 
         let built_in_results: Vec<ProfileScanOutcome> = results_slot
             .into_inner()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .into_iter()
             .flatten()
             .collect();
@@ -661,12 +666,26 @@ impl ScanEngine {
             } else {
                 user_exclusions
             };
+            let is_protected_rule = rule.category == ScanCategory::ProtectedData
+                && rule.recommendation == CleanupRecommendation::NotRecommended;
             let resolved_target_urls =
                 rule.resolve_paths(&self.home_directory, self.platform.as_ref());
 
             for target_url in resolved_target_urls {
                 if is_cancelled() {
                     break;
+                }
+                // Defense-in-depth for plugin rules (including wildcard expansions):
+                // re-validate each expanded path against `validate_plugin_rule_target`.
+                if rule.from_plugin
+                    && !is_protected_rule
+                    && !self
+                        .safety_guard
+                        .validate_plugin_rule_target(&target_url, rule.mode, rule.safety_profile)
+                        .is_allowed()
+                {
+                    skipped_protected_count += 1;
+                    continue;
                 }
                 let Ok(target_identity) = self.platform.identity(&target_url) else {
                     continue;

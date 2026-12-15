@@ -138,6 +138,14 @@ mod unix_impl {
         timeout: Duration,
         output_limit: usize,
     ) -> Option<ProcessRunResult> {
+        if executable.to_string_lossy().contains('\0')
+            || arguments.iter().any(|a| a.contains('\0'))
+            || environment
+                .iter()
+                .any(|(k, v)| k.is_empty() || k.contains('\0') || k.contains('=') || v.contains('\0'))
+        {
+            return None;
+        }
         if !HostPlatformAdapter::is_executable_file(executable) {
             return None;
         }
@@ -591,6 +599,14 @@ mod win_impl {
         timeout: Duration,
         output_limit: usize,
     ) -> Option<ProcessRunResult> {
+        if executable.to_string_lossy().contains('\0')
+            || arguments.iter().any(|a| a.contains('\0'))
+            || environment
+                .iter()
+                .any(|(k, v)| k.is_empty() || k.contains('\0') || k.contains('=') || v.contains('\0'))
+        {
+            return None;
+        }
         if !HostPlatformAdapter::is_executable_file(executable) {
             return None;
         }
@@ -659,7 +675,8 @@ mod win_impl {
 
         let mut attr_size: usize = 0;
         let _ = unsafe { InitializeProcThreadAttributeList(None, 1, None, &mut attr_size) };
-        let mut attr_storage: Vec<u8> = vec![0u8; attr_size];
+        let mut attr_storage: Vec<usize> =
+            vec![0usize; attr_size.div_ceil(std::mem::size_of::<usize>())];
         let mut attr_ok = false;
         if attr_size > 0 {
             let list = LPPROC_THREAD_ATTRIBUTE_LIST(attr_storage.as_mut_ptr() as *mut _);
@@ -800,20 +817,21 @@ mod win_impl {
         read_pipe: HANDLE,
     ) -> Vec<u8> {
         use std::os::windows::io::AsRawHandle;
-        if done.recv_timeout(Duration::from_millis(50)).is_err() {
+        let done_signaled = done.recv_timeout(Duration::from_millis(50)).is_ok() || {
             let raw_thread = HANDLE(handle.as_raw_handle());
             let _ = unsafe { CancelSynchronousIo(raw_thread) };
-            let _ = done.recv_timeout(Duration::from_millis(200));
-        }
-        let bytes = if handle.is_finished() {
-            handle.join().unwrap_or_default()
-        } else {
-            Vec::new()
+            done.recv_timeout(Duration::from_millis(200)).is_ok()
         };
-        unsafe {
-            let _ = CloseHandle(read_pipe);
+        if done_signaled {
+            let bytes = handle.join().unwrap_or_default();
+            unsafe {
+                let _ = CloseHandle(read_pipe);
+            }
+            bytes
+        } else {
+            // Do NOT close `read_pipe` while the background thread may still be inside `ReadFile`.
+            Vec::new()
         }
-        bytes
     }
 }
 

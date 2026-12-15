@@ -20,7 +20,7 @@ use aicleaner_core::utilities::generate_uuid_v4;
 use crate::error::RpcError;
 use crate::params::{
     optional_bool, optional_enum, optional_enum_set, optional_i64, optional_string,
-    optional_string_set, required_ids, required_string, ParseWireEnum,
+    optional_string_set, reject_unknown_fields, required_ids, required_string, ParseWireEnum,
 };
 use crate::state::{
     CachedQuery, CleanupPreview, ProjectScope, QueryCacheKey, ScanSession, ScopedItems,
@@ -59,7 +59,7 @@ pub fn start_scan(
     emit: &EmitFn,
     post_actions: &mut Vec<PostEmitAction>,
 ) -> Result<Value, RpcError> {
-    let mut state = state_arc.lock().unwrap();
+    let mut state = state_arc.lock().unwrap_or_else(|e| e.into_inner());
     if state.active_scan_id.is_some() {
         return Err(RpcError::scan_in_progress());
     }
@@ -109,7 +109,7 @@ pub fn start_scan(
                     return;
                 }
                 let should_send = {
-                    let mut guard = progress_state.lock().unwrap();
+                    let mut guard = progress_state.lock().unwrap_or_else(|e| e.into_inner());
                     if guard.active_scan_id.as_deref() != Some(progress_scan_id.as_str()) {
                         false
                     } else {
@@ -166,7 +166,7 @@ pub fn start_scan(
 
             let cancelled = is_cancelled();
             let notification = {
-                let mut guard = state_bg.lock().unwrap();
+                let mut guard = state_bg.lock().unwrap_or_else(|e| e.into_inner());
                 if guard.active_scan_id.as_deref() != Some(scan_id_bg.as_str()) {
                     return;
                 }
@@ -228,7 +228,7 @@ pub fn start_scan(
             emit_bg(notification);
         });
 
-        let mut guard = state_join_slot.lock().unwrap();
+        let mut guard = state_join_slot.lock().unwrap_or_else(|e| e.into_inner());
         guard.scan_thread = Some(handle);
     }));
 
@@ -251,9 +251,16 @@ pub fn report_summary(state: &ServerState, params: &Map<String, Value>) -> Resul
     Ok(wire::summary(&scan.report, state.platform.as_ref()))
 }
 
-pub fn clients_list(state: &ServerState, params: &Map<String, Value>) -> Result<Value, RpcError> {
-    let scan = required_session(state, params)?;
-    let statuses = state.uninstall_planner.install_statuses();
+pub fn clients_list(
+    state_arc: &Arc<Mutex<ServerState>>,
+    params: &Map<String, Value>,
+) -> Result<Value, RpcError> {
+    let (scan, planner) = {
+        let state = state_arc.lock().unwrap_or_else(|e| e.into_inner());
+        let scan = required_session(&state, params)?;
+        (scan, state.uninstall_planner.clone())
+    };
+    let statuses = planner.install_statuses();
     let clients: Vec<Value> = scan
         .report
         .client_summaries
@@ -812,81 +819,113 @@ pub fn make_preview(state: &mut ServerState, scan: &ScanSession) -> Result<Value
 }
 
 pub fn execute_trash(
-    state: &mut ServerState,
+    state_arc: &Arc<Mutex<ServerState>>,
     params: &Map<String, Value>,
-    scan: &ScanSession,
 ) -> Result<Value, RpcError> {
+    reject_unknown_fields(
+        params,
+        &["scanId", "confirmationToken", "acknowledgedNotRecommendedRisk"],
+    )?;
     let token = required_string(params, "confirmationToken")?;
-    let preview = match &state.preview {
-        Some(p)
-            if p.token == token
-                && p.scan_id == scan.id
-                && p.report_revision == state.report_revision
-                && p.selection_revision == state.selection_revision =>
-        {
-            p.clone()
-        }
-        _ => return Err(RpcError::invalid_confirmation()),
-    };
-
     let acknowledged = optional_bool(params, "acknowledgedNotRecommendedRisk")?.unwrap_or(false);
-    if !preview.summary.risk_items.is_empty() && !acknowledged {
-        return Err(RpcError::risk_confirmation());
-    }
 
-    let protected_paths = state
-        .project_protection
-        .load()
-        .map_err(|e| RpcError::from_storage_error(&e))?;
-    let protected_project_spaces = state
-        .project_protection
-        .load_project_spaces()
-        .map_err(|e| RpcError::from_storage_error(&e))?;
-    let excluded_items = state
-        .exclusions
-        .load_checked()
-        .map_err(|e| RpcError::from_storage_error(&e))?;
+    let (
+        scan,
+        preview,
+        protected_paths,
+        protected_project_spaces,
+        excluded_items,
+        platform,
+        safety_guard,
+        command_launcher,
+        cleaner,
+        project_protection,
+        exclusions,
+    ) = {
+        let mut state = state_arc.lock().unwrap_or_else(|e| e.into_inner());
+        let scan = required_session(&state, params)?;
+        let preview = match &state.preview {
+            Some(p)
+                if p.token == token
+                    && p.scan_id == scan.id
+                    && p.report_revision == state.report_revision
+                    && p.selection_revision == state.selection_revision =>
+            {
+                p.clone()
+            }
+            _ => return Err(RpcError::invalid_confirmation()),
+        };
 
-    let mut contains_excluded_item = false;
-    if excluded_items != scan.excluded_items {
-        let current = scan.raw_report.filtering_excluded_records(
-            &excluded_items,
-            Some(&scan.catalog),
-            Some(state.platform.as_ref()),
-        );
-        let available_ids: HashSet<String> = current
-            .all_displayed_items()
-            .into_iter()
-            .map(|i| i.id)
-            .collect();
-        contains_excluded_item = preview
-            .summary
-            .items
-            .iter()
-            .any(|i| !available_ids.contains(&i.id));
-    }
+        if !preview.summary.risk_items.is_empty() && !acknowledged {
+            return Err(RpcError::risk_confirmation());
+        }
 
-    if protected_paths != scan.protected_paths
-        || protected_project_spaces != scan.protected_project_spaces
-        || contains_excluded_item
-    {
-        state.refresh_session(
+        let protected_paths = state
+            .project_protection
+            .load()
+            .map_err(|e| RpcError::from_storage_error(&e))?;
+        let protected_project_spaces = state
+            .project_protection
+            .load_project_spaces()
+            .map_err(|e| RpcError::from_storage_error(&e))?;
+        let excluded_items = state
+            .exclusions
+            .load_checked()
+            .map_err(|e| RpcError::from_storage_error(&e))?;
+
+        let mut contains_excluded_item = false;
+        if excluded_items != scan.excluded_items {
+            let current = scan.raw_report.filtering_excluded_records(
+                &excluded_items,
+                Some(&scan.catalog),
+                Some(state.platform.as_ref()),
+            );
+            let available_ids: HashSet<String> = current
+                .all_displayed_items()
+                .into_iter()
+                .map(|i| i.id)
+                .collect();
+            contains_excluded_item = preview
+                .summary
+                .items
+                .iter()
+                .any(|i| !available_ids.contains(&i.id));
+        }
+
+        if protected_paths != scan.protected_paths
+            || protected_project_spaces != scan.protected_project_spaces
+            || contains_excluded_item
+        {
+            state.refresh_session(
+                &scan,
+                scan.raw_report.clone(),
+                protected_paths,
+                protected_project_spaces,
+                excluded_items,
+            );
+            return Err(RpcError::invalid_confirmation());
+        }
+
+        state.preview = None;
+        (
             scan,
-            scan.raw_report.clone(),
+            preview,
             protected_paths,
             protected_project_spaces,
             excluded_items,
-        );
-        return Err(RpcError::invalid_confirmation());
-    }
+            Arc::clone(&state.platform),
+            state.safety_guard.clone(),
+            Arc::clone(&state.command_launcher),
+            Arc::clone(&state.cleaner),
+            state.project_protection.clone(),
+            state.exclusions.clone(),
+        )
+    };
 
-    state.preview = None;
-
-    // Re-load protection & exclusions for defense-in-depth inside TrashCleaner.
+    // Re-load protection & exclusions outside the server mutex for defense-in-depth inside TrashCleaner.
     let protection_load = (|| -> Result<_, aicleaner_core::storage::CoreStorageError> {
-        let p: HashSet<String> = state.project_protection.load()?.into_iter().collect();
-        let s: HashMap<String, HashSet<String>> = state
-            .project_protection
+        let p: HashSet<String> = project_protection.load()?.into_iter().collect();
+        let s: HashMap<String, HashSet<String>> = project_protection
             .load_project_spaces()?
             .into_iter()
             .map(|(k, v)| (k, v.into_iter().collect()))
@@ -895,7 +934,7 @@ pub fn execute_trash(
             &p,
             &scan.raw_report.project_space_index,
             &s,
-            Some(state.platform.as_ref()),
+            Some(platform.as_ref()),
         ))
     })();
     let (project_protection_load_error, protection_matcher) = match protection_load {
@@ -903,15 +942,15 @@ pub fn execute_trash(
         Err(_) => (true, None),
     };
 
-    let exclusions_load = state.exclusions.load_checked().map(|records| {
-        ExcludedItemMatcher::from_records(&records, Some(state.platform.paths_are_case_insensitive()))
+    let exclusions_load = exclusions.load_checked().map(|records| {
+        ExcludedItemMatcher::from_records(&records, Some(platform.paths_are_case_insensitive()))
     });
     let (excluded_load_error, excluded_matcher) = match exclusions_load {
         Ok(m) => (false, Some(m)),
         Err(_) => (true, None),
     };
 
-    let platform_ref = state.platform.as_ref();
+    let platform_ref = platform.as_ref();
     let check_protection = |item: &CleanableItem| -> bool {
         protection_matcher
             .as_ref()
@@ -921,17 +960,17 @@ pub fn execute_trash(
         scan.catalog
             .would_remove_workspace(item, Some(platform_ref))
     };
-    let check_excluded = |path: &std::path::Path, _is_dir: bool| -> bool {
+    let check_excluded = |path: &std::path::Path, is_dir: bool| -> bool {
         excluded_matcher
             .as_ref()
-            .is_some_and(|m| m.is_excluded_path(path))
+            .is_some_and(|m| m.blocks_cleanup(path, is_dir))
     };
 
     let worktree_hook = DefaultWorktreeCleanupHook::new(
-        state.safety_guard.clone(),
-        GitWorktreeService::new(Arc::clone(&state.platform), None, None),
+        safety_guard,
+        GitWorktreeService::new(Arc::clone(&platform), Some(command_launcher), None),
     );
-    let result = state.cleaner.trash_with_options(
+    let result = cleaner.trash_with_options(
         &preview.summary.items,
         TrashOptions {
             allow_not_recommended_override: acknowledged,
@@ -947,6 +986,7 @@ pub fn execute_trash(
         },
     );
 
+    let mut state = state_arc.lock().unwrap_or_else(|e| e.into_inner());
     if !result.trashed_items.is_empty() {
         if let Some(active_scan) = state.session.clone() {
             if active_scan.id == scan.id {
@@ -967,7 +1007,7 @@ pub fn execute_trash(
     let mut reply = Map::new();
     reply.insert("result".to_string(), wire::cleanup(&result));
     reply.insert("reportRevision".to_string(), json!(state.report_revision));
-    append_history(state, &result, CleanupOperationKind::Cleanup, &mut reply);
+    append_history(&state, &result, CleanupOperationKind::Cleanup, &mut reply);
     Ok(Value::Object(reply))
 }
 

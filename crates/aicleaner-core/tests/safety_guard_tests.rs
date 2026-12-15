@@ -1119,3 +1119,101 @@ fn snapshot_root_identity_allows_descendant_mutation_but_blocks_root_replacement
         .expect("root replacement must be detected");
     assert_eq!(replaced.localized.key, "core.cleanup.itemReplaced");
 }
+
+#[test]
+fn audit_hardening_rejects_relative_paths_skill_parent_traversal_and_wildcard_prefix_escapes() {
+    let sandbox = make_skill_mount_fixture("audit-safety");
+    let platform = Arc::new(HostPlatformAdapter::new());
+    let guard = SafetyGuard::new(
+        platform.clone(),
+        Some(sandbox.home.clone()),
+        trae_root_key(&sandbox, platform.as_ref()),
+    );
+
+    // #8: Relative paths must fail closed in validate_target & validate_uninstall_target.
+    assert!(
+        !guard.validate_target(Path::new("relative/cache")).is_allowed(),
+        "relative target path must be blocked"
+    );
+    assert!(
+        !guard
+            .validate_uninstall_target(Path::new("./relative/app"))
+            .is_allowed(),
+        "relative uninstall path must be blocked"
+    );
+
+    // #7: `<skillsRoot>/..` must never be treated as a direct child of `skillsRoot`.
+    let traversal = sandbox.home.join(".trae/skills/..");
+    assert!(
+        !guard
+            .validate_target_with_profile(&traversal, RuleSafetyProfile::SkillCopy)
+            .is_allowed(),
+        "skillCopy traversal via .. must be blocked"
+    );
+    assert!(
+        !guard
+            .validate_target_with_profile(&traversal, RuleSafetyProfile::SkillMount)
+            .is_allowed(),
+        "skillMount traversal via .. must be blocked"
+    );
+
+    // #3: First-level wildcard prefix under home matching protected subtrees must be blocked.
+    assert!(
+        !guard
+            .validate_plugin_rule_target(
+                &sandbox.home.join("Doc*/Notes"),
+                ScanTargetMode::Children,
+                RuleSafetyProfile::Standard,
+            )
+            .is_allowed(),
+        "wildcard prefix matching Documents must be blocked"
+    );
+    assert!(
+        !guard
+            .validate_plugin_rule_target(
+                &sandbox.home.join(".ss*/keys"),
+                ScanTargetMode::Children,
+                RuleSafetyProfile::Standard,
+            )
+            .is_allowed(),
+        "wildcard prefix matching .ssh must be blocked"
+    );
+    assert!(
+        !guard
+            .validate_plugin_rule_target(
+                &sandbox.home.join(".claud*"),
+                ScanTargetMode::Children,
+                RuleSafetyProfile::Standard,
+            )
+            .is_allowed(),
+        "wildcard prefix matching whole built-in client root .claude must be blocked"
+    );
+    // Non-matching safe concrete plugin path remains allowed across macOS, Linux, and Windows.
+    assert!(
+        guard
+            .validate_plugin_rule_target(
+                &sandbox.home.join(".my-custom-ai-plugin/cache"),
+                ScanTargetMode::Children,
+                RuleSafetyProfile::Standard,
+            )
+            .is_allowed(),
+        "safe plugin cache under its own directory should remain allowed"
+    );
+    // On POSIX, a non-matching wildcard under a plugin's own directory remains allowed;
+    // on Windows, `*` is an illegal filename character rejected by WindowsPlatformPolicy.
+    let wildcard_decision = guard.validate_plugin_rule_target(
+        &sandbox.home.join(".my-custom-ai-plugin/cache-*"),
+        ScanTargetMode::Children,
+        RuleSafetyProfile::Standard,
+    );
+    #[cfg(unix)]
+    assert!(
+        wildcard_decision.is_allowed(),
+        "safe plugin wildcard under its own directory should remain allowed on POSIX"
+    );
+    #[cfg(windows)]
+    assert!(
+        !wildcard_decision.is_allowed(),
+        "wildcard character in concrete path must remain blocked by WindowsPlatformPolicy"
+    );
+}

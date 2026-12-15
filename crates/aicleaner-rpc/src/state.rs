@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::thread::JoinHandle;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
@@ -13,6 +13,7 @@ use aicleaner_core::inventory::{
 use aicleaner_core::models::CleanableItem;
 use aicleaner_core::platform::PlatformAdapter;
 use aicleaner_core::plugins::ClientPackLoader;
+use aicleaner_core::process::{ProcessLaunching, SystemProcessLauncher};
 use aicleaner_core::rules::{AIClientProfile, BuiltInClientRules};
 use aicleaner_core::safety::{FileCleanupSnapshot, PlatformTrashPerformer, SafetyGuard, TrashCleaner};
 use aicleaner_core::scan::{
@@ -26,7 +27,8 @@ use aicleaner_core::storage::{
     InstalledPluginSnapshot, ProjectProtectionStore, RepoRootStore, SettingsStore,
 };
 use aicleaner_core::uninstall::{
-    ClientInstallSpec, InstallRuleCatalog, UninstallExecutor, UninstallPlan, UninstallPlanner,
+    ClientInstallSpec, InstallRuleCatalog, PackageManagerRunner, SystemRunningProcessLister,
+    UninstallExecutor, UninstallPlan, UninstallPlanner,
 };
 
 use crate::multica_guard::MulticaSessionActivityGuard;
@@ -188,6 +190,7 @@ pub fn built_in_session_activity_guards(
 pub struct ServerState {
     pub platform: Arc<dyn PlatformAdapter>,
     pub safety_guard: SafetyGuard,
+    pub command_launcher: Arc<dyn ProcessLaunching>,
     pub scanner: Arc<dyn ScanPerforming>,
     pub cleaner: Arc<TrashCleaner>,
     pub uninstall_planner: UninstallPlanner,
@@ -200,12 +203,15 @@ pub struct ServerState {
     pub plugin_store: ClientPackStore,
     pub plugin_loader: ClientPackLoader,
     pub using_default_scanner: bool,
+    pub using_default_uninstall_planner: bool,
     pub plugin_snapshots: Vec<InstalledPluginSnapshot>,
     pub built_in_client_states: Vec<BuiltInClientState>,
     pub merged_install_specs: HashMap<String, ClientInstallSpec>,
 
     pub handshaken: bool,
     pub should_shutdown: bool,
+    pub last_request_at: Instant,
+    pub in_flight_count: usize,
     pub last_progress_at: Option<Instant>,
     pub active_scan_id: Option<String>,
     pub active_scan_cancel_flag: Option<Arc<AtomicBool>>,
@@ -234,7 +240,11 @@ impl ServerState {
         custom_cleaner: Option<Arc<TrashCleaner>>,
     ) -> Self {
         let data_dir = platform.user_data_directory();
-        let safety_guard = SafetyGuard::new(Arc::clone(&platform), None, HashSet::new());
+        let safety_guard = custom_scanner
+            .as_ref()
+            .map(|s| s.safety_guard().clone())
+            .unwrap_or_else(|| SafetyGuard::new(Arc::clone(&platform), None, HashSet::new()));
+        let command_launcher: Arc<dyn ProcessLaunching> = Arc::new(SystemProcessLauncher::new());
         let cleaner = custom_cleaner.unwrap_or_else(|| {
             Arc::new(TrashCleaner::new(
                 safety_guard.clone(),
@@ -298,27 +308,35 @@ impl ServerState {
             Arc::new(engine)
         });
 
+        let pm_runner =
+            PackageManagerRunner::new(Arc::clone(&platform), Some(Arc::clone(&command_launcher)), None);
+        let process_lister: Arc<dyn aicleaner_core::uninstall::RunningProcessListing> =
+            Arc::new(SystemRunningProcessLister::new(
+                platform.platform(),
+                Some(Arc::clone(&command_launcher)),
+            ));
         let uninstall_planner = UninstallPlanner::new(
             Arc::clone(&platform),
             Some(safety_guard.clone()),
             Some(catalog.merged_profiles.clone()),
             Some(catalog.merged_install_specs.clone()),
-            None,
-            None,
+            Some(pm_runner.clone()),
+            Some(Arc::clone(&process_lister)),
             Some(project_protection.clone()),
         );
         let uninstall_executor = UninstallExecutor::new(
             Arc::clone(&platform),
             Some(safety_guard.clone()),
-            None,
-            None,
-            None,
+            Some(pm_runner),
+            Some(process_lister),
+            Some(cleaner.performer_arc()),
             Some(project_protection.clone()),
         );
 
         Self {
             platform,
             safety_guard,
+            command_launcher,
             scanner,
             cleaner,
             uninstall_planner,
@@ -331,11 +349,14 @@ impl ServerState {
             plugin_store,
             plugin_loader,
             using_default_scanner,
+            using_default_uninstall_planner: true,
             plugin_snapshots: catalog.snapshots,
             built_in_client_states,
             merged_install_specs: catalog.merged_install_specs,
             handshaken: false,
             should_shutdown: false,
+            last_request_at: Instant::now(),
+            in_flight_count: 0,
             last_progress_at: None,
             active_scan_id: None,
             active_scan_cancel_flag: None,
@@ -419,5 +440,15 @@ impl ServerState {
         self.inventory_sources.clear();
         self.inventory_cleaner = None;
         self.inventory_preview = None;
+    }
+
+    pub fn is_idle(&self, now: Instant, idle_timeout: Duration) -> bool {
+        self.active_scan_id.is_none()
+            && self.in_flight_count == 0
+            && self.session.is_none()
+            && self.inventory_snapshot.is_none()
+            && self.inventory_preview.is_none()
+            && self.latest_dev_cache_snapshot.is_none()
+            && now.saturating_duration_since(self.last_request_at) >= idle_timeout
     }
 }

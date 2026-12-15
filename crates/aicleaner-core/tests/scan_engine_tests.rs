@@ -325,6 +325,7 @@ fn scan_engine_task_workspaces_activity_guard_temp_scanner_and_exclusions() {
             prompt_extraction: None,
             session_metadata: None,
             include_in_uninstall: true,
+            from_plugin: false,
         }],
         temp_signatures: vec![aicleaner_core::rules::TempSignatureMatcher::Prefix(
             "demo-agent-".to_string(),

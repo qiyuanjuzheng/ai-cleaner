@@ -280,12 +280,18 @@ impl TrashCleaner {
                 continue;
             }
 
-            // 若条目关联 linked Git worktree，清理前复核锁定状态并预先捕获主仓库信息
+            // 若条目关联 linked Git worktree，清理前复核锁定状态并预先捕获主仓库信息（无 hook 时 fail-closed）
             let mut worktree_state: Option<Box<dyn std::any::Any + Send>> = None;
             if !is_repo_worktree {
-                if let (Some(subpath), Some(hook)) =
-                    (item.worktree_subpath.as_deref(), options.worktree_hook)
-                {
+                if let Some(subpath) = item.worktree_subpath.as_deref() {
+                    let Some(hook) = options.worktree_hook else {
+                        skipped_protected.push(CleanupFailure::new(
+                            item,
+                            "无法验证 Git worktree 锁定状态，已跳过保护",
+                            Some(LocalizedMessage::new("core.worktree.unverifiedBlocked")),
+                        ));
+                        continue;
+                    };
                     match hook.pre_check_task_worktree(&item, &url, subpath) {
                         WorktreePreTrashOutcome::Proceed(state) => worktree_state = Some(state),
                         WorktreePreTrashOutcome::SkipProtected { reason, localized } => {
@@ -321,7 +327,8 @@ impl TrashCleaner {
                     } else if identity.kind == FileKind::Regular
                         || identity.kind.is_link_or_reparse_point()
                     {
-                        live_bytes = Some(live_bytes.unwrap_or(0) + identity.size.max(0));
+                        live_bytes =
+                            Some(live_bytes.unwrap_or(0).saturating_add(identity.size.max(0)));
                     }
                 };
                 let observe_ref: Option<&mut dyn FnMut(&crate::platform::FileIdentity, bool)> =
@@ -443,21 +450,27 @@ impl TrashCleaner {
             }
 
             if is_repo_worktree {
-                if let Some(hook) = options.worktree_hook {
-                    match hook.pre_check_repo_worktree(&item, &url) {
-                        WorktreePreTrashOutcome::Proceed(state) => worktree_state = Some(state),
-                        WorktreePreTrashOutcome::SkipProtected { reason, localized } => {
-                            skipped_protected.push(CleanupFailure::new(
-                                item,
-                                reason,
-                                Some(localized),
-                            ));
-                            continue;
-                        }
-                        WorktreePreTrashOutcome::Failed { reason, localized } => {
-                            failed.push(CleanupFailure::new(item, reason, Some(localized)));
-                            continue;
-                        }
+                let Some(hook) = options.worktree_hook else {
+                    skipped_protected.push(CleanupFailure::new(
+                        item,
+                        "无法验证 Git worktree 锁定状态，已跳过保护",
+                        Some(LocalizedMessage::new("core.worktree.unverifiedBlocked")),
+                    ));
+                    continue;
+                };
+                match hook.pre_check_repo_worktree(&item, &url) {
+                    WorktreePreTrashOutcome::Proceed(state) => worktree_state = Some(state),
+                    WorktreePreTrashOutcome::SkipProtected { reason, localized } => {
+                        skipped_protected.push(CleanupFailure::new(
+                            item,
+                            reason,
+                            Some(localized),
+                        ));
+                        continue;
+                    }
+                    WorktreePreTrashOutcome::Failed { reason, localized } => {
+                        failed.push(CleanupFailure::new(item, reason, Some(localized)));
+                        continue;
                     }
                 }
             }
@@ -477,7 +490,7 @@ impl TrashCleaner {
                         overridden_active_session_names.push(item.preferred_display_title());
                     }
                     let record = TrashedItemRecord::new(item, resulting_path, Some(live_size));
-                    trashed_bytes += record.trashed_bytes;
+                    trashed_bytes = trashed_bytes.saturating_add(record.trashed_bytes);
                     trashed.push(record);
                 }
                 Err(err) => {

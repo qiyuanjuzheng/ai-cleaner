@@ -72,7 +72,7 @@ pub fn home_directory() -> PathBuf {
     unsafe {
         let mut pwd: libc::passwd = std::mem::zeroed();
         let mut result: *mut libc::passwd = ptr::null_mut();
-        let mut buf = vec![0i8; 4096];
+        let mut buf = vec![0 as libc::c_char; 4096];
         let rc = libc::getpwuid_r(
             libc::getuid(),
             &mut pwd,
@@ -669,7 +669,7 @@ mod macos_trash {
             *mut c_void,
             *mut *mut c_void,
             *mut *mut c_void,
-        ) -> bool = std::mem::transmute(objc_msgSend as *const c_void);
+        ) -> libc::c_schar = std::mem::transmute(objc_msgSend as *const c_void);
         let msg_send_utf8: extern "C" fn(*mut c_void, *mut c_void) -> *const c_char =
             std::mem::transmute(objc_msgSend as *const c_void);
 
@@ -709,7 +709,7 @@ mod macos_trash {
             &mut ns_error,
         );
 
-        if ok {
+        if ok != 0 {
             let location = if !resulting_url.is_null() {
                 let path_obj = msg_send_0(resulting_url, sel_registerName(c"path".as_ptr()));
                 if !path_obj.is_null() {

@@ -7,6 +7,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 use crate::models::{InventorySourceKind, LocalizedMessage};
+pub use crate::models::McpConfigFormat;
 use crate::platform::{
     DataDirectoryLock, FileKind, HostPlatformAdapter, PlatformAdapter, PlatformPath,
 };
@@ -32,14 +33,6 @@ pub enum PluginLoadStatus {
     Active,
     Disabled,
     Error,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum McpConfigFormat {
-    Json,
-    Jsonc,
-    Toml,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]

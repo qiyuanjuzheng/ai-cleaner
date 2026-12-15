@@ -3,6 +3,11 @@ use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
+use aicleaner_core::inventory::{
+    InventoryCleanupPlan, InventorySnapshot, InventorySourceSummary, McpServerEntry,
+    RejectedInventorySource, SkillDedupeGroup, SkillEntity, SkillEntityKey, SkillMount,
+    UnlinkedSkillMount,
+};
 use aicleaner_core::models::{
     CleanableItem, CleanupFailure, CleanupRecommendation, CleanupResult, LocalizedMessage,
     LocalizedParam, ScanCategory, SessionGuardSummary,
@@ -700,6 +705,206 @@ fn plugin_locale_rule_copy(copy: &PluginLocaleRuleCopy) -> Value {
     }
     if let Some(ref explanation) = copy.explanation {
         fields.insert("explanation".to_string(), json!(explanation));
+    }
+    Value::Object(fields)
+}
+
+pub fn inventory_snapshot(snapshot: &InventorySnapshot) -> Value {
+    json!({
+        "revision": snapshot.revision,
+        "generatedAt": timestamp(snapshot.generated_at),
+        "sources": snapshot.sources.iter().map(inventory_source_summary).collect::<Vec<_>>(),
+        "rejectedSources": snapshot.rejected_sources.iter().map(rejected_inventory_source).collect::<Vec<_>>(),
+        "skillEntities": snapshot.skill_entities.iter().map(skill_entity).collect::<Vec<_>>(),
+        "unlinkedMounts": snapshot.unlinked_mounts.iter().map(unlinked_skill_mount).collect::<Vec<_>>(),
+        "groups": snapshot.skill_groups.iter().map(skill_dedupe_group).collect::<Vec<_>>(),
+        "mcpServers": snapshot.mcp_servers.iter().map(mcp_server_entry).collect::<Vec<_>>(),
+    })
+}
+
+pub fn inventory_cleanup_plan(plan: &InventoryCleanupPlan) -> Value {
+    json!({
+        "groups": plan.groups.iter().map(|group| {
+            json!({
+                "groupId": group.group_id,
+                "name": group.name,
+                "keptEntryId": group.kept_entry_id,
+                "keptPath": group.kept_path,
+            })
+        }).collect::<Vec<_>>(),
+        "removals": plan.removals.iter().map(|removal| {
+            json!({
+                "entryId": removal.entry_id,
+                "groupId": removal.group_id,
+                "path": removal.path,
+                "kind": removal.kind.as_str(),
+                "bytes": removal.bytes,
+            })
+        }).collect::<Vec<_>>(),
+        "skipped": plan.skipped.iter().map(|skipped| {
+            json!({
+                "entryId": skipped.entry_id,
+                "path": skipped.path,
+                "reason": skipped.reason,
+                "reasonMessage": localized_message(&skipped.reason_message),
+            })
+        }).collect::<Vec<_>>(),
+    })
+}
+
+fn inventory_source_summary(source: &InventorySourceSummary) -> Value {
+    let mut fields = Map::new();
+    fields.insert("sourceId".to_string(), json!(source.source_id));
+    fields.insert("clientId".to_string(), json!(source.client_id));
+    fields.insert("kind".to_string(), json!(source.kind.as_str()));
+    fields.insert("path".to_string(), json!(source.path));
+    fields.insert("trust".to_string(), json!(source.trust.as_str()));
+    fields.insert("allowsCleanup".to_string(), json!(source.allows_cleanup));
+    fields.insert("status".to_string(), json!(source.status.as_str()));
+    if let Some(format) = source.format {
+        fields.insert("format".to_string(), json!(format.as_str()));
+    }
+    Value::Object(fields)
+}
+
+fn rejected_inventory_source(rejected: &RejectedInventorySource) -> Value {
+    json!({
+        "clientId": rejected.client_id,
+        "kind": rejected.kind.as_str(),
+        "rawPath": rejected.raw_path,
+        "reason": rejected.reason,
+        "reasonMessage": localized_message(&rejected.reason_message),
+    })
+}
+
+fn skill_entity_key(key: &SkillEntityKey) -> Value {
+    json!({
+        "volumeId": key.volume_id.min(i64::MAX as u64) as i64,
+        "fileId": key.file_id.min(i64::MAX as u64) as i64,
+        "fileIdHigh": key.file_id_high.min(i64::MAX as u64) as i64,
+    })
+}
+
+fn skill_mount(mount: &SkillMount) -> Value {
+    json!({
+        "entryId": mount.entry_id,
+        "sourceId": mount.source_id,
+        "clientId": mount.client_id,
+        "name": mount.name,
+        "path": mount.path,
+        "targetPath": mount.target_path,
+        "trust": mount.trust.as_str(),
+        "allowsCleanup": mount.allows_cleanup,
+        "removable": mount.removable,
+    })
+}
+
+fn unlinked_skill_mount(mount: &UnlinkedSkillMount) -> Value {
+    let mut fields = Map::new();
+    fields.insert("entryId".to_string(), json!(mount.entry_id));
+    fields.insert("sourceId".to_string(), json!(mount.source_id));
+    fields.insert("clientId".to_string(), json!(mount.client_id));
+    fields.insert("name".to_string(), json!(mount.name));
+    fields.insert("path".to_string(), json!(mount.path));
+    fields.insert("kind".to_string(), json!(mount.kind.as_str()));
+    fields.insert("trust".to_string(), json!(mount.trust.as_str()));
+    fields.insert("allowsCleanup".to_string(), json!(mount.allows_cleanup));
+    fields.insert("removable".to_string(), json!(mount.removable));
+    if let Some(ref target_path) = mount.target_path {
+        fields.insert("targetPath".to_string(), json!(target_path));
+    }
+    Value::Object(fields)
+}
+
+fn skill_entity(entity: &SkillEntity) -> Value {
+    let mut fields = Map::new();
+    fields.insert("entryId".to_string(), json!(entity.entry_id));
+    fields.insert("sourceId".to_string(), json!(entity.source_id));
+    fields.insert("clientId".to_string(), json!(entity.client_id));
+    fields.insert("entityKey".to_string(), skill_entity_key(&entity.entity_key));
+    fields.insert("name".to_string(), json!(entity.name));
+    fields.insert("path".to_string(), json!(entity.path));
+    fields.insert("sizeBytes".to_string(), json!(entity.size_bytes));
+    fields.insert("reclaimableBytes".to_string(), json!(entity.reclaimable_bytes));
+    fields.insert("sharedBytes".to_string(), json!(entity.shared_bytes));
+    fields.insert("fileCount".to_string(), json!(entity.file_count));
+    fields.insert("modifiedAt".to_string(), timestamp(entity.modified_at));
+    fields.insert("contentHash".to_string(), json!(entity.content_hash));
+    fields.insert("trust".to_string(), json!(entity.trust.as_str()));
+    fields.insert("allowsCleanup".to_string(), json!(entity.allows_cleanup));
+    fields.insert("managedByLock".to_string(), json!(entity.managed_by_lock));
+    fields.insert(
+        "mounts".to_string(),
+        Value::Array(entity.mounts.iter().map(skill_mount).collect()),
+    );
+    fields.insert(
+        "dependentMountCount".to_string(),
+        json!(entity.dependent_mount_count),
+    );
+    fields.insert("depsMissing".to_string(), json!(entity.deps_missing));
+    fields.insert("depsUnknown".to_string(), json!(entity.deps_unknown));
+    fields.insert("removable".to_string(), json!(entity.removable));
+    if let Some(ref description) = entity.description {
+        fields.insert("description".to_string(), json!(description));
+    }
+    if let Some(ref version) = entity.version {
+        fields.insert("version".to_string(), json!(version));
+    }
+    Value::Object(fields)
+}
+
+fn skill_dedupe_group(group: &SkillDedupeGroup) -> Value {
+    let mut fields = Map::new();
+    fields.insert("groupId".to_string(), json!(group.group_id));
+    fields.insert("name".to_string(), json!(group.name));
+    fields.insert("kind".to_string(), json!(group.kind.as_str()));
+    fields.insert("entityIds".to_string(), json!(group.entity_ids));
+    fields.insert(
+        "removableEntityIds".to_string(),
+        json!(group.removable_entity_ids),
+    );
+    fields.insert(
+        "switchedForDependents".to_string(),
+        json!(group.switched_for_dependents),
+    );
+    fields.insert("reclaimableBytes".to_string(), json!(group.reclaimable_bytes));
+    if let Some(ref kept_id) = group.kept_entity_id {
+        fields.insert("keptEntityId".to_string(), json!(kept_id));
+    }
+    Value::Object(fields)
+}
+
+fn mcp_server_entry(server: &McpServerEntry) -> Value {
+    let mut fields = Map::new();
+    fields.insert("entryId".to_string(), json!(server.entry_id));
+    fields.insert("sourceId".to_string(), json!(server.source_id));
+    fields.insert("clientId".to_string(), json!(server.client_id));
+    fields.insert("name".to_string(), json!(server.name));
+    fields.insert("transport".to_string(), json!(server.transport.as_str()));
+    fields.insert("args".to_string(), json!(server.args));
+    fields.insert("envKeys".to_string(), json!(server.env_keys));
+    fields.insert("headerKeys".to_string(), json!(server.header_keys));
+    fields.insert("scope".to_string(), json!(server.scope));
+    fields.insert("configPath".to_string(), json!(server.config_path));
+    fields.insert("status".to_string(), json!(server.status.as_str()));
+    fields.insert(
+        "commandOutsidePath".to_string(),
+        json!(server.command_outside_path),
+    );
+    if let Some(ref command) = server.command {
+        fields.insert("command".to_string(), json!(command));
+    }
+    if let Some(ref url) = server.url {
+        fields.insert("url".to_string(), json!(url));
+    }
+    if let Some(ref project_path) = server.project_path {
+        fields.insert("projectPath".to_string(), json!(project_path));
+    }
+    if let Some(ref status_reason) = server.status_reason {
+        fields.insert("statusReason".to_string(), json!(status_reason));
+    }
+    if let Some(ref msg) = server.status_reason_message {
+        fields.insert("statusReasonMessage".to_string(), localized_message(msg));
     }
     Value::Object(fields)
 }

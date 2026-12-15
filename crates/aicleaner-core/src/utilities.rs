@@ -79,18 +79,45 @@ impl CoreTextCompare {
     }
 }
 
+/// Streaming SHA-256 hasher backed by `ring::digest::SHA256`.
+pub struct Sha256Hasher {
+    ctx: Context,
+}
+
+impl Sha256Hasher {
+    pub fn new() -> Self {
+        Self {
+            ctx: Context::new(&SHA256),
+        }
+    }
+
+    pub fn update(&mut self, bytes: &[u8]) {
+        self.ctx.update(bytes);
+    }
+
+    pub fn finalize_hex(self) -> String {
+        let digest = self.ctx.finish();
+        let mut out = String::with_capacity(64);
+        const HEX: &[u8; 16] = b"0123456789abcdef";
+        for &b in digest.as_ref() {
+            out.push(HEX[(b >> 4) as usize] as char);
+            out.push(HEX[(b & 0x0f) as usize] as char);
+        }
+        out
+    }
+}
+
+impl Default for Sha256Hasher {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Computes lowercase hex SHA-256 digest via `ring::digest::SHA256`.
 pub fn sha256_hex(bytes: &[u8]) -> String {
-    let mut ctx = Context::new(&SHA256);
-    ctx.update(bytes);
-    let digest = ctx.finish();
-    let mut out = String::with_capacity(64);
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    for &b in digest.as_ref() {
-        out.push(HEX[(b >> 4) as usize] as char);
-        out.push(HEX[(b & 0x0f) as usize] as char);
-    }
-    out
+    let mut hasher = Sha256Hasher::new();
+    hasher.update(bytes);
+    hasher.finalize_hex()
 }
 
 /// Generates an uppercase RFC 4122 v4 UUID string matching Swift `UUID().uuidString`.

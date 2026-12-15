@@ -91,17 +91,37 @@ class SidecarProcess:
             self._watchdog.cancel()
 
 
+def _map_path_hash(raw: str, hash_map: dict[str, str]) -> str:
+    if len(raw) == 64 and all(c in "0123456789abcdef" for c in raw):
+        if raw not in hash_map:
+            hash_map[raw] = f"<PATH_HASH_{len(hash_map)}>"
+        return hash_map[raw]
+    return raw
+
+
 def normalize_value(
     value: Any,
     *,
     sandbox_str: str,
     scan_id: str | None = None,
+    hash_map: dict[str, str] | None = None,
 ) -> Any:
+    if hash_map is None:
+        hash_map = {}
     if isinstance(value, dict):
         out: dict[str, Any] = {}
         for k, v in sorted(value.items()):
-            if k in ("scannedAt", "modifiedAt", "lastModifiedAt", "createdAt", "completedAt", "timestamp") and isinstance(v, str):
+            if k in ("scannedAt", "modifiedAt", "lastModifiedAt", "createdAt", "completedAt", "timestamp", "generatedAt") and isinstance(v, str):
                 out[k] = "<TIMESTAMP>"
+            elif k in ("volumeId", "fileId", "fileIdHigh") and isinstance(v, int):
+                out[k] = "<INODE>"
+            elif k in ("sourceId", "entryId", "groupId", "keptEntityId") and isinstance(v, str):
+                out[k] = _map_path_hash(v, hash_map)
+            elif k in ("entityIds", "removableEntityIds") and isinstance(v, list):
+                out[k] = [
+                    _map_path_hash(item, hash_map) if isinstance(item, str) else item
+                    for item in v
+                ]
             elif k == "scanId" and isinstance(v, str):
                 out[k] = "<SCAN_ID>"
             elif k == "snapshotID" and isinstance(v, str):
@@ -109,10 +129,10 @@ def normalize_value(
             elif k == "confirmationToken" and isinstance(v, str):
                 out[k] = "<TOKEN>"
             else:
-                out[k] = normalize_value(v, sandbox_str=sandbox_str, scan_id=scan_id)
+                out[k] = normalize_value(v, sandbox_str=sandbox_str, scan_id=scan_id, hash_map=hash_map)
         return out
     if isinstance(value, list):
-        return [normalize_value(item, sandbox_str=sandbox_str, scan_id=scan_id) for item in value]
+        return [normalize_value(item, sandbox_str=sandbox_str, scan_id=scan_id, hash_map=hash_map) for item in value]
     if isinstance(value, str):
         normalized = value.replace(sandbox_str, "<SANDBOX>")
         if sandbox_str.startswith("/private/"):
@@ -167,7 +187,7 @@ def run_profile(
         r_sandbox = Path(r_dir).resolve()
         if fixture_dir is not None:
             for target in (s_sandbox, r_sandbox):
-                shutil.copytree(fixture_dir, target, dirs_exist_ok=True)
+                shutil.copytree(fixture_dir, target, symlinks=True, dirs_exist_ok=True)
 
         swift_proc = SidecarProcess(swift_bin, s_sandbox)
         rust_proc = SidecarProcess(rust_bin, r_sandbox)
@@ -248,6 +268,7 @@ def run_profile(
                     (113, "plugins.reload", lambda _: {}),
                     (114, "uninstall.preview", lambda _: {"clientId": "cursor", "includeUserData": False}),
                     (115, "devCache.scan", lambda _: {"forceRefresh": True}),
+                    (116, "inventory.list", lambda _: {}),
                 ]:
                     swift_proc.send_rpc(req_id, method, make_params(s_scan_id))
                     rust_proc.send_rpc(req_id, method, make_params(r_scan_id))

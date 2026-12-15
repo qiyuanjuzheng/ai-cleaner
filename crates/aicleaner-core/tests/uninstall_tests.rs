@@ -12,11 +12,14 @@ use aicleaner_core::rules::BuiltInClientRules;
 use aicleaner_core::safety::{PlatformTrashPerformer, SafetyGuard};
 use aicleaner_core::storage::ProjectProtectionStore;
 use aicleaner_core::uninstall::{
-    is_valid_windows_uninstaller_step, BrewPackageKind, ClientInstallSpec, InstallAppSpec,
-    InstallDataRootSpec, InstallPackageSpec, InstallResidueSpec, PackageInstallState,
-    PackageManagerKind, PackageManagerRunner, PackageUninstallStep, RunningProcessListing,
-    RunningProcessMatcher, SystemRunningProcessLister, UninstallBlocker, UninstallEntryKind,
-    UninstallExecutor, UninstallPlanner, UninstallTier, WindowsUninstallRegistryEntry,
+    BrewPackageKind, ClientInstallSpec, InstallAppSpec, InstallDataRootSpec, InstallPackageSpec,
+    InstallResidueSpec, PackageInstallState, PackageManagerKind, PackageManagerRunner,
+    PackageUninstallStep, RunningProcessListing, RunningProcessMatcher, SystemRunningProcessLister,
+    UninstallBlocker, UninstallEntryKind, UninstallExecutor, UninstallPlanner, UninstallTier,
+};
+#[cfg(target_os = "windows")]
+use aicleaner_core::uninstall::{
+    is_valid_windows_uninstaller_step, WindowsUninstallRegistryEntry,
     WindowsUninstallRegistryListing, WindowsUninstallerOutcome, WindowsUninstallerRunning,
     WindowsUninstallerStep,
 };
@@ -43,6 +46,13 @@ impl UninstallTestEnv {
 
     fn platform(&self) -> Arc<dyn PlatformAdapter> {
         let mut sb = SandboxPlatformAdapter::new(self.home.clone());
+        sb.custom_user_data_directory = Some(self.home.join(".aicleaner-data"));
+        sb.mock_trash_directory = Some(self.trash.clone());
+        Arc::new(sb)
+    }
+
+    fn platform_for(&self, kind: PlatformKind) -> Arc<dyn PlatformAdapter> {
+        let mut sb = SandboxPlatformAdapter::new(self.home.clone()).with_platform(kind);
         sb.custom_user_data_directory = Some(self.home.join(".aicleaner-data"));
         sb.mock_trash_directory = Some(self.trash.clone());
         Arc::new(sb)
@@ -586,10 +596,12 @@ fn windows_winget_and_scoop_package_validation_and_matching() {
     .is_some());
 }
 
+#[cfg(target_os = "windows")]
 struct StubWindowsRegistry {
     entries: Vec<WindowsUninstallRegistryEntry>,
 }
 
+#[cfg(target_os = "windows")]
 impl WindowsUninstallRegistryListing for StubWindowsRegistry {
     fn list_entries(&self) -> Vec<WindowsUninstallRegistryEntry> {
         self.entries.clone()
@@ -599,7 +611,7 @@ impl WindowsUninstallRegistryListing for StubWindowsRegistry {
 #[test]
 fn safety_guard_blocks_windows_system_and_container_uninstall_roots() {
     let env = UninstallTestEnv::new("win-safety-roots");
-    let platform = env.platform();
+    let platform = env.platform_for(PlatformKind::Windows);
     let guard = SafetyGuard::new(Arc::clone(&platform), None, HashSet::new());
 
     for forbidden in [

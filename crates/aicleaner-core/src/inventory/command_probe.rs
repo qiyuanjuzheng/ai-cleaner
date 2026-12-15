@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::platform::{FileKind, PlatformAdapter, PlatformKind};
@@ -125,7 +126,7 @@ impl CommandProbe {
         }
     }
 
-    /// 按命令名去重、并发上限 `MAX_CONCURRENCY`、总预算 `budget`。超预算的命令不出现在结果里。
+    /// 按命令名去重、并发上限 `MAX_CONCURRENCY`、总预算 `budget`。超预算的命令不出现在结果里，且绝不阻塞超过 `budget`。
     pub fn probe_all(
         commands: &HashSet<String>,
         platform: &Arc<dyn PlatformAdapter>,
@@ -134,34 +135,49 @@ impl CommandProbe {
     ) -> HashMap<String, CommandProbeOutcome> {
         let mut sorted: Vec<String> = commands.iter().cloned().collect();
         sorted.sort();
-        if sorted.is_empty() {
+        if sorted.is_empty() || budget.is_zero() {
             return HashMap::new();
         }
 
-        let results: Arc<Mutex<HashMap<String, CommandProbeOutcome>>> =
-            Arc::new(Mutex::new(HashMap::new()));
-        let queue = Arc::new(Mutex::new(sorted.into_iter()));
-        let deadline = Instant::now() + budget;
-        let worker_count = Self::MAX_CONCURRENCY.min(commands.len()).max(1);
+        struct ProbeState {
+            results: HashMap<String, CommandProbeOutcome>,
+            remaining_workers: usize,
+        }
 
-        std::thread::scope(|scope| {
-            for _ in 0..worker_count {
-                let platform = Arc::clone(platform);
-                let launcher = Arc::clone(launcher);
-                let queue = Arc::clone(&queue);
-                let results = Arc::clone(&results);
-                scope.spawn(move || loop {
+        let worker_count = Self::MAX_CONCURRENCY.min(sorted.len()).max(1);
+        let shared = Arc::new((
+            Mutex::new(ProbeState {
+                results: HashMap::new(),
+                remaining_workers: worker_count,
+            }),
+            Condvar::new(),
+        ));
+        let queue = Arc::new(Mutex::new(sorted.into_iter()));
+        let expired = Arc::new(AtomicBool::new(false));
+        let deadline = Instant::now() + budget;
+
+        for _ in 0..worker_count {
+            let platform = Arc::clone(platform);
+            let launcher = Arc::clone(launcher);
+            let queue = Arc::clone(&queue);
+            let shared = Arc::clone(&shared);
+            let expired = Arc::clone(&expired);
+            std::thread::spawn(move || {
+                loop {
+                    if expired.load(Ordering::Acquire) {
+                        break;
+                    }
                     let now = Instant::now();
                     if now >= deadline {
-                        return;
+                        break;
                     }
                     let remaining = deadline.saturating_duration_since(now);
                     let next_cmd = {
-                        let mut guard = queue.lock().unwrap();
+                        let mut guard = queue.lock().unwrap_or_else(|e| e.into_inner());
                         guard.next()
                     };
                     let Some(command) = next_cmd else {
-                        return;
+                        break;
                     };
                     let outcome = Self::probe(
                         &command,
@@ -169,15 +185,42 @@ impl CommandProbe {
                         launcher.as_ref(),
                         Self::PROBE_TIMEOUT.min(remaining),
                     );
-                    if Instant::now() <= deadline + Duration::from_millis(50) {
-                        results.lock().unwrap().insert(command, outcome);
+                    if expired.load(Ordering::Acquire) {
+                        break;
                     }
-                });
-            }
-        });
+                    let (lock, _) = &*shared;
+                    let mut state = lock.lock().unwrap_or_else(|e| e.into_inner());
+                    if !expired.load(Ordering::Acquire) {
+                        state.results.insert(command, outcome);
+                    }
+                }
+                let (lock, cvar) = &*shared;
+                let mut state = lock.lock().unwrap_or_else(|e| e.into_inner());
+                state.remaining_workers = state.remaining_workers.saturating_sub(1);
+                if state.remaining_workers == 0 {
+                    cvar.notify_all();
+                }
+            });
+        }
 
-        let out = results.lock().unwrap().clone();
-        out
+        let (lock, cvar) = &*shared;
+        let mut state = lock.lock().unwrap_or_else(|e| e.into_inner());
+        while state.remaining_workers > 0 {
+            let now = Instant::now();
+            if now >= deadline {
+                break;
+            }
+            let wait_for = deadline.saturating_duration_since(now);
+            let (next_state, timeout_res) = cvar
+                .wait_timeout(state, wait_for)
+                .unwrap_or_else(|e| e.into_inner());
+            state = next_state;
+            if timeout_res.timed_out() {
+                break;
+            }
+        }
+        expired.store(true, Ordering::Release);
+        state.results.clone()
     }
 
     /// 硬编码候选目录。`~` 用 `platform.home_directory()` 展开。

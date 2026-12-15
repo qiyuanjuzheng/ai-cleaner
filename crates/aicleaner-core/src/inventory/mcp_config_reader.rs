@@ -477,15 +477,11 @@ impl McpConfigReader {
     }
 
     /// Fail-closed URL redaction matching Swift `URLComponents` behavior:
-    /// - Rejects control chars / whitespace / invalid scheme / unclosed IPv6 -> `"<redacted>"`.
+    /// - Rejects control chars / whitespace / illegal RFC 3986 chars / malformed `%XX` / invalid ports >65535 / invalid scheme / unclosed IPv6 -> `"<redacted>"`.
     /// - Redacts `user[:pass]@` to `<redacted>@`.
     /// - Redacts every query item value to `<redacted>` (`name=<redacted>`).
     pub fn redact_url(url: &str) -> String {
-        if url.is_empty()
-            || url
-                .bytes()
-                .any(|b| b <= 0x20 || b == 0x7F)
-        {
+        if url.is_empty() || !Self::has_valid_uri_bytes_and_escapes(url) {
             return "<redacted>".to_string();
         }
 
@@ -494,11 +490,21 @@ impl McpConfigReader {
             Some(idx) => (&url[..idx], Some(&url[idx + 1..])),
             None => (url, None),
         };
+        if let Some(frag) = fragment {
+            if frag.contains('[') || frag.contains(']') {
+                return "<redacted>".to_string();
+            }
+        }
         // Split query `?...`
         let (before_query, query) = match before_frag.find('?') {
             Some(idx) => (&before_frag[..idx], Some(&before_frag[idx + 1..])),
             None => (before_frag, None),
         };
+        if let Some(q) = query {
+            if q.contains('[') || q.contains(']') {
+                return "<redacted>".to_string();
+            }
+        }
 
         // Parse optional scheme (`ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ) ":"`)
         let (scheme, after_scheme) = if let Some(colon) = before_query.find(':') {
@@ -532,6 +538,9 @@ impl McpConfigReader {
                 Some(idx) => (&after_slashes[..idx], &after_slashes[idx..]),
                 None => (after_slashes, ""),
             };
+            if path.contains('[') || path.contains(']') {
+                return "<redacted>".to_string();
+            }
             let (has_userinfo, hostport) = match authority.rfind('@') {
                 Some(idx) => (true, &authority[idx + 1..]),
                 None => (false, authority),
@@ -546,6 +555,9 @@ impl McpConfigReader {
             out.push_str(hostport);
             out.push_str(path);
         } else {
+            if after_scheme.contains('[') || after_scheme.contains(']') {
+                return "<redacted>".to_string();
+            }
             out.push_str(after_scheme);
         }
 
@@ -576,6 +588,32 @@ impl McpConfigReader {
         out
     }
 
+    fn has_valid_uri_bytes_and_escapes(url: &str) -> bool {
+        let bytes = url.as_bytes();
+        let mut i = 0;
+        while i < bytes.len() {
+            let b = bytes[i];
+            if b <= 0x20
+                || b == 0x7F
+                || matches!(b, b'<' | b'>' | b'"' | b'{' | b'}' | b'|' | b'\\' | b'^' | b'`')
+            {
+                return false;
+            }
+            if b == b'%' {
+                if i + 2 >= bytes.len()
+                    || !bytes[i + 1].is_ascii_hexdigit()
+                    || !bytes[i + 2].is_ascii_hexdigit()
+                {
+                    return false;
+                }
+                i += 3;
+                continue;
+            }
+            i += 1;
+        }
+        true
+    }
+
     fn is_valid_hostport(hostport: &str) -> bool {
         if hostport.is_empty() {
             return true;
@@ -591,7 +629,8 @@ impl McpConfigReader {
             let Some(port) = after.strip_prefix(':') else {
                 return false;
             };
-            return port.is_empty() || port.bytes().all(|b| b.is_ascii_digit());
+            return port.is_empty()
+                || (port.bytes().all(|b| b.is_ascii_digit()) && port.parse::<u16>().is_ok());
         }
         if hostport.contains('[') || hostport.contains(']') {
             return false;
@@ -602,7 +641,8 @@ impl McpConfigReader {
             if host.contains(':') {
                 return false;
             }
-            return port.is_empty() || port.bytes().all(|b| b.is_ascii_digit());
+            return port.is_empty()
+                || (port.bytes().all(|b| b.is_ascii_digit()) && port.parse::<u16>().is_ok());
         }
         true
     }

@@ -37,7 +37,8 @@ impl TempDirGuard {
         ));
         fs::create_dir_all(&root).unwrap();
         let canonical = fs::canonicalize(&root).unwrap_or(root);
-        Self { root: canonical }
+        let cleaned = PlatformPath::to_path_buf(&PlatformPath::normalize_path(&canonical));
+        Self { root: cleaned }
     }
 }
 
@@ -283,6 +284,14 @@ fn mcp_config_reader_parses_json_jsonc_toml_and_redacts_secrets() {
 
     let bad_url = out.servers.iter().find(|s| s.name == "bad-url").unwrap();
     assert_eq!(bad_url.url.as_deref(), Some("<redacted>"));
+    assert_eq!(
+        McpConfigReader::redact_url("https://example.com:99999/mcp?k=1"),
+        "<redacted>"
+    );
+    assert_eq!(
+        McpConfigReader::redact_url("https://example.com/mcp%ZZ?k=1"),
+        "<redacted>"
+    );
 
     let proj = out.servers.iter().find(|s| s.name == "local-db").unwrap();
     assert_eq!(proj.scope, "project");

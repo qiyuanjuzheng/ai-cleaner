@@ -519,3 +519,162 @@ fn scan_engine_default_hook_discovers_repo_worktrees_from_configured_repo_roots(
         )));
     }
 }
+
+#[test]
+fn real_git_linked_worktrees_are_discovered_for_codex_and_cursor() {
+    use std::process::Command;
+
+    // Skip only in minimal environments without `git` on PATH.
+    if Command::new("git").arg("--version").output().is_err() {
+        return;
+    }
+
+    let env = WorktreeTestEnv::new("real-git");
+    let platform = env.platform();
+
+    let run_git = |args: &[&str]| {
+        let out = Command::new("git")
+            .args(args)
+            .output()
+            .expect("spawn git");
+        assert!(
+            out.status.success(),
+            "git {:?} failed: stdout={} stderr={}",
+            args,
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+
+    // 1. Main repo + Cursor centralized linked worktree (`~/.cursor/worktrees/task-wt`)
+    let main_repo = env.home.join("code").join("app");
+    fs::create_dir_all(&main_repo).unwrap();
+    let main_repo_str = main_repo.to_string_lossy().into_owned();
+    run_git(&["init", "--quiet", "--template=", &main_repo_str]);
+    run_git(&[
+        "-C",
+        &main_repo_str,
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.invalid",
+        "-c",
+        "commit.gpgSign=false",
+        "commit",
+        "--quiet",
+        "--allow-empty",
+        "-m",
+        "init",
+    ]);
+
+    let cursor_wt = env.home.join(".cursor").join("worktrees").join("task-wt");
+    fs::create_dir_all(cursor_wt.parent().unwrap()).unwrap();
+    let cursor_wt_str = cursor_wt.to_string_lossy().into_owned();
+    run_git(&[
+        "-C",
+        &main_repo_str,
+        "worktree",
+        "add",
+        "--quiet",
+        "--detach",
+        &cursor_wt_str,
+        "HEAD",
+    ]);
+    fs::write(cursor_wt.join("notes.txt"), b"worktree-file-content").unwrap();
+
+    // 2. Bare origin + Codex date-bucket linked worktree (`~/.codex/worktrees/2026-01-15/slug`)
+    let bare_origin = env.home.join("worktree-origin.git");
+    let bare_origin_str = bare_origin.to_string_lossy().into_owned();
+    run_git(&["clone", "--quiet", "--bare", &main_repo_str, &bare_origin_str]);
+
+    let codex_wt = env
+        .home
+        .join(".codex")
+        .join("worktrees")
+        .join("2026-01-15")
+        .join("real-git-slug");
+    fs::create_dir_all(codex_wt.parent().unwrap()).unwrap();
+    let codex_wt_str = codex_wt.to_string_lossy().into_owned();
+    run_git(&[
+        "--git-dir",
+        &bare_origin_str,
+        "worktree",
+        "add",
+        "--quiet",
+        "--detach",
+        &codex_wt_str,
+        "HEAD",
+    ]);
+    fs::write(codex_wt.join("scratch.txt"), b"uncommitted work").unwrap();
+
+    // Verify each layer directly so any platform-specific mismatch reports exact diagnostics.
+    let git_svc = GitWorktreeService::new(Arc::clone(&platform), None, None);
+    let guard = SafetyGuard::new(Arc::clone(&platform), Some(env.home.clone()), HashSet::new());
+    let sizer = DirectorySizer::new(Arc::clone(&platform));
+
+    for (label, wt_path) in [("cursor", &cursor_wt), ("codex", &codex_wt)] {
+        let dot_git_raw = fs::read_to_string(wt_path.join(".git")).unwrap_or_default();
+        let dot_git_id = platform.identity(&wt_path.join(".git"));
+        let target_decision =
+            guard.validate_target_with_profile(wt_path, RuleSafetyProfile::EphemeralWorkspace);
+        assert!(
+            target_decision.is_allowed(),
+            "{label} validate_target_with_profile blocked: {target_decision:?} (home={:?}, wt={:?}, .git={dot_git_raw:?})",
+            env.home,
+            wt_path
+        );
+        let inspected = git_svc.inspect_worktree(wt_path, true, None);
+        if inspected.is_none() {
+            let parsed_git_dir = dot_git_raw
+                .trim_matches(['\r', '\n'])
+                .strip_prefix("gitdir: ")
+                .unwrap_or("");
+            let reg_gitdir = fs::read_to_string(Path::new(parsed_git_dir).join("gitdir"));
+            let reg_commondir = fs::read_to_string(Path::new(parsed_git_dir).join("commondir"));
+            panic!(
+                "{label} inspect_worktree returned None! home={:?}, wt={:?}, .git={dot_git_raw:?}, .git_id={dot_git_id:?}, reg_gitdir={reg_gitdir:?}, reg_commondir={reg_commondir:?}",
+                env.home,
+                wt_path
+            );
+        }
+        let sized = sizer.inspect(
+            wt_path,
+            aicleaner_core::scan::InspectOptions {
+                safety_guard: Some(&guard),
+                safety_profile: RuleSafetyProfile::EphemeralWorkspace,
+                capture_snapshot: true,
+                ..Default::default()
+            },
+        );
+        assert!(
+            sized
+                .as_ref()
+                .is_some_and(|s| s.protected_descendant_reason.is_none() && s.size_bytes > 0),
+            "{label} sizer.inspect failed or blocked: {sized:?} (.git_id={dot_git_id:?})"
+        );
+    }
+
+    let engine = ScanEngine::new(Arc::clone(&platform), Some(env.home.clone()), None, None);
+    let report = engine.scan();
+    let displayed = report.all_displayed_items();
+    assert!(
+        displayed
+            .iter()
+            .any(|i| i.client_id == "cursor" && i.file_name == "task-wt"),
+        "expected cursor worktree item in scan report, got: {:?}",
+        displayed
+            .iter()
+            .map(|i| (&i.client_id, &i.rule_id, &i.file_name))
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        displayed
+            .iter()
+            .any(|i| i.client_id == "codex" && i.file_name == "real-git-slug"),
+        "expected codex worktree item in scan report, got: {:?}",
+        displayed
+            .iter()
+            .map(|i| (&i.client_id, &i.rule_id, &i.file_name))
+            .collect::<Vec<_>>()
+    );
+}

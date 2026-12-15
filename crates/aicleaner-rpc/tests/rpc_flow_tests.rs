@@ -992,10 +992,13 @@ fn inventory_list_resolve_preview_and_execute_rpc_flow() {
         "inventory.resolvePath",
         json!({ "entryId": removable_id }),
     );
+    let resolved_path = resolved["result"]["path"].as_str().unwrap();
     assert_eq!(
-        resolved["result"]["path"],
-        PlatformPath::file_system_path(claude_skill.parent().unwrap())
+        PlatformPath::normalize(resolved_path),
+        PlatformPath::normalize_path(claude_skill.parent().unwrap())
     );
+    #[cfg(windows)]
+    assert!(!resolved_path.contains('/'));
 
     // 4. inventory.preview issues single-use token & plan
     let preview = rpc_call(

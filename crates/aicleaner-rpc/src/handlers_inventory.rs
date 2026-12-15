@@ -1,5 +1,4 @@
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -114,31 +113,31 @@ pub fn list_inventory(
     for source in &snapshot.sources {
         paths_by_id.insert(
             source.source_id.clone(),
-            PlatformPath::file_system_path(&PathBuf::from(&source.path)),
+            PlatformPath::file_system_path(&PlatformPath::to_path_buf(&source.path)),
         );
     }
     for entity in &snapshot.skill_entities {
         paths_by_id.insert(
             entity.entry_id.clone(),
-            PlatformPath::file_system_path(&PathBuf::from(&entity.path)),
+            PlatformPath::file_system_path(&PlatformPath::to_path_buf(&entity.path)),
         );
         for mount in &entity.mounts {
             paths_by_id.insert(
                 mount.entry_id.clone(),
-                PlatformPath::file_system_path(&PathBuf::from(&mount.path)),
+                PlatformPath::file_system_path(&PlatformPath::to_path_buf(&mount.path)),
             );
         }
     }
     for unlinked in &snapshot.unlinked_mounts {
         paths_by_id.insert(
             unlinked.entry_id.clone(),
-            PlatformPath::file_system_path(&PathBuf::from(&unlinked.path)),
+            PlatformPath::file_system_path(&PlatformPath::to_path_buf(&unlinked.path)),
         );
     }
     for server in &snapshot.mcp_servers {
         paths_by_id.insert(
             server.entry_id.clone(),
-            PlatformPath::file_system_path(&PathBuf::from(&server.config_path)),
+            PlatformPath::file_system_path(&PlatformPath::to_path_buf(&server.config_path)),
         );
     }
 

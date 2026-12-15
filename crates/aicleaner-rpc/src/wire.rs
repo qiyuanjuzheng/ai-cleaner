@@ -29,7 +29,7 @@ use aicleaner_core::utilities::format_iso8601_utc;
 const INVENTORY_CLEANER_CLIENT_ID: &str = "inventory";
 const INVENTORY_CLEANER_RULE_ID: &str = "inventory.skill-dedupe";
 
-/// Wire serializers matching `Sources/AICleanerSidecar/RPCWire.swift` 1:1.
+/// Wire serializers conforming to `protocol/rpc-v1.schema.json`.
 pub fn timestamp(ts: FileTimestamp) -> Value {
     Value::String(format_iso8601_utc(ts))
 }

@@ -37,10 +37,10 @@ pub(super) fn is_symlink_or_reparse(meta: &fs::Metadata) -> bool {
     false
 }
 
-/// Resolves the plugins root directory matching Swift `SidecarMain` / `HostPlatformAdapter`.
+/// Resolves the plugins root directory matching `aicleaner-core` (`HostPlatformAdapter`).
 ///
-/// When `AI_CLEANER_HOME` is set, `aicleaner-core` (`SidecarMain.swift`) overrides
-/// `userDataDirectory()` to `<AI_CLEANER_HOME>/.aicleaner-data` across all platforms,
+/// When `AI_CLEANER_HOME` is set, `aicleaner_rpc::stdio::build_platform_adapter_with_env`
+/// overrides `user_data_directory()` to `<AI_CLEANER_HOME>/.aicleaner-data` across all platforms,
 /// so we resolve `<AI_CLEANER_HOME>/.aicleaner-data/plugins` to share the exact directory.
 pub fn plugins_root_for_host() -> Result<PathBuf, HostError> {
     plugins_root_from_env(|key| std::env::var(key).ok())

@@ -35,5 +35,6 @@ aicleaner-rpc = { path = "crates/aicleaner-rpc" }
 codegen-units = 1
 lto = true
 opt-level = "s"
-panic = "abort"
+# Keep default `panic = "unwind"` so in-process `RpcServer::handle_single` can catch
+# unexpected handler panics via `catch_unwind` instead of terminating the desktop GUI host.
 strip = true

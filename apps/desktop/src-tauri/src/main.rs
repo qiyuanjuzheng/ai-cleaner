@@ -3,7 +3,8 @@
 use std::collections::BTreeMap;
 
 fn main() {
-    if std::env::args_os().nth(1).is_some_and(|arg| arg == "--core-stdio") {
+    let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    if args.len() == 2 && args[1] == "--core-stdio" {
         let code = aicleaner_rpc::stdio::run_stdio_server(BTreeMap::new());
         std::process::exit(if code == std::process::ExitCode::SUCCESS {
             0

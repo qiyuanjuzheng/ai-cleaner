@@ -70,13 +70,17 @@ export function resolveSidecarBinary(repoRoot) {
     return process.env.AI_CLEANER_SIDECAR_PATH;
   }
   const exe = process.platform === 'win32' ? 'aicleaner-core.exe' : 'aicleaner-core';
-  for (const config of ['debug', 'release']) {
-    const candidate = path.join(repoRoot, '.build', config, exe);
-    if (fs.existsSync(candidate)) {
-      return candidate;
+  for (const buildDir of ['target', '.build']) {
+    for (const config of ['debug', 'release']) {
+      const candidate = path.join(repoRoot, buildDir, config, exe);
+      if (fs.existsSync(candidate)) {
+        return candidate;
+      }
     }
   }
-  throw new Error(`Could not locate built ${exe} under ${path.join(repoRoot, '.build')}`);
+  throw new Error(
+    `Could not locate built ${exe} under ${path.join(repoRoot, 'target')} or ${path.join(repoRoot, '.build')}`
+  );
 }
 
 export function seedSandbox(sandboxHome, options = {}) {

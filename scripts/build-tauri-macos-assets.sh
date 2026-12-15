@@ -85,17 +85,26 @@ else
   fi
 fi
 
+verify_universal_arch() {
+  lipo "$1" -verify_arch arm64
+  lipo "$1" -verify_arch x86_64
+}
+
 cd "$ROOT_DIR"
-swift build -c release --product aicleaner-core --arch arm64 --arch x86_64 \
-  -Xcc "-DAI_CLEANER_CORE_VERSION=$VERSION"
-SWIFT_BIN="$(swift build -c release --show-bin-path --arch arm64 --arch x86_64)/aicleaner-core"
-lipo "$SWIFT_BIN" -verify_arch arm64 x86_64
+AI_CLEANER_CORE_VERSION="$VERSION" cargo build --release --locked --bin aicleaner-core --target aarch64-apple-darwin
+AI_CLEANER_CORE_VERSION="$VERSION" cargo build --release --locked --bin aicleaner-core --target x86_64-apple-darwin
+ARM64_BIN="$ROOT_DIR/target/aarch64-apple-darwin/release/aicleaner-core"
+X64_BIN="$ROOT_DIR/target/x86_64-apple-darwin/release/aicleaner-core"
 BINARIES="$DESKTOP_DIR/src-tauri/binaries"
 mkdir -p "$BINARIES"
-install -m 755 "$SWIFT_BIN" "$BINARIES/aicleaner-core-universal-apple-darwin"
-lipo "$SWIFT_BIN" -thin arm64 -output "$BINARIES/aicleaner-core-aarch64-apple-darwin"
-lipo "$SWIFT_BIN" -thin x86_64 -output "$BINARIES/aicleaner-core-x86_64-apple-darwin"
-chmod +x "$BINARIES/aicleaner-core-aarch64-apple-darwin" "$BINARIES/aicleaner-core-x86_64-apple-darwin"
+lipo -create "$ARM64_BIN" "$X64_BIN" -output "$BINARIES/aicleaner-core-universal-apple-darwin"
+verify_universal_arch "$BINARIES/aicleaner-core-universal-apple-darwin"
+install -m 755 "$ARM64_BIN" "$BINARIES/aicleaner-core-aarch64-apple-darwin"
+install -m 755 "$X64_BIN" "$BINARIES/aicleaner-core-x86_64-apple-darwin"
+chmod +x \
+  "$BINARIES/aicleaner-core-universal-apple-darwin" \
+  "$BINARIES/aicleaner-core-aarch64-apple-darwin" \
+  "$BINARIES/aicleaner-core-x86_64-apple-darwin"
 
 export AI_CLEANER_UI_VERSION="$VERSION"
 export CARGO_TARGET_DIR="$DESKTOP_DIR/src-tauri/target"
@@ -115,8 +124,8 @@ BUNDLE_VERSION="${VERSION%%-dev.*}"
 test "$(plist_value CFBundleVersion)" = "$BUNDLE_VERSION"
 test "$(plist_value CFBundleShortVersionString)" = "$VERSION"
 test "$(plist_value LSMinimumSystemVersion)" = "14.0"
-lipo "$APP/Contents/MacOS/$(plist_value CFBundleExecutable)" -verify_arch arm64 x86_64
-lipo "$APP/Contents/MacOS/aicleaner-core" -verify_arch arm64 x86_64
+verify_universal_arch "$APP/Contents/MacOS/$(plist_value CFBundleExecutable)"
+verify_universal_arch "$APP/Contents/MacOS/aicleaner-core"
 codesign --verify --deep --strict "$APP"
 python3 "$ROOT_DIR/scripts/smoke-packaged-sidecar.py" \
   "$APP/Contents/MacOS/aicleaner-core" --expected-version "$VERSION"

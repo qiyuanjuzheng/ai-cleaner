@@ -4,10 +4,16 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::models::{CleanableItem, CleanupRecommendation, RuleSafetyProfile, ScanCategory, SessionProjectEvidence};
-use crate::platform::{FileTimestamp, HostPlatformAdapter, PlatformAdapter, PlatformPath};
+use crate::models::{
+    CleanableItem, CleanupRecommendation, RuleSafetyProfile, ScanCategory, SessionProjectEvidence,
+    WorktreeDirectoryIdentity,
+};
+use crate::platform::{
+    FileTimestamp, HostPlatformAdapter, PlatformAdapter, PlatformKind, PlatformPath,
+};
 use crate::rules::{AIClientProfile, BuiltInCatalog, ProjectSpaceHint};
 use crate::safety::SafetyGuard;
+use crate::scan::worktree::GitWorktreeService;
 use crate::utilities::CoreTextCompare;
 
 // MARK: - SessionProjectID & ProjectSessionCatalog (1:1 port of Swift ProjectSession.swift)
@@ -856,6 +862,89 @@ impl ProjectSpaceIndex {
                 container,
                 local_hints,
             });
+        }
+
+        // On Windows, unify `ProjectSpaceID::Git` paths that refer to the exact same symlink-free
+        // `.git` directory via 8.3 short-name vs long-name aliases (e.g. `RUNNER~1` vs `runneradmin`
+        // emitted by Git for Windows), preferring paths anchored under `platform.home_directory()`.
+        if platform.platform() == PlatformKind::Windows {
+            let mut by_dir_id: HashMap<WorktreeDirectoryIdentity, BTreeSet<String>> = HashMap::new();
+            for entry in &pending_items {
+                if let ProjectSpaceID::Git(ref common_path) = entry.resolved.id {
+                    let fs_path = PlatformPath::to_path_buf(common_path);
+                    if let Some(dir_id) =
+                        GitWorktreeService::directory_identity_for(platform, &fs_path)
+                    {
+                        by_dir_id
+                            .entry(dir_id)
+                            .or_default()
+                            .insert(common_path.clone());
+                    }
+                }
+            }
+            let home_norm = PlatformPath::normalize_path(&platform.home_directory());
+            let mut remap: HashMap<String, String> = HashMap::new();
+            for paths in by_dir_id.values() {
+                if paths.len() <= 1 {
+                    continue;
+                }
+                let winner = paths
+                    .iter()
+                    .min_by(|a, b| {
+                        let a_in_home =
+                            PlatformPath::is_equal_or_descendant(a, &home_norm, true);
+                        let b_in_home =
+                            PlatformPath::is_equal_or_descendant(b, &home_norm, true);
+                        b_in_home
+                            .cmp(&a_in_home)
+                            .then_with(|| a.contains('~').cmp(&b.contains('~')))
+                            .then_with(|| a.cmp(b))
+                    })
+                    .cloned();
+                if let Some(winner) = winner {
+                    for p in paths {
+                        if *p != winner {
+                            remap.insert(p.clone(), winner.clone());
+                        }
+                    }
+                }
+            }
+            if !remap.is_empty() {
+                let rewrite_id = |id: &ProjectSpaceID| -> ProjectSpaceID {
+                    match id {
+                        ProjectSpaceID::Git(p) => remap
+                            .get(p)
+                            .map(|w| ProjectSpaceID::Git(w.clone()))
+                            .unwrap_or_else(|| id.clone()),
+                        other => other.clone(),
+                    }
+                };
+                for entry in &mut pending_items {
+                    if let ProjectSpaceID::Git(ref p) = entry.resolved.id {
+                        if let Some(winner) = remap.get(p) {
+                            entry.resolved.id = ProjectSpaceID::Git(winner.clone());
+                            if entry.resolved.is_main_repo
+                                && PlatformPath::last_path_component(winner)
+                                    .eq_ignore_ascii_case(".git")
+                            {
+                                entry.resolved.root_path = PlatformPath::parent(winner);
+                            }
+                        }
+                    }
+                }
+                for val in git_project_by_container.values_mut() {
+                    *val = rewrite_id(val);
+                }
+                let remap_map = |map: &mut HashMap<ProjectSpaceID, String>| {
+                    let old = std::mem::take(map);
+                    for (k, v) in old {
+                        map.entry(rewrite_id(&k)).or_insert(v);
+                    }
+                };
+                remap_map(&mut preferred_display_path_by_project);
+                remap_map(&mut preferred_display_name_by_project);
+                ephemeral_projects = ephemeral_projects.iter().map(rewrite_id).collect();
+            }
         }
 
         for entry in pending_items {

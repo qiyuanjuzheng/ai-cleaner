@@ -176,7 +176,8 @@ impl SidecarManager {
             }
         }
 
-        // Development fallback: locate repo root `.build/{debug,release}/aicleaner-core`.
+        // Development fallback: prefer Rust workspace `target/{debug,release}/aicleaner-core`,
+        // falling back to legacy Swift `.build/{debug,release}/aicleaner-core` during Phase 5.
         // Disabled in signed release builds so untrusted working directories cannot hijack sidecar execution.
         #[cfg(any(debug_assertions, test))]
         {
@@ -190,10 +191,12 @@ impl SidecarManager {
 
             for root in search_roots {
                 for ancestor in root.ancestors().take(5) {
-                    for config in ["debug", "release"] {
-                        let candidate = ancestor.join(".build").join(config).join(exe_name);
-                        if candidate.exists() {
-                            return Ok(candidate);
+                    for build_dir in ["target", ".build"] {
+                        for config in ["debug", "release"] {
+                            let candidate = ancestor.join(build_dir).join(config).join(exe_name);
+                            if candidate.exists() {
+                                return Ok(candidate);
+                            }
                         }
                     }
                 }

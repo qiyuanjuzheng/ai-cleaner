@@ -59,6 +59,7 @@
     "win-cursor-appdata": "Cursor アプリデータ",
     "lnx-cursor-appimage": "Cursor (ユーザー AppImage)",
     "lnx-cursor-home": "Cursor 設定と拡張機能 (~/.cursor)",
-    "lnx-cursor-config": "Cursor アプリデータ"
+    "lnx-cursor-config": "Cursor アプリデータ",
+    "win-cursor-winget": "Cursor (WinGet)"
   }
 }

@@ -142,7 +142,7 @@
 
 .project-space-legend-item:not(:disabled):hover,
 .project-space-legend-item.active {
-  background: var(--surface-hover);
+  background: var(--surface-muted);
   color: var(--text-primary);
 }
 
@@ -401,7 +401,7 @@
 }
 
 .project-space-filter-pill:hover {
-  background: var(--surface-hover);
+  background: var(--surface-muted);
   color: var(--text-primary);
 }
 
@@ -425,16 +425,6 @@
   min-width: 200px;
   max-width: 280px;
   flex: 0 1 240px;
-}
-
-.project-space-search-clear {
-  border: none;
-  background: transparent;
-  padding: 0;
-  color: var(--text-tertiary);
-  display: inline-flex;
-  align-items: center;
-  cursor: pointer;
 }
 
 .project-space-ranked-list {
@@ -470,7 +460,7 @@
 }
 
 .project-space-row:hover {
-  background: var(--surface-hover);
+  background: var(--surface-muted);
 }
 
 .project-space-row.selected {
@@ -791,7 +781,7 @@
 }
 
 .project-space-section-action:hover:not(:disabled) {
-  background: var(--surface-hover);
+  background: var(--surface-muted);
 }
 
 .project-space-section-action:disabled {

@@ -19,23 +19,63 @@
     }
   ],
   "clientDataProtection": [
-    {"kind": "homeCleanupRoot", "path": "Doubao"},
-    {"kind": "homeCleanupRoot", "path": "DoubaoWork"},
-    {"kind": "homeCleanupRoot", "path": ".doubao"},
-    {"kind": "homeCleanupRoot", "path": ".doubao/lark-chats"},
-    {"kind": "homeCleanupRoot", "path": "Library/Application Support/Doubao"},
-    {"kind": "homeCleanupRoot", "path": "Library/Application Support/jianyin_agent"},
-    {"kind": "platformClientRoot", "path": "Doubao", "root": "appData", "platform": "windows"},
-    {"kind": "platformClientRoot", "path": "jianyin_agent", "root": "appData", "platform": "windows"}
+    {
+      "kind": "homeCleanupRoot",
+      "path": "Doubao"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": "DoubaoWork"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".doubao"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".doubao/lark-chats"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": "Library/Application Support/Doubao"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": "Library/Application Support/jianyin_agent"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "Doubao",
+      "root": "appData",
+      "platform": "windows"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "jianyin_agent",
+      "root": "appData",
+      "platform": "windows"
+    }
   ],
   "inventory": {
     "macos": [
-      { "kind": "skillsRoot", "path": "{home}/Doubao/skills" },
-      { "kind": "skillsRoot", "path": "{home}/DoubaoWork/skills" }
+      {
+        "kind": "skillsRoot",
+        "path": "{home}/Doubao/skills"
+      },
+      {
+        "kind": "skillsRoot",
+        "path": "{home}/DoubaoWork/skills"
+      }
     ],
     "windows": [
-      { "kind": "skillsRoot", "path": "{home}/Doubao/skills" },
-      { "kind": "skillsRoot", "path": "{home}/DoubaoWork/skills" }
+      {
+        "kind": "skillsRoot",
+        "path": "{home}/Doubao/skills"
+      },
+      {
+        "kind": "skillsRoot",
+        "path": "{home}/DoubaoWork/skills"
+      }
     ]
   },
   "platforms": {
@@ -201,8 +241,8 @@
           "category": "sessions",
           "mode": "children",
           "explanation": "豆包生成的单次任务与文档产物目录（已自动排除 skills/），确认无需保留即可移入回收站。",
-          "verification": "docs",
-          "evidence": "ByteDance.Doubao ~/Doubao workspace tasks"
+          "verification": "ci",
+          "evidence": "ByteDance.Doubao ~/Doubao workspace tasks; verified on real Windows host"
         },
         {
           "id": "doubao-work-tasks",
@@ -242,8 +282,8 @@
             "root": "{appData}/jianyin_agent",
             "includeCachedData": false
           },
-          "verification": "docs",
-          "evidence": "ByteDance jianyin_agent Electron userData %APPDATA%\\jianyin_agent"
+          "verification": "ci",
+          "evidence": "ByteDance jianyin_agent Electron userData %APPDATA%\\jianyin_agent; verified on real Windows host"
         },
         {
           "id": "doubao-protected-skills",
@@ -281,7 +321,8 @@
             "displayName": "豆包",
             "paths": [
               "{localAppData}/Programs/Doubao",
-              "{localAppData}/Programs/DoubaoWork"
+              "{localAppData}/Programs/DoubaoWork",
+              "{localAppData}/Programs/jianyin_agent"
             ],
             "processNames": [
               "Doubao",
@@ -307,6 +348,13 @@
             "displayName": "豆包数据 (.doubao)",
             "path": "{home}/.doubao",
             "tier": "credentials"
+          }
+        ],
+        "residues": [
+          {
+            "id": "win-doubao-updater",
+            "displayName": "豆包工作伙伴更新器缓存",
+            "path": "{localAppData}/jianyin_agent-updater"
           }
         ]
       }

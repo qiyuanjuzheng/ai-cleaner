@@ -7,7 +7,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use aicleaner_core::inventory::{
     InventoryCleaner, InventoryCleanerError, InventorySourceCatalog, InventorySourceKind,
     InventorySourceStatus, InventoryTrustTier, McpConfigFormat, McpConfigReader,
-    McpHealthEvaluator, McpHealthStatus, McpTransport, PlannedRemovalKind,
+    McpHealthEvaluator, McpHealthStatus, McpLauncherKind, McpTransport, PlannedRemovalKind,
     ResolvedInventorySource, SkillDedupeGroupKind, SkillDedupePlanner, SkillDependencyChecker,
     SkillInventoryScanner, SkillKeepRule,
 };
@@ -755,4 +755,74 @@ fn command_probe_enforces_hard_budget_and_url_redactor_fails_closed() {
         McpConfigReader::redact_url("https://user:secret@api.example.com:8443/v1/mcp?token=abc#frag"),
         "https://<redacted>@api.example.com:8443/v1/mcp?token=<redacted>#frag"
     );
+}
+
+#[test]
+fn windows_mcp_health_launchers_caches_and_bom_parsing() {
+    assert_eq!(
+        McpHealthEvaluator::launcher_kind(Some("npx.cmd")),
+        McpLauncherKind::Npx
+    );
+    assert_eq!(
+        McpHealthEvaluator::launcher_kind(Some(r"C:\Users\dev\.local\bin\uvx.exe")),
+        McpLauncherKind::Uvx
+    );
+    assert_eq!(
+        McpHealthEvaluator::launcher_kind(Some("bunx.EXE")),
+        McpLauncherKind::Bunx
+    );
+    assert_eq!(
+        McpHealthEvaluator::launcher_kind(Some("node.exe")),
+        McpLauncherKind::Runtime
+    );
+
+    // UTF-8 BOM in MCP JSON config must parse cleanly (common on Windows)
+    let tmp = TempDirGuard::new("win-mcp-bom");
+    let home = tmp.root.join("home");
+    fs::create_dir_all(&home).unwrap();
+    let cfg_path = home.join("mcp.json");
+    let bom_json = "\u{FEFF}{\"mcpServers\":{\"demo\":{\"command\":\"cmd\",\"args\":[\"/c\",\"npx\",\"-y\",\"@demo/server\"]}}}";
+    fs::write(&cfg_path, bom_json.as_bytes()).unwrap();
+
+    let platform: Arc<dyn PlatformAdapter> = Arc::new(
+        SandboxPlatformAdapter::new(home.clone()).with_platform(PlatformKind::Windows),
+    );
+    let source = ResolvedInventorySource {
+        source_id: "cursor:mcp:0".to_string(),
+        client_id: "cursor".to_string(),
+        kind: InventorySourceKind::McpConfig,
+        path: cfg_path,
+        format: Some(McpConfigFormat::Json),
+        servers: vec!["mcpServers".to_string()],
+        trust: InventoryTrustTier::BuiltIn,
+        allows_cleanup: true,
+    };
+    let read = McpConfigReader::read(&source, platform.as_ref());
+    assert_eq!(read.status, InventorySourceStatus::Ok);
+    assert_eq!(read.servers.len(), 1);
+
+    // Seed Windows default npm-cache\_npx\@demo\server and verify `cmd /c npx -y @demo/server` detects cache!
+    let npx_pkg = home.join("AppData/Local/npm-cache/_npx/abc123/node_modules/@demo/server");
+    fs::create_dir_all(&npx_pkg).unwrap();
+    let launcher: Arc<dyn ProcessLaunching> = Arc::new(StubLauncher {
+        found_commands: HashSet::from(["npx".to_string()]),
+        unavailable_commands: HashSet::new(),
+    });
+    let evaluated = McpHealthEvaluator::evaluate(
+        &read.servers,
+        &platform,
+        &launcher,
+        Duration::from_secs(2),
+    );
+    assert_eq!(evaluated[0].status, McpHealthStatus::Ok);
+    assert_eq!(evaluated[0].status_reason.as_deref(), Some("packageCached"));
+
+    // Seed Windows default AppData\Local\uv\cache\archive-v0 and verify uvx.exe cache detection
+    let uv_cache = home.join("AppData/Local/uv/cache/archive-v0/entry1");
+    fs::create_dir_all(&uv_cache).unwrap();
+    assert!(McpHealthEvaluator::weak_cache_non_empty(
+        McpLauncherKind::Uvx,
+        &home,
+        platform.as_ref()
+    ));
 }

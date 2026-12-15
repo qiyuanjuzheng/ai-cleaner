@@ -7,8 +7,6 @@ use crate::rules::{BuiltInDataProtection, DataProtectionKind};
 
 const WINDOWS_VOLUME_DIRECTORIES: &[&str] = &[
     "windows",
-    "program files",
-    "program files (x86)",
     "programdata",
     "recovery",
     "boot",
@@ -19,6 +17,21 @@ const WINDOWS_VOLUME_DIRECTORIES: &[&str] = &[
     "perflogs",
     "msocache",
 ];
+
+const WINDOWS_PROGRAM_FILES_DIRS: &[&str] = &["program files", "program files (x86)"];
+
+fn is_protected_windows_program_files_subdir(name: &str) -> bool {
+    matches!(
+        name,
+        "windowsapps"
+            | "modifiablewindowsapps"
+            | "common files"
+            | "internet explorer"
+            | "reference assemblies"
+            | "msbuild"
+    ) || name.starts_with("windows")
+        || name.starts_with("microsoft")
+}
 
 const WINDOWS_REGISTRY_HIVES: &[&str] = &[
     "ntuser.dat",
@@ -176,6 +189,7 @@ pub struct PlatformSafetyPolicy {
     kind: PlatformKind,
     homes: HashSet<String>,
     protected_subtrees: Vec<String>,
+    windows_program_files_roots: Vec<String>,
     overridable_client_subtrees: Vec<String>,
     always_blocked_exact_roots: HashSet<String>,
     uninstallable_client_roots: HashSet<String>,
@@ -232,6 +246,7 @@ impl PlatformSafetyPolicy {
         };
 
         let mut sensitive: Vec<PathBuf> = Vec::new();
+        let mut win_program_files: Vec<PathBuf> = Vec::new();
         let mut client_subtrees: Vec<PathBuf> = Vec::new();
         let mut exact: Vec<PathBuf> = Vec::new();
         let mut client_roots: Vec<PathBuf> = Vec::new();
@@ -247,14 +262,15 @@ impl PlatformSafetyPolicy {
                 sensitive.extend(environment_paths(&[
                     "SystemRoot",
                     "ProgramData",
-                    "ProgramFiles",
-                    "ProgramFiles(x86)",
-                    "ProgramW6432",
                     "OneDrive",
                     "OneDriveConsumer",
                     "OneDriveCommercial",
                     "GNUPGHOME",
                 ]));
+                let pf_paths =
+                    environment_paths(&["ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"]);
+                exact.extend(pf_paths.iter().cloned());
+                win_program_files.extend(pf_paths);
                 sensitive.push(platform.user_data_directory());
                 exact.push(home.join("AppData"));
                 exact.push(home.join("AppData/LocalLow"));
@@ -321,6 +337,7 @@ impl PlatformSafetyPolicy {
             kind,
             homes: keys(home).into_iter().collect(),
             protected_subtrees: dedup_keys(&sensitive),
+            windows_program_files_roots: dedup_keys(&win_program_files),
             overridable_client_subtrees: dedup_keys(&client_subtrees),
             always_blocked_exact_roots: exact.iter().flat_map(|p| keys(p)).collect(),
             uninstallable_client_roots: client_roots.iter().flat_map(|p| keys(p)).collect(),
@@ -400,14 +417,34 @@ impl PlatformSafetyPolicy {
             });
         }
 
+        if !allow_uninstall_client_roots
+            && self
+                .windows_program_files_roots
+                .iter()
+                .any(|root| Self::is_within(&key, root))
+        {
+            return Some(PolicyViolation {
+                reason: format!("系统、同步目录或用户数据受保护：{path}"),
+                localized: LocalizedMessage::with_param(
+                    "safety.platform.systemOrSyncProtected",
+                    "path",
+                    LocalizedParam::String(path.to_string()),
+                ),
+            });
+        }
+
         match self.kind {
-            PlatformKind::Windows => self.windows_violation(&key),
+            PlatformKind::Windows => self.windows_violation(&key, allow_uninstall_client_roots),
             PlatformKind::Linux => self.linux_violation(&key),
             PlatformKind::Macos => None,
         }
     }
 
-    fn windows_violation(&self, key: &str) -> Option<PolicyViolation> {
+    fn windows_violation(
+        &self,
+        key: &str,
+        allow_uninstall_client_roots: bool,
+    ) -> Option<PolicyViolation> {
         if key.starts_with("//") {
             return Some(PolicyViolation {
                 reason: "网络共享和设备路径不支持安全清理".to_string(),
@@ -446,6 +483,19 @@ impl PlatformSafetyPolicy {
                         reason: "Windows 系统目录受保护".to_string(),
                         localized: LocalizedMessage::new("safety.windows.systemDir"),
                     });
+                }
+                if WINDOWS_PROGRAM_FILES_DIRS.contains(&first) {
+                    let allowed_app_subdir = allow_uninstall_client_roots
+                        && components.len() >= 2
+                        && components
+                            .get(1)
+                            .is_some_and(|sub| !is_protected_windows_program_files_subdir(sub));
+                    if !allowed_app_subdir {
+                        return Some(PolicyViolation {
+                            reason: "Windows 系统目录受保护".to_string(),
+                            localized: LocalizedMessage::new("safety.windows.systemDir"),
+                        });
+                    }
                 }
                 if first == "users" && !self.is_within_any_home(key) {
                     return Some(PolicyViolation {

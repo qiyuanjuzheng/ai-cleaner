@@ -278,8 +278,8 @@
           "category": "sessions",
           "mode": "children",
           "explanation": "单次对话产生的本地产物与草稿目录。",
-          "verification": "docs",
-          "evidence": "Antigravity ~/.gemini/antigravity/brain"
+          "verification": "ci",
+          "evidence": "Antigravity ~/.gemini/antigravity/brain; verified on real Windows host"
         },
         {
           "id": "gemini-antigravity-cli-brain",
@@ -336,8 +336,8 @@
             "root": "{appData}/Antigravity",
             "includeCachedData": false
           },
-          "verification": "docs",
-          "evidence": "Winget Google.Antigravity + Electron userData %APPDATA%\\Antigravity"
+          "verification": "ci",
+          "evidence": "Winget Google.Antigravity + Electron userData %APPDATA%\\Antigravity; verified on real Windows host"
         },
         {
           "id": "gemini-protected-summaries-db",
@@ -390,6 +390,13 @@
             "displayName": "Antigravity 应用数据",
             "path": "{appData}/Antigravity",
             "tier": "credentials"
+          }
+        ],
+        "residues": [
+          {
+            "id": "win-antigravity-updater",
+            "displayName": "Antigravity 更新器缓存",
+            "path": "{localAppData}/antigravity-updater"
           }
         ]
       }

@@ -1,4 +1,4 @@
-import { Copy, EyeOff, FolderOpen, RotateCcw, Search, X } from 'lucide-react';
+import { Copy, EyeOff, FolderOpen, RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { localizeClientName, useI18n } from '../i18n';
 import {
@@ -11,6 +11,7 @@ import { motionDuration } from '../lib/motion';
 import { CATEGORY_COLORS, EXCLUDED_ACCENT_TEXT } from '../lib/theme';
 import type { ExcludedItemRecordDTO, PlatformKind } from '../rpc/types';
 import { ClientLogo } from '../components/ClientLogo';
+import { SearchBox } from '../components/SearchBox';
 
 interface ExcludedItemsViewProps {
   visible: boolean;
@@ -138,26 +139,13 @@ export function ExcludedItemsView({
         <span style={{ flex: 1 }} />
 
         {records.length > 0 && (
-          <div className="search-box">
-            <Search size={13} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t('excluded.searchPlaceholder')}
-              aria-label={t('excluded.searchAria')}
-            />
-            {search && (
-              <button
-                type="button"
-                style={{ border: 'none', background: 'transparent', padding: 0, color: 'var(--text-tertiary)' }}
-                onClick={() => setSearch('')}
-                aria-label={t('items.clearSearchAria')}
-              >
-                <X size={13} />
-              </button>
-            )}
-          </div>
+          <SearchBox
+            value={search}
+            onChange={setSearch}
+            placeholder={t('excluded.searchPlaceholder')}
+            ariaLabel={t('excluded.searchAria')}
+            clearAriaLabel={t('items.clearSearchAria')}
+          />
         )}
 
         {records.length > 1 && (

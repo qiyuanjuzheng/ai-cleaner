@@ -637,9 +637,14 @@
 .control-bar-link {
   border: none;
   background: transparent;
+  padding: 2px 4px;
   color: var(--text-link);
   font-size: 12px;
   font-weight: 500;
+}
+
+.control-bar-link:hover:not(:disabled) {
+  text-decoration: underline;
 }
 
 /* 选项菜单中的“分类”分组只在窄容器中出现，避免与分段控件同时可见。 */
@@ -719,6 +724,35 @@
 }
 
 .search-box input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.search-box-clear {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--text-tertiary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.search-box-clear:hover {
+  color: var(--text-primary);
+}
+
+.search-input {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8.5px;
+  border: 1px solid var(--border-rim);
+  background: var(--card-bg);
+  color: var(--text-primary);
+  font-size: 12.5px;
+}
+
+.search-input::placeholder {
   color: var(--text-tertiary);
 }
 

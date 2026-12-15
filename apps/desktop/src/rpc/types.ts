@@ -361,6 +361,7 @@ export interface UninstallEntryDTO {
   fileCount: number;
   isDirectory: boolean;
   isPackage: boolean;
+  isNativeUninstaller?: boolean;
 }
 
 export interface UninstallSkippedEntryDTO {

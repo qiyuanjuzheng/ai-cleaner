@@ -51,6 +51,7 @@
     "lnx-gemini-cli-brew": "Gemini CLI (Homebrew)",
     "lnx-gemini-home": "Gemini / Antigravity Data (~/.gemini)",
     "lnx-antigravity-config": "Antigravity App Data",
-    "win-gemini-cli-npm": "Gemini CLI (npm)"
+    "win-gemini-cli-npm": "Gemini CLI (npm)",
+    "win-antigravity-updater": "Antigravity Updater Cache"
   }
 }

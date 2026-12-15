@@ -106,6 +106,11 @@ async fn reveal_resolved_path(
 fn normalize_workspace_compare_key(path: &std::path::Path) -> String {
     let canonical = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let mut normalized = canonical.to_string_lossy().replace('\\', "/");
+    if let Some(rest) = normalized.strip_prefix("//?/UNC/") {
+        normalized = format!("//{rest}");
+    } else if let Some(rest) = normalized.strip_prefix("//?/") {
+        normalized = rest.to_string();
+    }
     while normalized.len() > 1 && normalized.ends_with('/') {
         normalized.pop();
     }
@@ -399,6 +404,11 @@ fn host_platform() -> &'static str {
     host_platform_name()
 }
 
+#[tauri::command]
+fn host_app_version<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> String {
+    app.package_info().version.to_string()
+}
+
 pub fn run() {
     run_with_in_process_extensions(
         tauri::Builder::default(),
@@ -500,6 +510,7 @@ pub fn run_with_in_process_extensions(
             reveal_dev_cache_item,
             reveal_excluded_item,
             host_platform,
+            host_app_version,
             set_window_scheme,
             set_app_locale,
             #[cfg(feature = "updater")]

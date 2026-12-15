@@ -90,7 +90,7 @@ jobs:
 
   linux:
     name: Linux · Frontend + Tauri Host + Real Sidecar E2E
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -99,6 +99,7 @@ jobs:
 
       - name: Install Tauri GTK/WebKit2GTK system dependencies
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft*.list /etc/apt/sources.list.d/microsoft*.sources
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
             build-essential \

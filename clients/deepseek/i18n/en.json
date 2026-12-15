@@ -31,6 +31,7 @@
     "win-deepseek-home": "DeepSeek Harness Data (.dsh)",
     "win-deepseek-appdata": "DeepSeek Harness App Data",
     "lnx-deepseek-home": "DeepSeek Harness Data (~/.dsh)",
-    "lnx-deepseek-config": "DeepSeek Harness App Data"
+    "lnx-deepseek-config": "DeepSeek Harness App Data",
+    "win-deepseek-updater": "DeepSeek Harness Updater Cache"
   }
 }

@@ -39,6 +39,7 @@
     "claude-desktop-app-support": "Claude Desktop データ",
     "win-claude-desktop-app": "Claude",
     "win-claude-desktop-appdata": "Claude Desktop データ",
-    "lnx-claude-desktop-config": "Claude Desktop データ"
+    "lnx-claude-desktop-config": "Claude Desktop データ",
+    "win-claude-desktop-winget": "Claude Desktop (WinGet)"
   }
 }

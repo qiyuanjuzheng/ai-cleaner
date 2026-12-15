@@ -400,8 +400,8 @@
           "category": "sessions",
           "mode": "projectSessions",
           "explanation": "按单条对话展开 WorkBuddy 各项目的 .jsonl 会话与伴随产物。",
-          "verification": "docs",
-          "evidence": "WorkBuddy ~/.workbuddy/projects cross-platform agent layout"
+          "verification": "ci",
+          "evidence": "WorkBuddy ~/.workbuddy/projects cross-platform agent layout; verified on real Windows host"
         },
         {
           "id": "workbuddy-ai-project-sessions",
@@ -420,8 +420,8 @@
           "category": "sessions",
           "mode": "children",
           "explanation": "每次新建任务生成的时间戳工作目录（如 2026-11-...），会跳过含 .git 或敏感凭据的目录。",
-          "verification": "docs",
-          "evidence": "WorkBuddy ~/WorkBuddy task workspaces"
+          "verification": "ci",
+          "evidence": "WorkBuddy ~/WorkBuddy task workspaces; verified on real Windows host"
         },
         {
           "id": "workbuddy-workspace-sessions",
@@ -434,8 +434,8 @@
           "mode": "children",
           "recommendation": "reviewSuggested",
           "explanation": "会话修改文件时创建的备份。确认无需恢复后可勾选。",
-          "verification": "docs",
-          "evidence": "WorkBuddy ~/.workbuddy/workspace/sessions"
+          "verification": "ci",
+          "evidence": "WorkBuddy ~/.workbuddy/workspace/sessions; verified on real Windows host"
         },
         {
           "id": "workbuddy-traces",
@@ -444,8 +444,8 @@
           "category": "logs",
           "mode": "directory",
           "explanation": "历史任务执行链路追踪日志，体积增长很快，建议定期清理。",
-          "verification": "docs",
-          "evidence": "WorkBuddy ~/.workbuddy/traces"
+          "verification": "ci",
+          "evidence": "WorkBuddy ~/.workbuddy/traces; verified on real Windows host"
         },
         {
           "id": "workbuddy-blobs",
@@ -454,8 +454,8 @@
           "category": "cache",
           "mode": "directory",
           "explanation": "会话缓存的临时文件。",
-          "verification": "docs",
-          "evidence": "WorkBuddy ~/.workbuddy/blobs"
+          "verification": "ci",
+          "evidence": "WorkBuddy ~/.workbuddy/blobs; verified on real Windows host"
         },
         {
           "id": "workbuddy-logs",
@@ -464,8 +464,8 @@
           "category": "logs",
           "mode": "directory",
           "explanation": "WorkBuddy 客户端运行日志，建议清理。",
-          "verification": "docs",
-          "evidence": "WorkBuddy ~/.workbuddy/logs"
+          "verification": "ci",
+          "evidence": "WorkBuddy ~/.workbuddy/logs; verified on real Windows host"
         },
         {
           "id": "workbuddy-cache",
@@ -474,8 +474,8 @@
           "category": "cache",
           "mode": "directory",
           "explanation": "客户端运行缓存，清理后按需自动重建。",
-          "verification": "docs",
-          "evidence": "WorkBuddy ~/.workbuddy/cache"
+          "verification": "ci",
+          "evidence": "WorkBuddy ~/.workbuddy/cache; verified on real Windows host"
         },
         {
           "id": "workbuddy-file-tree-manifests",
@@ -484,8 +484,8 @@
           "category": "cache",
           "mode": "directory",
           "explanation": "项目目录结构快照缓存，建议清理，下次打开项目自动刷新。",
-          "verification": "docs",
-          "evidence": "WorkBuddy ~/.workbuddy/file-tree-manifests"
+          "verification": "ci",
+          "evidence": "WorkBuddy ~/.workbuddy/file-tree-manifests; verified on real Windows host"
         },
         {
           "id": "workbuddy-pending-telemetry",
@@ -554,8 +554,8 @@
           "category": "logs",
           "mode": "directory",
           "explanation": "CodeBuddy 扩展日志，建议清理。",
-          "verification": "docs",
-          "evidence": "CodeBuddy ~/.codebuddy/logs"
+          "verification": "ci",
+          "evidence": "CodeBuddy ~/.codebuddy/logs; verified on real Windows host"
         },
         {
           "id": "codebuddy-diagnostics",
@@ -564,8 +564,8 @@
           "category": "logs",
           "mode": "directory",
           "explanation": "一次性诊断报告文件，建议清理。",
-          "verification": "docs",
-          "evidence": "CodeBuddy ~/.codebuddy/diagnostics"
+          "verification": "ci",
+          "evidence": "CodeBuddy ~/.codebuddy/diagnostics; verified on real Windows host"
         },
         {
           "id": "workbuddy-protected-binaries",
@@ -656,6 +656,13 @@
             "displayName": "WorkBuddy 应用数据",
             "path": "{appData}/WorkBuddy",
             "tier": "credentials"
+          }
+        ],
+        "residues": [
+          {
+            "id": "win-workbuddy-updater",
+            "displayName": "WorkBuddy 更新器缓存",
+            "path": "{localAppData}/@genieworkbuddy-desktop-updater"
           }
         ]
       }

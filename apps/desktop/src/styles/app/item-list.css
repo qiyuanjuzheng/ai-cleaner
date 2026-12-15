@@ -43,6 +43,7 @@
   justify-content: center;
   width: 20px;
   height: 20px;
+  padding: 0;
   border-radius: 6px;
   border: none;
   background: transparent;
@@ -124,6 +125,7 @@
   justify-content: center;
   width: 22px;
   height: 22px;
+  padding: 0;
   border-radius: 7px;
   border: none;
   background: transparent;
@@ -336,6 +338,7 @@
 .row-action-btn {
   width: 26px;
   height: 26px;
+  padding: 0;
   border-radius: 7px;
   border: 1px solid transparent;
   background: transparent;
@@ -396,6 +399,7 @@
 .check-btn {
   width: 19px;
   height: 19px;
+  padding: 0;
   border-radius: 6px;
   border: 1.5px solid var(--border-rim);
   background: transparent;

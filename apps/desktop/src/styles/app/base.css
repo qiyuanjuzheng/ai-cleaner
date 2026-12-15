@@ -38,7 +38,7 @@ body,
   height: 100%;
   overflow: hidden;
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
-    'Microsoft YaHei', sans-serif;
+    'Microsoft YaHei', 'Yu Gothic UI', 'Meiryo', sans-serif;
   font-size: 13px;
   line-height: 1.45;
   color: var(--text-primary);
@@ -56,6 +56,8 @@ select {
 
 button {
   cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
 }
 
 /* 焦点、选区与滚动条（需求 2.7、2.8、2.11），颜色全部来自 Semantic_Token。 */
@@ -195,6 +197,14 @@ button:disabled {
   font-size: 14px;
   font-weight: 700;
   letter-spacing: -0.01em;
+}
+
+.brand-version {
+  margin-left: auto;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  letter-spacing: 0.01em;
 }
 
 .sidebar-scroll {

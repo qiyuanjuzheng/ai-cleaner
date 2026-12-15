@@ -8,7 +8,9 @@ use crate::rules::{AIClientProfile, BuiltInClientRules};
 use crate::safety::SafetyGuard;
 use crate::scan::{DirectorySizer, InspectOptions};
 use crate::storage::ProjectProtectionStore;
-use crate::uninstall::install_catalog::{ClientInstallSpec, InstallRuleCatalog, UninstallTier};
+use crate::uninstall::install_catalog::{
+    ClientInstallSpec, InstallRuleCatalog, PackageManagerKind, UninstallTier,
+};
 use crate::uninstall::models::{
     ClientInstallStatus, FileIdentityToken, RunningCheck, UninstallBlocker, UninstallEntry,
     UninstallEntryKind, UninstallError, UninstallPlan, UninstallSkippedEntry,
@@ -17,6 +19,11 @@ use crate::uninstall::runner::{
     PackageInstallState, PackageManagerRunner, RunningProcessListing, RunningProcessMatcher,
     SystemRunningProcessLister,
 };
+use crate::uninstall::windows_registry::{
+    discover_windows_app_paths, discover_windows_uninstallers_for_spec,
+    SystemWindowsUninstallRegistry, WindowsUninstallRegistryEntry,
+    WindowsUninstallRegistryListing, WindowsUninstallerStep,
+};
 
 struct Candidate {
     id: String,
@@ -24,6 +31,7 @@ struct Candidate {
     tier: UninstallTier,
     display_name: String,
     path: PathBuf,
+    windows_uninstaller: Option<WindowsUninstallerStep>,
 }
 
 /// 由规则声明生成卸载计划（1:1 port of Swift `UninstallPlanner`）。
@@ -35,6 +43,7 @@ pub struct UninstallPlanner {
     sizer: DirectorySizer,
     runner: PackageManagerRunner,
     process_lister: Arc<dyn RunningProcessListing>,
+    windows_registry: Arc<dyn WindowsUninstallRegistryListing>,
     project_protection: Option<ProjectProtectionStore>,
     profiles: HashMap<String, AIClientProfile>,
     specs: HashMap<String, ClientInstallSpec>,
@@ -58,6 +67,8 @@ impl UninstallPlanner {
         let process_lister = process_lister.unwrap_or_else(|| {
             Arc::new(SystemRunningProcessLister::new(platform.platform(), None))
         });
+        let windows_registry: Arc<dyn WindowsUninstallRegistryListing> =
+            Arc::new(SystemWindowsUninstallRegistry::new(Arc::clone(&platform)));
         let resolved_profiles = profiles.unwrap_or_else(|| {
             BuiltInClientRules::profiles_for(platform.as_ref(), Some(&guard_to_use))
         });
@@ -72,10 +83,48 @@ impl UninstallPlanner {
             sizer,
             runner,
             process_lister,
+            windows_registry,
             project_protection,
             profiles: profiles_map,
             specs,
         }
+    }
+
+    pub fn with_windows_registry(
+        mut self,
+        windows_registry: Arc<dyn WindowsUninstallRegistryListing>,
+    ) -> Self {
+        self.windows_registry = windows_registry;
+        self
+    }
+
+    fn effective_specs_with_registry(
+        &self,
+    ) -> (
+        HashMap<String, ClientInstallSpec>,
+        Vec<WindowsUninstallRegistryEntry>,
+    ) {
+        let mut specs = self.specs.clone();
+        if self.platform.platform() != crate::platform::PlatformKind::Windows {
+            return (specs, Vec::new());
+        }
+        let entries = self.windows_registry.list_entries();
+        let discovered = discover_windows_app_paths(&specs, self.platform.as_ref(), &entries);
+        for (profile_id, app_map) in discovered {
+            let Some(spec) = specs.get_mut(&profile_id) else {
+                continue;
+            };
+            for (app_id, extra_paths) in app_map {
+                if let Some(app) = spec.apps.iter_mut().find(|a| a.id == app_id) {
+                    app.paths.extend(extra_paths);
+                }
+            }
+        }
+        (specs, entries)
+    }
+
+    fn effective_specs(&self) -> HashMap<String, ClientInstallSpec> {
+        self.effective_specs_with_registry().0
     }
 
     pub fn supported_client_ids(&self) -> HashSet<String> {
@@ -88,8 +137,9 @@ impl UninstallPlanner {
 
     /// 廉价的安装状态：仅检查应用 / 二进制是否存在，以及包管理器 bin 目录中是否有同名可执行文件。
     pub fn install_statuses(&self) -> HashMap<String, ClientInstallStatus> {
+        let effective_specs = self.effective_specs();
         let mut installed_specs: HashMap<&str, &ClientInstallSpec> = HashMap::new();
-        for (id, spec) in &self.specs {
+        for (id, spec) in &effective_specs {
             if self.profiles.contains_key(id)
                 && spec.has_installable_artifacts()
                 && self.is_installed_cheaply(spec)
@@ -104,7 +154,7 @@ impl UninstallPlanner {
         };
 
         let mut out = HashMap::new();
-        for id in self.specs.keys() {
+        for id in effective_specs.keys() {
             if !self.profiles.contains_key(id) {
                 continue;
             }
@@ -118,7 +168,7 @@ impl UninstallPlanner {
                 );
                 continue;
             };
-            let excluded_apps = self.other_app_paths(id);
+            let excluded_apps = Self::other_app_paths_in(&effective_specs, id);
             let running = RunningProcessMatcher::first_match(
                 &executables,
                 &spec.app_paths(),
@@ -153,6 +203,12 @@ impl UninstallPlanner {
         {
             return true;
         }
+        if spec.packages.iter().any(|pkg| {
+            pkg.manager == PackageManagerKind::Scoop
+                && self.exists(&self.platform.home_directory().join("scoop/apps").join(&pkg.name))
+        }) {
+            return true;
+        }
         let hints: Vec<String> = spec
             .packages
             .iter()
@@ -175,7 +231,8 @@ impl UninstallPlanner {
         let Some(profile) = self.profiles.get(client_id) else {
             return Err(UninstallError::UnknownClient(client_id.to_string()));
         };
-        let Some(spec) = self.specs.get(client_id) else {
+        let (effective_specs, registry_entries) = self.effective_specs_with_registry();
+        let Some(spec) = effective_specs.get(client_id) else {
             return Err(UninstallError::UnknownClient(client_id.to_string()));
         };
 
@@ -190,16 +247,63 @@ impl UninstallPlanner {
             allowed.insert(UninstallTier::Credentials);
         }
 
+        // 先探测包管理器步骤：若 Windows GUI 应用已由 winget 管理，则交由 winget 卸载，不再直接把安装目录移入回收站。
+        // （Scoop 多用于 CLI 工具如 opencode，不抑制独立桌面版 GUI 应用条目。）
+        let mut package_entries: Vec<UninstallEntry> = Vec::new();
+        let mut has_windows_gui_package_manager = false;
+        for package in &spec.packages {
+            if is_cancelled() {
+                break;
+            }
+            let (state, step) = self.runner.detect(package);
+            if state == PackageInstallState::Installed {
+                if let Some(step) = step {
+                    if self.platform.platform() == crate::platform::PlatformKind::Windows
+                        && package.manager == PackageManagerKind::Winget
+                    {
+                        has_windows_gui_package_manager = true;
+                    }
+                    package_entries.push(UninstallEntry {
+                        id: format!("pkg:{}", package.id),
+                        kind: UninstallEntryKind::Package,
+                        tier: UninstallTier::App,
+                        display_name: package.display_name.clone(),
+                        path: None,
+                        size_bytes: 0,
+                        file_count: 0,
+                        is_directory: false,
+                        package_step: Some(step),
+                        windows_uninstaller: None,
+                        identity_token: None,
+                    });
+                }
+            }
+        }
+
+        let native_uninstallers = if self.platform.platform() == crate::platform::PlatformKind::Windows {
+            discover_windows_uninstallers_for_spec(spec, self.platform.as_ref(), &registry_entries)
+        } else {
+            HashMap::new()
+        };
+
         let mut candidates: Vec<Candidate> = Vec::new();
-        for app in &spec.apps {
-            for (index, path) in app.paths.iter().enumerate() {
-                candidates.push(Candidate {
-                    id: format!("app:{}:{index}", app.id),
-                    kind: UninstallEntryKind::AppBundle,
-                    tier: UninstallTier::App,
-                    display_name: app.display_name.clone(),
-                    path: path.clone(),
-                });
+        if !has_windows_gui_package_manager {
+            for app in &spec.apps {
+                for (index, path) in app.paths.iter().enumerate() {
+                    let dir_key = PlatformPath::comparison_key(
+                        &PlatformPath::normalize_path(path),
+                        true,
+                    );
+                    let native_step = native_uninstallers.get(&dir_key).cloned();
+                    candidates.push(Candidate {
+                        id: format!("app:{}:{index}", app.id),
+                        kind: UninstallEntryKind::AppBundle,
+                        tier: UninstallTier::App,
+                        display_name: app.display_name.clone(),
+                        path: path.clone(),
+                        windows_uninstaller: native_step,
+                    });
+                }
             }
         }
         for binary in &spec.binaries {
@@ -210,6 +314,7 @@ impl UninstallPlanner {
                     tier: UninstallTier::App,
                     display_name: binary.display_name.clone(),
                     path: path.clone(),
+                    windows_uninstaller: None,
                 });
             }
         }
@@ -220,6 +325,7 @@ impl UninstallPlanner {
                 tier: UninstallTier::Residual,
                 display_name: residue.display_name.clone(),
                 path: residue.path.clone(),
+                windows_uninstaller: None,
             });
         }
         for root in &spec.data_roots {
@@ -229,6 +335,7 @@ impl UninstallPlanner {
                 tier: root.tier,
                 display_name: root.display_name.clone(),
                 path: root.path.clone(),
+                windows_uninstaller: None,
             });
         }
         let home = self.platform.home_directory();
@@ -260,6 +367,7 @@ impl UninstallPlanner {
                     tier,
                     display_name: rule.display_name.clone(),
                     path: path.clone(),
+                    windows_uninstaller: None,
                 });
             }
         }
@@ -351,6 +459,7 @@ impl UninstallPlanner {
                     is_cancelled,
                 },
             );
+            let is_native = candidate.windows_uninstaller.is_some();
             entries.push(UninstallEntry {
                 id: candidate.id,
                 kind: candidate.kind,
@@ -364,33 +473,16 @@ impl UninstallPlanner {
                     .map(|i| i.is_directory)
                     .unwrap_or(identity.kind == FileKind::Directory),
                 package_step: None,
-                identity_token: Some(FileIdentityToken::from_identity(&identity)),
+                windows_uninstaller: candidate.windows_uninstaller,
+                identity_token: if is_native {
+                    None
+                } else {
+                    Some(FileIdentityToken::from_identity(&identity))
+                },
             });
         }
 
-        // 包管理器步骤：只有确认由该管理器安装才生成。
-        for package in &spec.packages {
-            if is_cancelled() {
-                break;
-            }
-            let (state, step) = self.runner.detect(package);
-            if state == PackageInstallState::Installed {
-                if let Some(step) = step {
-                    entries.push(UninstallEntry {
-                        id: format!("pkg:{}", package.id),
-                        kind: UninstallEntryKind::Package,
-                        tier: UninstallTier::App,
-                        display_name: package.display_name.clone(),
-                        path: None,
-                        size_bytes: 0,
-                        file_count: 0,
-                        is_directory: false,
-                        package_step: Some(step),
-                        identity_token: None,
-                    });
-                }
-            }
-        }
+        entries.extend(package_entries);
 
         entries.sort_by(|lhs, rhs| {
             lhs.tier
@@ -403,7 +495,7 @@ impl UninstallPlanner {
         let running_check = RunningCheck {
             app_paths: spec.app_paths(),
             process_names: spec.process_names(),
-            excluded_app_paths: self.other_app_paths(client_id),
+            excluded_app_paths: Self::other_app_paths_in(&effective_specs, client_id),
         };
         let mut blockers: Vec<UninstallBlocker> = Vec::new();
         if let Some(process) = RunningProcessMatcher::first_match(
@@ -427,6 +519,15 @@ impl UninstallPlanner {
         if !entries.is_empty() && !entries.iter().any(|e| e.tier == UninstallTier::App) {
             warnings.push("未检测到应用本体，仅会清理数据与残留".to_string());
             warning_messages.push(LocalizedMessage::new("core.uninstall.warn.noAppBinary"));
+        }
+        if entries.iter().any(UninstallEntry::is_native_uninstaller) {
+            warnings.push(
+                "将弹出应用官方卸载向导移除程序本体（不进入回收站）；缓存、残留与所选数据仍将安全移入回收站"
+                    .to_string(),
+            );
+            warning_messages.push(LocalizedMessage::new(
+                "core.uninstall.warn.windowsNativeUninstaller",
+            ));
         }
         if entries.iter().any(UninstallEntry::is_package) {
             warnings.push("通过包管理器卸载的软件不会进入废纸篓，需要时可重新安装".to_string());
@@ -475,8 +576,11 @@ impl UninstallPlanner {
         })
     }
 
-    fn other_app_paths(&self, excluding_client_id: &str) -> Vec<PathBuf> {
-        self.specs
+    fn other_app_paths_in(
+        specs: &HashMap<String, ClientInstallSpec>,
+        excluding_client_id: &str,
+    ) -> Vec<PathBuf> {
+        specs
             .values()
             .filter(|spec| spec.profile_id != excluding_client_id)
             .flat_map(ClientInstallSpec::app_paths)

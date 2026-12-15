@@ -488,19 +488,28 @@ fn uninstall_entry(entry: &UninstallEntry) -> Value {
         .package_step
         .as_ref()
         .map(|step| Value::String(step.command_line()))
+        .or_else(|| {
+            entry
+                .windows_uninstaller
+                .as_ref()
+                .map(|step| Value::String(step.command_line()))
+        })
         .unwrap_or(Value::Null);
-    json!({
-        "id": entry.id,
-        "kind": entry.kind.as_str(),
-        "tier": entry.tier.as_str(),
-        "displayName": entry.display_name,
-        "path": path_val,
-        "commandLine": cmd_val,
-        "sizeBytes": entry.size_bytes,
-        "fileCount": entry.file_count,
-        "isDirectory": entry.is_directory,
-        "isPackage": entry.is_package(),
-    })
+    let mut fields = Map::new();
+    fields.insert("id".to_string(), json!(entry.id));
+    fields.insert("kind".to_string(), json!(entry.kind.as_str()));
+    fields.insert("tier".to_string(), json!(entry.tier.as_str()));
+    fields.insert("displayName".to_string(), json!(entry.display_name));
+    fields.insert("path".to_string(), path_val);
+    fields.insert("commandLine".to_string(), cmd_val);
+    fields.insert("sizeBytes".to_string(), json!(entry.size_bytes));
+    fields.insert("fileCount".to_string(), json!(entry.file_count));
+    fields.insert("isDirectory".to_string(), json!(entry.is_directory));
+    fields.insert("isPackage".to_string(), json!(entry.is_package()));
+    if entry.is_native_uninstaller() {
+        fields.insert("isNativeUninstaller".to_string(), json!(true));
+    }
+    Value::Object(fields)
 }
 
 fn uninstall_blocker(blocker: &UninstallBlocker) -> Value {

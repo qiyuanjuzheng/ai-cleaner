@@ -56,6 +56,7 @@
     "win-zcode-home": "ZCode Data (.zcode)",
     "win-zcode-appdata": "ZCode App Data",
     "win-chatglm-appdata": "ChatGLM App Data",
-    "lnx-zcode-home": "ZCode Data (~/.zcode)"
+    "lnx-zcode-home": "ZCode Data (~/.zcode)",
+    "win-zcode-updater": "ZCode Updater Cache"
   }
 }

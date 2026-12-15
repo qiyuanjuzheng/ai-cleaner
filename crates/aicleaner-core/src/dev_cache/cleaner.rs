@@ -519,9 +519,9 @@ impl DevCacheCleaner {
                     .as_deref()
                     .filter(|_| !candidate.prune_arguments.is_empty())
                     .and_then(|name| {
-                        DevCacheScanner::resolve_trusted_executable(
+                        DevCacheScanner::resolve_trusted_command(
                             name,
-                            self.platform.as_ref(),
+                            &self.platform,
                             Some(search_directories),
                         )
                     })
@@ -642,18 +642,18 @@ impl DevCacheCleaner {
         let item = &entry.item;
         let candidate = &entry.candidate;
 
-        let executable = candidate
+        let command = candidate
             .executable_name
             .as_deref()
             .filter(|_| !candidate.prune_arguments.is_empty())
             .and_then(|name| {
-                DevCacheScanner::resolve_trusted_executable(
+                DevCacheScanner::resolve_trusted_command(
                     name,
-                    self.platform.as_ref(),
+                    &self.platform,
                     Some(search_directories),
                 )
             });
-        let Some(executable) = executable else {
+        let Some((executable, leading_args)) = command else {
             return Self::make_result(
                 item,
                 DevCacheExecuteStatus::Blocked,
@@ -677,9 +677,11 @@ impl DevCacheCleaner {
         };
 
         let env = self.build_prune_environment(&executable, candidate, search_directories);
+        let mut full_args = leading_args;
+        full_args.extend(candidate.prune_arguments.iter().cloned());
         let Some(run_result) = self.launcher.run(
             &executable,
-            &candidate.prune_arguments,
+            &full_args,
             &env,
             self.prune_timeout,
             self.prune_output_limit,
@@ -774,11 +776,11 @@ impl DevCacheCleaner {
 
             let mut e = BTreeMap::new();
             e.insert("PATH".to_string(), path_entries.join(";"));
-            e.insert(
-                "USERPROFILE".to_string(),
-                self.non_empty_env("USERPROFILE")
-                    .unwrap_or_else(|| PlatformPath::file_system_path(&self.platform.home_directory())),
-            );
+            let user_profile = self
+                .non_empty_env("USERPROFILE")
+                .unwrap_or_else(|| PlatformPath::file_system_path(&self.platform.home_directory()));
+            e.insert("USERPROFILE".to_string(), user_profile.clone());
+            e.insert("HOME".to_string(), user_profile);
             e.insert("SystemRoot".to_string(), trimmed_root.to_string());
             e.insert(
                 "PATHEXT".to_string(),
@@ -810,12 +812,15 @@ impl DevCacheCleaner {
             }) {
                 e.insert("APPDATA".to_string(), app_data);
             }
-            if let Some(temp) = self.non_empty_env("TEMP") {
-                e.insert("TEMP".to_string(), temp);
-            }
-            if let Some(tmp) = self.non_empty_env("TMP") {
-                e.insert("TMP".to_string(), tmp);
-            }
+            let fallback_temp = PlatformPath::file_system_path(&self.platform.temporary_roots().user);
+            e.insert(
+                "TEMP".to_string(),
+                self.non_empty_env("TEMP").unwrap_or_else(|| fallback_temp.clone()),
+            );
+            e.insert(
+                "TMP".to_string(),
+                self.non_empty_env("TMP").unwrap_or(fallback_temp),
+            );
             e
         } else {
             PackageManagerRunner::new(

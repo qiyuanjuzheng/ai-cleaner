@@ -41,7 +41,10 @@ use windows::Win32::System::IO::DeviceIoControl;
 use windows::Win32::System::Ioctl::FSCTL_GET_REPARSE_POINT;
 use windows::Win32::System::LibraryLoader::{GetModuleFileNameW, GetModuleHandleW, GetProcAddress};
 use windows::Win32::System::SystemInformation::{GetSystemInfo, SYSTEM_INFO};
-use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+use windows::Win32::System::Threading::{
+    GetCurrentProcess, OpenProcess, OpenProcessToken, QueryFullProcessImageNameW,
+    PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+};
 use windows::Win32::UI::Shell::{
     FileOperation, IFileOperation, IFileOperationProgressSink, IFileOperationProgressSink_Impl,
     IShellItem, SHCreateItemFromParsingName, SHGetKnownFolderPath, SHQueryRecycleBinW,
@@ -1099,8 +1102,13 @@ pub fn move_to_trash(
     }
 
     // 2. Pre-flight drive type & Recycle Bin availability check
-    let mut vol_root = vec![0u16; MAX_PATH as usize];
-    if unsafe { GetVolumePathNameW(PCWSTR(wpath.as_ptr()), &mut vol_root) }.is_err() {
+    let vol_query_wpath = if wpath.len() >= MAX_PATH as usize {
+        path_to_wide(path, true, false)
+    } else {
+        wpath.clone()
+    };
+    let mut vol_root = vec![0u16; vol_query_wpath.len().max(MAX_PATH as usize) + 16];
+    if unsafe { GetVolumePathNameW(PCWSTR(vol_query_wpath.as_ptr()), &mut vol_root) }.is_err() {
         return Err(TrashError::Unavailable(
             "unable to determine volume root for Recycle Bin check".to_string(),
         ));
@@ -1120,76 +1128,37 @@ pub fn move_to_trash(
         ));
     }
 
-    // 3. Execute COM IFileOperation with recycle-only flags + PreDeleteItem abort guard
+    // 3. Execute COM IFileOperation on a guaranteed STA thread with recycle-only flags + PreDeleteItem abort guard
     let hr_co = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
+    if hr_co == RPC_E_CHANGED_MODE {
+        // Calling thread is already MTA; Shell IFileOperation requires STA, so run on a clean STA worker thread.
+        let owned_wpath = wpath;
+        return std::thread::spawn(move || {
+            let worker_hr =
+                unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
+            let worker_uninit = worker_hr == S_OK || worker_hr == S_FALSE;
+            if worker_hr.is_err() {
+                return Err(TrashError::Failed(
+                    "COM STA initialization failed on worker thread".to_string(),
+                ));
+            }
+            let result = perform_recycle_file_operation(&owned_wpath);
+            if worker_uninit {
+                unsafe {
+                    CoUninitialize();
+                }
+            }
+            result
+        })
+        .join()
+        .unwrap_or_else(|_| Err(TrashError::Failed("COM STA worker thread panicked".to_string())));
+    }
     let should_uninit = hr_co == S_OK || hr_co == S_FALSE;
-    if hr_co.is_err() && hr_co != RPC_E_CHANGED_MODE {
+    if hr_co.is_err() {
         return Err(TrashError::Failed("COM initialization failed".to_string()));
     }
 
-    let outcome = (|| -> Result<TrashOutcome, TrashError> {
-        let op: IFileOperation = unsafe { CoCreateInstance(&FileOperation, None, CLSCTX_ALL) }
-            .map_err(|e| TrashError::Failed(format!("CoCreateInstance failed: {e}")))?;
-
-        let flags = FOFX_RECYCLEONDELETE
-            | FOF_ALLOWUNDO
-            | FOF_NOERRORUI
-            | FOF_SILENT
-            | FOFX_EARLYFAILURE;
-        unsafe { op.SetOperationFlags(flags) }
-            .map_err(|e| TrashError::Failed(format!("SetOperationFlags failed: {e}")))?;
-
-        let sink_state = Arc::new(RecycleSinkState::new());
-        let sink: IFileOperationProgressSink = RecycleOnlySink {
-            state: Arc::clone(&sink_state),
-        }
-        .into();
-        let cookie = unsafe { op.Advise(&sink) }
-            .map_err(|e| TrashError::Failed(format!("IFileOperation::Advise failed: {e}")))?;
-
-        let item: IShellItem =
-            unsafe { SHCreateItemFromParsingName(PCWSTR(wpath.as_ptr()), None) }.map_err(|e| {
-                let _ = unsafe { op.Unadvise(cookie) };
-                TrashError::Failed(format!("SHCreateItemFromParsingName failed: {e}"))
-            })?;
-
-        if let Err(e) = unsafe { op.DeleteItem(&item, None) } {
-            let _ = unsafe { op.Unadvise(cookie) };
-            return Err(TrashError::Failed(format!("DeleteItem failed: {e}")));
-        }
-
-        let perform_res = unsafe { op.PerformOperations() };
-        let aborted = unsafe { op.GetAnyOperationsAborted() }
-            .map(|b| b.as_bool())
-            .unwrap_or(false);
-        let _ = unsafe { op.Unadvise(cookie) };
-
-        let hr = match &perform_res {
-            Ok(()) => S_OK,
-            Err(e) => e.code(),
-        };
-
-        if sink_state.rejected_non_recycle.load(Ordering::SeqCst)
-            || hr == HR_RECYCLE_SIZE_TOO_BIG
-            || hr == HR_RECYCLE_FORCE_NUKE
-            || hr == HR_RECYCLE_BIN_NOT_FOUND
-        {
-            return Err(TrashError::Unavailable(
-                "Recycle Bin refused safe recycle; operation aborted without permanent deletion"
-                    .to_string(),
-            ));
-        }
-
-        if perform_res.is_err() || aborted || !sink_state.recycled.load(Ordering::SeqCst) {
-            return Err(TrashError::Failed(format!(
-                "IFileOperation failed (hr=0x{:08x}, aborted={aborted})",
-                hr.0 as u32
-            )));
-        }
-
-        let location = sink_state.dest_path.lock().ok().and_then(|g| g.clone());
-        Ok(TrashOutcome::Trashed { location })
-    })();
+    let outcome = perform_recycle_file_operation(&wpath);
 
     if should_uninit {
         unsafe {
@@ -1197,6 +1166,97 @@ pub fn move_to_trash(
         }
     }
     outcome
+}
+
+fn perform_recycle_file_operation(wpath: &[u16]) -> Result<TrashOutcome, TrashError> {
+    let op: IFileOperation = unsafe { CoCreateInstance(&FileOperation, None, CLSCTX_ALL) }
+        .map_err(|e| TrashError::Failed(format!("CoCreateInstance failed: {e}")))?;
+
+    let flags = FOFX_RECYCLEONDELETE
+        | FOF_ALLOWUNDO
+        | FOF_NOERRORUI
+        | FOF_SILENT
+        | FOFX_EARLYFAILURE;
+    unsafe { op.SetOperationFlags(flags) }
+        .map_err(|e| TrashError::Failed(format!("SetOperationFlags failed: {e}")))?;
+
+    let sink_state = Arc::new(RecycleSinkState::new());
+    let sink: IFileOperationProgressSink = RecycleOnlySink {
+        state: Arc::clone(&sink_state),
+    }
+    .into();
+    let cookie = unsafe { op.Advise(&sink) }
+        .map_err(|e| TrashError::Failed(format!("IFileOperation::Advise failed: {e}")))?;
+
+    let item: IShellItem =
+        unsafe { SHCreateItemFromParsingName(PCWSTR(wpath.as_ptr()), None) }.map_err(|e| {
+            let _ = unsafe { op.Unadvise(cookie) };
+            TrashError::Failed(format!("SHCreateItemFromParsingName failed: {e}"))
+        })?;
+
+    if let Err(e) = unsafe { op.DeleteItem(&item, None) } {
+        let _ = unsafe { op.Unadvise(cookie) };
+        return Err(TrashError::Failed(format!("DeleteItem failed: {e}")));
+    }
+
+    let perform_res = unsafe { op.PerformOperations() };
+    let aborted = unsafe { op.GetAnyOperationsAborted() }
+        .map(|b| b.as_bool())
+        .unwrap_or(false);
+    let _ = unsafe { op.Unadvise(cookie) };
+
+    let hr = match &perform_res {
+        Ok(()) => S_OK,
+        Err(e) => e.code(),
+    };
+
+    if sink_state.rejected_non_recycle.load(Ordering::SeqCst)
+        || hr == HR_RECYCLE_SIZE_TOO_BIG
+        || hr == HR_RECYCLE_FORCE_NUKE
+        || hr == HR_RECYCLE_BIN_NOT_FOUND
+    {
+        return Err(TrashError::Unavailable(
+            "Recycle Bin refused safe recycle; operation aborted without permanent deletion"
+                .to_string(),
+        ));
+    }
+
+    if perform_res.is_err() || aborted || !sink_state.recycled.load(Ordering::SeqCst) {
+        return Err(TrashError::Failed(format!(
+            "IFileOperation failed (hr=0x{:08x}, aborted={aborted})",
+            hr.0 as u32
+        )));
+    }
+
+    let location = sink_state.dest_path.lock().ok().and_then(|g| g.clone());
+    Ok(TrashOutcome::Trashed { location })
+}
+
+pub fn query_process_image_path(pid: u32) -> Option<String> {
+    if pid == 0 {
+        return None;
+    }
+    let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()? };
+    let mut buf = vec![0u16; 32768];
+    let mut len = buf.len() as u32;
+    let ok = unsafe {
+        QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len)
+            .is_ok()
+    };
+    unsafe {
+        let _ = CloseHandle(handle);
+    }
+    if !ok || len == 0 {
+        return None;
+    }
+    let path = OsString::from_wide(&buf[..len as usize])
+        .to_string_lossy()
+        .into_owned();
+    if path.is_empty() {
+        None
+    } else {
+        Some(path)
+    }
 }
 
 #[allow(dead_code)]

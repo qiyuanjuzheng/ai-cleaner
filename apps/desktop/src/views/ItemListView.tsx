@@ -1,6 +1,5 @@
 import {
   FolderKanban,
-  Search,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
@@ -9,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
+import { SearchBox } from '../components/SearchBox';
 import { localizeClientName, useI18n } from '../i18n';
 import {
   ageFilterDisplayName,
@@ -471,27 +471,14 @@ export function ItemListView({
           </button>
         )}
 
-        <div className="search-box">
-          <Search size={13} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
-          <input
-            type="text"
-            value={searchInput}
-            onChange={(e) => onChangeSearchInput(e.target.value)}
-            placeholder={t('items.searchPlaceholder')}
-            aria-label={t('items.searchAria')}
-            data-testid="items-search-input"
-          />
-          {searchInput && (
-            <button
-              type="button"
-              style={{ border: 'none', background: 'transparent', padding: 0, color: 'var(--text-tertiary)' }}
-              onClick={() => onChangeSearchInput('')}
-              aria-label={t('items.clearSearchAria')}
-            >
-              <X size={13} />
-            </button>
-          )}
-        </div>
+        <SearchBox
+          value={searchInput}
+          onChange={onChangeSearchInput}
+          placeholder={t('items.searchPlaceholder')}
+          ariaLabel={t('items.searchAria')}
+          clearAriaLabel={t('items.clearSearchAria')}
+          inputTestId="items-search-input"
+        />
 
         <button
           ref={menuAnchorRef}

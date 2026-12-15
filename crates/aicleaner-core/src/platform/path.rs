@@ -268,7 +268,7 @@ impl PlatformPath {
         if Self::is_root(&lexically_normalized) {
             return None;
         }
-        let candidate = PathBuf::from(raw);
+        let candidate = Self::to_path_buf(&lexically_normalized);
         if let Some(p) = platform {
             if p.identity(&candidate).is_ok() {
                 let resolved = p.resolve_symlinks(&candidate);

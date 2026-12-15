@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { CoreRpcError } from '../rpc/client';
 import type { CleanableItemDTO, InstalledPluginDTO, ResolvedLocale } from '../rpc/types';
+import { abbreviatePath, fileManagerName } from '../lib/format';
 import {
   localizeClientName,
   localizeDevCacheStatusReason,
@@ -17,6 +18,7 @@ import {
   setPluginLocaleCatalog,
 } from './dtoLocalizers';
 import { en } from './messages/en';
+import { ja as jaCatalog } from './messages/ja';
 import { zhCN } from './messages/zh-CN';
 import { EN_RULE_COPY } from './rules.en.generated';
 import { JA_INSTALL_ENTRY_NAMES, JA_RULE_COPY } from './rules.ja.generated';
@@ -705,5 +707,30 @@ describe('generic locale fallback chain (ja pilot)', () => {
     expect(localizeUninstallEntryName({ id: 'acme-app', displayName: 'Acme 桌面版' }, ja)).toBe(
       'Acme AI Desktop App'
     );
+  });
+
+  it('uses Windows Recycle Bin / File Explorer terminology across zh-CN, en, and ja', () => {
+    const tEnLocal = createTranslator('en', en);
+    const tZhLocal = createTranslator('zh-CN', zhCN);
+    const tJaLocal = createTranslator('ja', jaCatalog);
+
+    expect(localizeDevCacheStatusReason('trashFailed', undefined, tZhLocal.t, 'windows', 'zh-CN')).toContain('回收站');
+    expect(localizeDevCacheStatusReason('trashFailed', undefined, tEnLocal.t, 'windows', 'en')).toContain('Recycle Bin');
+    expect(localizeDevCacheStatusReason('trashFailed', undefined, tEnLocal.t, 'macos')).toContain('Trash');
+
+    const appFailure = {
+      reason: '移入废纸篓失败：Access denied（若应用由管理员安装，请在访达中手动移除）',
+      reasonMessage: { key: 'core.uninstall.trashAppFailed', params: { detail: 'Access denied' } },
+    };
+    expect(localizeFailureReason(appFailure, tZhLocal, 'windows')).toContain('回收站');
+    expect(localizeFailureReason(appFailure, tZhLocal, 'windows')).toContain('文件资源管理器');
+    expect(localizeFailureReason(appFailure, tEnLocal, 'windows')).toContain('Recycle Bin');
+    expect(localizeFailureReason(appFailure, tEnLocal, 'windows')).toContain('File Explorer');
+    expect(localizeFailureReason(appFailure, tJaLocal, 'windows')).toContain('エクスプローラー');
+
+    expect(abbreviatePath('C:/Users/Alice/workspace/ai-cleaner', 'windows')).toBe('~/workspace/ai-cleaner');
+    expect(abbreviatePath('\\\\?\\C:\\Users\\Alice\\AppData\\Local', 'windows')).toBe('~\\AppData\\Local');
+    expect(fileManagerName('windows', 'en')).toBe('File Explorer');
+    expect(fileManagerName('windows', 'zh-CN')).toBe('文件资源管理器');
   });
 });

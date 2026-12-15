@@ -20,6 +20,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { ClientLogo } from '../components/ClientLogo';
 import { Presence, useRetainedValue } from '../components/Presence';
+import { SearchBox } from '../components/SearchBox';
 import {
   localizeBuiltinRuleName,
   localizeProfileDescription,
@@ -533,27 +534,14 @@ export function PluginsView({
         ) : activeTab === 'builtin' ? (
           <div className="plugins-controls-row">
             {categorySelector}
-            <div className="search-box">
-              <Search size={13} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
-              <input
-                type="text"
-                value={builtInSearch}
-                onChange={(e) => setBuiltInSearch(e.target.value)}
-                placeholder={t('plugins.builtinSearchPlaceholder')}
-                aria-label={t('plugins.builtinSearchPlaceholder')}
-                data-testid="plugins-builtin-search-input"
-              />
-              {builtInSearch && (
-                <button
-                  type="button"
-                  style={{ border: 'none', background: 'transparent', padding: 0, color: 'var(--text-tertiary)' }}
-                  onClick={() => setBuiltInSearch('')}
-                  aria-label={t('items.clearSearchAria')}
-                >
-                  <X size={13} />
-                </button>
-              )}
-            </div>
+            <SearchBox
+              value={builtInSearch}
+              onChange={setBuiltInSearch}
+              placeholder={t('plugins.builtinSearchPlaceholder')}
+              ariaLabel={t('plugins.builtinSearchPlaceholder')}
+              clearAriaLabel={t('items.clearSearchAria')}
+              inputTestId="plugins-builtin-search-input"
+            />
             <span className="plugins-controls-spacer" />
             <span className="plugin-builtin-summary" data-testid="plugins-builtin-summary">
               {disabledBuiltInCount > 0
@@ -564,27 +552,14 @@ export function PluginsView({
         ) : (
           <div className="plugins-controls-row">
             {categorySelector}
-            <div className="search-box">
-              <Search size={13} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={t('plugins.searchPlaceholder')}
-                aria-label={t('plugins.searchPlaceholder')}
-                data-testid="plugins-search-input"
-              />
-              {search && (
-                <button
-                  type="button"
-                  style={{ border: 'none', background: 'transparent', padding: 0, color: 'var(--text-tertiary)' }}
-                  onClick={() => setSearch('')}
-                  aria-label={t('items.clearSearchAria')}
-                >
-                  <X size={13} />
-                </button>
-              )}
-            </div>
+            <SearchBox
+              value={search}
+              onChange={setSearch}
+              placeholder={t('plugins.searchPlaceholder')}
+              ariaLabel={t('plugins.searchPlaceholder')}
+              clearAriaLabel={t('items.clearSearchAria')}
+              inputTestId="plugins-search-input"
+            />
             <span className="plugins-controls-spacer" />
             <button
               type="button"

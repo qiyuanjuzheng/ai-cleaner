@@ -21,6 +21,7 @@
     "win-anythingllm-app": "AnythingLLM",
     "win-anythingllm-appdata": "AnythingLLM アプリデータ",
     "lnx-anythingllm-appimage": "AnythingLLM (ユーザー AppImage)",
-    "lnx-anythingllm-config": "AnythingLLM アプリデータ"
+    "lnx-anythingllm-config": "AnythingLLM アプリデータ",
+    "win-anythingllm-updater": "AnythingLLM アップデーターキャッシュ"
   }
 }

@@ -28,6 +28,48 @@
   /* 进入/退出由共享 Dock 模式 .motion-dock 驱动（styles/motion.css）。 */
 }
 
+.dock-link-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--text-link);
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.dock-link-btn:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.dock-clear-btn {
+  border: none;
+  background: transparent;
+  padding: 4px 6px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+
+.dock-clear-btn:hover:not(:disabled) {
+  color: var(--text-primary);
+}
+
+.risk-ack-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-rim);
+  background: var(--surface-muted);
+  color: var(--text-primary);
+  text-align: left;
+}
+
+.risk-ack-btn.is-acknowledged {
+  border-color: color-mix(in srgb, var(--fill-risk) 55%, transparent);
+  background: var(--surface-selected-risk);
+}
+
 .sparkle-burst {
   position: absolute;
   inset: -10px;

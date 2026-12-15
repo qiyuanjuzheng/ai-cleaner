@@ -2015,6 +2015,43 @@ impl SafetyGuard {
             }
         }
 
+        if PlatformPath::has_windows_drive_prefix(&comparable_path) && comparable_path.len() > 3 {
+            let lower_win = comparable_path.to_lowercase();
+            let after_drive = &lower_win[3..];
+            const WINDOWS_BLOCKED_EXACT: &[&str] = &[
+                "program files",
+                "program files (x86)",
+                "programdata",
+                "users",
+            ];
+            if WINDOWS_BLOCKED_EXACT.contains(&after_drive) {
+                return SafetyDecision::blocked_param(
+                    format!("系统根目录或核心路径不允许操作：{path}"),
+                    "safety.systemRootBlocked",
+                    "path",
+                    LocalizedParam::String(path.to_string()),
+                );
+            }
+            const WINDOWS_BLOCKED_ROOTS: &[&str] = &[
+                "windows",
+                "$recycle.bin",
+                "system volume information",
+                "recovery",
+                "boot",
+                "program files/windowsapps",
+            ];
+            for root in WINDOWS_BLOCKED_ROOTS {
+                if after_drive == *root || after_drive.starts_with(&format!("{root}/")) {
+                    return SafetyDecision::blocked_param(
+                        format!("系统受保护目录不允许操作：{path}"),
+                        "safety.systemProtectedDir",
+                        "path",
+                        LocalizedParam::String(path.to_string()),
+                    );
+                }
+            }
+        }
+
         SafetyDecision::Allowed
     }
 
@@ -2185,15 +2222,21 @@ const UNINSTALL_FORBIDDEN_USER_ROOTS: &[&str] = &[
     "Downloads",
     "Pictures",
     "Movies",
+    "Videos",
     "Music",
     "Public",
     "Applications",
+    "AppData",
+    "AppData/Local",
+    "AppData/Local/Programs",
+    "AppData/Roaming",
     "Library",
     "Library/Application Support",
     "Library/Caches",
     "Library/Logs",
     ".config",
     ".local",
+    ".local/bin",
     ".local/share",
     ".cache",
 ];

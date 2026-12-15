@@ -41,6 +41,7 @@ import {
   formatBytes,
   formatShortDateTime,
   revealActionTitle,
+  trashName,
 } from '../lib/format';
 import {
   SHARED_SKILLS_LIBRARY_CLIENT_ID,
@@ -1601,6 +1602,7 @@ export function InventoryView({
         <InventoryCleanupModal
           preview={cleanupPreview}
           busy={cleanupBusy}
+          platform={platform}
           onCancel={() => setCleanupPreview(null)}
           onConfirm={() => void handleConfirmCleanup()}
         />
@@ -1612,15 +1614,18 @@ export function InventoryView({
 function InventoryCleanupModal({
   preview,
   busy,
+  platform,
   onCancel,
   onConfirm,
 }: {
   preview: InventoryPreviewResponse;
   busy: boolean;
+  platform: PlatformKind;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  const { t, translator } = useI18n();
+  const { locale, t, translator } = useI18n();
+  const trash = trashName(platform, locale);
   useLayoutEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !busy) {
@@ -1645,7 +1650,7 @@ function InventoryCleanupModal({
         }}
       >
       <div className="inventory-cleanup-dialog">
-        <h3 className="inventory-cleanup-dialog-title">{t('inventory.cleanup.confirmTitle')}</h3>
+        <h3 className="inventory-cleanup-dialog-title">{t('inventory.cleanup.confirmTitle', { trash })}</h3>
         <p className="inventory-cleanup-hint">{t('inventory.cleanup.dependencyHint')}</p>
         <ul className="inventory-cleanup-paths">
           {preview.plan.removals.map((r) => (
@@ -1692,7 +1697,9 @@ function InventoryCleanupModal({
             onClick={onConfirm}
             disabled={busy || preview.plan.removals.length === 0}
           >
-            {busy ? t('inventory.cleanup.confirmingAction') : t('inventory.cleanup.confirmAction')}
+            {busy
+              ? t('inventory.cleanup.confirmingAction', { trash })
+              : t('inventory.cleanup.confirmAction', { trash })}
           </button>
         </div>
       </div>

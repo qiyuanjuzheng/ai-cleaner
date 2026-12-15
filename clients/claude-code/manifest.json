@@ -311,8 +311,8 @@
           "mode": "children",
           "explanation": "自动留存的历史对话转录副本。",
           "isSessionArchive": true,
-          "verification": "docs",
-          "evidence": "Anthropic Claude Code official ~/.claude/transcripts layout"
+          "verification": "ci",
+          "evidence": "Anthropic Claude Code official ~/.claude/transcripts layout; verified on real Windows host"
         },
         {
           "id": "claude-code-cli-cache",

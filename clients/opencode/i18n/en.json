@@ -55,6 +55,7 @@
     "lnx-opencode-native": "OpenCode Native Install",
     "lnx-opencode-home": "OpenCode Config (~/.opencode)",
     "lnx-opencode-data": "OpenCode Data",
-    "win-opencode-npm": "OpenCode (npm)"
+    "win-opencode-npm": "OpenCode (npm)",
+    "win-opencode-scoop": "OpenCode (Scoop)"
   }
 }

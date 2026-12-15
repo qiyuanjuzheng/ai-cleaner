@@ -335,7 +335,7 @@ impl ExcludedItemStore {
         if record.is_project == Some(true) {
             RecordKey::Project {
                 client_id: record.client_id.clone(),
-                workspace_path: record.normalized_path.clone(),
+                workspace_path: self.canonical_key(&record.normalized_path),
             }
         } else {
             RecordKey::Path(self.canonical_key(&record.normalized_path))

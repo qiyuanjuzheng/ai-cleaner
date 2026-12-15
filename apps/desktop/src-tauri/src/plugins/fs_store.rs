@@ -43,7 +43,45 @@ pub(super) fn is_symlink_or_reparse(meta: &fs::Metadata) -> bool {
 /// overrides `user_data_directory()` to `<AI_CLEANER_HOME>/.aicleaner-data` across all platforms,
 /// so we resolve `<AI_CLEANER_HOME>/.aicleaner-data/plugins` to share the exact directory.
 pub fn plugins_root_for_host() -> Result<PathBuf, HostError> {
+    #[cfg(target_os = "windows")]
+    {
+        if std::env::var("AI_CLEANER_HOME")
+            .ok()
+            .is_none_or(|v| v.trim().is_empty())
+        {
+            use aicleaner_core::platform::{HostPlatformAdapter, PlatformAdapter};
+            return Ok(HostPlatformAdapter::new().user_data_directory().join("plugins"));
+        }
+    }
     plugins_root_from_env(|key| std::env::var(key).ok())
+}
+
+fn rename_with_retry(from: &Path, to: &Path) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        let mut last_err = None;
+        for attempt in 0..5u32 {
+            match fs::rename(from, to) {
+                Ok(()) => return Ok(()),
+                Err(err) => {
+                    let transient = err.kind() == ErrorKind::PermissionDenied
+                        || matches!(err.raw_os_error(), Some(5 | 32 | 33));
+                    if !transient || attempt == 4 {
+                        return Err(err);
+                    }
+                    last_err = Some(err);
+                    std::thread::sleep(Duration::from_millis(10u64 << attempt));
+                }
+            }
+        }
+        Err(last_err.unwrap_or_else(|| {
+            std::io::Error::new(ErrorKind::Other, "atomic rename failed")
+        }))
+    }
+    #[cfg(not(windows))]
+    {
+        fs::rename(from, to)
+    }
 }
 
 pub(super) fn plugins_root_from_env<F>(get_env: F) -> Result<PathBuf, HostError>
@@ -257,7 +295,7 @@ pub(super) fn write_file_atomic(dest: &Path, data: &[u8]) -> Result<(), HostErro
         ));
     }
 
-    if let Err(e) = fs::rename(&tmp_path, dest) {
+    if let Err(e) = rename_with_retry(&tmp_path, dest) {
         let _ = fs::remove_file(&tmp_path);
         return Err(HostError::with_params(
             "host.plugins.ioError",
@@ -545,7 +583,7 @@ impl PluginManager {
 
         let moved_old = match fs::symlink_metadata(&target_dir) {
             Ok(_) => {
-                fs::rename(&target_dir, &backup_dir).map_err(|e| {
+                rename_with_retry(&target_dir, &backup_dir).map_err(|e| {
                     HostError::with_params(
                         "host.plugins.installFailed",
                         json!({ "detail": e.to_string() }),
@@ -564,9 +602,9 @@ impl PluginManager {
             }
         };
 
-        if let Err(e) = fs::rename(staging.path(), &target_dir) {
+        if let Err(e) = rename_with_retry(staging.path(), &target_dir) {
             if moved_old {
-                let _ = fs::rename(&backup_dir, &target_dir);
+                let _ = rename_with_retry(&backup_dir, &target_dir);
             }
             return Err(HostError::with_params(
                 "host.plugins.installFailed",

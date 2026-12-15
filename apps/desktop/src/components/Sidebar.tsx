@@ -37,6 +37,7 @@ interface SidebarProps {
   diskUnavailable: boolean;
   lastScanTime: string;
   platform: PlatformKind;
+  appVersion?: string;
   effectiveTheme: 'light' | 'dark';
   onCheckUpdates?: () => void;
   isCheckingUpdates?: boolean;
@@ -69,6 +70,7 @@ export function Sidebar({
   diskUnavailable,
   lastScanTime,
   platform,
+  appVersion,
   effectiveTheme,
   onCheckUpdates,
   isCheckingUpdates = false,
@@ -110,6 +112,15 @@ export function Sidebar({
           />
         </div>
         <span className="brand-title" style={{ pointerEvents: 'none' }}>AI Cleaner</span>
+        {appVersion && (
+          <span
+            className="brand-version mono-num"
+            style={{ pointerEvents: 'none' }}
+            data-testid="sidebar-app-version"
+          >
+            v{appVersion}
+          </span>
+        )}
       </div>
 
       <nav className="sidebar-scroll">

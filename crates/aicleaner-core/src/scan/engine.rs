@@ -162,13 +162,18 @@ impl ScanEngine {
         safety_guard: Option<SafetyGuard>,
     ) -> Self {
         let home = home_directory.unwrap_or_else(|| platform.home_directory());
-        let is_real_user_home =
-            PlatformPath::normalize_path(&platform.resolve_symlinks(&home))
-                == PlatformPath::normalize_path(&platform.resolve_symlinks(&platform.home_directory()));
+        let case_insensitive = platform.paths_are_case_insensitive();
+        let is_real_user_home = PlatformPath::comparison_key(
+            &PlatformPath::normalize_path(&platform.resolve_symlinks(&home)),
+            case_insensitive,
+        ) == PlatformPath::comparison_key(
+            &PlatformPath::normalize_path(&platform.resolve_symlinks(&platform.home_directory())),
+            case_insensitive,
+        );
         let roots = is_real_user_home.then(|| platform.temporary_roots());
         let system_temp_root = roots.as_ref().and_then(|r| r.shared.clone());
         let user_temp_root = roots.as_ref().map(|r| r.user.clone());
-        let active_temp = platform.environment_variable("TMPDIR");
+        let active_temp = TempDirectoryScanner::resolve_active_temp_env(platform.as_ref());
         Self::with_temp_roots(
             platform,
             Some(home),
@@ -452,15 +457,24 @@ impl ScanPerforming for ScanEngine {
 
             let mut merged_items = result.items;
             if !extra_items.is_empty() {
+                let ci = self.platform.paths_are_case_insensitive();
                 let mut seen_paths: HashSet<String> = merged_items
                     .iter()
-                    .map(|i| PlatformPath::normalize_path(&self.platform.resolve_symlinks(&i.path)))
+                    .map(|i| {
+                        PlatformPath::comparison_key(
+                            &PlatformPath::normalize_path(&self.platform.resolve_symlinks(&i.path)),
+                            ci,
+                        )
+                    })
                     .collect();
                 let added_items: Vec<CleanableItem> = extra_items
                     .into_iter()
                     .filter(|item| {
-                        seen_paths.insert(PlatformPath::normalize_path(
-                            &self.platform.resolve_symlinks(&item.path),
+                        seen_paths.insert(PlatformPath::comparison_key(
+                            &PlatformPath::normalize_path(
+                                &self.platform.resolve_symlinks(&item.path),
+                            ),
+                            ci,
                         ))
                     })
                     .collect();
@@ -633,6 +647,12 @@ impl ScanEngine {
         let mut common_git_dir_hints: HashSet<PathBuf> = HashSet::new();
         let mut discovered_items: Vec<CleanableItem> = Vec::new();
         let mut protected_items: Vec<CleanableItem> = Vec::new();
+        let path_dedup_key = |p: &Path| {
+            PlatformPath::comparison_key(
+                &PlatformPath::normalize_path(p),
+                self.platform.paths_are_case_insensitive(),
+            )
+        };
         let mut seen_cleanable_paths: HashSet<String> = HashSet::new();
         let mut seen_protected_paths: HashSet<String> = HashSet::new();
         let mut skipped_protected_count = 0usize;
@@ -732,7 +752,7 @@ impl ScanEngine {
                     {
                         continue;
                     }
-                    let canonical_path = PlatformPath::normalize_path(&target_url);
+                    let canonical_path = path_dedup_key(&target_url);
                     if !seen_protected_paths.insert(canonical_path) {
                         continue;
                     }
@@ -797,7 +817,7 @@ impl ScanEngine {
                         {
                             continue;
                         }
-                        let canonical_path = PlatformPath::normalize_path(&target_url);
+                        let canonical_path = path_dedup_key(&target_url);
                         if !seen_cleanable_paths.insert(canonical_path) {
                             continue;
                         }
@@ -861,7 +881,7 @@ impl ScanEngine {
                                 skipped_protected_count += 1;
                                 continue;
                             };
-                            let canonical_path = PlatformPath::normalize_path(&target_url);
+                            let canonical_path = path_dedup_key(&target_url);
                             if !seen_cleanable_paths.insert(canonical_path) {
                                 continue;
                             }
@@ -945,7 +965,7 @@ impl ScanEngine {
                             {
                                 continue;
                             }
-                            let canonical_path = PlatformPath::normalize_path(&child_url);
+                            let canonical_path = path_dedup_key(&child_url);
                             if !seen_cleanable_paths.insert(canonical_path.clone()) {
                                 continue;
                             }
@@ -1127,7 +1147,7 @@ impl ScanEngine {
                                 {
                                     continue;
                                 }
-                                let canonical_path = PlatformPath::normalize_path(&session_url);
+                                let canonical_path = path_dedup_key(&session_url);
                                 if !seen_cleanable_paths.insert(canonical_path) {
                                     continue;
                                 }
@@ -1258,7 +1278,7 @@ impl ScanEngine {
                             if is_cancelled() {
                                 break;
                             }
-                            let canonical_path = PlatformPath::normalize_path(&file_url);
+                            let canonical_path = path_dedup_key(&file_url);
                             if !seen_cleanable_paths.insert(canonical_path) {
                                 continue;
                             }
@@ -1453,7 +1473,7 @@ impl ScanEngine {
                                 continue;
                             }
 
-                            let canonical_path = PlatformPath::normalize_path(&task_url);
+                            let canonical_path = path_dedup_key(&task_url);
                             let existing_completion_marker =
                                 rule.workspace_completion.as_ref().and_then(|wc| {
                                     let marker = task_url.join(&wc.marker_file);

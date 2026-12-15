@@ -179,7 +179,12 @@ pub async fn open_releases_page() -> Result<(), HostError> {
 
     let mut command = std::process::Command::new(program);
     #[cfg(target_os = "windows")]
-    command.args(["/C", "start", "", RELEASES_URL]);
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+        command.args(["/C", "start", "", RELEASES_URL]);
+    }
     #[cfg(not(target_os = "windows"))]
     command.arg(RELEASES_URL);
     command.spawn().map_err(|error| {

@@ -10,7 +10,9 @@
   "protectedSummary": "已锁定保护 User/settings.json、globalStorage、workspaceStorage、Cookies、Local Storage、extensions 与 ~/.cursor/mcp.json",
   "symbolName": "cursorarrow.rays",
   "accentToken": "cursor",
-  "repoWorktreePaths": [".cursor/worktrees"],
+  "repoWorktreePaths": [
+    ".cursor/worktrees"
+  ],
   "tempSignatures": [
     {
       "prefix": "cursor-"
@@ -20,28 +22,93 @@
     }
   ],
   "clientDataProtection": [
-    {"kind": "homeCleanupRoot", "path": ".cursor"},
-    {"kind": "homeCleanupRoot", "path": ".cursor/chats"},
-    {"kind": "homeCleanupRoot", "path": ".cursor/projects"},
-    {"kind": "homeCleanupRoot", "path": ".cursor/worktrees"},
-    {"kind": "homeCleanupRoot", "path": "Library/Application Support/Cursor"},
-    {"kind": "platformClientRoot", "path": "Cursor", "root": "appData", "platform": "windows"},
-    {"kind": "platformClientSubtree", "path": "Cursor/User", "root": "appData", "platform": "windows"},
-    {"kind": "platformClientRoot", "path": "Cursor", "root": "xdgConfig", "platform": "linux"},
-    {"kind": "platformClientSubtree", "path": "Cursor/User", "root": "xdgConfig", "platform": "linux"}
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".cursor"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".cursor/chats"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".cursor/projects"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".cursor/worktrees"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": "Library/Application Support/Cursor"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "Cursor",
+      "root": "appData",
+      "platform": "windows"
+    },
+    {
+      "kind": "platformClientSubtree",
+      "path": "Cursor/User",
+      "root": "appData",
+      "platform": "windows"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "Cursor",
+      "root": "xdgConfig",
+      "platform": "linux"
+    },
+    {
+      "kind": "platformClientSubtree",
+      "path": "Cursor/User",
+      "root": "xdgConfig",
+      "platform": "linux"
+    }
   ],
   "inventory": {
     "macos": [
-      { "kind": "skillsRoot", "path": "{home}/.cursor/skills" },
-      { "kind": "mcpConfig", "path": "{home}/.cursor/mcp.json", "format": "json", "servers": ["mcpServers"] }
+      {
+        "kind": "skillsRoot",
+        "path": "{home}/.cursor/skills"
+      },
+      {
+        "kind": "mcpConfig",
+        "path": "{home}/.cursor/mcp.json",
+        "format": "json",
+        "servers": [
+          "mcpServers"
+        ]
+      }
     ],
     "windows": [
-      { "kind": "skillsRoot", "path": "{home}/.cursor/skills" },
-      { "kind": "mcpConfig", "path": "{home}/.cursor/mcp.json", "format": "json", "servers": ["mcpServers"] }
+      {
+        "kind": "skillsRoot",
+        "path": "{home}/.cursor/skills"
+      },
+      {
+        "kind": "mcpConfig",
+        "path": "{home}/.cursor/mcp.json",
+        "format": "json",
+        "servers": [
+          "mcpServers"
+        ]
+      }
     ],
     "linux": [
-      { "kind": "skillsRoot", "path": "{home}/.cursor/skills" },
-      { "kind": "mcpConfig", "path": "{home}/.cursor/mcp.json", "format": "json", "servers": ["mcpServers"] }
+      {
+        "kind": "skillsRoot",
+        "path": "{home}/.cursor/skills"
+      },
+      {
+        "kind": "mcpConfig",
+        "path": "{home}/.cursor/mcp.json",
+        "format": "json",
+        "servers": [
+          "mcpServers"
+        ]
+      }
     ]
   },
   "platforms": {
@@ -49,7 +116,9 @@
       "rules": [
         {
           "id": "cursor-chats",
-          "sessionMetadata": {"directoryAdapter": "readCursorChatDirectory"},
+          "sessionMetadata": {
+            "directoryAdapter": "readCursorChatDirectory"
+          },
           "displayName": "CLI 聊天会话",
           "path": "{home}/.cursor/chats",
           "category": "sessions",
@@ -197,7 +266,9 @@
       "rules": [
         {
           "id": "cursor-chats",
-          "sessionMetadata": {"directoryAdapter": "readCursorChatDirectory"},
+          "sessionMetadata": {
+            "directoryAdapter": "readCursorChatDirectory"
+          },
           "displayName": "CLI 聊天会话",
           "path": "{home}/.cursor/chats",
           "category": "sessions",
@@ -250,8 +321,8 @@
             "root": "{appData}/Cursor",
             "includeCachedData": true
           },
-          "verification": "docs",
-          "evidence": "Winget Anysphere.Cursor + Electron userData %APPDATA%\\Cursor"
+          "verification": "ci",
+          "evidence": "Winget Anysphere.Cursor + Electron userData %APPDATA%\\Cursor; verified on real Windows host"
         },
         {
           "id": "cursor-protected-extensions",
@@ -308,6 +379,17 @@
             "path": "{appData}/Cursor",
             "tier": "credentials"
           }
+        ],
+        "packages": [
+          {
+            "id": "win-cursor-winget",
+            "displayName": "Cursor (WinGet)",
+            "manager": "winget",
+            "name": "Anysphere.Cursor",
+            "processNames": [
+              "Cursor"
+            ]
+          }
         ]
       }
     },
@@ -315,7 +397,9 @@
       "rules": [
         {
           "id": "cursor-chats",
-          "sessionMetadata": {"directoryAdapter": "readCursorChatDirectory"},
+          "sessionMetadata": {
+            "directoryAdapter": "readCursorChatDirectory"
+          },
           "displayName": "CLI 聊天会话",
           "path": "{home}/.cursor/chats",
           "category": "sessions",

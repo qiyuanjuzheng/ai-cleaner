@@ -145,6 +145,15 @@ export function useMenuAndShortcuts({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      // Prevent accidental WebView2 / browser page reloads on Windows & Linux.
+      if (
+        platform !== 'macos' &&
+        (event.key === 'F5' ||
+          (event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey && event.key.toLowerCase() === 'r'))
+      ) {
+        event.preventDefault();
+        return;
+      }
       const matched = matchShortcutEvent(event, platform);
       if (matched) {
         event.preventDefault();

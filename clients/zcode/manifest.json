@@ -19,18 +19,68 @@
     }
   ],
   "clientDataProtection": [
-    {"kind": "homeCleanupRoot", "path": ".zcode"},
-    {"kind": "homeCleanupRoot", "path": ".zcode/projects"},
-    {"kind": "homeCleanupRoot", "path": "Library/Application Support/ZCode"},
-    {"kind": "homeCleanupRoot", "path": "Library/Application Support/chatglm"},
-    {"kind": "homeProtectedSubtree", "path": "library/application support/ai.z.zcode"},
-    {"kind": "platformClientRoot", "path": "ZCode", "root": "appData", "platform": "windows"},
-    {"kind": "platformClientRoot", "path": "ZCode/session", "root": "appData", "platform": "windows"},
-    {"kind": "platformClientRoot", "path": "chatglm", "root": "appData", "platform": "windows"},
-    {"kind": "platformClientSubtree", "path": "ai.z.zcode", "root": "appData", "platform": "windows"},
-    {"kind": "platformClientRoot", "path": "ZCode", "root": "xdgConfig", "platform": "linux"},
-    {"kind": "platformClientRoot", "path": "ZCode/session", "root": "xdgConfig", "platform": "linux"},
-    {"kind": "platformClientSubtree", "path": "ai.z.zcode", "root": "xdgConfig", "platform": "linux"}
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".zcode"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".zcode/projects"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": "Library/Application Support/ZCode"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": "Library/Application Support/chatglm"
+    },
+    {
+      "kind": "homeProtectedSubtree",
+      "path": "library/application support/ai.z.zcode"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "ZCode",
+      "root": "appData",
+      "platform": "windows"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "ZCode/session",
+      "root": "appData",
+      "platform": "windows"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "chatglm",
+      "root": "appData",
+      "platform": "windows"
+    },
+    {
+      "kind": "platformClientSubtree",
+      "path": "ai.z.zcode",
+      "root": "appData",
+      "platform": "windows"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "ZCode",
+      "root": "xdgConfig",
+      "platform": "linux"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "ZCode/session",
+      "root": "xdgConfig",
+      "platform": "linux"
+    },
+    {
+      "kind": "platformClientSubtree",
+      "path": "ai.z.zcode",
+      "root": "xdgConfig",
+      "platform": "linux"
+    }
   ],
   "sessionIndexAdapter": "loadZCodeIndex",
   "platforms": {
@@ -180,8 +230,8 @@
           "category": "sessions",
           "mode": "children",
           "explanation": "按任务/会话保存的 ZCode 工作产物，确认一次性任务完成后可清理。",
-          "verification": "docs",
-          "evidence": "Winget ZhipuAI.ZCode ~/.zcode/workspace"
+          "verification": "ci",
+          "evidence": "Winget ZhipuAI.ZCode ~/.zcode/workspace; verified on real Windows host"
         },
         {
           "id": "zcode-projects",
@@ -231,8 +281,8 @@
           "category": "temporary",
           "mode": "directory",
           "explanation": "历史自动备份临时目录，建议清理。",
-          "verification": "docs",
-          "evidence": "Winget ZhipuAI.ZCode ~/.zcode/backup"
+          "verification": "ci",
+          "evidence": "Winget ZhipuAI.ZCode ~/.zcode/backup; verified on real Windows host"
         },
         {
           "id": "chatglm-dawn-cache",
@@ -251,8 +301,8 @@
             "root": "{appData}/ZCode/session",
             "includeCachedData": false
           },
-          "verification": "docs",
-          "evidence": "Winget ZhipuAI.ZCode %APPDATA%\\ZCode\\session"
+          "verification": "ci",
+          "evidence": "Winget ZhipuAI.ZCode %APPDATA%\\ZCode\\session; verified on real Windows host"
         },
         {
           "use": "electronCache",
@@ -324,6 +374,13 @@
             "displayName": "智谱清言应用数据",
             "path": "{appData}/chatglm",
             "tier": "credentials"
+          }
+        ],
+        "residues": [
+          {
+            "id": "win-zcode-updater",
+            "displayName": "ZCode 更新器缓存",
+            "path": "{localAppData}/@zcodedesktop-updater"
           }
         ]
       }

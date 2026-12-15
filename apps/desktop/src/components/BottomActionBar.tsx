@@ -123,14 +123,7 @@ export function BottomActionBar({
                 </span>
                 <button
                   type="button"
-                  style={{
-                    border: 'none',
-                    background: 'transparent',
-                    color: 'var(--text-link)',
-                    fontWeight: 600,
-                    fontSize: 12,
-                    padding: 0,
-                  }}
+                  className="dock-link-btn"
                   onClick={() => {
                     onDismissResult();
                     onOpenHistory();
@@ -152,7 +145,7 @@ export function BottomActionBar({
               <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
                 {t('bottomBar.failedSummary', {
                   count: shownResult.failedItems.length,
-                  reason: localizeFailureReason(shownResult.failedItems[0]),
+                  reason: localizeFailureReason(shownResult.failedItems[0], platform),
                 })}
               </span>
             )}
@@ -204,7 +197,7 @@ export function BottomActionBar({
                 {[...shownResult.skippedProtectedItems, ...shownResult.failedItems].map((f, idx) => (
                   <div key={`${f.item.id}-${idx}`} style={{ fontSize: 12 }}>
                     <div style={{ fontWeight: 600 }}>{localizeItem(f.item).preferredTitle}</div>
-                    <div style={{ color: 'var(--text-secondary)', fontSize: 11 }}>{localizeFailureReason(f)}</div>
+                    <div style={{ color: 'var(--text-secondary)', fontSize: 11 }}>{localizeFailureReason(f, platform)}</div>
                   </div>
                 ))}
               </div>
@@ -287,13 +280,7 @@ export function BottomActionBar({
 
             <button
               type="button"
-              style={{
-                border: 'none',
-                background: 'transparent',
-                color: 'var(--text-secondary)',
-                fontSize: 12.5,
-                padding: '4px 6px',
-              }}
+              className="dock-clear-btn"
               disabled={isCleaning}
               onClick={onClearSelection}
               data-testid="clear-selection-btn"

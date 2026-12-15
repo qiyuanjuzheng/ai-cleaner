@@ -183,7 +183,7 @@
               <button type="button" class="os-option" data-os-switch="windows">Windows</button>
               <button type="button" class="os-option" data-os-switch="linux">Linux</button>
             </div>
-            <span class="hero-footnote" data-i18n="hero.meta">Trash-only · Native Swift 6 + Tauri 2</span>
+            <span class="hero-footnote" data-i18n="hero.meta">Trash-only · Native Rust + Tauri 2</span>
           </div>
         </div>
 
@@ -597,9 +597,9 @@
 
         <div class="specs-strip">
           <article class="spec-col">
-            <h3 data-i18n="arch.stack.title">Three-Layer Native Stack</h3>
+            <h3 data-i18n="arch.stack.title">Single-Process Native Stack</h3>
             <p data-i18n-html="arch.stack.descHtml">
-              <strong>Swift 6 Core</strong> (<code>AICleanerCore</code> + bundled <code>CSQLite</code> &amp; <code>CZstd</code>) communicates over NDJSON JSON-RPC with a <strong>Tauri 2 Rust Host</strong> enforcing a strict method whitelist, driving a virtualized <strong>React 19</strong> UI.
+              In-process <strong>Rust Core</strong> (<code>aicleaner-core</code> + bundled <code>rusqlite</code> &amp; <code>zstd</code>) embedded directly inside a <strong>Tauri 2</strong> host with a strict RPC whitelist, driving a virtualized <strong>React 19</strong> UI.
             </p>
           </article>
 
@@ -697,13 +697,12 @@
 
           <div class="install-footer-row">
             <details class="source-details">
-              <summary data-i18n="install.source.summary">Build from Source (Swift 6 · Rust · Node.js 22)</summary>
+              <summary data-i18n="install.source.summary">Build from Source (Rust · Node.js 22)</summary>
               <div class="source-pre-wrap">
                 <button type="button" class="copy-btn source-copy-btn" id="copy-command" data-i18n="install.copy">Copy</button>
                 <pre class="mono"><code id="install-command">git clone https://github.com/qiyuanjuzheng/ai-cleaner.git
-cd ai-cleaner
-swift build --product aicleaner-core
-cd apps/desktop &amp;&amp; npm install &amp;&amp; npm run tauri dev</code></pre>
+cd ai-cleaner/apps/desktop
+npm install &amp;&amp; npm run tauri dev</code></pre>
                 <span class="sr-only" id="copy-status" aria-live="polite"></span>
               </div>
             </details>

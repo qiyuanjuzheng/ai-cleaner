@@ -3,8 +3,8 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 use aicleaner_core::platform::DataDirectoryLock;
 use aicleaner_rpc::{ExtensionHandler, RpcServer};
@@ -89,8 +89,54 @@ struct RunningSidecar {
     stdin: ChildStdin,
 }
 
+const IN_PROCESS_SHUTDOWN_DRAIN_TIMEOUT: Duration = Duration::from_secs(5);
+
+struct InProcessWorkerTracker {
+    active: Mutex<usize>,
+    cvar: Condvar,
+}
+
+impl InProcessWorkerTracker {
+    fn new() -> Self {
+        Self {
+            active: Mutex::new(0),
+            cvar: Condvar::new(),
+        }
+    }
+
+    fn enter(&self) {
+        let mut count = self.active.lock().unwrap_or_else(|e| e.into_inner());
+        *count = count.saturating_add(1);
+    }
+
+    fn exit(&self) {
+        let mut count = self.active.lock().unwrap_or_else(|e| e.into_inner());
+        *count = count.saturating_sub(1);
+        self.cvar.notify_all();
+    }
+
+    fn wait_all_timeout(&self, timeout: Duration) {
+        let deadline = Instant::now() + timeout;
+        let mut count = self.active.lock().unwrap_or_else(|e| e.into_inner());
+        while *count > 0 {
+            let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+                break;
+            };
+            let (guard, result) = self
+                .cvar
+                .wait_timeout(count, remaining)
+                .unwrap_or_else(|e| e.into_inner());
+            count = guard;
+            if result.timed_out() {
+                break;
+            }
+        }
+    }
+}
+
 struct InProcessCore {
     server: Arc<RpcServer>,
+    workers: Arc<InProcessWorkerTracker>,
     _lock: DataDirectoryLock,
 }
 
@@ -101,11 +147,13 @@ enum CoreTransport {
 
 struct InFlightGuard {
     server: Arc<RpcServer>,
+    workers: Arc<InProcessWorkerTracker>,
 }
 
 impl Drop for InFlightGuard {
     fn drop(&mut self) {
         self.server.end_in_flight();
+        self.workers.exit();
     }
 }
 
@@ -115,6 +163,7 @@ pub struct SidecarManager {
     binary_override: Option<PathBuf>,
     force_in_process: bool,
     env_overrides: Vec<(String, String)>,
+    lifecycle_lock: Arc<tokio::sync::Mutex<()>>,
     transport: Arc<Mutex<Option<CoreTransport>>>,
     pending: Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, RpcErrorPayload>>>>>,
     next_id: AtomicU64,
@@ -132,6 +181,7 @@ impl SidecarManager {
             binary_override,
             force_in_process: false,
             env_overrides: Vec::new(),
+            lifecycle_lock: Arc::new(tokio::sync::Mutex::new(())),
             transport: Arc::new(Mutex::new(None)),
             pending: Arc::new(Mutex::new(HashMap::new())),
             next_id: AtomicU64::new(1),
@@ -331,6 +381,7 @@ impl SidecarManager {
 
         Ok(InProcessCore {
             server,
+            workers: Arc::new(InProcessWorkerTracker::new()),
             _lock: lock,
         })
     }
@@ -466,25 +517,33 @@ impl SidecarManager {
             });
         }
 
-        let freshly_started = self.ensure_started()?;
-        if method == "core.handshake" {
-            if let Ok(mut guard) = self.last_handshake_params.lock() {
-                *guard = Some(params.clone());
-            }
-        } else if freshly_started {
-            let saved_handshake = self
-                .last_handshake_params
-                .lock()
-                .ok()
-                .and_then(|guard| guard.clone());
-            if let Some(handshake_params) = saved_handshake {
-                self.send_rpc_request("core.handshake", handshake_params).await?;
+        // Serialize startup and handshake replay so concurrent requests cannot race ahead of
+        // `core.handshake` after a cold start, `core.shutdown`, or external sidecar restart.
+        {
+            let _lifecycle = self.lifecycle_lock.lock().await;
+            let freshly_started = self.ensure_started()?;
+            if method == "core.handshake" {
+                if let Ok(mut guard) = self.last_handshake_params.lock() {
+                    *guard = Some(params.clone());
+                }
+                return self.send_rpc_request(method, params).await;
+            } else if freshly_started {
+                let saved_handshake = self
+                    .last_handshake_params
+                    .lock()
+                    .ok()
+                    .and_then(|guard| guard.clone());
+                if let Some(handshake_params) = saved_handshake {
+                    self.send_rpc_request("core.handshake", handshake_params).await?;
+                }
             }
         }
 
         let response = self.send_rpc_request(method, params).await;
         if method == "core.shutdown" {
-            // For in-process transport, release the core instance and lock after answering `core.shutdown`.
+            // For in-process transport, drain in-flight workers and active scans before dropping
+            // `DataDirectoryLock` so a restarted instance cannot race with an in-progress write.
+            let _lifecycle = self.lifecycle_lock.lock().await;
             let in_process_to_stop = self.transport.lock().ok().and_then(|mut guard| {
                 if matches!(*guard, Some(CoreTransport::InProcess(_))) {
                     guard.take()
@@ -496,8 +555,12 @@ impl SidecarManager {
                 if let Ok(mut active) = self.active_scan_id.lock() {
                     *active = None;
                 }
+                if let Ok(mut latest) = self.latest_scan_id.lock() {
+                    *latest = None;
+                }
                 let _ = tokio::task::spawn_blocking(move || {
                     core.server.shutdown(true);
+                    core.workers.wait_all_timeout(IN_PROCESS_SHUTDOWN_DRAIN_TIMEOUT);
                     drop(core);
                 })
                 .await;
@@ -526,14 +589,18 @@ impl SidecarManager {
             "params": normalized_params
         });
 
-        let dispatch_target: Result<Option<Arc<RpcServer>>, std::io::Error> = {
+        let dispatch_target: Result<Option<(Arc<RpcServer>, Arc<InProcessWorkerTracker>)>, std::io::Error> = {
             let mut guard = self.transport.lock().map_err(|_| RpcErrorPayload {
                 code: -32091,
                 message: "sidecar lock poisoned".into(),
                 data: None,
             })?;
             match guard.as_mut() {
-                Some(CoreTransport::InProcess(core)) => Ok(Some(Arc::clone(&core.server))),
+                Some(CoreTransport::InProcess(core)) => {
+                    core.workers.enter();
+                    core.server.begin_in_flight();
+                    Ok(Some((Arc::clone(&core.server), Arc::clone(&core.workers))))
+                }
                 Some(CoreTransport::External(running)) => {
                     let encoded = format!("{payload}\n");
                     running
@@ -550,11 +617,11 @@ impl SidecarManager {
         };
 
         match dispatch_target {
-            Ok(Some(server)) => {
-                server.begin_in_flight();
+            Ok(Some((server, workers))) => {
                 tokio::task::spawn_blocking(move || {
                     let _guard = InFlightGuard {
                         server: Arc::clone(&server),
+                        workers,
                     };
                     let _ = server.handle_payload(payload);
                 });
@@ -620,6 +687,9 @@ impl SidecarManager {
         if let Ok(mut active) = self.active_scan_id.lock() {
             *active = None;
         }
+        if let Ok(mut latest) = self.latest_scan_id.lock() {
+            *latest = None;
+        }
         let mut guard = match self.transport.lock() {
             Ok(g) => g,
             Err(_) => return,
@@ -628,6 +698,8 @@ impl SidecarManager {
             Some(CoreTransport::InProcess(core)) => {
                 drop(guard);
                 core.server.shutdown(true);
+                core.workers
+                    .wait_all_timeout(IN_PROCESS_SHUTDOWN_DRAIN_TIMEOUT);
                 drop(core);
             }
             Some(CoreTransport::External(mut running)) => {
@@ -940,6 +1012,163 @@ mod tests {
         assert!(validate_existing_path_from_core(resolved["path"].as_str().unwrap()).is_ok());
 
         manager.shutdown_blocking();
+        assert!(manager.latest_scan_id().is_none());
+        let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[tokio::test]
+    async fn in_process_handler_panic_returns_internal_error_and_keeps_core_alive() {
+        let temp_dir = std::env::temp_dir().join(format!(
+            "aicl-in-process-panic-test-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&temp_dir).unwrap();
+
+        let mut handlers: BTreeMap<String, ExtensionHandler> = BTreeMap::new();
+        handlers.insert(
+            "pro.test.boom".to_string(),
+            Arc::new(|_params, _platform| panic!("simulated handler panic")),
+        );
+
+        let manager = SidecarManager::new_in_process()
+            .with_extension_handlers(handlers)
+            .with_env("AI_CLEANER_HOME", temp_dir.to_string_lossy().to_string());
+
+        manager
+            .request("core.handshake", json!({ "protocolVersion": "1.0" }))
+            .await
+            .expect("handshake succeeds");
+
+        let err = manager
+            .request("pro.test.boom", json!({}))
+            .await
+            .expect_err("panicking handler should return -32603");
+        assert_eq!(err.code, -32603);
+
+        let ping = manager
+            .request("core.ping", json!({}))
+            .await
+            .expect("core remains responsive after caught panic");
+        assert!(ping.is_object());
+
+        manager.shutdown_blocking();
+        let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[tokio::test]
+    async fn in_process_shutdown_waits_for_in_flight_worker_before_releasing_lock() {
+        use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
+
+        let temp_dir = std::env::temp_dir().join(format!(
+            "aicl-in-process-drain-test-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&temp_dir).unwrap();
+
+        let started = Arc::new(AtomicBool::new(false));
+        let finished = Arc::new(AtomicBool::new(false));
+        let started_clone = Arc::clone(&started);
+        let finished_clone = Arc::clone(&finished);
+
+        let mut handlers: BTreeMap<String, ExtensionHandler> = BTreeMap::new();
+        handlers.insert(
+            "pro.test.slow".to_string(),
+            Arc::new(move |_params, _platform| {
+                started_clone.store(true, AtomicOrdering::SeqCst);
+                std::thread::sleep(Duration::from_millis(250));
+                finished_clone.store(true, AtomicOrdering::SeqCst);
+                Ok(json!({ "done": true }))
+            }),
+        );
+
+        let manager = Arc::new(
+            SidecarManager::new_in_process()
+                .with_extension_handlers(handlers)
+                .with_env("AI_CLEANER_HOME", temp_dir.to_string_lossy().to_string()),
+        );
+
+        manager
+            .request("core.handshake", json!({ "protocolVersion": "1.0" }))
+            .await
+            .expect("handshake succeeds");
+
+        let slow_mgr = Arc::clone(&manager);
+        let slow_task = tokio::spawn(async move { slow_mgr.request("pro.test.slow", json!({})).await });
+
+        for _ in 0..100 {
+            if started.load(AtomicOrdering::SeqCst) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(started.load(AtomicOrdering::SeqCst), "slow worker should have started");
+        assert!(!finished.load(AtomicOrdering::SeqCst), "slow worker should still be running");
+
+        manager
+            .request("core.shutdown", json!({}))
+            .await
+            .expect("core.shutdown succeeds");
+
+        // `core.shutdown` must have drained the in-flight worker before returning & dropping lock.
+        assert!(
+            finished.load(AtomicOrdering::SeqCst),
+            "shutdown must wait for in-flight worker before releasing DataDirectoryLock"
+        );
+        let slow_res = slow_task.await.expect("join slow task").expect("slow RPC succeeds");
+        assert_eq!(slow_res["done"], true);
+
+        // Lock must now be released so a fresh lock acquisition succeeds.
+        let lock = DataDirectoryLock::acquire(&temp_dir.join(".aicleaner-data"))
+            .expect("lock released after drained shutdown");
+        drop(lock);
+        let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[tokio::test]
+    async fn concurrent_requests_after_shutdown_replay_handshake_without_race() {
+        let temp_dir = std::env::temp_dir().join(format!(
+            "aicl-in-process-concurrent-handshake-test-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&temp_dir).unwrap();
+
+        let manager = Arc::new(
+            SidecarManager::new_in_process()
+                .with_env("AI_CLEANER_HOME", temp_dir.to_string_lossy().to_string()),
+        );
+
+        manager
+            .request("core.handshake", json!({ "protocolVersion": "1.0" }))
+            .await
+            .expect("initial handshake succeeds");
+        manager
+            .request("core.shutdown", json!({}))
+            .await
+            .expect("shutdown succeeds");
+
+        let mut tasks = Vec::new();
+        for _ in 0..8 {
+            let mgr = Arc::clone(&manager);
+            tasks.push(tokio::spawn(async move { mgr.request("core.ping", json!({})).await }));
+        }
+        for task in tasks {
+            let res = task
+                .await
+                .expect("join task")
+                .expect("concurrent post-shutdown request must not race handshake");
+            assert!(res.is_object());
+        }
+
+        manager.shutdown_blocking();
         let _ = std::fs::remove_dir_all(&temp_dir);
     }
 
@@ -1051,6 +1280,7 @@ mod tests {
         assert!(validate_existing_path_from_core(resolved["path"].as_str().unwrap()).is_ok());
 
         manager.shutdown_blocking();
+        assert!(manager.latest_scan_id().is_none());
         let _ = std::fs::remove_dir_all(&temp_dir);
     }
 

@@ -1,8 +1,8 @@
 /**
  * Theme screenshot script (task 14.4, Requirements 11.15 / 13.1).
  *
- * Captures 3 themes × 2 window sizes × 5 pages = 30 PNGs against the real Swift
- * `aicleaner-core` sidecar (isolated sandbox home + scan fixture via the e2e bridge):
+ * Captures 3 themes × 2 window sizes × 5 pages = 30 PNGs against the real Rust
+ * `aicleaner-core` binary (isolated sandbox home + scan fixture via the e2e bridge):
  *
  *   themes: light, dark, kiroween
  *   sizes:  1020x660 (Minimum_Window), 1200x780 (default window)

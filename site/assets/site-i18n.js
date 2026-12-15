@@ -159,7 +159,7 @@
       "preview.shot.trends.alt": "AI Cleaner Cleanup History showing daily/cumulative space reclaimed and per-client ranking.",
       "preview.step1.title": "Parallel 4-Domain Read-Only Scan",
       "preview.step1.descHtml":
-        "Press <kbd class=\"mono\">⌘R</kbd> or click Scan. The Swift Core engine scans built-in & plugin AI clients, project workspaces & worktrees, developer caches, and Skills / MCP inventory in read-only mode.",
+        "Press <kbd class=\"mono\">⌘R</kbd> or click Scan. The Rust Core engine scans built-in & plugin AI clients, project workspaces & worktrees, developer caches, and Skills / MCP inventory in read-only mode.",
       "preview.step2.title": "Safe One-Click Clean or Granular Filters",
       "preview.step2.descHtml":
         "Clean safe rebuildable cache buckets in one click, or drill into Details to filter by project, age, and keywords. Git worktrees, unattributed <code class=\"mono\">/tmp</code> items, and recent (&lt;24h) files require manual opt-in.",
@@ -169,7 +169,7 @@
 
       "arch.title": "Native Performance, Verifiable Open Source",
       "arch.sub":
-        "Zero Electron overhead. Built on a pure Swift 6 filesystem core, a hardened Tauri 2 Rust host, and a live trilingual interface that matches your desktop theme.",
+        "Zero Electron overhead. Built on a single-process Rust filesystem core embedded in a hardened Tauri 2 host, with a live trilingual interface that matches your desktop theme.",
       "arch.tiers.title": "Three-Tier Cleanup Guardrails",
       "arch.tiers.descHtml":
         "Credentials, login state, and primary databases along with their <code class=\"mono\">-wal / -shm / -journal</code> sidecars are permanently hard-locked against every cleanup mode.",
@@ -281,7 +281,7 @@
       "install.linux.s3": "Linux uninstall rules strictly target user-level AppImages, <code class=\"mono\">~/.local</code>, and user package managers.",
       "install.allReleases": "Browse All GitHub Releases ↗",
       "install.checksums": "Verify SHA-256 Checksums ↗",
-      "install.sourceSummary": "Build Locally from Source (Swift 6 + rustup + Node.js 22)",
+      "install.sourceSummary": "Build Locally from Source (rustup + Node.js 22)",
       "install.copy": "Copy",
       "install.copied": "Copied ✓",
       "install.copyOk": "Build commands copied to clipboard.",
@@ -308,7 +308,7 @@
       "nav.safety": "Safety",
       "nav.uninstall": "Uninstall",
       "hero.ctaDomains": "Explore 4 Domains",
-      "hero.meta": "Trash-only · Native Swift 6 + Tauri 2",
+      "hero.meta": "Trash-only · Native Rust + Tauri 2",
       "domains.callout.descHtml":
         "Install signed community Client Packs from <code>ai-cleaner-plugins</code> directly inside the app.",
       "safety.title": "Trash-Only. Credentials Hard-Locked.",
@@ -344,9 +344,9 @@
       "clients.filter.allOs": "All OS",
       "clients.expandDefault": "Show all built-in clients",
       "clients.morePlugins": "Looking for more? Browse signed community Client Packs ↗",
-      "arch.stack.title": "Three-Layer Native Stack",
+      "arch.stack.title": "Single-Process Native Stack",
       "arch.stack.descHtml":
-        "Pure <strong>Swift 6</strong> core + <strong>Tauri 2</strong> Rust host + virtualized <strong>React 19</strong> UI. Zero Electron overhead.",
+        "In-process <strong>Rust</strong> core + <strong>Tauri 2</strong> host + virtualized <strong>React 19</strong> UI. Zero Electron overhead.",
       "arch.i18n.title": "Trilingual & Ed25519 Signed Plugins",
       "arch.themeTitle": "Adaptive Desktop Themes",
       "arch.themeSub":
@@ -363,7 +363,7 @@
         "Detects <code>%APPDATA%</code> / <code>%LOCALAPPDATA%</code> client paths and skips NTFS junctions automatically.",
       "install.linux.primary": "Download .AppImage",
       "install.linux.noteTitle": "Launch AppImage",
-      "install.source.summary": "Build from Source (Swift 6 · Rust · Node.js 22)",
+      "install.source.summary": "Build from Source (Rust · Node.js 22)",
       "footer.tagline": "AI Cleaner — The Cleaner for the AI Era · AGPLv3 / Commercial License",
       "footer.plugins": "Plugin Registry",
       "demo.chromeTitle": "Live Interactive Desktop UI · Sample Data",
@@ -524,7 +524,7 @@
       "preview.shot.trends.alt": "AI Cleaner 清理记录与客户端排行界面，展示累计与单日释放趋势折线图。",
       "preview.step1.title": "四大领域并行体检",
       "preview.step1.descHtml":
-        "按 <kbd class=\"mono\">⌘R</kbd> 或点击扫描，Swift Core 引擎以只读模式并行体检 AI 客户端与社区插件、项目空间与 Worktrees、开发工具缓存以及 Skills / MCP 清单。",
+        "按 <kbd class=\"mono\">⌘R</kbd> 或点击扫描，Rust Core 引擎以只读模式并行体检 AI 客户端与社区插件、项目空间与 Worktrees、开发工具缓存以及 Skills / MCP 清单。",
       "preview.step2.title": "一键安全清理或精细筛选",
       "preview.step2.descHtml":
         "首页默认按安全桶一键勾选可重建缓存；也可切入明细视图按项目、时间与关键词筛选。Git Worktree、<code class=\"mono\">/tmp</code> 未归属项与 24h 内活跃项强制逐条手选。",
@@ -533,7 +533,7 @@
         "清理前再次校验文件身份、修改时间与项目保护锁，拦截符号链接越界；所有文件统一移入系统废纸篓 / 回收站，随时可恢复并自动记入释放趋势。",
 
       "arch.title": "原生性能，可验证的开源架构",
-      "arch.sub": "零 Electron 冗余。基于纯 Swift 6 文件系统引擎、严格方法白名单的 Tauri 2 Rust 宿主，以及与桌面端一致的双生主题与三语实时切换。",
+      "arch.sub": "零 Electron 冗余。基于纯 Rust 进程内嵌文件系统引擎、严格方法白名单的 Tauri 2 宿主，以及与桌面端一致的双生主题与三语实时切换。",
       "arch.tiers.title": "三档清理安全闸门",
       "arch.tiers.descHtml":
         "无论普通清理还是强制清理，核心凭据、登录态及主数据库及其 <code class=\"mono\">-wal / -shm / -journal</code> 附属文件始终硬锁定，不可误删。",
@@ -644,7 +644,7 @@
       "install.linux.s3": "Linux 卸载规则仅处理用户级 AppImage、<code class=\"mono\">~/.local</code> 及用户级包管理器安装。",
       "install.allReleases": "查看 GitHub 全部发布版本 ↗",
       "install.checksums": "核对 SHA-256 校验文件 ↗",
-      "install.sourceSummary": "从源码本地构建（Swift 6 + rustup + Node.js 22）",
+      "install.sourceSummary": "从源码本地构建（rustup + Node.js 22）",
       "install.copy": "复制命令",
       "install.copied": "已复制 ✓",
       "install.copyOk": "构建命令已复制到剪贴板。",
@@ -671,7 +671,7 @@
       "nav.safety": "安全机制",
       "nav.uninstall": "安全卸载",
       "hero.ctaDomains": "了解四大清理领域",
-      "hero.meta": "仅移入废纸篓 · 原生 Swift 6 + Tauri 2",
+      "hero.meta": "仅移入废纸篓 · 原生 Rust + Tauri 2",
       "domains.callout.descHtml":
         "内置规则外，可直接在应用内安装 <code>ai-cleaner-plugins</code> 官方验签插件。",
       "safety.title": "仅移入废纸篓，凭据硬锁定",
@@ -707,9 +707,9 @@
       "clients.filter.allOs": "全部平台",
       "clients.expandDefault": "展开全部内置客户端",
       "clients.morePlugins": "还想看更多客户端？浏览官方验签插件仓库 ↗",
-      "arch.stack.title": "三层原生架构，零 Electron 冗余",
+      "arch.stack.title": "单进程原生架构，零 Electron 冗余",
       "arch.stack.descHtml":
-        "纯 <strong>Swift 6</strong> 核心 + <strong>Tauri 2</strong> Rust 宿主 + <strong>React 19</strong> 虚拟列表，零 Electron 冗余。",
+        "进程内嵌 <strong>Rust</strong> 核心 + <strong>Tauri 2</strong> 宿主 + <strong>React 19</strong> 虚拟列表，零 Electron 冗余。",
       "arch.i18n.title": "三语实时切换与 Ed25519 插件验签",
       "arch.themeTitle": "与桌面端一致的双生主题",
       "arch.themeSub":
@@ -726,7 +726,7 @@
         "自动识别 <code>%APPDATA%</code> / <code>%LOCALAPPDATA%</code> 客户端路径，并自动跳过 NTFS 重解析点与联接点。",
       "install.linux.primary": "下载 .AppImage",
       "install.linux.noteTitle": "启动 AppImage",
-      "install.source.summary": "从源码本地构建（Swift 6 · Rust · Node.js 22）",
+      "install.source.summary": "从源码本地构建（Rust · Node.js 22）",
       "footer.tagline": "AI Cleaner — AI 时代的清理工具 · AGPLv3 / 商业授权",
       "footer.plugins": "插件仓库",
       "demo.chromeTitle": "真实桌面端交互体验 · 示例数据",
@@ -887,7 +887,7 @@
       "preview.shot.trends.alt": "AI Cleaner のクリーン履歴とトレンド画面。",
       "preview.step1.title": "4 領域の並列・読み取り専用スキャン",
       "preview.step1.descHtml":
-        "<kbd class=\"mono\">⌘R</kbd> またはスキャンボタンで、Swift Core が AI クライアント、Worktree、開発キャッシュ、Skills / MCP を読み取り専用で並列診断します。",
+        "<kbd class=\"mono\">⌘R</kbd> またはスキャンボタンで、Rust Core が AI クライアント、Worktree、開発キャッシュ、Skills / MCP を読み取り専用で並列診断します。",
       "preview.step2.title": "ワンクリック安全クリーンまたは詳細絞り込み",
       "preview.step2.descHtml":
         "安全なキャッシュは一括選択可能。Git Worktree、未帰属 <code class=\"mono\">/tmp</code>、24 時間以内の変更項目は手動選択のみに限定されます。",
@@ -896,7 +896,7 @@
         "実行直前にファイル同一性・更新時刻・シンボリックリンク境界・保護ロックを再検証し、必ず OS のゴミ箱へ移動します。",
 
       "arch.title": "ネイティブ性能と検証可能なオープンソース設計",
-      "arch.sub": "Electron 不要の軽量ネイティブ構成。Swift 6 コア、厳格なホワイトリストを備えた Tauri 2 Rust ホスト、デスクトップと統一されたテーマと 3 言語 UI。",
+      "arch.sub": "Electron 不要の軽量単一プロセス構成。Rust コアを厳格なホワイトリスト付き Tauri 2 ホストに内蔵し、デスクトップと統一されたテーマと 3 言語 UI を提供。",
       "arch.tiers.title": "3 段階クリーン安全ゲート",
       "arch.tiers.descHtml":
         "認証情報・ログイン状態・主データベースおよび <code class=\"mono\">-wal / -shm / -journal</code> 付随ファイルは常に強制ロックされます。",
@@ -1007,7 +1007,7 @@
       "install.linux.s3": "Linux のアンインストール規則はユーザー領域の AppImage・<code class=\"mono\">~/.local</code>・ユーザーパッケージ管理のみを対象とします。",
       "install.allReleases": "GitHub の全リリースを見る ↗",
       "install.checksums": "SHA-256 チェックサムを確認 ↗",
-      "install.sourceSummary": "ソースからローカルビルド（Swift 6 + rustup + Node.js 22）",
+      "install.sourceSummary": "ソースからローカルビルド（rustup + Node.js 22）",
       "install.copy": "コピー",
       "install.copied": "コピー済 ✓",
       "install.copyOk": "ビルドコマンドをクリップボードにコピーしました。",
@@ -1034,7 +1034,7 @@
       "nav.safety": "安全設計",
       "nav.uninstall": "安全アンインストール",
       "hero.ctaDomains": "4 つの清掃領域を見る",
-      "hero.meta": "ゴミ箱移動のみ · Swift 6 + Tauri 2",
+      "hero.meta": "ゴミ箱移動のみ · ネイティブ Rust + Tauri 2",
       "domains.callout.descHtml":
         "内蔵ルールに加え、アプリ内から <code>ai-cleaner-plugins</code> の署名済みプラグインを導入可能。",
       "safety.title": "ゴミ箱移動のみ。認証情報は完全ロック。",
@@ -1070,9 +1070,9 @@
       "clients.filter.allOs": "全 OS",
       "clients.expandDefault": "内蔵クライアントをすべて表示",
       "clients.morePlugins": "さらに探す？署名済みコミュニティプラグイン一覧 ↗",
-      "arch.stack.title": "3 層ネイティブ構成・軽量高速",
+      "arch.stack.title": "単一プロセス・ネイティブ構成",
       "arch.stack.descHtml":
-        "<strong>Swift 6</strong> コア + <strong>Tauri 2</strong> Rust ホスト + <strong>React 19</strong> 仮想リスト。Electron 不要。",
+        "内蔵 <strong>Rust</strong> コア + <strong>Tauri 2</strong> ホスト + <strong>React 19</strong> 仮想リスト。Electron 不要。",
       "arch.i18n.title": "3 言語即時切替・Ed25519 プラグイン検証",
       "arch.themeTitle": "デスクトップアプリと統一されたテーマ",
       "arch.themeSub":
@@ -1089,7 +1089,7 @@
         "<code>%APPDATA%</code> / <code>%LOCALAPPDATA%</code> を自動検出し、NTFS ジャンクションを安全に回避します。",
       "install.linux.primary": ".AppImage をダウンロード",
       "install.linux.noteTitle": "AppImage の起動",
-      "install.source.summary": "ソースからビルド（Swift 6 · Rust · Node.js 22）",
+      "install.source.summary": "ソースからビルド（Rust · Node.js 22）",
       "footer.tagline": "AI Cleaner — AI 時代のクリーナー · AGPLv3 / 商用ライセンス",
       "footer.plugins": "プラグイン一覧",
       "demo.chromeTitle": "デスクトップ UI ライブ体験 · サンプルデータ",

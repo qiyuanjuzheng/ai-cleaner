@@ -1,12 +1,3 @@
-# Swift Package Manager & Build Artifacts
-.build/
-.swiftpm/
-Packages/
-Package.pins
-Package.resolved
-*.xcodeproj
-*.xcworkspace
-
 # Distribution / Packaged App
 dist/
 build/

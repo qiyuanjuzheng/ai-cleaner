@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -6,12 +6,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use aicleaner_core::platform::DataDirectoryLock;
+use aicleaner_rpc::{ExtensionHandler, RpcServer};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::sync::oneshot;
 
 /// Strict method whitelist matching `protocol/rpc-v1.schema.json`.
-/// Rust host refuses any method outside this set before writing to sidecar stdin.
+/// Rust host refuses any method outside this set before dispatching to the core RPC server.
 pub const ALLOWED_METHODS: &[&str] = &[
     "core.handshake",
     "core.ping",
@@ -87,11 +89,33 @@ struct RunningSidecar {
     stdin: ChildStdin,
 }
 
+struct InProcessCore {
+    server: Arc<RpcServer>,
+    _lock: DataDirectoryLock,
+}
+
+enum CoreTransport {
+    InProcess(InProcessCore),
+    External(RunningSidecar),
+}
+
+struct InFlightGuard {
+    server: Arc<RpcServer>,
+}
+
+impl Drop for InFlightGuard {
+    fn drop(&mut self) {
+        self.server.end_in_flight();
+    }
+}
+
 pub struct SidecarManager {
     extension_methods: &'static [&'static str],
+    extension_handlers: BTreeMap<String, ExtensionHandler>,
     binary_override: Option<PathBuf>,
+    force_in_process: bool,
     env_overrides: Vec<(String, String)>,
-    process: Arc<Mutex<Option<RunningSidecar>>>,
+    transport: Arc<Mutex<Option<CoreTransport>>>,
     pending: Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, RpcErrorPayload>>>>>,
     next_id: AtomicU64,
     notification_sink: Arc<Mutex<Option<NotificationSink>>>,
@@ -104,9 +128,11 @@ impl SidecarManager {
     pub fn new(binary_override: Option<PathBuf>) -> Self {
         Self {
             extension_methods: &[],
+            extension_handlers: BTreeMap::new(),
             binary_override,
+            force_in_process: false,
             env_overrides: Vec::new(),
-            process: Arc::new(Mutex::new(None)),
+            transport: Arc::new(Mutex::new(None)),
             pending: Arc::new(Mutex::new(HashMap::new())),
             next_id: AtomicU64::new(1),
             notification_sink: Arc::new(Mutex::new(None)),
@@ -116,22 +142,45 @@ impl SidecarManager {
         }
     }
 
+    /// Creates a manager that always runs `aicleaner-rpc` in-process, ignoring any external
+    /// `AI_CLEANER_SIDECAR_PATH` environment override.
+    pub fn new_in_process() -> Self {
+        let mut manager = Self::new(None);
+        manager.force_in_process = true;
+        manager
+    }
+
     pub fn latest_scan_id(&self) -> Option<String> {
         self.latest_scan_id.lock().ok().and_then(|g| g.clone())
     }
 
-    /// Adds individual method names from the distribution's build configuration.
+    /// Adds individual `pro.*` method names from the distribution's build configuration.
     pub fn with_extension_methods(mut self, methods: &'static [&'static str]) -> Self {
         self.extension_methods = methods;
         self
     }
 
+    /// Registers in-process `pro.*` extension method handlers directly on the embedded `RpcServer`.
+    pub fn with_extension_handlers(
+        mut self,
+        handlers: BTreeMap<String, ExtensionHandler>,
+    ) -> Self {
+        self.extension_handlers = handlers
+            .into_iter()
+            .filter(|(k, _)| Self::is_valid_extension_name(k))
+            .collect();
+        self
+    }
+
+    fn is_valid_extension_name(method: &str) -> bool {
+        method.starts_with("pro.") && method.len() > 4 && !method.contains('*')
+    }
+
     fn allows_method(&self, method: &str) -> bool {
         is_allowed_method(method)
-            || (method.starts_with("pro.")
-                && method.len() > 4
-                && !method.contains('*')
-                && self.extension_methods.contains(&method))
+            || (Self::is_valid_extension_name(method)
+                && (self.extension_methods.contains(&method)
+                    || self.extension_handlers.contains_key(method)))
     }
 
     #[cfg(test)]
@@ -146,17 +195,25 @@ impl SidecarManager {
         }
     }
 
+    /// Resolves an explicitly requested external `aicleaner-core` CLI binary (debug/test only).
+    /// Production builds always run `aicleaner-rpc` in-process and do not spawn external binaries.
     pub fn resolve_sidecar_path(&self) -> Result<PathBuf, RpcErrorPayload> {
         if let Some(ref custom) = self.binary_override {
             if custom.exists() {
                 return Ok(custom.clone());
             }
+            return Err(sidecar_not_found_error(
+                &custom.to_string_lossy(),
+            ));
         }
         #[cfg(any(debug_assertions, test))]
         if let Ok(env_path) = std::env::var("AI_CLEANER_SIDECAR_PATH") {
-            let candidate = PathBuf::from(env_path);
-            if candidate.exists() {
-                return Ok(candidate);
+            let trimmed = env_path.trim();
+            if !trimmed.is_empty() {
+                let candidate = PathBuf::from(trimmed);
+                if candidate.exists() {
+                    return Ok(candidate);
+                }
             }
         }
 
@@ -166,19 +223,6 @@ impl SidecarManager {
             "aicleaner-core"
         };
 
-        // Production bundle: sidecar sits next to the main Tauri executable.
-        if let Ok(current_exe) = std::env::current_exe() {
-            if let Some(dir) = current_exe.parent() {
-                let sibling = dir.join(exe_name);
-                if sibling.exists() {
-                    return Ok(sibling);
-                }
-            }
-        }
-
-        // Development fallback: prefer Rust workspace `target/{debug,release}/aicleaner-core`,
-        // falling back to legacy Swift `.build/{debug,release}/aicleaner-core` during Phase 5.
-        // Disabled in signed release builds so untrusted working directories cannot hijack sidecar execution.
         #[cfg(any(debug_assertions, test))]
         {
             let search_roots: Vec<PathBuf> = [
@@ -191,49 +235,112 @@ impl SidecarManager {
 
             for root in search_roots {
                 for ancestor in root.ancestors().take(5) {
-                    for build_dir in ["target", ".build"] {
-                        for config in ["debug", "release"] {
-                            let candidate = ancestor.join(build_dir).join(config).join(exe_name);
-                            if candidate.exists() {
-                                return Ok(candidate);
-                            }
+                    for config in ["debug", "release"] {
+                        let candidate = ancestor.join("target").join(config).join(exe_name);
+                        if candidate.exists() {
+                            return Ok(candidate);
                         }
                     }
                 }
             }
         }
 
-        Err(RpcErrorPayload {
-            code: -32090,
-            message: format!("无法定位核心服务进程 ({exe_name})，请先构建 aicleaner-core 或重新安装应用。"),
-            data: Some(json!({
-                "name": "SIDECAR_NOT_FOUND",
-                "localizedMessage": {
-                    "key": "host.sidecar.notFound",
-                    "params": { "exe": exe_name }
-                }
-            })),
-        })
+        Err(sidecar_not_found_error(exe_name))
+    }
+
+    fn explicit_external_binary(&self) -> Option<PathBuf> {
+        if self.force_in_process {
+            return None;
+        }
+        if let Some(ref custom) = self.binary_override {
+            return Some(custom.clone());
+        }
+        #[cfg(any(debug_assertions, test))]
+        if let Ok(env_path) = std::env::var("AI_CLEANER_SIDECAR_PATH") {
+            let trimmed = env_path.trim();
+            if !trimmed.is_empty() {
+                return Some(PathBuf::from(trimmed));
+            }
+        }
+        None
     }
 
     fn ensure_started(&self) -> Result<bool, RpcErrorPayload> {
-        let mut guard = self.process.lock().map_err(|_| RpcErrorPayload {
+        let mut guard = self.transport.lock().map_err(|_| RpcErrorPayload {
             code: -32091,
             message: "sidecar lock poisoned".into(),
             data: None,
         })?;
 
-        if let Some(ref mut running) = *guard {
-            match running.child.try_wait() {
+        match guard.as_mut() {
+            Some(CoreTransport::InProcess(_)) => return Ok(false),
+            Some(CoreTransport::External(running)) => match running.child.try_wait() {
                 Ok(None) => return Ok(false),
                 _ => {
                     *guard = None;
                 }
-            }
+            },
+            None => {}
         }
 
-        let bin_path = self.resolve_sidecar_path()?;
-        let mut command = Command::new(&bin_path);
+        if let Some(bin_path) = self.explicit_external_binary() {
+            let running = self.spawn_external_sidecar(&bin_path)?;
+            *guard = Some(CoreTransport::External(running));
+            return Ok(true);
+        }
+
+        let in_process = self.start_in_process_core()?;
+        *guard = Some(CoreTransport::InProcess(in_process));
+        Ok(true)
+    }
+
+    fn start_in_process_core(&self) -> Result<InProcessCore, RpcErrorPayload> {
+        let platform = aicleaner_rpc::stdio::build_platform_adapter_with_env(&self.env_overrides);
+        let lock = DataDirectoryLock::acquire(&platform.user_data_directory()).map_err(|err| {
+            RpcErrorPayload {
+                code: -32092,
+                message: format!("无法获取数据目录锁: {err}"),
+                data: Some(json!({
+                    "name": "SIDECAR_LOCK_FAILED",
+                    "localizedMessage": {
+                        "key": "host.sidecar.spawnFailed",
+                        "params": { "detail": err.to_string() }
+                    }
+                })),
+            }
+        })?;
+
+        let pending_ref = Arc::clone(&self.pending);
+        let sink_ref = Arc::clone(&self.notification_sink);
+        let active_scan_ref = Arc::clone(&self.active_scan_id);
+        let latest_scan_ref = Arc::clone(&self.latest_scan_id);
+
+        let server = Arc::new(RpcServer::with_platform_and_extensions(
+            platform,
+            self.extension_handlers.clone(),
+            Arc::new(move |msg| {
+                handle_core_message(
+                    msg,
+                    &pending_ref,
+                    &sink_ref,
+                    &active_scan_ref,
+                    &latest_scan_ref,
+                );
+            }),
+        ));
+
+        Ok(InProcessCore {
+            server,
+            _lock: lock,
+        })
+    }
+
+    fn spawn_external_sidecar(&self, bin_path: &Path) -> Result<RunningSidecar, RpcErrorPayload> {
+        if !bin_path.exists() {
+            return Err(sidecar_not_found_error(&bin_path.to_string_lossy()));
+        }
+
+        let mut command = Command::new(bin_path);
         command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -279,7 +386,7 @@ impl SidecarManager {
         })?;
 
         let pending_ref = Arc::clone(&self.pending);
-        let process_ref = Arc::clone(&self.process);
+        let transport_ref = Arc::clone(&self.transport);
         let sink_ref = Arc::clone(&self.notification_sink);
         let active_scan_ref = Arc::clone(&self.active_scan_id);
         let latest_scan_ref = Arc::clone(&self.latest_scan_id);
@@ -297,57 +404,18 @@ impl SidecarManager {
                     let Ok(msg) = serde_json::from_str::<Value>(trimmed) else {
                         continue;
                     };
-
-                    if let Some(id_val) = msg.get("id").and_then(Value::as_u64) {
-                        let sender = pending_ref
-                            .lock()
-                            .ok()
-                            .and_then(|mut map| map.remove(&id_val));
-                        if let Some(tx) = sender {
-                            if let Some(err_val) = msg.get("error") {
-                                let parsed = serde_json::from_value::<RpcErrorPayload>(err_val.clone())
-                                    .unwrap_or_else(|_| RpcErrorPayload {
-                                        code: -32603,
-                                        message: err_val.to_string(),
-                                        data: None,
-                                    });
-                                let _ = tx.send(Err(parsed));
-                            } else {
-                                let result = msg.get("result").cloned().unwrap_or(Value::Null);
-                                if let Some(scan_id) = result.get("scanId").and_then(Value::as_str) {
-                                    if let Ok(mut active) = active_scan_ref.lock() {
-                                        *active = Some(scan_id.to_string());
-                                    }
-                                    if let Ok(mut latest) = latest_scan_ref.lock() {
-                                        *latest = Some(scan_id.to_string());
-                                    }
-                                }
-                                let _ = tx.send(Ok(result));
-                            }
-                        }
-                    } else if let Some(method) = msg.get("method").and_then(Value::as_str) {
-                        if method == "scan.progress" {
-                            if let Some(scan_id) = msg
-                                .get("params")
-                                .and_then(|p| p.get("scanId"))
-                                .and_then(Value::as_str)
-                            {
-                                if let Ok(mut active) = active_scan_ref.lock() {
-                                    *active = Some(scan_id.to_string());
-                                }
-                            }
-                        } else if method == "scan.completed" {
-                            if let Ok(mut active) = active_scan_ref.lock() {
-                                *active = None;
-                            }
-                        }
-                        emit_notification(&sink_ref, msg);
-                    }
+                    handle_core_message(
+                        msg,
+                        &pending_ref,
+                        &sink_ref,
+                        &active_scan_ref,
+                        &latest_scan_ref,
+                    );
                 }
 
                 // Sidecar stdout closed: clear process handle, fail in-flight callers, and
                 // synthesize a failed scan.completed event if a scan was active.
-                if let Ok(mut guard) = process_ref.lock() {
+                if let Ok(mut guard) = transport_ref.lock() {
                     *guard = None;
                 }
                 if let Ok(mut map) = pending_ref.lock() {
@@ -386,8 +454,7 @@ impl SidecarManager {
                 })),
             })?;
 
-        *guard = Some(RunningSidecar { child, stdin });
-        Ok(true)
+        Ok(RunningSidecar { child, stdin })
     }
 
     pub async fn request(&self, method: &str, params: Value) -> Result<Value, RpcErrorPayload> {
@@ -399,12 +466,12 @@ impl SidecarManager {
             });
         }
 
-        let freshly_spawned = self.ensure_started()?;
+        let freshly_started = self.ensure_started()?;
         if method == "core.handshake" {
             if let Ok(mut guard) = self.last_handshake_params.lock() {
                 *guard = Some(params.clone());
             }
-        } else if freshly_spawned {
+        } else if freshly_started {
             let saved_handshake = self
                 .last_handshake_params
                 .lock()
@@ -415,11 +482,31 @@ impl SidecarManager {
             }
         }
 
-        self.send_rpc_request(method, params).await
+        let response = self.send_rpc_request(method, params).await;
+        if method == "core.shutdown" {
+            // For in-process transport, release the core instance and lock after answering `core.shutdown`.
+            let in_process_to_stop = self.transport.lock().ok().and_then(|mut guard| {
+                if matches!(*guard, Some(CoreTransport::InProcess(_))) {
+                    guard.take()
+                } else {
+                    None
+                }
+            });
+            if let Some(CoreTransport::InProcess(core)) = in_process_to_stop {
+                if let Ok(mut active) = self.active_scan_id.lock() {
+                    *active = None;
+                }
+                let _ = tokio::task::spawn_blocking(move || {
+                    core.server.shutdown(true);
+                    drop(core);
+                })
+                .await;
+            }
+        }
+        response
     }
 
     async fn send_rpc_request(&self, method: &str, params: Value) -> Result<Value, RpcErrorPayload> {
-
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = oneshot::channel();
         {
@@ -438,19 +525,23 @@ impl SidecarManager {
             "method": method,
             "params": normalized_params
         });
-        let encoded = format!("{payload}\n");
 
-        let write_result = {
-            let mut guard = self.process.lock().map_err(|_| RpcErrorPayload {
+        let dispatch_target: Result<Option<Arc<RpcServer>>, std::io::Error> = {
+            let mut guard = self.transport.lock().map_err(|_| RpcErrorPayload {
                 code: -32091,
                 message: "sidecar lock poisoned".into(),
                 data: None,
             })?;
             match guard.as_mut() {
-                Some(running) => running
-                    .stdin
-                    .write_all(encoded.as_bytes())
-                    .and_then(|_| running.stdin.flush()),
+                Some(CoreTransport::InProcess(core)) => Ok(Some(Arc::clone(&core.server))),
+                Some(CoreTransport::External(running)) => {
+                    let encoded = format!("{payload}\n");
+                    running
+                        .stdin
+                        .write_all(encoded.as_bytes())
+                        .and_then(|_| running.stdin.flush())
+                        .map(|()| None)
+                }
                 None => Err(std::io::Error::new(
                     std::io::ErrorKind::BrokenPipe,
                     "sidecar not running",
@@ -458,26 +549,40 @@ impl SidecarManager {
             }
         };
 
-        if let Err(err) = write_result {
-            if let Ok(mut map) = self.pending.lock() {
-                map.remove(&id);
+        match dispatch_target {
+            Ok(Some(server)) => {
+                server.begin_in_flight();
+                tokio::task::spawn_blocking(move || {
+                    let _guard = InFlightGuard {
+                        server: Arc::clone(&server),
+                    };
+                    let _ = server.handle_payload(payload);
+                });
             }
-            return Err(RpcErrorPayload {
-                code: -32094,
-                message: format!("写入核心服务失败: {err}"),
-                data: Some(json!({
-                    "name": "SIDECAR_WRITE_FAILED",
-                    "localizedMessage": {
-                        "key": "host.sidecar.writeFailed",
-                        "params": { "detail": err.to_string() }
-                    }
-                })),
-            });
+            Ok(None) => {}
+            Err(err) => {
+                if let Ok(mut map) = self.pending.lock() {
+                    map.remove(&id);
+                }
+                return Err(RpcErrorPayload {
+                    code: -32094,
+                    message: format!("写入核心服务失败: {err}"),
+                    data: Some(json!({
+                        "name": "SIDECAR_WRITE_FAILED",
+                        "localizedMessage": {
+                            "key": "host.sidecar.writeFailed",
+                            "params": { "detail": err.to_string() }
+                        }
+                    })),
+                });
+            }
         }
 
         // Long operations like `trash.execute` / `uninstall.execute` / `inventory.execute` / `devCache.execute` get a generous timeout.
         let timeout = match method {
-            "trash.execute" | "uninstall.execute" | "inventory.execute" | "devCache.execute" => Duration::from_secs(180),
+            "trash.execute" | "uninstall.execute" | "inventory.execute" | "devCache.execute" => {
+                Duration::from_secs(180)
+            }
             "uninstall.preview" | "devCache.scan" | "devCache.preview" => Duration::from_secs(60),
             _ => Duration::from_secs(45),
         };
@@ -515,24 +620,35 @@ impl SidecarManager {
         if let Ok(mut active) = self.active_scan_id.lock() {
             *active = None;
         }
-        let mut guard = match self.process.lock() {
+        let mut guard = match self.transport.lock() {
             Ok(g) => g,
             Err(_) => return,
         };
-        if let Some(mut running) = guard.take() {
-            let id = self.next_id.fetch_add(1, Ordering::Relaxed);
-            let msg = format!("{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"core.shutdown\",\"params\":{{}}}}\n");
-            let _ = running.stdin.write_all(msg.as_bytes());
-            let _ = running.stdin.flush();
-            drop(running.stdin);
-            for _ in 0..20 {
-                if let Ok(Some(_)) = running.child.try_wait() {
-                    return;
-                }
-                std::thread::sleep(Duration::from_millis(50));
+        match guard.take() {
+            Some(CoreTransport::InProcess(core)) => {
+                drop(guard);
+                core.server.shutdown(true);
+                drop(core);
             }
-            let _ = running.child.kill();
-            let _ = running.child.wait();
+            Some(CoreTransport::External(mut running)) => {
+                drop(guard);
+                let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+                let msg = format!(
+                    "{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"core.shutdown\",\"params\":{{}}}}\n"
+                );
+                let _ = running.stdin.write_all(msg.as_bytes());
+                let _ = running.stdin.flush();
+                drop(running.stdin);
+                for _ in 0..20 {
+                    if let Ok(Some(_)) = running.child.try_wait() {
+                        return;
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                let _ = running.child.kill();
+                let _ = running.child.wait();
+            }
+            None => {}
         }
     }
 }
@@ -543,6 +659,60 @@ impl Drop for SidecarManager {
     }
 }
 
+fn handle_core_message(
+    msg: Value,
+    pending_ref: &Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, RpcErrorPayload>>>>>,
+    sink_ref: &Arc<Mutex<Option<NotificationSink>>>,
+    active_scan_ref: &Arc<Mutex<Option<String>>>,
+    latest_scan_ref: &Arc<Mutex<Option<String>>>,
+) {
+    if let Some(id_val) = msg.get("id").and_then(Value::as_u64) {
+        let sender = pending_ref
+            .lock()
+            .ok()
+            .and_then(|mut map| map.remove(&id_val));
+        if let Some(tx) = sender {
+            if let Some(err_val) = msg.get("error") {
+                let parsed = serde_json::from_value::<RpcErrorPayload>(err_val.clone())
+                    .unwrap_or_else(|_| RpcErrorPayload {
+                        code: -32603,
+                        message: err_val.to_string(),
+                        data: None,
+                    });
+                let _ = tx.send(Err(parsed));
+            } else {
+                let result = msg.get("result").cloned().unwrap_or(Value::Null);
+                if let Some(scan_id) = result.get("scanId").and_then(Value::as_str) {
+                    if let Ok(mut active) = active_scan_ref.lock() {
+                        *active = Some(scan_id.to_string());
+                    }
+                    if let Ok(mut latest) = latest_scan_ref.lock() {
+                        *latest = Some(scan_id.to_string());
+                    }
+                }
+                let _ = tx.send(Ok(result));
+            }
+        }
+    } else if let Some(method) = msg.get("method").and_then(Value::as_str) {
+        if method == "scan.progress" {
+            if let Some(scan_id) = msg
+                .get("params")
+                .and_then(|p| p.get("scanId"))
+                .and_then(Value::as_str)
+            {
+                if let Ok(mut active) = active_scan_ref.lock() {
+                    *active = Some(scan_id.to_string());
+                }
+            }
+        } else if method == "scan.completed" {
+            if let Ok(mut active) = active_scan_ref.lock() {
+                *active = None;
+            }
+        }
+        emit_notification(sink_ref, msg);
+    }
+}
+
 pub fn host_platform_name() -> &'static str {
     if cfg!(target_os = "macos") {
         "macos"
@@ -550,6 +720,22 @@ pub fn host_platform_name() -> &'static str {
         "windows"
     } else {
         "linux"
+    }
+}
+
+fn sidecar_not_found_error(exe_name: &str) -> RpcErrorPayload {
+    RpcErrorPayload {
+        code: -32090,
+        message: format!(
+            "无法定位核心服务进程 ({exe_name})，请先构建 aicleaner-core 或重新安装应用。"
+        ),
+        data: Some(json!({
+            "name": "SIDECAR_NOT_FOUND",
+            "localizedMessage": {
+                "key": "host.sidecar.notFound",
+                "params": { "exe": exe_name }
+            }
+        })),
     }
 }
 
@@ -578,7 +764,10 @@ pub fn validate_existing_path_from_core(raw: &str) -> Result<PathBuf, crate::Hos
     }
     let path = Path::new(raw);
     if !path.is_absolute() {
-        return Err(crate::HostError::new("host.reveal.absolutePathOnly", "仅允许显示绝对路径"));
+        return Err(crate::HostError::new(
+            "host.reveal.absolutePathOnly",
+            "仅允许显示绝对路径",
+        ));
     }
     Ok(path.to_path_buf())
 }
@@ -644,6 +833,117 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn in_process_core_handshake_ping_scan_and_resolve_path() {
+        let temp_dir = std::env::temp_dir().join(format!(
+            "aicl-in-process-core-test-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(temp_dir.join(".codex").join("tmp")).unwrap();
+        std::fs::write(
+            temp_dir.join(".codex").join("tmp").join("in-process-probe.tmp"),
+            "hello in-process rust core",
+        )
+        .unwrap();
+
+        let mut handlers: BTreeMap<String, ExtensionHandler> = BTreeMap::new();
+        handlers.insert(
+            "pro.vault.echo".to_string(),
+            Arc::new(|params, platform| {
+                Ok(json!({
+                    "echo": params.get("value").cloned().unwrap_or(Value::Null),
+                    "platform": platform.as_str(),
+                }))
+            }),
+        );
+
+        let manager = SidecarManager::new_in_process()
+            .with_extension_handlers(handlers)
+            .with_env("AI_CLEANER_HOME", temp_dir.to_string_lossy().to_string());
+
+        let notifications = Arc::new(Mutex::new(Vec::<Value>::new()));
+        let notifications_copy = Arc::clone(&notifications);
+        manager.set_notification_sink(Arc::new(move |msg| {
+            notifications_copy.lock().unwrap().push(msg);
+        }));
+
+        let hello = manager
+            .request(
+                "core.handshake",
+                json!({ "protocolVersion": "1.0", "clientVersion": "in-process-test", "locale": "zh-Hans" }),
+            )
+            .await
+            .expect("in-process handshake succeeds");
+        assert!(matches!(
+            *manager.transport.lock().unwrap(),
+            Some(CoreTransport::InProcess(_))
+        ));
+        assert_eq!(hello["protocolVersion"], "1.0");
+        assert_eq!(hello["platform"], host_platform_name());
+
+        let ping = manager
+            .request("core.ping", json!({}))
+            .await
+            .expect("in-process ping succeeds");
+        assert!(ping.is_object());
+
+        let ext = manager
+            .request("pro.vault.echo", json!({ "value": 42 }))
+            .await
+            .expect("in-process pro extension succeeds");
+        assert_eq!(ext["echo"], 42);
+        assert_eq!(ext["platform"], host_platform_name());
+
+        let cap = manager
+            .request("disk.capacity", json!({}))
+            .await
+            .expect("disk capacity succeeds");
+        assert!(cap.get("total").is_some());
+
+        let started = manager
+            .request("scan.start", json!({}))
+            .await
+            .expect("scan.start succeeds");
+        let scan_id = started["scanId"].as_str().expect("scanId string").to_string();
+
+        let mut completed = false;
+        for _ in 0..100 {
+            if notifications
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|n| n["method"] == "scan.completed" && n["params"]["scanId"] == scan_id)
+            {
+                completed = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert!(completed, "expected scan.completed notification");
+
+        let query = manager
+            .request("items.query", json!({ "scanId": scan_id, "offset": 0, "limit": 50 }))
+            .await
+            .expect("items.query succeeds");
+        assert!(query["total"].as_u64().unwrap_or(0) >= 1);
+
+        let first_id = query["items"][0]["id"].as_str().expect("first item id");
+        let resolved = manager
+            .request(
+                "items.resolvePath",
+                json!({ "scanId": scan_id, "itemId": first_id }),
+            )
+            .await
+            .expect("items.resolvePath succeeds");
+        assert!(validate_existing_path_from_core(resolved["path"].as_str().unwrap()).is_ok());
+
+        manager.shutdown_blocking();
+        let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[tokio::test]
     async fn real_sidecar_handshake_ping_and_scan_when_binary_available() {
         let probe = SidecarManager::new(None);
         let Ok(binary) = probe.resolve_sidecar_path() else {
@@ -661,7 +961,11 @@ mod tests {
         std::fs::create_dir_all(temp_dir.join("local")).unwrap();
         std::fs::create_dir_all(temp_dir.join("roaming")).unwrap();
         std::fs::create_dir_all(temp_dir.join(".codex").join("tmp")).unwrap();
-        std::fs::write(temp_dir.join(".codex").join("tmp").join("probe.tmp"), "hello world").unwrap();
+        std::fs::write(
+            temp_dir.join(".codex").join("tmp").join("probe.tmp"),
+            "hello world",
+        )
+        .unwrap();
 
         let manager = SidecarManager::new(Some(binary))
             .with_env("AI_CLEANER_HOME", temp_dir.to_string_lossy().to_string())
@@ -696,7 +1000,10 @@ mod tests {
         assert_eq!(hello["protocolVersion"], "1.0");
         assert_eq!(hello["platform"], host_platform_name());
 
-        let ping = manager.request("core.ping", json!({})).await.expect("ping succeeds");
+        let ping = manager
+            .request("core.ping", json!({}))
+            .await
+            .expect("ping succeeds");
         assert!(ping.is_object());
 
         let cap = manager
@@ -735,7 +1042,10 @@ mod tests {
 
         let first_id = query["items"][0]["id"].as_str().expect("first item id");
         let resolved = manager
-            .request("items.resolvePath", json!({ "scanId": scan_id, "itemId": first_id }))
+            .request(
+                "items.resolvePath",
+                json!({ "scanId": scan_id, "itemId": first_id }),
+            )
             .await
             .expect("items.resolvePath succeeds");
         assert!(validate_existing_path_from_core(resolved["path"].as_str().unwrap()).is_ok());

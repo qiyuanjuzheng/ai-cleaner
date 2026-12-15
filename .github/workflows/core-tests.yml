@@ -9,13 +9,10 @@ on:
       - 'Cargo.lock'
       - 'rust-toolchain.toml'
       - 'crates/**'
-      - 'Package.swift'
-      - 'Sources/**'
-      - 'Tests/**'
       - 'clients/**'
       - 'protocol/**'
       - 'scripts/generate-built-in-rules.py'
-      - 'scripts/diff-sidecars.py'
+      - 'scripts/smoke-packaged-sidecar.py'
       - 'apps/desktop/src/styles/tokens.css'
       - 'apps/desktop/src/lib/client-branding.generated.ts'
       - 'apps/desktop/src/i18n/rules.en.generated.ts'
@@ -29,13 +26,10 @@ on:
       - 'Cargo.lock'
       - 'rust-toolchain.toml'
       - 'crates/**'
-      - 'Package.swift'
-      - 'Sources/**'
-      - 'Tests/**'
       - 'clients/**'
       - 'protocol/**'
       - 'scripts/generate-built-in-rules.py'
-      - 'scripts/diff-sidecars.py'
+      - 'scripts/smoke-packaged-sidecar.py'
       - 'apps/desktop/src/styles/tokens.css'
       - 'apps/desktop/src/lib/client-branding.generated.ts'
       - 'apps/desktop/src/i18n/rules.en.generated.ts'
@@ -60,41 +54,6 @@ jobs:
           .rules-venv/bin/pip install --quiet jsonschema==4.23.0
           .rules-venv/bin/python scripts/generate-built-in-rules.py --check
 
-  macos:
-    name: macOS Swift tests
-    runs-on: macos-15
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - run: swift test
-
-  linux:
-    name: Linux Swift tests
-    runs-on: ubuntu-latest
-    container: swift:6.4.3-noble
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - run: swift test
-
-  windows:
-    name: Windows Swift tests
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f # v0.5.1
-        with:
-          swift-version: swift-6.4.3-release
-          swift-build: 6.4.3-RELEASE
-      - run: swift test
-
   rust-core:
     name: Rust Core tests (${{ matrix.label }})
     strategy:
@@ -103,16 +62,13 @@ jobs:
         include:
           - label: macOS
             os: macos-15
-            run_diff: true
-            run_smoke: true
+            bin: target/debug/aicleaner-core
           - label: Linux
             os: ubuntu-latest
-            run_diff: false
-            run_smoke: true
+            bin: target/debug/aicleaner-core
           - label: Windows
             os: windows-latest
-            run_diff: false
-            run_smoke: false
+            bin: target/debug/aicleaner-core.exe
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -134,16 +90,6 @@ jobs:
         run: |
           cargo test --locked
           cargo build --locked --bin aicleaner-core
-      - name: Smoke-test Rust sidecar
-        if: matrix.run_smoke
+      - name: Smoke-test Rust CLI core
         shell: bash
-        run: python3 scripts/smoke-packaged-sidecar.py target/debug/aicleaner-core
-      - name: Run Swift vs Rust shadow differential test
-        if: matrix.run_diff
-        shell: bash
-        run: |
-          swift build --product aicleaner-core
-          python3 scripts/diff-sidecars.py \
-            --swift "$(swift build --show-bin-path)/aicleaner-core" \
-            --rust target/debug/aicleaner-core \
-            --profile scan
+        run: python3 scripts/smoke-packaged-sidecar.py ${{ matrix.bin }}

@@ -57,9 +57,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: |
-            . -> target
-            apps/desktop/src-tauri -> apps/desktop/src-tauri/target
+          workspaces: . -> target
           key: desktop-tests
           cache-bin: false
 
@@ -70,20 +68,15 @@ jobs:
           npm run build
           npm test
 
-      - name: Build Rust aicleaner-core sidecar
+      - name: Build Rust CLI core (for E2E bridge) & test Tauri 2 host (in-process + external)
         run: |
           cargo build --locked --bin aicleaner-core
-          echo "AI_CLEANER_SIDECAR_PATH=$PWD/target/debug/aicleaner-core" >> "$GITHUB_ENV"
-
-      - name: Build & test Tauri 2 Rust host (with real Rust sidecar)
-        working-directory: apps/desktop/src-tauri
-        run: cargo test --locked -- --nocapture
+          cargo test -p ai-cleaner-desktop --locked -- --nocapture
 
       - name: Check macOS host without native updater
-        working-directory: apps/desktop/src-tauri
-        run: cargo check --locked --no-default-features
+        run: cargo check -p ai-cleaner-desktop --locked --no-default-features
 
-      - name: Install Playwright Chromium & run real-sidecar E2E
+      - name: Install Playwright Chromium & run real-core E2E
         working-directory: apps/desktop
         run: |
           npx playwright install chromium
@@ -132,9 +125,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: |
-            . -> target
-            apps/desktop/src-tauri -> apps/desktop/src-tauri/target
+          workspaces: . -> target
           key: desktop-tests
           cache-bin: false
 
@@ -145,16 +136,12 @@ jobs:
           npm run build
           npm test
 
-      - name: Build Rust aicleaner-core sidecar
+      - name: Build Rust CLI core (for E2E bridge) & test Tauri 2 host (in-process + external)
         run: |
           cargo build --locked --bin aicleaner-core
-          echo "AI_CLEANER_SIDECAR_PATH=$PWD/target/debug/aicleaner-core" >> "$GITHUB_ENV"
+          cargo test -p ai-cleaner-desktop --locked -- --nocapture
 
-      - name: Build & test Tauri 2 Rust host (with real Rust sidecar)
-        working-directory: apps/desktop/src-tauri
-        run: cargo test --locked -- --nocapture
-
-      - name: Install Playwright Chromium & run real-sidecar E2E
+      - name: Install Playwright Chromium & run real-core E2E
         working-directory: apps/desktop
         run: |
           npx playwright install --with-deps chromium
@@ -193,9 +180,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: |
-            . -> target
-            apps/desktop/src-tauri -> apps/desktop/src-tauri/target
+          workspaces: . -> target
           key: desktop-tests
           cache-bin: false
 
@@ -206,19 +191,14 @@ jobs:
           npm run build
           npm test
 
-      - name: Build Rust aicleaner-core sidecar
+      - name: Build Rust CLI core (for E2E bridge) & test Tauri 2 host (in-process + external)
         run: |
           cargo build --locked --bin aicleaner-core
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $sidecar = Join-Path (Get-Location).Path 'target\debug\aicleaner-core.exe'
-          if (!(Test-Path -LiteralPath $sidecar -PathType Leaf)) { throw "Missing Rust sidecar: $sidecar" }
-          "AI_CLEANER_SIDECAR_PATH=$sidecar" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          cargo test -p ai-cleaner-desktop --locked -- --nocapture
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-      - name: Build & test Tauri 2 Rust host (with real Rust sidecar)
-        working-directory: apps/desktop/src-tauri
-        run: cargo test --locked -- --nocapture
-
-      - name: Install Playwright Chromium & run real-sidecar E2E
+      - name: Install Playwright Chromium & run real-core E2E
         working-directory: apps/desktop
         run: |
           npx playwright install chromium

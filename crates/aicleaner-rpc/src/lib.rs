@@ -8,6 +8,7 @@ mod handlers_uninstall;
 pub mod multica_guard;
 mod params;
 pub mod state;
+pub mod stdio;
 pub mod wire;
 
 use std::collections::BTreeMap;

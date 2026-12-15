@@ -70,16 +70,14 @@ export function resolveSidecarBinary(repoRoot) {
     return process.env.AI_CLEANER_SIDECAR_PATH;
   }
   const exe = process.platform === 'win32' ? 'aicleaner-core.exe' : 'aicleaner-core';
-  for (const buildDir of ['target', '.build']) {
-    for (const config of ['debug', 'release']) {
-      const candidate = path.join(repoRoot, buildDir, config, exe);
-      if (fs.existsSync(candidate)) {
-        return candidate;
-      }
+  for (const config of ['debug', 'release']) {
+    const candidate = path.join(repoRoot, 'target', config, exe);
+    if (fs.existsSync(candidate)) {
+      return candidate;
     }
   }
   throw new Error(
-    `Could not locate built ${exe} under ${path.join(repoRoot, 'target')} or ${path.join(repoRoot, '.build')}`
+    `Could not locate built ${exe} under ${path.join(repoRoot, 'target')}. Run: cargo build --bin aicleaner-core`
   );
 }
 
@@ -198,7 +196,7 @@ export function seedSandbox(sandboxHome, options = {}) {
 }
 
 /**
- * Starts a real HTTP + SSE bridge backed by the compiled Swift `aicleaner-core` binary
+ * Starts a real HTTP + SSE bridge backed by the compiled Rust `aicleaner-core` binary
  * and serves the E2E frontend from `apps/desktop/dist-e2e`.
  */
 export async function startE2EBridge({ repoRoot, stressFileCount = 0, setupSandbox }) {

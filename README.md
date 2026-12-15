@@ -2,7 +2,7 @@
 
 # AI Cleaner
 
-**The Cleaner for the AI Era** — a cross-platform desktop space checkup, safe cleaner, and uninstaller for **macOS, Windows, and Linux**, built with Tauri 2, Swift 6, and React 19.
+**The Cleaner for the AI Era** — a cross-platform desktop space checkup, safe cleaner, and uninstaller for **macOS, Windows, and Linux**, built with Tauri 2, Rust, and React 19.
 
 One parallel read-only checkup across the four storage hotspots of the AI era: **AI clients & community plugins**, **project sessions & Agent Git worktrees**, **developer toolchain caches (Dev Caches)**, and **Skills & MCP inventory**. Every file cleanup and file-based uninstall moves targets to the OS Trash / Recycle Bin — never permanent deletion.
 
@@ -230,27 +230,25 @@ Dozens of built-in AI clients across macOS, Windows, and Linux, plus official co
 
 ## Architecture & Project Structure
 
-AI Cleaner uses a 3-layer cross-platform desktop stack (see [`docs/adr/0001-cross-platform-architecture.md`](docs/adr/0001-cross-platform-architecture.md)):
+AI Cleaner uses a unified single-process Rust + React desktop stack (see [`docs/adr/0001-cross-platform-architecture.md`](docs/adr/0001-cross-platform-architecture.md)):
 
-1. **Swift 6 Core & Sidecar (`Sources/`)**: Pure domain engine (`AICleanerCore`) + NDJSON **JSON-RPC 2.0** stdio server (`aicleaner-core`) with bundled SQLite (`CSQLite`), single-file Zstandard decoder (`CZstd`), and OS shims (`CPlatformSupport`).
-2. **Tauri 2 Rust Host (`apps/desktop/src-tauri/`)**: Sidecar lifecycle & strict RPC whitelist, localized live-rebuilding native menus, Ed25519-verified plugin registry fetcher & SHA-256 installer (`src/plugins/`), Finder/Explorer reveal, and signed auto-updater.
+1. **Rust Core & JSON-RPC Engine (`crates/`)**: Pure Rust domain engine (`aicleaner-core`) + **JSON-RPC 2.0** server (`aicleaner-rpc`) with bundled SQLite (`rusqlite`), Zstandard decoder (`zstd-safe`), and a thin CLI wrapper (`aicleaner-core`) for E2E & CI verification.
+2. **Tauri 2 Rust Host (`apps/desktop/src-tauri/`)**: Embeds `aicleaner-rpc` in-process (zero separate sidecar binary in production installers), enforces the strict RPC whitelist, manages localized live-rebuilding native menus, Ed25519-verified plugin registry fetching & SHA-256 installation (`src/plugins/`), Finder/Explorer reveal, and signed auto-updates.
 3. **React 19 + TypeScript UI (`apps/desktop/src/`)**: Typed RPC client, `@tanstack/react-virtual` list virtualization, semantic-token theme & motion engine, modular domain stylesheets (`src/styles/app/`), and zero-dependency typed i18n runtime.
 
 ```text
 ai-cleaner/
-├── Package.swift                 # Swift 6 package (AICleanerCore, aicleaner-core)
-├── Sources/
-│   ├── AICleanerCore/            # Scanning, rules, SafetyGuard, TrashCleaner, Uninstall, DevCache, Inventory
-│   ├── AICleanerSidecar/         # JSON-RPC 2.0 stdio server & domain handler extensions
-│   ├── CPlatformSupport/         # Native C/OS platform shims
-│   ├── CSQLite/                  # Bundled SQLite (FTS5, no loadable extensions)
-│   └── CZstd/                    # Vendored single-file Zstandard decoder
-├── Tests/                        # Isolated Swift Core & Sidecar unit/integration tests
+├── Cargo.toml                    # Unified Cargo workspace (core, rpc, sidecar, desktop host)
+├── rust-toolchain.toml           # Pinned Rust toolchain (1.91.1)
+├── crates/
+│   ├── aicleaner-core/           # Scanning, rules, SafetyGuard, TrashCleaner, Uninstall, DevCache, Inventory
+│   ├── aicleaner-rpc/            # In-process & stdio JSON-RPC 2.0 server, wire DTOs & SettingsStore
+│   └── aicleaner-sidecar/        # Thin `aicleaner-core` CLI wrapper for Playwright E2E & CI
 ├── apps/desktop/
 │   ├── src/                      # React 19 + TypeScript UI, hooks, i18n, themes, Vitest tests
-│   ├── src-tauri/                # Tauri 2 Rust host, native menus, plugins/ host bridge, updater
+│   ├── src-tauri/                # Tauri 2 Rust host (embeds aicleaner-rpc in-process), menus, plugins, updater
 │   └── e2e/                      # Playwright E2E tests against real aicleaner-core
-├── clients/                      # built-in Client Pack manifests, i18n, templates & order
+├── clients/                      # Built-in Client Pack manifests, i18n, templates & order
 ├── community-plugins/            # Plugin authoring guide, runnable examples & registry CI template
 ├── protocol/                     # JSON Schemas (rpc-v1, rules-v1, install-rules-v1, client-pack-v1, registry-v1)
 ├── scripts/                      # Rule codegen, validation, packaging & release helpers
@@ -265,32 +263,32 @@ ai-cleaner/
 
 ### Prerequisites
 
-- **macOS**: macOS 14.0 (Sonoma)+, Xcode 16+ (Swift 6+)
+- **Rust**: Install [rustup](https://rustup.rs/). The unified workspace and CI use the toolchain pinned in [`rust-toolchain.toml`](rust-toolchain.toml).
 - **Node.js**: 22 (`apps/desktop/`)
-- **Rust**: Install [rustup](https://rustup.rs/). The desktop host and CI use the toolchain pinned in [`rust-toolchain.toml`](apps/desktop/src-tauri/rust-toolchain.toml).
 - **Python 3**: with `jsonschema==4.23.0` for rule validation and codegen
+- **Platform build tools**: macOS 14+ Xcode CLT / Linux GTK & WebKit2GTK dev libraries / Windows MSVC Build Tools.
 
 ### Common Commands
 
 ```bash
-# 1. Validate built-in client packs and generated Swift/TS artifacts
+# 1. Validate built-in client packs and generated Rust JSON / TS artifacts
 python3 scripts/generate-built-in-rules.py --check
 
-# 2. Run Swift Core & Sidecar tests, then build the sidecar binary
-swift test
-swift build --product aicleaner-core
+# 2. Run Rust Core & RPC tests, then build the CLI binary (for E2E)
+cargo test --locked
+cargo build --locked --bin aicleaner-core
 
-# 3. Frontend typecheck, unit tests (Vitest), and production build
+# 3. Tauri Rust host tests (in-process core + external transport)
+cargo test -p ai-cleaner-desktop --locked
+
+# 4. Frontend typecheck, unit tests (Vitest), and production build
 cd apps/desktop
 npm ci
 npm run typecheck
 npm test
 npm run build
 
-# 4. Tauri Rust host tests
-(cd src-tauri && cargo test --locked)
-
-# 5. Playwright E2E tests against the real aicleaner-core sidecar (from apps/desktop)
+# 5. Playwright E2E tests against real aicleaner-core (from apps/desktop)
 npm run test:e2e
 
 # 6. Launch Tauri desktop dev window (from apps/desktop)
@@ -301,7 +299,7 @@ npm run tauri dev
 
 ```bash
 # Install both macOS targets for the pinned toolchain, then build universal packages
-(cd apps/desktop/src-tauri && rustc --version && rustup target add aarch64-apple-darwin x86_64-apple-darwin)
+rustc --version && rustup target add aarch64-apple-darwin x86_64-apple-darwin
 tag="v$(node -p 'require("./apps/desktop/src-tauri/tauri.conf.json").version')"
 ./scripts/build-tauri-macos-assets.sh --tag "$tag" --local
 open "dist/tauri-local/$tag/AI-Cleaner-$tag-macOS.dmg"

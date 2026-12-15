@@ -30,8 +30,16 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sidecar", type=Path)
     parser.add_argument("--expected-version", help="core build version returned by the bundled executable")
+    parser.add_argument(
+        "--core-stdio",
+        action="store_true",
+        help="pass --core-stdio to run the packaged desktop binary in headless JSON-RPC mode",
+    )
     args = parser.parse_args()
     sidecar = args.sidecar.resolve(strict=True)
+    command = [str(sidecar)]
+    if args.core_stdio:
+        command.append("--core-stdio")
     env = os.environ.copy()
     for key in ("LD_LIBRARY_PATH", "LD_PRELOAD", "DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES"):
         env.pop(key, None)
@@ -44,7 +52,7 @@ def main() -> None:
         env["AI_CLEANER_HOME"] = sandbox
         env.pop("AI_CLEANER_SYSTEM_TMP", None)
         proc = subprocess.Popen(
-            [str(sidecar)],
+            command,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,

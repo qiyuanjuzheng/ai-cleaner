@@ -5,7 +5,10 @@ pub mod sidecar;
 #[cfg(feature = "updater")]
 mod updater;
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
+
+use aicleaner_rpc::ExtensionHandler;
 
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -397,15 +400,31 @@ fn host_platform() -> &'static str {
 }
 
 pub fn run() {
-    run_with_extensions(tauri::Builder::default(), tauri::generate_context!(), &[]);
+    run_with_in_process_extensions(
+        tauri::Builder::default(),
+        tauri::generate_context!(),
+        &[],
+        BTreeMap::new(),
+    );
 }
 
 /// Boots the shared host with a distribution's Tauri context and exact `pro.*` RPC names.
 /// Add distribution-specific behavior through builder plugins. The host owns setup and IPC handlers.
 pub fn run_with_extensions(
     builder: tauri::Builder<tauri::Wry>,
+    context: tauri::Context<tauri::Wry>,
+    extension_methods: &'static [&'static str],
+) {
+    run_with_in_process_extensions(builder, context, extension_methods, BTreeMap::new());
+}
+
+/// Boots the shared host with in-process `pro.*` RPC handlers mounted directly onto the embedded
+/// `aicleaner-rpc` server alongside optional method whitelist names.
+pub fn run_with_in_process_extensions(
+    builder: tauri::Builder<tauri::Wry>,
     mut context: tauri::Context<tauri::Wry>,
     extension_methods: &'static [&'static str],
+    extension_handlers: BTreeMap<String, ExtensionHandler>,
 ) {
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         let _ = rustls::crypto::ring::default_provider().install_default();
@@ -415,7 +434,11 @@ pub fn run_with_extensions(
         cfg!(target_os = "macos"),
     );
 
-    let sidecar = Arc::new(SidecarManager::new(None).with_extension_methods(extension_methods));
+    let sidecar = Arc::new(
+        SidecarManager::new(None)
+            .with_extension_methods(extension_methods)
+            .with_extension_handlers(extension_handlers),
+    );
     let sidecar_for_exit = Arc::clone(&sidecar);
 
     #[cfg(desktop)]

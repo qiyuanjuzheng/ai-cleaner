@@ -90,27 +90,12 @@ verify_universal_arch() {
   lipo "$1" -verify_arch x86_64
 }
 
-cd "$ROOT_DIR"
-AI_CLEANER_CORE_VERSION="$VERSION" cargo build --release --locked --bin aicleaner-core --target aarch64-apple-darwin
-AI_CLEANER_CORE_VERSION="$VERSION" cargo build --release --locked --bin aicleaner-core --target x86_64-apple-darwin
-ARM64_BIN="$ROOT_DIR/target/aarch64-apple-darwin/release/aicleaner-core"
-X64_BIN="$ROOT_DIR/target/x86_64-apple-darwin/release/aicleaner-core"
-BINARIES="$DESKTOP_DIR/src-tauri/binaries"
-mkdir -p "$BINARIES"
-lipo -create "$ARM64_BIN" "$X64_BIN" -output "$BINARIES/aicleaner-core-universal-apple-darwin"
-verify_universal_arch "$BINARIES/aicleaner-core-universal-apple-darwin"
-install -m 755 "$ARM64_BIN" "$BINARIES/aicleaner-core-aarch64-apple-darwin"
-install -m 755 "$X64_BIN" "$BINARIES/aicleaner-core-x86_64-apple-darwin"
-chmod +x \
-  "$BINARIES/aicleaner-core-universal-apple-darwin" \
-  "$BINARIES/aicleaner-core-aarch64-apple-darwin" \
-  "$BINARIES/aicleaner-core-x86_64-apple-darwin"
-
+export AI_CLEANER_CORE_VERSION="$VERSION"
 export AI_CLEANER_UI_VERSION="$VERSION"
-export CARGO_TARGET_DIR="$DESKTOP_DIR/src-tauri/target"
+export CARGO_TARGET_DIR="$ROOT_DIR/target"
 cd "$DESKTOP_DIR"
 npm run tauri build -- --ci --target universal-apple-darwin --bundles app,dmg \
-  --config "$DESKTOP_DIR/src-tauri/tauri.release.conf.json" --config "$STAGING/bundle.json" -- --locked
+  --config "$STAGING/bundle.json" -- --locked
 
 BUNDLE="$CARGO_TARGET_DIR/universal-apple-darwin/release/bundle"
 APP="$BUNDLE/macos/$APP_NAME.app"
@@ -124,11 +109,15 @@ BUNDLE_VERSION="${VERSION%%-dev.*}"
 test "$(plist_value CFBundleVersion)" = "$BUNDLE_VERSION"
 test "$(plist_value CFBundleShortVersionString)" = "$VERSION"
 test "$(plist_value LSMinimumSystemVersion)" = "14.0"
-verify_universal_arch "$APP/Contents/MacOS/$(plist_value CFBundleExecutable)"
-verify_universal_arch "$APP/Contents/MacOS/aicleaner-core"
+APP_BIN="$APP/Contents/MacOS/$(plist_value CFBundleExecutable)"
+verify_universal_arch "$APP_BIN"
+if [[ -e "$APP/Contents/MacOS/aicleaner-core" ]]; then
+  echo "错误: 单进程安装包不应再包含独立 aicleaner-core sidecar" >&2
+  exit 1
+fi
 codesign --verify --deep --strict "$APP"
 python3 "$ROOT_DIR/scripts/smoke-packaged-sidecar.py" \
-  "$APP/Contents/MacOS/aicleaner-core" --expected-version "$VERSION"
+  "$APP_BIN" --core-stdio --expected-version "$VERSION"
 if [[ -n "${APPLE_CERTIFICATE:-}" ]]; then
   codesign -dv "$APP" 2>&1 | grep -q "Authority=Developer ID Application" || {
     echo "错误: 应用未使用 Developer ID 证书签名" >&2

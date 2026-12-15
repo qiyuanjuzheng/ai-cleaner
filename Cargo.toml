@@ -4,12 +4,15 @@ members = [
     "crates/aicleaner-core",
     "crates/aicleaner-rpc",
     "crates/aicleaner-sidecar",
-]
-# Keep the Tauri desktop host and xplat probe isolated with their own Cargo.lock
-# during Phases 0-5 so existing desktop CI and packaging workflows stay untouched.
-exclude = [
     "apps/desktop/src-tauri",
-    "scripts/xplat-probe/tauri-shell/src-tauri",
+]
+# `cargo test` at repo root runs the pure Rust core/RPC/sidecar crates without requiring
+# Linux GTK/WebKit2GTK system libraries; run `cargo test -p ai-cleaner-desktop` (or inside
+# `apps/desktop/src-tauri`) to test the Tauri desktop host.
+default-members = [
+    "crates/aicleaner-core",
+    "crates/aicleaner-rpc",
+    "crates/aicleaner-sidecar",
 ]
 
 [workspace.package]

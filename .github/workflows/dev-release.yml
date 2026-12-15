@@ -21,9 +21,6 @@ on:
       - Cargo.lock
       - rust-toolchain.toml
       - crates/**
-      - Package.swift
-      - Sources/**
-      - Tests/**
       - clients/**
       - .github/workflows/dev-release.yml
       - .github/workflows/tauri-packaging.yml

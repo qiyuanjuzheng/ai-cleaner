@@ -10,7 +10,7 @@ const inventorySchemaPath = path.join(repoRoot, 'protocol/inventory-v1.schema.js
 const inventoryCleanupSchemaPath = path.join(repoRoot, 'protocol/inventory-cleanup-v1.schema.json');
 const fixturesPath = path.join(repoRoot, 'protocol/fixtures/rpc-v1-samples.json');
 const rustSidecarPath = path.join(repoRoot, 'apps/desktop/src-tauri/src/sidecar.rs');
-const swiftSidecarPath = path.join(repoRoot, 'Sources/AICleanerSidecar/SidecarServer.swift');
+const rustRpcServerPath = path.join(repoRoot, 'crates/aicleaner-rpc/src/lib.rs');
 const frontendClientPath = path.join(repoRoot, 'apps/desktop/src/rpc/client.ts');
 
 describe('RPC v1 schema and cross-language contract conformance', () => {
@@ -213,18 +213,18 @@ describe('RPC v1 schema and cross-language contract conformance', () => {
     expect(rustMethods).toContain('devCache.resolvePath');
   });
 
-  it('keeps public Swift dispatch and frontend method names aligned with the schema', () => {
+  it('keeps public Rust RPC dispatch and frontend method names aligned with the schema', () => {
     const schemaMethods: string[] = [...schema.$defs.method.enum].sort();
-    const swift = fs.readFileSync(swiftSidecarPath, 'utf8');
-    const routeStart = swift.indexOf('private func route(');
+    const rpcSource = fs.readFileSync(rustRpcServerPath, 'utf8');
+    const routeStart = rpcSource.indexOf('fn route(');
     expect(routeStart).toBeGreaterThanOrEqual(0);
-    const bodyOpen = swift.indexOf('{', routeStart);
+    const bodyOpen = rpcSource.indexOf('{', routeStart);
     expect(bodyOpen).toBeGreaterThan(routeStart);
     let depth = 0;
     let routeEnd = -1;
-    for (let i = bodyOpen; i < swift.length; i += 1) {
-      if (swift[i] === '{') depth += 1;
-      else if (swift[i] === '}') {
+    for (let i = bodyOpen; i < rpcSource.length; i += 1) {
+      if (rpcSource[i] === '{') depth += 1;
+      else if (rpcSource[i] === '}') {
         depth -= 1;
         if (depth === 0) {
           routeEnd = i + 1;
@@ -233,9 +233,12 @@ describe('RPC v1 schema and cross-language contract conformance', () => {
       }
     }
     expect(routeEnd).toBeGreaterThan(bodyOpen);
-    const route = swift.slice(routeStart, routeEnd);
-    const swiftMethods = Array.from(route.matchAll(/(?:case|if method ==) "([a-zA-Z]+\.[a-zA-Z]+)"/g), (m) => m[1]);
-    expect(swiftMethods.sort()).toEqual(schemaMethods);
+    const route = rpcSource.slice(routeStart, routeEnd);
+    const rustRpcMethods = Array.from(
+      route.matchAll(/(?:if method ==\s*"([a-zA-Z]+\.[a-zA-Z]+)"|"([a-zA-Z]+\.[a-zA-Z]+)"\s*=>)/g),
+      (m) => m[1] ?? m[2],
+    );
+    expect(rustRpcMethods.sort()).toEqual(schemaMethods);
 
     const frontend = fs.readFileSync(frontendClientPath, 'utf8');
     const frontendMethods = Array.from(

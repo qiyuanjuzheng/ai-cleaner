@@ -82,7 +82,7 @@ test.beforeEach(async ({ page }) => {
   await dismissSeasonalInvitation(page);
 });
 
-test.describe('Client Plugins E2E (Real Swift aicleaner-core sidecar)', () => {
+test.describe('Client Plugins E2E (Real Rust aicleaner-core)', () => {
   test('loads sample-ai-client plugin, scans its cache, previews trash safely, and disables it cleanly', async ({
     page,
   }) => {

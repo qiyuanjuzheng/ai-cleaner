@@ -12,7 +12,7 @@ const desktopRoot = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(desktopRoot, '../..');
 
 /**
- * Build the Project Space row test id the same way the Swift side does
+ * Build the Project Space row test id the same way the Rust core does
  * (`ProjectSpaceIndex` → `PlatformPath.normalize` → `git:<path>`): Windows
  * drive letters are upper-cased and separators become `/`, POSIX paths are
  * kept as-is. Node's `path.join` yields `C:\...` on Windows, which never
@@ -59,7 +59,7 @@ test.beforeEach(async ({ page }) => {
   await dismissSeasonalInvitation(page);
 });
 
-test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () => {
+test.describe('AI Cleaner Desktop E2E (Real Rust aicleaner-core)', () => {
   test('project group reflects actual selection and indents session rows at minimum width', async ({ page }, testInfo) => {
     const slug = 'project-with-a-long-name-to-check-title-truncation-at-the-minimum-window-width';
     const groupName = `2026-01-15 · ${slug}`;
@@ -868,7 +868,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await expect(page.getByTestId('dashboard-title')).toHaveText('Space Overview');
       await expect(page.getByTestId('toolbar-language')).toContainText('EN');
 
-      // Reload and confirm English persists through the real Swift sidecar settings.json.
+      // Reload and confirm English persists through the real Rust core settings.json.
       await page.reload();
       await expect(page.getByTestId('scan-ready-hero')).toBeVisible();
       await expect(html).toHaveAttribute('lang', 'en');

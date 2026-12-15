@@ -2,7 +2,7 @@
 
 # AI Cleaner
 
-**AI 时代的清理工具** —— 面向 **macOS、Windows 与 Linux** 的跨平台空间体检、安全清理与分级卸载工具，基于 Tauri 2、Swift 6 与 React 19 构建。
+**AI 时代的清理工具** —— 面向 **macOS、Windows 与 Linux** 的跨平台空间体检、安全清理与分级卸载工具，基于 Tauri 2、Rust 与 React 19 构建。
 
 一次只读并行空间体检，覆盖 AI 时代的四大磁盘增长热点：**主流 AI 客户端与社区插件**、**项目空间与 Agent Git Worktrees**、**开发者工具链缓存（Dev Caches）** 以及 **Skills & MCP 生态资产**。所有文件清理与基于文件的卸载操作均统一移入系统废纸篓 / 回收站，绝不执行永久删除。
 
@@ -230,25 +230,23 @@
 
 ## 技术架构与项目结构
 
-AI Cleaner 采用三层跨平台桌面架构（详见 [`docs/adr/0001-cross-platform-architecture.md`](docs/adr/0001-cross-platform-architecture.md)）：
+AI Cleaner 采用统一单进程 Rust + React 跨平台桌面架构（详见 [`docs/adr/0001-cross-platform-architecture.md`](docs/adr/0001-cross-platform-architecture.md)）：
 
-1. **Swift 6 Core 与 Sidecar（`Sources/`）**：纯领域扫描与安全引擎（`AICleanerCore`）+ 基于 `stdin`/`stdout` 的 NDJSON **JSON-RPC 2.0** 服务（`aicleaner-core`），内置 `CSQLite`、官方单文件 Zstandard 解码器 `CZstd` 与平台底层垫片 `CPlatformSupport`。
-2. **Tauri 2 Rust 宿主（`apps/desktop/src-tauri/`）**：管理 sidecar 生命周期与严格 RPC 方法白名单、原生多语言菜单实时重建、Ed25519 验签的社区插件市场拉取与 SHA-256 安装器（`src/plugins/`）、文件定位以及签名自动更新。
+1. **Rust Core 与 JSON-RPC 引擎（`crates/`）**：纯 Rust 领域扫描与安全引擎（`aicleaner-core`）+ **JSON-RPC 2.0** 服务（`aicleaner-rpc`），内置 `rusqlite`（bundled SQLite）与 `zstd-safe`（Zstandard 解码），并提供精简 CLI 入口（`aicleaner-core`）用于 Playwright E2E 与 CI 验证。
+2. **Tauri 2 Rust 宿主（`apps/desktop/src-tauri/`）**：将 `aicleaner-rpc` 直接**进程内嵌**（正式安装包零独立 sidecar 进程），负责严格 RPC 方法白名单、原生多语言菜单实时重建、Ed25519 验签的社区插件市场拉取与 SHA-256 安装器（`src/plugins/`）、文件定位以及签名自动更新。
 3. **React 19 + TypeScript 桌面界面（`apps/desktop/src/`）**：强类型 RPC 客户端、`@tanstack/react-virtual` 列表虚拟化、语义令牌主题与动效引擎、按域拆分样式表（`src/styles/app/`），以及零依赖三语多语言运行时。
 
 ```text
 ai-cleaner/
-├── Package.swift                 # Swift 6 包与 sidecar 构建目标
-├── Sources/
-│   ├── AICleanerCore/            # 扫描、规则、SafetyGuard、TrashCleaner、卸载、DevCache、Inventory
-│   ├── AICleanerSidecar/         # aicleaner-core JSON-RPC 2.0 服务与按域 Handler 扩展
-│   ├── CPlatformSupport/         # 原生 OS 平台系统调用封装
-│   ├── CSQLite/                  # 随包构建的 SQLite（启用 FTS5、禁用可加载扩展）
-│   └── CZstd/                    # 随包构建的官方单文件 Zstandard 解码器
-├── Tests/                        # Swift Core 与 sidecar 的隔离单测/集成测试
+├── Cargo.toml                    # 统一 Cargo Workspace（core、rpc、sidecar、desktop 宿主）
+├── rust-toolchain.toml           # 锁定的 Rust 工具链（1.91.1）
+├── crates/
+│   ├── aicleaner-core/           # 扫描、规则、SafetyGuard、TrashCleaner、卸载、DevCache、Inventory
+│   ├── aicleaner-rpc/            # 进程内与 stdio JSON-RPC 2.0 服务、DTO 序列化与 SettingsStore
+│   └── aicleaner-sidecar/        # 精简 `aicleaner-core` CLI 入口（用于 E2E / CI）
 ├── apps/desktop/
 │   ├── src/                      # React 19 + TypeScript UI、hooks、i18n、主题系统与 Vitest 测试
-│   ├── src-tauri/                # Tauri 2 Rust 宿主、原生菜单、plugins/ 宿主桥接与自动更新
+│   ├── src-tauri/                # Tauri 2 Rust 宿主（进程内嵌 aicleaner-rpc）、原生菜单、插件与自动更新
 │   └── e2e/                      # 基于真实 aicleaner-core 的 Playwright 端到端测试
 ├── clients/                      # 内置客户端 Client Pack 规则包、翻译与共享模板
 ├── community-plugins/            # 社区插件编写指南、示例插件与市场发布 CI 模板
@@ -265,10 +263,10 @@ ai-cleaner/
 
 ### 环境要求
 
-- **macOS**：macOS 14.0（Sonoma）+，Xcode 16+（Swift 6+）
+- **Rust**：安装 [rustup](https://rustup.rs/)。统一 Workspace 与 CI 使用根目录 [`rust-toolchain.toml`](rust-toolchain.toml) 锁定的工具链。
 - **Node.js**：22（`apps/desktop/`）
-- **Rust**：安装 [rustup](https://rustup.rs/)。桌面端宿主与 CI 使用 [`rust-toolchain.toml`](apps/desktop/src-tauri/rust-toolchain.toml) 锁定的工具链。
 - **Python 3**：需安装 `jsonschema==4.23.0` 用于规则 Schema 校验与代码生成
+- **各平台原生依赖**：macOS 14+ Xcode CLT / Linux GTK 与 WebKit2GTK 开发包 / Windows MSVC Build Tools。
 
 ### 常用开发与验证命令
 
@@ -276,21 +274,21 @@ ai-cleaner/
 # 1. 校验内置客户端规则包与生成物一致性
 python3 scripts/generate-built-in-rules.py --check
 
-# 2. 运行 Swift Core 与 sidecar 测试，并构建 sidecar 可执行文件
-swift test
-swift build --product aicleaner-core
+# 2. 运行 Rust Core 与 RPC 测试，并构建 CLI 可执行文件（用于 E2E）
+cargo test --locked
+cargo build --locked --bin aicleaner-core
 
-# 3. 桌面端前端类型检查、单元测试（Vitest）与生产构建
+# 3. Tauri Rust 宿主单元测试（同时覆盖进程内核心与外部传输）
+cargo test -p ai-cleaner-desktop --locked
+
+# 4. 桌面端前端类型检查、单元测试（Vitest）与生产构建
 cd apps/desktop
 npm ci
 npm run typecheck
 npm test
 npm run build
 
-# 4. Tauri Rust 宿主单元测试
-(cd src-tauri && cargo test --locked)
-
-# 5. 基于真实 sidecar 的 Playwright E2E 测试（在 apps/desktop 目录运行）
+# 5. 基于真实 aicleaner-core 的 Playwright E2E 测试（在 apps/desktop 目录运行）
 npm run test:e2e
 
 # 6. 启动 Tauri 桌面开发窗口（在 apps/desktop 目录运行）
@@ -301,7 +299,7 @@ npm run tauri dev
 
 ```bash
 # 为锁定的工具链安装两个 macOS 目标，然后构建通用安装包
-(cd apps/desktop/src-tauri && rustc --version && rustup target add aarch64-apple-darwin x86_64-apple-darwin)
+rustc --version && rustup target add aarch64-apple-darwin x86_64-apple-darwin
 tag="v$(node -p 'require("./apps/desktop/src-tauri/tauri.conf.json").version')"
 ./scripts/build-tauri-macos-assets.sh --tag "$tag" --local
 open "dist/tauri-local/$tag/AI-Cleaner-$tag-macOS.dmg"

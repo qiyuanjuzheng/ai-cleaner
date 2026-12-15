@@ -11,6 +11,4 @@ name = "aicleaner-core"
 path = "src/main.rs"
 
 [dependencies]
-aicleaner-core = { workspace = true }
 aicleaner-rpc = { workspace = true }
-serde_json = { workspace = true }

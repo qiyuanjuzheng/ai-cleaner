@@ -427,16 +427,6 @@
   flex: 0 1 240px;
 }
 
-.project-space-search-clear {
-  border: none;
-  background: transparent;
-  padding: 0;
-  color: var(--text-tertiary);
-  display: inline-flex;
-  align-items: center;
-  cursor: pointer;
-}
-
 .project-space-ranked-list {
   display: flex;
   flex-direction: column;

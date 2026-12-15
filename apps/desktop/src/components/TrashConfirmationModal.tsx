@@ -413,20 +413,8 @@ export function TrashConfirmationModal({
         {preview.hasNotRecommended && (
           <button
             type="button"
+            className={`risk-ack-btn${acknowledgedRisk ? ' is-acknowledged' : ''}`}
             onClick={() => setAcknowledgedRisk((v) => !v)}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 9,
-              padding: '10px 12px',
-              borderRadius: 10,
-              border: `1px solid ${
-                acknowledgedRisk ? 'color-mix(in srgb, var(--fill-risk) 55%, transparent)' : 'var(--border-rim)'
-              }`,
-              background: acknowledgedRisk ? 'var(--surface-selected-risk)' : 'var(--surface-muted)',
-              color: 'var(--text-primary)',
-              textAlign: 'left',
-            }}
             data-testid="risk-ack-checkbox"
           >
             <span

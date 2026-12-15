@@ -727,6 +727,21 @@
   color: var(--text-tertiary);
 }
 
+.search-box-clear {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--text-tertiary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.search-box-clear:hover {
+  color: var(--text-primary);
+}
+
 .search-input {
   height: 32px;
   padding: 0 10px;

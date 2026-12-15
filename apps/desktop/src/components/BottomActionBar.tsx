@@ -123,14 +123,7 @@ export function BottomActionBar({
                 </span>
                 <button
                   type="button"
-                  style={{
-                    border: 'none',
-                    background: 'transparent',
-                    color: 'var(--text-link)',
-                    fontWeight: 600,
-                    fontSize: 12,
-                    padding: 0,
-                  }}
+                  className="dock-link-btn"
                   onClick={() => {
                     onDismissResult();
                     onOpenHistory();
@@ -287,13 +280,7 @@ export function BottomActionBar({
 
             <button
               type="button"
-              style={{
-                border: 'none',
-                background: 'transparent',
-                color: 'var(--text-secondary)',
-                fontSize: 12.5,
-                padding: '4px 6px',
-              }}
+              className="dock-clear-btn"
               disabled={isCleaning}
               onClick={onClearSelection}
               data-testid="clear-selection-btn"

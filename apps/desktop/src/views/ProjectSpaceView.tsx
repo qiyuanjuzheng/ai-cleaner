@@ -10,13 +10,14 @@ import {
   HelpCircle,
   Lock,
   LockOpen,
-  Search,
   ShieldAlert,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { ClientLogo } from '../components/ClientLogo';
+import { ProjectSpaceCapacityCard } from '../components/ProjectSpaceCapacityCard';
+import { SearchBox } from '../components/SearchBox';
 import { useI18n } from '../i18n';
 import { localizeClientName as localizeClientNameWithT, localizeItem } from '../i18n/dtoLocalizers';
 import {
@@ -675,70 +676,12 @@ export function ProjectSpaceView({
       ) : (
         <div className="page-scroll project-space-body" data-testid="project-space-list">
           {/* Global Space Capacity Strip */}
-          {capacitySegments.length > 0 && (
-            <section className="project-space-capacity-card" aria-label={t('projectSpace.capacity.title')}>
-              <div className="project-space-capacity-head">
-                <div className="project-space-capacity-primary">
-                  <span className="project-space-capacity-total mono-num">
-                    {formatBytes(globalStats.identifiedBytes)}
-                  </span>
-                  <span className="project-space-capacity-label">{t('projectSpace.identifiedLabel')}</span>
-                </div>
-
-                <div className="project-space-capacity-metrics">
-                  {globalStats.recommendedBytes > 0 && (
-                    <span className="project-space-metric-pill recommended mono-num">
-                      {t('projectSpace.recommendedLabel')} {formatBytes(globalStats.recommendedBytes)}
-                    </span>
-                  )}
-                  {globalStats.gitRepoCount > 0 && (
-                    <span className="project-space-metric-pill mono-num">
-                      {t('projectSpace.capacity.gitRepos', { count: globalStats.gitRepoCount })}
-                    </span>
-                  )}
-                  {globalStats.totalWorktrees > 0 && (
-                    <span className="project-space-metric-pill mono-num">
-                      {t('projectSpace.capacity.worktrees', { count: globalStats.totalWorktrees })}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="project-space-capacity-bar" role="presentation">
-                {capacitySegments.map((seg) => (
-                  <button
-                    key={seg.key}
-                    type="button"
-                    className="project-space-capacity-seg"
-                    disabled={!seg.projectId}
-                    onClick={() => seg.projectId && handleJumpToProject(seg.projectId)}
-                    style={{
-                      width: `${Math.max(seg.pct, 1.5)}%`,
-                      background: seg.color,
-                    }}
-                    title={`${seg.label} · ${formatBytes(seg.bytes)}`}
-                    aria-label={`${seg.label} ${formatBytes(seg.bytes)}`}
-                  />
-                ))}
-              </div>
-
-              <div className="project-space-capacity-legend">
-                {capacitySegments.map((seg) => (
-                  <button
-                    key={seg.key}
-                    type="button"
-                    className={`project-space-legend-item ${seg.projectId === selectedProjectId ? 'active' : ''}`}
-                    disabled={!seg.projectId}
-                    onClick={() => seg.projectId && handleJumpToProject(seg.projectId)}
-                  >
-                    <span className="project-space-legend-dot" style={{ background: seg.color }} aria-hidden="true" />
-                    <span className="project-space-legend-name">{seg.label}</span>
-                    <span className="project-space-legend-bytes mono-num">{formatBytes(seg.bytes)}</span>
-                  </button>
-                ))}
-              </div>
-            </section>
-          )}
+          <ProjectSpaceCapacityCard
+            stats={globalStats}
+            segments={capacitySegments}
+            selectedProjectId={selectedProjectId}
+            onJumpToProject={handleJumpToProject}
+          />
 
           {/* Filter & Search Toolbar */}
           <div className="project-space-toolbar">
@@ -858,27 +801,15 @@ export function ProjectSpaceView({
                 </div>
               )}
 
-              <div className="search-box project-space-search">
-                <Search size={13} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} aria-hidden="true" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={t('projectSpace.searchPlaceholder')}
-                  aria-label={t('projectSpace.searchPlaceholder')}
-                  data-testid="project-space-search-input"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    className="project-space-search-clear"
-                    onClick={() => setSearchQuery('')}
-                    aria-label={t('items.clearSearchAria')}
-                  >
-                    <X size={13} />
-                  </button>
-                )}
-              </div>
+              <SearchBox
+                value={searchQuery}
+                onChange={setSearchQuery}
+                placeholder={t('projectSpace.searchPlaceholder')}
+                ariaLabel={t('projectSpace.searchPlaceholder')}
+                clearAriaLabel={t('items.clearSearchAria')}
+                className="project-space-search"
+                inputTestId="project-space-search-input"
+              />
             </div>
           </div>
 

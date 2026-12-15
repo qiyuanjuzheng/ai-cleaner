@@ -19,7 +19,8 @@ use crate::storage::{
     ExcludedItemMatcher, ExcludedItemStore, ProjectProtectionStore, RepoRootStore,
 };
 use crate::uninstall::{
-    RunningProcessListing, RunningProcessMatcher, SystemRunningProcessLister,
+    PackageManagerKind, PackageManagerRunner, RunningProcessListing, RunningProcessMatcher,
+    SystemRunningProcessLister,
 };
 use crate::utilities::{generate_uuid_v4, CoreTextCompare};
 
@@ -303,11 +304,8 @@ impl DevCacheScanner {
         // 3. Probe trusted CLI executable for cliPrune tools.
         let resolved_executable = if candidate.action_kind == DevCacheActionKind::CliPrune {
             candidate.executable_name.as_deref().and_then(|name| {
-                Self::resolve_trusted_executable(
-                    name,
-                    self.platform.as_ref(),
-                    Some(search_directories),
-                )
+                Self::resolve_trusted_command(name, &self.platform, Some(search_directories))
+                    .map(|(exec, _)| exec)
             })
         } else {
             None
@@ -556,20 +554,75 @@ impl DevCacheScanner {
         let mut directories = Vec::new();
 
         if platform.platform() == PlatformKind::Windows {
+            let mut seen: HashSet<String> = HashSet::new();
+            let mut append_unique = |path: PathBuf| {
+                let key = PlatformPath::comparison_key(&PlatformPath::normalize_path(&path), true);
+                if seen.insert(key) {
+                    directories.push(path);
+                }
+            };
             if let Some(pnpm_home) = platform.environment_variable("PNPM_HOME") {
                 if Self::is_safe_raw_env_path(&pnpm_home) {
-                    directories.push(PathBuf::from(pnpm_home));
+                    append_unique(PathBuf::from(pnpm_home));
                 }
             }
-            if let Some(local_app_data) = platform.environment_variable("LOCALAPPDATA") {
-                if Self::is_safe_raw_env_path(&local_app_data) {
-                    directories.push(PathBuf::from(local_app_data).join("pnpm"));
-                }
-            } else if let Some(resolved) = platform.resolve(PathPlaceholder::LocalAppData) {
-                directories.push(resolved.join("pnpm"));
+            let local_app_data = platform
+                .environment_variable("LOCALAPPDATA")
+                .filter(|v| Self::is_safe_raw_env_path(v))
+                .map(PathBuf::from)
+                .or_else(|| platform.resolve(PathPlaceholder::LocalAppData));
+            if let Some(ref lad) = local_app_data {
+                append_unique(lad.join("pnpm"));
+                append_unique(lad.join("Programs").join("nodejs"));
+                append_unique(lad.join("Microsoft").join("WinGet").join("Links"));
             }
-            for rel in [".cargo/bin", ".local/bin", ".volta/bin", ".bun/bin"] {
-                directories.push(home.join(rel));
+            if let Some(pf) = platform.environment_variable("ProgramFiles") {
+                if Self::is_safe_raw_env_path(&pf) {
+                    append_unique(PathBuf::from(pf).join("nodejs"));
+                }
+            } else {
+                append_unique(PathBuf::from(r"C:\Program Files\nodejs"));
+            }
+            if let Some(nvm_symlink) = platform.environment_variable("NVM_SYMLINK") {
+                if Self::is_safe_raw_env_path(&nvm_symlink) {
+                    append_unique(PathBuf::from(nvm_symlink));
+                }
+            }
+            let app_data = platform
+                .environment_variable("APPDATA")
+                .filter(|v| Self::is_safe_raw_env_path(v))
+                .map(PathBuf::from)
+                .or_else(|| platform.resolve(PathPlaceholder::AppData));
+            if let Some(ref ad) = app_data {
+                append_unique(ad.join("npm"));
+            }
+            for rel in [
+                ".cargo/bin",
+                ".local/bin",
+                ".volta/bin",
+                ".bun/bin",
+                "scoop/shims",
+            ] {
+                append_unique(home.join(rel));
+            }
+            append_unique(PathBuf::from(r"C:\ProgramData\chocolatey\bin"));
+            for python_base in [
+                local_app_data.as_ref().map(|d| d.join("Programs").join("Python")),
+                app_data.as_ref().map(|d| d.join("Python")),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                if let Ok(mut versions) = platform.contents_of_directory(&python_base) {
+                    versions.sort_by(|a, b| {
+                        let la = PlatformPath::last_path_component(&PlatformPath::normalize_path(a));
+                        let lb = PlatformPath::last_path_component(&PlatformPath::normalize_path(b));
+                        CoreTextCompare::natural_cmp(&lb, &la)
+                    });
+                    for ver in versions {
+                        append_unique(ver.join("Scripts"));
+                    }
+                }
             }
             return directories;
         }
@@ -617,6 +670,24 @@ impl DevCacheScanner {
         }
 
         directories
+    }
+
+    pub fn resolve_trusted_command(
+        name: &str,
+        platform: &Arc<dyn PlatformAdapter>,
+        search_directories: Option<&[PathBuf]>,
+    ) -> Option<(PathBuf, Vec<String>)> {
+        if let Some(exec) =
+            Self::resolve_trusted_executable(name, platform.as_ref(), search_directories)
+        {
+            return Some((exec, Vec::new()));
+        }
+        if platform.platform() == PlatformKind::Windows && name == "pnpm" {
+            let dirs = Self::trusted_search_directories(platform.as_ref(), search_directories);
+            let runner = PackageManagerRunner::new(Arc::clone(platform), None, Some(dirs));
+            return runner.resolve_command(PackageManagerKind::Pnpm);
+        }
+        None
     }
 
     pub fn resolve_trusted_executable(

@@ -196,7 +196,26 @@ export function UninstallDialog({
       (executionResult.result.trashed.length > 0 ||
         executionResult.result.packageOutcomes.some((o) => o.success))
   );
-  const localizedWarnings = plan ? localizeUninstallWarnings(plan, translator) : [];
+  const wasNativeCancelled = Boolean(
+    executionResult &&
+      !didUninstall &&
+      executionResult.result.packageOutcomes.some(
+        (o) => !o.success && o.messageDetail?.key === 'core.uninstall.nativeUninstallerCancelled'
+      )
+  );
+  const resultIsSuccess = Boolean(
+    executionResult && didUninstall && !executionResult.result.hasFailures
+  );
+  const headerTitle = !executionResult
+    ? t('uninstall.title', { client: displayClientName })
+    : !didUninstall
+      ? t(wasNativeCancelled ? 'uninstall.titleCancelled' : 'uninstall.titleFailed', {
+          client: displayClientName,
+        })
+      : executionResult.result.hasFailures
+        ? t('uninstall.titlePartial', { client: displayClientName })
+        : t('uninstall.titleDone', { client: displayClientName });
+  const localizedWarnings = plan ? localizeUninstallWarnings(plan, translator, platform) : [];
 
   return (
     <div
@@ -219,10 +238,16 @@ export function UninstallDialog({
               height: 46,
               borderRadius: '50%',
               background: executionResult
-                ? 'var(--surface-selected-recommended)'
+                ? resultIsSuccess
+                  ? 'var(--surface-selected-recommended)'
+                  : 'var(--surface-selected-review)'
                 : 'color-mix(in srgb, var(--fill-risk) 16%, transparent)',
               border: executionResult ? '1px solid var(--border-rim)' : '1px solid var(--danger-glow)',
-              color: executionResult ? RECOMMENDATION_TEXT.recommended : 'var(--text-risk)',
+              color: executionResult
+                ? resultIsSuccess
+                  ? RECOMMENDATION_TEXT.recommended
+                  : RECOMMENDATION_TEXT.reviewSuggested
+                : 'var(--text-risk)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -230,10 +255,10 @@ export function UninstallDialog({
             }}
           >
             {executionResult ? (
-              executionResult.result.hasFailures ? (
-                <AlertTriangle size={20} />
-              ) : (
+              resultIsSuccess ? (
                 <CheckCircle2 size={20} />
+              ) : (
+                <AlertTriangle size={20} />
               )
             ) : (
               <Trash2 size={20} />
@@ -242,30 +267,34 @@ export function UninstallDialog({
 
           <div style={{ flex: 1, minWidth: 0 }}>
             <h3 style={{ margin: '0 0 3px', fontSize: 17, fontWeight: 700 }}>
-              {executionResult
-                ? t('uninstall.titleDone', { client: displayClientName })
-                : t('uninstall.title', { client: displayClientName })}
+              {headerTitle}
             </h3>
             <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
               {executionResult ? (
-                <>
-                  {t('uninstall.resultTrashedPrefix', { trash })}{' '}
-                  <strong className="mono-num">{executionResult.result.trashed.length}</strong>{' '}
-                  {t('uninstall.resultTrashedMid', { count: executionResult.result.trashed.length })}{' '}
-                  <strong className="mono-num" style={{ color: RECOMMENDATION_TEXT.recommended }}>
-                    {formatBytes(executionResult.result.freedBytes)}
-                  </strong>
-                  {executionResult.result.packageOutcomes.length > 0 && (
-                    <>
-                      {' · '}
-                      {t('uninstall.resultPkgStep')}{' '}
-                      <strong className="mono-num">
-                        {executionResult.result.packageOutcomes.filter((o) => o.success).length}/
-                        {executionResult.result.packageOutcomes.length}
-                      </strong>
-                    </>
-                  )}
-                </>
+                !didUninstall ? (
+                  <span>{t('uninstall.resultNothingRemoved')}</span>
+                ) : (
+                  <>
+                    {t('uninstall.resultTrashedPrefix', { trash })}{' '}
+                    <strong className="mono-num">{executionResult.result.trashed.length}</strong>{' '}
+                    {t('uninstall.resultTrashedMid', { count: executionResult.result.trashed.length })}{' '}
+                    <strong className="mono-num" style={{ color: RECOMMENDATION_TEXT.recommended }}>
+                      {formatBytes(executionResult.result.freedBytes)}
+                    </strong>
+                    {executionResult.result.packageOutcomes.length > 0 && (
+                      <>
+                        {' · '}
+                        {executionResult.result.packageOutcomes.some((o) => o.entry.isNativeUninstaller)
+                          ? t('uninstall.resultNativeStep')
+                          : t('uninstall.resultPkgStep')}{' '}
+                        <strong className="mono-num">
+                          {executionResult.result.packageOutcomes.filter((o) => o.success).length}/
+                          {executionResult.result.packageOutcomes.length}
+                        </strong>
+                      </>
+                    )}
+                  </>
+                )
               ) : loadingPreview ? (
                 <span>{t('uninstall.checkingStatus')}</span>
               ) : plan ? (
@@ -287,26 +316,32 @@ export function UninstallDialog({
         {/* Result view */}
         {executionResult ? (
           <>
-            <div
-              style={{
-                padding: 10,
-                borderRadius: 10,
-                background: 'var(--surface-selected-recommended)',
-                border: '1px solid color-mix(in srgb, var(--fill-recommended) 28%, transparent)',
-                display: 'flex',
-                gap: 8,
-                alignItems: 'center',
-                fontSize: 12,
-                color: 'var(--text-secondary)',
-              }}
-            >
-              <ShieldCheck size={15} style={{ color: RECOMMENDATION_TEXT.recommended, flexShrink: 0 }} />
-              <span>{trashRestoreHint(platform, locale)}</span>
-            </div>
+            {executionResult.result.trashed.length > 0 && (
+              <div
+                style={{
+                  padding: 10,
+                  borderRadius: 10,
+                  background: 'var(--surface-selected-recommended)',
+                  border: '1px solid color-mix(in srgb, var(--fill-recommended) 28%, transparent)',
+                  display: 'flex',
+                  gap: 8,
+                  alignItems: 'center',
+                  fontSize: 12,
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <ShieldCheck size={15} style={{ color: RECOMMENDATION_TEXT.recommended, flexShrink: 0 }} />
+                <span>{trashRestoreHint(platform, locale)}</span>
+              </div>
+            )}
 
             {executionResult.result.packageOutcomes.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div style={{ fontSize: 12.5, fontWeight: 600 }}>{t('uninstall.pkgOutcomesTitle')}</div>
+                <div style={{ fontSize: 12.5, fontWeight: 600 }}>
+                  {executionResult.result.packageOutcomes.some((o) => o.entry.isNativeUninstaller)
+                    ? t('uninstall.externalOutcomesTitle')
+                    : t('uninstall.pkgOutcomesTitle')}
+                </div>
                 <div className="glass-card" style={{ borderRadius: 10, overflow: 'hidden' }}>
                   {executionResult.result.packageOutcomes.map((outcome, idx) => (
                     <div
@@ -374,7 +409,7 @@ export function UninstallDialog({
                   {[
                     ...executionResult.result.failed.map((item) => ({
                       entry: item.entry,
-                      reason: localizeFailureReason(item, translator),
+                      reason: localizeFailureReason(item, translator, platform),
                     })),
                     ...executionResult.result.skipped.map((item) => ({
                       entry: item.entry,
@@ -637,7 +672,7 @@ export function UninstallDialog({
                   fontSize: 13,
                 }}
               >
-                <Loader2 size={15} className="spin" />
+                <Loader2 size={15} className="spin-icon" />
                 <span>{t('uninstall.calculatingPlan')}</span>
               </div>
             ) : (
@@ -686,7 +721,7 @@ export function UninstallDialog({
                                   <span style={{ fontWeight: 500 }}>
                                     {localizeUninstallEntryName(entry, locale)}
                                   </span>
-                                  {entry.isPackage && (
+                                  {(entry.isPackage || entry.isNativeUninstaller) && (
                                     <span
                                       style={{
                                         fontSize: 10,
@@ -696,10 +731,27 @@ export function UninstallDialog({
                                         color: 'var(--text-secondary)',
                                       }}
                                     >
-                                      {t('uninstall.packageTag')}
+                                      {entry.isNativeUninstaller
+                                        ? t('uninstall.nativeUninstallerTag')
+                                        : t('uninstall.packageTag')}
                                     </span>
                                   )}
                                 </div>
+                                {entry.isNativeUninstaller && entry.path && (
+                                  <div
+                                    className="mono-num"
+                                    style={{
+                                      fontSize: 11,
+                                      color: 'var(--text-tertiary)',
+                                      overflow: 'hidden',
+                                      textOverflow: 'ellipsis',
+                                      whiteSpace: 'nowrap',
+                                    }}
+                                    title={entry.path}
+                                  >
+                                    {abbreviatePath(entry.path, platform)}
+                                  </div>
+                                )}
                                 {entry.commandLine ? (
                                   <div
                                     className="mono-num"
@@ -817,7 +869,7 @@ export function UninstallDialog({
               >
                 {isExecuting ? (
                   <>
-                    <Loader2 size={13} className="spin" />
+                    <Loader2 size={13} className="spin-icon" />
                     <span>{t('uninstall.executing')}</span>
                   </>
                 ) : (

@@ -13,7 +13,7 @@ use crate::platform::{
 };
 use crate::process::{ProcessLaunching, SystemProcessLauncher};
 use crate::uninstall::install_catalog::{
-    is_valid_package_name, BrewPackageKind, InstallPackageSpec, PackageManagerKind,
+    is_valid_package_name_for_manager, BrewPackageKind, InstallPackageSpec, PackageManagerKind,
 };
 use crate::utilities::CoreTextCompare;
 
@@ -96,6 +96,18 @@ impl SystemRunningProcessLister {
             .collect()
     }
 
+    fn parse_tasklist_csv_row(line: &str) -> Option<(String, Option<u32>)> {
+        let rest = line.strip_prefix('"')?;
+        let end = rest.find('"')?;
+        let image_name = rest[..end].to_string();
+        let after_image = rest[end + 1..].strip_prefix(",\"");
+        let pid = after_image.and_then(|s| {
+            let pid_end = s.find('"')?;
+            s[..pid_end].trim().parse::<u32>().ok()
+        });
+        Some((image_name, pid))
+    }
+
     fn lines(&self, executable: &str, arguments: &[&str]) -> Vec<String> {
         let mut env = BTreeMap::new();
         if self.platform == PlatformKind::Windows {
@@ -166,9 +178,18 @@ impl RunningProcessListing for SystemRunningProcessLister {
                 self.lines(&exe, &["/FO", "CSV", "/NH"])
                     .into_iter()
                     .filter_map(|line| {
-                        let rest = line.strip_prefix('"')?;
-                        let end = rest.find('"')?;
-                        Some(rest[..end].to_string())
+                        let (image_name, pid) = Self::parse_tasklist_csv_row(&line)?;
+                        #[cfg(windows)]
+                        if let Some(pid) = pid {
+                            if let Some(full_path) =
+                                crate::platform::windows::query_process_image_path(pid)
+                            {
+                                return Some(full_path);
+                            }
+                        }
+                        #[cfg(not(windows))]
+                        let _ = pid;
+                        Some(image_name)
                     })
                     .collect()
             }
@@ -202,7 +223,16 @@ impl RunningProcessMatcher {
             .iter()
             .map(|p| format!("{}/", fold(&PlatformPath::normalize_path(p))))
             .collect();
-        let names: HashSet<String> = process_names.iter().map(|n| fold(n)).collect();
+        let names: HashSet<String> = process_names
+            .iter()
+            .map(|n| {
+                let mut folded = fold(n);
+                if folded.to_ascii_lowercase().ends_with(".exe") {
+                    folded.truncate(folded.len() - 4);
+                }
+                folded
+            })
+            .collect();
 
         for executable in executables {
             let normalized = fold(&PlatformPath::normalize(executable));
@@ -267,6 +297,11 @@ impl PackageUninstallStep {
             } else {
                 &self.arguments
             }
+        } else if exec_name == "powershell.exe"
+            && self.arguments.len() >= 6
+            && self.arguments[4].eq_ignore_ascii_case("-File")
+        {
+            &self.arguments[6..]
         } else {
             &self.arguments
         };
@@ -338,6 +373,15 @@ impl PackageManagerRunner {
             ],
             PackageManagerKind::Pipx => vec!["list".into(), "--short".into()],
             PackageManagerKind::Uv => vec!["tool".into(), "list".into()],
+            PackageManagerKind::Winget => vec![
+                "list".into(),
+                "--exact".into(),
+                "--id".into(),
+                name,
+                "--accept-source-agreements".into(),
+                "--disable-interactivity".into(),
+            ],
+            PackageManagerKind::Scoop => vec!["list".into(), name],
         }
     }
 
@@ -361,6 +405,16 @@ impl PackageManagerRunner {
             ],
             PackageManagerKind::Pipx => vec!["uninstall".into(), name],
             PackageManagerKind::Uv => vec!["tool".into(), "uninstall".into(), name],
+            PackageManagerKind::Winget => vec![
+                "uninstall".into(),
+                "--exact".into(),
+                "--id".into(),
+                name,
+                "--silent".into(),
+                "--disable-interactivity".into(),
+                "--accept-source-agreements".into(),
+            ],
+            PackageManagerKind::Scoop => vec!["uninstall".into(), name],
         }
     }
 
@@ -434,6 +488,15 @@ impl PackageManagerRunner {
             PackageManagerKind::Pipx | PackageManagerKind::Uv => output
                 .lines()
                 .any(|line| line.split_whitespace().next() == Some(name.as_str())),
+            PackageManagerKind::Winget => output.lines().any(|line| {
+                line.split_whitespace()
+                    .any(|token| token.eq_ignore_ascii_case(name))
+            }),
+            PackageManagerKind::Scoop => output.lines().any(|line| {
+                line.split_whitespace()
+                    .next()
+                    .is_some_and(|token| token.eq_ignore_ascii_case(name))
+            }),
         }
     }
 
@@ -457,9 +520,11 @@ impl PackageManagerRunner {
                 .environment_variable("ProgramFiles")
                 .filter(|s| !s.is_empty())
             {
-                append_unique(PathBuf::from(pf).join("nodejs"));
+                append_unique(PathBuf::from(&pf).join("nodejs"));
+                append_unique(PathBuf::from(&pf).join("Yarn").join("bin"));
             } else {
                 append_unique(PathBuf::from(r"C:\Program Files\nodejs"));
+                append_unique(PathBuf::from(r"C:\Program Files\Yarn\bin"));
             }
             if let Some(pf86) = self
                 .platform
@@ -468,16 +533,59 @@ impl PackageManagerRunner {
             {
                 append_unique(PathBuf::from(pf86).join("Yarn").join("bin"));
             }
-            if let Some(local_app_data) = self.platform.resolve(PathPlaceholder::LocalAppData) {
-                append_unique(local_app_data.join("Programs").join("nodejs"));
-                append_unique(local_app_data.join("pnpm"));
-                append_unique(local_app_data.join("Yarn").join("bin"));
+            if let Some(pnpm_home) = self
+                .platform
+                .environment_variable("PNPM_HOME")
+                .filter(|s| !s.is_empty())
+            {
+                append_unique(PathBuf::from(pnpm_home));
             }
-            if let Some(app_data) = self.platform.resolve(PathPlaceholder::AppData) {
-                append_unique(app_data.join("npm"));
+            if let Some(nvm_symlink) = self
+                .platform
+                .environment_variable("NVM_SYMLINK")
+                .filter(|s| !s.is_empty())
+            {
+                append_unique(PathBuf::from(nvm_symlink));
             }
-            for rel in [".bun/bin", ".local/bin", ".cargo/bin", ".volta/bin"] {
+            let local_app_data = self.platform.resolve(PathPlaceholder::LocalAppData);
+            if let Some(ref lad) = local_app_data {
+                append_unique(lad.join("Programs").join("nodejs"));
+                append_unique(lad.join("pnpm"));
+                append_unique(lad.join("Yarn").join("bin"));
+                append_unique(lad.join("Microsoft").join("WinGet").join("Links"));
+                append_unique(lad.join("Microsoft").join("WindowsApps"));
+            }
+            let app_data = self.platform.resolve(PathPlaceholder::AppData);
+            if let Some(ref ad) = app_data {
+                append_unique(ad.join("npm"));
+            }
+            for rel in [
+                ".bun/bin",
+                ".local/bin",
+                ".cargo/bin",
+                ".volta/bin",
+                "scoop/shims",
+            ] {
                 append_unique(home.join(rel));
+            }
+            append_unique(PathBuf::from(r"C:\ProgramData\chocolatey\bin"));
+            for python_base in [
+                local_app_data.as_ref().map(|d| d.join("Programs").join("Python")),
+                app_data.as_ref().map(|d| d.join("Python")),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                if let Ok(mut versions) = self.platform.contents_of_directory(&python_base) {
+                    versions.sort_by(|a, b| {
+                        let la = PlatformPath::last_path_component(&PlatformPath::normalize_path(a));
+                        let lb = PlatformPath::last_path_component(&PlatformPath::normalize_path(b));
+                        CoreTextCompare::natural_cmp(&lb, &la)
+                    });
+                    for ver in versions {
+                        append_unique(ver.join("Scripts"));
+                    }
+                }
             }
             return directories;
         }
@@ -531,10 +639,13 @@ impl PackageManagerRunner {
             if manager == PackageManagerKind::Brew {
                 return None;
             }
+            if manager == PackageManagerKind::Scoop {
+                return self.resolve_windows_scoop_command(&directories);
+            }
             let exe_name = format!("{}.exe", manager.as_str());
             for dir in &directories {
                 let cand = dir.join(&exe_name);
-                if self.is_trusted_regular_file(&cand) {
+                if self.is_trusted_executable_entry(&cand, manager == PackageManagerKind::Winget) {
                     return Some((cand, Vec::new()));
                 }
             }
@@ -554,6 +665,13 @@ impl PackageManagerRunner {
             return None;
         }
 
+        if matches!(
+            manager,
+            PackageManagerKind::Winget | PackageManagerKind::Scoop
+        ) {
+            return None;
+        }
+
         for dir in &directories {
             let cand = dir.join(manager.as_str());
             if self.is_trusted_regular_file(&cand) {
@@ -564,12 +682,63 @@ impl PackageManagerRunner {
     }
 
     fn is_trusted_regular_file(&self, candidate: &Path) -> bool {
+        self.is_trusted_executable_entry(candidate, false)
+    }
+
+    fn is_trusted_executable_entry(&self, candidate: &Path, allow_app_exec_alias: bool) -> bool {
+        const IO_REPARSE_TAG_APPEXECLINK: u32 = 0x8000_001B;
+        if allow_app_exec_alias && self.platform.platform() == PlatformKind::Windows {
+            if let Ok(identity) = self.platform.identity(candidate) {
+                if matches!(
+                    identity.kind,
+                    FileKind::ReparsePoint {
+                        tag: IO_REPARSE_TAG_APPEXECLINK
+                    }
+                ) && Self::is_trusted_owner(
+                    identity.owner.as_ref(),
+                    &self.platform.current_principal(),
+                ) {
+                    return true;
+                }
+            }
+        }
         let resolved = self.platform.resolve_symlinks(candidate);
         let Ok(identity) = self.platform.identity(&resolved) else {
             return false;
         };
         identity.kind == FileKind::Regular
             && Self::is_trusted_owner(identity.owner.as_ref(), &self.platform.current_principal())
+    }
+
+    fn resolve_windows_scoop_command(&self, directories: &[PathBuf]) -> Option<(PathBuf, Vec<String>)> {
+        let system_root = self
+            .platform
+            .environment_variable("SystemRoot")
+            .or_else(|| self.platform.environment_variable("WINDIR"))
+            .unwrap_or_else(|| r"C:\Windows".to_string());
+        let ps_exe = PathBuf::from(format!(
+            r"{system_root}\System32\WindowsPowerShell\v1.0\powershell.exe"
+        ));
+        if !self.is_trusted_regular_file(&ps_exe) {
+            return None;
+        }
+        for dir in directories {
+            let script = dir.join("scoop.ps1");
+            if self.is_trusted_regular_file(&script) {
+                return Some((
+                    ps_exe,
+                    vec![
+                        "-NoProfile".to_string(),
+                        "-NonInteractive".to_string(),
+                        "-ExecutionPolicy".to_string(),
+                        "Bypass".to_string(),
+                        "-File".to_string(),
+                        PlatformPath::file_system_path(&script),
+                    ],
+                ));
+            }
+        }
+        None
     }
 
     fn resolve_windows_node_executable(&self, directories: &[PathBuf]) -> Option<PathBuf> {
@@ -596,7 +765,9 @@ impl PackageManagerRunner {
             PackageManagerKind::Bun
             | PackageManagerKind::Brew
             | PackageManagerKind::Pipx
-            | PackageManagerKind::Uv => &[],
+            | PackageManagerKind::Uv
+            | PackageManagerKind::Winget
+            | PackageManagerKind::Scoop => &[],
         }
     }
 
@@ -724,7 +895,7 @@ impl PackageManagerRunner {
         &self,
         package: &InstallPackageSpec,
     ) -> (PackageInstallState, Option<PackageUninstallStep>) {
-        if !is_valid_package_name(&package.name) {
+        if !is_valid_package_name_for_manager(package.manager, &package.name) {
             return (PackageInstallState::Unavailable, None);
         }
         let Some((executable, leading_args)) = self.resolve_command(package.manager) else {
@@ -769,7 +940,9 @@ impl PackageManagerRunner {
             brew_kind: step.brew_kind,
             process_names: Vec::new(),
         };
-        if !is_valid_package_name(&step.name) || !self.is_valid_uninstall_step(step, &spec) {
+        if !is_valid_package_name_for_manager(step.manager, &step.name)
+            || !self.is_valid_uninstall_step(step, &spec)
+        {
             return PackageStepOutcome {
                 success: false,
                 message: "卸载命令未通过校验，已拒绝执行".to_string(),
@@ -861,6 +1034,24 @@ impl PackageManagerRunner {
                 return false;
             }
             return self.is_trusted_regular_file(Path::new(&step.arguments[0]));
+        }
+        if step.manager == PackageManagerKind::Scoop
+            && lower_exec == "powershell.exe"
+            && step.arguments.len() == expected_args.len() + 6
+            && step.arguments[0] == "-NoProfile"
+            && step.arguments[1] == "-NonInteractive"
+            && step.arguments[2] == "-ExecutionPolicy"
+            && step.arguments[3] == "Bypass"
+            && step.arguments[4] == "-File"
+            && step.arguments[6..] == expected_args
+        {
+            let script_path = PlatformPath::normalize(&step.arguments[5]).to_lowercase();
+            if !script_path.ends_with("/scoop/shims/scoop.ps1")
+                && !script_path.ends_with("/scoop.ps1")
+            {
+                return false;
+            }
+            return self.is_trusted_regular_file(Path::new(&step.arguments[5]));
         }
         false
     }

@@ -81,12 +81,13 @@ impl McpConfigReader {
                 status: InventorySourceStatus::Empty,
             };
         }
-        let text = String::from_utf8_lossy(&data);
+        let raw_text = String::from_utf8_lossy(&data);
+        let text = raw_text.strip_prefix('\u{FEFF}').unwrap_or(&raw_text);
 
         match format {
-            McpConfigFormat::Toml => Self::read_toml(&text, source),
-            McpConfigFormat::Json => Self::read_json(&text, false, source),
-            McpConfigFormat::Jsonc => Self::read_json(&text, true, source),
+            McpConfigFormat::Toml => Self::read_toml(text, source),
+            McpConfigFormat::Json => Self::read_json(text, false, source),
+            McpConfigFormat::Jsonc => Self::read_json(text, true, source),
         }
     }
 

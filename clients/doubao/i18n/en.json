@@ -54,6 +54,7 @@
     "win-doubao-app": "Doubao",
     "win-doubao-appdata": "Doubao App Data",
     "win-doubao-agent-appdata": "Doubao Agent Data",
-    "win-doubao-dot": "Doubao Data (.doubao)"
+    "win-doubao-dot": "Doubao Data (.doubao)",
+    "win-doubao-updater": "Doubao Work Updater Cache"
   }
 }

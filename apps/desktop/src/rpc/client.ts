@@ -85,6 +85,8 @@ export interface CoreTransport {
   revealDevCacheItem?(snapshotID: string, itemID: string): Promise<void>;
   pickDirectory(title?: string): Promise<string | null>;
   getHostPlatform(): Promise<PlatformKind>;
+  /** 读取宿主包版本（如 `2.0.0`），便于 Windows 等无原生「关于」菜单的平台展示版本。 */
+  getAppVersion?(): Promise<string>;
   /** 固定原生窗口明暗，使 macOS 毛玻璃材质与应用主题一致。 */
   setWindowScheme?(scheme: 'light' | 'dark'): Promise<void>;
   /** 同步原生应用菜单语言，无需重启即可生效。 */
@@ -230,6 +232,10 @@ class TauriCoreTransport implements CoreTransport {
 
   async getHostPlatform(): Promise<PlatformKind> {
     return invoke<PlatformKind>('host_platform');
+  }
+
+  async getAppVersion(): Promise<string> {
+    return invoke<string>('host_app_version');
   }
 
   async setWindowScheme(scheme: 'light' | 'dark'): Promise<void> {

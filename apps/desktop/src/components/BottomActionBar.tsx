@@ -152,7 +152,7 @@ export function BottomActionBar({
               <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
                 {t('bottomBar.failedSummary', {
                   count: shownResult.failedItems.length,
-                  reason: localizeFailureReason(shownResult.failedItems[0]),
+                  reason: localizeFailureReason(shownResult.failedItems[0], platform),
                 })}
               </span>
             )}
@@ -204,7 +204,7 @@ export function BottomActionBar({
                 {[...shownResult.skippedProtectedItems, ...shownResult.failedItems].map((f, idx) => (
                   <div key={`${f.item.id}-${idx}`} style={{ fontSize: 12 }}>
                     <div style={{ fontWeight: 600 }}>{localizeItem(f.item).preferredTitle}</div>
-                    <div style={{ color: 'var(--text-secondary)', fontSize: 11 }}>{localizeFailureReason(f)}</div>
+                    <div style={{ color: 'var(--text-secondary)', fontSize: 11 }}>{localizeFailureReason(f, platform)}</div>
                   </div>
                 ))}
               </div>

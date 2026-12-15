@@ -595,6 +595,10 @@ impl DevCacheCatalog {
         if let Some(override_val) = Self::non_empty_env("BUN_INSTALL_CACHE_DIR", platform) {
             return (PathBuf::from(&override_val), Some(override_val));
         }
+        if let Some(bun_install) = Self::non_empty_env("BUN_INSTALL", platform) {
+            let path = PathBuf::from(&bun_install).join("install/cache");
+            return (path, Some(bun_install));
+        }
         (platform.home_directory().join(".bun/install/cache"), None)
     }
 

@@ -296,11 +296,12 @@ def validate_cross_platform_parity(packs):
                         f"clients/{cid}/manifest.json: inventory.{plat} is missing {kind!r} (present on another supported platform)"
                     )
 
-        # 2. Bidirectional non-Homebrew CLI uninstall.packages parity across all supported platforms
+        # 2. Bidirectional portable CLI uninstall.packages parity across all supported platforms
+        # (exclude OS-specific package managers: brew on POSIX, winget/scoop on Windows)
         union_portable_pkgs = set()
         for plat in supported:
             for pkg in (platforms[plat].get("uninstall") or {}).get("packages") or []:
-                if pkg.get("manager") != "brew":
+                if pkg.get("manager") not in {"brew", "winget", "scoop"}:
                     union_portable_pkgs.add((pkg["manager"], pkg["name"]))
         if union_portable_pkgs:
             for plat in supported:

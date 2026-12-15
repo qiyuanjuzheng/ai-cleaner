@@ -105,11 +105,39 @@ impl CoreStorageIO {
             return Err(CoreStorageError::Io(err));
         }
 
-        if let Err(err) = fs::rename(&tmp_path, path) {
+        if let Err(err) = Self::rename_atomic(&tmp_path, path) {
             let _ = fs::remove_file(&tmp_path);
             return Err(CoreStorageError::Io(err));
         }
         Ok(())
+    }
+
+    fn rename_atomic(from: &Path, to: &Path) -> std::io::Result<()> {
+        #[cfg(windows)]
+        {
+            let mut last_err = None;
+            for attempt in 0..5u32 {
+                match fs::rename(from, to) {
+                    Ok(()) => return Ok(()),
+                    Err(err) => {
+                        let transient = err.kind() == std::io::ErrorKind::PermissionDenied
+                            || matches!(err.raw_os_error(), Some(5 | 32 | 33));
+                        if !transient || attempt == 4 {
+                            return Err(err);
+                        }
+                        last_err = Some(err);
+                        std::thread::sleep(std::time::Duration::from_millis(10u64 << attempt));
+                    }
+                }
+            }
+            Err(last_err.unwrap_or_else(|| {
+                std::io::Error::new(std::io::ErrorKind::Other, "atomic rename failed")
+            }))
+        }
+        #[cfg(not(windows))]
+        {
+            fs::rename(from, to)
+        }
     }
 
     pub fn quarantine_corrupt_file(storage_path: &Path, now: FileTimestamp) -> Option<PathBuf> {

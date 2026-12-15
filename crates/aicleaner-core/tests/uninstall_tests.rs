@@ -12,10 +12,13 @@ use aicleaner_core::rules::BuiltInClientRules;
 use aicleaner_core::safety::{PlatformTrashPerformer, SafetyGuard};
 use aicleaner_core::storage::ProjectProtectionStore;
 use aicleaner_core::uninstall::{
-    BrewPackageKind, ClientInstallSpec, InstallAppSpec, InstallDataRootSpec, InstallPackageSpec,
-    InstallResidueSpec, PackageInstallState, PackageManagerKind, PackageManagerRunner,
-    PackageUninstallStep, RunningProcessListing, RunningProcessMatcher, SystemRunningProcessLister,
-    UninstallBlocker, UninstallEntryKind, UninstallExecutor, UninstallPlanner, UninstallTier,
+    is_valid_windows_uninstaller_step, BrewPackageKind, ClientInstallSpec, InstallAppSpec,
+    InstallDataRootSpec, InstallPackageSpec, InstallResidueSpec, PackageInstallState,
+    PackageManagerKind, PackageManagerRunner, PackageUninstallStep, RunningProcessListing,
+    RunningProcessMatcher, SystemRunningProcessLister, UninstallBlocker, UninstallEntryKind,
+    UninstallExecutor, UninstallPlanner, UninstallTier, WindowsUninstallRegistryEntry,
+    WindowsUninstallRegistryListing, WindowsUninstallerOutcome, WindowsUninstallerRunning,
+    WindowsUninstallerStep,
 };
 use aicleaner_core::utilities::generate_uuid_v4;
 
@@ -483,4 +486,472 @@ fn uninstall_planner_and_executor_enforce_tiers_running_blockers_protection_and_
     assert!(cache_dir.exists());
     assert_eq!(exec_res.as_cleanup_result().trashed_items.len(), 1);
     let _ = FileTimestamp::now();
+}
+
+#[test]
+fn windows_winget_and_scoop_package_validation_and_matching() {
+    use aicleaner_core::uninstall::install_catalog::is_valid_package_name_for_manager;
+
+    assert!(is_valid_package_name_for_manager(
+        PackageManagerKind::Winget,
+        "Anysphere.Cursor"
+    ));
+    assert!(is_valid_package_name_for_manager(
+        PackageManagerKind::Winget,
+        "ByteDance.Trae"
+    ));
+    assert!(!is_valid_package_name_for_manager(
+        PackageManagerKind::Winget,
+        "cursor"
+    ));
+    assert!(!is_valid_package_name_for_manager(
+        PackageManagerKind::Winget,
+        "Foo..Bar"
+    ));
+    assert!(is_valid_package_name_for_manager(
+        PackageManagerKind::Scoop,
+        "opencode"
+    ));
+    assert!(!is_valid_package_name_for_manager(
+        PackageManagerKind::Scoop,
+        "@scope/pkg"
+    ));
+
+    let winget_spec = InstallPackageSpec {
+        id: "win-cursor-winget".to_string(),
+        display_name: "Cursor (WinGet)".to_string(),
+        manager: PackageManagerKind::Winget,
+        name: "Anysphere.Cursor".to_string(),
+        brew_kind: None,
+        process_names: vec!["Cursor.exe".to_string()],
+    };
+    assert_eq!(
+        PackageManagerRunner::detect_arguments(&winget_spec),
+        vec![
+            "list",
+            "--exact",
+            "--id",
+            "Anysphere.Cursor",
+            "--accept-source-agreements",
+            "--disable-interactivity"
+        ]
+    );
+    assert!(PackageManagerRunner::output_mentions(
+        "Name   Id               Version\nCursor Anysphere.Cursor 1.2.3\n",
+        &winget_spec
+    ));
+    assert!(!PackageManagerRunner::output_mentions(
+        "No installed package found matching input criteria.\n",
+        &winget_spec
+    ));
+
+    let scoop_spec = InstallPackageSpec {
+        id: "win-opencode-scoop".to_string(),
+        display_name: "OpenCode (Scoop)".to_string(),
+        manager: PackageManagerKind::Scoop,
+        name: "opencode".to_string(),
+        brew_kind: None,
+        process_names: vec!["opencode".to_string()],
+    };
+    assert!(PackageManagerRunner::output_mentions(
+        "Name     Version Source\n----     ------- ------\nopencode 1.19.6  main\n",
+        &scoop_spec
+    ));
+    let scoop_step = PackageUninstallStep {
+        manager: PackageManagerKind::Scoop,
+        name: "opencode".to_string(),
+        brew_kind: None,
+        executable: PathBuf::from(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"),
+        arguments: vec![
+            "-NoProfile".into(),
+            "-NonInteractive".into(),
+            "-ExecutionPolicy".into(),
+            "Bypass".into(),
+            "-File".into(),
+            r"C:\Users\dev\scoop\shims\scoop.ps1".into(),
+            "uninstall".into(),
+            "opencode".into(),
+        ],
+    };
+    assert_eq!(scoop_step.command_line(), "scoop uninstall opencode");
+
+    // RunningProcessMatcher strips `.exe` from both executables and manifest processNames
+    assert!(RunningProcessMatcher::first_match(
+        &[r"C:\Users\dev\AppData\Local\Programs\cursor\Cursor.exe".to_string()],
+        &[],
+        &["Cursor.exe".to_string()],
+        true,
+        &[],
+    )
+    .is_some());
+}
+
+struct StubWindowsRegistry {
+    entries: Vec<WindowsUninstallRegistryEntry>,
+}
+
+impl WindowsUninstallRegistryListing for StubWindowsRegistry {
+    fn list_entries(&self) -> Vec<WindowsUninstallRegistryEntry> {
+        self.entries.clone()
+    }
+}
+
+#[test]
+fn safety_guard_blocks_windows_system_and_container_uninstall_roots() {
+    let env = UninstallTestEnv::new("win-safety-roots");
+    let platform = env.platform();
+    let guard = SafetyGuard::new(Arc::clone(&platform), None, HashSet::new());
+
+    for forbidden in [
+        "C:/",
+        "D:/",
+        "C:/Windows",
+        "C:/Windows/System32",
+        "C:/Program Files",
+        "D:/Program Files (x86)",
+        "C:/ProgramData",
+        "C:/Users",
+        "C:/Program Files/WindowsApps/Anthropic.Claude",
+        "C:/Program Files/Common Files/System",
+        "C:/Program Files/Windows Defender",
+    ] {
+        let decision = guard.validate_uninstall_target(Path::new(forbidden));
+        assert!(
+            !decision.is_allowed(),
+            "expected SafetyGuard to block Windows container/system path {forbidden}"
+        );
+    }
+
+    // %LOCALAPPDATA%/Programs container itself must be blocked
+    let local_programs = env.home.join("AppData/Local/Programs");
+    assert!(
+        !guard.validate_uninstall_target(&local_programs).is_allowed(),
+        "expected SafetyGuard to block ~/AppData/Local/Programs container"
+    );
+
+    // Individual app subdirectory inside D:/Program Files (x86)/WorkBuddy:
+    // blocked for regular cleanup, allowed for whitelist uninstall.
+    let custom_app_dir = Path::new("D:/Program Files (x86)/WorkBuddy");
+    assert!(
+        !guard.validate_target(custom_app_dir).is_allowed(),
+        "regular cleanup must continue to block D:/Program Files (x86)/..."
+    );
+    assert!(
+        guard.validate_uninstall_target(custom_app_dir).is_allowed(),
+        "expected individual app directory under D:/Program Files (x86)/ to be allowed for uninstall"
+    );
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn windows_registry_discovers_custom_drive_apps_and_rejects_unsafe_entries() {
+    let env = UninstallTestEnv::new("win-reg-discover");
+    let platform = env.platform();
+
+    // Create custom install directories outside %LOCALAPPDATA%\Programs (inside sandbox home so Windows other-user policy allows them)
+    let workbuddy_dir = env.home.join("CustomApps/WorkBuddy");
+    fs::create_dir_all(&workbuddy_dir).unwrap();
+    fs::write(workbuddy_dir.join("WorkBuddy.exe"), b"MZ").unwrap();
+
+    let zcode_dir = env.home.join("CustomApps/ZCode");
+    fs::create_dir_all(&zcode_dir).unwrap();
+    fs::write(zcode_dir.join("ZCode.exe"), b"MZ").unwrap();
+
+    // Squirrel-style layout for Claude Desktop
+    let claude_dir = env.home.join("CustomApps/AnthropicClaude");
+    fs::create_dir_all(claude_dir.join("app-1.0.0")).unwrap();
+    fs::write(claude_dir.join("Update.exe"), b"MZ").unwrap();
+    fs::write(claude_dir.join("app-1.0.0/claude.exe"), b"MZ").unwrap();
+
+    // Bogus directory without the whitelisted executable
+    let decoy_dir = env.home.join("CustomApps/CursorDecoy");
+    fs::create_dir_all(&decoy_dir).unwrap();
+    fs::write(decoy_dir.join("NotCursor.exe"), b"MZ").unwrap();
+
+    // Personal Documents directory (must be rejected even if exe exists)
+    let docs_dir = env.home.join("Documents/FakeWorkBuddy");
+    fs::create_dir_all(&docs_dir).unwrap();
+    fs::write(docs_dir.join("WorkBuddy.exe"), b"MZ").unwrap();
+
+    let registry = Arc::new(StubWindowsRegistry {
+        entries: vec![
+            // Empty InstallLocation; discovered via DisplayIcon with `,0` suffix
+            WindowsUninstallRegistryEntry {
+                display_name: "WorkBuddy 5.12.2".into(),
+                install_location: String::new(),
+                display_icon: format!("{},0", workbuddy_dir.join("WorkBuddy.exe").display()),
+                uninstall_string: format!(
+                    "\"{}\" /currentuser",
+                    workbuddy_dir.join("Uninstall WorkBuddy.exe").display()
+                ),
+            },
+            // Empty InstallLocation & .ico icon; discovered via quoted UninstallString
+            WindowsUninstallRegistryEntry {
+                display_name: "ZCode 3.16.3".into(),
+                install_location: String::new(),
+                display_icon: format!("{}", zcode_dir.join("uninstallerIcon.ico").display()),
+                uninstall_string: format!(
+                    "\"{}\" /currentuser",
+                    zcode_dir.join("Uninstall ZCode.exe").display()
+                ),
+            },
+            // Squirrel layout via InstallLocation
+            WindowsUninstallRegistryEntry {
+                display_name: "Claude".into(),
+                install_location: format!("{}", claude_dir.display()),
+                display_icon: String::new(),
+                uninstall_string: String::new(),
+            },
+            // Decoy without matching exe -> must NOT match cursor
+            WindowsUninstallRegistryEntry {
+                display_name: "Cursor".into(),
+                install_location: format!("{}", decoy_dir.display()),
+                display_icon: String::new(),
+                uninstall_string: String::new(),
+            },
+            // Unsafe Documents path -> must be rejected
+            WindowsUninstallRegistryEntry {
+                display_name: "WorkBuddy Evil".into(),
+                install_location: format!("{}", docs_dir.display()),
+                display_icon: String::new(),
+                uninstall_string: String::new(),
+            },
+            // System helper UninstallString -> must be ignored
+            WindowsUninstallRegistryEntry {
+                display_name: "Cursor MSI".into(),
+                install_location: String::new(),
+                display_icon: String::new(),
+                uninstall_string: r"C:\Windows\System32\msiexec.exe /X{1234}".into(),
+            },
+        ],
+    });
+
+    let profiles = BuiltInClientRules::profiles_for(platform.as_ref(), None);
+    let lister = StubProcessLister::new(vec![]);
+    let planner = UninstallPlanner::new(
+        Arc::clone(&platform),
+        None,
+        Some(profiles),
+        None,
+        None,
+        Some(lister.clone()),
+        None,
+    )
+    .with_windows_registry(registry);
+
+    let statuses = planner.install_statuses();
+    assert!(
+        statuses.get("workbuddy").is_some_and(|s| s.installed),
+        "WorkBuddy in custom drive should be detected as installed"
+    );
+    assert!(
+        statuses.get("zcode").is_some_and(|s| s.installed),
+        "ZCode via UninstallString should be detected as installed"
+    );
+    assert!(
+        statuses.get("claude-desktop").is_some_and(|s| s.installed),
+        "Claude Desktop Squirrel layout should be detected as installed"
+    );
+    assert!(
+        statuses.get("cursor").is_some_and(|s| !s.installed),
+        "Decoy without Cursor.exe must NOT mark cursor as installed"
+    );
+
+    // Planning WorkBuddy should include the custom drive directory, never Documents
+    let plan = planner
+        .plan("workbuddy", false, false, &|| false)
+        .expect("workbuddy plan");
+    let app_paths: Vec<String> = plan
+        .entries
+        .iter()
+        .filter(|e| e.kind == UninstallEntryKind::AppBundle)
+        .filter_map(|e| e.path.as_deref().map(PlatformPath::normalize_path))
+        .collect();
+    let expected_wb = PlatformPath::normalize_path(&workbuddy_dir);
+    assert_eq!(app_paths, vec![expected_wb.clone()]);
+
+    // Running check must block uninstall when custom-drive WorkBuddy.exe is running
+    lister.set(vec![workbuddy_dir
+        .join("WorkBuddy.exe")
+        .to_string_lossy()
+        .into_owned()]);
+    let running_plan = planner
+        .plan("workbuddy", false, false, &|| false)
+        .expect("running workbuddy plan");
+    assert!(
+        running_plan
+            .blockers
+            .iter()
+            .any(|b| matches!(b, UninstallBlocker::Running { .. })),
+        "custom-drive running WorkBuddy.exe must block uninstall"
+    );
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn windows_native_uninstaller_runs_wizard_and_skips_residue_when_cancelled() {
+    struct StubNativeRunner {
+        succeed: bool,
+        calls: Mutex<Vec<String>>,
+    }
+
+    impl WindowsUninstallerRunning for StubNativeRunner {
+        fn run(
+            &self,
+            step: &WindowsUninstallerStep,
+            _platform: &dyn PlatformAdapter,
+            _is_cancelled: &dyn Fn() -> bool,
+        ) -> WindowsUninstallerOutcome {
+            self.calls.lock().unwrap().push(step.command_line());
+            if self.succeed {
+                WindowsUninstallerOutcome {
+                    success: true,
+                    message: "官方卸载向导已完成".into(),
+                    message_detail: None,
+                }
+            } else {
+                WindowsUninstallerOutcome {
+                    success: false,
+                    message: "官方卸载向导已取消".into(),
+                    message_detail: None,
+                }
+            }
+        }
+    }
+
+    let env = UninstallTestEnv::new("win-native-wizard");
+    let platform = env.platform();
+
+    let app_dir = env.home.join("CustomApps/WorkBuddy");
+    fs::create_dir_all(&app_dir).unwrap();
+    fs::write(app_dir.join("WorkBuddy.exe"), b"MZ-app-binary").unwrap();
+    let uninstaller_exe = app_dir.join("Uninstall WorkBuddy.exe");
+    fs::write(&uninstaller_exe, b"MZ-uninstaller").unwrap();
+
+    // Also create a real updater residue folder under %LOCALAPPDATA%
+    let residue_dir = env.home.join("AppData/Local/@genieworkbuddy-desktop-updater");
+    fs::create_dir_all(&residue_dir).unwrap();
+    fs::write(residue_dir.join("pending.bin"), b"updater-payload").unwrap();
+
+    // Security check on WindowsUninstallerStep
+    let bad_arg_step = WindowsUninstallerStep {
+        executable: uninstaller_exe.clone(),
+        arguments: vec!["/currentuser & calc.exe".into()],
+        install_dir: app_dir.clone(),
+        verify_executables: vec!["WorkBuddy.exe".into()],
+    };
+    assert!(
+        !is_valid_windows_uninstaller_step(&bad_arg_step, platform.as_ref()),
+        "arguments with shell metacharacters must be rejected"
+    );
+    let outside_step = WindowsUninstallerStep {
+        executable: env.home.join("Uninstall Evil.exe"),
+        arguments: vec![],
+        install_dir: app_dir.clone(),
+        verify_executables: vec!["WorkBuddy.exe".into()],
+    };
+    assert!(
+        !is_valid_windows_uninstaller_step(&outside_step, platform.as_ref()),
+        "uninstaller outside verified install_dir must be rejected"
+    );
+
+    let registry = Arc::new(StubWindowsRegistry {
+        entries: vec![
+            // Non-ASCII Turkish capital dotted I (`İ` expands UTF-8 length in `to_lowercase()`) must not panic
+            WindowsUninstallRegistryEntry {
+                display_name: "Unicode Safe".into(),
+                install_location: String::new(),
+                display_icon: String::new(),
+                uninstall_string: r"D:\İstanbul Apps\Uninstall Test.exe /S".into(),
+            },
+            WindowsUninstallRegistryEntry {
+                display_name: "WorkBuddy 5.12.2".into(),
+                install_location: String::new(),
+                display_icon: format!("{},0", app_dir.join("WorkBuddy.exe").display()),
+                uninstall_string: format!("\"{}\" /currentuser", uninstaller_exe.display()),
+            },
+        ],
+    });
+
+    let profiles = BuiltInClientRules::profiles_for(platform.as_ref(), None);
+    let lister = StubProcessLister::new(vec![]);
+    let planner = UninstallPlanner::new(
+        Arc::clone(&platform),
+        None,
+        Some(profiles),
+        None,
+        None,
+        Some(lister.clone()),
+        None,
+    )
+    .with_windows_registry(registry);
+
+    let plan = planner
+        .plan("workbuddy", false, false, &|| false)
+        .expect("plan");
+    let app_entry = plan
+        .entries
+        .iter()
+        .find(|e| e.kind == UninstallEntryKind::AppBundle)
+        .expect("app entry");
+    assert!(
+        app_entry.is_native_uninstaller(),
+        "registered Windows app must use native official uninstaller instead of Recycle Bin"
+    );
+    assert!(
+        plan.warning_messages
+            .iter()
+            .any(|m| m.key == "core.uninstall.warn.windowsNativeUninstaller"),
+        "plan should warn that official uninstaller wizard will launch"
+    );
+
+    // Case 1: user cancels wizard -> residue MUST be skipped and stay intact
+    let cancel_runner = Arc::new(StubNativeRunner {
+        succeed: false,
+        calls: Mutex::new(Vec::new()),
+    });
+    let executor_cancel = UninstallExecutor::new(
+        Arc::clone(&platform),
+        None,
+        None,
+        Some(lister.clone()),
+        Some(Arc::new(PlatformTrashPerformer::new(Arc::clone(&platform)))),
+        None,
+    )
+    .with_windows_uninstaller_runner(cancel_runner.clone());
+
+    let cancel_res = executor_cancel.execute(&plan, &|| false);
+    assert_eq!(cancel_runner.calls.lock().unwrap().len(), 1);
+    assert_eq!(cancel_res.package_outcomes.len(), 1);
+    assert!(!cancel_res.package_outcomes[0].success);
+    assert!(cancel_res.trashed.is_empty(), "residue must not be trashed if wizard was cancelled");
+    assert!(residue_dir.exists(), "residue directory must stay intact on wizard cancel");
+
+    // Case 2: wizard succeeds -> app dir NOT trashed via TrashCleaner, residue IS moved to mock trash
+    let ok_runner = Arc::new(StubNativeRunner {
+        succeed: true,
+        calls: Mutex::new(Vec::new()),
+    });
+    let executor_ok = UninstallExecutor::new(
+        Arc::clone(&platform),
+        None,
+        None,
+        Some(lister),
+        Some(Arc::new(PlatformTrashPerformer::new(Arc::clone(&platform)))),
+        None,
+    )
+    .with_windows_uninstaller_runner(ok_runner.clone());
+
+    let ok_res = executor_ok.execute(&plan, &|| false);
+    assert_eq!(ok_runner.calls.lock().unwrap().len(), 1);
+    assert_eq!(ok_res.package_outcomes.len(), 1);
+    assert!(ok_res.package_outcomes[0].success);
+    assert!(
+        ok_res
+            .trashed
+            .iter()
+            .all(|r| r.entry.kind != UninstallEntryKind::AppBundle),
+        "app directory must NOT be moved to Recycle Bin when handled by native uninstaller"
+    );
+    assert!(!residue_dir.exists(), "updater residue should be moved to Recycle Bin after wizard succeeds");
 }

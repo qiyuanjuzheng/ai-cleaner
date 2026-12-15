@@ -123,17 +123,49 @@ export function formatFullDate(date: Date, locale: ResolvedLocale = 'zh-CN'): st
 export function abbreviatePath(rawPath: string, platform: PlatformKind): string {
   if (!rawPath) return '';
   if (platform === 'windows') {
-    const winMatch = rawPath.match(/^[A-Za-z]:\\Users\\[^\\]+(\\.*)?$/i);
+    const cleaned = rawPath.replace(/^\\\\\?\\|^\/\/\?\//, '');
+    const winMatch = cleaned.match(/^[A-Za-z]:([\\/])Users\1[^\\/]+([\\/].*)?$/i);
     if (winMatch) {
-      return `~${winMatch[1] ?? ''}`;
+      return `~${winMatch[2] ?? ''}`;
     }
-    return rawPath;
+    return cleaned;
   }
   const posixMatch = rawPath.match(/^\/(?:Users|home)\/[^/]+(\/.*)?$/);
   if (posixMatch) {
     return `~${posixMatch[1] ?? ''}`;
   }
   return rawPath;
+}
+
+export function fileManagerName(platform: PlatformKind, locale: ResolvedLocale = 'zh-CN'): string {
+  if (locale === 'en') {
+    switch (platform) {
+      case 'macos':
+        return 'Finder';
+      case 'windows':
+        return 'File Explorer';
+      case 'linux':
+        return 'File Manager';
+    }
+  }
+  if (locale === 'ja') {
+    switch (platform) {
+      case 'macos':
+        return 'Finder';
+      case 'windows':
+        return 'エクスプローラー';
+      case 'linux':
+        return 'ファイルマネージャー';
+    }
+  }
+  switch (platform) {
+    case 'macos':
+      return '访达';
+    case 'windows':
+      return '文件资源管理器';
+    case 'linux':
+      return '文件管理器';
+  }
 }
 
 export function trashName(platform: PlatformKind, locale: ResolvedLocale = 'zh-CN'): string {

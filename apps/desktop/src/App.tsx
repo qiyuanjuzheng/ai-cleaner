@@ -144,6 +144,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   const themeChoice = theme.choice;
 
   const [platform, setPlatform] = useState<PlatformKind>(() => initialPlatform ?? 'macos');
+  const [appVersion, setAppVersion] = useState<string | undefined>(undefined);
   const [selection, setSidebarSelection] = useState<AppSelection>(OVERVIEW_SELECTION);
   const extensionPage = selection.kind === 'extension'
     ? extensions?.pages?.find((page) => page.id === selection.pageId)
@@ -191,6 +192,21 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
   useEffect(() => {
     document.documentElement.dataset.platform = platform;
   }, [platform]);
+
+  useEffect(() => {
+    let cancelled = false;
+    core.transport
+      .getAppVersion?.()
+      .then((version) => {
+        if (!cancelled && typeof version === 'string' && version.trim().length > 0) {
+          setAppVersion(version.trim());
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [core]);
 
   const showToast = useCallback(
     (message: string, durationMs = 2200) => {
@@ -659,6 +675,7 @@ function AppContent({ core, initialPlatform, extensions }: AppContentProps) {
         diskUnavailable={persisted.diskUnavailable}
         lastScanTime={formatTimeShort(reportSummary?.scannedAt, locale)}
         platform={platform}
+        appVersion={appVersion}
         effectiveTheme={effectiveTheme}
         onCheckUpdates={updatesEnabled ? () => void updater.handleCheckUpdates() : undefined}
         isCheckingUpdates={updater.isUpdating || updater.isInstallingUpdate}

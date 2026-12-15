@@ -1,3 +1,4 @@
+import { fileManagerName, trashName } from '../lib/format';
 import { CoreRpcError } from '../rpc/client';
 import {
   OTHER_AI_TEMP_CLIENT_ID,
@@ -8,7 +9,9 @@ import {
   type CleanableItemDTO,
   type CleanupFailureDTO,
   type InstalledPluginDTO,
+  type LocalizedMessageDTO,
   type MCPServerDTO,
+  type PlatformKind,
   type PluginLocaleRuleCopyDTO,
   type RejectedInventorySourceDTO,
   type ResolvedLocale,
@@ -421,14 +424,34 @@ export function localizeUninstallBlocker(
   }
 }
 
+function withPlatformParams(
+  msg: LocalizedMessageDTO | undefined,
+  locale: ResolvedLocale,
+  platform: PlatformKind
+): LocalizedMessageDTO | undefined {
+  if (!msg) return undefined;
+  return {
+    ...msg,
+    params: {
+      trash: trashName(platform, locale),
+      fileManager: fileManagerName(platform, locale),
+      ...(msg.params ?? {}),
+    },
+  };
+}
+
 export function localizeUninstallWarnings(
   plan: Pick<UninstallPlanDTO, 'warnings' | 'warningMessages'>,
-  translator: Translator<MessageKey>
+  translator: Translator<MessageKey>,
+  platform: PlatformKind = 'macos'
 ): string[] {
-  if (isDtoBaselineLocale(translator.locale)) return plan.warnings;
+  if (isDtoBaselineLocale(translator.locale) && platform === 'macos') return plan.warnings;
   if (plan.warningMessages && plan.warningMessages.length > 0) {
     return plan.warningMessages.map((msg, idx) =>
-      translator.resolveLocalizedMessage(msg, plan.warnings[idx] ?? msg.key)
+      translator.resolveLocalizedMessage(
+        withPlatformParams(msg, translator.locale, platform),
+        plan.warnings[idx] ?? msg.key
+      )
     );
   }
   return plan.warnings;
@@ -444,10 +467,14 @@ export function localizeSkippedReason(
 
 export function localizeFailureReason(
   failure: Pick<CleanupFailureDTO | UninstallFailureDTO, 'reason' | 'reasonMessage'>,
-  translator: Translator<MessageKey>
+  translator: Translator<MessageKey>,
+  platform: PlatformKind = 'macos'
 ): string {
-  if (isDtoBaselineLocale(translator.locale)) return failure.reason;
-  return translator.resolveLocalizedMessage(failure.reasonMessage, failure.reason);
+  if (isDtoBaselineLocale(translator.locale) && platform === 'macos') return failure.reason;
+  return translator.resolveLocalizedMessage(
+    withPlatformParams(failure.reasonMessage, translator.locale, platform),
+    failure.reason
+  );
 }
 
 export function localizePackageOutcome(
@@ -513,13 +540,26 @@ const DEV_CACHE_SUB_LABEL_KEYS: Readonly<Record<string, MessageKey>> = {
   'git-checkouts': 'devCache.subLabel.git-checkouts',
 };
 
+function inferLocaleFromT(t: Translator<MessageKey>['t']): ResolvedLocale {
+  const cancel = t('common.cancel');
+  if (cancel === 'Cancel') return 'en';
+  if (cancel === 'キャンセル') return 'ja';
+  return 'zh-CN';
+}
+
 export function localizeDevCacheStatusReason(
   reason: string | undefined | null,
   fallbackMessage: string | undefined | null,
-  t: Translator<MessageKey>['t']
+  t: Translator<MessageKey>['t'],
+  platform: PlatformKind = 'macos',
+  locale?: ResolvedLocale
 ): string | undefined {
   if (reason && hasOwn(DEV_CACHE_REASON_KEYS, reason)) {
-    return t(DEV_CACHE_REASON_KEYS[reason]);
+    const resolvedLocale = locale ?? inferLocaleFromT(t);
+    return t(DEV_CACHE_REASON_KEYS[reason], {
+      trash: trashName(platform, resolvedLocale),
+      fileManager: fileManagerName(platform, resolvedLocale),
+    });
   }
   if (fallbackMessage) return fallbackMessage;
   return reason ?? undefined;

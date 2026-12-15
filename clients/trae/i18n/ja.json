@@ -69,6 +69,7 @@
     "win-trae-home": "Trae 設定と拡張機能 (.trae)",
     "win-trae-cn-home": "Trae CN 設定と拡張機能 (.trae-cn)",
     "win-trae-appdata": "Trae アプリデータ",
-    "win-trae-cn-appdata": "Trae CN アプリデータ"
+    "win-trae-cn-appdata": "Trae CN アプリデータ",
+    "win-trae-winget": "Trae (WinGet)"
   }
 }

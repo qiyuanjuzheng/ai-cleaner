@@ -5,7 +5,9 @@ use std::sync::Arc;
 use crate::models::{
     CleanableItem, CleanupRecommendation, LocalizedMessage, LocalizedParam, ScanCategory,
 };
-use crate::platform::{FileKind, FileTimestamp, PlatformAdapter, PlatformPath, Principal};
+use crate::platform::{
+    FileKind, FileTimestamp, PlatformAdapter, PlatformKind, PlatformPath, Principal,
+};
 use crate::rules::{AIClientProfile, BuiltInClientRules, ProfileKind, TempSignatureMatcher};
 use crate::safety::{SafetyGuard, TempLockPolicy};
 use crate::scan::report::ClientScanSummary;
@@ -89,10 +91,27 @@ impl TempDirectoryScanner {
         }
     }
 
+    pub fn resolve_active_temp_env(platform: &dyn PlatformAdapter) -> Option<String> {
+        if platform.platform() == PlatformKind::Windows {
+            for key in ["TEMP", "TMP", "TMPDIR"] {
+                if let Some(val) = platform.environment_variable(key) {
+                    if !val.trim().is_empty() {
+                        return Some(val);
+                    }
+                }
+            }
+            None
+        } else {
+            platform
+                .environment_variable("TMPDIR")
+                .filter(|v| !v.trim().is_empty())
+        }
+    }
+
     pub fn new(safety_guard: SafetyGuard) -> Self {
         let platform = safety_guard.platform_arc();
         let current_principal = platform.current_principal();
-        let active_temp = platform.environment_variable("TMPDIR");
+        let active_temp = Self::resolve_active_temp_env(platform.as_ref());
         let sizer = DirectorySizer::new(Arc::clone(&platform));
         Self {
             platform,

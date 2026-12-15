@@ -1227,7 +1227,7 @@ export function ProjectSpaceView({
                                           </span>
                                           <button
                                             type="button"
-                                            className="icon-btn"
+                                            className="row-action-btn"
                                             onClick={() => onRevealItem(item)}
                                             aria-label={revealActionTitle(platform, locale)}
                                             title={revealActionTitle(platform, locale)}

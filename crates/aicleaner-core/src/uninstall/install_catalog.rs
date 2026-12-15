@@ -52,6 +52,8 @@ pub enum PackageManagerKind {
     Brew,
     Pipx,
     Uv,
+    Winget,
+    Scoop,
 }
 
 impl PackageManagerKind {
@@ -64,6 +66,8 @@ impl PackageManagerKind {
             Self::Brew => "brew",
             Self::Pipx => "pipx",
             Self::Uv => "uv",
+            Self::Winget => "winget",
+            Self::Scoop => "scoop",
         }
     }
 }
@@ -174,6 +178,41 @@ impl ClientInstallSpec {
             || !self.binaries.is_empty()
             || !self.residues.is_empty()
             || !self.data_roots.is_empty()
+    }
+}
+
+/// 按包管理器语义校验包名：
+/// - `winget` 允许官方大小写混合的 `Publisher.Package` ID（至少包含一个 `.`，禁止 `/`、`@`、`..` 与空白）；
+/// - `scoop` 仅允许小写包名（禁止 `/`、`@`、`..`）；
+/// - 其余沿用 `is_valid_package_name`。
+pub fn is_valid_package_name_for_manager(manager: PackageManagerKind, name: &str) -> bool {
+    match manager {
+        PackageManagerKind::Winget => {
+            if name.is_empty() || name.chars().count() > 128 || name.contains("..") {
+                return false;
+            }
+            let mut chars = name.chars();
+            let Some(first) = chars.next() else {
+                return false;
+            };
+            if !first.is_ascii_alphanumeric() {
+                return false;
+            }
+            if !name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+            {
+                return false;
+            }
+            let Some(dot) = name.find('.') else {
+                return false;
+            };
+            dot > 0 && dot + 1 < name.len() && !name.ends_with('.')
+        }
+        PackageManagerKind::Scoop => {
+            !name.contains('/') && !name.contains('@') && is_valid_package_name(name)
+        }
+        _ => is_valid_package_name(name),
     }
 }
 
@@ -519,7 +558,7 @@ impl RawClient {
             .unwrap_or(&[])
             .iter()
             .filter_map(|package| {
-                if !is_valid_package_name(&package.name) {
+                if !is_valid_package_name_for_manager(package.manager, &package.name) {
                     return None;
                 }
                 if (package.manager == PackageManagerKind::Brew) != package.kind.is_some() {

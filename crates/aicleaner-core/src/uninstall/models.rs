@@ -10,6 +10,7 @@ use crate::models::{
 use crate::platform::{FileIdentity, FileKind, FileTimestamp, PlatformPath};
 use crate::uninstall::install_catalog::UninstallTier;
 use crate::uninstall::runner::PackageUninstallStep;
+use crate::uninstall::windows_registry::WindowsUninstallerStep;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UninstallError {
@@ -73,7 +74,7 @@ impl FileIdentityToken {
     }
 }
 
-/// 卸载计划中的单个条目：要么是一个文件系统目标，要么是一个包管理器步骤。
+/// 卸载计划中的单个条目：文件系统目标、包管理器步骤或 Windows 官方卸载向导步骤。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct UninstallEntry {
     pub id: String,
@@ -85,12 +86,21 @@ pub struct UninstallEntry {
     pub file_count: usize,
     pub is_directory: bool,
     pub package_step: Option<PackageUninstallStep>,
+    pub windows_uninstaller: Option<WindowsUninstallerStep>,
     pub identity_token: Option<FileIdentityToken>,
 }
 
 impl UninstallEntry {
     pub fn is_package(&self) -> bool {
         self.package_step.is_some()
+    }
+
+    pub fn is_native_uninstaller(&self) -> bool {
+        self.windows_uninstaller.is_some()
+    }
+
+    pub fn is_external_command(&self) -> bool {
+        self.package_step.is_some() || self.windows_uninstaller.is_some()
     }
 }
 

@@ -112,6 +112,7 @@
     "win-workbuddy-appdata": "WorkBuddy アプリデータ",
     "lnx-workbuddy-home": "WorkBuddy データ (~/.workbuddy)",
     "lnx-workbuddy-ai-home": "WorkBuddy AI データ (~/.workbuddy-ai)",
-    "lnx-codebuddy-home": "CodeBuddy データ (~/.codebuddy)"
+    "lnx-codebuddy-home": "CodeBuddy データ (~/.codebuddy)",
+    "win-workbuddy-updater": "WorkBuddy アップデーターキャッシュ"
   }
 }

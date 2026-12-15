@@ -22,6 +22,7 @@
     "win-chatbox-ce-appdata": "Chatbox CE App Data",
     "lnx-chatbox-appimage": "Chatbox (User AppImage)",
     "lnx-chatbox-config": "Chatbox App Data",
-    "lnx-chatbox-ce-config": "Chatbox CE App Data"
+    "lnx-chatbox-ce-config": "Chatbox CE App Data",
+    "win-chatbox-updater": "Chatbox Updater Cache"
   }
 }

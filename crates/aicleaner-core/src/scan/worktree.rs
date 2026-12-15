@@ -695,24 +695,52 @@ impl GitWorktreeService {
         if let Some(ref override_exe) = self.git_executable_override {
             return Some(override_exe.clone());
         }
-        let candidates: &[&str] = match self.platform.platform() {
-            PlatformKind::Macos | PlatformKind::Linux => &[
-                "/usr/bin/git",
-                "/opt/homebrew/bin/git",
-                "/usr/local/bin/git",
-                "/bin/git",
+        let candidates: Vec<PathBuf> = match self.platform.platform() {
+            PlatformKind::Macos | PlatformKind::Linux => vec![
+                PathBuf::from("/usr/bin/git"),
+                PathBuf::from("/opt/homebrew/bin/git"),
+                PathBuf::from("/usr/local/bin/git"),
+                PathBuf::from("/bin/git"),
             ],
-            PlatformKind::Windows => &[
-                r"C:\Program Files\Git\cmd\git.exe",
-                r"C:\Program Files\Git\bin\git.exe",
-                r"C:\Program Files (x86)\Git\cmd\git.exe",
-                r"C:\Program Files (x86)\Git\bin\git.exe",
-            ],
+            PlatformKind::Windows => {
+                let mut list = Vec::new();
+                if let Some(pf) = self
+                    .platform
+                    .environment_variable("ProgramFiles")
+                    .filter(|s| !s.is_empty())
+                {
+                    list.push(PathBuf::from(&pf).join(r"Git\cmd\git.exe"));
+                    list.push(PathBuf::from(&pf).join(r"Git\bin\git.exe"));
+                }
+                if let Some(pf86) = self
+                    .platform
+                    .environment_variable("ProgramFiles(x86)")
+                    .filter(|s| !s.is_empty())
+                {
+                    list.push(PathBuf::from(&pf86).join(r"Git\cmd\git.exe"));
+                    list.push(PathBuf::from(&pf86).join(r"Git\bin\git.exe"));
+                }
+                if let Some(local_app_data) = self
+                    .platform
+                    .resolve(crate::platform::PathPlaceholder::LocalAppData)
+                {
+                    list.push(local_app_data.join(r"Programs\Git\cmd\git.exe"));
+                    list.push(local_app_data.join(r"Programs\Git\bin\git.exe"));
+                    list.push(local_app_data.join(r"Microsoft\WinGet\Links\git.exe"));
+                }
+                let home = self.platform.home_directory();
+                list.push(home.join(r"scoop\shims\git.exe"));
+                list.push(PathBuf::from(r"C:\ProgramData\chocolatey\bin\git.exe"));
+                list.push(PathBuf::from(r"C:\Program Files\Git\cmd\git.exe"));
+                list.push(PathBuf::from(r"C:\Program Files\Git\bin\git.exe"));
+                list.push(PathBuf::from(r"C:\Program Files (x86)\Git\cmd\git.exe"));
+                list.push(PathBuf::from(r"C:\Program Files (x86)\Git\bin\git.exe"));
+                list
+            }
         };
         for cand in candidates {
-            let p = Path::new(cand);
-            if HostPlatformAdapter::is_executable_file(p) {
-                return Some(p.to_path_buf());
+            if HostPlatformAdapter::is_executable_file(&cand) {
+                return Some(cand);
             }
         }
         None
@@ -1254,7 +1282,7 @@ impl RepoWorktreeScanner {
             };
             let common_name =
                 PlatformPath::last_path_component(&PlatformPath::normalize_path(&common));
-            if common_name != ".git" {
+            if !common_name.eq_ignore_ascii_case(".git") {
                 return;
             }
             if !bypass_auto_boundary && self.is_search_boundary(&self.normalize(&repo)) {
@@ -1522,7 +1550,10 @@ impl RepoWorktreeScanner {
         {
             return true;
         }
-        if self.platform().platform() == PlatformKind::Macos {
+        if matches!(
+            self.platform().platform(),
+            PlatformKind::Macos | PlatformKind::Windows
+        ) {
             let home_prefix = format!("{home_key}/");
             if let Some(rest) = key.strip_prefix(&home_prefix) {
                 let relative = rest.to_lowercase();
@@ -1532,6 +1563,7 @@ impl RepoWorktreeScanner {
                     "downloads",
                     "pictures",
                     "movies",
+                    "videos",
                     "music",
                     "library",
                     "onedrive",

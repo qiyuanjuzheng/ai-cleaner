@@ -262,17 +262,51 @@ impl CommandProbe {
             .collect(),
             PlatformKind::Windows => {
                 let mut dirs = Vec::new();
+                let mut push_unique = |path: PathBuf| {
+                    if !dirs.iter().any(|existing: &PathBuf| {
+                        existing
+                            .to_string_lossy()
+                            .eq_ignore_ascii_case(&path.to_string_lossy())
+                    }) {
+                        dirs.push(path);
+                    }
+                };
                 if let Some(app_data) = platform.environment_variable("APPDATA") {
-                    dirs.push(PathBuf::from(format!("{app_data}\\npm")));
+                    if !app_data.trim().is_empty() {
+                        push_unique(PathBuf::from(format!("{app_data}\\npm")));
+                    }
+                }
+                if let Some(pf) = platform.environment_variable("ProgramFiles") {
+                    if !pf.trim().is_empty() {
+                        push_unique(PathBuf::from(format!("{pf}\\nodejs")));
+                    }
+                } else {
+                    push_unique(PathBuf::from(r"C:\Program Files\nodejs"));
+                }
+                if let Some(pnpm_home) = platform.environment_variable("PNPM_HOME") {
+                    if !pnpm_home.trim().is_empty() {
+                        push_unique(PathBuf::from(pnpm_home));
+                    }
                 }
                 if let Some(local_app_data) = platform.environment_variable("LOCALAPPDATA") {
-                    dirs.push(PathBuf::from(format!("{local_app_data}\\Programs")));
-                    dirs.push(PathBuf::from(format!(
-                        "{local_app_data}\\Microsoft\\WindowsApps"
-                    )));
+                    if !local_app_data.trim().is_empty() {
+                        push_unique(PathBuf::from(format!("{local_app_data}\\Programs\\nodejs")));
+                        push_unique(PathBuf::from(format!("{local_app_data}\\pnpm")));
+                        push_unique(PathBuf::from(format!(
+                            "{local_app_data}\\Microsoft\\WinGet\\Links"
+                        )));
+                        push_unique(PathBuf::from(format!(
+                            "{local_app_data}\\Microsoft\\WindowsApps"
+                        )));
+                        push_unique(PathBuf::from(format!("{local_app_data}\\Programs")));
+                    }
                 }
-                dirs.push(home.join(".cargo/bin"));
-                dirs.push(home.join(".bun/bin"));
+                push_unique(home.join(".local/bin"));
+                push_unique(home.join(".cargo/bin"));
+                push_unique(home.join(".bun/bin"));
+                push_unique(home.join(".volta/bin"));
+                push_unique(home.join("go/bin"));
+                push_unique(home.join("scoop/shims"));
                 dirs
             }
         }
@@ -311,13 +345,25 @@ impl CommandProbe {
         false
     }
 
-    /// 检查路径是否为常规文件，或指向常规文件的有效符号链接（如 Homebrew `/opt/homebrew/bin/npx -> ../Cellar/...`）。
+    /// 检查路径是否为常规文件、有效符号链接（如 Homebrew `/opt/homebrew/bin/npx`）
+    /// 或 Windows App Execution Alias（`IO_REPARSE_TAG_APPEXECLINK = 0x8000001B`）。
     /// 拒绝目录、悬空链接与特殊节点，且绝不执行目标文件。
     pub fn is_regular_executable_file(path: &Path, platform: &dyn PlatformAdapter) -> bool {
+        const IO_REPARSE_TAG_APPEXECLINK: u32 = 0x8000_001B;
         let Ok(identity) = platform.identity(path) else {
             return false;
         };
         if identity.kind == FileKind::Regular {
+            return true;
+        }
+        if platform.platform() == PlatformKind::Windows
+            && matches!(
+                identity.kind,
+                FileKind::ReparsePoint {
+                    tag: IO_REPARSE_TAG_APPEXECLINK
+                }
+            )
+        {
             return true;
         }
         if identity.kind == FileKind::Symlink {

@@ -19,11 +19,34 @@
     }
   ],
   "clientDataProtection": [
-    {"kind": "homeCleanupRoot", "path": "Library/Application Support/xyz.chatboxapp.app"},
-    {"kind": "platformClientRoot", "path": "xyz.chatboxapp.app", "root": "appData", "platform": "windows"},
-    {"kind": "platformClientRoot", "path": "xyz.chatboxapp.ce", "root": "appData", "platform": "windows"},
-    {"kind": "platformClientRoot", "path": "xyz.chatboxapp.app", "root": "xdgConfig", "platform": "linux"},
-    {"kind": "platformClientRoot", "path": "xyz.chatboxapp.ce", "root": "xdgConfig", "platform": "linux"}
+    {
+      "kind": "homeCleanupRoot",
+      "path": "Library/Application Support/xyz.chatboxapp.app"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "xyz.chatboxapp.app",
+      "root": "appData",
+      "platform": "windows"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "xyz.chatboxapp.ce",
+      "root": "appData",
+      "platform": "windows"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "xyz.chatboxapp.app",
+      "root": "xdgConfig",
+      "platform": "linux"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "xyz.chatboxapp.ce",
+      "root": "xdgConfig",
+      "platform": "linux"
+    }
   ],
   "platforms": {
     "macos": {
@@ -145,6 +168,13 @@
             "displayName": "Chatbox CE 应用数据",
             "path": "{appData}/xyz.chatboxapp.ce",
             "tier": "credentials"
+          }
+        ],
+        "residues": [
+          {
+            "id": "win-chatbox-updater",
+            "displayName": "Chatbox 更新器缓存",
+            "path": "{localAppData}/xyz.chatboxapp.app-updater"
           }
         ]
       }

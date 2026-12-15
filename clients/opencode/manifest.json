@@ -363,6 +363,15 @@
             "processNames": [
               "opencode"
             ]
+          },
+          {
+            "id": "win-opencode-scoop",
+            "displayName": "OpenCode (Scoop)",
+            "manager": "scoop",
+            "name": "opencode",
+            "processNames": [
+              "opencode"
+            ]
           }
         ],
         "binaries": [

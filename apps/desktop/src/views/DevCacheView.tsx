@@ -251,7 +251,7 @@ export function DevCacheView({
     const fallback = statusMessage
       ? translator.resolveLocalizedMessage(statusMessage, '')
       : undefined;
-    return localizeDevCacheStatusReason(statusReason, fallback || undefined, t);
+    return localizeDevCacheStatusReason(statusReason, fallback || undefined, t, platform, locale);
   };
 
   const formatItemTitle = (item: {

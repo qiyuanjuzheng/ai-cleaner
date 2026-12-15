@@ -27,6 +27,7 @@
     "win-kiro-home": "Kiro Config & Extensions (.kiro)",
     "win-kiro-appdata": "Kiro App Data",
     "lnx-kiro-home": "Kiro Config & Extensions (~/.kiro)",
-    "lnx-kiro-config": "Kiro App Data"
+    "lnx-kiro-config": "Kiro App Data",
+    "win-kiro-winget": "Kiro (WinGet)"
   }
 }

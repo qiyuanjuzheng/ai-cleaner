@@ -801,8 +801,8 @@ impl SessionMetadataReader {
             }
         }
 
-        // 5. 编码后的项目目录名
-        if is_directory && (name.starts_with("Users-") || name.starts_with("-Users-")) {
+        // 5. 编码后的项目目录名（macOS/Linux `Users-...`/`-Users-...` 及 Windows `C--Users-...` / `E--...`）
+        if is_directory && Self::is_encoded_project_folder_name(&name) {
             if let Some(decoded) = Self::decode_encoded_project_name(&name) {
                 if !decoded.is_empty() {
                     return SessionItemMetadata {
@@ -1655,7 +1655,7 @@ impl SessionMetadataReader {
 
         let evidence = if let Some(wt) = worktree_info {
             let common_norm = PlatformPath::normalize_path(&wt.common_git_dir_path);
-            if PlatformPath::last_path_component(&common_norm) == ".git" {
+            if PlatformPath::last_path_component(&common_norm).eq_ignore_ascii_case(".git") {
                 PlatformPath::parent(&common_norm)
                     .and_then(|p| SessionProjectEvidence::workspace_path(Some(&p), None))
                     .map(SessionProjectEvidence::Reported)
@@ -2089,10 +2089,13 @@ impl SessionMetadataReader {
         let project_paths: Vec<&String> = paths
             .iter()
             .filter(|p| {
-                !p.starts_with("/private/var/folders/")
-                    && !p.starts_with("/var/folders/")
-                    && !p.starts_with("/tmp/")
-                    && !p.starts_with("/private/tmp/")
+                let lower = p.to_ascii_lowercase().replace('\\', "/");
+                !lower.starts_with("/private/var/folders/")
+                    && !lower.starts_with("/var/folders/")
+                    && !lower.starts_with("/tmp/")
+                    && !lower.starts_with("/private/tmp/")
+                    && !lower.contains("/appdata/local/temp/")
+                    && !lower.ends_with("/appdata/local/temp")
             })
             .collect();
 
@@ -2115,6 +2118,19 @@ impl SessionMetadataReader {
         )
     }
 
+    fn is_encoded_project_folder_name(name: &str) -> bool {
+        if name.starts_with("Users-") || name.starts_with("-Users-") {
+            return true;
+        }
+        let bytes = name.as_bytes();
+        // Windows Claude Code encodes `C:\Users\Alice\...` as `C--Users-Alice-...`
+        // and `E:\workspace\foo` as `E--workspace-foo`.
+        bytes.len() >= 4
+            && bytes[0].is_ascii_alphabetic()
+            && bytes[1] == b'-'
+            && bytes[2] == b'-'
+    }
+
     pub fn decode_encoded_project_name(encoded: &str) -> Option<String> {
         let trimmed = encoded.trim_matches('-');
         if trimmed.is_empty() {
@@ -2124,8 +2140,20 @@ impl SessionMetadataReader {
         if tail.is_empty() {
             return None;
         }
-        if tail.len() >= 2 && tail[0] == "Users" {
+        if tail.len() >= 3
+            && tail[0].len() == 1
+            && tail[0].as_bytes()[0].is_ascii_alphabetic()
+            && tail[1].eq_ignore_ascii_case("Users")
+        {
+            tail.drain(0..3);
+        } else if tail.len() >= 2 && tail[0].eq_ignore_ascii_case("Users") {
             tail.drain(0..2);
+        } else if tail.len() >= 2
+            && tail[0].len() == 1
+            && tail[0].as_bytes()[0].is_ascii_alphabetic()
+            && encoded.as_bytes().get(1..3) == Some(b"--")
+        {
+            tail.remove(0);
         }
         const LEADING_NOISE: &[&str] = &[
             "workspace",

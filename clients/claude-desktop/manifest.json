@@ -19,27 +19,95 @@
     }
   ],
   "clientDataProtection": [
-    {"kind": "configName", "path": "claude_desktop_config.json"},
-    {"kind": "homeCleanupRoot", "path": "Library/Application Support/Claude"},
-    {"kind": "homeCleanupRoot", "path": "Library/Application Support/Claude/local-agent-mode-sessions"},
-    {"kind": "homeCleanupRoot", "path": "Library/Application Support/Claude/claude-code-sessions"},
-    {"kind": "platformClientRoot", "path": "Claude", "root": "appData", "platform": "windows"},
-    {"kind": "platformContainerRoot", "path": "Claude/local-agent-mode-sessions", "root": "appData", "platform": "windows"},
-    {"kind": "platformContainerRoot", "path": "Claude/claude-code-sessions", "root": "appData", "platform": "windows"},
-    {"kind": "platformClientRoot", "path": "AnthropicClaude", "root": "localAppData", "platform": "windows"},
-    {"kind": "platformClientRoot", "path": "Claude", "root": "xdgConfig", "platform": "linux"},
-    {"kind": "platformContainerRoot", "path": "Claude/local-agent-mode-sessions", "root": "xdgConfig", "platform": "linux"},
-    {"kind": "platformContainerRoot", "path": "Claude/claude-code-sessions", "root": "xdgConfig", "platform": "linux"}
+    {
+      "kind": "configName",
+      "path": "claude_desktop_config.json"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": "Library/Application Support/Claude"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": "Library/Application Support/Claude/local-agent-mode-sessions"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": "Library/Application Support/Claude/claude-code-sessions"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "Claude",
+      "root": "appData",
+      "platform": "windows"
+    },
+    {
+      "kind": "platformContainerRoot",
+      "path": "Claude/local-agent-mode-sessions",
+      "root": "appData",
+      "platform": "windows"
+    },
+    {
+      "kind": "platformContainerRoot",
+      "path": "Claude/claude-code-sessions",
+      "root": "appData",
+      "platform": "windows"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "AnthropicClaude",
+      "root": "localAppData",
+      "platform": "windows"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "Claude",
+      "root": "xdgConfig",
+      "platform": "linux"
+    },
+    {
+      "kind": "platformContainerRoot",
+      "path": "Claude/local-agent-mode-sessions",
+      "root": "xdgConfig",
+      "platform": "linux"
+    },
+    {
+      "kind": "platformContainerRoot",
+      "path": "Claude/claude-code-sessions",
+      "root": "xdgConfig",
+      "platform": "linux"
+    }
   ],
   "inventory": {
     "macos": [
-      { "kind": "mcpConfig", "path": "{appSupport}/Claude/claude_desktop_config.json", "format": "json", "servers": ["mcpServers"] }
+      {
+        "kind": "mcpConfig",
+        "path": "{appSupport}/Claude/claude_desktop_config.json",
+        "format": "json",
+        "servers": [
+          "mcpServers"
+        ]
+      }
     ],
     "windows": [
-      { "kind": "mcpConfig", "path": "{appData}/Claude/claude_desktop_config.json", "format": "json", "servers": ["mcpServers"] }
+      {
+        "kind": "mcpConfig",
+        "path": "{appData}/Claude/claude_desktop_config.json",
+        "format": "json",
+        "servers": [
+          "mcpServers"
+        ]
+      }
     ],
     "linux": [
-      { "kind": "mcpConfig", "path": "{xdgConfig}/Claude/claude_desktop_config.json", "format": "json", "servers": ["mcpServers"] }
+      {
+        "kind": "mcpConfig",
+        "path": "{xdgConfig}/Claude/claude_desktop_config.json",
+        "format": "json",
+        "servers": [
+          "mcpServers"
+        ]
+      }
     ]
   },
   "platforms": {
@@ -47,7 +115,9 @@
       "rules": [
         {
           "id": "claude-desktop-local-agent-sessions",
-          "sessionMetadata": {"directory": "nestedTranscripts"},
+          "sessionMetadata": {
+            "directory": "nestedTranscripts"
+          },
           "displayName": "本地 Agent 会话",
           "path": "{appSupport}/Claude/local-agent-mode-sessions",
           "category": "sessions",
@@ -56,7 +126,9 @@
         },
         {
           "id": "claude-desktop-code-sessions",
-          "sessionMetadata": {"directory": "nestedTranscripts"},
+          "sessionMetadata": {
+            "directory": "nestedTranscripts"
+          },
           "displayName": "桌面端 Code 会话",
           "path": "{appSupport}/Claude/claude-code-sessions",
           "category": "sessions",
@@ -153,7 +225,9 @@
       "rules": [
         {
           "id": "claude-desktop-local-agent-sessions",
-          "sessionMetadata": {"directory": "nestedTranscripts"},
+          "sessionMetadata": {
+            "directory": "nestedTranscripts"
+          },
           "displayName": "本地 Agent 会话",
           "path": "{appData}/Claude/local-agent-mode-sessions",
           "category": "sessions",
@@ -164,7 +238,9 @@
         },
         {
           "id": "claude-desktop-code-sessions",
-          "sessionMetadata": {"directory": "nestedTranscripts"},
+          "sessionMetadata": {
+            "directory": "nestedTranscripts"
+          },
           "displayName": "桌面端 Code 会话",
           "path": "{appData}/Claude/claude-code-sessions",
           "category": "sessions",
@@ -218,6 +294,17 @@
             "path": "{appData}/Claude",
             "tier": "credentials"
           }
+        ],
+        "packages": [
+          {
+            "id": "win-claude-desktop-winget",
+            "displayName": "Claude Desktop (WinGet)",
+            "manager": "winget",
+            "name": "Anthropic.Claude",
+            "processNames": [
+              "Claude"
+            ]
+          }
         ]
       }
     },
@@ -225,7 +312,9 @@
       "rules": [
         {
           "id": "claude-desktop-local-agent-sessions",
-          "sessionMetadata": {"directory": "nestedTranscripts"},
+          "sessionMetadata": {
+            "directory": "nestedTranscripts"
+          },
           "displayName": "本地 Agent 会话",
           "path": "{xdgConfig}/Claude/local-agent-mode-sessions",
           "category": "sessions",
@@ -236,7 +325,9 @@
         },
         {
           "id": "claude-desktop-code-sessions",
-          "sessionMetadata": {"directory": "nestedTranscripts"},
+          "sessionMetadata": {
+            "directory": "nestedTranscripts"
+          },
           "displayName": "桌面端 Code 会话",
           "path": "{xdgConfig}/Claude/claude-code-sessions",
           "category": "sessions",

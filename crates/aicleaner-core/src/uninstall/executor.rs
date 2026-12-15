@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use crate::models::{LocalizedMessage, LocalizedParam};
-use crate::platform::{FileTimestamp, PlatformAdapter, PlatformPath};
+use crate::platform::{FileTimestamp, PlatformAdapter, PlatformFileError, PlatformPath};
 use crate::safety::{PlatformTrashPerformer, SafetyGuard, TrashPerforming};
 use crate::storage::ProjectProtectionStore;
 use crate::uninstall::models::{
@@ -13,14 +13,18 @@ use crate::uninstall::planner::UninstallPlanner;
 use crate::uninstall::runner::{
     PackageManagerRunner, RunningProcessListing, RunningProcessMatcher, SystemRunningProcessLister,
 };
+use crate::uninstall::windows_registry::{
+    SystemWindowsUninstallerRunner, WindowsUninstallerRunning,
+};
 
-/// 执行卸载计划：先包管理器步骤，再逐个把文件目标移入系统废纸篓（1:1 port of Swift `UninstallExecutor`）。
+/// 执行卸载计划：先包管理器与官方卸载向导步骤，再逐个把残留与数据目标移入系统废纸篓/回收站。
 #[derive(Clone)]
 pub struct UninstallExecutor {
     pub safety_guard: SafetyGuard,
     platform: Arc<dyn PlatformAdapter>,
     runner: PackageManagerRunner,
     process_lister: Arc<dyn RunningProcessListing>,
+    windows_uninstaller_runner: Arc<dyn WindowsUninstallerRunning>,
     performer: Arc<dyn TrashPerforming>,
     project_protection: Option<ProjectProtectionStore>,
 }
@@ -40,6 +44,8 @@ impl UninstallExecutor {
         let process_lister = process_lister.unwrap_or_else(|| {
             Arc::new(SystemRunningProcessLister::new(platform.platform(), None))
         });
+        let windows_uninstaller_runner: Arc<dyn WindowsUninstallerRunning> =
+            Arc::new(SystemWindowsUninstallerRunner);
         let performer = performer
             .unwrap_or_else(|| Arc::new(PlatformTrashPerformer::new(Arc::clone(&platform))));
         Self {
@@ -47,9 +53,18 @@ impl UninstallExecutor {
             platform,
             runner,
             process_lister,
+            windows_uninstaller_runner,
             performer,
             project_protection,
         }
+    }
+
+    pub fn with_windows_uninstaller_runner(
+        mut self,
+        runner: Arc<dyn WindowsUninstallerRunning>,
+    ) -> Self {
+        self.windows_uninstaller_runner = runner;
+        self
     }
 
     pub fn execute(&self, plan: &UninstallPlan, is_cancelled: &dyn Fn() -> bool) -> UninstallResult {
@@ -127,7 +142,51 @@ impl UninstallExecutor {
             });
         }
 
-        for entry in plan.entries.iter().filter(|e| !e.is_package()) {
+        // Windows 官方卸载向导步骤：拉起应用自带卸载程序并等待完成；若用户取消向导，则跳过后续残留/数据清理。
+        let mut native_uninstaller_succeeded = false;
+        let mut native_uninstaller_aborted = false;
+        for entry in plan.entries.iter().filter(|e| e.is_native_uninstaller()) {
+            let Some(ref step) = entry.windows_uninstaller else {
+                continue;
+            };
+            if is_cancelled() {
+                native_uninstaller_aborted = true;
+                break;
+            }
+            let outcome = self.windows_uninstaller_runner.run(
+                step,
+                self.platform.as_ref(),
+                is_cancelled,
+            );
+            if outcome.success {
+                native_uninstaller_succeeded = true;
+                freed += entry.size_bytes.max(0);
+            } else {
+                native_uninstaller_aborted = true;
+            }
+            package_outcomes.push(UninstallPackageOutcome {
+                entry: entry.clone(),
+                command_line: step.command_line(),
+                success: outcome.success,
+                message: outcome.message,
+                message_detail: outcome.message_detail,
+            });
+        }
+
+        if native_uninstaller_aborted {
+            for entry in plan.entries.iter().filter(|e| !e.is_external_command()) {
+                skipped.push(UninstallFailure {
+                    entry: entry.clone(),
+                    reason: "官方卸载向导未完成，已跳过后续残留与数据清理".to_string(),
+                    reason_message: Some(LocalizedMessage::new(
+                        "core.uninstall.skippedAfterNativeUninstallerAbort",
+                    )),
+                });
+            }
+            return finish(trashed, package_outcomes, skipped, failed, freed);
+        }
+
+        for entry in plan.entries.iter().filter(|e| !e.is_external_command()) {
             if is_cancelled() {
                 break;
             }
@@ -168,13 +227,22 @@ impl UninstallExecutor {
                 });
                 continue;
             }
-            let Ok(identity) = self.platform.identity(path) else {
-                failed.push(UninstallFailure {
-                    entry: entry.clone(),
-                    reason: "条目不存在或已被外部移除".to_string(),
-                    reason_message: Some(LocalizedMessage::new("core.cleanup.missingOrRemoved")),
-                });
-                continue;
+            let identity = match self.platform.identity(path) {
+                Ok(id) => id,
+                Err(PlatformFileError::NotFound(_)) if native_uninstaller_succeeded => {
+                    // 官方卸载向导已完成并同步移除了该残留项，无需重复报错。
+                    continue;
+                }
+                Err(_) => {
+                    failed.push(UninstallFailure {
+                        entry: entry.clone(),
+                        reason: "条目不存在或已被外部移除".to_string(),
+                        reason_message: Some(LocalizedMessage::new(
+                            "core.cleanup.missingOrRemoved",
+                        )),
+                    });
+                    continue;
+                }
             };
             if let Some(ref token) = entry.identity_token {
                 if *token != FileIdentityToken::from_identity(&identity) {
@@ -215,10 +283,15 @@ impl UninstallExecutor {
                 }
                 Err(err) => {
                     let detail = err.to_string();
+                    let (trash_label, fm_label) = match self.platform.platform() {
+                        crate::platform::PlatformKind::Windows => ("回收站", "文件资源管理器"),
+                        crate::platform::PlatformKind::Linux => ("回收站", "文件管理器"),
+                        crate::platform::PlatformKind::Macos => ("废纸篓", "访达"),
+                    };
                     let hint = if entry.kind == UninstallEntryKind::AppBundle {
-                        "（若应用由管理员安装，请在访达中手动移除）"
+                        format!("（若应用由管理员安装，请在{fm_label}中手动移除）")
                     } else {
-                        ""
+                        String::new()
                     };
                     let key = if entry.kind == UninstallEntryKind::AppBundle {
                         "core.uninstall.trashAppFailed"
@@ -227,7 +300,7 @@ impl UninstallExecutor {
                     };
                     failed.push(UninstallFailure {
                         entry: entry.clone(),
-                        reason: format!("移入废纸篓失败：{detail}{hint}"),
+                        reason: format!("移入{trash_label}失败：{detail}{hint}"),
                         reason_message: Some(LocalizedMessage::with_param(
                             key,
                             "detail",

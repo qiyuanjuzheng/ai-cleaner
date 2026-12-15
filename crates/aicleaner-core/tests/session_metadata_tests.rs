@@ -372,3 +372,21 @@ fn directory_artifact_and_task_workspace_adapters_produce_expected_metadata() {
     );
     assert!(tw_meta.display_name.contains("Finished Refactor"));
 }
+
+#[test]
+fn decodes_windows_drive_prefixed_encoded_project_names() {
+    assert_eq!(
+        SessionMetadataReader::decode_encoded_project_name("C--Users-Alice-workspace-ai-cleaner")
+            .as_deref(),
+        Some("ai-cleaner")
+    );
+    assert_eq!(
+        SessionMetadataReader::decode_encoded_project_name("E--workspace-ai-cleaner").as_deref(),
+        Some("ai-cleaner")
+    );
+    assert_eq!(
+        SessionMetadataReader::decode_encoded_project_name("-Users-alice-projects-demo-app")
+            .as_deref(),
+        Some("demo-app")
+    );
+}

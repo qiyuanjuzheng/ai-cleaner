@@ -50,6 +50,7 @@
     "win-windsurf-codeium": "Windsurf データ (.codeium)",
     "win-windsurf-appdata": "Windsurf アプリデータ",
     "lnx-windsurf-codeium": "Windsurf データ (~/.codeium)",
-    "lnx-windsurf-config": "Windsurf アプリデータ"
+    "lnx-windsurf-config": "Windsurf アプリデータ",
+    "win-windsurf-winget": "Windsurf (WinGet)"
   }
 }

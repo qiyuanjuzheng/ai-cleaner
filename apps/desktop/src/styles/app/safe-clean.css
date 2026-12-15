@@ -259,7 +259,7 @@
 }
 
 .checkup-domain-card:hover {
-  border-color: var(--border-strong);
+  border-color: var(--border-rim);
 }
 
 .checkup-domain-top {
@@ -370,7 +370,7 @@
   padding: 2px 0;
   font-size: 12px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--text-link);
   cursor: pointer;
 }
 
@@ -418,7 +418,7 @@
 
 .checkup-breakdown-seg.is-inventory,
 .checkup-legend-dot.is-inventory {
-  background: var(--accent);
+  background: var(--chart-4);
 }
 
 .checkup-breakdown-legend {

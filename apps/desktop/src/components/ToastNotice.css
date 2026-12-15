@@ -24,7 +24,7 @@
 }
 
 .toast-notice.is-warning {
-  border-color: color-mix(in srgb, var(--fill-caution) 46%, var(--border-rim));
+  border-color: color-mix(in srgb, var(--fill-review) 46%, var(--border-rim));
 }
 
 .toast-notice.is-error {
@@ -44,7 +44,7 @@
 }
 
 .toast-notice.is-warning .toast-notice-icon {
-  color: var(--text-caution);
+  color: var(--text-review);
 }
 
 .toast-notice.is-error .toast-notice-icon {
@@ -75,7 +75,7 @@
 }
 
 .toast-notice-close:hover {
-  background: var(--hover-bg);
+  background: var(--surface-muted);
   color: var(--text-primary);
 }
 

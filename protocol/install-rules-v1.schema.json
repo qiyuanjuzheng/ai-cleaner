@@ -60,14 +60,31 @@
       "properties": {
         "id": { "$ref": "#/$defs/id" },
         "displayName": { "$ref": "#/$defs/text" },
-        "manager": { "enum": ["npm", "pnpm", "yarn", "bun", "brew", "pipx", "uv"] },
-        "name": { "type": "string", "pattern": "^[@a-z0-9][a-z0-9._/-]*$" },
+        "manager": { "enum": ["npm", "pnpm", "yarn", "bun", "brew", "pipx", "uv", "winget", "scoop"] },
+        "name": { "type": "string", "pattern": "^[@A-Za-z0-9][A-Za-z0-9._/-]*$" },
         "kind": { "enum": ["formula", "cask"] },
         "processNames": { "$ref": "#/$defs/processNames" }
       },
-      "if": { "properties": { "manager": { "const": "brew" } }, "required": ["manager"] },
-      "then": { "required": ["kind"] },
-      "else": { "not": { "required": ["kind"] } }
+      "allOf": [
+        {
+          "if": { "properties": { "manager": { "const": "brew" } }, "required": ["manager"] },
+          "then": { "required": ["kind"] },
+          "else": { "not": { "required": ["kind"] } }
+        },
+        {
+          "if": { "properties": { "manager": { "const": "winget" } }, "required": ["manager"] },
+          "then": {
+            "properties": {
+              "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*\\.[A-Za-z0-9._-]+$" }
+            }
+          },
+          "else": {
+            "properties": {
+              "name": { "type": "string", "pattern": "^[@a-z0-9][a-z0-9._/-]*$" }
+            }
+          }
+        }
+      ]
     },
     "binary": {
       "type": "object",

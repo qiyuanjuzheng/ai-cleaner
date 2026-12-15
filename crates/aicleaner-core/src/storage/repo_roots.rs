@@ -161,7 +161,11 @@ impl RepoRootStore {
             );
         };
         if identity.kind.is_link_or_reparse_point() {
-            return SafetyDecision::blocked_key("跳过符号链接或目录联接", "safety.symlinkOutside");
+            let key = match identity.kind {
+                FileKind::ReparsePoint { .. } => "safety.reparseOutside",
+                _ => "safety.symlinkOutside",
+            };
+            return SafetyDecision::blocked_key("跳过符号链接或目录联接", key);
         }
         if identity.kind != FileKind::Directory {
             return SafetyDecision::blocked_param(
@@ -201,9 +205,13 @@ impl RepoRootStore {
             return Err(RepoRootError::DirectoryNotFound(normalized_path));
         };
         if identity.kind.is_link_or_reparse_point() {
+            let key = match identity.kind {
+                FileKind::ReparsePoint { .. } => "safety.reparseOutside",
+                _ => "safety.symlinkOutside",
+            };
             return Err(RepoRootError::ProtectedPath {
                 reason: "跳过符号链接或目录联接".to_string(),
-                localized: Some(LocalizedMessage::new("safety.symlinkOutside")),
+                localized: Some(LocalizedMessage::new(key)),
             });
         }
         if identity.kind != FileKind::Directory {

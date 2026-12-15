@@ -17,6 +17,10 @@ on:
     paths:
       - apps/desktop/**
       - protocol/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - crates/**
       - Package.swift
       - Sources/**
       - Tests/**

@@ -20,17 +20,13 @@ on:
     paths:
       - .github/workflows/tauri-packaging.yml
       - apps/desktop/**
-      - Package.swift
-      - Sources/AICleanerCore/**
-      - Sources/AICleanerSidecar/**
-      - Sources/CPlatformSupport/**
-      - Sources/CSQLite/**
-      - Sources/CZstd/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - crates/**
       - scripts/build-tauri-macos-assets.sh
       - scripts/smoke-packaged-sidecar.py
-      - scripts/stage-windows-sidecar.py
       - scripts/tauri-build-config.py
-      - scripts/xplat_probe.py
   workflow_dispatch:
 
 permissions:
@@ -74,7 +70,9 @@ jobs:
           echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: apps/desktop/src-tauri
+          workspaces: |
+            . -> target
+            apps/desktop/src-tauri -> apps/desktop/src-tauri/target
           key: tauri-packaging
           cache-bin: false
       - run: npm ci
@@ -137,9 +135,8 @@ jobs:
 
   linux:
     name: Linux · DEB, RPM and AppImage
-    runs-on: ubuntu-latest
-    container: swift:6.4.3-jammy
-    timeout-minutes: 50
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -148,22 +145,16 @@ jobs:
         with:
           ref: ${{ inputs.tag != '' && format('refs/tags/{0}', inputs.tag) || github.ref }}
           persist-credentials: false
-      - name: Install Tauri dependencies and Swift Static Linux SDK
+      - name: Install Tauri packaging dependencies
         run: |
-          apt-get update -qq
-          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
             binutils build-essential ca-certificates curl file libarchive-tools libayatana-appindicator3-dev \
             libfuse2 librsvg2-dev libssl-dev libwebkit2gtk-4.1-dev libxdo-dev patchelf pkg-config \
-            python3 rpm squashfs-tools
-          swift sdk install \
-            https://download.swift.org/swift-6.4.3-release/static-sdk/swift-6.4.3-RELEASE/swift-6.4.3-RELEASE_static-linux-0.1.0.artifactbundle.tar.gz \
-            --checksum 529e6982974de78793c8348c1459105a772f54b464a51edf074e5b9c4bfe7c73
-      - name: Install rustup and select pinned Rust toolchain
+            python3 rpm squashfs-tools >/dev/null
+      - name: Select pinned Rust toolchain
         working-directory: apps/desktop/src-tauri
         run: |
-          curl --proto '=https' --tlsv1.2 -fsS https://sh.rustup.rs | sh -s -- -y --default-toolchain none
-          export PATH="$HOME/.cargo/bin:$PATH"
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           # Older release tags predate the toolchain file.
           if [[ ! -f rust-toolchain.toml ]]; then
             export RUSTUP_TOOLCHAIN=stable
@@ -174,7 +165,9 @@ jobs:
           echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: apps/desktop/src-tauri
+          workspaces: |
+            . -> target
+            apps/desktop/src-tauri -> apps/desktop/src-tauri/target
           key: tauri-packaging
           cache-bin: false
       - uses: actions/setup-node@v4
@@ -184,20 +177,17 @@ jobs:
           cache-dependency-path: apps/desktop/package-lock.json
       - run: npm ci
         working-directory: apps/desktop
-      - name: Build and stage the static Linux sidecar
+      - name: Build and stage the Linux Rust sidecar
         run: |
           version="${RELEASE_TAG#v}"
           if [[ -z "$version" ]]; then
             version="$(node -p 'require("./apps/desktop/src-tauri/tauri.conf.json").version')"
           fi
           echo "AI_CLEANER_UI_VERSION=$version" >> "$GITHUB_ENV"
-          sdk=x86_64-swift-linux-musl
-          swift build -c release --swift-sdk "$sdk" -Xcc "-DAI_CLEANER_CORE_VERSION=$version" --product aicleaner-core
-          sidecar="$(swift build -c release --swift-sdk "$sdk" --show-bin-path)/aicleaner-core"
-          if readelf -l "$sidecar" | grep INTERP; then
-            echo "Expected a statically linked sidecar" >&2
-            exit 1
-          fi
+          AI_CLEANER_CORE_VERSION="$version" cargo build --release --locked --bin aicleaner-core --target x86_64-unknown-linux-gnu
+          sidecar="target/x86_64-unknown-linux-gnu/release/aicleaner-core"
+          ls -lh "$sidecar"
+          ldd "$sidecar"
           install -D -m 755 "$sidecar" apps/desktop/src-tauri/binaries/aicleaner-core-x86_64-unknown-linux-gnu
       - name: Build Linux installers and sign updater artifacts
         id: build
@@ -314,16 +304,14 @@ jobs:
           echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: apps/desktop/src-tauri
+          workspaces: |
+            . -> target
+            apps/desktop/src-tauri -> apps/desktop/src-tauri/target
           key: tauri-packaging
           cache-bin: false
-      - uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f # v0.5.1
-        with:
-          swift-version: swift-6.4.3-release
-          swift-build: 6.4.3-RELEASE
       - run: npm ci
         working-directory: apps/desktop
-      - name: Build and stage the Windows sidecar and Swift runtime
+      - name: Build and stage the Windows Rust sidecar (static CRT)
         run: |
           $version = if ($env:RELEASE_TAG) {
             $env:RELEASE_TAG.Substring(1)
@@ -331,19 +319,23 @@ jobs:
             (Get-Content 'apps/desktop/src-tauri/tauri.conf.json' -Raw | ConvertFrom-Json).version
           }
           "AI_CLEANER_UI_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          swift build -c release -Xcc "-DAI_CLEANER_CORE_VERSION=$version" --product aicleaner-core
+          $env:AI_CLEANER_CORE_VERSION = $version
+          $env:RUSTFLAGS = '-C target-feature=+crt-static'
+          cargo build --release --locked --bin aicleaner-core --target x86_64-pc-windows-msvc
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $bin = (swift build -c release --show-bin-path).Trim()
-          python scripts/stage-windows-sidecar.py (Join-Path $bin 'aicleaner-core.exe') `
-            --config (Join-Path $env:RUNNER_TEMP 'aicleaner-windows-runtime.json')
+          $sidecar = 'target/x86_64-pc-windows-msvc/release/aicleaner-core.exe'
+          if (!(Test-Path -LiteralPath $sidecar -PathType Leaf)) { throw "Missing Rust sidecar: $sidecar" }
+          Get-Item -LiteralPath $sidecar | Format-List Name, Length
+          $binaries = 'apps/desktop/src-tauri/binaries'
+          New-Item -ItemType Directory -Force $binaries | Out-Null
+          Copy-Item -LiteralPath $sidecar -Destination (Join-Path $binaries 'aicleaner-core-x86_64-pc-windows-msvc.exe') -Force
       - name: Build Windows installers
         working-directory: apps/desktop
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.tag != '' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.tag != '' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         run: |
-          $config = @('--config', 'src-tauri/tauri.release.conf.json',
-            '--config', (Join-Path $env:RUNNER_TEMP 'aicleaner-windows-runtime.json'))
+          $config = @('--config', 'src-tauri/tauri.release.conf.json')
           if ($env:RELEASE_TAG) {
             if (-not $env:TAURI_SIGNING_PRIVATE_KEY) { throw 'Missing Tauri updater key' }
             $releaseConfig = Join-Path $env:RUNNER_TEMP 'tauri-release.json'

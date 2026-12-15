@@ -36,12 +36,9 @@ def main() -> None:
     for key in ("LD_LIBRARY_PATH", "LD_PRELOAD", "DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES"):
         env.pop(key, None)
     if os.name == "nt":
-        # The runner has Swift on PATH. An installed application must find its own Swift + MSVC CRT DLLs.
+        # Strip toolchain directories from PATH so the packaged binary must run with only OS
+        # system libraries and any app-local DLLs shipped alongside it.
         env["PATH"] = str(Path(os.environ["SystemRoot"]) / "System32")
-        sidecar_dir = sidecar.parent
-        for required in ("msvcp140.dll", "vcruntime140.dll"):
-            if not any(p.name.lower() == required for p in sidecar_dir.iterdir() if p.is_file()):
-                raise SystemExit(f"Expected app-local {required} next to {sidecar}")
 
     with tempfile.TemporaryDirectory(prefix="aicleaner-package-") as sandbox:
         env["AI_CLEANER_HOME"] = sandbox

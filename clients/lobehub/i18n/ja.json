@@ -1,0 +1,35 @@
+{
+  "description": "オープンソースワークベンチ LobeHub (LobeChat Desktop) のレンダーキャッシュ、ログ、ローカルストレージ状態",
+  "protectedSummary": "保護対象：Local Storage、IndexedDB サインイン状態、ローカルデータベース",
+  "rules": {
+    "lobehub-sys-cache": {
+      "displayName": "システムアプリキャッシュ",
+      "explanation": "macOS Caches 配下の LobeHub キャッシュ。クリーンアップ推奨。"
+    },
+    "lobehub-sys-logs": {
+      "displayName": "システム実行ログ",
+      "explanation": "macOS Logs 配下の LobeHub ログ。"
+    },
+    "lobehub-protected-local-storage": {
+      "displayName": "ローカル状態 (Local Storage)",
+      "explanation": "サインイン状態と環境設定。ロックされ保護されています。"
+    },
+    "lobehub-protected-indexeddb": {
+      "displayName": "ローカルデータベース (IndexedDB)",
+      "explanation": "ローカルの会話とアシスタント設定。ロックされ保護されています。"
+    },
+    "lobehub-protected-legacy-db": {
+      "displayName": "レガシーローカルデータベース (lobehub-storage)",
+      "explanation": "以前のバージョンのローカル会話とプラグインデータ。クリーンアップ非推奨。"
+    }
+  },
+  "installEntries": {
+    "lobehub-app": "LobeHub",
+    "lobehub-app-support": "LobeHub アプリデータ",
+    "lobehub-legacy-storage": "LobeHub ローカルデータベース",
+    "win-lobehub-app": "LobeHub",
+    "win-lobehub-appdata": "LobeHub アプリデータ",
+    "lnx-lobehub-appimage": "LobeHub (ユーザー AppImage)",
+    "lnx-lobehub-config": "LobeHub アプリデータ"
+  }
+}

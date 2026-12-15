@@ -1,6 +1,26 @@
+import type { Virtualizer } from '@tanstack/react-virtual';
 import type { CleanableItemDTO, CleanupRecommendation, ItemGroupDTO, ProjectItemGroupDTO } from '../rpc/types';
 
 export const ITEMS_PAGE_SIZE = 200;
+
+export function observeNonEmptyRect(
+  instance: Virtualizer<HTMLDivElement, Element>,
+  cb: (rect: { width: number; height: number }) => void
+): (() => void) | void {
+  const el = instance.scrollElement;
+  if (!el) return;
+  const emit = () => {
+    const rect = el.getBoundingClientRect();
+    if (rect.width > 0 || rect.height > 0) {
+      cb({ width: rect.width, height: rect.height });
+    }
+  };
+  emit();
+  if (typeof ResizeObserver === 'undefined') return;
+  const observer = new ResizeObserver(emit);
+  observer.observe(el);
+  return () => observer.disconnect();
+}
 
 export interface ItemPage {
   items: CleanableItemDTO[];

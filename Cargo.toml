@@ -1,0 +1,40 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/aicleaner-core",
+    "crates/aicleaner-rpc",
+    "crates/aicleaner-sidecar",
+    "apps/desktop/src-tauri",
+]
+# `cargo test` at repo root runs the pure Rust core/RPC/sidecar crates without requiring
+# Linux GTK/WebKit2GTK system libraries; run `cargo test -p ai-cleaner-desktop` (or inside
+# `apps/desktop/src-tauri`) to test the Tauri desktop host.
+default-members = [
+    "crates/aicleaner-core",
+    "crates/aicleaner-rpc",
+    "crates/aicleaner-sidecar",
+]
+
+[workspace.package]
+version = "2.0.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ring = "0.17"
+rusqlite = { version = "0.37", features = ["bundled"] }
+zstd-safe = { version = "7", default-features = false, features = ["std"] }
+libc = "0.2"
+aicleaner-core = { path = "crates/aicleaner-core" }
+aicleaner-rpc = { path = "crates/aicleaner-rpc" }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+# Keep default `panic = "unwind"` so in-process `RpcServer::handle_single` can catch
+# unexpected handler panics via `catch_unwind` instead of terminating the desktop GUI host.
+strip = true

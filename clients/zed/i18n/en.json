@@ -63,6 +63,7 @@
     "win-zed-local": "Zed Local Data",
     "lnx-zed-local": "Zed User Install",
     "lnx-zed-config": "Zed Config (~/.config/zed)",
-    "lnx-zed-data": "Zed Local Data"
+    "lnx-zed-data": "Zed Local Data",
+    "win-zed-winget": "Zed (WinGet)"
   }
 }

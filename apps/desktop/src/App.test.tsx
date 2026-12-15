@@ -13,6 +13,7 @@ import type {
   InstalledPluginDTO,
   MenuActionId,
   PlatformKind,
+  SelectionSummaryDTO,
 } from './rpc/types';
 
 /**
@@ -67,6 +68,8 @@ interface MockTransportOptions {
   scanCompleteDelayMs?: number;
   /** 预置已安装插件列表。 */
   plugins?: InstalledPluginDTO[];
+  /** 是否在扫描摘要中附带 safeBuckets 与 preservedSessionCount。 */
+  includeSafeBuckets?: boolean;
 }
 
 /** 在 `ms` 后继续（使用调用时的全局 `setTimeout`，兼容假计时器）；`null` 表示永不继续。 */
@@ -175,13 +178,14 @@ function createMockTransport(options?: MockTransportOptions) {
           projectProtected && i.id === 'item-sess-1' ? '所属项目已受保护' : i.hardProtectionReason,
       }));
 
-  const summaryOfSelection = () => {
+  const summaryOfSelection = (): SelectionSummaryDTO => {
     const chosen = visibleItems().filter((i) => selectedIds.has(i.id));
     return {
       selectionRevision: selectedIds.size + 1,
       selectedCount: chosen.length,
       selectedBytes: chosen.reduce((s, i) => s + i.sizeBytes, 0),
       hasNotRecommended: chosen.some((i) => i.recommendation === 'notRecommended'),
+      hasReviewSuggested: chosen.some((i) => i.recommendation === 'reviewSuggested'),
     };
   };
 
@@ -205,7 +209,7 @@ function createMockTransport(options?: MockTransportOptions) {
       }
       return {
         protocolVersion: '1.0',
-        coreVersion: '1.0',
+        coreVersion: '2.4.1',
         platform,
         capabilities: ['scan', 'items', 'selection', 'trash', 'history', 'excluded', 'projects', 'settings'],
       };
@@ -240,7 +244,6 @@ function createMockTransport(options?: MockTransportOptions) {
         }));
       return { records, statuses: Object.fromEntries(records.map((r) => [r.id, true])) };
     }
-    if (method === 'customDirs.list') return { directories: [] };
     if (method === 'disk.capacity') return { total: 500_000_000_000, available: 200_000_000_000 };
     if (method === 'scan.start') {
       const scanId = `scan-${++scanCount}`;
@@ -290,6 +293,14 @@ function createMockTransport(options?: MockTransportOptions) {
               totalRecommendedCount: 1,
               totalReviewSuggestedCount: 1,
               totalProtectedItemCount: 1,
+              ...(options?.includeSafeBuckets
+                ? {
+                    safeBuckets: [
+                      { category: 'temporary' as const, itemCount: 1, totalBytes: 2048, clientIds: ['codex'] },
+                    ],
+                    preservedSessionCount: 1,
+                  }
+                : {}),
             },
           },
         });
@@ -311,6 +322,14 @@ function createMockTransport(options?: MockTransportOptions) {
         totalRecommendedCount: 1,
         totalReviewSuggestedCount: 1,
         totalProtectedItemCount: 1,
+        ...(options?.includeSafeBuckets
+          ? {
+              safeBuckets: [
+                { category: 'temporary' as const, itemCount: 1, totalBytes: 2048, clientIds: ['codex'] },
+              ],
+              preservedSessionCount: 1,
+            }
+          : {}),
       };
     }
     if (method === 'clients.list') {
@@ -372,6 +391,19 @@ function createMockTransport(options?: MockTransportOptions) {
       const op = params.op as string;
       if (op === 'clearAll') {
         selectedIds = new Set();
+      } else if (op === 'selectSafeBuckets') {
+        const categories = new Set((params.categories as string[]) ?? []);
+        selectedIds = new Set(
+          visibleItems()
+            .filter(
+              (i) =>
+                i.recommendation === 'recommended' &&
+                i.bulkSelectable &&
+                !i.hardProtectionReason &&
+                categories.has(i.category)
+            )
+            .map((i) => i.id)
+        );
       } else if (op === 'selectRecommendedInScope') {
         selectedIds.add('item-rec-1');
       } else if (op === 'toggleProjectGroup') {
@@ -425,6 +457,27 @@ function createMockTransport(options?: MockTransportOptions) {
         historyRecord: record,
       };
     }
+    if (method === 'projectSpace.list') {
+      return {
+        projects: [
+          {
+            projectId: 'workspace:/Users/test/ai-cleaner',
+            name: 'ai-cleaner',
+            workspacePath: '/Users/test/ai-cleaner',
+            identifiedBytes: 4096,
+            recommendedBytes: 4096,
+            protection: projectProtected ? 'full' : 'none',
+            isProjectProtected: projectProtected,
+            spaceKind: 'workspace',
+            clientIds: ['codex'],
+            itemCount: 1,
+            sessionCount: 1,
+            taskWorkspaceCount: 0,
+            worktreeCount: 0,
+          },
+        ],
+      };
+    }
     if (method === 'projects.list') {
       return {
         projects: [
@@ -447,11 +500,6 @@ function createMockTransport(options?: MockTransportOptions) {
       projectProtected = Boolean(params.enabled);
       return { isProtected: projectProtected };
     }
-    if (method === 'customDirs.validate') {
-      const p = String(params.path ?? '');
-      if (p === '/') return { allowed: false, reason: '不允许添加系统根目录' };
-      return { allowed: true };
-    }
     if (method === 'plugins.list' || method === 'plugins.reload') {
       return { plugins: options?.plugins ?? [] };
     }
@@ -473,7 +521,9 @@ function createMockTransport(options?: MockTransportOptions) {
       };
     },
     revealScanItem: vi.fn(async () => {}),
+    revealWorkspacePath: vi.fn(async () => {}),
     revealExcludedItem: vi.fn(async () => {}),
+    revealInventoryItem: vi.fn(async () => {}),
     pickDirectory: vi.fn(async () => null),
     getHostPlatform: vi.fn(async () => platform),
     setWindowScheme: vi.fn(async () => {}),
@@ -494,9 +544,10 @@ describe('App integration with CoreClient', () => {
     render(<App client={new CoreClient(transport)} />);
 
     fireEvent.click(await screen.findByRole('button', { name: '项目空间' }));
+    const openWorktrees = await screen.findByRole('button', { name: '全部 Worktree' }, { timeout: 5000 });
     expect(screen.getByTestId('detail-view')).toHaveAttribute('data-view', 'projectSpace');
-    fireEvent.click(screen.getByRole('button', { name: '全部 Worktree' }));
-    fireEvent.click(screen.getByTestId('worktrees-scan-folders-btn'));
+    fireEvent.click(openWorktrees);
+    fireEvent.click(await screen.findByTestId('worktrees-scan-folders-btn', undefined, { timeout: 5000 }));
     expect(screen.getByTestId('worktrees-scan-folders-popover')).toBeVisible();
   });
 
@@ -584,7 +635,6 @@ describe('App integration with CoreClient', () => {
         if (method === 'disk.capacity') return { available: false };
         if (method === 'history.list') return { records: [] };
         if (method === 'excluded.list') return { records: [], statuses: {} };
-        if (method === 'customDirs.list') return { directories: [], statuses: {} };
         if (method === 'repoRoots.list') return { roots: [], statuses: {} };
         if (method === 'plugins.list') return { plugins: [] };
         if (method === 'scan.start') {
@@ -692,7 +742,9 @@ describe('App integration with CoreClient', () => {
       onNotification: (cb) => { notify = cb; return () => { notify = null; }; },
       onMenuAction: () => () => {},
       revealScanItem: vi.fn(async () => {}),
+    revealWorkspacePath: vi.fn(async () => {}),
       revealExcludedItem: vi.fn(async () => {}),
+      revealInventoryItem: vi.fn(async () => {}),
       pickDirectory: vi.fn(async () => null),
       getHostPlatform: vi.fn(async () => 'macos' as const),
       setWindowScheme: vi.fn(async () => {}),
@@ -854,28 +906,6 @@ describe('App integration with CoreClient', () => {
     await waitFor(() => {
       expect(request).toHaveBeenCalledWith('settings.set', { themeId: 'kiroween', appearanceMode: 'dark' });
     });
-
-    // Open Add Custom Directory modal and verify live SafetyGuard rejection for "/"
-    fireEvent.click(screen.getByTestId('sidebar-add-custom'));
-    const pathInput = await screen.findByTestId('custom-dir-path-input');
-    fireEvent.change(pathInput, { target: { value: '/' } });
-    const errBox = await screen.findByTestId('custom-dir-validation-error');
-    expect(errBox).toHaveTextContent('不允许添加系统根目录');
-    expect(screen.getByTestId('submit-custom-dir-btn')).toBeDisabled();
-  });
-
-  it('keeps a validated custom directory ready to submit when the app rerenders', async () => {
-    const { transport } = createMockTransport();
-    const client = new CoreClient(transport);
-    const { rerender } = render(<App client={client} />);
-    fireEvent.click(await screen.findByTestId('sidebar-add-custom'));
-    fireEvent.change(screen.getByTestId('custom-dir-path-input'), { target: { value: '/Users/test/custom-cache' } });
-    const submit = screen.getByTestId('submit-custom-dir-btn');
-    await waitFor(() => expect(submit).toBeEnabled());
-
-    rerender(<App client={client} />);
-
-    expect(submit).toBeEnabled();
   });
 
   it('mounts kiroween decorations only while Kiroween is active', async () => {
@@ -1000,7 +1030,7 @@ describe('App integration with CoreClient', () => {
     expect(screen.queryByTestId('error-banner')).not.toBeInTheDocument();
   });
 
-  it('navigates into client project sessions and toggles project protection', async () => {
+  it('bridges single-client project sessions button into Project Space pre-filtered to that client', async () => {
     const { transport } = createMockTransport({ platform: 'macos' });
     render(<App client={new CoreClient(transport)} />);
 
@@ -1012,10 +1042,10 @@ describe('App integration with CoreClient', () => {
     fireEvent.click(screen.getByTestId('nav-client-codex'));
     fireEvent.click(await screen.findByTestId('open-project-sessions-btn'));
 
-    await screen.findByTestId('project-sessions-view');
-    fireEvent.click(await screen.findByTestId('toggle-project-protection-btn'));
-
-    await screen.findByTestId('project-protected-banner');
+    await screen.findByTestId('project-space-view');
+    const clientSelect = await screen.findByTestId('project-space-client-select');
+    expect(clientSelect).toHaveTextContent('Codex');
+    expect(screen.getByTestId('project-space-client-filter-chip')).toBeInTheDocument();
   });
 
   it('offers a 分类 group in the options menu that shares the category filter with the segmented control (11.3)', async () => {
@@ -1051,6 +1081,19 @@ describe('App integration with CoreClient', () => {
     fireEvent.click(screen.getByTestId('control-options-btn'));
     expect(screen.getByTestId('menu-cat-filter-cache')).toHaveTextContent('✓');
     expect(screen.getByTestId('menu-cat-filter-all')).not.toHaveTextContent('✓');
+  });
+
+  it('offers the Other filter for rules that use the custom category inside the options menu', async () => {
+    const { transport } = createMockTransport({ platform: 'macos' });
+    render(<App client={new CoreClient(transport)} />);
+
+    fireEvent.click(await screen.findByTestId('start-scan-button'));
+    await screen.findByTestId('item-list-view');
+
+    expect(screen.queryByTestId('cat-filter-custom')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('control-options-btn'));
+    expect(screen.getByTestId('menu-more-cat-filter-custom')).toHaveTextContent('其他');
+    expect(screen.getByTestId('menu-cat-filter-custom')).toHaveTextContent('其他');
   });
 
   it('remounts the detail view container with the enter animation on each sidebar view change only', async () => {
@@ -1517,12 +1560,13 @@ describe('更新提醒：列出当前版本与最新版本的差异', () => {
       });
 
       expect(tauriInvoke).toHaveBeenCalledWith('check_for_updates');
-      const modal = screen.getByTestId('update-modal');
-      expect(within(modal).getByTestId('update-version-line')).toHaveTextContent('1.6.0');
-      expect(within(modal).getByText('启动时自动检查更新。')).toBeVisible();
     } finally {
       vi.useRealTimers();
     }
+
+    const modal = await screen.findByTestId('update-modal');
+    expect(within(modal).getByTestId('update-version-line')).toHaveTextContent('1.6.0');
+    expect(within(modal).getByText('启动时自动检查更新。')).toBeVisible();
   });
 
   it('skips scheduled and menu update checks when a distribution disables updates', async () => {
@@ -1716,5 +1760,70 @@ describe('App plugin HostError localization', () => {
 
     await waitFor(() => expect(screen.getByTestId('start-scan-button')).toBeInTheDocument());
     expect(screen.queryByTestId('error-banner')).not.toBeInTheDocument();
+  });
+
+  it('lands on SafeCleanView when safeBuckets exist, triggers selectSafeBuckets + pure-safe modal, and rolls back on cancel', async () => {
+    const { transport, request } = createMockTransport({ includeSafeBuckets: true });
+    render(<App client={new CoreClient(transport)} />);
+
+    fireEvent.click(await screen.findByTestId('start-scan-button'));
+
+    // Lands on SafeCleanView by default and hides the selection dock
+    expect(await screen.findByTestId('safe-clean-view')).toBeInTheDocument();
+    expect(screen.queryByTestId('selection-dock')).not.toBeInTheDocument();
+
+    // Clicking the primary safe clean CTA calls selectSafeBuckets + trash.preview and opens pure-safe modal
+    fireEvent.click(screen.getByTestId('safe-clean-primary-btn'));
+
+    expect(await screen.findByTestId('trash-modal-toggle-details')).toBeInTheDocument();
+    expect(request).toHaveBeenCalledWith(
+      'selection.apply',
+      expect.objectContaining({
+        op: 'selectSafeBuckets',
+        scope: { kind: 'all' },
+        categories: ['temporary'],
+      })
+    );
+    expect(request).toHaveBeenCalledWith('trash.preview', expect.objectContaining({ scanId: 'scan-1' }));
+
+    // Cancelling the modal rolls back temporary selection via clearAll
+    const modal = screen.getByTestId('trash-confirm-modal');
+    fireEvent.click(within(modal).getByRole('button', { name: '取消' }));
+
+    await waitFor(() => {
+      expect(request).toHaveBeenCalledWith(
+        'selection.apply',
+        expect.objectContaining({ op: 'clearAll' })
+      );
+    });
+    expect(screen.queryByTestId('selection-dock')).not.toBeInTheDocument();
+  });
+
+  it('drills down from a SafeCleanView bucket to filtered ItemListView and switches back via overview mode switch', async () => {
+    const { transport, request } = createMockTransport({ includeSafeBuckets: true });
+    render(<App client={new CoreClient(transport)} />);
+
+    fireEvent.click(await screen.findByTestId('start-scan-button'));
+    expect(await screen.findByTestId('safe-clean-view')).toBeInTheDocument();
+
+    // Drill down on the temporary bucket
+    fireEvent.click(screen.getByTestId('safe-bucket-inspect-temporary'));
+
+    expect(await screen.findByTestId('item-list-view')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(request).toHaveBeenCalledWith(
+        'items.query',
+        expect.objectContaining({
+          filter: expect.objectContaining({
+            recommendation: 'recommended',
+            category: 'temporary',
+          }),
+        })
+      );
+    });
+
+    // Top overview mode switch lets the user return to SafeCleanView
+    fireEvent.click(screen.getByTestId('safe-clean-mode-overview'));
+    expect(await screen.findByTestId('safe-clean-view')).toBeInTheDocument();
   });
 });

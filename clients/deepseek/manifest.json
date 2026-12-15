@@ -16,14 +16,46 @@
     }
   ],
   "clientDataProtection": [
-    {"kind": "homeCleanupRoot", "path": ".dsh"},
-    {"kind": "homeCleanupRoot", "path": ".dsh/sessions"},
-    {"kind": "homeCleanupRoot", "path": "Library/Application Support/@deepseek-ai"},
-    {"kind": "homeCleanupRoot", "path": "Library/Application Support/@deepseek-ai/dsh-desktop"},
-    {"kind": "platformClientRoot", "path": "@deepseek-ai", "root": "appData", "platform": "windows"},
-    {"kind": "platformClientRoot", "path": "@deepseek-ai/dsh-desktop", "root": "appData", "platform": "windows"},
-    {"kind": "platformClientRoot", "path": "@deepseek-ai", "root": "xdgConfig", "platform": "linux"},
-    {"kind": "platformClientRoot", "path": "@deepseek-ai/dsh-desktop", "root": "xdgConfig", "platform": "linux"}
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".dsh"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".dsh/sessions"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": "Library/Application Support/@deepseek-ai"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": "Library/Application Support/@deepseek-ai/dsh-desktop"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "@deepseek-ai",
+      "root": "appData",
+      "platform": "windows"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "@deepseek-ai/dsh-desktop",
+      "root": "appData",
+      "platform": "windows"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "@deepseek-ai",
+      "root": "xdgConfig",
+      "platform": "linux"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "@deepseek-ai/dsh-desktop",
+      "root": "xdgConfig",
+      "platform": "linux"
+    }
   ],
   "platforms": {
     "macos": {
@@ -110,8 +142,8 @@
           "category": "sessions",
           "mode": "projectSessions",
           "explanation": "按工作区展开单条 DeepSeek Harness 聊天会话记录。",
-          "verification": "docs",
-          "evidence": "DeepSeek Harness ~/.dsh/sessions"
+          "verification": "ci",
+          "evidence": "DeepSeek Harness ~/.dsh/sessions; verified on real Windows host"
         },
         {
           "use": "electronCache",
@@ -120,8 +152,8 @@
             "root": "{appData}/@deepseek-ai/dsh-desktop",
             "includeCachedData": false
           },
-          "verification": "docs",
-          "evidence": "Electron userData %APPDATA%\\@deepseek-ai\\dsh-desktop"
+          "verification": "ci",
+          "evidence": "Electron userData %APPDATA%\\@deepseek-ai\\dsh-desktop; verified on real Windows host"
         },
         {
           "id": "deepseek-protected-electron",
@@ -171,6 +203,13 @@
             "displayName": "DeepSeek Harness 应用数据",
             "path": "{appData}/@deepseek-ai",
             "tier": "credentials"
+          }
+        ],
+        "residues": [
+          {
+            "id": "win-deepseek-updater",
+            "displayName": "DeepSeek Harness 更新器缓存",
+            "path": "{localAppData}/@deepseek-aidsh-desktop-updater"
           }
         ]
       }

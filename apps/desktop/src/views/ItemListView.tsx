@@ -1,6 +1,5 @@
 import {
   FolderKanban,
-  Search,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
@@ -8,7 +7,8 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
+import { SearchBox } from '../components/SearchBox';
 import { localizeClientName, useI18n } from '../i18n';
 import {
   ageFilterDisplayName,
@@ -76,6 +76,7 @@ interface ItemListViewProps {
   /** 当前 data-theme-key，用于扫描光球与扫描器的 Kiroween 变体（需求 6.9、6.10）。 */
   themeKey?: ThemeKey;
   viewportKey: string;
+  overviewModeSwitch?: ReactNode;
   onStartScan: () => void;
   onCancelScan: () => void;
   onOpenExcluded: () => void;
@@ -96,11 +97,14 @@ interface ItemListViewProps {
   onExcludeProjectGroup?: (projectId: string, name: string) => void;
   onExcludeItem: (item: CleanableItemDTO) => void;
   onRevealItem: (item: CleanableItemDTO) => void;
+  onRevealWorkspace?: (workspacePath: string) => void;
   onCopyPath: (path: string) => void;
   onInspectFullTitle: (item: CleanableItemDTO) => void;
 }
 
-const ALL_CATEGORIES: ScanCategory[] = ['sessions', 'cache', 'temporary', 'logs', 'custom', 'protectedData'];
+const PRIMARY_CATEGORIES: ScanCategory[] = ['sessions', 'cache', 'temporary', 'logs'];
+const SECONDARY_CATEGORIES: ScanCategory[] = ['custom', 'protectedData'];
+const ALL_CATEGORIES: ScanCategory[] = [...PRIMARY_CATEGORIES, ...SECONDARY_CATEGORIES];
 const AGE_OPTIONS: ItemAgeFilter[] = ['all', 'olderThan7Days', 'olderThan30Days', 'olderThan90Days'];
 const SORT_OPTIONS: ItemSortOrder[] = ['sizeDesc', 'sizeAsc', 'modifiedDesc', 'modifiedAsc', 'nameAsc'];
 
@@ -127,6 +131,7 @@ export function ItemListView({
   effectiveTheme,
   themeKey,
   viewportKey,
+  overviewModeSwitch,
   onStartScan,
   onCancelScan,
   onOpenExcluded,
@@ -147,6 +152,7 @@ export function ItemListView({
   onExcludeProjectGroup,
   onExcludeItem,
   onRevealItem,
+  onRevealWorkspace,
   onCopyPath,
   onInspectFullTitle,
 }: ItemListViewProps) {
@@ -247,31 +253,36 @@ export function ItemListView({
   const hasCustomOptions = Boolean(
     (filter.age && filter.age !== 'all') ||
       sortOrder !== 'sizeDesc' ||
+      (filter.category && SECONDARY_CATEGORIES.includes(filter.category)) ||
       (filter.category === 'sessions' && !groupsSessionsByProject)
   );
 
   const headerTitle = activeClient
-    ? localizeClientName(activeClient.id, activeClient.name, t)
+    ? localizeClientName(activeClient.id, activeClient.name, t, locale)
     : t('sidebar.nav.allClients');
   const totalCleanableCount = scopeStats.recommendedCount + scopeStats.reviewCount;
-  const headerSubtitle = activeClient
-    ? scopeStats.protectedCount > 0
-      ? t('items.clientSubtitleWithProtected', {
-          count: totalCleanableCount,
-          protected: scopeStats.protectedCount,
-        })
-      : t('items.clientSubtitle', { count: totalCleanableCount })
-    : t('items.overviewSubtitle', {
-        detected: reportSummary.detectedBuiltInClientsCount,
-        count: reportSummary.totalItemCount,
-      });
 
-  const noticeText =
-    activeClient?.kind === 'unattributedTemp'
-      ? t('items.unattributedHint')
-      : !activeClient && reportSummary.skippedProtectedCount > 0
-        ? t('items.skippedProtectedHint', { count: reportSummary.skippedProtectedCount })
-        : null;
+  let headerSubtitle: string;
+  if (!activeClient) {
+    headerSubtitle = t('items.overviewSubtitle', {
+      detected: reportSummary.detectedBuiltInClientsCount,
+      count: reportSummary.totalItemCount,
+    });
+  } else if (scopeStats.protectedCount > 0) {
+    headerSubtitle = t('items.clientSubtitleWithProtected', {
+      count: totalCleanableCount,
+      protected: scopeStats.protectedCount,
+    });
+  } else {
+    headerSubtitle = t('items.clientSubtitle', { count: totalCleanableCount });
+  }
+
+  let noticeText: string | null = null;
+  if (activeClient?.kind === 'unattributedTemp') {
+    noticeText = t('items.unattributedHint');
+  } else if (!activeClient && reportSummary.skippedProtectedCount > 0) {
+    noticeText = t('items.skippedProtectedHint', { count: reportSummary.skippedProtectedCount });
+  }
 
   const tiers: Array<{ tier: CleanupRecommendation; bytes: number; count: number }> = [
     { tier: 'recommended', bytes: scopeStats.recommendedBytes, count: scopeStats.recommendedCount },
@@ -350,12 +361,17 @@ export function ItemListView({
                     const isSelected = filter.recommendation === tier;
                     const tint = RECOMMENDATION_FILL[tier];
                     const textTint = RECOMMENDATION_TEXT[tier];
+                    const tierLabel = recommendationDisplayName(tier, locale);
                     return (
                       <button
                         key={tier}
                         type="button"
                         className={`tier-segment ${isSelected ? 'active' : ''}`}
                         style={{ '--tier-tint': tint } as CSSProperties}
+                        aria-pressed={isSelected}
+                        title={t(isSelected ? 'items.tier.clearFilterTitle' : 'items.tier.filterTitle', {
+                          tier: tierLabel,
+                        })}
                         onMouseEnter={() => setHoveredTier(tier)}
                         onMouseLeave={() => setHoveredTier((prev) => (prev === tier ? null : prev))}
                         onClick={() =>
@@ -366,7 +382,7 @@ export function ItemListView({
                         data-testid={`tier-filter-${tier}`}
                       >
                         <span className="tier-dot" style={{ background: tint }} />
-                        <div style={{ minWidth: 0 }}>
+                        <div style={{ minWidth: 0, flex: 1 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11.5, minWidth: 0 }}>
                             <span
                               style={{
@@ -377,7 +393,7 @@ export function ItemListView({
                                 whiteSpace: 'nowrap',
                               }}
                             >
-                              {recommendationDisplayName(tier, locale)}
+                              {tierLabel}
                             </span>
                             <span className="mono-num" style={{ fontSize: 10.5, color: 'var(--text-tertiary)', flexShrink: 0 }}>
                               ({count})
@@ -394,6 +410,7 @@ export function ItemListView({
                             }}
                           />
                         </div>
+                        {isSelected && <X size={11} className="tier-clear-icon" aria-hidden="true" />}
                       </button>
                     );
                   })}
@@ -414,7 +431,7 @@ export function ItemListView({
           >
             {t('common.all')}
           </button>
-          {ALL_CATEGORIES.map((category) => (
+          {PRIMARY_CATEGORIES.map((category) => (
             <button
               key={category}
               type="button"
@@ -454,27 +471,14 @@ export function ItemListView({
           </button>
         )}
 
-        <div className="search-box">
-          <Search size={13} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
-          <input
-            type="text"
-            value={searchInput}
-            onChange={(e) => onChangeSearchInput(e.target.value)}
-            placeholder={t('items.searchPlaceholder')}
-            aria-label={t('items.searchAria')}
-            data-testid="items-search-input"
-          />
-          {searchInput && (
-            <button
-              type="button"
-              style={{ border: 'none', background: 'transparent', padding: 0, color: 'var(--text-tertiary)' }}
-              onClick={() => onChangeSearchInput('')}
-              aria-label={t('items.clearSearchAria')}
-            >
-              <X size={13} />
-            </button>
-          )}
-        </div>
+        <SearchBox
+          value={searchInput}
+          onChange={onChangeSearchInput}
+          placeholder={t('items.searchPlaceholder')}
+          ariaLabel={t('items.searchAria')}
+          clearAriaLabel={t('items.clearSearchAria')}
+          inputTestId="items-search-input"
+        />
 
         <button
           ref={menuAnchorRef}
@@ -533,6 +537,26 @@ export function ItemListView({
                 >
                   <span style={{ width: 12 }}>{(filter.category ?? null) === category ? '✓' : ''}</span>
                   <span>{category ? categoryShortTitle(category, locale) : t('common.all')}</span>
+                </button>
+              ))}
+              <div className="popover-menu-sep" />
+            </div>
+
+            <div className="control-menu-more-categories" role="group" aria-label={t('items.filter.moreCategories')}>
+              <div className="popover-menu-label">{t('items.filter.moreCategories')}</div>
+              {SECONDARY_CATEGORIES.map((category) => (
+                <button
+                  key={category}
+                  type="button"
+                  className="popover-menu-item"
+                  onClick={() => {
+                    onChangeFilter({ category: filter.category === category ? null : category });
+                    setMenuOpen(false);
+                  }}
+                  data-testid={`menu-more-cat-filter-${category}`}
+                >
+                  <span style={{ width: 12 }}>{filter.category === category ? '✓' : ''}</span>
+                  <span>{categoryShortTitle(category, locale)}</span>
                 </button>
               ))}
               <div className="popover-menu-sep" />
@@ -643,6 +667,7 @@ export function ItemListView({
       style={{ display: 'flex', flexDirection: 'column', flex: '1 1 0px', minHeight: 0 }}
       data-testid="item-list-view"
     >
+      {selection.kind === 'allClients' && overviewModeSwitch}
       <VirtualizedItemList
         header={header}
         groups={groups}
@@ -657,6 +682,7 @@ export function ItemListView({
         onExcludeProjectGroup={onExcludeProjectGroup}
         onExcludeItem={onExcludeItem}
         onRevealItem={onRevealItem}
+        onRevealWorkspace={onRevealWorkspace}
         onCopyPath={onCopyPath}
         onInspectFullTitle={onInspectFullTitle}
         isBusy={isCleaning || isScanning}

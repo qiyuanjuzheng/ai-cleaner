@@ -280,16 +280,20 @@ export function dawnKeyframes(viewport: Viewport, feather = DAWN_FEATHER): DawnK
  * summon 精灵背后的光晕底：放大 `GHOST_HALO_SCALE` 倍（以幽灵中心为原点）的同形剪影，
  * 正好填满飞行阶段的遮罩，遮罩里只露出光晕与白色幽灵，不露出下面的新主题界面。
  */
-function haloMarkup(): string {
+function createHalo(doc: Document): HTMLSpanElement {
   const k = GHOST_HALO_SCALE;
   const left = ((KIRO_MARK_DOME.cx - KIRO_MARK_VIEWBOX.x) / KIRO_MARK_VIEWBOX.width) * (1 - k) * 100;
   const top = ((KIRO_MARK_DOME.cy - KIRO_MARK_VIEWBOX.y) / KIRO_MARK_VIEWBOX.height) * (1 - k) * 100;
-  const style = `left:${left}%;top:${top}%;width:${k * 100}%;height:${k * 100}%`;
+  const halo = doc.createElement('span');
+  halo.className = 'theme-fx-ghost-halo';
+  // 通过 CSSOM 设置几何，符合打包后的 CSP。
+  halo.style.left = `${left}%`;
+  halo.style.top = `${top}%`;
+  halo.style.width = `${k * 100}%`;
+  halo.style.height = `${k * 100}%`;
   // 纯黑底 + 半透明 --fx-ring（currentColor）叠成不透明的暗紫剪影。
-  return (
-    `<span class="theme-fx-ghost-halo" style="${style}">` +
-    `${kiroMarkSvgMarkup({ solid: true, fill: '#000' })}${kiroMarkSvgMarkup({ solid: true })}</span>`
-  );
+  halo.innerHTML = kiroMarkSvgMarkup({ solid: true, fill: '#000' }) + kiroMarkSvgMarkup({ solid: true });
+  return halo;
 }
 function createSprite(
   ctx: TransitionAnimatorContext,
@@ -307,7 +311,8 @@ function createSprite(
   sprite.style.top = top;
   sprite.style.width = width;
   sprite.style.height = height;
-  sprite.innerHTML = haloMarkup() + kiroMarkSvgMarkup();
+  sprite.innerHTML = kiroMarkSvgMarkup();
+  sprite.prepend(createHalo(doc));
   ctx.fx.appendChild(sprite);
   return sprite;
 }

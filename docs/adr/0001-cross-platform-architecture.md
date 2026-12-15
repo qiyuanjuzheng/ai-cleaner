@@ -254,7 +254,7 @@ public protocol PlatformAdapter: Sendable {
 | `core.handshake` | `{protocolVersion, clientVersion, locale}` | `{protocolVersion, coreVersion, platform, capabilities[]}` |
 | `core.ping` | `{}` | `{}`；窗口可见时前端每 60 s 发一次，用来续期空闲计时 |
 | `core.shutdown` | `{}` | `{}`；发送响应后退出 |
-| `scan.start` | `{}`（自定义目录、排除项由 Core 从存储读取） | `{scanId}`；同一时间只允许一个扫描，已有扫描在跑时返回 `-32001` |
+| `scan.start` | `{}`（排除项与仓库根目录由 Core 从存储读取） | `{scanId}`；同一时间只允许一个扫描，已有扫描在跑时返回 `-32001` |
 | `scan.cancel` | `{scanId}` | `{}`；扫描以 `scan.completed{status:"cancelled"}` 结束 |
 | 通知 `scan.progress` | — | `{scanId, stage, clients[], scannedFileCount, cleanableBytes}`，字段对应现有 `ScanProgressEvent`，节流 ≥ 150 ms |
 | 通知 `scan.completed` | — | `{scanId, status: "completed"\|"cancelled"\|"failed", reportRevision, summary, error?}` |
@@ -337,12 +337,12 @@ public protocol PlatformAdapter: Sendable {
 | 文件 | 内容 | 现有格式（保持不变） |
 | --- | --- | --- |
 | `cleanup-history.json` | 清理记录 | `[CleanupHistoryRecord]`，ISO 8601 日期 |
-| `custom-directories.json` | 自定义目录 | `[CustomScanDirectory]`，ISO 8601 日期 |
 | `excluded-items.json` | 排除项 | `[ExcludedItemRecord]`，ISO 8601 日期 |
+| `repo-roots.json` | 代码扫描根目录 | `[RepoRoot]`，ISO 8601 日期 |
 | `protected-projects.json` | 项目保护 | `[String]`（已排序） |
 | `settings.json`（新增） | 外观等设置 | `{ "appearanceMode": "light" \| "dark" \| "system" }` |
 
-目录：macOS `~/Library/Application Support/AICleaner/`（**不变**）；Windows `%LOCALAPPDATA%\AICleaner\`（不用 Roaming：排除项和自定义目录都是本机路径，跟着漫游配置同步到别的机器反而出错）；Linux `${XDG_DATA_HOME:-~/.local/share}/aicleaner/`。
+目录：macOS `~/Library/Application Support/AICleaner/`（**不变**）；Windows `%LOCALAPPDATA%\AICleaner\`（排除项与仓库根目录使用本机路径，存放在 LocalAppData）；Linux `${XDG_DATA_HOME:-~/.local/share}/aicleaner/`。
 
 **用户数据只由 Core 写入。** Tauri 的 `app_data_dir` 按 Bundle ID 命名（`com.qiyuanjuzheng.ai-cleaner`），和现有目录不同，不用它存业务数据。WebView 的 localStorage 只存可以丢的纯界面状态（例如分组折叠状态）。
 

@@ -13,6 +13,7 @@ import type {
   CleanableItemDTO,
   CleanupFailureDTO,
   LanguagePreference,
+  PlatformKind,
   ResolvedLocale,
   UninstallBlockerDTO,
   UninstallEntryDTO,
@@ -39,15 +40,15 @@ import {
   resolveLocale,
 } from './locales';
 import { en } from './messages/en';
+import { ja } from './messages/ja';
 import { zhCN, type MessageKey } from './messages/zh-CN';
 import { createTranslator, type Translator } from './translator';
 
 export const MESSAGE_CATALOGS = {
   'zh-CN': zhCN,
   en,
+  ja,
 } as const;
-
-export type LocaleSelectionSource = 'user' | 'boot' | 'system';
 
 export interface I18nContextValue {
   readonly preference: LanguagePreference;
@@ -60,17 +61,21 @@ export interface I18nContextValue {
   localizeItem(item: CleanableItemDTO): LocalizedItemFields;
   localizeUninstallEntryName(entry: Pick<UninstallEntryDTO, 'id' | 'displayName'>): string;
   localizeUninstallBlocker(blocker: UninstallBlockerDTO): string;
-  localizeUninstallWarnings(plan: Pick<UninstallPlanDTO, 'warnings' | 'warningMessages'>): string[];
+  localizeUninstallWarnings(
+    plan: Pick<UninstallPlanDTO, 'warnings' | 'warningMessages'>,
+    platform?: PlatformKind
+  ): string[];
   localizeSkippedReason(entry: Pick<UninstallSkippedEntryDTO, 'reason' | 'reasonMessage'>): string;
-  localizeFailureReason(failure: Pick<CleanupFailureDTO | UninstallFailureDTO, 'reason' | 'reasonMessage'>): string;
+  localizeFailureReason(
+    failure: Pick<CleanupFailureDTO | UninstallFailureDTO, 'reason' | 'reasonMessage'>,
+    platform?: PlatformKind
+  ): string;
   localizePackageOutcome(outcome: Pick<UninstallPackageOutcomeDTO, 'message' | 'messageDetail'>): string;
   localizeError(error: unknown): string;
 }
 
-const defaultTranslator = createTranslator('zh-CN', zhCN);
-
 function createFallbackContext(locale: ResolvedLocale): I18nContextValue {
-  const translator = locale === 'en' ? createTranslator('en', en) : defaultTranslator;
+  const translator = createTranslator(locale, MESSAGE_CATALOGS[locale], en);
   return {
     preference: locale,
     locale,
@@ -82,9 +87,9 @@ function createFallbackContext(locale: ResolvedLocale): I18nContextValue {
     localizeItem: (item) => localizeItem(item, translator),
     localizeUninstallEntryName: (entry) => localizeUninstallEntryName(entry, locale),
     localizeUninstallBlocker: (blocker) => localizeUninstallBlocker(blocker, translator.t),
-    localizeUninstallWarnings: (plan) => localizeUninstallWarnings(plan, translator),
+    localizeUninstallWarnings: (plan, platform) => localizeUninstallWarnings(plan, translator, platform),
     localizeSkippedReason: (entry) => localizeSkippedReason(entry, translator),
-    localizeFailureReason: (failure) => localizeFailureReason(failure, translator),
+    localizeFailureReason: (failure, platform) => localizeFailureReason(failure, translator, platform),
     localizePackageOutcome: (outcome) => localizePackageOutcome(outcome, translator),
     localizeError: (error) => localizeError(error, translator),
   };
@@ -167,7 +172,7 @@ export function LocaleProvider({
   );
 
   const translator = useMemo(
-    () => createTranslator(locale, MESSAGE_CATALOGS[locale]),
+    () => createTranslator(locale, MESSAGE_CATALOGS[locale], en),
     [locale]
   );
 
@@ -183,9 +188,9 @@ export function LocaleProvider({
       localizeItem: (item) => localizeItem(item, translator),
       localizeUninstallEntryName: (entry) => localizeUninstallEntryName(entry, locale),
       localizeUninstallBlocker: (blocker) => localizeUninstallBlocker(blocker, translator.t),
-      localizeUninstallWarnings: (plan) => localizeUninstallWarnings(plan, translator),
+      localizeUninstallWarnings: (plan, platform) => localizeUninstallWarnings(plan, translator, platform),
       localizeSkippedReason: (entry) => localizeSkippedReason(entry, translator),
-      localizeFailureReason: (failure) => localizeFailureReason(failure, translator),
+      localizeFailureReason: (failure, platform) => localizeFailureReason(failure, translator, platform),
       localizePackageOutcome: (outcome) => localizePackageOutcome(outcome, translator),
       localizeError: (error) => localizeError(error, translator),
     }),

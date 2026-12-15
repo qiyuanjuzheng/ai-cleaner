@@ -1,0 +1,68 @@
+{
+  "description": "マルチエージェントワークベンチ KiroCrew のチャットセッション、ゲートウェイログ、ビルドキャッシュ、Electron レンダーキャッシュ",
+  "protectedSummary": "保護対象：~/.kiro/crew/config.json、workspace/memory、knowledge.db、memory_stores、members",
+  "rules": {
+    "kirocrew-sessions": {
+      "displayName": "チャットセッション",
+      "explanation": "KiroCrew の個別の過去セッションファイル（.jsonl）。確認のうえ必要に応じて選択してください。"
+    },
+    "kirocrew-gateway-log": {
+      "displayName": "ゲートウェイログ (gateway.log)",
+      "explanation": "KiroCrew Gateway デーモンの出力ログ。クリーンアップ推奨。"
+    },
+    "kirocrew-build-cache": {
+      "displayName": "ビルド・CLI キャッシュ (kirocrew-build)",
+      "explanation": "KiroCrew の一時ダウンロードとビルドキャッシュ。クリーンアップ後に自動的に再構築されます。"
+    },
+    "kirocrew-sys-cache": {
+      "displayName": "システムアプリキャッシュ",
+      "explanation": "macOS Caches 配下の KiroCrew キャッシュ。クリーンアップ推奨。"
+    },
+    "kirocrew-bundle-cache": {
+      "displayName": "アプリバンドルキャッシュ",
+      "explanation": "macOS アプリコンテナのネットワーク・リソースキャッシュ。クリーンアップ推奨。"
+    },
+    "kirocrew-shipit-cache": {
+      "displayName": "自動アップデートキャッシュ (ShipIt)",
+      "explanation": "デスクトップ自動アップデーターがダウンロードした一時インストーラーキャッシュ。クリーンアップ推奨。"
+    },
+    "kirocrew-sys-logs": {
+      "displayName": "システム実行ログ",
+      "explanation": "macOS Logs 配下の KiroCrew ログ。"
+    },
+    "kirocrew-protected-config": {
+      "displayName": "コア設定 (config.json)",
+      "explanation": "KiroCrew のゲートウェイとリモートホスト設定。ロックされ保護されています。"
+    },
+    "kirocrew-protected-memory": {
+      "displayName": "ワークスペースメモリ (workspace/memory)",
+      "explanation": "ユーザー環境設定、プロジェクトメモリ、過去のサマリー。クリーンアップ非推奨。"
+    },
+    "kirocrew-protected-knowledge": {
+      "displayName": "ナレッジデータベース (workspace/knowledge)",
+      "explanation": "knowledge.db（FTS5 インデックスとベクトルナレッジグラフ）を含みます。クリーンアップ非推奨。"
+    },
+    "kirocrew-protected-memory-stores": {
+      "displayName": "メンバーメモリストア (memory_stores)",
+      "explanation": "エージェントごとの SQLite メモリと経験ストア。クリーンアップ非推奨。"
+    },
+    "kirocrew-protected-members": {
+      "displayName": "メンバー定義 (members)",
+      "explanation": "カスタム Crew メンバーのアイデンティティとロール定義。クリーンアップ非推奨。"
+    }
+  },
+  "installEntries": {
+    "kirocrew-app": "KiroCrew",
+    "kirocrew-prefs": "環境設定 (plist)",
+    "kirocrew-saved-state": "ウィンドウ状態の保存データ",
+    "kirocrew-http-storage": "HTTP Storage",
+    "kirocrew-home": "KiroCrew ワークスペースと設定 (~/.kiro/crew)",
+    "kirocrew-app-support": "KiroCrew アプリデータ",
+    "win-kirocrew-app": "KiroCrew",
+    "win-kirocrew-home": "KiroCrew ワークスペースと設定 (.kiro/crew)",
+    "win-kirocrew-appdata": "KiroCrew アプリデータ",
+    "lnx-kirocrew-appimage": "KiroCrew (ユーザーインストール)",
+    "lnx-kirocrew-home": "KiroCrew ワークスペースと設定 (~/.kiro/crew)",
+    "lnx-kirocrew-config": "KiroCrew アプリデータ"
+  }
+}

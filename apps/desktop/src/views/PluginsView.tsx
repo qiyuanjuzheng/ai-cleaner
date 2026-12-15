@@ -20,8 +20,14 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { ClientLogo } from '../components/ClientLogo';
 import { Presence, useRetainedValue } from '../components/Presence';
-import { useI18n } from '../i18n';
-import { EN_PROFILE_COPY, EN_RULE_COPY } from '../i18n/rules.en.generated';
+import { SearchBox } from '../components/SearchBox';
+import {
+  localizeBuiltinRuleName,
+  localizeProfileDescription,
+  localizeProfileProtectedSummary,
+  useI18n,
+} from '../i18n';
+import { EN_PROFILE_COPY } from '../i18n/rules.en.generated';
 import {
   categoryDisplayName,
   formatDateTime,
@@ -133,7 +139,7 @@ export interface PluginsViewProps {
   registryError: unknown;
   busyPluginId: string | null;
   onToggleEnabled: (id: string, enabled: boolean) => Promise<void>;
-  onReloadPlugins: () => Promise<void>;
+  onReloadPlugins?: () => Promise<void>;
   onRefreshRegistry: (forceRefresh: boolean) => Promise<void>;
   onInstallFromRegistry: (entry: PluginRegistryEntry) => Promise<void>;
   onImportLocal: (mode: 'directory' | 'file') => Promise<boolean | void>;
@@ -226,7 +232,6 @@ export function PluginsView({
   registryError,
   busyPluginId,
   onToggleEnabled,
-  onReloadPlugins,
   onRefreshRegistry,
   onInstallFromRegistry,
   onImportLocal,
@@ -267,29 +272,31 @@ export function PluginsView({
     return plugins.filter((plugin) => getPluginCategory(plugin.id, plugin.kind) === categoryFilter);
   }, [plugins, categoryFilter]);
 
-  const filteredRegistryEntries = useMemo(() => {
+  const searchFilteredRegistryEntries = useMemo(() => {
     const all = registryResponse?.registry.plugins ?? [];
     const q = search.trim().toLowerCase();
-    if (!q && categoryFilter === 'all') return all;
-    return all.filter((entry) => {
-      if (categoryFilter !== 'all' && getPluginCategory(entry.id, entry.kind) !== categoryFilter) return false;
-      if (!q) return true;
-      return (
+    if (!q) return all;
+    return all.filter(
+      (entry) =>
         entry.name.toLowerCase().includes(q) ||
         entry.id.toLowerCase().includes(q) ||
         entry.description.toLowerCase().includes(q) ||
         (entry.descriptionEn?.toLowerCase().includes(q) ?? false) ||
         (entry.author?.toLowerCase().includes(q) ?? false)
-      );
-    });
-  }, [registryResponse, search, categoryFilter]);
+    );
+  }, [registryResponse, search]);
 
-  const filteredBuiltInClients = useMemo(() => {
+  const filteredRegistryEntries = useMemo(() => {
+    if (categoryFilter === 'all') return searchFilteredRegistryEntries;
+    return searchFilteredRegistryEntries.filter(
+      (entry) => getPluginCategory(entry.id, entry.kind) === categoryFilter
+    );
+  }, [searchFilteredRegistryEntries, categoryFilter]);
+
+  const searchFilteredBuiltInClients = useMemo(() => {
     const q = builtInSearch.trim().toLowerCase();
-    if (!q && categoryFilter === 'all') return builtInClients;
+    if (!q) return builtInClients;
     return builtInClients.filter((client) => {
-      if (categoryFilter !== 'all' && getPluginCategory(client.id) !== categoryFilter) return false;
-      if (!q) return true;
       const enCopy = EN_PROFILE_COPY[client.id];
       return (
         client.name.toLowerCase().includes(q) ||
@@ -299,7 +306,40 @@ export function PluginsView({
         client.tempSignatures.some((sig) => sig.toLowerCase().includes(q))
       );
     });
-  }, [builtInClients, builtInSearch, categoryFilter]);
+  }, [builtInClients, builtInSearch]);
+
+  const filteredBuiltInClients = useMemo(() => {
+    if (categoryFilter === 'all') return searchFilteredBuiltInClients;
+    return searchFilteredBuiltInClients.filter(
+      (client) => getPluginCategory(client.id) === categoryFilter
+    );
+  }, [searchFilteredBuiltInClients, categoryFilter]);
+
+  const categoryCounts = useMemo<Record<PluginCategoryFilter, number>>(() => {
+    let client = 0;
+    let plugin = 0;
+    if (activeTab === 'installed') {
+      for (const item of plugins) {
+        if (getPluginCategory(item.id, item.kind) === 'plugin') plugin += 1;
+        else client += 1;
+      }
+    } else if (activeTab === 'builtin') {
+      for (const item of searchFilteredBuiltInClients) {
+        if (getPluginCategory(item.id) === 'plugin') plugin += 1;
+        else client += 1;
+      }
+    } else {
+      for (const item of searchFilteredRegistryEntries) {
+        if (getPluginCategory(item.id, item.kind) === 'plugin') plugin += 1;
+        else client += 1;
+      }
+    }
+    return {
+      all: client + plugin,
+      client,
+      plugin,
+    };
+  }, [activeTab, plugins, searchFilteredBuiltInClients, searchFilteredRegistryEntries]);
 
   const disabledBuiltInCount = useMemo(
     () => builtInClients.filter((client) => !client.enabled).length,
@@ -318,11 +358,17 @@ export function PluginsView({
   };
 
   const localizedPluginDescription = (plugin: InstalledPluginDTO): string => {
-    return plugin.locales?.[locale]?.description ?? plugin.description;
+    // Plugin overlay for the active locale → en overlay → zh DTO baseline.
+    return (
+      plugin.locales?.[locale]?.description ??
+      (locale !== 'zh-CN' ? plugin.locales?.en?.description : undefined) ??
+      plugin.description
+    );
   };
 
   const localizedRegistryDescription = (entry: PluginRegistryEntry): string => {
-    return locale === 'en' && entry.descriptionEn ? entry.descriptionEn : entry.description;
+    // Registry entries ship zh + en copy only; any non-baseline locale falls back to en.
+    return locale !== 'zh-CN' && entry.descriptionEn ? entry.descriptionEn : entry.description;
   };
 
   const localizedPluginKind = (id: string, kind: PluginKind): string => {
@@ -393,8 +439,10 @@ export function PluginsView({
           aria-pressed={categoryFilter === category}
           className={`segmented-btn ${categoryFilter === category ? 'active' : ''}`}
           onClick={() => setCategoryFilter(category)}
+          data-testid={`plugins-category-${category}`}
         >
-          {t(`plugins.filter.${category}`)}
+          <span>{t(`plugins.filter.${category}`)}</span>
+          <span className="plugins-tab-count mono-num">{categoryCounts[category]}</span>
         </button>
       ))}
     </div>
@@ -482,42 +530,18 @@ export function PluginsView({
               <FileJson size={13} />
               <span>{t('plugins.importFile')}</span>
             </button>
-            <span className="plugins-controls-spacer" />
-            <button
-              type="button"
-              className="toolbar-btn"
-              disabled={loadingPlugins || busyPluginId !== null}
-              onClick={() => void onReloadPlugins()}
-              data-testid="plugins-reload-btn"
-            >
-              <RefreshCw size={13} className={loadingPlugins ? 'spin-icon' : undefined} />
-              <span>{t('plugins.reload')}</span>
-            </button>
           </div>
         ) : activeTab === 'builtin' ? (
           <div className="plugins-controls-row">
             {categorySelector}
-            <div className="search-box">
-              <Search size={13} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
-              <input
-                type="text"
-                value={builtInSearch}
-                onChange={(e) => setBuiltInSearch(e.target.value)}
-                placeholder={t('plugins.builtinSearchPlaceholder')}
-                aria-label={t('plugins.builtinSearchPlaceholder')}
-                data-testid="plugins-builtin-search-input"
-              />
-              {builtInSearch && (
-                <button
-                  type="button"
-                  style={{ border: 'none', background: 'transparent', padding: 0, color: 'var(--text-tertiary)' }}
-                  onClick={() => setBuiltInSearch('')}
-                  aria-label={t('items.clearSearchAria')}
-                >
-                  <X size={13} />
-                </button>
-              )}
-            </div>
+            <SearchBox
+              value={builtInSearch}
+              onChange={setBuiltInSearch}
+              placeholder={t('plugins.builtinSearchPlaceholder')}
+              ariaLabel={t('plugins.builtinSearchPlaceholder')}
+              clearAriaLabel={t('items.clearSearchAria')}
+              inputTestId="plugins-builtin-search-input"
+            />
             <span className="plugins-controls-spacer" />
             <span className="plugin-builtin-summary" data-testid="plugins-builtin-summary">
               {disabledBuiltInCount > 0
@@ -528,27 +552,14 @@ export function PluginsView({
         ) : (
           <div className="plugins-controls-row">
             {categorySelector}
-            <div className="search-box">
-              <Search size={13} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={t('plugins.searchPlaceholder')}
-                aria-label={t('plugins.searchPlaceholder')}
-                data-testid="plugins-search-input"
-              />
-              {search && (
-                <button
-                  type="button"
-                  style={{ border: 'none', background: 'transparent', padding: 0, color: 'var(--text-tertiary)' }}
-                  onClick={() => setSearch('')}
-                  aria-label={t('items.clearSearchAria')}
-                >
-                  <X size={13} />
-                </button>
-              )}
-            </div>
+            <SearchBox
+              value={search}
+              onChange={setSearch}
+              placeholder={t('plugins.searchPlaceholder')}
+              ariaLabel={t('plugins.searchPlaceholder')}
+              clearAriaLabel={t('items.clearSearchAria')}
+              inputTestId="plugins-search-input"
+            />
             <span className="plugins-controls-spacer" />
             <button
               type="button"
@@ -847,14 +858,17 @@ export function PluginsView({
               {filteredBuiltInClients.map((client) => {
                 const detailKey = `builtin:${client.id}`;
                 const isExpanded = expandedIds.has(detailKey);
-                const enCopy = EN_PROFILE_COPY[client.id];
                 const displayName = localizeClientName(client.id, client.name);
-                const description =
-                  locale === 'en' && enCopy?.description ? enCopy.description : client.description;
-                const protectedSummary =
-                  locale === 'en' && enCopy?.protectedSummary
-                    ? enCopy.protectedSummary
-                    : client.protectedSummary;
+                const description = localizeProfileDescription(
+                  client.id,
+                  client.description,
+                  locale
+                );
+                const protectedSummary = localizeProfileProtectedSummary(
+                  client.id,
+                  client.protectedSummary,
+                  locale
+                );
 
                 return (
                   <article
@@ -961,10 +975,11 @@ export function PluginsView({
                           </span>
                           <div className="plugin-rule-list">
                             {client.rules.map((rule) => {
-                              const ruleName =
-                                locale === 'en' && EN_RULE_COPY[rule.id]?.displayName
-                                  ? EN_RULE_COPY[rule.id].displayName
-                                  : rule.displayName;
+                              const ruleName = localizeBuiltinRuleName(
+                                rule.id,
+                                rule.displayName,
+                                locale
+                              );
                               const recClass =
                                 rule.recommendation === 'recommended'
                                   ? 'plugin-badge-recommended'

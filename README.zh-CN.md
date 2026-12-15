@@ -2,9 +2,9 @@
 
 # AI Cleaner
 
-**面向 macOS、Windows 与 Linux 的跨平台 AI 客户端空间清理与安全卸载工具** —— 基于 Tauri 2、Swift 6 与 React 19 构建。
+**AI 时代的清理工具** —— 面向 **macOS、Windows 与 Linux** 的跨平台空间体检、安全清理与分级卸载工具，基于 Tauri 2、Rust 与 React 19 构建。
 
-只读扫描 **数十款内置 AI 客户端**（并支持声明式社区插件扩展）的缓存、日志、聊天会话、动态代理任务工作区、`/tmp` 临时残留及自定义目录。所有文件清理与基于文件的卸载操作均统一移入系统废纸篓 / 回收站，绝不执行永久删除。
+一次只读并行空间体检，覆盖 AI 时代的四大磁盘增长热点：**主流 AI 客户端与社区插件**、**项目空间与 Agent Git Worktrees**、**开发者工具链缓存（Dev Caches）** 以及 **Skills & MCP 生态资产**。所有文件清理与基于文件的卸载操作均统一移入系统废纸篓 / 回收站，绝不执行永久删除。
 
 [下载最新版](https://github.com/qiyuanjuzheng/ai-cleaner/releases/latest) · [官方网站](https://qiyuanjuzheng.github.io/ai-cleaner/) · [支持的客户端](#支持的客户端) · [客户端插件](#5-客户端插件与扩展) · [源码构建与开发](#源码构建与开发)
 
@@ -12,11 +12,12 @@
 
 ## 核心特性
 
-- **数十款内置 AI 客户端 + 插件生态**：开箱覆盖 macOS、Windows 与 Linux，另可通过官方社区插件市场（`qiyuanjuzheng/ai-cleaner-plugins`）一键安装 WorkDaddy、Cline、Roo Code 等客户端插件，并支持零代码的声明式 JSON **Client Pack v1** 规则扩展。
+- **四大领域联合空间体检 & 一键安全清理（Safe Clean）**：首页一次扫描并行体检 **AI 客户端**、**项目空间 / Git Worktrees**、**开发者工具链缓存** 与 **Skills & MCP 清单**，清晰呈现跨领域可释放账单，支持安全桶一键移入废纸篓，并可随时切入明细核对。
+- **内置主流 AI 客户端 + 持续扩展的验签插件生态**：开箱覆盖国际、国内与开源主流 AI 客户端（macOS / Windows / Linux），并可通过 **Ed25519 签名校验** 的官方社区插件市场（`qiyuanjuzheng/ai-cleaner-plugins`）一键扩展更多新工具，支持零代码声明式 JSON **Client Pack v1** 规则扩展。
 - **三档安全分级 & 仅移入废纸篓**：自动划分为 **建议清理 / 按需清理 / 不建议清理**。凭据、登录态与主数据库默认硬锁定；所有文件移除均走系统废纸篓 / 回收站，并在执行前进行 TOCTOU 文件身份与修改时间复核。
-- **按项目管理会话 & 动态任务工作区**：会话默认按工作区项目分组并支持**项目保护锁**；安全扫描动态代理工作区与 Git Worktree（Cursor、Codex、Windsurf、OpenCode、Multica、T3 Code），并支持将 Codex `Documents/Codex` 聊天工作区与会话关联。
-- **白名单分级安全卸载**：默认仅移走应用本体 / CLI 包与缓存、日志及系统残留，会话与凭据均默认保留；运行时自动阻断（不强杀进程），包管理器卸载采用固定参数模板执行（不经过 shell、不使用 `sudo`）。
-- **实时双语界面 & 自适应主题**：支持 **跟随系统 / 简体中文 / English** 无重启实时切换（含原生系统菜单热重建），提供 **浅色磨砂**、**深色极光**、**跟随系统** 及限时 **Kiroween** 节日主题。
+- **项目空间、Agent Worktrees 与开发者缓存**：会话按工作区项目分组并支持 **项目保护锁**；安全扫描动态代理工作区与 Git Worktree（Cursor、Codex、Windsurf、OpenCode、Multica、T3 Code）；清理 Python / JS / Rust / Homebrew 全局开发缓存与项目 Cargo `target/`。
+- **Skills & MCP 资产体检 + 白名单分级卸载**：跨客户端盘点 Skills 重复副本、悬空软链与异常 MCP 配置；分级安全卸载默认仅移走应用本体 / CLI 包与系统残留，保留会话与凭据，运行中自动阻断，包管理器执行不经 shell、不使用 `sudo`。
+- **实时三语界面 & 自适应主题**：支持 **跟随系统 / 简体中文 / English / 日本語** 无重启实时切换（含原生系统菜单热重建），提供 **浅色磨砂**、**深色极光**、**跟随系统** 及限时 **Kiroween** 节日主题。
 
 ---
 
@@ -78,18 +79,17 @@
 
 ### 界面布局
 
-- **顶部工具栏**：实时语言切换（`中文` / `EN` / 跟随系统）、带预览卡片的主题切换面板，以及 **重新扫描**（`⌘R` / `Ctrl+R`）。
+- **顶部工具栏**：实时语言切换（`中文` / `EN` / `日本語` / 跟随系统）、带预览卡片的主题切换面板，以及 **重新扫描**（`⌘R` / `Ctrl+R`）。
 - **左侧导航栏**：
-  - **总览**：**空间总览**、**清理记录**（`⌘2` / `Ctrl+2`）、**已排除**（`⌘3` / `Ctrl+3`）、**客户端插件**。
+  - **总览**：**空间总览**（四大领域联合体检与一键安全清理）、**项目空间**、**Worktrees**、**开发缓存**、**Skills & MCP**、**清理记录**（`⌘2` / `Ctrl+2`）、**已排除**（`⌘3` / `Ctrl+3`）、**客户端插件**。
   - **AI 客户端**：扫描检测到的内置与插件客户端，实时展示可清理大小与适配明暗主题的官方图标。
   - **系统临时目录**：扫描命中时展示「其他 AI 临时文件（`/tmp`）」与「`/tmp` 未归属临时项」。
-  - **自定义目录**：点击 **添加目录…**（`⇧⌘A` / `Ctrl+Shift+A`）纳入其他缓存、导出文件或日志文件夹。
   - **底部磁盘栏**：常驻显示当前系统磁盘可用空间进度条与上次扫描时间。
 
 ### 使用步骤
 
 1. **开始扫描**：打开应用，点击首页 **开始扫描**（或按 `⌘R` / `Ctrl+R`）。扫描期间，轨道扫描动画会按 Core 真实量出顺序实时播报已发现的客户端与体积。
-2. **筛选与核对**：在 **空间总览** 或单个客户端视图中，按类别（`会话`、`缓存`、`临时`、`日志`、`自定义`、`受保护`）、时间范围（`7 / 30 / 90 天以上`）、清理等级、排序方式筛选，或按名称、会话标题、摘要、项目名、路径实时搜索（中英文标签均支持匹配）。可展开截断的完整会话标题、在 Finder / 文件资源管理器 / 文件管理器中定位、复制路径，或将条目加入「已排除」。
+2. **筛选与核对**：在 **空间总览** 或单个客户端视图中，按类别（`会话`、`缓存`、`临时`、`日志`、`受保护`）、时间范围（`7 / 30 / 90 天以上`）、清理等级、排序方式筛选，或按名称、会话标题、摘要、项目名、路径实时搜索（中英文标签均支持匹配）。可展开截断的完整会话标题、在 Finder / 文件资源管理器 / 文件管理器中定位、复制路径，或将条目加入「已排除」。
 3. **勾选并移入废纸篓**：点击 **勾选建议清理项** 一键勾选安全项，或在 **按需清理** 中按组勾选（与当前搜索/时间筛选联动），也可逐条勾选。点击 **移入废纸篓 / 回收站** 核对确认清单后执行。清理完成后原位扣减体积并实时刷新列表，无需等待全量重扫。
 4. **查看记录或卸载客户端**：在 **清理记录** 中追踪释放趋势，或在已安装客户端详情头部点击 **卸载…** 打开分级卸载向导。
 
@@ -98,7 +98,6 @@
 | 功能 | macOS | Windows / Linux |
 | --- | --- | --- |
 | 开始 / 重新扫描 | `⌘R` | `Ctrl+R` |
-| 添加自定义目录 | `⇧⌘A` | `Ctrl+Shift+A` |
 | 全选当前可见项（可批量项） | `⌥⌘A` | `Ctrl+Alt+A` |
 | 打开清理记录 | `⌘2` | `Ctrl+2` |
 | 打开已排除列表 | `⌘3` | `Ctrl+3` |
@@ -111,7 +110,7 @@
 
 | 等级 | 常见条目 | 选择规则 |
 | --- | --- | --- |
-| **建议清理** | 缓存、日志、超过 24 小时未修改的 AI 临时文件、更新包缓存 | **勾选建议清理项** 作用于当前客户端/目录；在空间总览中覆盖全部客户端、系统临时目录与自定义目录。 |
+| **建议清理** | 缓存、日志、超过 24 小时未修改的 AI 临时文件、更新包缓存 | **勾选建议清理项** 作用于当前客户端或系统临时目录视图。在空间总览中覆盖全部客户端与系统临时目录。 |
 | **按需清理** | 聊天会话（含超过 14 天的旧会话与归档）、任务产出、快照、可重建索引、动态任务工作区与 Git Worktree、24 小时内修改的临时项、`/tmp` 未归属临时项 | 支持分组头一键 **全选本组 / 取消本组** 及批量全选/反选（与搜索和时间筛选联动）；24 小时内近期修改临时项、`/tmp` 未归属临时项以及动态任务工作区 / Git Worktree 均强制**仅手选**，所有批量操作均会自动跳过。 |
 | **不建议清理** | 凭据、登录态、主数据库、编辑器扩展/插件、模型权重 | 行内直接显示保护原因。凭据与主数据库硬锁定；插件、模型权重等可覆盖项须经过两次明确风险确认。 |
 
@@ -149,7 +148,7 @@
 除内置客户端外，AI Cleaner 支持通过纯声明式 JSON **Client Pack v1** 插件新增独立客户端（`kind: "client"`）或为现有客户端补充扫描规则与 `/tmp` 归属特征（`kind: "extension"`），无需等待主应用发版：
 
 - **应用内管理**：在左侧栏打开 **客户端插件**，切换 **已安装**、**内置**（支持对内置客户端按需启停）与 **社区市场**（`qiyuanjuzheng/ai-cleaner-plugins`，内置 WorkDaddy、Cline、Roo Code 等插件）。支持社区插件一键安装/更新、点击 **导入插件目录… / 导入 manifest.json…** 导入本地插件，以及重新加载与诊断信息查看。
-- **两级信任与安全边界**：插件不含任何可执行脚本，所有规则均受 `SafetyGuard` 与废纸篓不变量约束。本地导入插件（`localUnverified`）自动禁用卸载规则；官方社区市场插件安装时逐文件 SHA-256 验签，每次加载期均进行防篡改校验。
+- **两级信任与安全边界**：插件不含任何可执行脚本，所有规则均受 `SafetyGuard` 与废纸篓不变量约束。本地导入插件（`localUnverified`）自动禁用卸载规则；官方社区市场索引强制 **Ed25519 公钥验签**（`registry.json.sig`），插件包安装时逐文件 SHA-256 校验，每次加载期均进行防篡改检查。
 - **编写指南与可运行示例**：
   - 完整编写与字段参考指南：[`community-plugins/README.md`](community-plugins/README.md)
   - 独立客户端示例：[`community-plugins/examples/sample-ai-client/`](community-plugins/examples/sample-ai-client/)
@@ -157,9 +156,14 @@
   - 静态校验命令：`python3 scripts/validate-client-pack.py <your-plugin-dir>`
 - **规则自动巡检**：`qiyuanjuzheng/ai-cleaner-plugins` 里的每日 GitHub Actions 机器人轮询 `clients/<id>/manifest.json` 声明的所有 npm / Homebrew / PyPI 包及对应 GitHub Releases，标记已弃用或 formula/cask 标错的包，并发现新的 AI 客户端候选。需要处理的项汇总到**一个常驻 Issue**（「[rules-bot] 待处理的规则变更」），附带证据与 Client Pack 骨架。详见 [`community-plugins/README.md` §12](community-plugins/README.md#12-规则巡检机器人-rules-bot)。
 
-### 6. 主题、动效与多语言
+### 6. 开发者工具链缓存与 Skills / MCP 清单体检
 
-- **实时双语（i18n）**：支持 **跟随系统**（默认）、**简体中文** 与 **English**，切换即时生效无需重启或重扫；原生操作系统菜单实时重建，平台术语（废纸篓/回收站、Finder/文件资源管理器/文件管理器）自动本地化，搜索框跨语言标签自动联动匹配。
+- **开发者工具链缓存（Dev Caches）**：扫描 Python（`uv`、`pip`）、JavaScript（`npm`、`pnpm`、`yarn`、`bun`）、Rust 与系统包管理器（`Homebrew`）等 8 类全局开发缓存，并在已登记仓库根目录下有界扫描 Cargo `target/` 目录；支持系统废纸篓移入与无 shell 拼接的受控 CLI prune 清理。
+- **Skills & MCP 资产体检**：跨内置与插件 AI 客户端统一盘点本地 Skills 根目录与 MCP 配置文件，自动识别重复 Skill 副本、悬空软链、依赖缺失与不可用 MCP 命令（`commandNotFound`、`packageNotCached`、`remoteTransport` 等），预览确认后安全去重并移入废纸篓。
+
+### 7. 主题、动效与多语言
+
+- **实时三语（i18n）**：支持 **跟随系统**（默认）、**简体中文**、**English** 与 **日本語**，切换即时生效无需重启或重扫；原生操作系统菜单实时重建，平台术语（废纸篓/回收站、Finder/文件资源管理器/文件管理器）自动本地化，搜索框跨语言标签自动联动匹配。
 - **主题体系**：内置 **浅色磨砂**、**深色极光**、**跟随系统** 与限时 **Kiroween**（每年 10 月 25 日至 12 月 15 日自动开放，季节内最多弹出一次可关闭的邀请）。工具栏主题面板提供预览卡片，macOS 窗口材质随主题同步并持久化保存。
 - **动效与响应式布局**：切换主题播放圆形扩散揭示过渡（Kiroween 为专属召唤 / 破晓过渡），不支持时降级为交叉淡入淡出，开启系统「减少动态效果」时直接切换；窗口隐藏时自动暂停循环动效。列表采用虚拟化渲染支持 5,000+ 条目流畅滚动，长路径居中省略，悬停显示行操作，`1020×660` 最小窗口尺寸下无溢出。
 
@@ -226,24 +230,23 @@
 
 ## 技术架构与项目结构
 
-AI Cleaner 采用三层跨平台桌面架构（详见 [`docs/adr/0001-cross-platform-architecture.md`](docs/adr/0001-cross-platform-architecture.md)）：
+AI Cleaner 采用统一单进程 Rust + React 跨平台桌面架构（详见 [`docs/adr/0001-cross-platform-architecture.md`](docs/adr/0001-cross-platform-architecture.md)）：
 
-1. **Swift 6 Core 与 Sidecar（`Sources/`）**：纯领域扫描与安全引擎（`AICleanerCore`）+ 基于 `stdin`/`stdout` 的 NDJSON **JSON-RPC 2.0** 服务（`aicleaner-core`），内置 `CSQLite` 与平台底层垫片 `CPlatformSupport`。
-2. **Tauri 2 Rust 宿主（`apps/desktop/src-tauri/`）**：管理 sidecar 生命周期与严格 RPC 方法白名单、原生多语言菜单实时重建、社区插件市场拉取与 SHA-256 安装器、文件定位以及签名自动更新。
-3. **React 19 + TypeScript 桌面界面（`apps/desktop/src/`）**：强类型 RPC 客户端、`@tanstack/react-virtual` 列表虚拟化、语义令牌主题与动效引擎，以及零依赖多语言运行时。
+1. **Rust Core 与 JSON-RPC 引擎（`crates/`）**：纯 Rust 领域扫描与安全引擎（`aicleaner-core`）+ **JSON-RPC 2.0** 服务（`aicleaner-rpc`），内置 `rusqlite`（bundled SQLite）与 `zstd-safe`（Zstandard 解码），并提供精简 CLI 入口（`aicleaner-core`）用于 Playwright E2E 与 CI 验证。
+2. **Tauri 2 Rust 宿主（`apps/desktop/src-tauri/`）**：将 `aicleaner-rpc` 直接**进程内嵌**（正式安装包零独立 sidecar 进程），负责严格 RPC 方法白名单、原生多语言菜单实时重建、Ed25519 验签的社区插件市场拉取与 SHA-256 安装器（`src/plugins/`）、文件定位以及签名自动更新。
+3. **React 19 + TypeScript 桌面界面（`apps/desktop/src/`）**：强类型 RPC 客户端、`@tanstack/react-virtual` 列表虚拟化、语义令牌主题与动效引擎、按域拆分样式表（`src/styles/app/`），以及零依赖三语多语言运行时。
 
 ```text
 ai-cleaner/
-├── Package.swift                 # Swift 6 包与 sidecar 构建目标
-├── Sources/
-│   ├── AICleanerCore/            # 扫描、规则、SafetyGuard、TrashCleaner、卸载与本地存储
-│   ├── AICleanerSidecar/         # aicleaner-core JSON-RPC 2.0 服务
-│   ├── CPlatformSupport/         # 原生 OS 平台系统调用封装
-│   └── CSQLite/                  # 随包构建的 SQLite（禁用可加载扩展）
-├── Tests/                        # Swift Core 与 sidecar 的隔离单测/集成测试
+├── Cargo.toml                    # 统一 Cargo Workspace（core、rpc、sidecar、desktop 宿主）
+├── rust-toolchain.toml           # 锁定的 Rust 工具链（1.91.1）
+├── crates/
+│   ├── aicleaner-core/           # 扫描、规则、SafetyGuard、TrashCleaner、卸载、DevCache、Inventory
+│   ├── aicleaner-rpc/            # 进程内与 stdio JSON-RPC 2.0 服务、DTO 序列化与 SettingsStore
+│   └── aicleaner-sidecar/        # 精简 `aicleaner-core` CLI 入口（用于 E2E / CI）
 ├── apps/desktop/
-│   ├── src/                      # React 19 + TypeScript UI、i18n、主题系统与 Vitest 测试
-│   ├── src-tauri/                # Tauri 2 Rust 宿主、原生菜单、插件宿主桥接与自动更新
+│   ├── src/                      # React 19 + TypeScript UI、hooks、i18n、主题系统与 Vitest 测试
+│   ├── src-tauri/                # Tauri 2 Rust 宿主（进程内嵌 aicleaner-rpc）、原生菜单、插件与自动更新
 │   └── e2e/                      # 基于真实 aicleaner-core 的 Playwright 端到端测试
 ├── clients/                      # 内置客户端 Client Pack 规则包、翻译与共享模板
 ├── community-plugins/            # 社区插件编写指南、示例插件与市场发布 CI 模板
@@ -260,10 +263,10 @@ ai-cleaner/
 
 ### 环境要求
 
-- **macOS**：macOS 14.0（Sonoma）+，Xcode 16+（Swift 6+）
+- **Rust**：安装 [rustup](https://rustup.rs/)。统一 Workspace 与 CI 使用根目录 [`rust-toolchain.toml`](rust-toolchain.toml) 锁定的工具链。
 - **Node.js**：22（`apps/desktop/`）
-- **Rust**：>= 1.90（构建 macOS Universal 包需安装 `aarch64-apple-darwin` 与 `x86_64-apple-darwin` 目标）
 - **Python 3**：需安装 `jsonschema==4.23.0` 用于规则 Schema 校验与代码生成
+- **各平台原生依赖**：macOS 14+ Xcode CLT / Linux GTK 与 WebKit2GTK 开发包 / Windows MSVC Build Tools。
 
 ### 常用开发与验证命令
 
@@ -271,21 +274,21 @@ ai-cleaner/
 # 1. 校验内置客户端规则包与生成物一致性
 python3 scripts/generate-built-in-rules.py --check
 
-# 2. 运行 Swift Core 与 sidecar 测试，并构建 sidecar 可执行文件
-swift test
-swift build --product aicleaner-core
+# 2. 运行 Rust Core 与 RPC 测试，并构建 CLI 可执行文件（用于 E2E）
+cargo test --locked
+cargo build --locked --bin aicleaner-core
 
-# 3. 桌面端前端类型检查、单元测试（Vitest）与生产构建
+# 3. Tauri Rust 宿主单元测试（同时覆盖进程内核心与外部传输）
+cargo test -p ai-cleaner-desktop --locked
+
+# 4. 桌面端前端类型检查、单元测试（Vitest）与生产构建
 cd apps/desktop
 npm ci
 npm run typecheck
 npm test
 npm run build
 
-# 4. Tauri Rust 宿主单元测试（在 apps/desktop/src-tauri 目录运行）
-cargo test
-
-# 5. 基于真实 sidecar 的 Playwright E2E 测试（在 apps/desktop 目录运行）
+# 5. 基于真实 aicleaner-core 的 Playwright E2E 测试（在 apps/desktop 目录运行）
 npm run test:e2e
 
 # 6. 启动 Tauri 桌面开发窗口（在 apps/desktop 目录运行）
@@ -295,9 +298,11 @@ npm run tauri dev
 ### 本地 macOS 打包与沙箱隔离运行
 
 ```bash
-# 构建本地 macOS Universal DMG、ZIP、签名更新包与校验和
-./scripts/build-tauri-macos-assets.sh --tag v1.0.0 --local
-open "dist/tauri-local/v1.0.0/AI-Cleaner-v1.0.0-macOS.dmg"
+# 为锁定的工具链安装两个 macOS 目标，然后构建通用安装包
+rustc --version && rustup target add aarch64-apple-darwin x86_64-apple-darwin
+tag="v$(node -p 'require("./apps/desktop/src-tauri/tauri.conf.json").version')"
+./scripts/build-tauri-macos-assets.sh --tag "$tag" --local
+open "dist/tauri-local/$tag/AI-Cleaner-$tag-macOS.dmg"
 ```
 
 如需在不触碰真实用户数据的隔离环境中测试，将 `AI_CLEANER_HOME` 与 `AI_CLEANER_SYSTEM_TMP` 指向空临时目录：
@@ -305,7 +310,8 @@ open "dist/tauri-local/v1.0.0/AI-Cleaner-v1.0.0-macOS.dmg"
 ```bash
 sandbox="$(mktemp -d)"
 mkdir "$sandbox/home" "$sandbox/tmp"
-ditto -x -k "dist/tauri-local/v1.0.0/AI-Cleaner-v1.0.0-macOS.zip" "$sandbox"
+tag="v$(node -p 'require("./apps/desktop/src-tauri/tauri.conf.json").version')"
+ditto -x -k "dist/tauri-local/$tag/AI-Cleaner-$tag-macOS.zip" "$sandbox"
 open -n "$sandbox/AI Cleaner.app" \
   --env "AI_CLEANER_HOME=$sandbox/home" \
   --env "AI_CLEANER_SYSTEM_TMP=$sandbox/tmp"
@@ -364,8 +370,8 @@ open -n "$sandbox/AI Cleaner.app" \
 
 ## 开源与商业授权
 
-AI Cleaner 采用 **[GNU Affero General Public License v3.0（AGPL-3.0-only）](LICENSE)** 与 **[商业授权](LICENSE-COMMERCIAL.md)** 双重授权模式：
+AI Cleaner 采用 **[GNU General Public License v3.0（GPL-3.0-only）](LICENSE)** 与 **[商业授权](LICENSE-COMMERCIAL.md)** 双重授权模式：
 
-- **开源协议（AGPLv3）**：个人用户、学习研究及开源项目可依据 [LICENSE](LICENSE) 免费使用；如对本项目进行二次开发、对外分发或提供网络服务，须按 AGPLv3 要求以相同协议公开完整源代码。
-- **商业授权**：如需将 AI Cleaner 嵌入、打包、二开或集成到闭源商业软件/专有服务中，豁免 AGPLv3 开源传染义务，请先获取商业授权，详见 [LICENSE-COMMERCIAL.md](LICENSE-COMMERCIAL.md)。
-- **历史版本说明**：截至 `v1.8.0` 及之前已发布的版本仍遵循其原始发布时的 MIT License。
+- **开源协议（GPLv3）**：个人用户、学习研究及开源项目可依据 [LICENSE](LICENSE) 免费使用；如对本项目进行二次开发并对外分发，须按 GPLv3 要求以相同协议公开完整源代码。
+- **商业授权**：如需将 AI Cleaner 嵌入、打包、二开或集成到闭源商业软件中，豁免 GPLv3 开源传染义务，请先获取商业授权，详见 [LICENSE-COMMERCIAL.md](LICENSE-COMMERCIAL.md)。
+- **历史版本说明**：截至 `v1.8.0` 及之前已发布的版本仍遵循其原始发布时的 MIT License；`v1.8.0` 之后至 `v2.4.0` 的历史版本遵循 AGPL-3.0-only + 商业双授权。

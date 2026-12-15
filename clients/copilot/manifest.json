@@ -19,15 +19,67 @@
     }
   ],
   "clientDataProtection": [
-    {"kind": "homeCleanupRoot", "path": ".copilot"},
-    {"kind": "homeCleanupRoot", "path": ".copilot/session-state"}
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".copilot"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".copilot/session-state"
+    }
   ],
+  "inventory": {
+    "macos": [
+      {
+        "kind": "skillsRoot",
+        "path": "{home}/.copilot/skills"
+      },
+      {
+        "kind": "mcpConfig",
+        "path": "{home}/.copilot/mcp-config.json",
+        "format": "json",
+        "servers": [
+          "mcpServers"
+        ]
+      }
+    ],
+    "windows": [
+      {
+        "kind": "skillsRoot",
+        "path": "{home}/.copilot/skills"
+      },
+      {
+        "kind": "mcpConfig",
+        "path": "{home}/.copilot/mcp-config.json",
+        "format": "json",
+        "servers": [
+          "mcpServers"
+        ]
+      }
+    ],
+    "linux": [
+      {
+        "kind": "skillsRoot",
+        "path": "{home}/.copilot/skills"
+      },
+      {
+        "kind": "mcpConfig",
+        "path": "{home}/.copilot/mcp-config.json",
+        "format": "json",
+        "servers": [
+          "mcpServers"
+        ]
+      }
+    ]
+  },
   "platforms": {
     "macos": {
       "rules": [
         {
           "id": "copilot-session-state",
-          "sessionMetadata": {"directoryAdapter": "readCopilotSessionDirectory"},
+          "sessionMetadata": {
+            "directoryAdapter": "readCopilotSessionDirectory"
+          },
           "displayName": "Copilot 会话状态",
           "path": "{home}/.copilot/session-state",
           "category": "sessions",
@@ -101,7 +153,9 @@
       "rules": [
         {
           "id": "copilot-session-state",
-          "sessionMetadata": {"directoryAdapter": "readCopilotSessionDirectory"},
+          "sessionMetadata": {
+            "directoryAdapter": "readCopilotSessionDirectory"
+          },
           "displayName": "Copilot 会话状态",
           "path": "{home}/.copilot/session-state",
           "category": "sessions",
@@ -146,6 +200,17 @@
         }
       ],
       "uninstall": {
+        "packages": [
+          {
+            "id": "win-copilot-npm",
+            "displayName": "GitHub Copilot CLI (npm)",
+            "manager": "npm",
+            "name": "@github/copilot",
+            "processNames": [
+              "copilot"
+            ]
+          }
+        ],
         "dataRoots": [
           {
             "id": "win-copilot-home",
@@ -160,7 +225,9 @@
       "rules": [
         {
           "id": "copilot-session-state",
-          "sessionMetadata": {"directoryAdapter": "readCopilotSessionDirectory"},
+          "sessionMetadata": {
+            "directoryAdapter": "readCopilotSessionDirectory"
+          },
           "displayName": "Copilot 会话状态",
           "path": "{home}/.copilot/session-state",
           "category": "sessions",

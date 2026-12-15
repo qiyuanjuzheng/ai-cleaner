@@ -16,12 +16,38 @@
     }
   ],
   "clientDataProtection": [
-    {"kind": "homeCleanupRoot", "path": "Library/Application Support/anythingllm-desktop"},
-    {"kind": "homeProtectedSubtree", "path": "library/application support/anythingllm-desktop/storage"},
-    {"kind": "platformClientRoot", "path": "anythingllm-desktop", "root": "appData", "platform": "windows"},
-    {"kind": "platformClientSubtree", "path": "anythingllm-desktop/storage", "root": "appData", "platform": "windows"},
-    {"kind": "platformClientRoot", "path": "anythingllm-desktop", "root": "xdgConfig", "platform": "linux"},
-    {"kind": "platformClientSubtree", "path": "anythingllm-desktop/storage", "root": "xdgConfig", "platform": "linux"}
+    {
+      "kind": "homeCleanupRoot",
+      "path": "Library/Application Support/anythingllm-desktop"
+    },
+    {
+      "kind": "homeProtectedSubtree",
+      "path": "library/application support/anythingllm-desktop/storage"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "anythingllm-desktop",
+      "root": "appData",
+      "platform": "windows"
+    },
+    {
+      "kind": "platformClientSubtree",
+      "path": "anythingllm-desktop/storage",
+      "root": "appData",
+      "platform": "windows"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "anythingllm-desktop",
+      "root": "xdgConfig",
+      "platform": "linux"
+    },
+    {
+      "kind": "platformClientSubtree",
+      "path": "anythingllm-desktop/storage",
+      "root": "xdgConfig",
+      "platform": "linux"
+    }
   ],
   "platforms": {
     "macos": {
@@ -88,8 +114,8 @@
           "category": "cache",
           "mode": "directory",
           "explanation": "图形渲染缓存，建议清理。",
-          "verification": "docs",
-          "evidence": "Electron userData %APPDATA%\\anythingllm-desktop\\DawnCache"
+          "verification": "ci",
+          "evidence": "Electron userData %APPDATA%\\anythingllm-desktop\\DawnCache; verified on real Windows host"
         },
         {
           "use": "electronCache",
@@ -98,8 +124,8 @@
             "root": "{appData}/anythingllm-desktop",
             "includeCachedData": false
           },
-          "verification": "docs",
-          "evidence": "AnythingLLM Desktop Electron userData %APPDATA%\\anythingllm-desktop"
+          "verification": "ci",
+          "evidence": "AnythingLLM Desktop Electron userData %APPDATA%\\anythingllm-desktop; verified on real Windows host"
         },
         {
           "id": "anythingllm-protected-storage",
@@ -129,6 +155,13 @@
             "displayName": "AnythingLLM 应用数据",
             "path": "{appData}/anythingllm-desktop",
             "tier": "credentials"
+          }
+        ],
+        "residues": [
+          {
+            "id": "win-anythingllm-updater",
+            "displayName": "AnythingLLM 更新器缓存",
+            "path": "{localAppData}/anythingllm-desktop-updater"
           }
         ]
       }

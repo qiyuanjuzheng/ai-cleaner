@@ -1,5 +1,6 @@
 import {
   Box,
+  Check,
   ChevronDown,
   ChevronRight,
   Folder,
@@ -9,13 +10,14 @@ import {
   HelpCircle,
   Lock,
   LockOpen,
-  Search,
   ShieldAlert,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { ClientLogo } from '../components/ClientLogo';
+import { ProjectSpaceCapacityCard } from '../components/ProjectSpaceCapacityCard';
+import { SearchBox } from '../components/SearchBox';
 import { useI18n } from '../i18n';
 import { localizeClientName as localizeClientNameWithT, localizeItem } from '../i18n/dtoLocalizers';
 import {
@@ -33,13 +35,14 @@ import type {
   ProjectSpaceKind,
   ProjectSpaceSummaryDTO,
 } from '../rpc/types';
-import { classifyWorktreeStatus, type WorktreeStatusKind } from './WorktreesView';
+import { classifyWorktreeStatus, type WorktreeStatusKind } from '../lib/worktreeStatus';
 
 export interface ProjectSpaceCache {
   scanKey: string;
   projects: ProjectSpaceSummaryDTO[];
   filter: string;
   search: string;
+  clientFilter?: string;
 }
 
 interface ProjectSpaceViewProps {
@@ -52,6 +55,9 @@ interface ProjectSpaceViewProps {
   isCleaning: boolean;
   platform: PlatformKind;
   effectiveTheme?: 'light' | 'dark';
+  initialClientId?: string | null;
+  clientDisplayNames?: Readonly<Record<string, string>>;
+  onClientFilterChange?: (clientId: string) => void;
   cacheRef?: { current: ProjectSpaceCache | null };
   onOpenAllWorktrees: () => void;
   onStartScan: () => void;
@@ -61,6 +67,7 @@ interface ProjectSpaceViewProps {
   onInspectFullTitle: (item: CleanableItemDTO) => void;
   onRevealItem: (item: CleanableItemDTO) => void;
   onScanNotFound: (error: ScanNotFoundError) => void;
+  onError?: (error: unknown) => void;
 }
 
 type SpaceFilter = 'all' | 'gitRepo' | 'hasWorktrees' | 'workspace' | 'ephemeral';
@@ -86,6 +93,28 @@ function inferSpaceKind(project: ProjectSpaceSummaryDTO): ProjectSpaceKind {
   return 'workspace';
 }
 
+function renderProjectSpaceIcon(
+  spaceKind: ProjectSpaceSummaryDTO['spaceKind'],
+  protection: ProjectSpaceSummaryDTO['protection']
+) {
+  if (spaceKind === 'unidentified') {
+    return <HelpCircle size={16} style={{ color: 'var(--text-tertiary)' }} />;
+  }
+  if (protection === 'full') {
+    return <Lock size={16} style={{ color: 'var(--fill-risk)' }} />;
+  }
+  if (protection === 'partial') {
+    return <ShieldAlert size={16} style={{ color: 'var(--fill-review)' }} />;
+  }
+  if (spaceKind === 'gitRepo') {
+    return <FolderGit2 size={16} style={{ color: 'var(--cat-sessions)' }} />;
+  }
+  if (spaceKind === 'ephemeral') {
+    return <Box size={16} style={{ color: 'var(--text-tertiary)' }} />;
+  }
+  return <Folder size={16} style={{ color: 'var(--text-secondary)' }} />;
+}
+
 export function ProjectSpaceView({
   visible,
   core,
@@ -96,6 +125,9 @@ export function ProjectSpaceView({
   isCleaning,
   platform,
   effectiveTheme = 'light',
+  initialClientId = null,
+  clientDisplayNames,
+  onClientFilterChange,
   cacheRef,
   onOpenAllWorktrees,
   onStartScan,
@@ -105,6 +137,7 @@ export function ProjectSpaceView({
   onInspectFullTitle,
   onRevealItem,
   onScanNotFound,
+  onError,
 }: ProjectSpaceViewProps) {
   const { t, locale, translator } = useI18n();
   const currentScanKey = scanId ? `${scanId}:${reportRevision}` : null;
@@ -122,6 +155,11 @@ export function ProjectSpaceView({
   const [spaceFilter, setSpaceFilter] = useState<SpaceFilter>(
     () => (cachedForCurrentScan?.filter as SpaceFilter | undefined) ?? 'all'
   );
+  const [clientFilter, setClientFilter] = useState<string>(
+    () => initialClientId ?? cachedForCurrentScan?.clientFilter ?? ''
+  );
+  const [clientMenuOpen, setClientMenuOpen] = useState(false);
+  const clientMenuWrapRef = useRef<HTMLDivElement | null>(null);
   const [searchQuery, setSearchQuery] = useState(() => cachedForCurrentScan?.search ?? '');
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_PROJECTS);
   const [detailKindFilter, setDetailKindFilter] = useState<DetailKindFilter>('all');
@@ -135,14 +173,41 @@ export function ProjectSpaceView({
   const itemsRequestSeq = useRef(0);
   const loadedProjectIdRef = useRef<string | null>(null);
   const loadedScanIdRef = useRef<string | null>(null);
+  const filterSnapshotRef = useRef({ spaceFilter, searchQuery, clientFilter });
+  filterSnapshotRef.current = { spaceFilter, searchQuery, clientFilter };
 
   const isBusy = isScanning || isCleaning;
+
+  useEffect(() => {
+    if (!clientMenuOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target || clientMenuWrapRef.current?.contains(target)) return;
+      setClientMenuOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setClientMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [clientMenuOpen]);
+
+  useEffect(() => {
+    if (initialClientId !== null && initialClientId !== undefined) {
+      setClientFilter(initialClientId);
+    }
+  }, [initialClientId]);
 
   useEffect(() => {
     if (!cacheRef?.current || !currentScanKey || cacheRef.current.scanKey !== currentScanKey) return;
     cacheRef.current.filter = spaceFilter;
     cacheRef.current.search = searchQuery;
-  }, [cacheRef, currentScanKey, searchQuery, spaceFilter]);
+    cacheRef.current.clientFilter = clientFilter;
+  }, [cacheRef, clientFilter, currentScanKey, searchQuery, spaceFilter]);
 
   useEffect(() => {
     if (!visible) return;
@@ -170,21 +235,27 @@ export function ProjectSpaceView({
       try {
         const res = await core.listProjectSpaces(scanId);
         if (cancelled || listRequestSeq.current !== seq) return;
+        const nextProjects = res.projects ?? [];
         if (cacheRef) {
           cacheRef.current = {
             scanKey: currentScanKey,
-            projects: res.projects,
-            filter: spaceFilter,
-            search: searchQuery,
+            projects: nextProjects,
+            filter: filterSnapshotRef.current.spaceFilter,
+            search: filterSnapshotRef.current.searchQuery,
+            clientFilter: filterSnapshotRef.current.clientFilter,
           };
         }
-        setProjects(res.projects);
+        setProjects(nextProjects);
         setSelectedProjectId((prev) =>
-          prev && res.projects.some((p) => p.projectId === prev) ? prev : null
+          prev && nextProjects.some((p) => p.projectId === prev) ? prev : null
         );
       } catch (err) {
-        if (!cancelled && listRequestSeq.current === seq && err instanceof ScanNotFoundError) {
-          onScanNotFound(err);
+        if (!cancelled && listRequestSeq.current === seq) {
+          if (err instanceof ScanNotFoundError) {
+            onScanNotFound(err);
+          } else {
+            onError?.(err);
+          }
         }
       } finally {
         if (!cancelled && listRequestSeq.current === seq) {
@@ -195,7 +266,7 @@ export function ProjectSpaceView({
     return () => {
       cancelled = true;
     };
-  }, [cacheRef, core, currentScanKey, onScanNotFound, scanId, visible]);
+  }, [cacheRef, core, currentScanKey, onError, onScanNotFound, scanId, visible]);
 
   useEffect(() => {
     setDetailKindFilter('all');
@@ -203,7 +274,7 @@ export function ProjectSpaceView({
 
   useEffect(() => {
     setVisibleCount(INITIAL_VISIBLE_PROJECTS);
-  }, [spaceFilter, searchQuery, scanId]);
+  }, [clientFilter, spaceFilter, searchQuery, scanId]);
 
   useEffect(() => {
     if (!visible || !scanId || !selectedProjectId) {
@@ -235,8 +306,12 @@ export function ProjectSpaceView({
         setItems(res.items);
         setTotalItems(res.total);
       } catch (err) {
-        if (!cancelled && itemsRequestSeq.current === seq && err instanceof ScanNotFoundError) {
-          onScanNotFound(err);
+        if (!cancelled && itemsRequestSeq.current === seq) {
+          if (err instanceof ScanNotFoundError) {
+            onScanNotFound(err);
+          } else {
+            onError?.(err);
+          }
         }
       } finally {
         if (!cancelled && itemsRequestSeq.current === seq) {
@@ -247,7 +322,7 @@ export function ProjectSpaceView({
     return () => {
       cancelled = true;
     };
-  }, [core, onScanNotFound, reportRevision, scanId, selectedProjectId, selectionRevision, visible]);
+  }, [core, onError, onScanNotFound, reportRevision, scanId, selectedProjectId, selectionRevision, visible]);
 
   const handleToggleItemOptimistic = useCallback(
     (item: CleanableItemDTO, projectId: string) => {
@@ -304,11 +379,15 @@ export function ProjectSpaceView({
       });
       setTotalItems(res.total);
     } catch (err) {
-      if (err instanceof ScanNotFoundError) onScanNotFound(err);
+      if (err instanceof ScanNotFoundError) {
+        onScanNotFound(err);
+      } else {
+        onError?.(err);
+      }
     } finally {
       setLoadingMore(false);
     }
-  }, [core, items.length, loadingMore, onScanNotFound, scanId, selectedProjectId, totalItems]);
+  }, [core, items.length, loadingMore, onError, onScanNotFound, scanId, selectedProjectId, totalItems]);
 
   const localizeProjectName = useCallback(
     (project: ProjectSpaceSummaryDTO) =>
@@ -385,9 +464,37 @@ export function ProjectSpaceView({
     return segments;
   }, [globalStats.identifiedBytes, localizeProjectName, projects, t]);
 
+  const resolveClientLabel = useCallback(
+    (clientId: string) =>
+      localizeClientNameWithT(clientId, clientDisplayNames?.[clientId] ?? clientId, t, locale),
+    [clientDisplayNames, t, locale]
+  );
+
+  const availableClients = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of projects) {
+      for (const cid of p.clientIds ?? []) {
+        counts.set(cid, (counts.get(cid) ?? 0) + 1);
+      }
+    }
+    if (clientFilter && !counts.has(clientFilter)) counts.set(clientFilter, 0);
+    return Array.from(counts.entries())
+      .map(([id, count]) => ({ id, label: resolveClientLabel(id), count }))
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, locale));
+  }, [clientFilter, locale, projects, resolveClientLabel]);
+
+  const applyClientFilter = useCallback(
+    (next: string) => {
+      setClientFilter(next);
+      onClientFilterChange?.(next);
+    },
+    [onClientFilterChange]
+  );
+
   const filteredProjects = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return projects.filter((project) => {
+      if (clientFilter && !(project.clientIds ?? []).includes(clientFilter)) return false;
       const kind = inferSpaceKind(project);
       if (spaceFilter === 'gitRepo' && kind !== 'gitRepo') return false;
       if (spaceFilter === 'workspace' && kind !== 'workspace') return false;
@@ -399,7 +506,7 @@ export function ProjectSpaceView({
       const clients = (project.clientIds ?? []).join(' ').toLowerCase();
       return name.includes(q) || path.includes(q) || clients.includes(q);
     });
-  }, [localizeProjectName, projects, searchQuery, spaceFilter]);
+  }, [clientFilter, localizeProjectName, projects, searchQuery, spaceFilter]);
 
   const maxVisibleBytes = useMemo(
     () => Math.max(1, ...filteredProjects.map((p) => p.identifiedBytes)),
@@ -415,6 +522,7 @@ export function ProjectSpaceView({
     const groups = new Map<ProjectSpaceItemKind, CleanableItemDTO[]>();
     for (const kind of KIND_ORDER) groups.set(kind, []);
     for (const item of items) {
+      if (clientFilter && item.clientId !== clientFilter) continue;
       const kind = inferItemKind(item);
       groups.get(kind)?.push(item);
     }
@@ -422,7 +530,7 @@ export function ProjectSpaceView({
       kind,
       items: groups.get(kind) ?? [],
     })).filter((section) => section.items.length > 0);
-  }, [items]);
+  }, [clientFilter, items]);
 
   const visibleGroupedItems = useMemo(
     () =>
@@ -568,70 +676,12 @@ export function ProjectSpaceView({
       ) : (
         <div className="page-scroll project-space-body" data-testid="project-space-list">
           {/* Global Space Capacity Strip */}
-          {capacitySegments.length > 0 && (
-            <section className="project-space-capacity-card" aria-label={t('projectSpace.capacity.title')}>
-              <div className="project-space-capacity-head">
-                <div className="project-space-capacity-primary">
-                  <span className="project-space-capacity-total mono-num">
-                    {formatBytes(globalStats.identifiedBytes)}
-                  </span>
-                  <span className="project-space-capacity-label">{t('projectSpace.identifiedLabel')}</span>
-                </div>
-
-                <div className="project-space-capacity-metrics">
-                  {globalStats.recommendedBytes > 0 && (
-                    <span className="project-space-metric-pill recommended mono-num">
-                      {t('projectSpace.recommendedLabel')} {formatBytes(globalStats.recommendedBytes)}
-                    </span>
-                  )}
-                  {globalStats.gitRepoCount > 0 && (
-                    <span className="project-space-metric-pill mono-num">
-                      {t('projectSpace.capacity.gitRepos', { count: globalStats.gitRepoCount })}
-                    </span>
-                  )}
-                  {globalStats.totalWorktrees > 0 && (
-                    <span className="project-space-metric-pill mono-num">
-                      {t('projectSpace.capacity.worktrees', { count: globalStats.totalWorktrees })}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="project-space-capacity-bar" role="presentation">
-                {capacitySegments.map((seg) => (
-                  <button
-                    key={seg.key}
-                    type="button"
-                    className="project-space-capacity-seg"
-                    disabled={!seg.projectId}
-                    onClick={() => seg.projectId && handleJumpToProject(seg.projectId)}
-                    style={{
-                      width: `${Math.max(seg.pct, 1.5)}%`,
-                      background: seg.color,
-                    }}
-                    title={`${seg.label} · ${formatBytes(seg.bytes)}`}
-                    aria-label={`${seg.label} ${formatBytes(seg.bytes)}`}
-                  />
-                ))}
-              </div>
-
-              <div className="project-space-capacity-legend">
-                {capacitySegments.map((seg) => (
-                  <button
-                    key={seg.key}
-                    type="button"
-                    className={`project-space-legend-item ${seg.projectId === selectedProjectId ? 'active' : ''}`}
-                    disabled={!seg.projectId}
-                    onClick={() => seg.projectId && handleJumpToProject(seg.projectId)}
-                  >
-                    <span className="project-space-legend-dot" style={{ background: seg.color }} aria-hidden="true" />
-                    <span className="project-space-legend-name">{seg.label}</span>
-                    <span className="project-space-legend-bytes mono-num">{formatBytes(seg.bytes)}</span>
-                  </button>
-                ))}
-              </div>
-            </section>
-          )}
+          <ProjectSpaceCapacityCard
+            stats={globalStats}
+            segments={capacitySegments}
+            selectedProjectId={selectedProjectId}
+            onJumpToProject={handleJumpToProject}
+          />
 
           {/* Filter & Search Toolbar */}
           <div className="project-space-toolbar">
@@ -652,26 +702,114 @@ export function ProjectSpaceView({
               ))}
             </div>
 
-            <div className="search-box project-space-search">
-              <Search size={13} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} aria-hidden="true" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('projectSpace.searchPlaceholder')}
-                aria-label={t('projectSpace.searchPlaceholder')}
-                data-testid="project-space-search-input"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  className="project-space-search-clear"
-                  onClick={() => setSearchQuery('')}
-                  aria-label={t('items.clearSearchAria')}
-                >
-                  <X size={13} />
-                </button>
+            <div className="project-space-toolbar-right">
+              {availableClients.length > 0 && (
+                <div className="project-space-client-dropdown" ref={clientMenuWrapRef}>
+                  <div className={`project-space-client-trigger-group ${clientFilter ? 'is-active' : ''}`}>
+                    <button
+                      type="button"
+                      className="project-space-client-trigger"
+                      aria-haspopup="listbox"
+                      aria-expanded={clientMenuOpen}
+                      aria-label={t('projectSpace.filter.clientAria')}
+                      onClick={() => setClientMenuOpen((open) => !open)}
+                      data-testid="project-space-client-select"
+                    >
+                      {clientFilter && (
+                        <ClientLogo clientId={clientFilter} effectiveTheme={effectiveTheme} size={15} />
+                      )}
+                      <span className="project-space-client-trigger-label">
+                        {clientFilter ? resolveClientLabel(clientFilter) : t('projectSpace.filter.allClients')}
+                      </span>
+                      <ChevronDown
+                        size={13}
+                        className={`project-space-client-chevron ${clientMenuOpen ? 'is-open' : ''}`}
+                        aria-hidden="true"
+                      />
+                    </button>
+                    {clientFilter && (
+                      <button
+                        type="button"
+                        className="project-space-client-clear"
+                        onClick={() => {
+                          applyClientFilter('');
+                          setClientMenuOpen(false);
+                        }}
+                        aria-label={t('projectSpace.filter.allClients')}
+                        data-testid="project-space-client-filter-chip"
+                      >
+                        <X size={12} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+
+                  {clientMenuOpen && (
+                    <div
+                      className="project-space-client-menu"
+                      role="listbox"
+                      aria-label={t('projectSpace.filter.clientAria')}
+                      data-testid="project-space-client-menu"
+                    >
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={clientFilter === ''}
+                        className={`project-space-client-option ${clientFilter === '' ? 'is-selected' : ''}`}
+                        onClick={() => {
+                          applyClientFilter('');
+                          setClientMenuOpen(false);
+                        }}
+                        data-testid="project-space-client-option-all"
+                      >
+                        <span className="project-space-client-option-main">
+                          <span className="project-space-client-option-label">{t('projectSpace.filter.allClients')}</span>
+                        </span>
+                        <span className="project-space-client-option-meta mono-num">{projects.length}</span>
+                        <span className="project-space-client-option-check" aria-hidden="true">
+                          {clientFilter === '' ? <Check size={13} /> : null}
+                        </span>
+                      </button>
+                      <div className="project-space-client-menu-sep" />
+                      {availableClients.map((c) => {
+                        const selected = clientFilter === c.id;
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            role="option"
+                            aria-selected={selected}
+                            className={`project-space-client-option ${selected ? 'is-selected' : ''}`}
+                            onClick={() => {
+                              applyClientFilter(c.id);
+                              setClientMenuOpen(false);
+                            }}
+                            data-testid={`project-space-client-option-${c.id}`}
+                          >
+                            <span className="project-space-client-option-main">
+                              <ClientLogo clientId={c.id} effectiveTheme={effectiveTheme} size={16} />
+                              <span className="project-space-client-option-label">{c.label}</span>
+                            </span>
+                            <span className="project-space-client-option-meta mono-num">{c.count}</span>
+                            <span className="project-space-client-option-check" aria-hidden="true">
+                              {selected ? <Check size={13} /> : null}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               )}
+
+              <SearchBox
+                value={searchQuery}
+                onChange={setSearchQuery}
+                placeholder={t('projectSpace.searchPlaceholder')}
+                ariaLabel={t('projectSpace.searchPlaceholder')}
+                clearAriaLabel={t('items.clearSearchAria')}
+                className="project-space-search"
+                inputTestId="project-space-search-input"
+              />
             </div>
           </div>
 
@@ -717,19 +855,7 @@ export function ProjectSpaceView({
                       </span>
 
                       <span className="project-space-kind-icon" aria-hidden="true">
-                        {spaceKind === 'unidentified' ? (
-                          <HelpCircle size={16} style={{ color: 'var(--text-tertiary)' }} />
-                        ) : project.protection === 'full' ? (
-                          <Lock size={16} style={{ color: 'var(--fill-risk)' }} />
-                        ) : project.protection === 'partial' ? (
-                          <ShieldAlert size={16} style={{ color: 'var(--fill-review)' }} />
-                        ) : spaceKind === 'gitRepo' ? (
-                          <FolderGit2 size={16} style={{ color: 'var(--cat-sessions)' }} />
-                        ) : spaceKind === 'ephemeral' ? (
-                          <Box size={16} style={{ color: 'var(--text-tertiary)' }} />
-                        ) : (
-                          <Folder size={16} style={{ color: 'var(--text-secondary)' }} />
-                        )}
+                        {renderProjectSpaceIcon(spaceKind, project.protection)}
                       </span>
 
                       <div className="project-space-row-identity">
@@ -949,7 +1075,7 @@ export function ProjectSpaceView({
                                     const localized = localizeItem(item, translator);
                                     const isLocked = Boolean(item.hardProtectionReason);
                                     const wtStatus = item.isWorktree ? classifyWorktreeStatus(item) : null;
-                                    const clientLabel = localizeClientNameWithT(item.clientId, item.clientName, t);
+                                    const clientLabel = localizeClientNameWithT(item.clientId, item.clientName, t, locale);
                                     return (
                                       <div
                                         key={item.id}
@@ -1032,7 +1158,7 @@ export function ProjectSpaceView({
                                           </span>
                                           <button
                                             type="button"
-                                            className="icon-btn"
+                                            className="row-action-btn"
                                             onClick={() => onRevealItem(item)}
                                             aria-label={revealActionTitle(platform, locale)}
                                             title={revealActionTitle(platform, locale)}

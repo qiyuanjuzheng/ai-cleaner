@@ -254,4 +254,5 @@ export const STRICT_SURFACE_CONTRAST_PAIRS: readonly ContrastPair[] = [
 export const BUTTON_CONTRAST_PAIRS: readonly ButtonContrastPair[] = [
   { on: '--brand-on', gradient: '--brand-gradient' },
   { on: '--danger-on', gradient: '--danger-gradient' },
+  { on: '--review-on', gradient: '--review-gradient' },
 ];

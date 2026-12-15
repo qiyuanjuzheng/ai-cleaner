@@ -198,6 +198,13 @@ const EN_THEME_CHOICE_LABELS: Readonly<Record<ThemeChoice, string>> = {
   kiroween: 'Kiroween',
 };
 
+const JA_THEME_CHOICE_LABELS: Readonly<Record<ThemeChoice, string>> = {
+  light: 'ライトフロスト',
+  dark: 'オーロラダーク',
+  system: 'システムに従う',
+  kiroween: 'Kiroween',
+};
+
 /** 选项的显示名称，按语言本地化（默认简体中文保持注册表原名）。 */
 export function themeOptionLabel(
   choice: ThemeChoice,
@@ -206,6 +213,9 @@ export function themeOptionLabel(
 ): string {
   if (locale === 'en') {
     return EN_THEME_CHOICE_LABELS[choice] ?? choice;
+  }
+  if (locale === 'ja') {
+    return JA_THEME_CHOICE_LABELS[choice] ?? choice;
   }
   return options.find((option) => option.choice === choice)?.label ?? choice;
 }

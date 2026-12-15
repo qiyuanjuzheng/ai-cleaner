@@ -1,12 +1,3 @@
-# Swift Package Manager & Build Artifacts
-.build/
-.swiftpm/
-Packages/
-Package.pins
-Package.resolved
-*.xcodeproj
-*.xcworkspace
-
 # Distribution / Packaged App
 dist/
 build/
@@ -39,9 +30,19 @@ Icon?
 *~
 .build-probe/
 
+# Local dependencies and project files
+/node_modules/
+/promo-video/
+/.kiro/specs/theme-system-and-motion-redesign/tasks.meta.json
+
+# Rust Core Workspace Build Artifacts
+/target/
+
 # Tauri / Frontend Build & Test Artifacts
 apps/desktop/node_modules/
 apps/desktop/dist/
+/apps/desktop/dist-e2e/
+/site/demo/
 apps/desktop/src-tauri/target/
 apps/desktop/src-tauri/binaries/
 apps/desktop/src-tauri/gen/schemas/

@@ -26,9 +26,6 @@ export function matchShortcutEvent(event: KeyboardEvent, platform: PlatformKind)
   if (key === 'r' && !event.shiftKey && !event.altKey) {
     return 'scan.start';
   }
-  if (key === 'a' && event.shiftKey && !event.altKey) {
-    return 'customDirs.openAdd';
-  }
   if (key === 'a' && event.altKey && !event.shiftKey && !isTyping) {
     return 'selection.selectAll';
   }

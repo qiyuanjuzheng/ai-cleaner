@@ -1,0 +1,38 @@
+{
+  "description": "コーディングアシスタント T3 Code のデスクトップ・実行キャッシュ",
+  "protectedSummary": "保護対象：~/.t3/tools、userdata、worktrees、デスクトップのサインイン状態",
+  "rules": {
+    "t3-cli-caches": {
+      "displayName": "T3 ローカルキャッシュ (caches)",
+      "explanation": "T3 の実行キャッシュ。クリーンアップ推奨。"
+    },
+    "t3-worktrees": {
+      "displayName": "スレッド Git Worktree (worktrees)",
+      "explanation": "T3 Code のスレッド用に作成された独立した Git worktree コピー。未コミットの変更とロックを確認します。個別選択が必須で、ゴミ箱へ移動後に Git worktree メタデータを削除します。"
+    },
+    "t3-protected-tools": {
+      "displayName": "内蔵ランタイムツール (tools)",
+      "explanation": "同梱されている CLI ツールチェーン。削除すると再ダウンロードが必要になるため、クリーンアップ非推奨。"
+    },
+    "t3-protected-userdata": {
+      "displayName": "コアユーザーデータ (userdata)",
+      "explanation": "ローカル設定とプロジェクトメタデータ。クリーンアップ非推奨。"
+    },
+    "t3-userdata-logs": {
+      "displayName": "T3 Code サーバーログ",
+      "explanation": "T3 Code ローカルサーバーの実行ログとターミナルトレースログ。データベースやワークスペース状態には影響しません。"
+    }
+  },
+  "installEntries": {
+    "t3-code-app": "T3 Code",
+    "t3-code-home": "T3 Code データ (~/.t3)",
+    "t3-code-app-support": "T3 Code アプリデータ",
+    "win-t3-code-app": "T3 Code",
+    "win-t3-code-home": "T3 Code データ (.t3)",
+    "win-t3-code-appdata": "T3 Code アプリデータ",
+    "win-t3-code-beta-appdata": "T3 Code (Beta) アプリデータ",
+    "lnx-t3-code-home": "T3 Code データ (~/.t3)",
+    "lnx-t3-code-config": "T3 Code アプリデータ",
+    "lnx-t3-code-beta-config": "T3 Code (Beta) アプリデータ"
+  }
+}

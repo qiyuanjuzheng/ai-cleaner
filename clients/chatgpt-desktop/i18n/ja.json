@@ -1,0 +1,45 @@
+{
+  "description": "ChatGPT Desktop のアプリキャッシュ、ヘルパープロセスログ、アップデーターパッケージ",
+  "protectedSummary": "保護対象：キーチェーン認証情報、HTTPStorages、Cookies、環境設定、アプリ連携拡張の設定",
+  "rules": {
+    "chatgpt-sys-cache": {
+      "displayName": "アプリシステムキャッシュ",
+      "explanation": "ChatGPT Desktop のネットワーク・アセットキャッシュ。クリーンアップ推奨。サインイン状態には影響しません。"
+    },
+    "chatgpt-shipit": {
+      "displayName": "ShipIt アップデートキャッシュ",
+      "explanation": "クライアントアップデーターがダウンロードした一時アップデートファイル。クリーンアップ推奨。"
+    },
+    "chatgpt-helper-cache": {
+      "displayName": "ChatGPTHelper のキャッシュと診断",
+      "explanation": "ヘルパープロセスが生成する非同期ログと診断キャッシュ。クリーンアップ推奨。"
+    },
+    "chatgpt-app-cache": {
+      "displayName": "ローカルアプリキャッシュ",
+      "explanation": "ローカルの静的アセットキャッシュディレクトリ。クリーンアップ推奨。"
+    },
+    "chatgpt-app-logs": {
+      "displayName": "ローカル実行ログ",
+      "explanation": "デスクトップアプリのローカル診断ログ。クリーンアップ推奨。"
+    },
+    "chatgpt-sys-logs": {
+      "displayName": "システムログ (com.openai.chat)",
+      "explanation": "macOS Logs 配下の ChatGPT 実行ログ。"
+    },
+    "chatgpt-named-logs": {
+      "displayName": "システムログ (ChatGPT)",
+      "explanation": "macOS Logs 配下の ChatGPT 補助ログ。"
+    },
+    "chatgpt-protected-pairing": {
+      "displayName": "アプリ連携拡張 (app_pairing_extensions)",
+      "explanation": "「Work with Apps」エディタ連携のためのデスクトップ拡張認可。クリーンアップ非推奨。"
+    }
+  },
+  "installEntries": {
+    "chatgpt-desktop-app": "ChatGPT",
+    "chatgpt-desktop-prefs": "環境設定 (plist)",
+    "chatgpt-desktop-saved-state": "ウィンドウ状態の保存データ",
+    "chatgpt-desktop-http-storage": "HTTP Storage",
+    "chatgpt-desktop-app-support": "ChatGPT Desktop データ"
+  }
+}

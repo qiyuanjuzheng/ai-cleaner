@@ -71,6 +71,7 @@
     "lnx-claude-code-npm": "Claude Code (npm)",
     "lnx-claude-code-native": "Claude Code Native Install",
     "lnx-claude-code-home": "Claude Code Config & All Data (~/.claude)",
-    "lnx-claude-code-json": "Claude Code Global Config (~/.claude.json)"
+    "lnx-claude-code-json": "Claude Code Global Config (~/.claude.json)",
+    "win-claude-code-npm": "Claude Code (npm)"
   }
 }

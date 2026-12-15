@@ -29,6 +29,7 @@
     "openclaw-home": "OpenClaw Config & Credentials (~/.openclaw)",
     "win-openclaw-home": "OpenClaw Config & Credentials (.openclaw)",
     "lnx-openclaw-npm": "OpenClaw (npm)",
-    "lnx-openclaw-home": "OpenClaw Config & Credentials (~/.openclaw)"
+    "lnx-openclaw-home": "OpenClaw Config & Credentials (~/.openclaw)",
+    "win-openclaw-npm": "OpenClaw (npm)"
   }
 }

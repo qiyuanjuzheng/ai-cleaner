@@ -364,7 +364,7 @@ describe('row actions (11.9, 11.10)', () => {
 });
 
 describe('VirtualizedItemList project grouping', () => {
-  it('renders project headers with group-select checkbox, locks protected projects, and disambiguates duplicate names', () => {
+  it('renders project headers with group-select checkbox, locks protected projects, and never shows the workspace path (AICL-69)', () => {
     const onToggleProjectGroup = vi.fn();
     const projectGroups: ProjectItemGroupDTO[] = [
       {
@@ -421,8 +421,10 @@ describe('VirtualizedItemList project grouping', () => {
     const headers = screen.getAllByTestId('project-group-header');
     expect(headers).toHaveLength(2);
     expect(headers[0]).toHaveTextContent('app');
-    expect(headers[0]).toHaveTextContent('~/work/app');
-    expect(headers[1]).toHaveTextContent('~/personal/app');
+    // AICL-69：头部不再展示工作区路径（重名也不展示），完整路径保留在标题 title 提示里
+    expect(headers[0]).not.toHaveTextContent('~/work/app');
+    expect(headers[1]).not.toHaveTextContent('~/personal/app');
+    expect(screen.queryByTestId('project-header-reveal-btn')).toBeNull();
     expect(headers[1]).toHaveTextContent('已保护');
 
     // 复选框承担组全选职责（AICL-48 移除「全选本组」按钮）：可批量组可用，受保护组显示锁定徽标
@@ -446,6 +448,69 @@ describe('VirtualizedItemList project grouping', () => {
     // listSignatureOf ignores allBulkSelected changes
     const toggled = [{ ...projectGroups[0], allBulkSelected: true }, projectGroups[1]];
     expect(listSignatureOf('k', 2, groupsFor(2), toggled)).toBe(listSignatureOf('k', 2, groupsFor(2), projectGroups));
+  });
+
+  it('opens the workspace folder from the header folder icon (AICL-69)', () => {
+    const onRevealWorkspace = vi.fn();
+    const projectGroups: ProjectItemGroupDTO[] = [
+      {
+        projectId: 'workspace:/Users/me/work/app',
+        name: 'app',
+        workspacePath: '/Users/me/work/app',
+        itemCount: 1,
+        totalBytes: 2048,
+        bulkSelectableCount: 1,
+        individualOnlyCount: 0,
+        allBulkSelected: false,
+        isProtected: false,
+      },
+      {
+        projectId: 'workspace:/no-workspace',
+        name: 'local',
+        itemCount: 1,
+        totalBytes: 1024,
+        bulkSelectableCount: 1,
+        individualOnlyCount: 0,
+        allBulkSelected: false,
+        isProtected: false,
+      },
+    ];
+    render(
+      <VirtualizedItemList
+        header={<div />}
+        groups={groupsFor(2)}
+        projectGroups={projectGroups}
+        total={2}
+        pageItems={new Map([[0, { items: [makeItem(0), makeItem(1)], selectionRevision: 0 }]])}
+        selectionRevision={0}
+        onRequestPage={noop}
+        onToggleItem={noop}
+        onToggleSection={noop}
+        onToggleProjectGroup={noop}
+        onExcludeItem={noop}
+        onRevealItem={noop}
+        onRevealWorkspace={onRevealWorkspace}
+        onCopyPath={noop}
+        onInspectFullTitle={noop}
+        isBusy={false}
+        platform="macos"
+        hasActiveFilters={false}
+        excludedCount={0}
+        onResetFilters={noop}
+        onRescan={noop}
+        onOpenExcluded={noop}
+        viewportKey="sessions-project"
+      />,
+    );
+
+    const headers = screen.getAllByTestId('project-group-header');
+    const revealBtn = screen.getByTestId('project-header-reveal-btn');
+    expect(revealBtn.querySelector('svg')).toBeInTheDocument();
+    // 无 workspacePath 的分组退化为纯图标，不渲染按钮
+    expect(headers[1].querySelector('[data-testid="project-header-reveal-btn"]')).toBeNull();
+
+    fireEvent.click(revealBtn);
+    expect(onRevealWorkspace).toHaveBeenCalledWith('/Users/me/work/app');
   });
 
   it('keeps a compact exclude action in a fixed slot so the size column stays aligned (AICL-48)', () => {

@@ -2,32 +2,38 @@ name: Core tests
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - '.github/workflows/core-tests.yml'
-      - 'Package.swift'
-      - 'Sources/**'
-      - 'Tests/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - 'crates/**'
       - 'clients/**'
       - 'protocol/**'
       - 'scripts/generate-built-in-rules.py'
+      - 'scripts/smoke-packaged-sidecar.py'
       - 'apps/desktop/src/styles/tokens.css'
       - 'apps/desktop/src/lib/client-branding.generated.ts'
       - 'apps/desktop/src/i18n/rules.en.generated.ts'
+      - 'apps/desktop/src/i18n/rules.ja.generated.ts'
       - 'apps/desktop/public/client-logos/**'
   push:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - '.github/workflows/core-tests.yml'
-      - 'Package.swift'
-      - 'Sources/**'
-      - 'Tests/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - 'crates/**'
       - 'clients/**'
       - 'protocol/**'
       - 'scripts/generate-built-in-rules.py'
+      - 'scripts/smoke-packaged-sidecar.py'
       - 'apps/desktop/src/styles/tokens.css'
       - 'apps/desktop/src/lib/client-branding.generated.ts'
       - 'apps/desktop/src/i18n/rules.en.generated.ts'
+      - 'apps/desktop/src/i18n/rules.ja.generated.ts'
       - 'apps/desktop/public/client-logos/**'
   workflow_dispatch:
 
@@ -48,37 +54,42 @@ jobs:
           .rules-venv/bin/pip install --quiet jsonschema==4.23.0
           .rules-venv/bin/python scripts/generate-built-in-rules.py --check
 
-  macos:
-    name: macOS Swift tests
-    runs-on: macos-15
+  rust-core:
+    name: Rust Core tests (${{ matrix.label }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: macOS
+            os: macos-15
+            bin: target/debug/aicleaner-core
+          - label: Linux
+            os: ubuntu-latest
+            bin: target/debug/aicleaner-core
+          - label: Windows
+            os: windows-latest
+            bin: target/debug/aicleaner-core.exe
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - run: swift test
-
-  linux:
-    name: Linux Swift tests
-    runs-on: ubuntu-latest
-    container: swift:6.4.3-noble
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Select pinned Rust toolchain
+        shell: bash
+        run: |
+          rustc --version
+          toolchain=$(rustup show active-toolchain | cut -d ' ' -f 1)
+          echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          persist-credentials: false
-      - run: swift test
-
-  windows:
-    name: Windows Swift tests
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f # v0.5.1
-        with:
-          swift-version: swift-6.4.3-release
-          swift-build: 6.4.3-RELEASE
-      - run: swift test
+          key: rust-core
+          cache-bin: false
+      - name: Run Rust Core & RPC tests
+        shell: bash
+        run: |
+          cargo test --locked
+          cargo build --locked --bin aicleaner-core
+      - name: Smoke-test Rust CLI core
+        shell: bash
+        run: python3 scripts/smoke-packaged-sidecar.py ${{ matrix.bin }}

@@ -69,6 +69,7 @@
     "win-trae-home": "Trae Config & Extensions (.trae)",
     "win-trae-cn-home": "Trae CN Config & Extensions (.trae-cn)",
     "win-trae-appdata": "Trae App Data",
-    "win-trae-cn-appdata": "Trae CN App Data"
+    "win-trae-cn-appdata": "Trae CN App Data",
+    "win-trae-winget": "Trae (WinGet)"
   }
 }

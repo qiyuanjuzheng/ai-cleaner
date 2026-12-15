@@ -112,6 +112,7 @@
     "win-workbuddy-appdata": "WorkBuddy App Data",
     "lnx-workbuddy-home": "WorkBuddy Data (~/.workbuddy)",
     "lnx-workbuddy-ai-home": "WorkBuddy AI Data (~/.workbuddy-ai)",
-    "lnx-codebuddy-home": "CodeBuddy Data (~/.codebuddy)"
+    "lnx-codebuddy-home": "CodeBuddy Data (~/.codebuddy)",
+    "win-workbuddy-updater": "WorkBuddy Updater Cache"
   }
 }

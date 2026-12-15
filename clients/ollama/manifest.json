@@ -19,8 +19,16 @@
     }
   ],
   "clientDataProtection": [
-    {"kind": "homeCleanupRoot", "path": ".ollama"},
-    {"kind": "platformContainerRoot", "path": "Ollama", "root": "localAppData", "platform": "windows"}
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".ollama"
+    },
+    {
+      "kind": "platformContainerRoot",
+      "path": "Ollama",
+      "root": "localAppData",
+      "platform": "windows"
+    }
   ],
   "platforms": {
     "macos": {
@@ -156,6 +164,18 @@
             "displayName": "Ollama 数据与模型 (.ollama)",
             "path": "{home}/.ollama",
             "tier": "credentials"
+          }
+        ],
+        "packages": [
+          {
+            "id": "win-ollama-winget",
+            "displayName": "Ollama (WinGet)",
+            "manager": "winget",
+            "name": "Ollama.Ollama",
+            "processNames": [
+              "ollama",
+              "ollama app"
+            ]
           }
         ]
       }

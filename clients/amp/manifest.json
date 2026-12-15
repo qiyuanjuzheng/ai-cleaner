@@ -16,10 +16,26 @@
     }
   ],
   "clientDataProtection": [
-    {"kind": "homeCleanupRoot", "path": ".config/amp"},
-    {"kind": "homeCleanupRoot", "path": ".local/share/amp"},
-    {"kind": "platformClientRoot", "path": "amp", "root": "xdgConfig", "platform": "linux"},
-    {"kind": "platformClientRoot", "path": "amp", "root": "xdgData", "platform": "linux"}
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".config/amp"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".local/share/amp"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "amp",
+      "root": "xdgConfig",
+      "platform": "linux"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "amp",
+      "root": "xdgData",
+      "platform": "linux"
+    }
   ],
   "platforms": {
     "macos": {
@@ -133,6 +149,17 @@
         }
       ],
       "uninstall": {
+        "packages": [
+          {
+            "id": "win-amp-npm",
+            "displayName": "Amp (npm)",
+            "manager": "npm",
+            "name": "@sourcegraph/amp",
+            "processNames": [
+              "amp"
+            ]
+          }
+        ],
         "dataRoots": [
           {
             "id": "win-amp-config",

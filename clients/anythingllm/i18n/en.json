@@ -21,6 +21,7 @@
     "win-anythingllm-app": "AnythingLLM",
     "win-anythingllm-appdata": "AnythingLLM App Data",
     "lnx-anythingllm-appimage": "AnythingLLM (User AppImage)",
-    "lnx-anythingllm-config": "AnythingLLM App Data"
+    "lnx-anythingllm-config": "AnythingLLM App Data",
+    "win-anythingllm-updater": "AnythingLLM Updater Cache"
   }
 }

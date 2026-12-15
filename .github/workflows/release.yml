@@ -52,10 +52,10 @@ jobs:
         run: |
           ./scripts/test-release-pr.sh
           python3 scripts/test-tauri-update-feed.py
-      - name: Verify Swift and embedded rule packs
+      - name: Verify Rust core and embedded rule packs
         if: github.event_name != 'pull_request'
         run: |
-          swift test
+          cargo test --locked
           rules_venv="$RUNNER_TEMP/ai-cleaner-rules"
           python3 -m venv "$rules_venv"
           "$rules_venv/bin/python" -m pip install --disable-pip-version-check 'jsonschema==4.23.0'

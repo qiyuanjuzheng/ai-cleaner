@@ -1,8 +1,8 @@
 /**
  * Theme screenshot script (task 14.4, Requirements 11.15 / 13.1).
  *
- * Captures 3 themes × 2 window sizes × 5 pages = 30 PNGs against the real Swift
- * `aicleaner-core` sidecar (isolated sandbox home + scan fixture via the e2e bridge):
+ * Captures 3 themes × 2 window sizes × 5 pages = 30 PNGs against the real Rust
+ * `aicleaner-core` binary (isolated sandbox home + scan fixture via the e2e bridge):
  *
  *   themes: light, dark, kiroween
  *   sizes:  1020x660 (Minimum_Window), 1200x780 (default window)
@@ -12,9 +12,9 @@
  *
  * Not part of `npm run test:e2e`: the default Playwright config ignores this file. Run it with
  *
- *   npm run build && npm run screenshots:themes
+ *   npm run screenshots:themes
  *
- * (the bridge serves `dist/`). Motion is emulated as reduced, entrance animations are awaited
+ * The bridge serves `dist-e2e/`. Motion is emulated as reduced, entrance animations are awaited
  * and screenshots use `animations: 'disabled'`, so decorations are frozen and output is stable.
  */
 import { expect, test } from '@playwright/test';
@@ -29,7 +29,6 @@ import type { E2EBridgeHandle } from './sidecar-bridge.mjs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const desktopRoot = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(desktopRoot, '../..');
-const distDir = path.join(desktopRoot, 'dist');
 const screenshotDir = path.join(desktopRoot, 'screenshots', 'themes');
 
 const THEMES = ['light', 'dark', 'kiroween'] as const;
@@ -57,14 +56,25 @@ async function waitForEntranceAnimations(page: Page) {
   );
 }
 
+/** Switches from the post-scan Safe Clean overview to the full Details list when needed. */
+async function openDetailsMode(page: Page, timeout = 30_000) {
+  const safeView = page.getByTestId('safe-clean-view');
+  const itemList = page.getByTestId('item-list-view');
+  await expect(safeView.or(itemList)).toBeVisible({ timeout });
+  if (await safeView.isVisible()) {
+    await page.getByTestId('safe-clean-mode-details').click();
+  }
+  await expect(itemList).toBeVisible({ timeout });
+}
+
 test.describe.configure({ mode: 'serial' });
 
 let bridge: E2EBridgeHandle;
 let appUrl: string;
 
 test.beforeAll(async ({ browser }) => {
-  bridge = await startE2EBridge({ repoRoot, distDir });
-  appUrl = `${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`;
+  bridge = await startE2EBridge({ repoRoot });
+  appUrl = bridge.baseUrl;
   fs.rmSync(screenshotDir, { recursive: true, force: true });
 
   // Seed a few cleanup history records so the history page has a trend chart and ranking.
@@ -86,7 +96,7 @@ test.beforeAll(async ({ browser }) => {
   await dismissSeasonalInvitation(page);
   await page.goto(appUrl);
   await page.getByTestId('start-scan-button').click();
-  await expect(page.getByTestId('item-list-view')).toBeVisible();
+  await openDetailsMode(page);
   await page.getByTestId('items-search-input').fill('e2e-exclude-me.log');
   await expect(page.getByTestId('scan-item-row')).toHaveCount(1);
   await page.getByTestId('item-more-btn').first().click();
@@ -130,7 +140,7 @@ for (const theme of THEMES) {
       await capture('ready');
 
       await page.getByTestId('start-scan-button').click();
-      await expect(page.getByTestId('item-list-view')).toBeVisible();
+      await openDetailsMode(page);
       await expect(page.getByTestId('dashboard-title')).toHaveText('空间总览');
       await page.mouse.move(0, 0);
       await capture('overview');

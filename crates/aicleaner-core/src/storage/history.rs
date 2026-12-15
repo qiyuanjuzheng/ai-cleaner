@@ -329,7 +329,9 @@ impl CleanupHistoryAnalytics {
         let mut sorted_asc = records.to_vec();
         sorted_asc.sort_by_key(|r| r.timestamp);
 
-        let total_freed_bytes: i64 = sorted_asc.iter().map(|r| r.freed_bytes).sum();
+        let total_freed_bytes: i64 = sorted_asc
+            .iter()
+            .fold(0i64, |acc, r| acc.saturating_add(r.freed_bytes));
         let total_runs = sorted_asc.len();
         let total_trashed_items: usize = sorted_asc.iter().map(|r| r.trashed_count).sum();
         let largest_single_run_bytes = sorted_asc
@@ -360,13 +362,15 @@ impl CleanupHistoryAnalytics {
         for record in &sorted_asc {
             let day = start_of_day_secs(record.timestamp.seconds, tz_offset_secs);
             if day < window_start {
-                baseline_cumulative += record.freed_bytes;
+                baseline_cumulative = baseline_cumulative.saturating_add(record.freed_bytes);
             } else {
                 in_range_records.push(record.clone());
             }
         }
 
-        let range_freed_bytes: i64 = in_range_records.iter().map(|r| r.freed_bytes).sum();
+        let range_freed_bytes: i64 = in_range_records
+            .iter()
+            .fold(0i64, |acc, r| acc.saturating_add(r.freed_bytes));
         let range_runs = in_range_records.len();
         let range_trashed_items: usize = in_range_records.iter().map(|r| r.trashed_count).sum();
 
@@ -375,7 +379,7 @@ impl CleanupHistoryAnalytics {
             let raw_day = start_of_day_secs(record.timestamp.seconds, tz_offset_secs);
             let day = raw_day.min(today_start);
             let entry = daily_buckets.entry(day).or_insert((0, 0, 0));
-            entry.0 += record.freed_bytes;
+            entry.0 = entry.0.saturating_add(record.freed_bytes);
             entry.1 += 1;
             entry.2 += record.trashed_count;
         }
@@ -394,11 +398,11 @@ impl CleanupHistoryAnalytics {
                 let mut bucket_items: usize = 0;
                 for (&day, &(bytes, runs, items)) in daily_buckets.range(cursor..next_cursor) {
                     let _ = day;
-                    bucket_bytes += bytes;
+                    bucket_bytes = bucket_bytes.saturating_add(bytes);
                     bucket_runs += runs;
                     bucket_items += items;
                 }
-                running_cumulative += bucket_bytes;
+                running_cumulative = running_cumulative.saturating_add(bucket_bytes);
                 points.push(CleanupTrendPoint {
                     date: FileTimestamp::from_secs(cursor),
                     daily_freed_bytes: bucket_bytes,
@@ -412,7 +416,7 @@ impl CleanupHistoryAnalytics {
             for offset in 0..=day_diff {
                 let day = window_start + offset * 86_400;
                 let (bytes, runs, items) = daily_buckets.get(&day).copied().unwrap_or((0, 0, 0));
-                running_cumulative += bytes;
+                running_cumulative = running_cumulative.saturating_add(bytes);
                 points.push(CleanupTrendPoint {
                     date: FileTimestamp::from_secs(day),
                     daily_freed_bytes: bytes,
@@ -434,14 +438,13 @@ impl CleanupHistoryAnalytics {
                 let entry = client_totals
                     .entry(delta.client_id.as_str())
                     .or_insert((delta.client_name.as_str(), 0, 0));
-                entry.1 += delta.freed_bytes;
+                entry.1 = entry.1.saturating_add(delta.freed_bytes);
                 entry.2 += delta.item_count;
             }
         }
         let client_sum: i64 = client_totals
             .values()
-            .map(|(_, bytes, _)| *bytes)
-            .sum::<i64>()
+            .fold(0i64, |acc, (_, bytes, _)| acc.saturating_add(*bytes))
             .max(1);
         let mut top_clients: Vec<ClientSavingsSummary> = client_totals
             .into_iter()

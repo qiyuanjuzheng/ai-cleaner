@@ -201,6 +201,7 @@ impl ParseWireEnum for ScanItemAge {
             "all" => Some(Self::All),
             "olderThan7Days" => Some(Self::OlderThan7Days),
             "olderThan30Days" => Some(Self::OlderThan30Days),
+            "olderThan90Days" => Some(Self::OlderThan90Days),
             _ => None,
         }
     }
@@ -209,10 +210,11 @@ impl ParseWireEnum for ScanItemAge {
 impl ParseWireEnum for ScanItemSort {
     fn from_wire(raw: &str) -> Option<Self> {
         match raw {
-            "sizeDescending" => Some(Self::SizeDescending),
-            "nameAscending" => Some(Self::NameAscending),
-            "modifiedDescending" => Some(Self::ModifiedDescending),
-            "modifiedAscending" => Some(Self::ModifiedAscending),
+            "sizeDesc" => Some(Self::SizeDescending),
+            "sizeAsc" => Some(Self::SizeAscending),
+            "modifiedDesc" => Some(Self::ModifiedDescending),
+            "modifiedAsc" => Some(Self::ModifiedAscending),
+            "nameAsc" => Some(Self::NameAscending),
             _ => None,
         }
     }

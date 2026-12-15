@@ -688,3 +688,71 @@ fn skill_dedupe_planner_and_inventory_cleaner_enforce_safety_premises_and_trash_
         assert_eq!(result.trashed_items.len(), 2);
     }
 }
+
+#[test]
+fn command_probe_enforces_hard_budget_and_url_redactor_fails_closed() {
+    use aicleaner_core::inventory::CommandProbe;
+    use std::time::Instant;
+
+    struct SlowLauncher;
+    impl ProcessLaunching for SlowLauncher {
+        fn run(
+            &self,
+            _executable: &Path,
+            _arguments: &[String],
+            _environment: &BTreeMap<String, String>,
+            _timeout: Duration,
+            _max_output_bytes: usize,
+        ) -> Option<ProcessRunResult> {
+            std::thread::sleep(Duration::from_secs(2));
+            Some(ProcessRunResult {
+                exit_code: 0,
+                standard_output: "/usr/local/bin/tool\n".to_string(),
+                standard_error: String::new(),
+                timed_out: false,
+            })
+        }
+    }
+
+    let tmp = TempDirGuard::new("probe-budget");
+    let platform: Arc<dyn PlatformAdapter> = Arc::new(SandboxPlatformAdapter::new(tmp.root.clone()));
+    let launcher: Arc<dyn ProcessLaunching> = Arc::new(SlowLauncher);
+    let commands: HashSet<String> = ["slow-cmd-a".to_string(), "slow-cmd-b".to_string()]
+        .into_iter()
+        .collect();
+    let started = Instant::now();
+    let results = CommandProbe::probe_all(
+        &commands,
+        &platform,
+        &launcher,
+        Duration::from_millis(80),
+    );
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed < Duration::from_millis(800),
+        "probe_all should return promptly after budget instead of waiting 2s, took {:?}",
+        elapsed
+    );
+    assert!(
+        results.is_empty(),
+        "timed-out probes exceeding budget should be omitted so callers classify them as probeBudgetExceeded"
+    );
+
+    // URL redaction hardening (#28)
+    assert_eq!(
+        McpConfigReader::redact_url("https://api.example.com:99999/mcp"),
+        "<redacted>"
+    );
+    assert_eq!(
+        McpConfigReader::redact_url("https://api.example.com/path%ZZbad"),
+        "<redacted>"
+    );
+    assert_eq!(
+        McpConfigReader::redact_url("https://api.example.com/has space"),
+        "<redacted>"
+    );
+    assert_eq!(
+        McpConfigReader::redact_url("https://user:secret@api.example.com:8443/v1/mcp?token=abc#frag"),
+        "https://<redacted>@api.example.com:8443/v1/mcp?token=<redacted>#frag"
+    );
+}

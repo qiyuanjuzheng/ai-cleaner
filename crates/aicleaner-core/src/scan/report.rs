@@ -42,15 +42,17 @@ impl ClientScanSummary {
         let mut rev_count: usize = 0;
         for item in &items {
             if item.recommendation == CleanupRecommendation::Recommended {
-                rec_bytes += item.size_bytes;
+                rec_bytes = rec_bytes.saturating_add(item.size_bytes);
                 rec_count += 1;
             } else {
-                rev_bytes += item.size_bytes;
+                rev_bytes = rev_bytes.saturating_add(item.size_bytes);
                 rev_count += 1;
             }
         }
-        let pro_bytes: i64 = protected_items.iter().map(|i| i.size_bytes).sum();
-        let total = rec_bytes + rev_bytes;
+        let pro_bytes: i64 = protected_items
+            .iter()
+            .fold(0i64, |acc, i| acc.saturating_add(i.size_bytes));
+        let total = rec_bytes.saturating_add(rev_bytes);
 
         Self {
             profile,
@@ -61,7 +63,7 @@ impl ClientScanSummary {
             recommended_size_bytes: rec_bytes,
             review_suggested_size_bytes: rev_bytes,
             protected_size_bytes: pro_bytes,
-            total_disk_footprint_bytes: total + pro_bytes,
+            total_disk_footprint_bytes: total.saturating_add(pro_bytes),
             recommended_item_count: rec_count,
             review_suggested_item_count: rev_count,
         }
@@ -136,10 +138,10 @@ impl ScanReport {
         let mut pro_count: usize = 0;
 
         for summary in &client_summaries {
-            total_bytes += summary.total_size_bytes;
-            rec_bytes += summary.recommended_size_bytes;
-            rev_bytes += summary.review_suggested_size_bytes;
-            pro_bytes += summary.protected_size_bytes;
+            total_bytes = total_bytes.saturating_add(summary.total_size_bytes);
+            rec_bytes = rec_bytes.saturating_add(summary.recommended_size_bytes);
+            rev_bytes = rev_bytes.saturating_add(summary.review_suggested_size_bytes);
+            pro_bytes = pro_bytes.saturating_add(summary.protected_size_bytes);
             item_count += summary.item_count();
             rec_count += summary.recommended_item_count;
             rev_count += summary.review_suggested_item_count;
@@ -158,7 +160,7 @@ impl ScanReport {
             recommended_size_bytes: rec_bytes,
             review_suggested_size_bytes: rev_bytes,
             protected_size_bytes: pro_bytes,
-            total_disk_footprint_bytes: total_bytes + pro_bytes,
+            total_disk_footprint_bytes: total_bytes.saturating_add(pro_bytes),
             total_item_count: item_count,
             total_recommended_count: rec_count,
             total_review_suggested_count: rev_count,

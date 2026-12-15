@@ -48,9 +48,13 @@ impl PlatformPath {
             raw.to_string()
         };
 
-        // Strip Windows extended-length prefix `\\?\` / `\\?\UNC\`
+        // Strip Windows extended-length prefix `\\?\` / `\\?\UNC\` (byte-checked to avoid UTF-8 boundary panics)
         if let Some(after_prefix) = s.strip_prefix("//?/") {
-            if after_prefix.len() >= 4 && after_prefix[..4].eq_ignore_ascii_case("unc/") {
+            if after_prefix
+                .as_bytes()
+                .get(..4)
+                .is_some_and(|b| b.eq_ignore_ascii_case(b"unc/"))
+            {
                 s = format!("//{}", &after_prefix[4..]);
             } else {
                 s = after_prefix.to_string();
@@ -226,11 +230,17 @@ impl PlatformPath {
 
     /// Strips the last file extension (matches `PlatformPath.deletingPathExtension`).
     pub fn deleting_path_extension(file_name: &str) -> String {
-        let ext = Self::path_extension(file_name);
-        if ext.is_empty() {
-            file_name.to_string()
-        } else {
-            file_name[..file_name.len() - ext.len() - 1].to_string()
+        let trimmed = file_name.trim_end_matches(['/', '\\']);
+        let sep_idx = trimmed.rfind(['/', '\\']).map(|i| i + 1).unwrap_or(0);
+        let base = &trimmed[sep_idx..];
+        if base.is_empty() || base == "." || base == ".." {
+            return file_name.to_string();
+        }
+        match base.rfind('.') {
+            Some(dot) if dot > 0 && dot + 1 < base.len() => {
+                trimmed[..sep_idx + dot].to_string()
+            }
+            _ => file_name.to_string(),
         }
     }
 
@@ -322,10 +332,33 @@ impl PlatformPath {
         base
     }
 
+    /// Mirrors Apple Foundation's `URL.standardizedFileURL` on macOS, stripping `/private`
+    /// from `/private/var`, `/private/tmp`, and `/private/etc` after symlink resolution.
+    #[cfg(target_os = "macos")]
+    pub fn standardize_macos_path(path: PathBuf) -> PathBuf {
+        let Some(raw) = path.to_str() else {
+            return path;
+        };
+        for prefix in ["/private/var", "/private/tmp", "/private/etc"] {
+            if raw == prefix || raw.starts_with(&format!("{prefix}/")) {
+                return PathBuf::from(&raw["/private".len()..]);
+            }
+        }
+        path
+    }
+
     /// Component-by-component symlink expansion fallback (max 40 hops to prevent loops).
     pub fn resolve_symlinks_fallback(path: &Path) -> PathBuf {
         if let Ok(canon) = std::fs::canonicalize(path) {
-            return Self::to_path_buf(&Self::normalize_path(&canon));
+            let out = Self::to_path_buf(&Self::normalize_path(&canon));
+            #[cfg(target_os = "macos")]
+            {
+                return Self::standardize_macos_path(out);
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                return out;
+            }
         }
         let mut current = Self::normalize_path(path);
         let mut hops = 0;
@@ -488,5 +521,22 @@ mod tests {
         assert_eq!(PlatformPath::path_extension(".env"), "");
         assert_eq!(PlatformPath::deleting_path_extension(".env"), ".env");
         assert_eq!(PlatformPath::path_extension("trailing."), "");
+
+        // Regression tests for non-ASCII Windows prefixes & trailing slash / dot-dir inputs (#4, #20)
+        assert_eq!(
+            PlatformPath::normalize(r"\\?\C:\用户\文档\file.txt"),
+            "C:/用户/文档/file.txt"
+        );
+        assert_eq!(
+            PlatformPath::normalize(r"\\?\用户\file.txt"),
+            "用户/file.txt"
+        );
+        assert_eq!(
+            PlatformPath::normalize(r"\\?\UNC\server\share\文档\a.txt"),
+            "//server/share/文档/a.txt"
+        );
+        assert_eq!(PlatformPath::deleting_path_extension("a.中/."), "a.中/.");
+        assert_eq!(PlatformPath::deleting_path_extension("a.txt/"), "a");
+        assert_eq!(PlatformPath::deleting_path_extension("/tmp/dir/a.txt///"), "/tmp/dir/a");
     }
 }

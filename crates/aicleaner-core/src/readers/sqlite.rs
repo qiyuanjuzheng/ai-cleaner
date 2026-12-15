@@ -26,10 +26,10 @@ impl ReadOnlySQLiteReader {
         let platform: &dyn PlatformAdapter = platform.unwrap_or(&host);
 
         // SQLite's NOFOLLOW applies to ancestors as well. Resolve existing parent aliases
-        // (such as macOS /var) while keeping the final component eligible for that check.
+        // (such as macOS /var -> /private/var) while keeping the final component eligible for that check.
         let parent = path.parent()?;
         let leaf = path.file_name()?;
-        let canonical_parent = platform.resolve_symlinks(parent);
+        let canonical_parent = HostPlatformAdapter::canonical_path(parent)?;
         let source = canonical_parent.join(leaf);
 
         let identity = platform.identity(&source).ok()?;

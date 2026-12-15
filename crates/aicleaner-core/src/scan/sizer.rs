@@ -362,7 +362,7 @@ impl DirectorySizer {
 
                 if child_is_link {
                     // 绝不跟随符号链接或 Windows 重解析点/目录联接深入子目录，按链接本身大小计入 1 项
-                    total_bytes += identity.size.max(0);
+                    total_bytes = total_bytes.saturating_add(identity.size.max(0));
                     total_files += 1;
                     continue;
                 }
@@ -381,7 +381,7 @@ impl DirectorySizer {
                         true
                     };
                     if should_count_bytes {
-                        total_bytes += identity.size.max(0);
+                        total_bytes = total_bytes.saturating_add(identity.size.max(0));
                     }
                     total_files += 1;
                 } else if child_is_dir {

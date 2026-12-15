@@ -28,7 +28,7 @@ impl TestSandbox {
         let raw_root = std::env::temp_dir().join(format!("aicl-rust-trash-{prefix}-{pid}-{id}"));
         let _ = fs::remove_dir_all(&raw_root);
         fs::create_dir_all(&raw_root).expect("create sandbox root");
-        let root = fs::canonicalize(&raw_root).unwrap_or(raw_root);
+        let root = HostPlatformAdapter::new().resolve_symlinks(&raw_root);
         let home = root.join("home");
         fs::create_dir_all(&home).expect("create sandbox home");
         Self { root, home }
@@ -586,4 +586,39 @@ fn system_trash_performer_uses_real_macos_trash_on_isolated_temp_file() {
     assert!(!temp_file.exists());
     let trash_loc = trashed_path.expect("macOS trash returns resulting location");
     assert!(trash_loc.exists());
+}
+
+#[test]
+fn trash_cleaner_fails_closed_for_worktree_item_when_worktree_hook_is_missing() {
+    let sandbox = TestSandbox::new("worktree-fail-closed");
+    let wt_dir = sandbox.create_dir("repo-worktrees/feature-a");
+    sandbox.create_file("repo-worktrees/feature-a/README.md", 128);
+
+    let performer = Arc::new(SandboxTrashPerformer::new(sandbox.root.join("MockTrash")));
+    let cleaner = TrashCleaner::new(
+        SafetyGuard::for_home(sandbox.home.clone()),
+        Some(performer.clone()),
+    );
+
+    let mut wt_item = make_item(&wt_dir, 128, true, CleanupRecommendation::ReviewSuggested);
+    wt_item.worktree_subpath = Some("feature-a".to_string());
+
+    let result = cleaner.trash_with_options(
+        &[wt_item],
+        TrashOptions {
+            worktree_hook: None,
+            ..Default::default()
+        },
+    );
+
+    assert_eq!(result.trashed_count(), 0);
+    assert_eq!(result.skipped_protected_items.len(), 1);
+    assert_eq!(
+        result.skipped_protected_items[0]
+            .reason_message
+            .as_ref()
+            .map(|m| m.key.as_str()),
+        Some("core.worktree.unverifiedBlocked")
+    );
+    assert!(wt_dir.exists(), "worktree must never be trashed without hook verification");
 }

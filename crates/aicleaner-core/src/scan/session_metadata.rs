@@ -389,11 +389,13 @@ impl SessionMetadataReader {
         if !is_directory && Self::is_jsonl_or_compressed_jsonl(&lower_name) {
             preview = self.read_jsonl_preview(item_path, None);
         } else if is_rollback_log {
-            if let Some(parent) = item_path.parent() {
-                let stem = &entry_name[..entry_name.len() - ".file-rollback.ndjson".len()];
-                let sibling_jsonl = parent.join(format!("{stem}.jsonl"));
-                if sibling_jsonl.exists() {
-                    preview = self.read_jsonl_preview(&sibling_jsonl, None);
+            if let Some(stem) = strip_suffix_ignore_ascii_case(&entry_name, ".file-rollback.ndjson")
+            {
+                if let Some(parent) = item_path.parent() {
+                    let sibling_jsonl = parent.join(format!("{stem}.jsonl"));
+                    if sibling_jsonl.exists() {
+                        preview = self.read_jsonl_preview(&sibling_jsonl, None);
+                    }
                 }
             }
         } else if is_directory {
@@ -770,8 +772,7 @@ impl SessionMetadataReader {
         // 4. Indexed opaque binary files (e.g. `.pb`)
         if !is_directory {
             if let Some(indexed_file) = session_metadata.and_then(|sm| sm.indexed_file.as_ref()) {
-                if lower_name.ends_with(&indexed_file.suffix.to_lowercase()) {
-                    let stem = &name[..name.len() - indexed_file.suffix.len()];
+                if let Some(stem) = strip_suffix_ignore_ascii_case(&name, &indexed_file.suffix) {
                     if let Some(sid) = Self::extract_session_identifier(stem, false) {
                         if let Some(indexed) = session_index.lookup(&sid) {
                             if let Some(title) = indexed.best_title() {
@@ -1912,10 +1913,9 @@ impl SessionMetadataReader {
             ".log",
             ".pb",
         ];
-        let lower = name.to_lowercase();
         for suffix in SUFFIXES {
-            if lower.ends_with(suffix) {
-                return name[..name.len() - suffix.len()].to_string();
+            if let Some(stem) = strip_suffix_ignore_ascii_case(name, suffix) {
+                return stem.to_string();
             }
         }
         PlatformPath::deleting_path_extension(name)
@@ -2192,16 +2192,10 @@ impl SessionMetadataReader {
     }
 
     fn parse_codex_rollout_name(file_name: &str) -> (Option<String>, String, Option<String>) {
-        let lower = file_name.to_lowercase();
-        let stem = if lower.ends_with(".jsonl.zstd") {
-            &file_name[..file_name.len() - ".jsonl.zstd".len()]
-        } else if lower.ends_with(".jsonl.zst") {
-            &file_name[..file_name.len() - ".jsonl.zst".len()]
-        } else if lower.ends_with(".jsonl") {
-            &file_name[..file_name.len() - ".jsonl".len()]
-        } else {
-            file_name
-        };
+        let stem = strip_suffix_ignore_ascii_case(file_name, ".jsonl.zstd")
+            .or_else(|| strip_suffix_ignore_ascii_case(file_name, ".jsonl.zst"))
+            .or_else(|| strip_suffix_ignore_ascii_case(file_name, ".jsonl"))
+            .unwrap_or(file_name);
 
         let Some(remainder) = stem.strip_prefix("rollout-") else {
             return (None, Self::extract_short_identifier(stem), None);
@@ -2941,4 +2935,9 @@ fn percent_decode(input: &str) -> Option<String> {
         }
     }
     String::from_utf8(out).ok()
+}
+
+fn strip_suffix_ignore_ascii_case<'a>(s: &'a str, suffix: &str) -> Option<&'a str> {
+    let start = s.len().checked_sub(suffix.len())?;
+    (s.is_char_boundary(start) && s[start..].eq_ignore_ascii_case(suffix)).then_some(&s[..start])
 }

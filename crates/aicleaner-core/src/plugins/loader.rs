@@ -38,6 +38,7 @@ pub struct LoadedPluginCatalog {
 /// Validates installed Client Pack v1 directories, enforces two-tier trust & SHA-256 tamper downgrade,
 /// expands templates, filters rules through `SafetyGuard`, and merges active packs with built-in catalogs.
 /// 1:1 port of Swift `ClientPackLoader`.
+#[derive(Clone)]
 pub struct ClientPackLoader {
     pub platform: Arc<dyn PlatformAdapter>,
     pub safety_guard: SafetyGuard,
@@ -1086,6 +1087,7 @@ impl ClientPackLoader {
                     prompt_extraction: raw_rule.prompt_extraction.clone(),
                     session_metadata: raw_rule.session_metadata.clone(),
                     include_in_uninstall,
+                    from_plugin: true,
                 };
 
                 let is_protected_rule = candidate.category == ScanCategory::ProtectedData

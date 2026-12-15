@@ -255,7 +255,17 @@ def run_profile(
                 for req_id, method, make_params in [
                     (101, "report.summary", lambda sid: {"scanId": sid}),
                     (102, "clients.list", lambda sid: {"scanId": sid}),
-                    (103, "items.query", lambda sid: {"scanId": sid, "offset": 0, "limit": 200}),
+                    (
+                        103,
+                        "items.query",
+                        lambda sid: {
+                            "scanId": sid,
+                            "sort": "sizeDesc",
+                            "filter": {"age": "all"},
+                            "offset": 0,
+                            "limit": 200,
+                        },
+                    ),
                     (104, "settings.get", lambda _: {}),
                     (105, "plugins.list", lambda _: {}),
                     (106, "projects.list", lambda sid: {"scanId": sid}),

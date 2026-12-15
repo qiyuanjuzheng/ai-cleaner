@@ -341,6 +341,7 @@ fn directory_artifact_and_task_workspace_adapters_produce_expected_metadata() {
             artifact_adapter: Some("readGeminiTmpMetadata".to_string()),
         }),
         include_in_uninstall: true,
+        from_plugin: false,
     };
     let gem_meta = f
         .reader

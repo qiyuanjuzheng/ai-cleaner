@@ -7,9 +7,9 @@ use std::sync::{Arc, Mutex};
 use windows::core::{implement, w, HRESULT, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{
     CloseHandle, GetLastError, LocalFree, SetHandleInformation, E_ABORT, ERROR_ACCESS_DENIED,
-    ERROR_LOCK_VIOLATION, ERROR_PATH_NOT_FOUND, ERROR_SHARING_VIOLATION, ERROR_FILE_NOT_FOUND,
-    HANDLE, HANDLE_FLAGS, HANDLE_FLAG_INHERIT, HLOCAL, INVALID_HANDLE_VALUE, MAX_PATH, RPC_E_CHANGED_MODE,
-    S_FALSE, S_OK,
+    ERROR_FILE_NOT_FOUND, ERROR_LOCK_VIOLATION, ERROR_NO_MORE_FILES, ERROR_PATH_NOT_FOUND,
+    ERROR_SHARING_VIOLATION, HANDLE, HANDLE_FLAGS, HANDLE_FLAG_INHERIT, HLOCAL,
+    INVALID_HANDLE_VALUE, MAX_PATH, RPC_E_CHANGED_MODE, S_FALSE, S_OK,
 };
 use windows::Win32::Security::Authorization::{
     ConvertSidToStringSidW, GetSecurityInfo, SE_FILE_OBJECT,
@@ -84,7 +84,11 @@ pub(crate) fn str_to_wide_path(
     }
     if strip_long_prefix {
         if let Some(after) = s.strip_prefix(r"\\?\") {
-            if after.len() >= 4 && after[..4].eq_ignore_ascii_case("UNC\\") {
+            if after
+                .as_bytes()
+                .get(..4)
+                .is_some_and(|b| b.eq_ignore_ascii_case(b"UNC\\"))
+            {
                 s = format!(r"\\{}", &after[4..]);
             } else {
                 s = after.to_string();
@@ -243,18 +247,20 @@ pub fn current_principal() -> Principal {
         let _ = unsafe { CloseHandle(token) };
         return Principal::Sid(String::new());
     }
-    let mut buf = vec![0u8; needed as usize];
+    let mut buf = vec![0usize; (needed as usize).div_ceil(std::mem::size_of::<usize>())];
+    let buf_bytes = (buf.len() * std::mem::size_of::<usize>()) as u32;
     let mut sid_str = String::new();
     if unsafe {
         GetTokenInformation(
             token,
             TokenUser,
             Some(buf.as_mut_ptr() as *mut core::ffi::c_void),
-            needed,
+            buf_bytes,
             &mut needed,
         )
     }
     .is_ok()
+        && (needed as usize) >= std::mem::size_of::<TOKEN_USER>()
     {
         let user = unsafe { &*(buf.as_ptr() as *const TOKEN_USER) };
         if !user.User.Sid.is_invalid() {
@@ -585,12 +591,16 @@ pub fn resolve_real_path(path: &Path) -> Option<PathBuf> {
     let mut buf = vec![0u16; needed as usize + 2];
     let written = unsafe { GetFinalPathNameByHandleW(h, &mut buf, final_flags) };
     let _ = unsafe { CloseHandle(h) };
-    if written == 0 || written as usize > buf.len() {
+    if written == 0 || written as usize >= buf.len() {
         return None;
     }
     let raw = wide_slice_to_string(&buf[..written as usize]);
     let clean = if let Some(after) = raw.strip_prefix(r"\\?\") {
-        if after.len() >= 4 && after[..4].eq_ignore_ascii_case("UNC\\") {
+        if after
+            .as_bytes()
+            .get(..4)
+            .is_some_and(|b| b.eq_ignore_ascii_case(b"UNC\\"))
+        {
             format!(r"\\{}", &after[4..])
         } else {
             after.to_string()
@@ -662,10 +672,18 @@ pub fn read_link(path: &Path) -> Option<String> {
         .collect();
     let target = wide_slice_to_string(&wide);
     let clean = if let Some(after) = target.strip_prefix(r"\??\") {
-        if after.len() >= 7 && after[..7].eq_ignore_ascii_case("Volume{") {
+        if after
+            .as_bytes()
+            .get(..7)
+            .is_some_and(|b| b.eq_ignore_ascii_case(b"Volume{"))
+        {
             return None;
         }
-        if after.len() >= 4 && after[..4].eq_ignore_ascii_case("UNC\\") {
+        if after
+            .as_bytes()
+            .get(..4)
+            .is_some_and(|b| b.eq_ignore_ascii_case(b"UNC\\"))
+        {
             format!(r"\\{}", &after[4..])
         } else {
             after.to_string()
@@ -690,20 +708,36 @@ pub fn list_directory(path: &Path) -> Result<Vec<PathBuf>, PlatformFileError> {
     pattern.push('*');
     let wpat = str_to_wide_path(&pattern, true, false);
     let mut find_data = WIN32_FIND_DATAW::default();
-    let h = unsafe { FindFirstFileW(PCWSTR(wpat.as_ptr()), &mut find_data) }
-        .map_err(|_| map_win_error(path, unsafe { GetLastError().0 }))?;
+    let h = match unsafe { FindFirstFileW(PCWSTR(wpat.as_ptr()), &mut find_data) } {
+        Ok(handle) => handle,
+        Err(_) => {
+            let err = unsafe { GetLastError() };
+            if err == ERROR_FILE_NOT_FOUND {
+                return Ok(Vec::new());
+            }
+            return Err(map_win_error(path, err.0));
+        }
+    };
 
     let mut entries = Vec::new();
+    let mut list_err: Option<u32> = None;
     loop {
         let name = wide_slice_to_string(&find_data.cFileName);
         if name != "." && name != ".." {
             entries.push(path.join(name));
         }
         if unsafe { FindNextFileW(h, &mut find_data) }.is_err() {
+            let err = unsafe { GetLastError() };
+            if err != ERROR_NO_MORE_FILES {
+                list_err = Some(err.0);
+            }
             break;
         }
     }
     let _ = unsafe { FindClose(h) };
+    if let Some(code) = list_err {
+        return Err(map_win_error(path, code));
+    }
     Ok(entries)
 }
 

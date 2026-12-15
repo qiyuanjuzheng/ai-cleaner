@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
@@ -10,7 +10,6 @@ use aicleaner_core::inventory::{
     SkillInventoryScanner, SkillKeepRule, SkillScanOutput,
 };
 use aicleaner_core::platform::{FileTimestamp, PlatformPath};
-use aicleaner_core::process::{ProcessLaunching, SystemProcessLauncher};
 use aicleaner_core::safety::{SafetyGuard, TrashCleaner};
 use aicleaner_core::storage::CleanupOperationKind;
 
@@ -25,31 +24,51 @@ fn has_exact_keys(params: &Map<String, Value>, expected: &[&str]) -> bool {
 }
 
 pub fn list_inventory(
-    state: &mut ServerState,
+    state_arc: &Arc<Mutex<ServerState>>,
     params: &Map<String, Value>,
 ) -> Result<Value, RpcError> {
     if !params.is_empty() {
         return Err(RpcError::invalid_params());
     }
-    state.inventory_preview = None;
 
-    let disabled_built_in_ids: HashSet<String> = state
-        .settings
+    let (
+        platform,
+        safety_guard,
+        command_launcher,
+        settings,
+        plugin_snapshots,
+        trash_performer,
+        exclusions,
+    ) = {
+        let mut state = state_arc.lock().unwrap_or_else(|e| e.into_inner());
+        state.inventory_preview = None;
+        (
+            Arc::clone(&state.platform),
+            state.safety_guard.clone(),
+            Arc::clone(&state.command_launcher),
+            state.settings.clone(),
+            state.plugin_snapshots.clone(),
+            state.cleaner.performer_arc(),
+            state.exclusions.clone(),
+        )
+    };
+
+    let disabled_built_in_ids: HashSet<String> = settings
         .load()
         .map(|s| s.disabled_built_in_client_ids.into_iter().collect())
         .unwrap_or_default();
 
     let (accepted, rejected) = InventorySourceCatalog::resolve(
-        state.platform.as_ref(),
-        &state.safety_guard,
+        platform.as_ref(),
+        &safety_guard,
         &disabled_built_in_ids,
-        &state.plugin_snapshots,
+        &plugin_snapshots,
     );
 
     let scan = SkillInventoryScanner::scan(
         &accepted,
-        &state.platform,
-        Some(&state.safety_guard),
+        &platform,
+        Some(&safety_guard),
         &|| false,
     );
 
@@ -60,17 +79,16 @@ pub fn list_inventory(
         if source.kind != InventorySourceKind::McpConfig {
             continue;
         }
-        let output = McpConfigReader::read(source, state.platform.as_ref());
+        let output = McpConfigReader::read(source, platform.as_ref());
         mcp_source_statuses.insert(source.source_id.clone(), output.status);
         pending_mcp_servers.extend(output.servers);
     }
 
-    let launcher: Arc<dyn ProcessLaunching> = Arc::new(SystemProcessLauncher::new());
     let probe_start = Instant::now();
     let mcp_servers = McpHealthEvaluator::evaluate(
         &pending_mcp_servers,
-        &state.platform,
-        &launcher,
+        &platform,
+        &command_launcher,
         McpHealthEvaluator::TOTAL_BUDGET,
     );
     let elapsed = probe_start.elapsed();
@@ -80,8 +98,8 @@ pub fn list_inventory(
     let entities_with_deps = SkillDependencyChecker::check(
         &scan.entities,
         &scan.requires_bins_by_entry_id,
-        &state.platform,
-        &launcher,
+        &platform,
+        &command_launcher,
         remaining_budget,
     );
 
@@ -96,12 +114,27 @@ pub fn list_inventory(
         requires_bins_by_entry_id: scan.requires_bins_by_entry_id,
     };
 
+    let inventory_guard = safety_guard.with_skill_mount_roots(
+        SafetyGuard::skill_mount_root_keys(&accepted, platform.as_ref()),
+    );
+    let trash_cleaner = Arc::new(TrashCleaner::new(
+        inventory_guard.clone(),
+        Some(trash_performer),
+    ));
+    let cleaner = InventoryCleaner::new(
+        Arc::clone(&platform),
+        inventory_guard,
+        trash_cleaner,
+        Some(exclusions),
+    );
+
+    let mut state = state_arc.lock().unwrap_or_else(|e| e.into_inner());
     state.inventory_preview = None;
     state.inventory_revision += 1;
     let snapshot = SkillDedupePlanner::plan(
         &enriched_scan,
         &accepted,
-        state.platform.platform(),
+        platform.platform(),
         SkillKeepRule::KeepAgents,
         rejected,
         state.inventory_revision,
@@ -141,20 +174,6 @@ pub fn list_inventory(
         );
     }
 
-    let inventory_guard = state.safety_guard.with_skill_mount_roots(
-        SafetyGuard::skill_mount_root_keys(&accepted, state.platform.as_ref()),
-    );
-    let trash_cleaner = Arc::new(TrashCleaner::new(
-        inventory_guard.clone(),
-        Some(state.cleaner.performer_arc()),
-    ));
-    let cleaner = InventoryCleaner::new(
-        Arc::clone(&state.platform),
-        inventory_guard,
-        trash_cleaner,
-        Some(state.exclusions.clone()),
-    );
-
     let payload = wire::inventory_snapshot(&snapshot);
     state.inventory_snapshot = Some(snapshot);
     state.inventory_paths_by_id = paths_by_id;
@@ -179,7 +198,7 @@ pub fn resolve_inventory_path(
 }
 
 pub fn preview_inventory_cleanup(
-    state: &mut ServerState,
+    state_arc: &Arc<Mutex<ServerState>>,
     params: &Map<String, Value>,
 ) -> Result<Value, RpcError> {
     if !has_exact_keys(params, &["entryIds"]) {
@@ -200,17 +219,21 @@ pub fn preview_inventory_cleanup(
         entry_ids.push(id.to_string());
     }
 
-    let snapshot = state
-        .inventory_snapshot
-        .as_ref()
-        .ok_or_else(RpcError::invalid_params)?
-        .clone();
-    let cleaner = state
-        .inventory_cleaner
-        .as_ref()
-        .ok_or_else(RpcError::invalid_params)?
-        .clone();
-    let sources = state.inventory_sources.clone();
+    let (snapshot, cleaner, sources) = {
+        let state = state_arc.lock().unwrap_or_else(|e| e.into_inner());
+        let snapshot = state
+            .inventory_snapshot
+            .as_ref()
+            .ok_or_else(RpcError::invalid_params)?
+            .clone();
+        let cleaner = state
+            .inventory_cleaner
+            .as_ref()
+            .ok_or_else(RpcError::invalid_params)?
+            .clone();
+        let sources = state.inventory_sources.clone();
+        (snapshot, cleaner, sources)
+    };
 
     let prepared = cleaner
         .preview(&entry_ids, &snapshot, &sources)
@@ -225,6 +248,7 @@ pub fn preview_inventory_cleanup(
             ),
         })?;
 
+    let mut state = state_arc.lock().unwrap_or_else(|e| e.into_inner());
     if state
         .inventory_snapshot
         .as_ref()
@@ -250,32 +274,37 @@ pub fn preview_inventory_cleanup(
 }
 
 pub fn execute_inventory_cleanup(
-    state: &mut ServerState,
+    state_arc: &Arc<Mutex<ServerState>>,
     params: &Map<String, Value>,
 ) -> Result<Value, RpcError> {
     if !has_exact_keys(params, &["token"]) {
         return Err(RpcError::invalid_params());
     }
     let token = required_string(params, "token")?;
-    let valid_preview = state.inventory_preview.as_ref().is_some_and(|preview| {
-        preview.token == token
-            && state
-                .inventory_snapshot
-                .as_ref()
-                .is_some_and(|snap| snap.revision == preview.prepared.revision)
-    });
-    if !valid_preview {
-        return Err(RpcError::invalid_confirmation());
-    }
-    let current = state
-        .inventory_preview
-        .take()
-        .ok_or_else(RpcError::invalid_confirmation)?;
-    let snapshot = state
-        .inventory_snapshot
-        .as_ref()
-        .ok_or_else(RpcError::invalid_confirmation)?
-        .clone();
+
+    let (current, snapshot) = {
+        let mut state = state_arc.lock().unwrap_or_else(|e| e.into_inner());
+        let valid_preview = state.inventory_preview.as_ref().is_some_and(|preview| {
+            preview.token == token
+                && state
+                    .inventory_snapshot
+                    .as_ref()
+                    .is_some_and(|snap| snap.revision == preview.prepared.revision)
+        });
+        if !valid_preview {
+            return Err(RpcError::invalid_confirmation());
+        }
+        let current = state
+            .inventory_preview
+            .take()
+            .ok_or_else(RpcError::invalid_confirmation)?;
+        let snapshot = state
+            .inventory_snapshot
+            .as_ref()
+            .ok_or_else(RpcError::invalid_confirmation)?
+            .clone();
+        (current, snapshot)
+    };
 
     let result = current
         .cleaner
@@ -291,6 +320,7 @@ pub fn execute_inventory_cleanup(
             ),
         })?;
 
+    let mut state = state_arc.lock().unwrap_or_else(|e| e.into_inner());
     if !result.trashed_items.is_empty() {
         state.clear_inventory_state();
         state.inventory_revision += 1;
@@ -298,6 +328,6 @@ pub fn execute_inventory_cleanup(
 
     let mut reply = Map::new();
     reply.insert("result".to_string(), wire::cleanup(&result));
-    append_history(state, &result, CleanupOperationKind::Cleanup, &mut reply);
+    append_history(&state, &result, CleanupOperationKind::Cleanup, &mut reply);
     Ok(Value::Object(reply))
 }

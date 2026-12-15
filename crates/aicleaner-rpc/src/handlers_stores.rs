@@ -126,6 +126,7 @@ pub fn exclude_project(
     params: &Map<String, Value>,
     scan: &ScanSession,
 ) -> Result<Value, RpcError> {
+    reject_unknown_fields(params, &["scanId", "projectId", "clientId"])?;
     let project = required_project(required_string(params, "projectId")?, scan)?;
     let client_id = required_string(params, "clientId")?;
     let path = project
@@ -632,6 +633,10 @@ pub fn settings_get(state: &ServerState) -> Result<Value, RpcError> {
 }
 
 pub fn settings_set(state: &ServerState, params: &Map<String, Value>) -> Result<Value, RpcError> {
+    reject_unknown_fields(
+        params,
+        &["appearanceMode", "themeId", "seasonalPromptYear", "language"],
+    )?;
     let mut mode: Option<AppearanceMode> = None;
     let mut theme: Option<ThemeId> = None;
     let mut year: Option<i32> = None;

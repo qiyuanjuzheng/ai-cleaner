@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Map, Value};
 
@@ -19,7 +19,7 @@ fn make_dev_cache_scanner(state: &ServerState) -> DevCacheScanner {
         Some(state.project_protection.clone()),
         Some(state.exclusions.clone()),
         None,
-        None,
+        Some(Arc::clone(&state.command_launcher)),
         None,
     )
 }
@@ -32,7 +32,7 @@ fn make_dev_cache_cleaner(state: &ServerState) -> DevCacheCleaner {
         Some(state.safety_guard.clone()),
         Some(state.cleaner.performer_arc()),
         None,
-        None,
+        Some(Arc::clone(&state.command_launcher)),
         None,
         Some(state.project_protection.clone()),
         Some(state.exclusions.clone()),
@@ -66,7 +66,7 @@ fn has_exact_keys(params: &Map<String, Value>, expected: &[&str]) -> bool {
 }
 
 pub fn scan_dev_caches(
-    state: &mut ServerState,
+    state_arc: &Arc<Mutex<ServerState>>,
     params: &Map<String, Value>,
 ) -> Result<Value, RpcError> {
     reject_unknown_fields(params, &["forceRefresh"])?;
@@ -76,22 +76,28 @@ pub fn scan_dev_caches(
         Some(_) => return Err(RpcError::invalid_params()),
     };
 
-    if !force_refresh {
-        if let Some(ref cached) = state.latest_dev_cache_snapshot {
-            return serde_json::to_value(&cached.snapshot).map_err(|_| RpcError::internal_error());
+    let scanner = {
+        let state = state_arc.lock().unwrap_or_else(|e| e.into_inner());
+        if !force_refresh {
+            if let Some(ref cached) = state.latest_dev_cache_snapshot {
+                return serde_json::to_value(&cached.snapshot)
+                    .map_err(|_| RpcError::internal_error());
+            }
         }
-    }
+        make_dev_cache_scanner(&state)
+    };
 
-    let scanner = make_dev_cache_scanner(state);
     let scanned = scanner.scan(None, &|| false);
     let payload = serde_json::to_value(&scanned.snapshot).map_err(|_| RpcError::internal_error())?;
+
+    let mut state = state_arc.lock().unwrap_or_else(|e| e.into_inner());
     state.latest_dev_cache_snapshot = Some(scanned);
     state.latest_dev_cache_preview = None;
     Ok(payload)
 }
 
 pub fn preview_dev_cache_cleanup(
-    state: &mut ServerState,
+    state_arc: &Arc<Mutex<ServerState>>,
     params: &Map<String, Value>,
 ) -> Result<Value, RpcError> {
     if !has_exact_keys(params, &["snapshotID", "itemIDs"]) {
@@ -99,12 +105,16 @@ pub fn preview_dev_cache_cleanup(
     }
     let snapshot_id = required_string(params, "snapshotID")?;
     let item_ids = required_dev_cache_item_ids(params)?;
-    let snapshot = match state.latest_dev_cache_snapshot.as_ref() {
-        Some(snapshot) if snapshot.snapshot.snapshot_id == snapshot_id => snapshot.clone(),
-        _ => return Err(RpcError::invalid_params()),
+
+    let (snapshot, cleaner) = {
+        let state = state_arc.lock().unwrap_or_else(|e| e.into_inner());
+        let snapshot = match state.latest_dev_cache_snapshot.as_ref() {
+            Some(snapshot) if snapshot.snapshot.snapshot_id == snapshot_id => snapshot.clone(),
+            _ => return Err(RpcError::invalid_params()),
+        };
+        (snapshot, make_dev_cache_cleaner(&state))
     };
 
-    let cleaner = make_dev_cache_cleaner(state);
     let preview_result = cleaner
         .preview(&snapshot, &item_ids)
         .map_err(|err| match err {
@@ -113,6 +123,7 @@ pub fn preview_dev_cache_cleanup(
             }
         })?;
 
+    let mut state = state_arc.lock().unwrap_or_else(|e| e.into_inner());
     if state
         .latest_dev_cache_snapshot
         .as_ref()
@@ -128,7 +139,7 @@ pub fn preview_dev_cache_cleanup(
 }
 
 pub fn execute_dev_cache_cleanup(
-    state: &mut ServerState,
+    state_arc: &Arc<Mutex<ServerState>>,
     params: &Map<String, Value>,
 ) -> Result<Value, RpcError> {
     if !has_exact_keys(params, &["snapshotID", "itemIDs"]) {
@@ -136,21 +147,26 @@ pub fn execute_dev_cache_cleanup(
     }
     let snapshot_id = required_string(params, "snapshotID")?;
     let item_ids = required_dev_cache_item_ids(params)?;
-    let snapshot = match state.latest_dev_cache_snapshot.as_ref() {
-        Some(snapshot) if snapshot.snapshot.snapshot_id == snapshot_id => snapshot.clone(),
-        _ => return Err(RpcError::invalid_params()),
+
+    let (snapshot, cleaner) = {
+        let mut state = state_arc.lock().unwrap_or_else(|e| e.into_inner());
+        let snapshot = match state.latest_dev_cache_snapshot.as_ref() {
+            Some(snapshot) if snapshot.snapshot.snapshot_id == snapshot_id => snapshot.clone(),
+            _ => return Err(RpcError::invalid_params()),
+        };
+
+        let requested_set: HashSet<String> = item_ids.iter().cloned().collect();
+        let preview_valid = state.latest_dev_cache_preview.as_ref().is_some_and(|pending| {
+            pending.snapshot_id == snapshot_id
+                && requested_set.is_subset(&pending.requested_item_ids)
+        });
+        if !preview_valid {
+            return Err(RpcError::invalid_confirmation());
+        }
+        state.latest_dev_cache_preview = None;
+        (snapshot, make_dev_cache_cleaner(&state))
     };
 
-    let requested_set: HashSet<String> = item_ids.iter().cloned().collect();
-    let preview_valid = state.latest_dev_cache_preview.as_ref().is_some_and(|pending| {
-        pending.snapshot_id == snapshot_id && requested_set.is_subset(&pending.requested_item_ids)
-    });
-    if !preview_valid {
-        return Err(RpcError::invalid_confirmation());
-    }
-    state.latest_dev_cache_preview = None;
-
-    let cleaner = make_dev_cache_cleaner(state);
     let (result, refreshed) = cleaner
         .execute(&snapshot, &item_ids)
         .map_err(|err| match err {
@@ -158,6 +174,8 @@ pub fn execute_dev_cache_cleanup(
                 RpcError::invalid_params()
             }
         })?;
+
+    let mut state = state_arc.lock().unwrap_or_else(|e| e.into_inner());
     state.latest_dev_cache_snapshot = Some(refreshed);
     serde_json::to_value(&result).map_err(|_| RpcError::internal_error())
 }

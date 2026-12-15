@@ -223,7 +223,7 @@ fn full_scan_query_selection_preview_trash_and_history_flow() {
             "scanId": scan_id,
             "scope": { "kind": "all" },
             "groupBy": "project",
-            "sort": "sizeDescending",
+            "sort": "sizeDesc",
             "offset": 0,
             "limit": 50
         }),
@@ -1045,4 +1045,208 @@ fn inventory_list_resolve_preview_and_execute_rpc_flow() {
         json!({ "token": token }),
     );
     assert_eq!(replay["error"]["code"], -32006);
+}
+
+#[test]
+fn audit_hardening_wire_enums_ancestor_exclusion_unknown_fields_and_idle_watchdog() {
+    use std::time::Instant;
+
+    let env = TestEnv::new("audit-hardening");
+    let home = env.home.clone();
+    // Create a cleanable directory item (`.claude/file-history/<session-dir>`) containing a nested file.
+    let nested_file = env.write_file(".claude/file-history/session-dir/keep-me.log", &[b'k'; 256]);
+    let _sibling_file = env.write_file(".claude/file-history/session-dir/drop-me.log", &[b'd'; 512]);
+    let _debug_log = env.write_file(".claude/debug/agent.log", &[b'a'; 128]);
+
+    let platform = env.platform();
+    let q = MessageQueue::new();
+    let q_emit = Arc::clone(&q);
+    let mut server = RpcServer::with_platform(
+        platform,
+        Arc::new(move |msg| q_emit.push(msg)),
+    );
+    assert!(server.is_idle_with_timeout(
+        Instant::now() + Duration::from_secs(601),
+        Duration::from_secs(600),
+    ));
+    assert!(RpcServer::should_detach_line(
+        r#"{"jsonrpc":"2.0","id":1,"method":"inventory.list","params":{}}"#
+    ));
+    assert!(!RpcServer::should_detach_line(
+        r#"{"jsonrpc":"2.0","id":1,"method":"core.ping","params":{}}"#
+    ));
+
+    let hs = rpc_call(
+        &mut server,
+        &q,
+        1,
+        "core.handshake",
+        json!({ "protocolVersion": "1.0" }),
+    );
+    assert_eq!(hs["result"]["protocolVersion"], "1.0");
+
+    // Start scan and wait for completion
+    let start = rpc_call(&mut server, &q, 2, "scan.start", json!({}));
+    let scan_id = start["result"]["scanId"].as_str().unwrap().to_string();
+    let completed = q.take_notification("scan.completed");
+    assert_eq!(completed["params"]["status"], "completed");
+
+    // Not idle while a session is cached
+    assert!(!server.is_idle_with_timeout(
+        Instant::now() + Duration::from_secs(601),
+        Duration::from_secs(600),
+    ));
+
+    // #1: All 5 schema-defined ScanItemSort wire values & olderThan90Days age filter succeed
+    for (idx, sort_val) in ["sizeDesc", "sizeAsc", "modifiedDesc", "modifiedAsc", "nameAsc"]
+        .iter()
+        .enumerate()
+    {
+        let rep = rpc_call(
+            &mut server,
+            &q,
+            10 + idx as i64,
+            "items.query",
+            json!({
+                "scanId": scan_id,
+                "sort": sort_val,
+                "filter": { "age": "olderThan90Days" },
+                "offset": 0,
+                "limit": 50
+            }),
+        );
+        assert!(
+            rep["result"].is_object(),
+            "sort={sort_val} with olderThan90Days must succeed, got {rep}"
+        );
+    }
+
+    // Legacy wrong sort wire string must be rejected with -32602
+    let bad_sort = rpc_call(
+        &mut server,
+        &q,
+        20,
+        "items.query",
+        json!({ "scanId": scan_id, "sort": "sizeDescending" }),
+    );
+    assert_eq!(bad_sort["error"]["code"], -32602);
+
+    // #29: Unknown fields must be rejected with -32602 on hardened endpoints
+    for (req_id, method, params) in [
+        (
+            30,
+            "trash.execute",
+            json!({ "scanId": scan_id, "confirmationToken": "tok", "extra": true }),
+        ),
+        (
+            31,
+            "uninstall.preview",
+            json!({ "clientId": "cursor", "extra": true }),
+        ),
+        (
+            32,
+            "uninstall.execute",
+            json!({ "confirmationToken": "tok", "extra": true }),
+        ),
+        (
+            33,
+            "excluded.addProject",
+            json!({ "scanId": scan_id, "projectId": "p", "clientId": "claude-code", "extra": true }),
+        ),
+        (
+            34,
+            "settings.set",
+            json!({ "language": "en", "extra": true }),
+        ),
+    ] {
+        let rep = rpc_call(&mut server, &q, req_id, method, params);
+        assert_eq!(
+            rep["error"]["code"], -32602,
+            "{method} must reject unknown fields, got {rep}"
+        );
+    }
+
+    // #2: Exclude a child file inside a scanned directory item via store, then trash the directory:
+    // TrashCleaner's check_excluded must call `blocks_cleanup(path, is_dir)` and block the ancestor dir!
+    let all_items_rep = rpc_call(
+        &mut server,
+        &q,
+        40,
+        "items.query",
+        json!({ "scanId": scan_id, "sort": "sizeDesc", "offset": 0, "limit": 50 }),
+    );
+    let items = all_items_rep["result"]["items"].as_array().unwrap();
+    let dir_item = items
+        .iter()
+        .find(|i| i["isDirectory"] == true && i["fileName"] == "session-dir")
+        .expect("expected session-dir directory item from .claude/file-history");
+    let dir_id = dir_item["id"].as_str().unwrap().to_string();
+
+    let sel = rpc_call(
+        &mut server,
+        &q,
+        42,
+        "selection.apply",
+        json!({ "scanId": scan_id, "op": "toggle", "itemIds": [dir_id] }),
+    );
+    assert_eq!(sel["result"]["selectedCount"], 1);
+    let preview = rpc_call(
+        &mut server,
+        &q,
+        43,
+        "trash.preview",
+        json!({ "scanId": scan_id }),
+    );
+    let token = preview["result"]["confirmationToken"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    // Persist an exclusion for the child file inside the directory directly in the store
+    let store = aicleaner_core::storage::ExcludedItemStore::new(
+        home.join(".aicleaner-data/excluded-items.json"),
+        None,
+    );
+    let nested_norm = PlatformPath::normalize_path(&nested_file);
+    store
+        .add(aicleaner_core::storage::ExcludedItemRecord::new(
+            &nested_norm,
+            "keep-me.log",
+            "claude-code",
+            "Claude Code",
+            ScanCategory::Logs,
+            false,
+            FileTimestamp::now(),
+            None,
+            None,
+        ))
+        .unwrap();
+
+    let exec = rpc_call(
+        &mut server,
+        &q,
+        44,
+        "trash.execute",
+        json!({
+            "scanId": scan_id,
+            "confirmationToken": token,
+            "acknowledgedNotRecommendedRisk": true
+        }),
+    );
+    // Either rejected as stale confirmation (-32006) OR blocked inside TrashCleaner as skippedProtected!
+    if exec["error"].is_object() {
+        assert_eq!(exec["error"]["code"], -32006);
+    } else {
+        assert_eq!(exec["result"]["result"]["trashedCount"], 0);
+        assert!(
+            exec["result"]["result"]["skippedProtectedCount"]
+                .as_u64()
+                .unwrap_or(0)
+                >= 1
+        );
+    }
+    assert!(
+        nested_file.exists(),
+        "excluded child file must never be trashed via ancestor directory cleanup"
+    );
 }

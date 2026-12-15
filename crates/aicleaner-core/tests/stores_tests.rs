@@ -755,3 +755,18 @@ fn client_pack_store_state_persistence_lenient_decoding_and_whitelisted_reads() 
         None
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn core_storage_io_fails_closed_on_dangling_symlink() {
+    let sandbox = TestSandbox::new("dangling-storage-io");
+    let link_path = sandbox.home.join("protected-projects.json");
+    std::os::unix::fs::symlink(sandbox.home.join("nonexistent-target.json"), &link_path)
+        .expect("create dangling symlink");
+
+    let res: Result<Option<Vec<String>>, _> = CoreStorageIO::read_json(&link_path, false);
+    assert!(
+        res.is_err(),
+        "dangling symlink at store path must fail closed instead of Ok(None)"
+    );
+}

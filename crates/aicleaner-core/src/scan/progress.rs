@@ -108,7 +108,7 @@ impl ScanProgressEmitter {
 
     pub fn update_stage(&self, stage: ScanStage) {
         let event = {
-            let mut state = self.state.lock().unwrap();
+            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
             state.stage = stage;
             state.has_emitted = true;
             state.last_stats_emit_at = Some(Instant::now());
@@ -119,7 +119,7 @@ impl ScanProgressEmitter {
 
     pub fn detect_client(&self, client: ScanProgressClient) {
         let event = {
-            let mut state = self.state.lock().unwrap();
+            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
             if state.clients.contains_key(&client.id) {
                 return;
             }
@@ -146,7 +146,7 @@ impl ScanProgressEmitter {
         insert_if_missing: bool,
     ) {
         let event = {
-            let mut state = self.state.lock().unwrap();
+            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
             let seq = state.next_measured_seq;
             if let Some(existing) = state.clients.get_mut(id) {
                 existing.state = ScanClientDetectionState::Measured;
@@ -189,9 +189,9 @@ impl ScanProgressEmitter {
 
     pub fn add_scan_stats(&self, file_count: usize, bytes: i64) {
         let event = {
-            let mut state = self.state.lock().unwrap();
-            state.scanned_file_count += file_count;
-            state.cleanable_bytes += bytes.max(0);
+            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            state.scanned_file_count = state.scanned_file_count.saturating_add(file_count);
+            state.cleanable_bytes = state.cleanable_bytes.saturating_add(bytes.max(0));
             if !state.has_emitted {
                 return;
             }
@@ -209,7 +209,7 @@ impl ScanProgressEmitter {
 
     pub fn flush(&self) {
         let event = {
-            let mut state = self.state.lock().unwrap();
+            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
             state.has_emitted = true;
             Self::make_event(&state, true)
         };

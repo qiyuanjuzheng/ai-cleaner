@@ -979,7 +979,7 @@ impl RepoWorktreeScanner {
                             break;
                         }
                         let outcome = self.inspect_candidate(&candidates[idx], is_cancelled);
-                        outcomes.lock().unwrap()[idx] = Some(outcome);
+                        outcomes.lock().unwrap_or_else(|e| e.into_inner())[idx] = Some(outcome);
                     }
                 });
             }
@@ -987,7 +987,7 @@ impl RepoWorktreeScanner {
 
         outcomes
             .into_inner()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .into_iter()
             .map(|o| o.unwrap_or(CandidateOutcome::Ignored))
             .collect()
@@ -1064,9 +1064,11 @@ impl RepoWorktreeScanner {
             if !has_mod {
                 return CandidateOutcome::Ignored;
             }
-            let Some(snapshot) =
-                FileCleanupSnapshot::capture(&registration.git_dir_path, self.platform())
-            else {
+            let Some(snapshot) = FileCleanupSnapshot::capture_cancellable(
+                &registration.git_dir_path,
+                self.platform(),
+                is_cancelled,
+            ) else {
                 return CandidateOutcome::Ignored;
             };
             let Some(checked) = self.git.inspect_worktree(checkout, true, Some(common)) else {
@@ -1620,7 +1622,7 @@ impl WorktreeScanHook for DefaultWorktreeScanHook {
             .collect();
         let dir_cache = Mutex::new(HashMap::<String, bool>::new());
         ProjectSpaceIndex::build_from_items(items, profiles, platform, is_cancelled, |raw_path| {
-            let mut cache = dir_cache.lock().unwrap();
+            let mut cache = dir_cache.lock().unwrap_or_else(|e| e.into_inner());
             self.scanner
                 .resolve_project_space_id(raw_path, &explicit_root_keys, &mut cache, is_cancelled)
         })

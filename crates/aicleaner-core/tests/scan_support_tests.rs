@@ -171,6 +171,7 @@ fn scan_rule_wildcard_resolution_matches_only_real_directories_and_rejects_unsaf
         prompt_extraction: None,
         session_metadata: None,
         include_in_uninstall: true,
+        from_plugin: false,
     };
 
     let matched = make_rule("multica_workspaces*").resolve_paths(&sandbox.home, &platform);
@@ -356,8 +357,8 @@ fn temp_directory_scanner_classifies_layers_enforces_cooldown_ownership_and_lock
         Principal::Sid(_) => Principal::Sid("S-1-5-18".into()),
     };
 
-    let root_owned_norm = PlatformPath::normalize_path(&root_owned);
     let adapter = Arc::new(SandboxPlatformAdapter::new(sandbox.home.clone()));
+    let root_owned_norm = PlatformPath::normalize_path(&adapter.resolve_symlinks(&root_owned));
     let guard = SafetyGuard::for_platform(adapter.clone());
     let scanner = TempDirectoryScanner::new(guard)
         .with_active_temp_path(None)

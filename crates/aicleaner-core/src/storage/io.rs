@@ -51,8 +51,10 @@ impl CoreStorageIO {
         path: &Path,
         quarantine_on_corruption: bool,
     ) -> Result<Option<T>, CoreStorageError> {
-        if !path.exists() {
-            return Ok(None);
+        match fs::symlink_metadata(path) {
+            Ok(_) => {}
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(err) => return Err(CoreStorageError::Io(err)),
         }
         let data = fs::read(path)?;
         match serde_json::from_slice::<T>(&data) {

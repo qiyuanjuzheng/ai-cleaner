@@ -405,58 +405,65 @@ AI_CLEANER_HOME="$sandbox/home" AI_CLEANER_SYSTEM_TMP="$sandbox/tmp" \
 
 | 信号 / Signal | 来源 / Source | 说明 / Notes |
 | --- | --- | --- |
-| 版本更新 | npm registry、Homebrew API、PyPI | 监视源从主仓库 `clients/<id>/manifest.json` 的 `uninstall.packages` 自动派生，无需手工维护 |
+| 版本更新 | npm registry、Homebrew API、PyPI | 监视源从主仓库 `clients/<id>/manifest.json` 和本仓库 `plugins/<id>/manifest.json` 的 `uninstall.packages` 自动派生，无需手工维护 |
 | 注册表异常 | 同上 | 包被标记 `deprecated`、包不存在、formula/cask 类型与 manifest 声明不符 |
-| 新客户端候选 | npm 搜索（周下载 ≥ 1000）、GitHub 搜索（14 天内新建、≥ 50 star） | 排除已内置与已发布的插件 |
+| 新客户端候选 | npm 搜索（周下载 ≥ 1000）、GitHub 搜索（14 天内新建、≥ 50 star）、Homebrew cask 目录、每周一次的 LLM 主动发现 | 排除已内置与已发布的插件 |
 
-版本更新与新候选会交给 LLM（OpenAI 兼容 `/chat/completions` 接口）做初步分类；注册表异常是确定性发现，**不经过 LLM** 直接列为待办。
+版本更新与新候选会交给 LLM（OpenAI 兼容 `/chat/completions` 接口）做初步分类，LLM 同时拿到一份「已支持客户端及其声明的包名」清单，用来识别只是换了包名的已覆盖候选；注册表异常是确定性发现，**不经过 LLM** 直接列为待办。
 
 ### 结果在哪 / Where to look
 
-**一个常驻 Issue**：开在**主仓库 `qiyuanjuzheng/ai-cleaner`**，标题固定为 **「[rules-bot] 待处理的规则变更」**，标签 `rules-bot`。有待办时自动打开，清空后自动关闭。这是唯一的待办入口——不管最终要改哪个仓库，都先看这里。
+**一个常驻 Issue**：开在**主仓库 `qiyuanjuzheng/ai-cleaner`**，标题固定为 **「[rules-bot] AI Client Rule Changes — Pending Review」**，标签 `rules-bot`。它不会关闭，没有待办时显示 Nothing pending。这是唯一的待办入口——不管最终要改哪个仓库，都先看这里。
 
-正文按落地位置分三块：
+正文按落地位置分四块：
 
 | 区块 | 含义 | 去哪里处理 |
 | --- | --- | --- |
-| 需要在本仓库修改内置规则（`core-change`） | 路径改名/迁移、卸载残留变化、受保护路径变化、卸载声明的包名或 formula/cask 类型有误 | **`ai-cleaner`**：改 `clients/<id>/manifest.json`，走正常 PR 与发版 |
-| 去 `ai-cleaner-plugins` 追加 extension pack（`extension`） | 只需为已有客户端追加扫描路径或 `/tmp` 特征 | **`ai-cleaner-plugins`**：新建 `kind: "extension"` 的 pack |
+| 需要在本仓库修改内置规则（`core-change`） | 内置客户端的路径改名/迁移、卸载残留变化、受保护路径变化、卸载声明的包名或 formula/cask 类型有误 | **`ai-cleaner`**：改 `clients/<id>/manifest.json`，走正常 PR 与发版 |
+| 在 `ai-cleaner-plugins` 修改 community pack（`core-change` / `extension`） | 已发布 pack 自己声明的包出了注册表问题，或它的规则需要增改 | **`ai-cleaner-plugins`**：改 `plugins/<id>/manifest.json` |
+| 去 `ai-cleaner-plugins` 追加 extension pack（`extension`） | 只需为已有内置客户端追加扫描路径或 `/tmp` 特征 | **`ai-cleaner-plugins`**：新建 `kind: "extension"` 的 pack |
 | 去 `ai-cleaner-plugins` 新建 client pack（`new-plugin`） | 候选是尚未支持的 AI 客户端 | **`ai-cleaner-plugins`**：新建 `kind: "client"` 的 pack |
 
-每一项是一个 checkbox。处理完后在 Issue 里把 `- [ ]` 改成 `- [x]`，下次巡检自动移除；30 天内没有再出现变化的项也会自动过期。但如果问题持续存在（例如某个包一直是 deprecated），它会每天重新进入待办，直到真正修好。
+每一项是一个 checkbox。**修好并合并就等于处理完，不需要勾选**：
+
+- 新建 client pack：pack 声明的包名 / cask token 与待办一致即出队。合并到 `main`、`registry.json` 发布之后，会立刻刷新一次队列，不用等到第二天的巡检。
+- 注册表异常：下一轮巡检里该包状态恢复正常（内置客户端的修复需要先发版到 `main`），或已不再被任何 pack 声明，即出队。
+- 候选已有结论（此前被 LLM 判为 `none` 或已覆盖）的待办同样出队。
+
+勾选表示**确认不处理**：勾掉的 `new-plugin` 候选之后不会再被提名。只有 LLM 从 release notes 判出来的规则变更、以及 extension 这类无法由合并自动确认的项，才需要在改完后勾掉。待办不会因为放久了而消失。
 
 > [!IMPORTANT]
-> `new-plugin` 条目下方附带的 Client Pack 骨架**所有路径都是 `TODO` 占位**。LLM 只判断「这个候选值得支持」，并不知道真实路径。必须从源码、文档或真实安装中核实后再填写，再按第 11 节检查清单提交。
+> Issue 链接的运行 artifacts 里，`skeletons.md` 中的 Client Pack 骨架**所有路径都是 `TODO` 占位**。LLM 只判断「这个候选值得支持」，并不知道真实路径。必须从源码、文档或真实安装中核实后再填写，再按第 11 节检查清单提交。
 
 > [!NOTE]
-> 为什么 `core-change` 不能在插件仓库解决：extension pack 只能追加规则，不能修改/删除已有规则、不能携带 `uninstall`、不能新增受保护路径。详见 [设计文档 §4.3](../docs/superpowers/specs/2026-12-01-client-plugin-system-design.md#43-合并优先级与冲突策略)。
+> 为什么针对内置客户端的 `core-change` 不能在插件仓库解决：extension pack 只能追加规则，不能修改/删除已有规则、不能携带 `uninstall`、不能新增受保护路径。详见 [设计文档 §4.3](../docs/superpowers/specs/2026-12-01-client-plugin-system-design.md#43-合并优先级与冲突策略)。community pack 自己声明的包不在此列，直接改该 pack 即可。
 
 ### 闭环 / Who closes the loop
 
-机器人只负责**发现问题、给出证据和骨架**，不做最后一步：卸载规则里一条错误路径的后果是把用户不该删的东西移进废纸篓，所以 LLM 猜的路径不能直接上线。闭环动作永远是「**人在对应仓库合并 PR → 回 Issue 勾掉**」。
+机器人只负责**发现问题、给出证据和骨架**，不做最后一步：卸载规则里一条错误路径的后果是把用户不该删的东西移进废纸篓，所以 LLM 猜的路径不能直接上线。闭环动作是「**人在对应仓库合并 PR**」，合并本身就让待办出队；回 Issue 勾选只用于确认不处理。
 
 ```mermaid
 flowchart TD
-    Bot[rules-bot 每天巡检] --> Issue["主仓库 Issue「待处理的规则变更」<br/>（唯一入口）"]
-    Issue --> A["① core-change<br/>改 clients/manifest.json"]
-    Issue --> B["② extension<br/>plugins/ 新增 pack"]
-    Issue --> C["③ new-plugin<br/>plugins/ 新增 pack<br/>路径需人工核实"]
-    A -->|"ai-cleaner PR → 合并 → 自动发版"| Done["回 Issue 勾 [x]"]
-    B -->|"plugins PR → 合并 → 自动发布 registry"| Done
-    C -->|"plugins PR → 合并 → 自动发布 registry"| Done
-    Done -->|"下次巡检自动移除"| Empty["列表清空 → Issue 自动关闭"]
-    Empty -.->|"有新项时自动重开"| Issue
+    Bot["rules-bot 每天巡检<br/>（每周一另有 LLM 主动发现）"] --> Issue["主仓库常驻 Issue<br/>「AI Client Rule Changes — Pending Review」"]
+    Issue --> A["① 内置客户端的 core-change<br/>改 clients/manifest.json"]
+    Issue --> P["② community pack 自己的包<br/>改 plugins/manifest.json"]
+    Issue --> B["③ extension<br/>plugins/ 新增 pack"]
+    Issue --> C["④ new-plugin<br/>plugins/ 新增 pack<br/>路径需人工核实"]
+    A -->|"PR → 合并 → 发版到 main"| Registry["注册表类的项<br/>下一轮巡检自动移除"]
+    P -->|"PR → 合并 → 发布 registry 后立即刷新"| Auto["自动移除，无需勾选"]
+    C -->|"PR → 合并 → 发布 registry 后立即刷新"| Auto
+    A -->|"LLM 判出的路径变更"| Tick["改完后回 Issue 勾 [x]"]
+    B -->|"PR → 合并"| Tick
 ```
 
-**新客户端的具体流程**（②/③）：
+**新客户端的具体流程**（③/④）：
 
-1. 机器人通过 npm / GitHub 搜索发现候选，先经 LLM 过滤——SDK、框架、MCP server、测试工具直接判 `none`，不会进 Issue。
-2. 判为 `new-plugin` 的进入 Issue，附一份 manifest 骨架（路径全是 `TODO`）。
+1. 机器人通过 npm / GitHub / cask 搜索和每周的 LLM 主动发现找到候选，先经 LLM 过滤——SDK、框架、MCP server、测试工具直接判 `none`，已经支持的客户端换了包名判 `covered`，都不会进 Issue。
+2. 判为 `new-plugin` 的进入 Issue，运行 artifacts 里附一份 manifest 骨架（路径全是 `TODO`）。
 3. 在 `ai-cleaner-plugins` 的 `plugins/<id>/` 新建目录，把骨架贴进去。
 4. **核实路径**——这是唯一需要人做的实质工作：翻源码 / 文档，或者装一次看它往哪写数据。
 5. `python3 scripts/validate-client-pack.py plugins/<id>`，提 PR。
-6. 合并后 CI 自动发布 `registry.json`，**用户不用升级 App**，在插件面板刷新即可安装。
-7. 回 Issue 勾掉。
+6. 合并后 CI 自动发布 `registry.json`，**用户不用升级 App**，在插件面板刷新即可安装；对应的待办同时自动移除。
 
 > [!TIP]
 > 包改名时保留一条 legacy 条目。例如 pi 的 npm 包从 `@mariozechner/pi-coding-agent` 改到 `@earendil-works/pi-coding-agent`，两条都写进 `uninstall.packages`，已经装了旧包的用户才仍能卸载。
@@ -478,9 +485,9 @@ flowchart TD
 2. 按第 4 节修改 `clients/<id>/manifest.json`（路径改名、`uninstall.packages` 包名或 `kind` 等）。
 3. 运行 `python3 scripts/generate-built-in-rules.py` 并用 `--check` 验证；如涉及新客户端，同步更新 `clients/_order.json` 与 `tokens.css`。
 4. 提交 PR，合并后由 release-pr 自动发版。
-5. 回 Issue 勾掉对应项。
+5. 发版到 `main` 后，下一轮巡检发现该包状态恢复正常，待办自动移除；LLM 从 release notes 判出来的路径变更改完后勾掉。
 
 > [!NOTE]
 > bot 的描述可能和实际情况有出入，**以证据链接为准**。例如它报「ollama 声明为 cask 实际是 formula」，核实后发现 formula `ollama`（CLI）本身没错，真正的问题是 cask token `ollama` 已改名为 `ollama-app`、manifest 里两个都写了——修法是删重复条目而不是改类型。
 
-若发现 bot 误判（例如版本号变化但路径未变），直接勾掉即可；如果某类误判反复出现，调整 `ai-cleaner-plugins/_watch/prompts/triage-system.md`。
+若发现 bot 误判（例如版本号变化但路径未变），直接勾掉即可，勾掉的候选不会再被提名；如果某类误判反复出现，调整 `ai-cleaner-plugins/_watch/prompts/triage-system.md`，再手动触发一次 Rules bot 的 `retriage_pending` 让已排队的候选用新 prompt 重新判定。

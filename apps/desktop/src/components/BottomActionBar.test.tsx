@@ -1,5 +1,6 @@
-import { act, fireEvent, render } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { RECOMMENDATION_FILL } from '../lib/theme';
 import type { CleanupResultDTO, SelectionSummaryDTO } from '../rpc/types';
 import { BottomActionBar, CLEANUP_RESULT_AUTO_DISMISS_MS } from './BottomActionBar';
 
@@ -106,5 +107,75 @@ describe('cleanup result pill auto-dismiss', () => {
     expect(onDismissResult).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(1));
     expect(onDismissResult).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('BottomActionBar 3-tier selection states', () => {
+  function renderSelectionState(selectionOverride: Partial<SelectionSummaryDTO>) {
+    const noop = () => {};
+    return render(
+      <BottomActionBar
+        visible
+        selection={{
+          selectionRevision: 1,
+          selectedCount: 2,
+          selectedBytes: 4096,
+          hasNotRecommended: false,
+          hasReviewSuggested: false,
+          ...selectionOverride,
+        }}
+        isScanning={false}
+        isCleaning={false}
+        lastCleanupResult={null}
+        celebrationKey={0}
+        platform="macos"
+        onClearSelection={noop}
+        onRequestTrash={noop}
+        onDismissResult={noop}
+        onOpenHistory={noop}
+      />,
+    );
+  }
+
+  it('uses primary calm styling and safe copy for pure recommended selection', () => {
+    renderSelectionState({ hasNotRecommended: false, hasReviewSuggested: false });
+
+    const btn = screen.getByTestId('open-trash-confirm-btn');
+    expect(btn).toHaveClass('btn-glow-primary');
+    expect(btn).not.toHaveClass('btn-glow-danger');
+    expect(btn).not.toHaveClass('btn-glow-review');
+    expect(btn).toHaveTextContent('安全移入废纸篓');
+    expect(screen.getByTestId('selection-status-dot')).toHaveStyle({
+      background: RECOMMENDATION_FILL.recommended,
+    });
+    expect(screen.queryByText('含高风险项')).not.toBeInTheDocument();
+  });
+
+  it('uses amber review styling when selection includes reviewSuggested items only', () => {
+    renderSelectionState({ hasNotRecommended: false, hasReviewSuggested: true });
+
+    const btn = screen.getByTestId('open-trash-confirm-btn');
+    expect(btn).toHaveClass('btn-glow-review');
+    expect(btn).not.toHaveClass('btn-glow-primary');
+    expect(btn).not.toHaveClass('btn-glow-danger');
+    expect(btn).toHaveTextContent('移入废纸篓');
+    expect(screen.getByTestId('selection-status-dot')).toHaveStyle({
+      background: RECOMMENDATION_FILL.reviewSuggested,
+    });
+    expect(screen.queryByText('含高风险项')).not.toBeInTheDocument();
+  });
+
+  it('uses danger styling and risk badge when selection includes notRecommended items', () => {
+    renderSelectionState({ hasNotRecommended: true, hasReviewSuggested: true });
+
+    const btn = screen.getByTestId('open-trash-confirm-btn');
+    expect(btn).toHaveClass('btn-glow-danger');
+    expect(btn).not.toHaveClass('btn-glow-primary');
+    expect(btn).not.toHaveClass('btn-glow-review');
+    expect(btn).toHaveTextContent('移入废纸篓');
+    expect(screen.getByTestId('selection-status-dot')).toHaveStyle({
+      background: RECOMMENDATION_FILL.notRecommended,
+    });
+    expect(screen.getByText('含高风险项')).toBeInTheDocument();
   });
 });

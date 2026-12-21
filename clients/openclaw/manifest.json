@@ -16,8 +16,14 @@
     }
   ],
   "clientDataProtection": [
-    {"kind": "homeCleanupRoot", "path": ".openclaw"},
-    {"kind": "homeCleanupRoot", "path": ".openclaw/sessions"}
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".openclaw"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".openclaw/sessions"
+    }
   ],
   "platforms": {
     "macos": {
@@ -144,6 +150,17 @@
         }
       ],
       "uninstall": {
+        "packages": [
+          {
+            "id": "win-openclaw-npm",
+            "displayName": "OpenClaw (npm)",
+            "manager": "npm",
+            "name": "openclaw",
+            "processNames": [
+              "openclaw"
+            ]
+          }
+        ],
         "dataRoots": [
           {
             "id": "win-openclaw-home",

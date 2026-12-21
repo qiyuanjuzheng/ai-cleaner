@@ -29,24 +29,30 @@ def _read_message(proc: subprocess.Popen[str]) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sidecar", type=Path)
+    parser.add_argument("--expected-version", help="core build version returned by the bundled executable")
+    parser.add_argument(
+        "--core-stdio",
+        action="store_true",
+        help="pass --core-stdio to run the packaged desktop binary in headless JSON-RPC mode",
+    )
     args = parser.parse_args()
     sidecar = args.sidecar.resolve(strict=True)
+    command = [str(sidecar)]
+    if args.core_stdio:
+        command.append("--core-stdio")
     env = os.environ.copy()
     for key in ("LD_LIBRARY_PATH", "LD_PRELOAD", "DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES"):
         env.pop(key, None)
     if os.name == "nt":
-        # The runner has Swift on PATH. An installed application must find its own Swift + MSVC CRT DLLs.
+        # Strip toolchain directories from PATH so the packaged binary must run with only OS
+        # system libraries and any app-local DLLs shipped alongside it.
         env["PATH"] = str(Path(os.environ["SystemRoot"]) / "System32")
-        sidecar_dir = sidecar.parent
-        for required in ("msvcp140.dll", "vcruntime140.dll"):
-            if not any(p.name.lower() == required for p in sidecar_dir.iterdir() if p.is_file()):
-                raise SystemExit(f"Expected app-local {required} next to {sidecar}")
 
     with tempfile.TemporaryDirectory(prefix="aicleaner-package-") as sandbox:
         env["AI_CLEANER_HOME"] = sandbox
         env.pop("AI_CLEANER_SYSTEM_TMP", None)
         proc = subprocess.Popen(
-            [str(sidecar)],
+            command,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -61,8 +67,11 @@ def main() -> None:
         try:
             _send(proc, 1, "core.handshake", {"protocolVersion": "1.0"})
             hello = _read_message(proc)
-            if hello.get("id") != 1 or hello.get("result", {}).get("protocolVersion") != "1.0":
+            result = hello.get("result", {})
+            if hello.get("id") != 1 or result.get("protocolVersion") != "1.0":
                 raise SystemExit(f"Protocol mismatch from {sidecar}: {hello}")
+            if args.expected_version is not None and result.get("coreVersion") != args.expected_version:
+                raise SystemExit(f"Expected core version {args.expected_version} from {sidecar}: {hello}")
 
             _send(proc, 2, "core.ping", {})
             ping = _read_message(proc)

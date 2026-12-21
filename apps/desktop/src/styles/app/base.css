@@ -1,0 +1,503 @@
+/*
+ * 旧变量名别名：令牌定义在 styles/tokens.css（按 data-theme-key 分主题块）。
+ * 这些名字只为兼容尚未迁移的样式与组件，统一指向 Semantic_Token；
+ * 新代码直接引用 Semantic_Token。与 Semantic_Token 同名的旧变量
+ * （--text-*、--border-subtle、--border-rim、--divider、--surface-muted、
+ * --surface-pill-active、--shadow-*、--aurora-opacity）已由 tokens.css 直接提供。
+ */
+:root {
+  --canvas-bg: var(--surface-0);
+  --sidebar-bg: var(--surface-sidebar);
+  --sidebar-bg-macos: var(--surface-sidebar-translucent);
+  --hero-fill-top: var(--surface-hero-top);
+  --hero-fill-bottom: var(--surface-hero-bottom);
+  --card-bg: var(--surface-1);
+  --elevated-bg: var(--surface-2);
+  --row-hover: var(--surface-3);
+  --row-selected-recommended: var(--surface-selected-recommended);
+  --row-selected-review: var(--surface-selected-review);
+  --row-selected-risk: var(--surface-selected-risk);
+  --accent-recommended: var(--fill-recommended);
+  --accent-review: var(--fill-review);
+  --accent-risk: var(--fill-risk);
+  --accent-excluded: var(--fill-excluded);
+  --accent-blue: var(--fill-link);
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', 'Yu Gothic UI', 'Meiryo', sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-primary);
+  background: transparent;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+/* 焦点、选区与滚动条（需求 2.7、2.8、2.11），颜色全部来自 Semantic_Token。 */
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+::selection {
+  background: var(--selection-bg);
+}
+
+* {
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.mono-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.mono-path {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+}
+
+/* App Shell */
+.app-shell {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: row;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--canvas-bg);
+}
+
+:root[data-platform='macos'] .app-shell {
+  background: transparent;
+}
+
+/* Sidebar */
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 252px;
+  width: 252px;
+  height: 100%;
+  max-height: 100%;
+  min-height: 0;
+  min-width: 230px;
+  overflow: hidden;
+  background: var(--sidebar-bg);
+  border-right: 1px solid var(--divider);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+:root[data-platform='macos'] .sidebar {
+  background: var(--sidebar-bg-macos);
+}
+
+.sidebar-header {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 48px;
+  padding: 0 16px 0 20px;
+  flex-shrink: 0;
+}
+
+:root[data-platform='macos'] .sidebar-header {
+  height: auto;
+  padding: 40px 16px 12px 20px;
+}
+
+.brand-emblem {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: visible;
+  transition: transform var(--dur-enter) var(--ease-spring);
+}
+
+.brand-emblem-img {
+  /* 图标资源保留 macOS 824/1024 画布留白与投影；放大至 124.27% 使圆角方框本体与 26×26 占位齐边。 */
+  width: 124.27%;
+  height: 124.27%;
+  max-width: none;
+  display: block;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+}
+
+.sidebar-header:hover .brand-emblem:not(.scanning) {
+  transform: scale(1.08) rotate(-8deg);
+}
+
+.brand-emblem.scanning {
+  animation: pulse-emblem 1.6s ease-in-out infinite;
+}
+
+.brand-title {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.brand-version {
+  margin-left: auto;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  letter-spacing: 0.01em;
+}
+
+.sidebar-scroll {
+  flex: 1 1 0px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 10px 10px;
+}
+
+.sidebar-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 10px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+
+.sidebar-section-header:first-child {
+  padding-top: 4px;
+}
+
+.sidebar-tile {
+  position: relative;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  text-align: left;
+  transition:
+    background-color var(--dur-hover) var(--ease-standard),
+    color var(--dur-hover) var(--ease-standard),
+    transform var(--dur-press) var(--ease-standard);
+}
+
+/* 左侧主题色选中指示竖条：选中时弹性展开，纯 transform + opacity。 */
+.sidebar-tile::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--tile-tint, var(--fill-recommended));
+  opacity: 0;
+  transform: scaleY(0.25);
+  transition:
+    transform var(--dur-enter) var(--ease-spring),
+    opacity var(--dur-hover) var(--ease-standard);
+}
+
+.sidebar-tile:hover {
+  background: var(--surface-muted);
+}
+
+.sidebar-tile:active {
+  transform: scale(0.985);
+}
+
+.sidebar-tile > svg {
+  transition: transform var(--dur-hover) var(--ease-spring);
+}
+
+.sidebar-tile:hover > svg {
+  transform: scale(1.1);
+}
+
+.sidebar-tile.selected {
+  background: color-mix(in srgb, var(--tile-tint, var(--fill-recommended)) 14%, var(--card-bg));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--tile-tint, var(--fill-recommended)) 28%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    var(--shadow-pill);
+}
+
+:root[data-theme='dark'] .sidebar-tile.selected {
+  background: color-mix(in srgb, var(--tile-tint, var(--fill-recommended)) 16%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--tile-tint, var(--fill-recommended)) 30%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    var(--shadow-pill);
+}
+
+.sidebar-tile.selected::before {
+  opacity: 1;
+  transform: scaleY(1);
+}
+
+.sidebar-tile-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.sidebar-tile.selected .sidebar-tile-title {
+  font-weight: 600;
+}
+
+.sidebar-tile-meta {
+  font-size: 11px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.sidebar-tile-compact {
+  height: 30px;
+  padding: 0 9px;
+  gap: 8px;
+}
+
+.sidebar-tile-compact .sidebar-tile-title {
+  font-size: 12.5px;
+}
+
+.sidebar-clients-toggle {
+  width: 100%;
+  height: 26px;
+  margin-top: 2px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 11.5px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: background-color var(--dur-hover) var(--ease-standard), color var(--dur-hover) var(--ease-standard);
+}
+
+.sidebar-clients-toggle:hover {
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+}
+
+.sidebar-utility-dock {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 4px;
+  padding: 8px 10px 6px;
+  border-top: 1px solid var(--divider);
+  flex-shrink: 0;
+}
+
+.sidebar-utility-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 4px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-secondary);
+  transition:
+    background-color var(--dur-hover) var(--ease-standard),
+    color var(--dur-hover) var(--ease-standard),
+    transform var(--dur-press) var(--ease-standard);
+}
+
+.sidebar-utility-btn:hover {
+  background: var(--surface-muted);
+  color: var(--text-primary);
+}
+
+.sidebar-utility-btn:active {
+  transform: scale(0.97);
+}
+
+.sidebar-utility-btn.selected {
+  background: color-mix(in srgb, var(--tile-tint, var(--fill-recommended)) 14%, var(--card-bg));
+  border-color: color-mix(in srgb, var(--tile-tint, var(--fill-recommended)) 28%, transparent);
+  color: var(--text-primary);
+}
+
+.sidebar-utility-icon-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sidebar-utility-badge {
+  position: absolute;
+  top: -5px;
+  right: -11px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 12px;
+  text-align: center;
+}
+
+.sidebar-utility-dot {
+  position: absolute;
+  top: -2px;
+  right: -4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+}
+
+.sidebar-utility-label {
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-utility-btn.selected .sidebar-utility-label {
+  font-weight: 600;
+}
+
+.sidebar-empty-hint {
+  padding: 6px 10px;
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+}
+
+/* Disk Footer */
+/* min-height 而非固定高度：四行内容与 5 px 进度条在任何字号下都完整可见（需求 11.1）。 */
+.disk-footer {
+  min-height: 82px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--divider);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  flex-shrink: 0;
+  font-size: 11px;
+}
+
+.disk-footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.disk-bar-track {
+  width: 100%;
+  height: 5px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  overflow: hidden;
+}
+
+.disk-bar-fill {
+  position: relative;
+  height: 100%;
+  border-radius: 999px;
+  width: 100%;
+  overflow: hidden;
+  background: linear-gradient(90deg, var(--fill-link), var(--fill-recommended));
+  /* 用量由 DiskUsageFooter 写入 scaleX；只动画 transform（需求 9.13）。 */
+  transform-origin: left center;
+  transition: transform var(--dur-emphasis) var(--ease-enter);
+}
+
+.disk-bar-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  transform: translateX(-120%);
+  opacity: 0;
+}
+
+.disk-footer:hover .disk-bar-fill::after {
+  animation: orb-sheen-sweep 1s var(--ease-enter) both;
+}
+

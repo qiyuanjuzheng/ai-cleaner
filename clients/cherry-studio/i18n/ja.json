@@ -1,0 +1,40 @@
+{
+  "description": "マルチモデルデスクトップクライアント Cherry Studio のキャッシュとログ",
+  "protectedSummary": "保護対象：IndexedDB チャットデータベース、Local Storage、~/.cherrystudio/bin、MCP 設定",
+  "rules": {
+    "cherry-sys-cache": {
+      "displayName": "システムアプリキャッシュ",
+      "explanation": "macOS Caches 配下の Cherry Studio キャッシュ。クリーンアップ推奨。"
+    },
+    "cherry-sys-logs": {
+      "displayName": "システム実行ログ",
+      "explanation": "Cherry Studio の実行ログ。クリーンアップ推奨。"
+    },
+    "cherry-protected-bin": {
+      "displayName": "内蔵ツールバイナリ (bin)",
+      "explanation": "同梱されている Cherry Studio のランタイムツール（uv、bun など）。削除すると再ダウンロードが必要になるため、クリーンアップ非推奨。"
+    },
+    "cherry-protected-indexeddb": {
+      "displayName": "ローカルチャットとナレッジベース (IndexedDB)",
+      "explanation": "すべてのローカルチャット履歴、API キー、アシスタント設定。ロックされ保護されています。"
+    },
+    "cherry-flatpak-protected-indexeddb": {
+      "displayName": "Cherry Studio Flatpak チャットデータベース",
+      "explanation": "Flathub 版 Cherry Studio のローカル IndexedDB チャットデータベース。ロックされ保護されています。"
+    }
+  },
+  "installEntries": {
+    "cherry-studio-app": "Cherry Studio",
+    "cherry-studio-prefs": "環境設定 (plist)",
+    "cherry-studio-saved-state": "ウィンドウ状態の保存データ",
+    "cherry-studio-http-storage": "HTTP Storage",
+    "cherry-studio-home": "Cherry Studio データ (~/.cherrystudio)",
+    "cherry-studio-app-support": "Cherry Studio アプリデータ",
+    "win-cherry-studio-app": "Cherry Studio",
+    "win-cherry-studio-home": "Cherry Studio データ (.cherrystudio)",
+    "win-cherry-studio-appdata": "Cherry Studio アプリデータ",
+    "lnx-cherry-appimage": "Cherry Studio (ユーザー AppImage)",
+    "lnx-cherry-home": "Cherry Studio データ (~/.cherrystudio)",
+    "lnx-cherry-config": "Cherry Studio アプリデータ"
+  }
+}

@@ -16,7 +16,10 @@
     }
   ],
   "clientDataProtection": [
-    {"kind": "homeCleanupRoot", "path": ".aider"}
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".aider"
+    }
   ],
   "platforms": {
     "macos": {
@@ -149,6 +152,26 @@
         }
       ],
       "uninstall": {
+        "packages": [
+          {
+            "id": "win-aider-pipx",
+            "displayName": "Aider (pipx)",
+            "manager": "pipx",
+            "name": "aider-chat",
+            "processNames": [
+              "aider"
+            ]
+          },
+          {
+            "id": "win-aider-uv",
+            "displayName": "Aider (uv)",
+            "manager": "uv",
+            "name": "aider-chat",
+            "processNames": [
+              "aider"
+            ]
+          }
+        ],
         "dataRoots": [
           {
             "id": "win-aider-home",

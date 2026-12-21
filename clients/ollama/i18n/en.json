@@ -34,6 +34,7 @@
     "win-ollama-app": "Ollama",
     "win-ollama-home": "Ollama Data & Models (.ollama)",
     "lnx-ollama-local": "Ollama User Install",
-    "lnx-ollama-home": "Ollama Data & Models (~/.ollama)"
+    "lnx-ollama-home": "Ollama Data & Models (~/.ollama)",
+    "win-ollama-winget": "Ollama (WinGet)"
   }
 }

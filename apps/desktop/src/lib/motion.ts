@@ -32,8 +32,6 @@ export const EASING = {
   spring: 'cubic-bezier(0.34, 1.4, 0.64, 1)'
 } as const;
 
-export type EasingToken = keyof typeof EASING;
-
 /** Reduced_Motion 下淡入淡出的时长上限（需求 9.15）。 */
 export const REDUCED_MOTION_FADE_MS = 100;
 

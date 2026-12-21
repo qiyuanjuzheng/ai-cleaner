@@ -29,6 +29,7 @@
     "lnx-amp-npm": "Amp (npm)",
     "lnx-amp-bin": "Amp Local Install",
     "lnx-amp-config": "Amp Config",
-    "lnx-amp-data": "Amp Credentials & Data"
+    "lnx-amp-data": "Amp Credentials & Data",
+    "win-amp-npm": "Amp (npm)"
   }
 }

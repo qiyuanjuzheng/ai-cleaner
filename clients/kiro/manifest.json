@@ -16,12 +16,38 @@
     }
   ],
   "clientDataProtection": [
-    {"kind": "homeCleanupRoot", "path": ".kiro"},
-    {"kind": "homeCleanupRoot", "path": "Library/Application Support/Kiro"},
-    {"kind": "platformClientRoot", "path": "Kiro", "root": "appData", "platform": "windows"},
-    {"kind": "platformClientSubtree", "path": "Kiro/User", "root": "appData", "platform": "windows"},
-    {"kind": "platformClientRoot", "path": "Kiro", "root": "xdgConfig", "platform": "linux"},
-    {"kind": "platformClientSubtree", "path": "Kiro/User", "root": "xdgConfig", "platform": "linux"}
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".kiro"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": "Library/Application Support/Kiro"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "Kiro",
+      "root": "appData",
+      "platform": "windows"
+    },
+    {
+      "kind": "platformClientSubtree",
+      "path": "Kiro/User",
+      "root": "appData",
+      "platform": "windows"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "Kiro",
+      "root": "xdgConfig",
+      "platform": "linux"
+    },
+    {
+      "kind": "platformClientSubtree",
+      "path": "Kiro/User",
+      "root": "xdgConfig",
+      "platform": "linux"
+    }
   ],
   "platforms": {
     "macos": {
@@ -144,6 +170,17 @@
             "displayName": "Kiro 应用数据",
             "path": "{appData}/Kiro",
             "tier": "credentials"
+          }
+        ],
+        "packages": [
+          {
+            "id": "win-kiro-winget",
+            "displayName": "Kiro (WinGet)",
+            "manager": "winget",
+            "name": "Amazon.Kiro",
+            "processNames": [
+              "Kiro"
+            ]
           }
         ]
       }

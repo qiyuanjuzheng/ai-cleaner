@@ -30,10 +30,6 @@ const ALLOWED_METHODS = new Set([
   'excluded.addProject',
   'excluded.restore',
   'excluded.restoreAll',
-  'customDirs.list',
-  'customDirs.validate',
-  'customDirs.add',
-  'customDirs.remove',
   'repoRoots.list',
   'repoRoots.validate',
   'repoRoots.add',
@@ -49,6 +45,14 @@ const ALLOWED_METHODS = new Set([
   'plugins.list',
   'plugins.setEnabled',
   'plugins.reload',
+  'inventory.list',
+  'inventory.resolvePath',
+  'inventory.preview',
+  'inventory.execute',
+  'devCache.scan',
+  'devCache.preview',
+  'devCache.execute',
+  'devCache.resolvePath',
 ]);
 
 const MIME_TYPES = {
@@ -67,12 +71,14 @@ export function resolveSidecarBinary(repoRoot) {
   }
   const exe = process.platform === 'win32' ? 'aicleaner-core.exe' : 'aicleaner-core';
   for (const config of ['debug', 'release']) {
-    const candidate = path.join(repoRoot, '.build', config, exe);
+    const candidate = path.join(repoRoot, 'target', config, exe);
     if (fs.existsSync(candidate)) {
       return candidate;
     }
   }
-  throw new Error(`Could not locate built ${exe} under ${path.join(repoRoot, '.build')}`);
+  throw new Error(
+    `Could not locate built ${exe} under ${path.join(repoRoot, 'target')}. Run: cargo build --bin aicleaner-core`
+  );
 }
 
 export function seedSandbox(sandboxHome, options = {}) {
@@ -129,11 +135,50 @@ export function seedSandbox(sandboxHome, options = {}) {
   fs.writeFileSync(protectedAuth, '{"token":"do-not-delete"}\n', 'utf8');
 
   // 4. Safe custom directory candidate
-  const safeCustomDir = path.join(sandboxHome, 'my-custom-ai-cache');
-  fs.mkdirSync(safeCustomDir, { recursive: true });
-  fs.writeFileSync(path.join(safeCustomDir, 'custom-export.log'), 'custom log payload'.repeat(80), 'utf8');
 
-  const blockedRootDir = process.platform === 'win32' ? 'C:\\Windows' : '/';
+  // 5. Skills inventory fixtures: shared library skill, duplicate copy in Claude Code, dangling symlink in Cursor
+  const demoSkillContent = [
+    '---',
+    'name: demo-skill',
+    'description: Demo skill for E2E inventory tests',
+    'metadata:',
+    '  requires:',
+    '    bins: ["definitely-missing-e2e-tool-zz"]',
+    '---',
+    '# Demo Skill',
+    'Reusable instructions for E2E verification.',
+    '',
+  ].join('\n');
+
+  const sharedDemoSkillDir = path.join(sandboxHome, '.agents', 'skills', 'demo-skill');
+  fs.mkdirSync(sharedDemoSkillDir, { recursive: true });
+  fs.writeFileSync(path.join(sharedDemoSkillDir, 'SKILL.md'), demoSkillContent, 'utf8');
+
+  const claudeDemoSkillDir = path.join(sandboxHome, '.claude', 'skills', 'demo-skill');
+  fs.mkdirSync(claudeDemoSkillDir, { recursive: true });
+  fs.writeFileSync(path.join(claudeDemoSkillDir, 'SKILL.md'), demoSkillContent, 'utf8');
+
+  const cursorSkillsDir = path.join(sandboxHome, '.cursor', 'skills');
+  fs.mkdirSync(cursorSkillsDir, { recursive: true });
+  const cursorDemoSkillMountPath = path.join(cursorSkillsDir, 'demo-skill');
+  fs.symlinkSync('../../.agents/skills/demo-skill', cursorDemoSkillMountPath, 'dir');
+  const brokenLinkPath = path.join(cursorSkillsDir, 'broken-link');
+  fs.symlinkSync('../../.agents/skills/missing', brokenLinkPath, 'dir');
+
+  // 6. MCP inventory fixture: remote http server (unknown / remoteTransport, deterministic across macOS/Windows/Linux via Copilot)
+  const copilotDir = path.join(sandboxHome, '.copilot');
+  fs.mkdirSync(copilotDir, { recursive: true });
+  const copilotMCPPath = path.join(copilotDir, 'mcp-config.json');
+  fs.writeFileSync(
+    copilotMCPPath,
+    JSON.stringify({
+      mcpServers: {
+        'e2e-remote': { url: 'https://e2e.example.com/mcp?token=secret-value' },
+      },
+    }),
+    'utf8',
+  );
+
 
   return {
     sandboxHome,
@@ -142,16 +187,23 @@ export function seedSandbox(sandboxHome, options = {}) {
     sessionFile,
     longTitle,
     projectName: 'demo-ai-project',
-    safeCustomDir,
-    blockedRootDir,
+    projectWorkspace,
+    sharedDemoSkillDir,
+    claudeDemoSkillDir,
+    cursorDemoSkillMountPath,
+    brokenLinkPath,
   };
 }
 
 /**
- * Starts a real HTTP + SSE bridge backed by the compiled Swift `aicleaner-core` binary
- * and serves the built production frontend from `apps/desktop/dist`.
+ * Starts a real HTTP + SSE bridge backed by the compiled Rust `aicleaner-core` binary
+ * and serves the E2E frontend from `apps/desktop/dist-e2e`.
  */
-export async function startE2EBridge({ repoRoot, distDir, stressFileCount = 0, setupSandbox }) {
+export async function startE2EBridge({ repoRoot, stressFileCount = 0, setupSandbox }) {
+  const distDir = path.join(repoRoot, 'apps', 'desktop', 'dist-e2e');
+  if (!fs.existsSync(path.join(distDir, 'index.html'))) {
+    throw new Error('E2E frontend is missing. Run npm run build:e2e in apps/desktop.');
+  }
   const binary = resolveSidecarBinary(repoRoot);
   const sandboxHome = fs.mkdtempSync(path.join(os.tmpdir(), 'aicleaner-e2e-'));
   const fixtureInfo = seedSandbox(sandboxHome, { stressFileCount });
@@ -176,6 +228,17 @@ export async function startE2EBridge({ repoRoot, distDir, stressFileCount = 0, s
   const revealedPaths = [];
   let nextId = 1;
   let stderrLog = '';
+  let closing = false;
+
+  // Prevent late writes during sidecar teardown from surfacing as uncaught EPIPE errors.
+  child.stdin.on('error', () => {});
+
+  child.on('exit', () => {
+    for (const [, waiter] of pending) {
+      waiter.reject({ code: -32099, message: 'Sidecar exited before replying' });
+    }
+    pending.clear();
+  });
 
   child.stderr.on('data', (chunk) => {
     stderrLog += chunk.toString('utf8');
@@ -219,11 +282,32 @@ export async function startE2EBridge({ repoRoot, distDir, stressFileCount = 0, s
         data: { name: 'METHOD_NOT_ALLOWED' },
       });
     }
+    if (
+      (closing && method !== 'core.shutdown') ||
+      child.exitCode !== null ||
+      child.signalCode !== null ||
+      child.killed ||
+      child.stdin.destroyed ||
+      !child.stdin.writable
+    ) {
+      return Promise.reject({
+        code: -32099,
+        message: 'Sidecar is closing or has exited',
+      });
+    }
     const id = nextId++;
     const payload = JSON.stringify({ jsonrpc: '2.0', id, method, params });
     return new Promise((resolve, reject) => {
       pending.set(id, { resolve, reject });
-      child.stdin.write(`${payload}\n`);
+      child.stdin.write(`${payload}\n`, (err) => {
+        if (err) {
+          const waiter = pending.get(id);
+          if (waiter) {
+            pending.delete(id);
+            waiter.reject({ code: -32099, message: err.message });
+          }
+        }
+      });
     });
   }
 
@@ -260,7 +344,14 @@ export async function startE2EBridge({ repoRoot, distDir, stressFileCount = 0, s
       return;
     }
 
-    if (req.method === 'POST' && (url.pathname === '/rpc' || url.pathname === '/reveal-scan' || url.pathname === '/reveal-excluded')) {
+    if (
+      req.method === 'POST' &&
+      (url.pathname === '/rpc' ||
+        url.pathname === '/reveal-scan' ||
+        url.pathname === '/reveal-excluded' ||
+        url.pathname === '/reveal-workspace' ||
+        url.pathname === '/reveal-inventory')
+    ) {
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
@@ -290,6 +381,15 @@ export async function startE2EBridge({ repoRoot, distDir, stressFileCount = 0, s
         return;
       }
 
+      if (url.pathname === '/reveal-workspace') {
+        // AICL-69：记录头部文件夹按钮请求的工作区路径，供 e2e 断言；不做真实打开。
+        const path = typeof body.path === 'string' ? body.path : '';
+        if (path) revealedPaths.push(path);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: Boolean(path) }));
+        return;
+      }
+
       if (url.pathname === '/reveal-excluded') {
         try {
           const listed = await sendRpc('excluded.list', {});
@@ -303,13 +403,26 @@ export async function startE2EBridge({ repoRoot, distDir, stressFileCount = 0, s
         }
         return;
       }
+
+      if (url.pathname === '/reveal-inventory') {
+        try {
+          const resolved = await sendRpc('inventory.resolvePath', { entryId: body.entryId });
+          revealedPaths.push(resolved.path);
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: true, path: resolved.path }));
+        } catch (error) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error }));
+        }
+        return;
+      }
     }
 
-    // Serve static files from Vite dist
+    // Serve static files from the E2E build.
     let relPath = decodeURIComponent(url.pathname);
     if (relPath === '/') relPath = '/index.html';
     const filePath = path.join(distDir, relPath);
-    if (!filePath.startsWith(distDir) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+    if (!filePath.startsWith(`${distDir}${path.sep}`) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
       res.writeHead(404);
       res.end('Not Found');
       return;
@@ -324,6 +437,7 @@ export async function startE2EBridge({ repoRoot, distDir, stressFileCount = 0, s
   const baseUrl = `http://127.0.0.1:${address.port}`;
 
   async function close() {
+    closing = true;
     for (const res of sseClients) {
       try {
         res.end();

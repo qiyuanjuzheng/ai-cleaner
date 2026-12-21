@@ -1,0 +1,20 @@
+{
+  "description": "StepFun デスクトップクライアントのレンダーキャッシュとログ",
+  "protectedSummary": "保護対象：Cookies、Local Storage、Session Storage、setting.json",
+  "rules": {
+    "stepfun-protected-storage": {
+      "displayName": "サインインと Local Storage (Local Storage)",
+      "explanation": "デスクトップのサインイン状態と個人設定。クリーンアップ非推奨。"
+    },
+    "stepfun-protected-cookies": {
+      "displayName": "Cookie 認証情報 (Cookies)",
+      "explanation": "アカウントのサインインセッション Cookie。ロックされ保護されています。"
+    }
+  },
+  "installEntries": {
+    "stepfun-app": "StepFun",
+    "stepfun-app-support": "StepFun アプリデータ",
+    "win-stepfun-app": "StepFun",
+    "win-stepfun-appdata": "StepFun アプリデータ"
+  }
+}

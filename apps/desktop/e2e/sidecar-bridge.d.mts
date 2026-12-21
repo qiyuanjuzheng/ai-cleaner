@@ -5,8 +5,11 @@ export interface SandboxFixtureInfo {
   sessionFile: string;
   longTitle: string;
   projectName: string;
-  safeCustomDir: string;
-  blockedRootDir: string;
+  projectWorkspace: string;
+  sharedDemoSkillDir: string;
+  claudeDemoSkillDir: string;
+  cursorDemoSkillMountPath: string;
+  brokenLinkPath: string;
 }
 
 export interface E2EBridgeHandle {
@@ -19,7 +22,6 @@ export interface E2EBridgeHandle {
 
 export function startE2EBridge(options: {
   repoRoot: string;
-  distDir: string;
   stressFileCount?: number;
   setupSandbox?: (sandboxHome: string) => void | Promise<void>;
 }): Promise<E2EBridgeHandle>;

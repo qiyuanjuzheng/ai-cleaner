@@ -161,6 +161,58 @@
           "explanation": "Leftover VSIX archives from extension installs or updates. Does not affect installed extensions."
         }
       }
+    },
+    "ja": {
+      "electronCache": {
+        "-cache": {
+          "displayName": "アプリネットワークキャッシュ (Cache)",
+          "explanation": "静的アセットとネットワークキャッシュ。クリーンアップ後に必要に応じて自動的に再構築されます。サインイン状態には影響しません。"
+        },
+        "-code-cache": {
+          "displayName": "スクリプトコンパイルキャッシュ (Code Cache)",
+          "explanation": "JS/WASM コンパイルキャッシュ。次回起動時に自動的に再構築されます。"
+        },
+        "-gpu-cache": {
+          "displayName": "GPU レンダーキャッシュ",
+          "explanation": "グラフィックスレンダリングパイプラインのキャッシュ。再起動時に自動的に再構築されます。"
+        },
+        "-gpu-persistent-cache": {
+          "displayName": "GPU 永続キャッシュ",
+          "explanation": "永続化されたグラフィックスレンダリングキャッシュ。クリーンアップ後に必要に応じて再構築されます。"
+        },
+        "-shader-cache": {
+          "displayName": "シェーダーキャッシュ (GrShaderCache)",
+          "explanation": "コンパイル済み Skia グラフィックスシェーダーのキャッシュ。クリーンアップ後に必要に応じて再構築されます。"
+        },
+        "-graphite-dawn-cache": {
+          "displayName": "Graphite Dawn キャッシュ",
+          "explanation": "グラフィックスエンジンのシェーダーキャッシュ。クリーンアップ後に必要に応じて再構築されます。"
+        },
+        "-dawn-graphite": {
+          "displayName": "Dawn Graphite キャッシュ",
+          "explanation": "グラフィックスバックエンドのシェーダーキャッシュ。クリーンアップ後に必要に応じて再構築されます。"
+        },
+        "-dawn-webgpu": {
+          "displayName": "Dawn WebGPU キャッシュ",
+          "explanation": "WebGPU グラフィックスキャッシュ。クリーンアップ後に必要に応じて再構築されます。"
+        },
+        "-crashpad": {
+          "displayName": "クラッシュダンプログ (Crashpad)",
+          "explanation": "アプリが予期せず終了した際に生成されるクラッシュ診断ログ。"
+        },
+        "-app-logs": {
+          "displayName": "アプリ実行ログ",
+          "explanation": "日付ごとにアーカイブされたクライアントの実行ログ。クリーンアップしてもユーザーデータには影響しません。"
+        },
+        "-cached-data": {
+          "displayName": "バイトコードキャッシュ (CachedData)",
+          "explanation": "V8 バイトコードと組み込みスクリプトのキャッシュ。容量が大きくなりがちで、次回起動時に自動的に再構築されます。"
+        },
+        "-cached-vsix": {
+          "displayName": "拡張機能パッケージキャッシュ (CachedExtensionVSIXs)",
+          "explanation": "拡張機能のインストール・更新後に残った VSIX アーカイブ。インストール済み拡張機能には影響しません。"
+        }
+      }
     }
   }
 }

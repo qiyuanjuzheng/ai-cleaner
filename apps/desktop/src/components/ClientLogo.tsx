@@ -6,6 +6,7 @@ import {
   sanitizePluginLogoDataUrl,
 } from '../lib/theme';
 import { OTHER_AI_TEMP_CLIENT_ID, UNATTRIBUTED_TEMP_CLIENT_ID } from '../rpc/types';
+import { DevToolIcon, parseDevCacheClientId } from './DevToolIcon';
 
 interface ClientLogoProps {
   clientId: string;
@@ -32,6 +33,11 @@ export function ClientLogo({
   useEffect(() => {
     setImgFailed(false);
   }, [clientId, logoSrc]);
+
+  const devCacheTool = parseDevCacheClientId(clientId);
+  if (devCacheTool) {
+    return <DevToolIcon toolID={devCacheTool} size={size} />;
+  }
 
   if (clientId.startsWith('custom-')) {
     return (

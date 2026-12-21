@@ -1,0 +1,44 @@
+{
+  "description": "Multica のデスクトップキャッシュ、自動アップデーターパッケージ、ローカルエージェントセッション記録",
+  "protectedSummary": "保護対象：IndexedDB、Local Storage、Session Storage、~/.multica/profiles、daemon.id",
+  "rules": {
+    "multica-task-workspaces": {
+      "displayName": "タスクサンドボックスワークスペース (multica_workspaces)",
+      "explanation": "Multica エージェント実行が作成した独立したタスクサンドボックスと Git worktree。実行中のタスクは自動的にスキップされ、ゴミ箱へ移動する際に Git worktree メタデータも削除されます。"
+    },
+    "multica-skill-cache": {
+      "displayName": "ワークスペーススキルキャッシュ (.skill-cache)",
+      "explanation": "Multica ワークスペース内にダウンロードされたスキルのキャッシュ。必要時に再ダウンロードされるため、クリーンアップ推奨。"
+    },
+    "multica-pi-sessions": {
+      "displayName": "ローカルエージェントセッション (pi-sessions)",
+      "explanation": "ローカルエージェント実行が作成したセッションごとのディレクトリ。タスク完了後はゴミ箱へ移動して問題ありません。"
+    },
+    "multica-updater-cache": {
+      "displayName": "デスクトップアップデーターキャッシュ",
+      "explanation": "自動アップデーターがダウンロードした一時インストーラーパッケージ。クリーンアップ推奨。"
+    },
+    "multica-protected-repos": {
+      "displayName": "共有ワークスペースベアリポジトリ (.repos)",
+      "explanation": "Multica のタスク worktree の基底となる共有ローカルベアリポジトリ。削除すると実行中のタスクが中断されたり再クローンが発生したりするため、クリーンアップ非推奨。"
+    },
+    "multica-protected-profiles": {
+      "displayName": "ワークスペースプロファイルと識別情報 (profiles)",
+      "explanation": "ワークスペースの実行設定と認証情報。削除するとデーモンの再設定が必要になるため、クリーンアップ非推奨。"
+    },
+    "multica-protected-indexeddb": {
+      "displayName": "ローカルアプリ状態 (IndexedDB)",
+      "explanation": "デスクトップのサインイン状態とローカル UI データ。クリーンアップ非推奨。"
+    }
+  },
+  "installEntries": {
+    "multica-app": "Multica",
+    "multica-home": "Multica データ (~/.multica)",
+    "multica-app-support": "Multica アプリデータ",
+    "win-multica-app": "Multica",
+    "win-multica-home": "Multica データ (.multica)",
+    "win-multica-appdata": "Multica アプリデータ",
+    "lnx-multica-home": "Multica データ (~/.multica)",
+    "lnx-multica-config": "Multica アプリデータ"
+  }
+}

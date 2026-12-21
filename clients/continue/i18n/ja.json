@@ -1,0 +1,35 @@
+{
+  "description": "オープンソース AI コーディングアシスタント Continue のチャットセッション、再構築可能なコードベースインデックス、実行キャッシュ、ログ",
+  "protectedSummary": "保護対象：~/.continue/config.yaml と config.json のコア設定",
+  "rules": {
+    "continue-sessions": {
+      "displayName": "チャットセッション (sessions)",
+      "explanation": "Continue が保存した過去のチャットスレッド。必要に応じて選択してください。"
+    },
+    "continue-index": {
+      "displayName": "コードベースインデックスキャッシュ (index)",
+      "explanation": "コードベースとドキュメントのベクトルインデックスキャッシュ。次回 IDE を開いたときに自動的に再構築されます。"
+    },
+    "continue-cache": {
+      "displayName": "汎用実行キャッシュ (cache)",
+      "explanation": "Continue のネットワーク・リソースキャッシュ。クリーンアップ後に自動的に再構築されます。"
+    },
+    "continue-logs": {
+      "displayName": "拡張機能ログ (logs)",
+      "explanation": "Continue コアと拡張機能の診断ログ。クリーンアップ推奨。"
+    },
+    "continue-protected-yaml": {
+      "displayName": "コア設定 (config.yaml)",
+      "explanation": "モデル・プロンプト・コンテキストプロバイダーの設定。ロックされ保護されています。"
+    },
+    "continue-protected-json": {
+      "displayName": "レガシー設定 (config.json)",
+      "explanation": "Continue のレガシー互換設定ファイル。ロックされ保護されています。"
+    }
+  },
+  "installEntries": {
+    "continue-home": "Continue 設定と全データ (~/.continue)",
+    "win-continue-home": "Continue 設定と全データ (.continue)",
+    "lnx-continue-home": "Continue 設定と全データ (~/.continue)"
+  }
+}

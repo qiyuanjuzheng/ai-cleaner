@@ -12,11 +12,12 @@ export interface LocaleMeta {
 export const SUPPORTED_LOCALES: readonly LocaleMeta[] = [
   { id: 'zh-CN', bcp47: 'zh-CN', nativeLabel: '简体中文', shortLabel: '中文' },
   { id: 'en', bcp47: 'en', nativeLabel: 'English', shortLabel: 'EN' },
+  { id: 'ja', bcp47: 'ja', nativeLabel: '日本語', shortLabel: 'JA' },
 ] as const;
 
 export const DEFAULT_LANGUAGE_PREFERENCE: LanguagePreference = 'system';
 
-const SUPPORTED_PREFERENCES = new Set<string>(['system', 'zh-CN', 'en']);
+const SUPPORTED_PREFERENCES = new Set<string>(['system', 'zh-CN', 'en', 'ja']);
 
 export function normalizeLanguagePreference(raw: unknown): LanguagePreference {
   return typeof raw === 'string' && SUPPORTED_PREFERENCES.has(raw)
@@ -38,15 +39,16 @@ export function readSystemLanguages(): readonly string[] {
 
 /**
  * Resolves a persisted `LanguagePreference` against the OS/browser preferred language list.
- * - Explicit `'zh-CN'` or `'en'` returns as-is.
+ * - Explicit `'zh-CN'`, `'en'`, or `'ja'` returns as-is.
  * - `'system'` scans `systemLanguages` in priority order: any `zh` / `zh-*` tag resolves to `'zh-CN'`,
- *   any `en` / `en-*` tag resolves to `'en'`, and unrecognized or empty lists default to `'en'`.
+ *   any `ja` / `ja-*` tag resolves to `'ja'`, any `en` / `en-*` tag resolves to `'en'`,
+ *   and unrecognized or empty lists default to `'en'`.
  */
 export function resolveLocale(
   preference: LanguagePreference,
   systemLanguages: readonly string[] = readSystemLanguages()
 ): ResolvedLocale {
-  if (preference === 'zh-CN' || preference === 'en') {
+  if (preference === 'zh-CN' || preference === 'en' || preference === 'ja') {
     return preference;
   }
   for (const raw of systemLanguages) {
@@ -54,6 +56,9 @@ export function resolveLocale(
     if (!tag) continue;
     if (tag === 'zh' || tag.startsWith('zh-')) {
       return 'zh-CN';
+    }
+    if (tag === 'ja' || tag.startsWith('ja-')) {
+      return 'ja';
     }
     if (tag === 'en' || tag.startsWith('en-')) {
       return 'en';

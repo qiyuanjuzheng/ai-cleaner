@@ -16,17 +16,77 @@
     }
   ],
   "clientDataProtection": [
-    {"kind": "homeCleanupRoot", "path": ".trae"},
-    {"kind": "homeCleanupRoot", "path": ".trae/worktrees"},
-    {"kind": "homeCleanupRoot", "path": ".trae-cn"},
-    {"kind": "homeCleanupRoot", "path": ".trae-cn/worktrees"},
-    {"kind": "homeCleanupRoot", "path": "Library/Application Support/Trae"},
-    {"kind": "homeCleanupRoot", "path": "Library/Application Support/Trae CN"},
-    {"kind": "platformClientRoot", "path": "Trae", "root": "appData", "platform": "windows"},
-    {"kind": "platformClientRoot", "path": "Trae CN", "root": "appData", "platform": "windows"},
-    {"kind": "platformClientSubtree", "path": "Trae/User", "root": "appData", "platform": "windows"},
-    {"kind": "platformClientSubtree", "path": "Trae CN/User", "root": "appData", "platform": "windows"}
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".trae"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".trae/worktrees"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".trae-cn"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".trae-cn/worktrees"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": "Library/Application Support/Trae"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": "Library/Application Support/Trae CN"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "Trae",
+      "root": "appData",
+      "platform": "windows"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "Trae CN",
+      "root": "appData",
+      "platform": "windows"
+    },
+    {
+      "kind": "platformClientSubtree",
+      "path": "Trae/User",
+      "root": "appData",
+      "platform": "windows"
+    },
+    {
+      "kind": "platformClientSubtree",
+      "path": "Trae CN/User",
+      "root": "appData",
+      "platform": "windows"
+    }
   ],
+  "inventory": {
+    "macos": [
+      {
+        "kind": "skillsRoot",
+        "path": "{home}/.trae/skills"
+      },
+      {
+        "kind": "skillsRoot",
+        "path": "{home}/.trae-cn/skills"
+      }
+    ],
+    "windows": [
+      {
+        "kind": "skillsRoot",
+        "path": "{home}/.trae/skills"
+      },
+      {
+        "kind": "skillsRoot",
+        "path": "{home}/.trae-cn/skills"
+      }
+    ]
+  },
   "platforms": {
     "macos": {
       "rules": [
@@ -251,8 +311,8 @@
             "root": "{appData}/Trae CN",
             "includeCachedData": true
           },
-          "verification": "docs",
-          "evidence": "ByteDance Trae CN + Electron userData %APPDATA%\\Trae CN"
+          "verification": "ci",
+          "evidence": "ByteDance Trae CN + Electron userData %APPDATA%\\Trae CN; verified on real Windows host"
         },
         {
           "id": "trae-worktrees",
@@ -285,8 +345,8 @@
           ],
           "worktreeSubpath": ".",
           "explanation": "Trae CN 为任务创建的 Git Worktree 工作副本，自动检测未提交改动与锁定状态，仅支持逐条勾选并在移入废纸篓后同步注销主仓库 worktree 登记。",
-          "verification": "community",
-          "evidence": "Trae CN stores per-repo Git worktrees under %USERPROFILE%\\.trae-cn\\worktrees"
+          "verification": "ci",
+          "evidence": "Trae CN stores per-repo Git worktrees under %USERPROFILE%\\.trae-cn\\worktrees; verified on real Windows host"
         },
         {
           "id": "trae-protected-extensions",
@@ -378,6 +438,17 @@
             "displayName": "Trae CN 应用数据",
             "path": "{appData}/Trae CN",
             "tier": "credentials"
+          }
+        ],
+        "packages": [
+          {
+            "id": "win-trae-winget",
+            "displayName": "Trae (WinGet)",
+            "manager": "winget",
+            "name": "ByteDance.Trae",
+            "processNames": [
+              "Trae"
+            ]
           }
         ]
       }

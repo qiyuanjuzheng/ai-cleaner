@@ -10,10 +10,18 @@
   "protectedSummary": "已锁定保护 ~/.qwen/settings.json 与 oauth_creds.json 登录凭据",
   "symbolName": "terminal",
   "accentToken": "qwenCode",
-  "repoWorktreePaths": [".qwen/worktrees"],
+  "repoWorktreePaths": [
+    ".qwen/worktrees"
+  ],
   "clientDataProtection": [
-    {"kind": "homeCleanupRoot", "path": ".qwen"},
-    {"kind": "homeCleanupRoot", "path": ".qwen/projects"}
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".qwen"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".qwen/projects"
+    }
   ],
   "platforms": {
     "macos": {
@@ -145,6 +153,17 @@
         }
       ],
       "uninstall": {
+        "packages": [
+          {
+            "id": "win-qwen-code-npm",
+            "displayName": "Qwen Code (npm)",
+            "manager": "npm",
+            "name": "@qwen-code/qwen-code",
+            "processNames": [
+              "qwen"
+            ]
+          }
+        ],
         "dataRoots": [
           {
             "id": "win-qwen-code-home",

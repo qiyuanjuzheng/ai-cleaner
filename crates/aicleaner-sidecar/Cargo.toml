@@ -1,0 +1,14 @@
+[package]
+name = "aicleaner-sidecar"
+description = "Thin NDJSON stdio CLI wrapper around aicleaner-rpc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "aicleaner-core"
+path = "src/main.rs"
+
+[dependencies]
+aicleaner-rpc = { workspace = true }

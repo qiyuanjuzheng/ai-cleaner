@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { readCssWithImports } from '../test/readCss';
 import {
   classifyAnimatedProperty,
   extractAnimatedProperties,
@@ -13,7 +13,7 @@ import {
  */
 const STYLES = resolve(__dirname, '../styles');
 const SHEETS = ['app.css', 'motion.css', 'tokens.css', 'themePanel.css', 'themeTransition.css', 'decorations.css'];
-const read = (name: string) => readFileSync(resolve(STYLES, name), 'utf8');
+const read = (name: string) => readCssWithImports(resolve(STYLES, name));
 
 describe('extractAnimatedProperties', () => {
   it('reads transition comma lists, transition-property and keyframes declarations', () => {

@@ -1,10 +1,10 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { readCssWithImports } from '../test/readCss';
 import { AuroraBackdrop } from './AuroraBackdrop';
 
-const appCss = fs.readFileSync(path.resolve(__dirname, '../styles/app.css'), 'utf8');
+const appCss = readCssWithImports(path.resolve(__dirname, '../styles/app.css'));
 
 /** 取出 `@keyframes <name> { ... }` 的主体（两层花括号）。 */
 function keyframesBody(name: string): string {
@@ -48,7 +48,7 @@ describe('AuroraBackdrop', () => {
     expect(appCss).toMatch(/\.aurora-blob-a\s*\{[^}]*var\(--aurora-a\)[^}]*var\(--aurora-accent/);
     expect(appCss).toMatch(/\.aurora-blob-b\s*\{[^}]*var\(--aurora-b\)/);
     expect(appCss).toMatch(/\.aurora-blob-c\s*\{[^}]*var\(--aurora-c\)/);
-    const motionCss = fs.readFileSync(path.resolve(__dirname, '../styles/motion.css'), 'utf8');
+    const motionCss = readCssWithImports(path.resolve(__dirname, '../styles/motion.css'));
     const reduced = motionCss.slice(motionCss.indexOf('@media (prefers-reduced-motion: reduce)'));
     expect(reduced).toMatch(/\.aurora-blob,[\s\S]*?animation:\s*none/);
   });

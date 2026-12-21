@@ -10,7 +10,9 @@
   "protectedSummary": "已锁定保护 ~/.local/share/opencode/opencode.db 主数据库、~/.opencode/bin 与认证配置",
   "symbolName": "chevron.left.forwardslash.chevron.right",
   "accentToken": "opencode",
-  "repoWorktreePaths": [".opencode/worktrees"],
+  "repoWorktreePaths": [
+    ".opencode/worktrees"
+  ],
   "tempSignatures": [
     {
       "exact": "opencode"
@@ -20,24 +22,108 @@
     }
   ],
   "clientDataProtection": [
-    {"kind": "databaseName", "path": "opencode.db"},
-    {"kind": "homeCleanupRoot", "path": ".opencode"},
-    {"kind": "homeCleanupRoot", "path": ".local/share/opencode"},
-    {"kind": "homeCleanupRoot", "path": ".local/share/opencode/storage"},
-    {"kind": "homeCleanupRoot", "path": ".local/share/opencode/storage/session"},
-    {"kind": "homeCleanupRoot", "path": ".local/share/opencode/worktree"},
-    {"kind": "platformClientRoot", "path": "opencode", "root": "xdgData", "platform": "linux"},
-    {"kind": "platformContainerRoot", "path": "opencode/storage", "root": "xdgData", "platform": "linux"},
-    {"kind": "platformContainerRoot", "path": "opencode/storage/session", "root": "xdgData", "platform": "linux"},
-    {"kind": "platformContainerRoot", "path": "opencode/worktree", "root": "xdgData", "platform": "linux"}
+    {
+      "kind": "databaseName",
+      "path": "opencode.db"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".opencode"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".local/share/opencode"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".local/share/opencode/storage"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".local/share/opencode/storage/session"
+    },
+    {
+      "kind": "homeCleanupRoot",
+      "path": ".local/share/opencode/worktree"
+    },
+    {
+      "kind": "platformClientRoot",
+      "path": "opencode",
+      "root": "xdgData",
+      "platform": "linux"
+    },
+    {
+      "kind": "platformContainerRoot",
+      "path": "opencode/storage",
+      "root": "xdgData",
+      "platform": "linux"
+    },
+    {
+      "kind": "platformContainerRoot",
+      "path": "opencode/storage/session",
+      "root": "xdgData",
+      "platform": "linux"
+    },
+    {
+      "kind": "platformContainerRoot",
+      "path": "opencode/worktree",
+      "root": "xdgData",
+      "platform": "linux"
+    }
   ],
   "sessionIndexAdapter": "loadOpenCodeIndex",
+  "inventory": {
+    "macos": [
+      {
+        "kind": "skillsRoot",
+        "path": "{home}/.config/opencode/skills"
+      },
+      {
+        "kind": "mcpConfig",
+        "path": "{home}/.config/opencode/opencode.json",
+        "format": "jsonc",
+        "servers": [
+          "mcp"
+        ]
+      }
+    ],
+    "windows": [
+      {
+        "kind": "skillsRoot",
+        "path": "{home}/.config/opencode/skills"
+      },
+      {
+        "kind": "mcpConfig",
+        "path": "{home}/.config/opencode/opencode.json",
+        "format": "jsonc",
+        "servers": [
+          "mcp"
+        ]
+      }
+    ],
+    "linux": [
+      {
+        "kind": "skillsRoot",
+        "path": "{xdgConfig}/opencode/skills"
+      },
+      {
+        "kind": "mcpConfig",
+        "path": "{xdgConfig}/opencode/opencode.json",
+        "format": "jsonc",
+        "servers": [
+          "mcp"
+        ]
+      }
+    ]
+  },
   "platforms": {
     "macos": {
       "rules": [
         {
           "id": "opencode-file-sessions",
-          "sessionMetadata": {"directoryAdapter": "readOpenCodeSessionDirectory"},
+          "sessionMetadata": {
+            "directoryAdapter": "readOpenCodeSessionDirectory"
+          },
           "displayName": "文件型聊天会话",
           "path": "{home}/.local/share/opencode/storage/session",
           "category": "sessions",
@@ -61,7 +147,9 @@
         },
         {
           "id": "opencode-logs",
-          "sessionMetadata": {"artifact": "runtime"},
+          "sessionMetadata": {
+            "artifact": "runtime"
+          },
           "displayName": "OpenCode 运行日志",
           "path": "{home}/.local/share/opencode/log",
           "category": "logs",
@@ -171,7 +259,9 @@
       "rules": [
         {
           "id": "opencode-file-sessions",
-          "sessionMetadata": {"directoryAdapter": "readOpenCodeSessionDirectory"},
+          "sessionMetadata": {
+            "directoryAdapter": "readOpenCodeSessionDirectory"
+          },
           "displayName": "文件型聊天会话",
           "path": "{home}/.local/share/opencode/storage/session",
           "category": "sessions",
@@ -199,7 +289,9 @@
         },
         {
           "id": "opencode-logs",
-          "sessionMetadata": {"artifact": "runtime"},
+          "sessionMetadata": {
+            "artifact": "runtime"
+          },
           "displayName": "OpenCode 运行日志",
           "path": "{home}/.local/share/opencode/log",
           "category": "logs",
@@ -262,6 +354,26 @@
             ]
           }
         ],
+        "packages": [
+          {
+            "id": "win-opencode-npm",
+            "displayName": "OpenCode (npm)",
+            "manager": "npm",
+            "name": "opencode-ai",
+            "processNames": [
+              "opencode"
+            ]
+          },
+          {
+            "id": "win-opencode-scoop",
+            "displayName": "OpenCode (Scoop)",
+            "manager": "scoop",
+            "name": "opencode",
+            "processNames": [
+              "opencode"
+            ]
+          }
+        ],
         "binaries": [
           {
             "id": "win-opencode-native",
@@ -294,7 +406,9 @@
       "rules": [
         {
           "id": "opencode-file-sessions",
-          "sessionMetadata": {"directoryAdapter": "readOpenCodeSessionDirectory"},
+          "sessionMetadata": {
+            "directoryAdapter": "readOpenCodeSessionDirectory"
+          },
           "displayName": "文件型聊天会话",
           "path": "{xdgData}/opencode/storage/session",
           "category": "sessions",
@@ -322,7 +436,9 @@
         },
         {
           "id": "opencode-logs",
-          "sessionMetadata": {"artifact": "runtime"},
+          "sessionMetadata": {
+            "artifact": "runtime"
+          },
           "displayName": "OpenCode 运行日志",
           "path": "{xdgData}/opencode/log",
           "category": "logs",

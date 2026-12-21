@@ -2,22 +2,26 @@ name: Desktop Tauri & E2E Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - apps/desktop/**
       - protocol/**
-      - Sources/AICleanerCore/**
-      - Sources/AICleanerSidecar/**
-      - Sources/CPlatformSupport/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - crates/**
+      - clients/**
       - .github/workflows/desktop-tests.yml
   pull_request:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - apps/desktop/**
       - protocol/**
-      - Sources/AICleanerCore/**
-      - Sources/AICleanerSidecar/**
-      - Sources/CPlatformSupport/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - crates/**
+      - clients/**
       - .github/workflows/desktop-tests.yml
   workflow_dispatch:
 
@@ -44,7 +48,18 @@ jobs:
           cache: npm
           cache-dependency-path: apps/desktop/package-lock.json
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Select pinned Rust toolchain
+        shell: bash
+        run: |
+          rustc --version
+          toolchain=$(rustup show active-toolchain | cut -d ' ' -f 1)
+          echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: . -> target
+          key: desktop-tests
+          cache-bin: false
 
       - name: Install frontend dependencies, build & run unit/protocol tests
         working-directory: apps/desktop
@@ -53,40 +68,40 @@ jobs:
           npm run build
           npm test
 
-      - name: Build Swift aicleaner-core sidecar
+      - name: Build Rust CLI core (for E2E bridge) & test Tauri 2 host (in-process + external)
         run: |
-          swift build --product aicleaner-core
-          echo "AI_CLEANER_SIDECAR_PATH=$(swift build --show-bin-path)/aicleaner-core" >> "$GITHUB_ENV"
-
-      - name: Build & test Tauri 2 Rust host (with real Swift sidecar)
-        working-directory: apps/desktop/src-tauri
-        run: cargo test -- --nocapture
+          cargo build --locked --bin aicleaner-core
+          cargo test -p ai-cleaner-desktop --locked -- --nocapture
 
       - name: Check macOS host without native updater
-        working-directory: apps/desktop/src-tauri
-        run: cargo check --locked --no-default-features
+        run: cargo check -p ai-cleaner-desktop --locked --no-default-features
 
-      - name: Install Playwright Chromium & run real-sidecar E2E
+      - name: Install Playwright Chromium & run real-core E2E
         working-directory: apps/desktop
         run: |
           npx playwright install chromium
           npm run test:e2e
 
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: e2e-diagnostics-macos
+          path: apps/desktop/test-results/**
+
   linux:
     name: Linux · Frontend + Tauri Host + Real Sidecar E2E
-    runs-on: ubuntu-latest
-    container: swift:6.4.3-noble
-    timeout-minutes: 45
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
-      - name: Install Tauri GTK/WebKit2GTK & Playwright system dependencies
+      - name: Install Tauri GTK/WebKit2GTK system dependencies
         run: |
-          apt-get update -qq
-          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
-            curl \
+          sudo rm -f /etc/apt/sources.list.d/microsoft*.list /etc/apt/sources.list.d/microsoft*.sources
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
             build-essential \
             pkg-config \
             libssl-dev \
@@ -94,9 +109,7 @@ jobs:
             libwebkit2gtk-4.1-dev \
             libayatana-appindicator3-dev \
             librsvg2-dev \
-            patchelf \
-            ca-certificates \
-            gnupg >/dev/null
+            patchelf >/dev/null
 
       - uses: actions/setup-node@v4
         with:
@@ -104,10 +117,18 @@ jobs:
           cache: npm
           cache-dependency-path: apps/desktop/package-lock.json
 
-      - name: Install Rust stable toolchain
+      - name: Select pinned Rust toolchain
+        shell: bash
         run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          rustc --version
+          toolchain=$(rustup show active-toolchain | cut -d ' ' -f 1)
+          echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: . -> target
+          key: desktop-tests
+          cache-bin: false
 
       - name: Install frontend dependencies, build & run unit/protocol tests
         working-directory: apps/desktop
@@ -116,16 +137,12 @@ jobs:
           npm run build
           npm test
 
-      - name: Build Swift aicleaner-core sidecar
+      - name: Build Rust CLI core (for E2E bridge) & test Tauri 2 host (in-process + external)
         run: |
-          swift build --product aicleaner-core
-          echo "AI_CLEANER_SIDECAR_PATH=$(swift build --show-bin-path)/aicleaner-core" >> "$GITHUB_ENV"
+          cargo build --locked --bin aicleaner-core
+          cargo test -p ai-cleaner-desktop --locked -- --nocapture
 
-      - name: Build & test Tauri 2 Rust host (with real Swift sidecar)
-        working-directory: apps/desktop/src-tauri
-        run: cargo test -- --nocapture
-
-      - name: Install Playwright Chromium & run real-sidecar E2E
+      - name: Install Playwright Chromium & run real-core E2E
         working-directory: apps/desktop
         run: |
           npx playwright install --with-deps chromium
@@ -140,7 +157,7 @@ jobs:
   windows:
     name: Windows · Frontend + Tauri Host + Real Sidecar E2E
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 40
     defaults:
       run:
         shell: pwsh
@@ -155,12 +172,18 @@ jobs:
           cache: npm
           cache-dependency-path: apps/desktop/package-lock.json
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Select pinned Rust toolchain
+        shell: bash
+        run: |
+          rustc --version
+          toolchain=$(rustup show active-toolchain | cut -d ' ' -f 1)
+          echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
 
-      - uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f # v0.5.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          swift-version: swift-6.4.3-release
-          swift-build: 6.4.3-RELEASE
+          workspaces: . -> target
+          key: desktop-tests
+          cache-bin: false
 
       - name: Install frontend dependencies, build & run unit/protocol tests
         working-directory: apps/desktop
@@ -169,18 +192,21 @@ jobs:
           npm run build
           npm test
 
-      - name: Build Swift aicleaner-core sidecar
+      - name: Build Rust CLI core (for E2E bridge) & test Tauri 2 host (in-process + external)
         run: |
-          swift build --product aicleaner-core
-          $binDir = (swift build --show-bin-path).Trim()
-          "AI_CLEANER_SIDECAR_PATH=$binDir\aicleaner-core.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          cargo build --locked --bin aicleaner-core
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test -p ai-cleaner-desktop --locked -- --nocapture
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-      - name: Build & test Tauri 2 Rust host (with real Swift sidecar)
-        working-directory: apps/desktop/src-tauri
-        run: cargo test -- --nocapture
-
-      - name: Install Playwright Chromium & run real-sidecar E2E
+      - name: Install Playwright Chromium & run real-core E2E
         working-directory: apps/desktop
         run: |
           npx playwright install chromium
           npm run test:e2e
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: e2e-diagnostics-windows
+          path: apps/desktop/test-results/**

@@ -1,8 +1,8 @@
-import { EyeOff, FolderGit2, FolderPlus, Puzzle, Shield, Sparkles, TrendingUp, X } from 'lucide-react';
-import type { CSSProperties } from 'react';
+import { ArrowUpCircle, Blocks, ChevronDown, ChevronUp, EyeOff, FolderGit2, Loader2, Puzzle, Shield, Sparkles, TrendingUp, Wrench } from 'lucide-react';
+import { useState, type CSSProperties } from 'react';
 import type { AppExtensionPage, AppSelection } from '../appExtensions';
 import { useI18n } from '../i18n';
-import { extractCustomDirectoryId, formatBytes } from '../lib/format';
+import { formatBytes } from '../lib/format';
 import {
   accentColorForToken,
   clientAccentById,
@@ -12,7 +12,6 @@ import {
 } from '../lib/theme';
 import type {
   ClientSummaryDTO,
-  CustomScanDirectoryDTO,
   DiskCapacityDTO,
   PlatformKind,
   ReportSummaryDTO,
@@ -25,52 +24,75 @@ interface SidebarProps {
   onSelect: (selection: AppSelection) => void;
   extensionPages?: readonly AppExtensionPage[];
   isScanning: boolean;
+  loadingDevCache?: boolean;
+  loadingInventory?: boolean;
   reportSummary: ReportSummaryDTO | null;
   clients: ClientSummaryDTO[];
-  customDirs: CustomScanDirectoryDTO[];
-  onOpenAddCustom: () => void;
-  onRemoveCustomDir: (id: string) => void;
   historicalFreedBytes: number;
   excludedCount: number;
+  inventoryCount?: number;
+  devCacheTotalBytes?: number;
   pluginCount?: number;
   diskCapacity: DiskCapacityDTO | null;
   diskUnavailable: boolean;
   lastScanTime: string;
   platform: PlatformKind;
+  appVersion?: string;
   effectiveTheme: 'light' | 'dark';
+  onCheckUpdates?: () => void;
+  isCheckingUpdates?: boolean;
+  checkUpdatesDisabled?: boolean;
 }
+
+function formatOverviewBytes(reportSummary: ReportSummaryDTO | null): string {
+  if (!reportSummary) return '';
+  if (reportSummary.totalSizeBytes > 0) return formatBytes(reportSummary.totalSizeBytes);
+  return reportSummary.protectedSizeBytes > 0 ? '' : '0 B';
+}
+
+const DEFAULT_VISIBLE_CLIENTS = 6;
 
 export function Sidebar({
   selection,
   onSelect,
   extensionPages,
   isScanning,
+  loadingDevCache = false,
+  loadingInventory = false,
   reportSummary,
   clients,
-  customDirs,
-  onOpenAddCustom,
-  onRemoveCustomDir,
   historicalFreedBytes,
   excludedCount,
+  inventoryCount = 0,
+  devCacheTotalBytes = 0,
   pluginCount = 0,
   diskCapacity,
   diskUnavailable,
   lastScanTime,
   platform,
+  appVersion,
   effectiveTheme,
+  onCheckUpdates,
+  isCheckingUpdates = false,
+  checkUpdatesDisabled = false,
 }: SidebarProps) {
   const { locale, t, localizeClientName } = useI18n();
+  const [clientsExpanded, setClientsExpanded] = useState(false);
   const builtInClients = clients.filter((c) => c.kind === 'builtInClient');
   const tempClients = clients.filter((c) => c.kind === 'otherAITemp' || c.kind === 'unattributedTemp');
-  const customClients = clients.filter((c) => c.kind === 'customDirectory');
 
-  const overviewBytesText = reportSummary
-    ? reportSummary.totalSizeBytes > 0
-      ? formatBytes(reportSummary.totalSizeBytes)
-      : reportSummary.protectedSizeBytes > 0
-        ? ''
-        : '0 B'
-    : '';
+  const selectedClientIndex =
+    selection.kind === 'client'
+      ? builtInClients.findIndex((c) => c.id === selection.clientId)
+      : -1;
+  const shouldShowAllClients =
+    clientsExpanded || builtInClients.length <= DEFAULT_VISIBLE_CLIENTS || selectedClientIndex >= DEFAULT_VISIBLE_CLIENTS;
+  const visibleBuiltInClients = shouldShowAllClients
+    ? builtInClients
+    : builtInClients.slice(0, DEFAULT_VISIBLE_CLIENTS);
+  const hiddenClientCount = Math.max(0, builtInClients.length - visibleBuiltInClients.length);
+
+  const overviewBytesText = formatOverviewBytes(reportSummary);
 
   const overviewProtectedOnly = Boolean(
     reportSummary && reportSummary.totalSizeBytes === 0 && reportSummary.protectedSizeBytes > 0
@@ -82,7 +104,7 @@ export function Sidebar({
         <div className={`brand-emblem ${isScanning ? 'scanning' : ''}`} aria-hidden="true" style={{ pointerEvents: 'none' }}>
           <img
             className="brand-emblem-img"
-            src="/app-icon.png"
+            src={`${import.meta.env.BASE_URL}app-icon.png`}
             alt=""
             width={32}
             height={32}
@@ -90,11 +112,20 @@ export function Sidebar({
           />
         </div>
         <span className="brand-title" style={{ pointerEvents: 'none' }}>AI Cleaner</span>
+        {appVersion && (
+          <span
+            className="brand-version mono-num"
+            style={{ pointerEvents: 'none' }}
+            data-testid="sidebar-app-version"
+          >
+            v{appVersion}
+          </span>
+        )}
       </div>
 
       <nav className="sidebar-scroll">
         <div className="sidebar-section-header">
-          <span>{t('sidebar.section.overview')}</span>
+          <span>{t('sidebar.section.cleanup')}</span>
         </div>
 
         <button
@@ -106,7 +137,9 @@ export function Sidebar({
         >
           <Sparkles size={16} style={{ color: 'var(--fill-recommended)', flexShrink: 0 }} />
           <span className="sidebar-tile-title">{t('sidebar.nav.allClients')}</span>
-          {overviewProtectedOnly ? (
+          {isScanning ? (
+            <Loader2 size={13} className="spin-icon sidebar-tile-spinner" aria-hidden="true" data-testid="nav-all-clients-loading" />
+          ) : overviewProtectedOnly ? (
             <Shield size={13} style={{ color: 'var(--fill-risk)' }} aria-label={t('sidebar.nav.protectedOnlyAria')} />
           ) : overviewBytesText ? (
             <span className="sidebar-tile-meta mono-num">{overviewBytesText}</span>
@@ -127,7 +160,9 @@ export function Sidebar({
         >
           <FolderGit2 size={16} style={{ color: 'var(--cat-sessions)', flexShrink: 0 }} />
           <span className="sidebar-tile-title">{t('sidebar.nav.projectSpace')}</span>
-          {reportSummary && (reportSummary.projectSpaceSizeBytes ?? 0) > 0 ? (
+          {isScanning ? (
+            <Loader2 size={13} className="spin-icon sidebar-tile-spinner" aria-hidden="true" data-testid="nav-project-space-loading" />
+          ) : reportSummary && (reportSummary.projectSpaceSizeBytes ?? 0) > 0 ? (
             <span className="sidebar-tile-meta mono-num" data-testid="nav-project-space-meta">
               {formatBytes(reportSummary.projectSpaceSizeBytes ?? 0)}
             </span>
@@ -136,57 +171,124 @@ export function Sidebar({
 
         <button
           type="button"
-          className={`sidebar-tile ${selection.kind === 'plugins' ? 'selected' : ''}`}
-          style={{ '--tile-tint': 'var(--chart-3)' } as CSSProperties}
-          onClick={() => onSelect({ kind: 'plugins' })}
-          data-testid="nav-plugins"
+          className={`sidebar-tile ${selection.kind === 'devCache' ? 'selected' : ''}`}
+          style={{ '--tile-tint': 'var(--chart-1)' } as CSSProperties}
+          onClick={() => onSelect({ kind: 'devCache' })}
+          data-testid="nav-dev-cache"
+          title={t('sidebar.nav.devCacheTitle')}
         >
-          <Puzzle size={16} style={{ color: 'var(--chart-3)', flexShrink: 0 }} />
-          <span className="sidebar-tile-title">{t('nav.plugins')}</span>
-          {pluginCount > 0 ? (
-            <span className="sidebar-tile-meta mono-num">{pluginCount}</span>
+          <Wrench size={16} style={{ color: 'var(--chart-1)', flexShrink: 0 }} />
+          <span className="sidebar-tile-title">{t('sidebar.nav.devCache')}</span>
+          {loadingDevCache ? (
+            <Loader2 size={13} className="spin-icon sidebar-tile-spinner" aria-hidden="true" data-testid="nav-dev-cache-loading" />
+          ) : devCacheTotalBytes > 0 ? (
+            <span className="sidebar-tile-meta mono-num" data-testid="nav-dev-cache-meta">
+              {formatBytes(devCacheTotalBytes)}
+            </span>
           ) : null}
         </button>
 
         <button
           type="button"
-          className={`sidebar-tile ${selection.kind === 'history' ? 'selected' : ''}`}
-          style={{ '--tile-tint': 'var(--chart-2)' } as CSSProperties}
-          onClick={() => onSelect({ kind: 'history' })}
-          data-testid="nav-history"
-          title={t('sidebar.nav.historyTitle', { size: formatBytes(historicalFreedBytes) })}
+          className={`sidebar-tile ${selection.kind === 'inventory' ? 'selected' : ''}`}
+          style={{ '--tile-tint': 'var(--chart-4)' } as CSSProperties}
+          onClick={() => onSelect({ kind: 'inventory' })}
+          data-testid="nav-inventory"
+          title={t('sidebar.nav.inventoryTitle')}
         >
-          <TrendingUp size={16} style={{ color: 'var(--chart-2)', flexShrink: 0 }} />
-          <span className="sidebar-tile-title">{t('sidebar.nav.history')}</span>
-          <span
-            className="sidebar-tile-meta mono-num"
-            style={historicalFreedBytes > 0 ? { color: RECOMMENDATION_TEXT.recommended, fontWeight: 600 } : undefined}
-          >
-            {historicalFreedBytes > 0 ? formatBytes(historicalFreedBytes) : t('sidebar.nav.noneYet')}
-          </span>
+          <Blocks size={16} style={{ color: 'var(--chart-4)', flexShrink: 0 }} />
+          <span className="sidebar-tile-title">{t('sidebar.nav.inventory')}</span>
+          {loadingInventory ? (
+            <Loader2 size={13} className="spin-icon sidebar-tile-spinner" aria-hidden="true" data-testid="nav-inventory-loading" />
+          ) : inventoryCount > 0 ? (
+            <span className="sidebar-tile-meta mono-num" data-testid="nav-inventory-badge">
+              {inventoryCount}
+            </span>
+          ) : null}
         </button>
 
-        <button
-          type="button"
-          className={`sidebar-tile ${selection.kind === 'excluded' ? 'selected' : ''}`}
-          style={{ '--tile-tint': EXCLUDED_ACCENT_FILL } as CSSProperties}
-          onClick={() => onSelect({ kind: 'excluded' })}
-          data-testid="nav-excluded"
-          title={
-            excludedCount > 0
-              ? t('sidebar.nav.excludedTitleSome', { count: excludedCount })
-              : t('sidebar.nav.excludedTitleNone')
-          }
-        >
-          <EyeOff size={16} style={{ color: EXCLUDED_ACCENT_TEXT, flexShrink: 0 }} />
-          <span className="sidebar-tile-title">{t('sidebar.nav.excluded')}</span>
-          <span
-            className="sidebar-tile-meta mono-num"
-            style={excludedCount > 0 ? { color: EXCLUDED_ACCENT_TEXT, fontWeight: 600 } : undefined}
-          >
-            {excludedCount > 0 ? t('sidebar.nav.excludedCount', { count: excludedCount }) : '0'}
-          </span>
-        </button>
+        {reportSummary && !isScanning && (
+          <>
+            <div className="sidebar-section-header">
+              <span>{t('sidebar.section.clients')}</span>
+              <span className="mono-num">{reportSummary.detectedBuiltInClientsCount}</span>
+            </div>
+
+            {builtInClients.length === 0 ? (
+              <div className="sidebar-empty-hint">{t('sidebar.clients.noneDetected')}</div>
+            ) : (
+              <>
+                {visibleBuiltInClients.map((client) => {
+                  const isSelected =
+                    selection.kind === 'client' && selection.clientId === client.id;
+                  const tint = clientAccentById(client.id) || accentColorForToken(client.accentToken);
+                  const protectedOnly = client.totalSizeBytes === 0 && client.protectedSizeBytes > 0;
+                  return (
+                    <button
+                      key={client.id}
+                      type="button"
+                      className={`sidebar-tile sidebar-tile-compact ${isSelected ? 'selected' : ''}`}
+                      style={{ '--tile-tint': tint } as CSSProperties}
+                      onClick={() => onSelect({ kind: 'client', clientId: client.id })}
+                      data-testid={`nav-client-${client.id}`}
+                    >
+                      <ClientLogo clientId={client.id} effectiveTheme={effectiveTheme} size={16} />
+                      <span className="sidebar-tile-title">{localizeClientName(client.id, client.name)}</span>
+                      {protectedOnly ? (
+                        <Shield size={13} style={{ color: 'var(--fill-risk)' }} aria-label={t('sidebar.nav.protectedOnlyAria')} />
+                      ) : (
+                        <span className="sidebar-tile-meta mono-num">
+                          {formatBytes(client.totalSizeBytes)}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+                {builtInClients.length > DEFAULT_VISIBLE_CLIENTS && (
+                  <button
+                    type="button"
+                    className="sidebar-clients-toggle"
+                    onClick={() => setClientsExpanded((prev) => !prev)}
+                    data-testid="sidebar-clients-toggle"
+                  >
+                    {shouldShowAllClients ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
+                    <span>
+                      {shouldShowAllClients
+                        ? t('sidebar.clients.showLess')
+                        : t('sidebar.clients.showMore', { count: hiddenClientCount })}
+                    </span>
+                  </button>
+                )}
+              </>
+            )}
+          </>
+        )}
+
+        {tempClients.length > 0 && (
+          <>
+            <div className="sidebar-section-header">
+              <span>{t('sidebar.section.temp')}</span>
+            </div>
+            {tempClients.map((client) => {
+              const isSelected = selection.kind === 'client' && selection.clientId === client.id;
+              const tint = accentColorForToken(client.accentToken);
+              return (
+                <button
+                  key={client.id}
+                  type="button"
+                  className={`sidebar-tile sidebar-tile-compact ${isSelected ? 'selected' : ''}`}
+                  style={{ '--tile-tint': tint } as CSSProperties}
+                  onClick={() => onSelect({ kind: 'client', clientId: client.id })}
+                  data-testid={`nav-client-${client.id}`}
+                >
+                  <ClientLogo clientId={client.id} effectiveTheme={effectiveTheme} size={16} />
+                  <span className="sidebar-tile-title">{localizeClientName(client.id, client.name)}</span>
+                  <span className="sidebar-tile-meta mono-num">{formatBytes(client.totalSizeBytes)}</span>
+                </button>
+              );
+            })}
+          </>
+        )}
 
         {extensionPages?.map((page) => {
           const active = selection.kind === 'extension' && selection.pageId === page.id;
@@ -203,144 +305,89 @@ export function Sidebar({
             </button>
           );
         })}
+      </nav>
 
-        <div className="sidebar-section-header">
-          <span>{t('sidebar.section.clients')}</span>
-          {isScanning ? (
-            <span className="mono-num">{t('hero.scanning.detecting')}</span>
-          ) : reportSummary ? (
-            <span className="mono-num">{reportSummary.detectedBuiltInClientsCount}</span>
-          ) : null}
-        </div>
-
-        {/* 首次扫描前的引导提示（需求 11.11）。扫描进行中不显示：分组标题已显示“扫描中”。 */}
-        {!reportSummary && !isScanning && builtInClients.length === 0 ? (
-          <div className="sidebar-empty-hint" data-testid="sidebar-clients-pre-scan-hint">
-            {t('sidebar.clients.preScanHint')}
-          </div>
-        ) : reportSummary && !isScanning && builtInClients.length === 0 ? (
-          <div className="sidebar-empty-hint">{t('sidebar.clients.noneDetected')}</div>
-        ) : (
-          builtInClients.map((client) => {
-            const isSelected =
-              (selection.kind === 'client' || selection.kind === 'clientProjects') &&
-              selection.clientId === client.id;
-            const tint = clientAccentById(client.id) || accentColorForToken(client.accentToken);
-            const protectedOnly = client.totalSizeBytes === 0 && client.protectedSizeBytes > 0;
-            return (
-              <button
-                key={client.id}
-                type="button"
-                className={`sidebar-tile ${isSelected ? 'selected' : ''}`}
-                style={{ '--tile-tint': tint } as CSSProperties}
-                onClick={() => onSelect({ kind: 'client', clientId: client.id })}
-                data-testid={`nav-client-${client.id}`}
-              >
-                <ClientLogo clientId={client.id} effectiveTheme={effectiveTheme} size={18} />
-                <span className="sidebar-tile-title">{localizeClientName(client.id, client.name)}</span>
-                {protectedOnly ? (
-                  <Shield size={13} style={{ color: 'var(--fill-risk)' }} aria-label={t('sidebar.nav.protectedOnlyAria')} />
-                ) : (
-                  <span className="sidebar-tile-meta mono-num">
-                    {formatBytes(client.totalSizeBytes)}
-                  </span>
-                )}
-              </button>
-            );
-          })
-        )}
-
-        {tempClients.length > 0 && (
-          <>
-            <div className="sidebar-section-header">
-              <span>{t('sidebar.section.temp')}</span>
-            </div>
-            {tempClients.map((client) => {
-              const isSelected = selection.kind === 'client' && selection.clientId === client.id;
-              const tint = accentColorForToken(client.accentToken);
-              return (
-                <button
-                  key={client.id}
-                  type="button"
-                  className={`sidebar-tile ${isSelected ? 'selected' : ''}`}
-                  style={{ '--tile-tint': tint } as CSSProperties}
-                  onClick={() => onSelect({ kind: 'client', clientId: client.id })}
-                  data-testid={`nav-client-${client.id}`}
-                >
-                  <ClientLogo clientId={client.id} effectiveTheme={effectiveTheme} size={18} />
-                  <span className="sidebar-tile-title">{localizeClientName(client.id, client.name)}</span>
-                  <span className="sidebar-tile-meta mono-num">{formatBytes(client.totalSizeBytes)}</span>
-                </button>
-              );
-            })}
-          </>
-        )}
-
-        <div className="sidebar-section-header">
-          <span>{t('sidebar.section.custom')}</span>
-          {customDirs.length > 0 && <span className="mono-num">{customDirs.length}</span>}
-        </div>
-
-        {customClients.length > 0
-          ? customClients.map((client) => {
-              const isSelected = selection.kind === 'client' && selection.clientId === client.id;
-              const customId = extractCustomDirectoryId(client.id);
-              return (
-                <div key={client.id} className="sidebar-tile-row">
-                  <button
-                    type="button"
-                    className={`sidebar-tile ${isSelected ? 'selected' : ''}`}
-                    style={{ '--tile-tint': 'var(--client-accent-custom)' } as CSSProperties}
-                    onClick={() => onSelect({ kind: 'client', clientId: client.id })}
-                    data-testid={`nav-client-${client.id}`}
-                  >
-                    <FolderPlus size={16} style={{ color: 'var(--client-accent-custom)', flexShrink: 0 }} />
-                    <span className="sidebar-tile-title">{client.name}</span>
-                    <span className="sidebar-tile-meta mono-num">{formatBytes(client.totalSizeBytes)}</span>
-                  </button>
-                  {customId && (
-                    <button
-                      type="button"
-                      className="sidebar-tile-remove"
-                      title={t('sidebar.action.removeCustom')}
-                      aria-label={t('sidebar.action.removeCustomAria', { name: client.name })}
-                      onClick={() => onRemoveCustomDir(customId)}
-                    >
-                      <X size={12} />
-                    </button>
-                  )}
-                </div>
-              );
-            })
-          : customDirs.map((dir) => (
-              <div key={dir.id} className="sidebar-tile-row">
-                <div className="sidebar-tile" style={{ cursor: 'default' }}>
-                  <FolderPlus size={15} style={{ color: 'var(--client-accent-custom)', flexShrink: 0 }} />
-                  <span className="sidebar-tile-title">{dir.displayName}</span>
-                </div>
-                <button
-                  type="button"
-                  className="sidebar-tile-remove"
-                  title={t('sidebar.action.removeCustom')}
-                  aria-label={t('sidebar.action.removeCustomAria', { name: dir.displayName })}
-                  onClick={() => onRemoveCustomDir(dir.id)}
-                >
-                  <X size={12} />
-                </button>
-              </div>
-            ))}
+      <div className="sidebar-utility-dock" role="navigation" aria-label={t('sidebar.utility.ariaLabel')} data-testid="sidebar-utility-dock">
+        <button
+          type="button"
+          className={`sidebar-utility-btn ${selection.kind === 'plugins' ? 'selected' : ''}`}
+          style={{ '--tile-tint': 'var(--chart-3)' } as CSSProperties}
+          onClick={() => onSelect({ kind: 'plugins' })}
+          data-testid="nav-plugins"
+          title={t('nav.plugins')}
+        >
+          <span className="sidebar-utility-icon-wrap">
+            <Puzzle size={14} style={{ color: 'var(--chart-3)' }} aria-hidden="true" />
+            {pluginCount > 0 && (
+              <span className="sidebar-utility-badge mono-num">{pluginCount}</span>
+            )}
+          </span>
+          <span className="sidebar-utility-label">{t('sidebar.utility.pluginsShort')}</span>
+        </button>
 
         <button
           type="button"
-          className="sidebar-tile"
-          style={{ color: 'var(--text-tertiary)' }}
-          onClick={onOpenAddCustom}
-          data-testid="sidebar-add-custom"
+          className={`sidebar-utility-btn ${selection.kind === 'history' ? 'selected' : ''}`}
+          style={{ '--tile-tint': 'var(--chart-2)' } as CSSProperties}
+          onClick={() => onSelect({ kind: 'history' })}
+          data-testid="nav-history"
+          title={t('sidebar.nav.historyTitle', { size: formatBytes(historicalFreedBytes) })}
         >
-          <FolderPlus size={15} style={{ flexShrink: 0 }} />
-          <span className="sidebar-tile-title">{t('sidebar.action.addCustom')}</span>
+          <span className="sidebar-utility-icon-wrap">
+            <TrendingUp size={14} style={{ color: 'var(--chart-2)' }} aria-hidden="true" />
+            {historicalFreedBytes > 0 && (
+              <span
+                className="sidebar-utility-dot"
+                style={{ background: RECOMMENDATION_TEXT.recommended }}
+                aria-hidden="true"
+              />
+            )}
+          </span>
+          <span className="sidebar-utility-label">{t('sidebar.utility.historyShort')}</span>
         </button>
-      </nav>
+
+        <button
+          type="button"
+          className={`sidebar-utility-btn ${selection.kind === 'excluded' ? 'selected' : ''}`}
+          style={{ '--tile-tint': EXCLUDED_ACCENT_FILL } as CSSProperties}
+          onClick={() => onSelect({ kind: 'excluded' })}
+          data-testid="nav-excluded"
+          title={
+            excludedCount > 0
+              ? t('sidebar.nav.excludedTitleSome', { count: excludedCount })
+              : t('sidebar.nav.excludedTitleNone')
+          }
+        >
+          <span className="sidebar-utility-icon-wrap">
+            <EyeOff size={14} style={{ color: EXCLUDED_ACCENT_TEXT }} aria-hidden="true" />
+            {excludedCount > 0 && (
+              <span className="sidebar-utility-badge mono-num">{excludedCount}</span>
+            )}
+          </span>
+          <span className="sidebar-utility-label">{t('sidebar.utility.excludedShort')}</span>
+        </button>
+
+        {onCheckUpdates && (
+          <button
+            type="button"
+            className="sidebar-utility-btn"
+            style={{ '--tile-tint': 'var(--fill-link)' } as CSSProperties}
+            onClick={onCheckUpdates}
+            disabled={checkUpdatesDisabled}
+            data-testid="nav-check-updates"
+            title={t('sidebar.utility.updateTitle')}
+          >
+            <span className="sidebar-utility-icon-wrap">
+              {isCheckingUpdates ? (
+                <Loader2 size={14} className="spin-icon" style={{ color: 'var(--fill-link)' }} aria-hidden="true" />
+              ) : (
+                <ArrowUpCircle size={14} style={{ color: 'var(--fill-link)' }} aria-hidden="true" />
+              )}
+            </span>
+            <span className="sidebar-utility-label">{t('sidebar.utility.updateShort')}</span>
+          </button>
+        )}
+      </div>
 
       <DiskUsageFooter
         capacity={diskCapacity}

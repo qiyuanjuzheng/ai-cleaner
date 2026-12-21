@@ -10,10 +10,9 @@ import { startE2EBridge } from './sidecar-bridge.mjs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const desktopRoot = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(desktopRoot, '../..');
-const distDir = path.join(desktopRoot, 'dist');
 
 /**
- * Build the Project Space row test id the same way the Swift side does
+ * Build the Project Space row test id the same way the Rust core does
  * (`ProjectSpaceIndex` → `PlatformPath.normalize` → `git:<path>`): Windows
  * drive letters are upper-cased and separators become `/`, POSIX paths are
  * kept as-is. Node's `path.join` yields `C:\...` on Windows, which never
@@ -45,11 +44,22 @@ async function waitForEntranceAnimations(page: Page) {
     ),
   );
 }
+/** Switches from the post-scan Safe Clean overview to the full Details list when needed. */
+async function openDetailsMode(page: Page, timeout = 30_000) {
+  const safeView = page.getByTestId('safe-clean-view');
+  const itemList = page.getByTestId('item-list-view');
+  await expect(safeView.or(itemList)).toBeVisible({ timeout });
+  if (await safeView.isVisible()) {
+    await page.getByTestId('safe-clean-mode-details').click();
+  }
+  await expect(itemList).toBeVisible({ timeout });
+}
+
 test.beforeEach(async ({ page }) => {
   await dismissSeasonalInvitation(page);
 });
 
-test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () => {
+test.describe('AI Cleaner Desktop E2E (Real Rust aicleaner-core)', () => {
   test('project group reflects actual selection and indents session rows at minimum width', async ({ page }, testInfo) => {
     const slug = 'project-with-a-long-name-to-check-title-truncation-at-the-minimum-window-width';
     const groupName = `2026-01-15 · ${slug}`;
@@ -59,7 +69,6 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
     const archiveFile = `rollout-2026-01-15T10-00-00-${archiveID}.jsonl`;
     const bridge = await startE2EBridge({
       repoRoot,
-      distDir,
       setupSandbox(home) {
         // Codex linked worktrees are scanned on macOS, Linux, and Windows.
         const seed = path.join(home, 'worktree-seed');
@@ -88,7 +97,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
     try {
       await page.setViewportSize({ width: 1020, height: 660 });
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await page.goto(`${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`);
+      await page.goto(bridge.baseUrl);
       await page.getByTestId('start-scan-button').click();
       await page.getByTestId('nav-client-codex').click();
       await page.getByTestId('cat-filter-sessions').click();
@@ -112,6 +121,16 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       const rowControl = await archived.getByRole('checkbox').boundingBox();
       expect.soft(child!.x).toBeGreaterThan(header!.x);
       expect.soft(rowControl!.x).toBeGreaterThan(groupControl!.x);
+      // AICL-69：头部不再展示工作区路径；文件夹图标点击后经 host 打开目录
+      await expect(mixed.locator('.project-header-path')).toHaveCount(0);
+      await mixed.getByTestId('project-header-reveal-btn').click();
+      const groupWorkspace = path.join(
+        bridge.fixtureInfo.sandboxHome, '.codex', 'worktrees', '2026-01-15', slug,
+      );
+      // 核心在 Windows 上上报正斜杠路径：两侧统一按 / 比较（AICL-69）
+      const toPosix = (p: string) => p.replace(/\\/g, '/');
+      await expect.poll(() => bridge.revealedPaths.at(-1) ?? '').toBe(toPosix(groupWorkspace));
+
       const collapse = mixed.getByTestId('project-group-collapse-toggle');
       await collapse.click();
       await expect(archived).toHaveCount(0);
@@ -149,10 +168,12 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       expect(await page.getByTestId('virtual-item-list').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 
       await page.getByTestId('open-project-sessions-btn').click();
-      await page.getByTestId(`project-row-${bridge.fixtureInfo.projectName}`).click();
-      await page.getByTestId('toggle-project-protection-btn').click();
-      await expect(page.getByTestId('project-protected-banner')).toBeVisible();
-      await page.getByTestId('back-to-cleanup-items-btn').click();
+      await expect(page.getByTestId('project-space-view')).toBeVisible();
+      await expect(page.getByTestId('project-space-client-filter-chip')).toBeVisible();
+      await page.locator('.project-space-row', { hasText: bridge.fixtureInfo.projectName }).first().click();
+      await page.getByTestId('project-space-toggle-protection-btn').click();
+      await expect(page.getByTestId('project-space-protection-banner')).toBeVisible();
+      await page.getByTestId('nav-client-codex').click();
       await page.getByTestId('cat-filter-sessions').click();
       const groupLock = all.getByTestId('project-group-locked');
       const locked = page.getByTestId('scan-item-row').filter({ hasText: bridge.fixtureInfo.longTitle });
@@ -166,12 +187,12 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
     }
   });
 
-  test('complete lifecycle: scan, filter, full title, exclude/restore, project protection, custom dir, real recycle, history & theme', async ({
+  test('complete lifecycle: scan, filter, full title, exclude/restore, project protection, real recycle, history & theme', async ({
     page,
   }) => {
-    const bridge = await startE2EBridge({ repoRoot, distDir });
+    const bridge = await startE2EBridge({ repoRoot });
     try {
-      const appUrl = `${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`;
+      const appUrl = bridge.baseUrl;
       await page.goto(appUrl);
 
       // 1. Landing hero + real startup disk capacity footer
@@ -180,7 +201,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
 
       // 2. Start real scan via Hero CTA
       await page.getByTestId('start-scan-button').click();
-      await expect(page.getByTestId('item-list-view')).toBeVisible();
+      await openDetailsMode(page);
       await expect(page.getByTestId('dashboard-title')).toHaveText('空间总览');
       await expect(page.getByTestId('nav-client-codex')).toBeVisible();
 
@@ -188,6 +209,22 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       const searchInput = page.getByTestId('items-search-input');
       await searchInput.fill('Cross-platform Tauri 2');
       await expect(page.getByTestId('scan-item-row')).toHaveCount(1);
+      // AICL-69：长会话标题用满行宽（无人为 70% 上限），日期列完整落在行卡片内。
+      const titleLayout = await page.getByTestId('scan-item-row').first().evaluate((row) => {
+        const rect = (node: Element) => node.getBoundingClientRect();
+        const main = row.querySelector('.item-row-main');
+        const title = row.querySelector('.item-row-title');
+        const date = row.querySelector(':scope > div:last-child > div:last-child');
+        if (!main || !title || !date) throw new Error('row layout nodes missing');
+        return {
+          mainWidth: rect(main).width,
+          titleWidth: rect(title).width,
+          cardRight: rect(row).right,
+          dateRight: rect(date).right,
+        };
+      });
+      expect(titleLayout.titleWidth).toBeGreaterThan(titleLayout.mainWidth * 0.75);
+      expect(titleLayout.dateRight).toBeLessThanOrEqual(titleLayout.cardRight);
       await page.getByTestId('item-full-title-btn').first().click();
       await expect(page.getByTestId('full-title-modal')).toBeVisible();
       await expect(page.getByTestId('full-title-content')).toContainText(bridge.fixtureInfo.longTitle);
@@ -201,19 +238,22 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       // Reset search filter
       await page.getByTestId('reset-filters-btn').click();
 
-      // 5. Project Sessions & Project Protection
+      // 5. Project Space (bridged from single client) & Project Protection
       await page.getByTestId('nav-client-codex').click();
       await page.getByTestId('open-project-sessions-btn').click();
-      await expect(page.getByTestId('project-sessions-view')).toBeVisible();
-      await expect(page.getByTestId(`project-row-${bridge.fixtureInfo.projectName}`)).toBeVisible();
+      await expect(page.getByTestId('project-space-view')).toBeVisible();
+      await expect(page.getByTestId('project-space-client-select')).toContainText('Codex');
+      const projectRow = page.locator('.project-space-row', { hasText: bridge.fixtureInfo.projectName }).first();
+      await expect(projectRow).toBeVisible();
+      await projectRow.click();
 
-      await page.getByTestId('toggle-project-protection-btn').click();
-      await expect(page.getByTestId('project-protected-banner')).toBeVisible();
+      await page.getByTestId('project-space-toggle-protection-btn').click();
+      await expect(page.getByTestId('project-space-protection-banner')).toBeVisible();
       // Unlock again to verify round-trip persistence
-      await page.getByTestId('toggle-project-protection-btn').click();
-      await expect(page.getByTestId('project-protected-banner')).toBeHidden();
+      await page.getByTestId('project-space-toggle-protection-btn').click();
+      await expect(page.getByTestId('project-space-protection-banner')).toBeHidden();
 
-      await page.getByTestId('back-to-cleanup-items-btn').click();
+      await page.getByTestId('nav-client-codex').click();
       await expect(page.getByTestId('item-list-view')).toBeVisible();
 
       // 6. Exclude one log file & verify Excluded Items view + Restore
@@ -230,30 +270,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await page.getByTestId('restore-excluded-btn').first().click();
       await expect(page.getByTestId('excluded-empty-state')).toBeVisible();
 
-      // 7. Custom directory live SafetyGuard validation (reject system root, accept safe dir)
-      await page.getByTestId('sidebar-add-custom').click();
-      const customPathInput = page.getByTestId('custom-dir-path-input');
-      await customPathInput.fill(bridge.fixtureInfo.blockedRootDir);
-      await expect(page.getByTestId('custom-dir-validation-error')).toBeVisible();
-      await expect(page.getByTestId('submit-custom-dir-btn')).toBeDisabled();
-
-      await customPathInput.fill(bridge.fixtureInfo.safeCustomDir);
-      const submitCustomDir = page.getByTestId('submit-custom-dir-btn');
-      await expect(submitCustomDir).toBeEnabled();
-      const [addDirectoryResponse] = await Promise.all([
-        page.waitForResponse((response) => (
-          response.url() === `${bridge.baseUrl}/rpc` &&
-          response.request().method() === 'POST' &&
-          response.request().postDataJSON()?.method === 'customDirs.add'
-        )),
-        submitCustomDir.click(),
-      ]);
-      expect(await addDirectoryResponse.json()).toHaveProperty('result.directory');
-      await expect(page.getByTestId('add-custom-dir-modal')).toBeHidden();
-      // Triggers scan automatically and returns to overview with new custom dir scanned
-      await expect(page.getByTestId('item-list-view')).toBeVisible();
-
-      // 8. Select one recommended file -> Preview -> Execute real native recycle
+      // 7. Select one recommended file -> Preview -> Execute real native recycle
       await page.getByTestId('nav-all-clients').click();
       await searchInput.fill('e2e-stale-cache.log');
       await expect(page.getByTestId('scan-item-row')).toHaveCount(1);
@@ -312,7 +329,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       // 11. Keyboard shortcut (Cmd+R on macOS / Ctrl+R on Windows & Linux) starts rescan
       const shortcut = process.platform === 'darwin' ? 'Meta+r' : 'Control+r';
       await page.keyboard.press(shortcut);
-      await expect(page.getByTestId('item-list-view')).toBeVisible();
+      await openDetailsMode(page);
       await expect(page.getByTestId('toolbar-scan')).toBeEnabled();
     } finally {
       await bridge.close();
@@ -320,32 +337,66 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
   });
 
   test('the AI client sidebar scrolls when its navigation exceeds the window', async ({ page }) => {
-    const bridge = await startE2EBridge({ repoRoot, distDir });
-    try {
-      const { sandboxHome } = bridge.fixtureInfo;
-      const createdAt = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
-      const directories = Array.from({ length: 40 }, (_, index) => {
-        const displayName = `Sidebar fixture ${String(index + 1).padStart(2, '0')}`;
-        const directory = path.join(sandboxHome, displayName);
-        fs.mkdirSync(directory);
-        return { id: randomUUID(), displayName, path: directory, category: 'cache', mode: 'children', createdAt };
-      });
-      const dataDir = path.join(sandboxHome, '.aicleaner-data');
-      fs.mkdirSync(dataDir, { recursive: true });
-      fs.writeFileSync(path.join(dataDir, 'custom-directories.json'), JSON.stringify(directories));
+    const fixtureCount = 40;
+    const bridge = await startE2EBridge({
+      repoRoot,
+      setupSandbox(home) {
+        const pluginRoot = path.join(home, '.aicleaner-data', 'plugins', 'installed');
+        for (let index = 1; index <= fixtureCount; index++) {
+          const number = String(index).padStart(2, '0');
+          const id = `sidebar-fixture-${number}`;
+          const relativeCachePath = `sidebar-fixtures/${id}`;
+          const cacheDir = path.join(home, relativeCachePath);
+          fs.mkdirSync(cacheDir, { recursive: true });
+          fs.writeFileSync(path.join(cacheDir, 'fixture.bin'), Buffer.alloc(4096));
 
+          const platform = {
+            rules: [{
+              id: `${id}-cache`,
+              displayName: 'Fixture cache',
+              path: `{home}/${relativeCachePath}`,
+              category: 'cache',
+              mode: 'directory',
+              recommendation: 'recommended',
+              explanation: 'Rebuildable sidebar test cache.',
+            }],
+          };
+          const manifest = {
+            schemaVersion: '1.0',
+            id,
+            kind: 'client',
+            version: '1.0.0',
+            minCoreVersion: '2.0.0',
+            name: `Sidebar fixture ${number}`,
+            description: 'Local client pack for the sidebar scrolling test.',
+            protectedSummary: 'Fixture contains only rebuildable cache data.',
+            platforms: { macos: platform, windows: platform, linux: platform },
+          };
+          const packDir = path.join(pluginRoot, id);
+          fs.mkdirSync(packDir, { recursive: true });
+          fs.writeFileSync(path.join(packDir, 'manifest.json'), JSON.stringify(manifest));
+        }
+      },
+    });
+    try {
       await page.setViewportSize({ width: 1180, height: 660 });
-      await page.goto(`${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`);
+      await page.goto(bridge.baseUrl);
+      await page.getByTestId('start-scan-button').click();
+
       const sidebar = page.locator('aside[aria-label="主导航侧栏"]');
-      const lastDirectory = sidebar.getByText('Sidebar fixture 40', { exact: true });
+      const expandClientsBtn = sidebar.getByTestId('sidebar-clients-toggle');
+      await expect(expandClientsBtn).toBeVisible();
+      await expandClientsBtn.click();
+      const fixtureClients = sidebar.getByTestId(/^nav-client-sidebar-fixture-/);
+      const lastClient = fixtureClients.last();
       const footer = page.getByTestId('disk-usage-footer');
-      await expect(lastDirectory).toBeAttached();
-      await expect(lastDirectory).not.toBeInViewport();
+      await expect(fixtureClients).toHaveCount(fixtureCount);
+      await expect(lastClient).not.toBeInViewport();
       const footerTop = await footer.evaluate((element) => element.getBoundingClientRect().top);
 
       await sidebar.getByText('AI 客户端', { exact: true }).hover();
       await page.mouse.wheel(0, 1800);
-      await expect(lastDirectory).toBeInViewport();
+      await expect(lastClient).toBeInViewport();
       await expect(footer).toBeInViewport({ ratio: 1 });
       expect(await footer.evaluate((element) => element.getBoundingClientRect().top)).toBe(footerTop);
     } finally {
@@ -354,7 +405,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
   });
 
   test('cleanup history scrolls from the fixed page heading', async ({ page }) => {
-    const bridge = await startE2EBridge({ repoRoot, distDir });
+    const bridge = await startE2EBridge({ repoRoot });
     try {
       const records = Array.from({ length: 6 }, (_, index) => ({
         id: randomUUID(),
@@ -370,7 +421,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       fs.writeFileSync(path.join(dataDir, 'cleanup-history.json'), JSON.stringify(records));
 
       await page.setViewportSize({ width: 1180, height: 660 });
-      await page.goto(`${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`);
+      await page.goto(bridge.baseUrl);
       await page.getByTestId('nav-history').click();
       const heading = page.getByRole('heading', { name: '清理记录', exact: true });
       const lastRecord = page.getByTestId('history-recent-list').getByText('history-scroll-4.log');
@@ -390,7 +441,7 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
   });
 
   test('keeps deep scan rows visible while refreshing selection', async ({ page }) => {
-    const bridge = await startE2EBridge({ repoRoot, distDir, stressFileCount: 2200 });
+    const bridge = await startE2EBridge({ repoRoot, stressFileCount: 2200 });
     let releaseRefresh!: () => void;
     let releasePrefetch!: () => void;
     const refreshGate = new Promise<void>((resolve) => { releaseRefresh = resolve; });
@@ -400,8 +451,9 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
     const refreshedQueries: Array<{ offset: number; limit: number }> = [];
     try {
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await page.goto(`${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`);
+      await page.goto(bridge.baseUrl);
       await page.getByTestId('start-scan-button').click();
+      await openDetailsMode(page);
       const viewport = page.getByTestId('virtual-item-list');
       await expect(page.getByTestId('section-header-recommended')).toContainText('2202 项');
       await viewport.evaluate((el) => { el.scrollTop = 62 * 1050; });
@@ -468,13 +520,13 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
 
   test('virtual scrolling stays smooth with 5,200+ real scanned items', async ({ page }) => {
     test.setTimeout(90_000);
-    const bridge = await startE2EBridge({ repoRoot, distDir, stressFileCount: 5200 });
+    const bridge = await startE2EBridge({ repoRoot, stressFileCount: 5200 });
     try {
-      const appUrl = `${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`;
+      const appUrl = bridge.baseUrl;
       await page.goto(appUrl);
 
       await page.getByTestId('start-scan-button').click();
-      await expect(page.getByTestId('item-list-view')).toBeVisible({ timeout: 60_000 });
+      await openDetailsMode(page, 60_000);
       await expect(page.getByTestId('section-header-recommended')).toContainText('5202 项');
 
       // DOM virtualization check: 5,200+ items exist, but DOM renders only a tiny window (< 80 rows)
@@ -589,15 +641,16 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
     page,
   }) => {
     test.setTimeout(90_000);
-    const bridge = await startE2EBridge({ repoRoot, distDir, stressFileCount: 5200 });
+    const bridge = await startE2EBridge({ repoRoot, stressFileCount: 5200 });
     try {
       await page.setViewportSize({ width: 1020, height: 660 });
-      await page.goto(`${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`);
+      await page.goto(bridge.baseUrl);
       await page.getByTestId('start-scan-button').click();
-      await expect(page.getByTestId('item-list-view')).toBeVisible({ timeout: 60_000 });
+      await openDetailsMode(page, 60_000);
       // Codex view also shows the “项目会话” button, so every Control_Bar control is present.
       await page.getByTestId('nav-client-codex').click();
       await expect(page.getByTestId('open-project-sessions-btn')).toBeVisible();
+      await expect(page.getByTestId('virtual-item-list')).toBeVisible();
       await waitForEntranceAnimations(page);
 
       // 11.15: no horizontal scrolling at the document or main list level.
@@ -702,10 +755,10 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
   test('reduced motion switches themes instantly and theme + appearance survive reload via the real sidecar', async ({
     page,
   }) => {
-    const bridge = await startE2EBridge({ repoRoot, distDir });
+    const bridge = await startE2EBridge({ repoRoot });
     try {
       await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' });
-      await page.goto(`${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`);
+      await page.goto(bridge.baseUrl);
       await expect(page.getByTestId('scan-ready-hero')).toBeVisible();
       const html = page.locator('html');
       const appearance = page.getByTestId('toolbar-appearance');
@@ -793,16 +846,16 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
   test('language switching updates UI live without rescan and persists via the real sidecar', async ({
     page,
   }) => {
-    const bridge = await startE2EBridge({ repoRoot, distDir });
+    const bridge = await startE2EBridge({ repoRoot });
     try {
-      await page.goto(`${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`);
+      await page.goto(bridge.baseUrl);
       await expect(page.getByTestId('scan-ready-hero')).toBeVisible();
       const html = page.locator('html');
       await expect(html).toHaveAttribute('lang', 'zh-CN');
 
       // Start a real scan so we can verify switching does not trigger a rescan.
       await page.getByTestId('start-scan-button').click();
-      await expect(page.getByTestId('item-list-view')).toBeVisible({ timeout: 30_000 });
+      await openDetailsMode(page, 30_000);
       await expect(page.getByTestId('dashboard-title')).toHaveText('空间总览');
 
       // Switch to English via Toolbar LanguageMenu.
@@ -815,12 +868,48 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       await expect(page.getByTestId('dashboard-title')).toHaveText('Space Overview');
       await expect(page.getByTestId('toolbar-language')).toContainText('EN');
 
-      // Reload and confirm English persists through the real Swift sidecar settings.json.
+      // Reload and confirm English persists through the real Rust core settings.json.
       await page.reload();
       await expect(page.getByTestId('scan-ready-hero')).toBeVisible();
       await expect(html).toHaveAttribute('lang', 'en');
       await expect(page.getByTestId('toolbar-language')).toContainText('EN');
       await expect(page.getByTestId('start-scan-button')).toContainText('Start Scan');
+
+      // Switch to Japanese — the third-locale leg — from the post-reload hero.
+      await page.getByTestId('toolbar-language').click();
+      await expect(page.getByTestId('language-menu')).toBeVisible();
+      await page.getByTestId('language-option-ja').click();
+      await expect(page.getByTestId('language-menu')).toBeHidden();
+
+      await expect(html).toHaveAttribute('lang', 'ja');
+      await expect(page.getByTestId('toolbar-language')).toContainText('JA');
+      await expect(page.getByTestId('start-scan-button')).toContainText('スキャン開始');
+
+      // A scan started under Japanese renders the localized dashboard without restart.
+      await page.getByTestId('start-scan-button').click();
+      await openDetailsMode(page, 30_000);
+      await expect(page.getByTestId('dashboard-title')).toHaveText('スペース概要');
+
+      // Built-in pack copy now resolves from the generated ja table (no en fallback):
+      // the locked auth.json row carries its ja rule displayName, and the seeded
+      // ~/.codex/log row shows the ja rule explanation.
+      await expect(
+        page.getByTestId('scan-item-row').filter({ hasText: 'サインイン認証情報 (auth.json)' }).first()
+      ).toBeVisible();
+      await expect(
+        page
+          .getByTestId('scan-item-row')
+          .filter({ hasText: 'e2e-stale-cache.log' })
+          .filter({ hasText: 'クリーンアップ推奨。' })
+          .first()
+      ).toBeVisible();
+
+      // Reload and confirm Japanese persists through the same sidecar settings.json.
+      await page.reload();
+      await expect(page.getByTestId('scan-ready-hero')).toBeVisible();
+      await expect(html).toHaveAttribute('lang', 'ja');
+      await expect(page.getByTestId('toolbar-language')).toContainText('JA');
+      await expect(page.getByTestId('start-scan-button')).toContainText('スキャン開始');
     } finally {
       await bridge.close();
     }
@@ -834,7 +923,6 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
     let subDirPath = '';
     const bridge = await startE2EBridge({
       repoRoot,
-      distDir,
       setupSandbox(home) {
         const realHome = fs.realpathSync(home);
         const makeRepo = (rel: string) => {
@@ -904,20 +992,49 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
     try {
       await page.setViewportSize({ width: 1020, height: 660 });
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await page.goto(`${bridge.baseUrl}/?bridge=${encodeURIComponent(bridge.baseUrl)}`);
+      await page.goto(bridge.baseUrl);
 
-      // Start scan from Space Overview
+      // Start scan from Space Overview and capture active scanId for legacy RPC protection seeding
+      const scanStartPromise = page.waitForResponse(
+        (res) => res.url().endsWith('/rpc') && res.request().postData()?.includes('"scan.start"') === true,
+      );
       await page.getByTestId('start-scan-button').click();
-      await expect(page.getByTestId('item-list-view')).toBeVisible({ timeout: 30_000 });
+      await openDetailsMode(page, 30_000);
+      const scanStartPayload = (await (await scanStartPromise).json()) as { result: { scanId: string } };
+      const scanId = scanStartPayload.result.scanId;
 
-      // First protect only the legacy subdirectory workspace via Claude Code's project sessions view
-      await page.getByTestId('nav-client-claude-code').click();
-      await page.getByTestId('open-project-sessions-btn').click();
-      await page.getByTestId('project-row-desktop').click();
-      await page.getByTestId('toggle-project-protection-btn').click();
-      await expect(page.getByTestId('project-protected-banner')).toBeVisible();
+      // Seed legacy subdirectory workspace protection via RPC to verify partial protection badge in Project Space
+      await page.evaluate(async (activeScanId) => {
+        const rpc = async <T,>(method: string, params: Record<string, unknown> = {}): Promise<T> => {
+          const res = await fetch('/rpc', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ method, params }),
+          });
+          const payload = (await res.json()) as { result?: T; error?: { code: number; message: string } };
+          if (!res.ok || payload.error || payload.result === undefined) {
+            throw new Error(`${method} failed: ${res.status} ${JSON.stringify(payload)}`);
+          }
+          return payload.result;
+        };
+        const list = await rpc<{ projects: Array<{ projectId: string; name: string }> }>('projects.list', {
+          scanId: activeScanId,
+          clientId: 'claude-code',
+        });
+        const target = list.projects.find((p) => p.name === 'desktop');
+        if (!target) {
+          throw new Error(`projects.list missing desktop project: ${JSON.stringify(list)}`);
+        }
+        const prot = await rpc<{ isProtected: boolean }>('projects.setProtection', {
+          projectId: target.projectId,
+          enabled: true,
+        });
+        if (!prot.isProtected) {
+          throw new Error(`projects.setProtection returned false: ${JSON.stringify(prot)}`);
+        }
+      }, scanId);
 
-      // Open Project Space via sidebar
+      // Open Project Space via sidebar (fresh projectSpace.list reads the updated session)
       await page.getByTestId('nav-project-space').click();
       await expect(page.getByTestId('project-space-view')).toBeVisible();
 
@@ -978,6 +1095,230 @@ test.describe('AI Cleaner Desktop E2E (Real Swift aicleaner-core sidecar)', () =
       // Clicking the expanded row header collapses its detail drawer
       await mainRow.click();
       await expect(detail).toBeHidden();
+    } finally {
+      await bridge.close();
+    }
+  });
+
+  test('Skills & MCP Inventory lists duplicate copies and dangling symlinks, reveals path, switches to English with zero CJK, and fits 1020×660', async ({
+    page,
+  }) => {
+    const bridge = await startE2EBridge({ repoRoot });
+    try {
+      await page.setViewportSize({ width: 1020, height: 660 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(bridge.baseUrl);
+
+      // Navigate to Skills & MCP Inventory directly from sidebar
+      await page.getByTestId('nav-inventory').click();
+      const inventoryView = page.getByTestId('inventory-view');
+      await expect(inventoryView).toBeVisible();
+      await expect(page.getByTestId('inventory-summary-bar')).toBeVisible();
+
+      const listViewport = page.getByTestId('inventory-list-viewport');
+      await expect(listViewport).toContainText('demo-skill');
+      await expect(listViewport).toContainText('broken-link');
+
+      // Filter by duplicate copies and dangling symlinks
+      await page.getByTestId('inventory-filter-duplicates').click();
+      await expect(listViewport).toContainText('demo-skill');
+      await expect(listViewport).not.toContainText('broken-link');
+
+      await page.getByTestId('inventory-filter-dangling').click();
+      const brokenLinkRow = listViewport.locator('.inventory-row-btn', { hasText: 'broken-link' });
+      await expect(brokenLinkRow).toBeVisible();
+      await expect(brokenLinkRow).toContainText('悬空链接');
+      await expect(brokenLinkRow).not.toContainText('外部目标');
+      await expect(brokenLinkRow).not.toContainText('无法解析');
+      await expect(listViewport).not.toContainText('demo-skill');
+
+      await page.getByTestId('inventory-filter-all').click();
+      await expect(listViewport).toContainText('demo-skill');
+      await expect(listViewport).toContainText('broken-link');
+
+      // Select shared demo-skill and verify detail panel + live 1-hop Cursor symlink mount + group breakdown + Reveal action
+      const sharedDemoRow = listViewport.locator('.inventory-row-btn', { hasText: 'demo-skill' }).filter({ hasText: /cursor/i }).first();
+      await expect(sharedDemoRow).toBeVisible();
+      await sharedDemoRow.click();
+      const detailPanel = page.getByTestId('inventory-detail-panel');
+      await expect(detailPanel).toContainText('demo-skill');
+      await expect(detailPanel).toContainText('符号链接挂载 (1)');
+      await expect(detailPanel).toContainText(/cursor/i);
+      await expect(detailPanel).toContainText('.cursor/skills/demo-skill');
+      await expect(page.getByTestId('inventory-group-breakdown')).toBeVisible();
+
+      await page.getByTestId('inventory-detail-reveal').click();
+      await expect.poll(() => bridge.revealedPaths.length).toBeGreaterThan(0);
+      expect(bridge.revealedPaths[0]).toContain('demo-skill');
+
+      // M2: dependency-missing badge on demo-skill rows (requires.bins declares a command that does not exist)
+      const demoSkillRow = listViewport.locator('.inventory-row-btn', { hasText: 'demo-skill' }).first();
+      await expect(demoSkillRow).toContainText('依赖缺失');
+      await expect(demoSkillRow).toContainText('definitely-missing-e2e-tool-zz');
+      await expect(page.getByTestId('inventory-summary-bar')).toContainText('依赖缺失');
+
+      // M2: MCP tab renders the remote server with unknown status, redacted URL, and no cleanup bar
+      await page.getByTestId('inventory-tab-mcp').click();
+      const mcpListViewport = page.getByTestId('inventory-list-viewport');
+      await expect(mcpListViewport).toContainText('e2e-remote');
+      await expect(mcpListViewport).toContainText('未检测');
+      await expect(mcpListViewport).toContainText('远程服务器');
+      await expect(mcpListViewport).not.toContainText('secret-value');
+      await expect(page.getByTestId('inventory-cleanup-bar')).toHaveCount(0);
+      const mcpRow = mcpListViewport.locator('.inventory-row-btn', { hasText: 'e2e-remote' });
+      await mcpRow.click();
+      const mcpDetail = page.getByTestId('inventory-mcp-detail');
+      await expect(mcpDetail).toContainText('https://e2e.example.com/mcp?token=<redacted>');
+      await expect(mcpDetail).toContainText('mcp-config.json');
+      await expect(mcpDetail).not.toContainText('secret-value');
+      await expect(page.getByTestId('inventory-filter-mcp-suspect')).toHaveCount(1);
+      await page.getByTestId('inventory-filter-mcp-unknown').click();
+      await expect(mcpListViewport).toContainText('e2e-remote');
+      await page.getByTestId('inventory-filter-mcp-suspect').click();
+      await expect(mcpListViewport).not.toContainText('e2e-remote');
+      await page.getByTestId('inventory-filter-mcp-all').click();
+      await expect(mcpListViewport).toContainText('e2e-remote');
+
+      // Verify zero horizontal overflow at 1020×660 on MCP tab in zh-CN locale
+      await waitForEntranceAnimations(page);
+      const zhMcpOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(zhMcpOverflow).toBeLessThanOrEqual(0);
+
+      // Back to skills tab for zh-CN skills overflow check and English assertions below
+      await page.getByTestId('inventory-tab-skills').click();
+
+      // Verify zero horizontal overflow at 1020×660 in default zh-CN locale
+      await waitForEntranceAnimations(page);
+      const zhScrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(zhScrollWidth).toBeLessThanOrEqual(1020);
+
+      // Switch to English and verify dangling badge text & zero CJK characters in Inventory view
+      await page.getByTestId('toolbar-language').click();
+      await expect(page.getByTestId('language-menu')).toBeVisible();
+      await page.getByTestId('language-option-en').click();
+      await expect(page.getByTestId('language-menu')).toBeHidden();
+      await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+
+      const enBrokenLinkRow = listViewport.locator('.inventory-row-btn', { hasText: 'broken-link' });
+      await expect(enBrokenLinkRow).toContainText('Dangling Symlink');
+      await expect(enBrokenLinkRow).not.toContainText('Unresolved');
+
+      await expect.poll(async () => inventoryView.innerText()).not.toMatch(/[\u4e00-\u9fff]/);
+
+      await page.getByTestId('inventory-tab-mcp').click();
+      await expect(page.getByTestId('inventory-list-viewport')).toContainText('Remote server');
+      await expect.poll(async () => inventoryView.innerText()).not.toMatch(/[\u4e00-\u9fff]/);
+      const enMcpOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(enMcpOverflow).toBeLessThanOrEqual(0);
+      await page.getByTestId('inventory-tab-skills').click();
+
+      // Verify zero horizontal overflow at 1020×660 in English locale as well
+      const enScrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(enScrollWidth).toBeLessThanOrEqual(1020);
+    } finally {
+      await bridge.close();
+    }
+  });
+
+  test('inventory cleanup: select, preview, confirm, and trash a duplicate copy', async ({ page }) => {
+    const bridge = await startE2EBridge({ repoRoot });
+    try {
+      await page.setViewportSize({ width: 1020, height: 660 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(bridge.baseUrl);
+
+      await page.getByTestId('nav-inventory').click();
+      await expect(page.getByTestId('inventory-cleanup-bar')).toBeVisible();
+      await page.getByTestId('inventory-select-all').click();
+      const submit = page.getByTestId('inventory-cleanup-submit');
+      await expect(submit).toBeEnabled();
+      await submit.click();
+      const modal = page.getByTestId('inventory-cleanup-modal');
+      await expect(modal).toBeVisible();
+      await expect(modal).toContainText('demo-skill');
+      await page.getByTestId('inventory-cleanup-confirm').click();
+      await expect(page.getByTestId('inventory-cleanup-modal')).toHaveCount(0);
+      await expect(page.getByText('demo-skill').first()).toBeVisible(); // kept copy still listed
+      expect(fs.existsSync(bridge.fixtureInfo.sharedDemoSkillDir)).toBe(true);
+      expect(fs.existsSync(bridge.fixtureInfo.claudeDemoSkillDir)).toBe(false);
+      if (process.platform === 'win32') {
+        expect(fs.lstatSync(bridge.fixtureInfo.brokenLinkPath).isSymbolicLink()).toBe(true);
+      } else {
+        expect(() => fs.lstatSync(bridge.fixtureInfo.brokenLinkPath)).toThrow();
+      }
+      await waitForEntranceAnimations(page);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1020);
+    } finally {
+      await bridge.close();
+    }
+  });
+
+  test('safe one-click clean flow: lands on SafeCleanView, toggles bucket, confirms collapsed modal, and executes real cleanup', async ({
+    page,
+  }) => {
+    const bridge = await startE2EBridge({ repoRoot });
+    try {
+      await page.setViewportSize({ width: 1020, height: 660 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(bridge.baseUrl);
+
+      // 1. Post-scan lands on SafeCleanView with recommended buckets pre-selected
+      await page.getByTestId('start-scan-button').click();
+      await expect(page.getByTestId('safe-clean-view')).toBeVisible();
+      await expect(page.getByTestId('safe-promise-strip')).toBeVisible();
+
+      const primaryBtn = page.getByTestId('safe-clean-primary-btn');
+      await expect(primaryBtn).toBeEnabled();
+      const initialCtaText = await primaryBtn.textContent();
+      expect(initialCtaText).toContain('安全清理');
+
+      // 2. Toggling the logs bucket off updates the CTA and disables it; toggling back re-enables it
+      const logsCheckbox = page.getByTestId('safe-bucket-checkbox-logs');
+      await expect(logsCheckbox).toHaveAttribute('aria-checked', 'true');
+      await logsCheckbox.click();
+      await expect(logsCheckbox).toHaveAttribute('aria-checked', 'false');
+      await expect(primaryBtn).toBeDisabled();
+      expect(await primaryBtn.textContent()).not.toBe(initialCtaText);
+
+      await logsCheckbox.click();
+      await expect(logsCheckbox).toHaveAttribute('aria-checked', 'true');
+      await expect(primaryBtn).toBeEnabled();
+      await expect(primaryBtn).toHaveText(initialCtaText ?? '');
+
+      // 3. Clicking primary CTA opens pure-safe TrashConfirmationModal with collapsed file paths
+      await primaryBtn.click();
+      const modal = page.getByTestId('trash-confirm-modal');
+      await expect(modal).toBeVisible();
+      await expect(modal).toContainText('确认安全清理');
+      await expect(modal.getByTestId('risk-ack-checkbox')).toHaveCount(0);
+      const toggleDetailsBtn = modal.getByTestId('trash-modal-toggle-details');
+      await expect(toggleDetailsBtn).toHaveAttribute('aria-expanded', 'false');
+      await expect(modal).not.toContainText('e2e-stale-cache.log');
+
+      // Expanding details reveals concrete paths; collapsing hides them again
+      await toggleDetailsBtn.click();
+      await expect(toggleDetailsBtn).toHaveAttribute('aria-expanded', 'true');
+      await expect(modal).toContainText('e2e-stale-cache.log');
+      await toggleDetailsBtn.click();
+      await expect(toggleDetailsBtn).toHaveAttribute('aria-expanded', 'false');
+
+      // 4. Confirming executes real selectSafeBuckets trash cleanup and shows the result pill
+      await page.getByTestId('confirm-trash-execute-btn').click();
+      await expect(modal).toBeHidden();
+      await expect(page.getByTestId('cleanup-result-pill')).toBeVisible();
+      expect(fs.existsSync(bridge.fixtureInfo.staleTmpPath)).toBe(false);
+      expect(fs.existsSync(bridge.fixtureInfo.excludeTargetPath)).toBe(false);
+
+      // 5. Mode switch lets user inspect full details and return to SafeCleanView
+      await page.getByTestId('safe-clean-mode-details').click();
+      await expect(page.getByTestId('item-list-view')).toBeVisible();
+      await page.getByTestId('safe-clean-mode-overview').click();
+      await expect(page.getByTestId('safe-clean-view')).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1020);
     } finally {
       await bridge.close();
     }

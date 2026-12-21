@@ -400,6 +400,214 @@ class ValidateClientPackTests(unittest.TestCase):
             proc_slash = self.run_validator(str(pack))
             self.assertNotEqual(proc_slash.returncode, 0)
 
+    def test_inventory_validation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            pack = Path(tmp) / "acme-ai"
+            pack.mkdir()
+
+            # Valid client pack with skillsRoot + mcpConfig (non-mcp filenames allowed!)
+            valid = make_valid_client_manifest("acme-ai")
+            valid["inventory"] = {
+                "macos": [
+                    {"kind": "skillsRoot", "path": "{home}/.acme/skills"},
+                    {
+                        "kind": "mcpConfig",
+                        "path": "{home}/.claude.json",
+                        "format": "json",
+                        "servers": ["mcpServers", "projects.*.mcpServers"],
+                    },
+                    {
+                        "kind": "mcpConfig",
+                        "path": "{home}/.acme/config.toml",
+                        "format": "toml",
+                        "servers": ["mcp_servers"],
+                    },
+                    {
+                        "kind": "mcpConfig",
+                        "path": "{home}/.config/acme/opencode.json",
+                        "format": "jsonc",
+                        "servers": ["mcp"],
+                    },
+                    {
+                        "kind": "mcpConfig",
+                        "path": "{appSupport}/Acme/claude_desktop_config.json",
+                        "format": "json",
+                        "servers": ["mcpServers"],
+                    },
+                ],
+                "windows": [
+                    {"kind": "skillsRoot", "path": "{home}/.acme/Skills"},
+                    {
+                        "kind": "mcpConfig",
+                        "path": "{appData}/Acme/acme.jsonc",
+                        "format": "jsonc",
+                        "servers": ["mcp"],
+                    },
+                ],
+            }
+            (pack / "manifest.json").write_text(json.dumps(valid), encoding="utf-8")
+            proc_ok = self.run_validator(str(pack))
+            self.assertEqual(proc_ok.returncode, 0, proc_ok.stderr + proc_ok.stdout)
+
+            # Valid extension pack with inventory
+            ext_pack = Path(tmp) / "codex-extra"
+            ext_pack.mkdir()
+            ext_manifest = {
+                "schemaVersion": "1.0",
+                "id": "codex-extra",
+                "kind": "extension",
+                "extendsClientId": "codex",
+                "version": "1.0.0",
+                "minCoreVersion": "2.0.0",
+                "name": "Codex Extra",
+                "description": "Extra inventory",
+                "inventory": {
+                    "macos": [
+                        {"kind": "skillsRoot", "path": "{home}/.codex-extra/skills"},
+                    ]
+                },
+                "platforms": {
+                    "macos": {
+                        "rules": [
+                            {
+                                "id": "codex-extra-cache",
+                                "displayName": "Extra Cache",
+                                "path": "{caches}/CodexExtra",
+                                "category": "cache",
+                                "mode": "directory",
+                                "explanation": "Extra cache",
+                            }
+                        ]
+                    }
+                },
+            }
+            (ext_pack / "manifest.json").write_text(json.dumps(ext_manifest), encoding="utf-8")
+            proc_ext = self.run_validator(str(ext_pack))
+            self.assertEqual(proc_ext.returncode, 0, proc_ext.stderr + proc_ext.stdout)
+
+            invalid_cases = [
+                (
+                    "skillsRoot not ending with skills",
+                    {"macos": [{"kind": "skillsRoot", "path": "{home}/.ssh"}]},
+                ),
+                (
+                    "skillsRoot with wildcard",
+                    {"macos": [{"kind": "skillsRoot", "path": "{home}/acme*/skills"}]},
+                ),
+                (
+                    "mcpConfig with wildcard",
+                    {
+                        "macos": [
+                            {
+                                "kind": "mcpConfig",
+                                "path": "{home}/.acme/mcp-*.json",
+                                "format": "json",
+                                "servers": ["mcpServers"],
+                            }
+                        ]
+                    },
+                ),
+                (
+                    "mcpConfig format/extension mismatch json vs toml",
+                    {
+                        "macos": [
+                            {
+                                "kind": "mcpConfig",
+                                "path": "{home}/.acme/config.toml",
+                                "format": "json",
+                                "servers": ["mcpServers"],
+                            }
+                        ]
+                    },
+                ),
+                (
+                    "mcpConfig format/extension mismatch json vs jsonc",
+                    {
+                        "macos": [
+                            {
+                                "kind": "mcpConfig",
+                                "path": "{home}/.acme/config.jsonc",
+                                "format": "json",
+                                "servers": ["mcpServers"],
+                            }
+                        ]
+                    },
+                ),
+                (
+                    "mcpConfig credential blocklist auth.json",
+                    {
+                        "macos": [
+                            {
+                                "kind": "mcpConfig",
+                                "path": "{home}/.acme/auth.json",
+                                "format": "json",
+                                "servers": ["mcpServers"],
+                            }
+                        ]
+                    },
+                ),
+                (
+                    "mcpConfig credential blocklist credentials.json",
+                    {
+                        "macos": [
+                            {
+                                "kind": "mcpConfig",
+                                "path": "{home}/.acme/credentials.json",
+                                "format": "json",
+                                "servers": ["mcpServers"],
+                            }
+                        ]
+                    },
+                ),
+                (
+                    "mcpConfig database blocklist .sqlite",
+                    {
+                        "macos": [
+                            {
+                                "kind": "mcpConfig",
+                                "path": "{home}/.acme/state.sqlite",
+                                "format": "json",
+                                "servers": ["mcpServers"],
+                            }
+                        ]
+                    },
+                ),
+                (
+                    "mcpConfig invalid platform root",
+                    {
+                        "linux": [
+                            {
+                                "kind": "mcpConfig",
+                                "path": "{appSupport}/Acme/mcp.json",
+                                "format": "json",
+                                "servers": ["mcpServers"],
+                            }
+                        ]
+                    },
+                ),
+                (
+                    "mcpConfig multiple wildcards in servers expression",
+                    {
+                        "macos": [
+                            {
+                                "kind": "mcpConfig",
+                                "path": "{home}/.acme/mcp.json",
+                                "format": "json",
+                                "servers": ["projects.*.nested.*.mcpServers"],
+                            }
+                        ]
+                    },
+                ),
+            ]
+
+            for label, inv in invalid_cases:
+                with self.subTest(case=label):
+                    bad = make_valid_client_manifest("acme-ai")
+                    bad["inventory"] = inv
+                    (pack / "manifest.json").write_text(json.dumps(bad), encoding="utf-8")
+                    proc_bad = self.run_validator(str(pack))
+                    self.assertNotEqual(proc_bad.returncode, 0, f"expected failure for {label}")
+
 
 if __name__ == "__main__":
     unittest.main()

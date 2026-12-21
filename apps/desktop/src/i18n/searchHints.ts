@@ -9,6 +9,7 @@ import {
 } from '../rpc/types';
 import type { MessageKey } from './messages/zh-CN';
 import { EN_RULE_COPY } from './rules.en.generated';
+import { JA_RULE_COPY } from './rules.ja.generated';
 import type { Translator } from './translator';
 
 const ALL_CATEGORIES: readonly ScanCategory[] = [
@@ -48,15 +49,19 @@ export function buildLocalizedSearchHints(
     return {};
   }
 
-  const matchingRuleIds: string[] = [];
-  for (const [ruleId, copy] of Object.entries(EN_RULE_COPY)) {
-    if (
-      copy.displayName.toLowerCase().includes(query) ||
-      copy.explanation.toLowerCase().includes(query)
-    ) {
-      matchingRuleIds.push(ruleId);
+  const ruleTables = locale === 'ja' ? [JA_RULE_COPY, EN_RULE_COPY] : [EN_RULE_COPY];
+  const matchingRuleIdSet = new Set<string>();
+  for (const ruleTable of ruleTables) {
+    for (const [ruleId, copy] of Object.entries(ruleTable)) {
+      if (
+        copy.displayName.toLowerCase().includes(query) ||
+        copy.explanation.toLowerCase().includes(query)
+      ) {
+        matchingRuleIdSet.add(ruleId);
+      }
     }
   }
+  const matchingRuleIds = Array.from(matchingRuleIdSet);
 
   const matchingClientIds: string[] = [];
   if (t('client.otherAiTemp').toLowerCase().includes(query)) {
